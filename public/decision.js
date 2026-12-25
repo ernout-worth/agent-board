@@ -1,0 +1,39 @@
+// The "Approve and merge" button and what is said around it. Used in the ticket's panel and on Home, so both say the same.
+// Only text in, text out: no page needed, so a test can read the markup.
+import { esc } from './markdown.js';
+
+const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
+
+/** "1 important, 2 minor" for the findings that are still open. */
+export function countsText(report) {
+  const open = (report?.findings ?? []).filter((f) => f.status !== 'resolved');
+  const text = KINDS.map(([kind, many]) => [open.filter((f) => f.severity === kind).length, kind, many]).filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  const other = open.filter((f) => !KINDS.some(([kind]) => kind === f.severity)).length;
+  if (other) text.push(`${other} other`);
+  return text.length ? text.join(', ') : 'No findings';
+}
+
+const reasonId = (card, where) => `${where}-why-${card.id}`;
+
+/** The reason a merge is not possible, in plain words. Empty when it is. */
+export const reasonHtml = (card, where) => {
+  const blocks = card.mergeBlocks ?? [];
+  return blocks.length ? `<p class="muted why" id="${esc(reasonId(card, where))}">Can't merge from here: ${esc(blocks.join(' '))}</p>` : '';
+};
+
+/** The button is off when the PR can't be merged; `attrs` says what a click does and `off` when something is busy. */
+export const approveButton = (card, where, attrs, off = '') => {
+  const blocks = card.mergeBlocks ?? [];
+  const id = where === 'panel' ? 'approve' : `${where}-approve-${card.id}`;
+  return `<button type="button" id="${esc(id)}" ${attrs}${blocks.length ? ` disabled aria-describedby="${esc(reasonId(card, where))}"` : off}>Approve and merge</button>`;
+};
+
+/** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. */
+export function waitingReviewHtml(card, url) {
+  const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
+  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
+    <span class="muted">${esc(card.report?.summary ?? 'The review is in.')}</span>
+    <span class="muted counts">${esc(countsText(card.report))}</span>
+    <span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
+    ${reasonHtml(card, 'home')}</li>`;
+}

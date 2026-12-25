@@ -2,7 +2,7 @@
 import { answerClick, fileItem, pickFile } from './brief-view.js';
 import { designHtml, fit } from './designs.js';
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
-import { applyDraft, ticketClick, ticketHtml } from './ticket.js';
+import { applyDraft, ticketClick, ticketHtml, want } from './ticket.js';
 import { $, href, render, route } from './shared.js';
 
 let panelHtml = '';
@@ -43,6 +43,10 @@ export function renderPanel(d, r) {
     }
   }
   if (!panel.open) panel.showModal();
+  if (want.item === r.item) {
+    $(want.id)?.focus();
+    want.item = null;
+  }
   if (file && !panel.querySelector('.drawing')?.style.getPropertyValue('--zoom')) zoomTo('fit');
 }
 

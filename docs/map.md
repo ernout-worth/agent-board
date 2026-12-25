@@ -52,7 +52,7 @@ De tickets in kolommen, van Brief tot Done, per epic.
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht, en de kaart van hoe het werkt.
+Waar het project om gaat, wat er wacht (met per review de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), en de kaart van hoe het werkt.
 - place: in Pagina van het bord
 
 ## Feedback
@@ -88,6 +88,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs.
 - D9 Documenten: Waar komen de ADR's en designregels vandaan? Van de standaardbranch op GitHub: docs/adr/ en docs/design/, één bestand per besluit of regel.
 - D11 Server van het bord: Past het bord mijn brief zelf aan als ik een vraag beantwoord? Nee. Je antwoord wordt een verzoek op deze computer; de lead werkt de brief bij en zegt in de chat wat het betekent.
 - D10 Feedback: Staan de meldingen van mijn app op een openbare pagina? Nee. Alleen als GitHub zegt dat de repository besloten is; anders is er geen tab, ook niet met meldingen.
+- D14 Home en Specs: Kan ik op Home al mergen? Ja, met dezelfde controle en dezelfde vraag als in het paneel van het ticket. Kan het niet, dan staat de knop uit met de reden ernaast.
 - D12 Feedback: Kan een idee in een openbare repository terechtkomen? Nee. Alleen bij een besloten repository is er een kolom Ideeën. Een idee is een issue met het label idea; de epic staat erop als label epic:<nummer>.
 
 # Open questions
