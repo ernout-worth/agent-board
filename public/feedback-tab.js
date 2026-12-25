@@ -5,19 +5,21 @@ import { $, href, ic, load, render, route, state } from './shared.js';
 // The report that is being rejected, with the reason typed so far.
 let fbDraft = { rejecting: null, reason: '', error: null, busy: false };
 // The idea that is being typed.
-let ideaDraft = { text: '', error: null, busy: false };
+let ideaDraft = { text: '', error: null, notice: null, busy: false };
 export const drawFeedback = (d, r) => feedbackHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, fb: fbDraft, idea: ideaDraft });
 
 /** Add the idea in the field. The server checks everything again on fresh GitHub data. */
 async function addIdea() {
   if (ideaDraft.busy) return;
-  ideaDraft = { ...ideaDraft, error: null, busy: true };
+  ideaDraft = { ...ideaDraft, error: null, notice: null, busy: true };
   render();
   try {
     const res = await fetch(`/api/projects/${state.data.id}/ideas`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: ideaDraft.text }) });
     if (!res.ok) throw new Error(await res.text());
-    $('said').textContent = (await res.json()).message;
-    ideaDraft = { text: '', error: null, busy: false };
+    // The answer is also on screen, next to the field: "the lead was not told" must not go unseen.
+    const { message } = await res.json();
+    $('said').textContent = message;
+    ideaDraft = { text: '', error: null, notice: message, busy: false };
   } catch (e) {
     ideaDraft = { ...ideaDraft, busy: false, error: e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message };
   }

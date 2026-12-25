@@ -93,3 +93,10 @@ test('in the demo a typed idea starts under No epic, and twenty seconds later it
     Date.now = real;
   }
 });
+
+test('the answer after adding an idea is on the page next to the field, also when the lead was not told', () => {
+  const f = buildFeedback({ issues: [], isPrivate: true });
+  const notice = 'Added on GitHub, but the lead was not told. Tell the lead.';
+  assert.match(page(f, { text: '', notice }), /<p class="notice">Added on GitHub, but the lead was not told\. Tell the lead\.<\/p>/);
+  assert.doesNotMatch(page(f, { text: '' }), /class="notice"/);
+});

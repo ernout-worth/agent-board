@@ -7,7 +7,7 @@ const MAX_REASON = 300;
 
 const MAX_IDEA = 2000;
 
-/** `f`: { columns, rejected, items }. `ticketColumns`: board column titles by id. `ui`: href(route), ic(name), fb: { rejecting, reason, error, busy }, idea: { text, error, busy }. */
+/** `f`: { columns, rejected, items }. `ticketColumns`: board column titles by id. `ui`: href(route), ic(name), fb: { rejecting, reason, error, busy }, idea: { text, error, notice, busy }. */
 export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
   if (!f) return `<div class="docs"><p class="empty">This project has no reports or ideas.</p></div>`;
   const open = item && (f.items.find((x) => String(x.number) === item) ?? (f.ideas ?? []).flatMap((g) => g.items).find((x) => String(x.number) === item));
@@ -46,6 +46,7 @@ export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
       <label for="idea-text">New idea</label>
       <textarea id="idea-text" name="text" rows="3" maxlength="${MAX_IDEA}" aria-describedby="idea-hint">${esc(typed.text ?? '')}</textarea>
       <p class="hint" id="idea-hint">This goes to GitHub, as an issue in this project's private repository. Write no names.</p>
+      ${typed.notice ? `<p class="notice">${esc(typed.notice)}</p>` : ''}
       ${typed.error ? `<p class="notice" role="alert">${esc(typed.error)}</p>` : ''}
       <div class="fb-actions"><button type="submit"${typed.busy ? ' disabled' : ''}>Add idea</button></div></form>`;
   const ideas = `<section class="fb-ideas" aria-label="Ideas"><h2>Ideas <span class="count">${ideaCount}</span></h2><p class="hint">Your own ideas, by epic</p>${ideaForm}${groups.join('') || '<p class="muted">No ideas yet.</p>'}</section>`;
