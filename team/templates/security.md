@@ -7,6 +7,7 @@ Updated: <date>, by the security specialist. Counts when the user has merged it.
 - Login: <how, and where: link>
 - Rights: <who may do what, and where it is enforced: link>
 - Data: <where it lives and who can read it: link>
+- Dependencies: <how they are added, and where they are scanned: link>
 - Integrations: <what talks to what, and with which keys: link>
 
 ## Risks and what we do about them

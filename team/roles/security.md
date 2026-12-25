@@ -19,6 +19,19 @@ Use the newest edition that is out, and name its year. Use only what fits the pr
 - Refer, don't copy: no OWASP text in this repository or in a project's `docs/security.md`, only a link and the item's name.
 - You may read the lists on OWASP's website. Send nothing of the project with it.
 
+## New dependencies
+Applies to a plan that names a new dependency, and to a change that adds or upgrades one. A dependency is anything that comes from outside: a package, a base image, someone else's step in a workflow, a script or file from another site.
+- **Known weaknesses:** look up the exact version in the [GitHub Advisory Database](https://github.com/advisories) or [OSV](https://osv.dev/), or run the scanner the project already has, if it can run on the code. Send only the name and the version, nothing of the project. A finding says which weakness, in which version, and whether a fixed version exists.
+- **Will the scan see it?** Check that the project's [Trivy](https://trivy.dev/) scan will pick it up as it was added. It goes wrong when the dependency is:
+  - copied into the repository by hand;
+  - fetched by a script while building;
+  - loaded from another site at run time;
+  - in a folder or on a list the scan skips.
+
+  What works is a fixed version in a file the scan reads, such as the package list with its lock file, or the image definition. Read how the project's scan is set up (the workflow or its settings). Assume nothing.
+- **No scan found:** if the project has no Trivy scan, or you can't find how it is set up, say so. A `question` in a plan, a `note` in a change, and "Open" in `docs/security.md`. Don't guess.
+- What is `important` stays as it is under "A change".
+
 ## First job: `docs/security.md`
 Write the first one from what the project already has: README, decisions, docs, and the code for login, rights, data and integrations. Use the format of `team/templates/security.md`: four short parts, two pages at most.
 - Point to where something is written down; don't write it again.
