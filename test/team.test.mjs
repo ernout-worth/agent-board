@@ -145,15 +145,20 @@ test('the architect hears about Sensitive only when the security role is on', ()
 });
 
 test('`start security` runs from the command line, and is refused where the role is off', async () => {
-  const { cp, mkdtemp, writeFile } = await import('node:fs/promises');
+  const { cp, mkdtemp, rm, writeFile } = await import('node:fs/promises');
   const { execFile } = await import('node:child_process');
   const { tmpdir } = await import('node:os');
   const dir = await mkdtemp(`${tmpdir()}/team-start-`);
-  for (const f of ['team.mjs', 'src', 'public', 'team']) await cp(new URL(`../${f}`, import.meta.url), `${dir}/${f}`, { recursive: true });
-  await writeFile(`${dir}/config.json`, JSON.stringify({ port: 4999, projects: [{ id: 'off', name: 'Off', code: 'O2AB' }, { id: 'on', name: 'On', code: 'N2AB', roles: ['security'] }] }));
-  const run = (id) => new Promise((resolve) => execFile('node', ['team.mjs', 'start', 'security', id], { cwd: dir }, (e, out, err) => resolve({ e, out, err })));
-  assert.match((await run('off')).err, /not on for Off[\s\S]+role off security on/);
-  const on = await run('on');
-  assert.equal(on.e, null, on.err);
-  assert.equal(JSON.parse(on.out).title, "Security: On");
+  try {
+    await cp(new URL('../team/', import.meta.url), `${dir}/team`, { recursive: true, filter: (f) => !f.endsWith('my-rules.md') });
+    for (const f of ['team.mjs', 'src', 'public']) await cp(new URL(`../${f}`, import.meta.url), `${dir}/${f}`, { recursive: true });
+    await writeFile(`${dir}/config.json`, JSON.stringify({ port: 4999, projects: [{ id: 'off', name: 'Off', code: 'O2AB' }, { id: 'on', name: 'On', code: 'N2AB', roles: ['security'] }] }));
+    const run = (id) => new Promise((resolve) => execFile('node', ['team.mjs', 'start', 'security', id], { cwd: dir }, (e, out, err) => resolve({ e, out, err })));
+    assert.match((await run('off')).err, /not on for Off[\s\S]+role off security on/);
+    const on = await run('on');
+    assert.equal(on.e, null, on.err);
+    assert.equal(JSON.parse(on.out).title, "Security: On");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
