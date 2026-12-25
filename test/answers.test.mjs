@@ -149,9 +149,11 @@ test('the board answers only from its own page, for a brief it knows, and change
   const port = 4600 + Math.floor(Math.random() * 300);
   const server = spawn('node', ['server.mjs', '--demo'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: String(port) } });
   try {
+    let stderr = '';
+    server.stderr.on('data', (c) => (stderr += c));
     await new Promise((resolve, reject) => {
       server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('exit', () => reject(new Error('the server stopped')));
+      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
     });
     const url = `http://localhost:${port}/api/projects/demo/briefs/returns/answer`;
     const post = (body, headers = {}, to = url) => fetch(to, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}`, ...headers }, body: JSON.stringify(body) });
