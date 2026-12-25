@@ -10,7 +10,7 @@ Updated: <date>, by the security specialist. Counts when the user has merged it.
 - Integrations: <what talks to what, and with which keys: link>
 
 ## Risks and what we do about them
-- <What can go wrong, for whom.> Against it: <what we do, with a link to the hard requirement, decision or test.>
+- <What can go wrong, for whom. May name the OWASP item: list, year, item.> Against it: <what we do, with a link to the hard requirement, decision or test.>
 
 ## Sensitive data
 - <Which data, where it is, and who may see it. No real values.>

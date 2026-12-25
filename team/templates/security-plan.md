@@ -12,6 +12,7 @@ Kinds: important, minor, question. One block per finding.
 - What goes wrong: <in plain words>
 - For whom: <who is hurt or exposed>
 - Which requirement: <the hard requirement or decision it touches, or none>
+- Background: <OWASP list, year and item it falls under, or none>
 - What must be different: <in the plan or a ticket>
 
 ## Tickets with the wrong `**Sensitive:**` line
@@ -19,3 +20,4 @@ Kinds: important, minor, question. One block per finding.
 
 ## Not looked at
 - <What you did not read or could not judge.>
+- OWASP lists used: <which, with the year, or none>
