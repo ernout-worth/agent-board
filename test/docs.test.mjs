@@ -148,3 +148,10 @@ test('a sentence that starts with a few words and a colon is part of the paragra
   assert.equal(summaryOf('# T\n\nContext: the shop grows fast, so we need a queue.'), 'Context: the shop grows fast, so we need a queue.');
   assert.equal(summaryOf('# T\n\n**Status:** Proposed\nDate: 2026-01-01\n\nThe text.'), 'The text.');
 });
+
+test('Key: value lines under the title are skipped, also with a link, commas, a date with dots, or text right under them', () => {
+  assert.equal(summaryOf('# T\n\nStatus: Superseded by [ADR-0005](0005-x.md)\n\nThe text.'), 'The text.');
+  assert.equal(summaryOf('# T\n\nStatus: Accepted\nDate: 2026-01-01\nDeciders: Anna, Ben and Carl\n\nThe text.'), 'The text.');
+  assert.equal(summaryOf('# T\n\nStatus: Accepted, supersedes ADR-0002\nDate: 1.1.2026\n\nThe text.'), 'The text.');
+  assert.equal(summaryOf('# T\n\nStatus: Accepted\nThe text right under it.'), 'The text right under it.');
+});

@@ -38,21 +38,21 @@ const plainText = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** A `Key: value` line of the kind a document has under its title (`Status: Accepted`, `Date: 2026-01-01`): a short key, and a short value that is not a sentence. */
+/** A `Key: value` line of the kind a document has under its title (`Status: Accepted`, `Date: 2026-01-01`): a short key, and a value that is not a sentence (it does not end in `.`, `!` or `?`). */
 const isMeta = (t) => {
   const m = t.match(/^[*_]*[A-Z][\w-]*(?: [\w-]+){0,2}[*_]*\s*:[*_]*(?:\s+(.*\S))?$/);
-  return !!m && (m[1] ?? '').split(/\s+/).length <= 6 && !/[.,;!?]\s*\S|[.!?]$/.test(m[1] ?? '');
+  return !!m && !/[.!?]$/.test(plainText(m[1] ?? ''));
 };
 
-/** The first paragraph of plain text after the title, without markup, cut at about 200 characters at a word. Headings, tables, lists, quotes, code, comments and blocks made only of `Key: value` lines are skipped. */
+/** The first paragraph of plain text after the title, without markup, cut at about 200 characters at a word. Headings, tables, lists, quotes, code, comments and `Key: value` lines at the start of a paragraph are skipped. */
 export function summaryOf(text) {
   if (!text) return null;
   const lines = text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
   const title = lines.findIndex((l) => /^# +\S/.test(l));
   let fence = false;
   let para = [];
-  // A block of nothing but metadata lines is dropped; anything else is the paragraph.
-  const done = () => para.length && !para.every(isMeta);
+  // Metadata lines at the start of a paragraph are dropped; what is left is the paragraph.
+  const done = () => { while (para.length && isMeta(para[0])) para.shift(); return para.length > 0; };
   for (const line of lines.slice(title + 1)) {
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; if (done()) break; para = []; continue; }
     const t = line.trim();
