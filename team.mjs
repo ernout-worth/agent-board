@@ -104,8 +104,8 @@ async function main() {
     const board = role === 'scrum' ? { cards: [], briefs: [] } : await readProject(project, here);
     const mapJob = role === 'architect' && ref?.toLowerCase() === 'map';
     const brief = ref && board.briefs.find((b) => b.slug === ref.toLowerCase());
-    const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
     const card = ref && !brief ? findCard(board.cards, ref) : null;
+    const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
     if (ref && !brief && !card && !mapJob) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
     console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id) }), null, 2));
