@@ -66,10 +66,15 @@ export function questions(text) {
   for (const line of String(text ?? '').split(/\r?\n/)) {
     if (!line.trim()) continue;
     const top = /^[-*+]\s+(.+)$/.exec(line);
-    const sub = /^\s+[-*+]\s+(.+)$/.exec(line);
+    const sub = /^(\s+)[-*+]\s+(.+)$/.exec(line);
     const last = out[out.length - 1];
     if (top) out.push({ item: top[1].trim(), options: [] });
-    else if (sub && last) last.options.push(sub[1].trim());
+    else if (sub && last) {
+      last.indent ??= sub[1].length;
+      // A bullet deeper than the options is a detail of the option above it, not another choice.
+      if (sub[1].length > last.indent && last.options.length) last.options[last.options.length - 1] += ` ${sub[2].trim()}`;
+      else last.options.push(sub[2].trim());
+    }
     else if (last && /^\s+(?![-*+]\s|\d+[.)]\s)\S/.test(line)) {
       if (last.options.length) last.options[last.options.length - 1] += ` ${line.trim()}`;
       else last.item += ` ${line.trim()}`;

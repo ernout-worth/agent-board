@@ -179,6 +179,7 @@ test('open questions come with their options, and the lead\'s advice is marked',
   assert.deepEqual(questions('- Q?\n  * Recommendation: A\n  * B')[0].options, [opt('A', true), opt('B')]);
   assert.deepEqual(questions('- Q\n  goes on?\n  - A, which\n    goes on\n  - B')[0], { item: 'Q goes on?', q: 'Q goes on?', advice: '', options: [opt('A, which goes on'), opt('B')] });
   assert.deepEqual(questions('- Q?\n  - Advies: A\n  - Advies: B')[0].options, [opt('A', true), opt('B')]);
+  assert.deepEqual(questions('- Q?\n  - Advies: A\n    - detail of A\n  - B')[0].options, [opt('A detail of A', true), opt('B')]);
   for (const t of ['Text', '- a\n\nText', '  - option first', '1. a', '']) assert.equal(questions(t), null, t);
   assert.deepEqual(things('## Open questions\n- a?\n  - x\n- b?'), ['a?', 'b?']);
 });
