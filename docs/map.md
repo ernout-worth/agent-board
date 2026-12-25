@@ -88,7 +88,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs.
 - D9 Documenten: Waar komen de ADR's en designregels vandaan? Van de standaardbranch op GitHub: docs/adr/ en docs/design/, één bestand per besluit of regel.
 - D11 Server van het bord: Past het bord mijn brief zelf aan als ik een vraag beantwoord? Nee. Je antwoord wordt een verzoek op deze computer; de lead werkt de brief bij en zegt in de chat wat het betekent.
 - D10 Feedback: Staan de meldingen van mijn app op een openbare pagina? Nee. Alleen als GitHub zegt dat de repository besloten is; anders is er geen tab, ook niet met meldingen.
-- D11 Feedback: Kan een idee in een openbare repository terechtkomen? Nee. Alleen bij een besloten repository is er een kolom Ideeën. Een idee is een issue met het label idea; de epic staat erop als label epic:<nummer>.
+- D12 Feedback: Kan een idee in een openbare repository terechtkomen? Nee. Alleen bij een besloten repository is er een kolom Ideeën. Een idee is een issue met het label idea; de epic staat erop als label epic:<nummer>.
 
 # Open questions
 - Documenten: Hoe gaat wijzigen straks, als een project zijn ADR's uit een ander document maakt? [gap]
