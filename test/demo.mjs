@@ -31,6 +31,9 @@ export function session(id, title, over = {}) {
 
 const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- 0001 Shop: Do I need an account to order? No. An email address is enough.\n\n# Open questions\n- Warehouse: How does it say that something is sold out? [gap]\n';
 
+// An invented security document for the demo shop.
+const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
+
 const DOCS = [
   { id: 'adr', name: 'ADR', readme: '# Decisions\n\n## Accounts\n- [Use the email address to sign in](0001-use-email-for-sign-in.md)\n\n## Orders\n| Decision | Status |\n|---|---|\n| [Orders are never deleted](0002-orders-are-never-deleted.md) | Proposed |\n| [Gone](0099-missing.md) | - |\n', docs: [
     ['0001-use-email-for-sign-in.md', '# ADR-0001 · Use the email address to sign in\n\nStatus: Accepted\n\n## Decision\nA customer signs in with an email address. No separate user name.\n\n## Why\nPeople forget user names. See [the shop docs](../api.md).', 'Accepted'],
@@ -42,9 +45,13 @@ const DOCS = [
     ['colour.md', '# Colour\n\nColour is never the only way to tell things apart.', null],
     ['spacing.md', '# Spacing\n\nSpace comes in steps of **eight pixels**, so that a screen has a rhythm.', null],
   ] },
-].map(({ readme, ...t }) => {
-  const docs = t.docs.map(([name, text, status]) => ({ name, path: `docs/${t.id === 'adr' ? 'adr' : 'design'}/${name}`, version: sha('d'), title: text.match(/^# (.+)$/m)[1], status, summary: summaryOf(text), text, url: `https://github.com/${REPO}/blob/main/docs/${t.id === 'adr' ? 'adr' : 'design'}/${name}` }));
-  return { ...t, docs, groups: groupsOf(readme, docs.map((x) => x.name)) };
+  { id: 'security', name: 'Security', single: true, file: 'docs/security.md', docs: [
+    ['security.md', SECURITY, null],
+  ] },
+].map(({ readme, file, ...t }) => {
+  const dir = t.id === 'adr' ? 'docs/adr/' : 'docs/design/';
+  const docs = t.docs.map(([name, text, status]) => ({ name, path: file ?? `${dir}${name}`, version: sha('d'), title: text.match(/^# (.+)$/m)[1], status, summary: summaryOf(text), text, url: `https://github.com/${REPO}/blob/main/${file ?? `${dir}${name}`}` }));
+  return { single: false, ...t, docs, groups: groupsOf(readme, docs.map((x) => x.name)) };
 });
 
 // The open questions of the demo brief, as the lead writes them.

@@ -1,4 +1,4 @@
-// The tabs with documents: Specs, ADR and Design system. What each draws is in specs.js and docs.js.
+// The tabs with documents: Specs, ADR, Design system and Security. What each draws is in specs.js and docs.js.
 import { docsHtml } from './docs.js';
 import { specsHtml } from './specs.js';
 import { $, foldsOf, href, ic, render, route, sayHtml } from './shared.js';

@@ -3,6 +3,7 @@
 export const DOC_TABS = [
   { id: 'adr', name: 'ADR', path: 'docs/adr/' },
   { id: 'design', name: 'Design system', path: 'docs/design/' },
+  { id: 'security', name: 'Security', path: 'docs/security.md' },
 ];
 
 /** Bigger than this, a document is only a title and a link. */
@@ -106,7 +107,7 @@ function documentOf({ repo, branch, path, name, blob }) {
   return { name, path, version: blob.oid, title: titleOf(text, name), status: statusOf(text), summary: summaryOf(text), text, url: `https://github.com/${repo}/blob/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}` };
 }
 
-/** The tabs that have at least one document: [{ id, name, docs, groups }]. `groups` is [{ name, docs: [file name] }], or null for one flat list. A folder or file that is not there gives nothing. */
+/** The tabs that have at least one document: [{ id, name, docs, groups, single }]. `single` is true for a tab that is one file: the page shows that document at once. `groups` is [{ name, docs: [file name] }], or null for one flat list. A folder or file that is not there gives nothing. */
 export function readDocs(data, repo, tabs = DOC_TABS) {
   const branch = data?.defaultBranchRef?.name ?? 'HEAD';
   return tabs
@@ -116,7 +117,7 @@ export function readDocs(data, repo, tabs = DOC_TABS) {
       const docs = files.map((f) => documentOf({ repo, branch, ...f })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       const readme = found?.entries?.find((e) => e.type === 'blob' && e.name.toLowerCase() === 'readme.md')?.object;
       const groups = groupsOf(readme?.text, docs.map((x) => x.name));
-      return { id: tab.id, name: tab.name, docs, groups };
+      return { id: tab.id, name: tab.name, docs, groups, single: tab.path.endsWith('.md') };
     })
     .filter((t) => t.docs.length);
 }

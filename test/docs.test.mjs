@@ -55,6 +55,25 @@ test('one question holds every tab in the table', () => {
   assert.equal(q.match(/repository\(/g).length, 1);
 });
 
+test('the Security tab is one file: docs/security.md, after Design system; without the file there is no tab', () => {
+  assert.deepEqual(DOC_TABS.map((t) => t.id), ['adr', 'design', 'security']);
+  assert.equal(DOC_TABS[2].path, 'docs/security.md');
+  assert.deepEqual(readDocs({ defaultBranchRef: { name: 'main' }, adr: null, design: null, security: null }, 'o/r'), []);
+  const tabs = readDocs({ defaultBranchRef: { name: 'main' }, adr: null, design: null, security: blob('# Security\n\nHow it works.') }, 'o/r');
+  assert.deepEqual(tabs.map((t) => [t.id, t.name, t.single, t.docs[0].path]), [['security', 'Security', true, 'docs/security.md']]);
+  assert.equal(readDocs(answer({ entries: [entry('a.md', '# A')] }), 'o/r')[0].single, false);
+});
+
+test('a tab of one file shows the document at once, without a list, search field or back link', () => {
+  const d = { repo: 'example/demo', ...demoProject().github() };
+  const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}` };
+  const tab = d.docs.find((t) => t.id === 'security');
+  const html = docsHtml(d, { project: 'demo' }, tab, null, '', ui);
+  for (const part of ['How security works', 'Risks and what we do about them', 'Sensitive data', 'Open']) assert.match(html, new RegExp(part));
+  assert.match(html, /blob\/main\/docs\/security\.md/);
+  assert.doesNotMatch(html, /doc-q|m-back|docs-groups/);
+});
+
 test('the search holds every word, in title or text', () => {
   const docs = [{ title: 'Buttons', text: 'One main button' }, { title: 'Colour', text: 'Never only colour' }, { title: 'Bare', text: null }];
   assert.deepEqual(filterDocs(docs, 'button').map((x) => x.title), ['Buttons']);
