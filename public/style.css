@@ -550,6 +550,10 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .docs-list { display: grid; gap: .4rem; }
 .docs-list a { display: flex; gap: .6rem; align-items: baseline; justify-content: space-between; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); text-decoration: none; }
 .docs-list a:hover { border-color: var(--link); }
+.docs-groups { display: grid; gap: 1.25rem; }
+.docs-group.rest { border-top: 1px solid var(--line); padding-top: 1.25rem; }
+.docs-group h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
+.docs-line { margin: .2rem .8rem 0; font-size: .92rem; }
 .docs-meta { margin: 0; }
 
 /* Feedback */

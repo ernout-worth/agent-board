@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { docsHtml, filterDocs } from '../public/docs.js';
-import { DOC_TABS, docsQuery, readDocs, statusOf, titleOf } from '../src/docs.mjs';
+import { DOC_TABS, docsQuery, groupsOf, readDocs, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 import { demoProject } from './demo.mjs';
 
 const blob = (text, over = {}) => ({ oid: 'abc', byteSize: text?.length ?? 0, isBinary: false, isTruncated: false, text, ...over });
@@ -76,4 +76,63 @@ test('the page lists titles and statuses, and opens one document at the address 
   assert.match(open, /A customer signs in/);
   assert.match(open, /blob\/main\/docs\/adr\/0001-use-email-for-sign-in\.md/);
   assert.match(open, /Back to ADR/);
+});
+
+const tabOf = (readme, names) => readDocs(answer({ entries: [...(readme == null ? [] : [entry('README.md', readme)]), ...names.map((n) => entry(n, `# ${n}\n\nAbout ${n}.`))] }), 'o/r')[0];
+
+test('headings with a list make groups, in the order of the README and of its links', () => {
+  const tab = tabOf('# Index\n\nIntro text with [a](a.md).\n\n## First\n- [B](b.md)\n- [A](./a.md#top)\n\n## Second\n1. [C](c.md)\n', ['a.md', 'b.md', 'c.md']);
+  assert.deepEqual(tab.groups, [{ name: 'First', docs: ['b.md', 'a.md'] }, { name: 'Second', docs: ['c.md'] }]);
+});
+
+test('headings with a table make groups', () => {
+  const tab = tabOf('## Rules\n| Rule | Text |\n|---|---|\n| [One](one.md) | x |\n| [Two](two.md) | y |\n', ['one.md', 'two.md']);
+  assert.deepEqual(tab.groups, [{ name: 'Rules', docs: ['one.md', 'two.md'] }]);
+});
+
+test('a document no heading links to goes into a last group without a name; a link to a file that is not there is ignored', () => {
+  const tab = tabOf('## A\n- [A](a.md)\n- [Gone](gone.md)\n\n## Empty\n- [Gone too](gone.md)\n', ['a.md', 'z.md']);
+  assert.deepEqual(tab.groups, [{ name: 'A', docs: ['a.md'] }, { name: null, docs: ['z.md'] }]);
+});
+
+test('a folder without README.md, or without ## headings in it, is one flat list', () => {
+  assert.equal(tabOf(null, ['a.md']).groups, null);
+  assert.equal(tabOf('# Only a title\n- [A](a.md)\n', ['a.md']).groups, null);
+  assert.equal(groupsOf(undefined, ['a.md']), null);
+});
+
+test('a heading inside a code block is not a group', () => {
+  assert.equal(groupsOf('```\n## Not a group\n- [A](a.md)\n```\n', ['a.md']), null);
+});
+
+test('the line of text is the first plain paragraph after the title, after a status line and a heading', () => {
+  const text = '# ADR-1 · Title\n\nStatus: Accepted\nDate: 2026-01-01\n\n## Context\n\n| a | b |\n|---|---|\n\n- a list item\n\n<!-- a comment\nover two lines -->\n\nThe **real** text, with a [link](x.md) and `code`.\nIt goes on.\n\nSecond paragraph.';
+  assert.equal(summaryOf(text), 'The real text, with a link and code. It goes on.');
+  assert.equal(summaryOf('# T\n\n## Only headings\n- x\n'), null);
+  assert.equal(summaryOf(null), null);
+});
+
+test('a long paragraph is cut at about 200 characters, at a word', () => {
+  const out = summaryOf(`# T\n\n${'word '.repeat(80)}`);
+  assert.ok(out.length <= 201, out.length);
+  assert.match(out, /word…$/);
+});
+
+test('the summary comes with each document', () => {
+  assert.equal(tabOf(null, ['a.md']).docs[0].summary, 'About a.md.');
+});
+
+test('the page shows group names as headings, the line of text, and searches the line', () => {
+  const d = { repo: 'example/demo', ...demoProject().github() };
+  const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}` };
+  const tab = d.docs[0];
+  const list = docsHtml(d, { project: 'demo' }, tab, null, '', ui);
+  assert.match(list, /<h2 id="doc-g0">Accounts<\/h2>/);
+  assert.match(list, /<h2 id="doc-g1">Orders<\/h2>/);
+  assert.match(list, /class="docs-line muted">A customer signs in with an email address\./);
+  assert.ok(list.indexOf('ADR-0001') < list.indexOf('ADR-0002') && list.indexOf('ADR-0002') < list.indexOf('ADR-0003'));
+  assert.equal(list.match(/<h2/g).length, 2);
+  const found = docsHtml(d, { project: 'demo' }, tab, null, 'whole number', ui);
+  assert.match(found, /ADR-0003/);
+  assert.doesNotMatch(found, /<h2|ADR-0001/);
 });

@@ -1,5 +1,6 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
 // The demo moves one ticket every 20 seconds, to show cards changing column.
+import { groupsOf, summaryOf } from '../src/docs.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -29,15 +30,20 @@ export function session(id, title, over = {}) {
 const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- 0001 Shop: Do I need an account to order? No. An email address is enough.\n\n# Open questions\n- Warehouse: How does it say that something is sold out? [gap]\n';
 
 const DOCS = [
-  { id: 'adr', name: 'ADR', docs: [
+  { id: 'adr', name: 'ADR', readme: '# Decisions\n\n## Accounts\n- [Use the email address to sign in](0001-use-email-for-sign-in.md)\n\n## Orders\n| Decision | Status |\n|---|---|\n| [Orders are never deleted](0002-orders-are-never-deleted.md) | Proposed |\n| [Gone](0099-missing.md) | - |\n', docs: [
     ['0001-use-email-for-sign-in.md', '# ADR-0001 · Use the email address to sign in\n\nStatus: Accepted\n\n## Decision\nA customer signs in with an email address. No separate user name.\n\n## Why\nPeople forget user names. See [the shop docs](../api.md).', 'Accepted'],
     ['0002-orders-are-never-deleted.md', '# ADR-0002 · Orders are never deleted\n\n**Status:** Proposed\n\n## Decision\nAn order is marked cancelled; its row stays.', 'Proposed'],
+    ['0003-prices-in-cents.md', '# ADR-0003 · Prices are whole cents\n\nStatus: Accepted\n\nA price is stored as a whole number of cents, so that a total never has a rounding error.', 'Accepted'],
   ] },
-  { id: 'design', name: 'Design system', docs: [
+  { id: 'design', name: 'Design system', readme: '# Design\n\n## Actions\n- [Buttons](buttons.md)\n\n## Look\n- [Colour](colour.md)\n', docs: [
     ['buttons.md', '# Buttons\n\nOne main button per screen. Its text says what happens next.\n\n- Never grey out a button without saying why.', null],
     ['colour.md', '# Colour\n\nColour is never the only way to tell things apart.', null],
+    ['spacing.md', '# Spacing\n\nSpace comes in steps of **eight pixels**, so that a screen has a rhythm.', null],
   ] },
-].map((t) => ({ ...t, docs: t.docs.map(([name, text, status]) => ({ name, path: `docs/${t.id === 'adr' ? 'adr' : 'design'}/${name}`, version: sha('d'), title: text.match(/^# (.+)$/m)[1], status, text, url: `https://github.com/${REPO}/blob/main/docs/${t.id === 'adr' ? 'adr' : 'design'}/${name}` })) }));
+].map(({ readme, ...t }) => {
+  const docs = t.docs.map(([name, text, status]) => ({ name, path: `docs/${t.id === 'adr' ? 'adr' : 'design'}/${name}`, version: sha('d'), title: text.match(/^# (.+)$/m)[1], status, summary: summaryOf(text), text, url: `https://github.com/${REPO}/blob/main/docs/${t.id === 'adr' ? 'adr' : 'design'}/${name}` }));
+  return { ...t, docs, groups: groupsOf(readme, docs.map((x) => x.name)) };
+});
 
 // The open questions of the demo brief, as the lead writes them.
 const RETURNS = [

@@ -63,7 +63,7 @@ De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In beh
 - stories: AB
 
 ## Documenten
-De tabs ADR en Design system: de besluiten en designregels van het project, alleen lezen.
+De tabs ADR en Design system: de besluiten en designregels van het project, alleen lezen. De groepen komen uit de README.md van de map; de regel tekst onder een titel is de eerste alinea van het document.
 - place: in Pagina van het bord
 - stories: AB
 

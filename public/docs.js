@@ -5,7 +5,7 @@ import { esc, markdown } from './markdown.js';
 export function filterDocs(docs, query) {
   const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   return docs.filter((x) => {
-    const hay = `${x.title}\n${x.text ?? ''}`.toLowerCase();
+    const hay = `${x.title}\n${x.summary ?? ''}\n${x.text ?? ''}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }
@@ -16,11 +16,17 @@ export function docsHtml(d, r, tab, item, query, ui) {
   const open = item && tab.docs.find((x) => x.name === item);
   if (open) return openHtml(d, r, tab, open, ui);
   const shown = filterDocs(tab.docs, query);
-  const row = (x) => `<li><a href="${esc(ui.href({ project: r.project, view: tab.id, item: x.name }))}"><strong>${esc(x.title)}</strong>${x.status ? `<span class="tag">${esc(x.status)}</span>` : ''}</a></li>`;
+  const row = (x) => `<li><a href="${esc(ui.href({ project: r.project, view: tab.id, item: x.name }))}"><strong>${esc(x.title)}</strong>${x.status ? `<span class="tag">${esc(x.status)}</span>` : ''}</a>${x.summary ? `<p class="docs-line muted">${esc(x.summary)}</p>` : ''}</li>`;
+  const found = new Set(shown);
+  const groups = (tab.groups ?? [{ name: null, docs: tab.docs.map((x) => x.name) }])
+    .map((g) => ({ name: g.name, docs: g.docs.map((n) => tab.docs.find((x) => x.name === n)).filter((x) => x && found.has(x)) }))
+    .filter((g) => g.docs.length);
+  const named = groups.some((g) => g.name);
+  const block = (g, i) => `<section class="docs-group${g.name || !named ? '' : ' rest'}"${g.name ? ` aria-labelledby="doc-g${i}"` : ''}>${g.name ? `<h2 id="doc-g${i}">${esc(g.name)}</h2>` : ''}<ul class="plain docs-list">${g.docs.map(row).join('')}</ul></section>`;
   return `<div class="docs"><h1>${esc(tab.name)}</h1>
     <p class="docs-find"><label for="doc-q">Search in ${esc(tab.name)}</label><input id="doc-q" type="search" value="${esc(query)}" autocomplete="off" aria-controls="doc-list"></p>
     <p class="muted" role="status">${shown.length === tab.docs.length ? `${tab.docs.length} ${tab.docs.length === 1 ? 'document' : 'documents'}` : `${shown.length} of ${tab.docs.length} match`}</p>
-    <ul class="plain docs-list" id="doc-list">${shown.map(row).join('')}</ul>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}</div>`;
+    <div id="doc-list" class="docs-groups${named ? ' named' : ''}">${groups.map(block).join('')}</div>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}</div>`;
 }
 
 function openHtml(d, r, tab, x, ui) {

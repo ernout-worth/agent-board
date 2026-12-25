@@ -22,12 +22,76 @@ export const statusOf = (text) => text?.match(/^[ \t]*[*_]*Status[*_]*[ \t]*:[*_
 
 const isDoc = (name) => /\.md$/i.test(name) && name.toLowerCase() !== 'readme.md';
 
-function documentOf({ repo, branch, path, name, blob }) {
-  const text = blob.text != null && !blob.isBinary && !blob.isTruncated && blob.byteSize <= MAX_BYTES ? blob.text : null;
-  return { name, path, version: blob.oid, title: titleOf(text, name), status: statusOf(text), text, url: `https://github.com/${repo}/blob/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}` };
+const SUMMARY_MAX = 200;
+const plainText = (s) =>
+  s
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/[`*_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** The first paragraph of plain text after the title, without markup, cut at about 200 characters at a word. Headings, tables, lists, quotes, code, comments and `Key: value` lines are skipped. */
+export function summaryOf(text) {
+  if (!text) return null;
+  const lines = text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
+  const title = lines.findIndex((l) => /^# +\S/.test(l));
+  let fence = false;
+  let para = [];
+  for (const line of lines.slice(title + 1)) {
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; if (para.length) break; continue; }
+    const t = line.trim();
+    const skip = fence || /^(#{1,6}\s|\||>|[-*+]\s|\d+[.)]\s|[-*_]{3,}$|={3,}$)/.test(t) || /^[*_]*[A-Z][\w-]*( [\w-]+){0,2}[*_]*\s*:[*_]*(\s+\S|$)/.test(t);
+    if (!t || skip) { if (para.length) break; continue; }
+    para.push(t);
+  }
+  const out = plainText(para.join(' '));
+  if (!out) return null;
+  if (out.length <= SUMMARY_MAX) return out;
+  const cut = out.slice(0, SUMMARY_MAX + 1);
+  const at = cut.lastIndexOf(' ');
+  return `${cut.slice(0, at > SUMMARY_MAX / 2 ? at : SUMMARY_MAX).replace(/[\s,;:.\-–—]+$/, '')}…`;
 }
 
-/** The tabs that have at least one document: [{ id, name, docs }]. A folder or file that is not there gives nothing. */
+/** The groups a folder's README.md makes: each `## ` heading, in order, with the documents it links to (in a list or a table), in the order of the links. A document no heading links to goes into a last group without a name (`name: null`). No README, or no `## ` heading in it: null, one flat list. */
+export function groupsOf(readme, names) {
+  if (!readme) return null;
+  const known = new Map(names.map((n) => [n.toLowerCase(), n]));
+  const groups = [];
+  const placed = new Set();
+  let fence = false;
+  let current = null;
+  for (const line of readme.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    if (fence) continue;
+    const h = line.match(/^## +(.+?) *#*\s*$/);
+    if (h) {
+      current = { name: plainText(h[1]), docs: [] };
+      groups.push(current);
+      continue;
+    }
+    if (!current || !/^\s*([-*+]|\d+[.)])\s|^\s*\|/.test(line)) continue;
+    for (const m of line.matchAll(/\]\(\s*<?([^)\s>]+)/g)) {
+      let target = m[1].split(/[#?]/)[0];
+      try { target = decodeURIComponent(target); } catch { /* keep as written */ }
+      const name = known.get(target.replace(/^\.\//, '').toLowerCase());
+      if (name && !placed.has(name)) { placed.add(name); current.docs.push(name); }
+    }
+  }
+  if (!groups.length) return null;
+  const rest = names.filter((n) => !placed.has(n));
+  const out = groups.filter((g) => g.docs.length);
+  if (rest.length) out.push({ name: null, docs: rest });
+  return out;
+}
+
+function documentOf({ repo, branch, path, name, blob }) {
+  const text = blob.text != null && !blob.isBinary && !blob.isTruncated && blob.byteSize <= MAX_BYTES ? blob.text : null;
+  return { name, path, version: blob.oid, title: titleOf(text, name), status: statusOf(text), summary: summaryOf(text), text, url: `https://github.com/${repo}/blob/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}` };
+}
+
+/** The tabs that have at least one document: [{ id, name, docs, groups }]. `groups` is [{ name, docs: [file name] }], or null for one flat list. A folder or file that is not there gives nothing. */
 export function readDocs(data, repo, tabs = DOC_TABS) {
   const branch = data?.defaultBranchRef?.name ?? 'HEAD';
   return tabs
@@ -35,7 +99,9 @@ export function readDocs(data, repo, tabs = DOC_TABS) {
       const found = data?.[tab.id];
       const files = !found ? [] : found.entries ? found.entries.filter((e) => e.type === 'blob' && e.object && isDoc(e.name)).map((e) => ({ path: e.path, name: e.name, blob: e.object })) : found.oid ? [{ path: tab.path, name: tab.path.split('/').pop(), blob: found }] : [];
       const docs = files.map((f) => documentOf({ repo, branch, ...f })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-      return { id: tab.id, name: tab.name, docs };
+      const readme = found?.entries?.find((e) => e.type === 'blob' && e.name.toLowerCase() === 'readme.md')?.object;
+      const groups = groupsOf(readme?.text, docs.map((x) => x.name));
+      return { id: tab.id, name: tab.name, docs, groups };
     })
     .filter((t) => t.docs.length);
 }

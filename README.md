@@ -68,7 +68,8 @@ A mistake is shown above the map with its line; the rest is still drawn. `node t
 
 The tabs ADR and Design system come after Specs, and only for a project that has at least one document for them. They read the default branch on GitHub: `docs/adr/` and `docs/design/`. A folder gives every `.md` file in it except `README.md`, sorted by name; a path to one `.md` file works too. One table in `src/docs.mjs` says which tab shows what, so another tab, such as Security, is one line there.
 
-- The list shows each document's title (its first `# ` heading, otherwise the file name) and its status (the line `Status:`, if there is one). The search field filters on title and text.
+- The list shows each document's title (its first `# ` heading, otherwise the file name), its status (the line `Status:`, if there is one) and a line of text under it: the first paragraph of plain text after the title. Headings, tables, lists, quotes, comments and `Key: value` lines are skipped, markup is taken out, and it is cut at about 200 characters, at a word. The search field filters on title, that line and text.
+- **Groups** come from the folder's own `README.md`. Each `## ` heading in it is a group, in that order, with the documents of the same folder that it links to (in a list or a table), in the order of the links. A document no heading links to goes into a last group without a name. No `README.md`, or no `## ` heading in it: one flat list. A link to a file that is not there is ignored. A group without a match in the search is not shown. The group names are headings (`h2`), so a screen reader can jump between them.
 - A click shows the whole document. Links in it that point to other files go to GitHub. The address is `#/<project>/<tab>/<file>`, so a link works, and back too.
 - A document that is too big, or not text, shows only its title and a link.
 - The tabs only read. Changing or removing a document is not in the board yet.
