@@ -13,9 +13,9 @@ import { buildFeedback, cleanOrder, feedbackColumn, cleanReason, feedbackBlocks,
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
-import { addIdea, commitMessages, decideFeedback, mergePr, readAccounts } from './src/github.mjs';
+import { addIdea, commitMessages, decideFeedback, ideaToTicket, mergePr, readAccounts } from './src/github.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
-import { cleanIdea, ideaBlocks } from './src/ideas.mjs';
+import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
 import { readBriefs, readDesigns } from './src/local.mjs';
 import { readOrder, writeOrder } from './src/order.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
@@ -256,6 +256,32 @@ async function decide(project, route, body) {
   return { message: { accept: 'Accepted.', reject: 'Rejected. The reason is on the issue.', ticket: `Made a ticket: FB-${number} is on Board now.` }[action] };
 }
 
+const ticketing = new Set();
+
+/** Make a ticket of an idea: the same issue, in the same private repository. Checked again on fresh GitHub data. */
+async function ideaTicket(project, number) {
+  if (!project.repo) throw new Refused('This project has no repository on GitHub.');
+  const entry = await fromGitHub(project, true);
+  if (entry.error) throw new Refused(entry.error);
+  const { issues = [], isPrivate = false } = entry.data ?? {};
+  const issue = issues.find((i) => i.number === number);
+  const blocked = ideaTicketBlocks(issue, isPrivate);
+  if (blocked) throw new Refused(blocked);
+  const key = `${project.id}/idea-${number}`;
+  if (ticketing.has(key)) throw new Refused('This idea is being handled already.');
+  ticketing.add(key);
+  try {
+    if (demo) demo.ideaTicket(number);
+    else await ideaToTicket(project, { isPrivate, issue });
+  } catch (e) {
+    throw new Refused(e.message);
+  } finally {
+    ticketing.delete(key);
+  }
+  if (!demo) await fromGitHub(project, true);
+  return { message: `Made a ticket: IDEA-${number} is on Board now.` };
+}
+
 const typing = new Set();
 
 /** A new idea, typed on the page: an issue with the label `idea` on GitHub, and a request file for the lead. Checked again on fresh GitHub data. */
@@ -424,12 +450,13 @@ const server = createServer(async (req, res) => {
       const change = !demo && /^\/api\/setup\/(add|new|remove)$/.exec(path)?.[1];
       const f = !demo && /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/(add|remove)$/.exec(path);
       const owner = f && projects.find((p) => p.id === f[1]);
-      const idea = /^\/api\/projects\/([\w-]+)\/ideas$/.exec(path);
+      const idea = /^\/api\/projects\/([\w-]+)\/ideas(?:\/(\d+)\/(ticket))?$/.exec(path);
       const typer = idea && projects.find((p) => p.id === idea[1]);
       const ans = /^\/api\/projects\/([\w-]+)\/briefs\/([\w-]+)\/(answer|approve)$/.exec(path);
       const asked = ans && projects.find((p) => p.id === ans[1]);
       if (!project && !change && !owner && !judge && !asked && !typer) return send(res, 404, 'Not found');
       try {
+        if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
         if (typer) return send(res, 200, await typeIdea(typer, await readBody(req, 13_000)));
         if (asked && ans[3] === 'approve') return send(res, 200, await approveBrief(asked, ans[2]));
         if (asked) return send(res, 200, await answerBrief(asked, ans[2], await readBody(req, 12_000)));

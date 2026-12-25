@@ -35,6 +35,24 @@ export function buildIdeas({ issues, epics = [] }) {
   return order.filter((k) => groups.has(k)).map((k) => groups.get(k));
 }
 
+/**
+ * Why a click on Make ticket can't go through, or null. `issue` is the fresh issue from GitHub:
+ * { number, labels, state }. Nothing is written to a repository that is not known to be private.
+ */
+export function ideaTicketBlocks(issue, isPrivate) {
+  if (isPrivate !== true) return 'This repository is not private, so the board does not change ideas in it.';
+  if (!issue || !isIdea(issue)) return 'That issue is not an idea.';
+  if (issue.state !== 'OPEN') return `Idea #${issue.number} is closed. Only an open idea can become a ticket.`;
+  if (labelsOf(issue).includes('status:ticket')) return `Idea #${issue.number} is a ticket already. Look at the board again.`;
+  return null;
+}
+
+/** The title of an idea that becomes a ticket: IDEA-<number> · <title>, unless it starts with IDEA-<number> already. */
+export function ticketTitle(number, title = '') {
+  const t = title.replaceAll('`', '').trim();
+  return new RegExp(`^IDEA-${number}(?!\\d)`).test(t) ? t : `IDEA-${number} · ${t}`;
+}
+
 export const MAX_IDEA = 2000;
 const MAX_TITLE = 100;
 

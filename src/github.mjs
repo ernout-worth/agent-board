@@ -1,9 +1,9 @@
-// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea and sortIdea.
+// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, sortIdea and ideaToTicket.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
 import { docsQuery, readDocs as docsFrom } from './docs.mjs';
-import { cleanIdea, ideaBlocks, ideaTitle } from './ideas.mjs';
+import { cleanIdea, ideaBlocks, ideaTicketBlocks, ideaTitle, ticketTitle } from './ideas.mjs';
 
 const run = promisify(execFile);
 
@@ -102,6 +102,37 @@ export async function addIdea({ repo, account }, { isPrivate, text }) {
     });
     const url = (await gh(args.issue, account)).trim().split('\n').pop();
     return { number: Number(/\/issues\/(\d+)$/.exec(url)?.[1]) || null, title: args.issue[args.issue.indexOf('--title') + 1], url };
+  } catch (e) {
+    throw new Error(`GitHub did not take it: ${lastLine(e)}`);
+  }
+}
+
+/**
+ * The gh calls for an idea that becomes a ticket: the label `status:ticket` (made when the repository has none),
+ * then one edit on the same issue: the label added and IDEA-<number> in front of the title (not when it has it).
+ * `issue` is the fresh issue: { number, title, labels, state }. Refuses itself, whoever calls it, when the repository
+ * is not known to be private or the issue is not an open idea that is not a ticket yet.
+ */
+export function ideaTicketArgs({ repo, isPrivate, issue }) {
+  const blocked = ideaTicketBlocks(issue, isPrivate);
+  if (blocked) throw new Error(blocked);
+  const n = String(issue.number);
+  const title = ticketTitle(issue.number, issue.title);
+  return {
+    label: labelArgs({ repo, name: 'status:ticket' }),
+    edit: ['issue', 'edit', n, '--repo', repo, '--add-label', 'status:ticket', ...(title === issue.title.replaceAll('`', '').trim() ? [] : ['--title', title])],
+  };
+}
+
+/** Writes the ticket of an idea to GitHub, as the project's account. */
+export async function ideaToTicket({ repo, account }, { isPrivate, issue }) {
+  const args = ideaTicketArgs({ repo, isPrivate, issue });
+  try {
+    await gh(args.label, account).catch((e) => {
+      // Exists already: leave it as it is.
+      if (!/already exists/i.test(e.stderr || e.message)) throw e;
+    });
+    await gh(args.edit, account);
   } catch (e) {
     throw new Error(`GitHub did not take it: ${lastLine(e)}`);
   }

@@ -10,6 +10,7 @@ C. **Een vraag beantwoorden.** De gebruiker kiest bij een brief in concept een o
 D. **Idee typen.** De gebruiker typt een idee; de server zet het als issue in de besloten repository en bewaart op deze computer dat de lead het moet indelen.
 E. **Een brief goedkeuren.** De gebruiker keurt een brief zonder open vragen goed; de server bewaart het op deze computer, de lead zet de brief op goedgekeurd en start de architect.
 F. **Idee indelen.** De lead hoort dat de gebruiker een idee typte, of de gebruiker zegt het in de chat; de lead deelt het in bij een open epic of laat het onder Geen epic. Het commando schrijft alleen het label epic:<nummer> naar GitHub, in een besloten repository.
+G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij een idee; de server kijkt na dat het een open idee is in een besloten repository en zet op hetzelfde issue het label status:ticket en IDEA-<nummer> voor de titel. Het idee staat daarna als kaart in Ready op Board, in de baan van zijn epic; de lead schrijft het ticket uit.
 
 # Parts
 
@@ -28,7 +29,7 @@ Kijkt op het bord en beslist met de knoppen.
 ## Server van het bord
 Leest alles, voegt het samen en schrijft alleen na een klik.
 - place: middle
-- steps: 1 2 A B C D E
+- steps: 1 2 A B C D E G
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - never: Luistert naar een andere computer.
@@ -39,6 +40,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - to GitHub: merge [A]
 - to GitHub: accepteren, afwijzen of een ticket maken van een melding
 - to GitHub: een nieuw idee [D]
+- to GitHub: van een idee een ticket maken [G]
 - to Pagina van het bord: alles per project [3]
 - to Gegevens op deze computer: fixverzoeken [B]
 - to Gegevens op deze computer: antwoorden bij een brief [C]
@@ -63,7 +65,7 @@ Waar het project om gaat, wat er wacht (met per review de samenvatting en de kno
 - place: in Pagina van het bord
 
 ## Feedback
-De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Daarnaast een eigen kolom Ideeën: de ideeën van de gebruiker (issues met het label idea), per epic of onder Geen epic. Hij typt er een bij. Alleen als de repository besloten is, ook zonder meldingen of ideeën.
+De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Daarnaast een eigen kolom Ideeën: de ideeën van de gebruiker (issues met het label idea), per epic of onder Geen epic. Hij typt er een bij en maakt van een idee met één klik een ticket (IDEA-<nummer>, in de baan van zijn epic). Alleen als de repository besloten is, ook zonder meldingen of ideeën.
 - place: in Pagina van het bord
 - technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, public/feedback.js
 - never: Toont meldingen of ideeën van een openbare repository.
@@ -104,6 +106,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D17 Team: Maakt de lead een epic of een ticket van een idee? Nee. Hij deelt het alleen in bij een bestaand epic, of laat het onder Geen epic. Een ticket maken is de knop van de gebruiker.
 - D18 Team: Doet de security specialist bij elk project mee? Nee. Alleen bij een project met een besloten repository waar hij aanstaat.
 - D19 Team: Telt een nieuw beeld van de beveiliging meteen? Nee. Pas als de gebruiker de pull request merget; de gewone reviewer kijkt hem eerst na.
+- D20 Feedback: Krijgt de lead een bericht als een idee een ticket wordt? Nee. Het idee staat op Board in Ready, en de lead schrijft het uit zoals een ticket uit een melding.
 
 # Open questions
 - Documenten: Hoe gaat wijzigen straks, als een project zijn ADR's uit een ander document maakt? [gap]

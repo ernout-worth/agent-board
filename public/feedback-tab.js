@@ -35,7 +35,7 @@ async function feedbackAct(path, body, focus) {
   fbDraft.notice = null;
   render();
   try {
-    const res = await fetch(`/api/projects/${state.data.id}/feedback/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await fetch(`/api/projects/${state.data.id}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) throw new Error(await res.text());
     $('said').textContent = (await res.json()).message;
     fbDraft = { rejecting: null, reason: '', error: null, notice: null, busy: false };
@@ -57,11 +57,13 @@ const moved = (list, n, to) => {
 };
 
 $('view').addEventListener('click', (e) => {
+  const idea = e.target.closest('[data-idea-ticket]');
+  if (idea) return feedbackAct(`ideas/${Number(idea.dataset.n)}/ticket`, {});
   const fb = e.target.closest('[data-fb]');
   if (fb) {
     const n = Number(fb.dataset.n);
     const act = fb.dataset.fb;
-    if (act === 'accept' || act === 'ticket') return feedbackAct(`${n}/${act}`, {});
+    if (act === 'accept' || act === 'ticket') return feedbackAct(`feedback/${n}/${act}`, {});
     if (act === 'reject' || act === 'cancel') {
       fbDraft = { rejecting: act === 'reject' ? n : null, reason: '', error: null, notice: null, busy: false };
       render();
@@ -72,7 +74,7 @@ $('view').addEventListener('click', (e) => {
       const at = list.indexOf(n);
       const to = act === 'up' ? at - 1 : at + 1;
       const other = act === 'up' ? 'down' : 'up';
-      return feedbackAct('order', { order: moved(list, n, to) }, `[data-fb="${to === 0 || to === list.length - 1 ? other : act}"][data-n="${n}"]`);
+      return feedbackAct('feedback/order', { order: moved(list, n, to) }, `[data-fb="${to === 0 || to === list.length - 1 ? other : act}"][data-n="${n}"]`);
     }
   }
 });
@@ -86,7 +88,7 @@ $('view').addEventListener('submit', (e) => {
   if (!form) return;
   e.preventDefault();
   fbDraft.reason = form.elements.reason.value;
-  feedbackAct(`${form.dataset.fbForm}/reject`, { reason: fbDraft.reason });
+  feedbackAct(`feedback/${form.dataset.fbForm}/reject`, { reason: fbDraft.reason });
 });
 // Dragging inside Accepted. The buttons do the same for the keyboard.
 let dragging = null;
@@ -116,7 +118,7 @@ $('view').addEventListener('drop', (e) => {
   const list = acceptedNumbers();
   const [n, to] = [dragging, list.indexOf(Number(li.dataset.n))];
   dragging = null;
-  if (n !== Number(li.dataset.n)) feedbackAct('order', { order: moved(list, n, to) }, `.fb-item[data-n="${n}"] .card`);
+  if (n !== Number(li.dataset.n)) feedbackAct('feedback/order', { order: moved(list, n, to) }, `.fb-item[data-n="${n}"] .card`);
 });
 $('view').addEventListener('input', (e) => {
   if (e.target.id === 'fb-reason') fbDraft.reason = e.target.value;

@@ -83,6 +83,11 @@ export function demoProject() {
       typed.push({ number: 100 + typed.length, text, at: Date.now() });
       return 'Added. The lead sorts it under an epic.';
     },
+    // Same issue: the label status:ticket and IDEA-<number> in the title. It stays in Ready.
+    ideaTicket(number) {
+      const i = this.github().issues.find((x) => x.number === number);
+      changed[number] = { title: `IDEA-${number} · ${i.title}`, labels: [...i.labels, 'status:ticket'] };
+    },
     decide(number, action, reason) {
       const i = this.github().issues.find((x) => x.number === number);
       if (action === 'ticket') {
@@ -123,7 +128,7 @@ export function demoProject() {
         issue(21, 'Show delivery times per country', { labels: ['idea', 'epic:3'], body: 'Not an epic, so no epic.', createdAt: hours(23) }),
         issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7' }),
-      ].map(decided).concat(typed.map((t) => issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() }))),
+      ].map(decided).concat(typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(11, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in', ...(merged ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) }),
         ...(moved() ? [pull(12, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),

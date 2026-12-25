@@ -19,8 +19,8 @@ export function splitTitle(title) {
   return m ? { key: m[1], name: m[2] } : { key: null, name: title.trim() };
 }
 
-/** The key of an issue: the one in its title. A ticket made from a report is FB-<number> without one, so it is still found. */
-export const keyOf = (issue) => splitTitle(issue.title).key ?? (isTicket(issue) ? `FB-${issue.number}` : null);
+/** The key of an issue: the one in its title. A ticket made from a report is FB-<number>, one from an idea IDEA-<number>, without one in the title, so it is still found. */
+export const keyOf = (issue) => splitTitle(issue.title).key ?? (isTicket(issue) ? `${isIdea(issue) ? 'IDEA' : 'FB'}-${issue.number}` : null);
 
 /** Reads the "Depends on:" line. Returns [{ repo, number }], repo null for this repository. */
 export function parseDependencies(body = '') {
@@ -287,7 +287,9 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, briefs =
   );
   for (const card of cards) {
     const listed = epics.find((e) => e.groups.some((g) => g.items.some((i) => i.number != null && i.number === card.number)));
-    card.epic = parentOf.get(card.number) ?? listed?.number ?? null;
+    // An idea that became a ticket keeps its label epic:<n>, when #n is an epic. A sub-issue or a list of an epic wins.
+    const labelled = (card.labels ?? []).map((l) => /^epic:(\d+)$/.exec(l.trim())?.[1]).filter(Boolean).map(Number).find((n) => epics.some((e) => e.number === n));
+    card.epic = parentOf.get(card.number) ?? listed?.number ?? labelled ?? null;
   }
 
   return { columns: COLUMNS, cards, epics };

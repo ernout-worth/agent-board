@@ -38,7 +38,8 @@ export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
   const of = (id) => f.items.filter((x) => x.column === id);
   const cols = f.columns.map((c) => `<section class="fb-col" aria-label="${esc(c.title)}"><h2>${esc(c.title)} <span class="count">${of(c.id).length}</span></h2><p class="hint">${esc(c.hint)}</p><ul class="cards"${c.id === 'accepted' ? ' data-fb-list' : ''}>${of(c.id).map(card).join('')}</ul></section>`);
   const no = of(f.rejected.id);
-  const idea = (x) => `<li class="idea-item"><a class="card" href="${esc(ui.href({ project: r.project, view: 'feedback', item: String(x.number) }))}"><span class="name">${esc(x.name)}</span></a></li>`;
+  const idea = (x) => `<li class="idea-item"><a class="card" href="${esc(ui.href({ project: r.project, view: 'feedback', item: String(x.number) }))}"><span class="name">${esc(x.name)}</span></a>
+    <div class="fb-actions">${ideaTicketButton(x, fb)}</div></li>`;
   const groups = (f.ideas ?? []).map((g) => `<h3>${g.epic ? `${esc(g.epic.name)} <span class="muted">#${g.epic.number}</span>` : 'No epic'}</h3><ul class="cards">${g.items.map(idea).join('')}</ul>`);
   const ideaCount = (f.ideas ?? []).reduce((n, g) => n + g.items.length, 0);
   const typed = ui.idea ?? {};
@@ -56,10 +57,15 @@ export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
     ${f.items.length ? `<details class="fb-rejected"><summary>${esc(f.rejected.title)} <span class="count">${no.length}</span></summary>${no.length ? `<ul class="cards">${no.map(card).join('')}</ul>` : '<p class="muted">Nothing was rejected.</p>'}</details>` : ''}</div>`;
 }
 
+/** One click, no second question, like Make ticket on a report. */
+const ideaTicketButton = (x, fb) => `<button type="button" data-idea-ticket data-n="${x.number}"${fb.busy ? ' disabled' : ''}>Make ticket</button>`;
+
 function openHtml(d, r, x, ticketColumns, ui) {
-  return `<div class="docs"><a class="m-back" href="${esc(ui.href({ project: r.project, view: 'feedback' }))}">${ui.ic('back')}Back to Feedback</a>
+  const fb = ui.fb ?? {};
+  return `<div class="docs">${'epic' in x && fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}<a class="m-back" href="${esc(ui.href({ project: r.project, view: 'feedback' }))}">${ui.ic('back')}Back to Feedback</a>
     <h1>${esc(x.name)}</h1>
     <p class="docs-meta"><span class="tags">${tags(x)}</span> <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Open issue #${x.number} on GitHub</a></p>
     ${'epic' in x ? `<p class="docs-meta">Epic: ${x.epic ? `<a href="${esc(x.epic.url)}" target="_blank" rel="noopener noreferrer">${esc(x.epic.name)} (#${x.epic.number})</a>` : 'No epic'}</p>` : ''}
+    ${'epic' in x ? `<div class="fb-actions">${ideaTicketButton(x, fb)}</div>` : ''}
     <div class="md page">${markdown(x.body, d.repo)}</div></div>`;
 }

@@ -35,7 +35,7 @@ const storiesOf = (e) => new Set(e.groups.flatMap((g) => g.items).map((i) => i.n
 
 function filterHtml(d) {
   // An epic that only holds other epics has no cards to show.
-  const useful = d.epics.filter((e) => e.state !== 'CLOSED' && d.cards.some((c) => c.number != null && storiesOf(e).has(c.number)));
+  const useful = d.epics.filter((e) => e.state !== 'CLOSED' && d.cards.some((c) => c.number != null && (storiesOf(e).has(c.number) || c.epic === e.number)));
   if (useful.length < 2) return '';
   const now = chosenEpic(d)?.number;
   return `<p class="filter"><label>Show <select id="epic"><option value="">all tickets</option>${useful
@@ -73,7 +73,7 @@ export function boardHtml(d, r) {
   const filter = filterHtml(d);
   const chosen = filter ? chosenEpic(d) : null;
   const only = chosen && storiesOf(chosen);
-  const lanes = only ? [{ id: String(chosen.number), epic: chosen, cards: d.cards.filter((c) => only.has(c.number)), rank: 0 }] : lanesOf(d);
+  const lanes = only ? [{ id: String(chosen.number), epic: chosen, cards: d.cards.filter((c) => only.has(c.number) || c.epic === chosen.number), rank: 0 }] : lanesOf(d);
   const shown = lanes.flatMap((l) => l.cards);
   const count = (cards, c) => cards.filter((x) => x.column === c.id).length;
   const widths = d.columns.map((c) => `minmax(0,${count(shown, c) ? 1 : 0.6}fr)`).join(' ');
