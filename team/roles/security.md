@@ -28,7 +28,7 @@ Applies to a plan that names a new dependency, and to a change that adds or upgr
   - loaded from another site at run time;
   - in a folder or on a list the scan skips.
 
-  What works is a fixed version in a file the scan reads, such as the package list with its lock file, or the image definition. Read how the project's scan is set up (the workflow or its settings). Assume nothing.
+  What works depends on what the scan scans. A scan of the code reads the package list with its lock file; a base image is only checked when the project scans the image itself. Read how the project's scan is set up (the workflow or its settings), including what it scans. Assume nothing.
 - **No scan found:** if the project has no Trivy scan, or you can't find how it is set up, say so. A `question` in a plan, a `note` in a change, and "Open" in `docs/security.md`. Don't guess.
 - What is `important` stays as it is under "A change".
 
