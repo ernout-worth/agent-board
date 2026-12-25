@@ -58,7 +58,8 @@ export function question(item) {
 
 /**
  * Open questions: a list where a point may have indented options under it.
- * [{ item, q, advice, options: [{ text, advised }] }], `item` being the point as written, and null when the text is more than such a list.
+ * [{ item, q, advice, options: [{ text, detail, advised }] }], `item` being the point as written, and null when the text is more than such a list.
+ * A deeper bullet under an option is its `detail`: the choice stays short, the detail is shown apart.
  * An option that starts with "Advies:" or "Recommendation:" is the lead's advice. Only the first one counts.
  */
 export function questions(text) {
@@ -68,12 +69,15 @@ export function questions(text) {
     const top = /^[-*+]\s+(.+)$/.exec(line);
     const sub = /^(\s+)[-*+]\s+(.+)$/.exec(line);
     const last = out[out.length - 1];
-    if (top) out.push({ item: top[1].trim(), options: [] });
+    if (top) out.push({ item: top[1].trim(), options: [], details: [] });
     else if (sub && last) {
       last.indent ??= sub[1].length;
       // A bullet deeper than the options is a detail of the option above it, not another choice.
-      if (sub[1].length > last.indent && last.options.length) last.options[last.options.length - 1] += ` ${sub[2].trim()}`;
-      else last.options.push(sub[2].trim());
+      if (sub[1].length > last.indent && last.options.length) last.details[last.options.length - 1] = [last.details[last.options.length - 1], sub[2].trim()].filter(Boolean).join(' ');
+      else {
+        last.options.push(sub[2].trim());
+        last.details.push('');
+      }
     }
     else if (last && /^\s+(?![-*+]\s|\d+[.)]\s)\S/.test(line)) {
       if (last.options.length) last.options[last.options.length - 1] += ` ${line.trim()}`;
@@ -81,15 +85,15 @@ export function questions(text) {
     } else return null;
   }
   if (!out.length) return null;
-  return out.map(({ item, options }) => {
+  return out.map(({ item, options, details }) => {
     let found = false;
     return {
       item,
       ...question(item),
-      options: options.map((o) => {
+      options: options.map((o, i) => {
         const advised = !found && ADVICE.test(o);
         if (advised) found = true;
-        return { text: o.replace(ADVICE, '').trim(), advised };
+        return { text: o.replace(ADVICE, '').trim(), detail: details[i], advised };
       }),
     };
   });

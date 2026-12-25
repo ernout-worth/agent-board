@@ -108,6 +108,8 @@ A ticket in **Your review** has a "Your decision" part under the report.
 - **Approve and merge** asks you to confirm, then squash-merges the PR with the project's `account`. It only works when the report is about the newest commit, at least one check ran and all checks pass, and there is no conflict. The server checks this again on fresh data, and GitHub refuses if a new commit came in meanwhile. The branch stays. The commit text comes from the PR's commits, without lines that name an AI as co-author. To merge with a failing check on purpose, use GitHub.
 - **Fix selected** saves the findings you ticked, and your note, in `data/<project>/fixes/<PR number>.json`. The ticket goes back to Building. A lead that runs `node team.mjs watch` wakes up and sends it to the agent. Without a lead, copy the message from the ticket and paste it in the agent's session. "Withdraw" takes the request back.
 
+- **Answering an open question** works on a brief in draft, under "Still open" on Home and in the brief's own window. Each option of a question is a button, with the lead's advice marked and a detail, if the lead wrote one, as small text under it. "Your own answer" takes up to 2000 characters. Your answer is saved as `data/<project>/answers/<brief>/<n>.json` (the next free number, one file per answer) and the brief itself is never changed. A lead that runs `node team.mjs watch` hears it, updates the brief and runs `node team.mjs brief-done <project> <brief> <n>`, which sets the answer to `done`; then the board no longer shows it. `node team.mjs open` and `status` name the answers that still wait. An approved brief has no buttons.
+
 - **My review is done** is for a PR you reviewed yourself on GitHub. It saves a signal in the same place. The lead that watches, or the next one that opens the project, reads your comments on GitHub. It is not a go to merge.
 
 The server only accepts these clicks from its own page.
@@ -122,6 +124,7 @@ The server only accepts these clicks from its own page.
 - **Briefs:** `data/<project>/briefs/<name>.md`. A brief leaves the board when its `Epic:` line has a number.
 - **Reviewers:** sessions called "Review of PR #27". They show with the review report, not as the agent that builds the ticket.
 - **Review reports:** `data/<project>/reviews/<PR number>.json`.
+- **Answers to open questions:** `data/<project>/answers/<brief>/<n>.json`.
 
 ## The team
 

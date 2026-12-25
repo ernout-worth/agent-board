@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildBoard, externalRefs } from './board.mjs';
 import { readExternal, readDocs, readMap, readReadme, readRepo } from './github.mjs';
+import { readAnswers } from './answers.mjs';
 import { readFixes } from './fixes.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
 import { readPlans } from './start.mjs';
@@ -26,8 +27,8 @@ export async function readGitHub({ repo, account }) {
 
 export async function readLocal(project, root) {
   const data = join(root, 'data', project.id);
-  const [sessions, review, briefs, fixes, plans, mapDraft] = await Promise.all([readSessions(dirOf(project, root)), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null)]);
-  return { ...sessions, reports: review.reports, problems: review.problems, briefs, fixes, plans, mapDraft };
+  const [sessions, review, briefs, fixes, answers, plans, mapDraft] = await Promise.all([readSessions(dirOf(project, root)), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null)]);
+  return { ...sessions, reports: review.reports, problems: review.problems, briefs, fixes, answers, plans, mapDraft };
 }
 
 export async function readProject(project, root) {

@@ -1,5 +1,6 @@
 // The decisions behind the two buttons. Pure functions: no network, no disk.
 import { checksState, reportIsCurrent } from './board.mjs';
+import { questions, readBrief } from '../public/brief.js';
 
 /** Why a PR can't be merged from the board. Empty means it can. */
 export function mergeBlocks(pr, report) {
@@ -76,5 +77,40 @@ export function fixInstructions({ project, card, fix, boardDir }) {
     session: coder?.title ?? null,
     message: lines.join('\n'),
     after: `node team.mjs fix-sent ${project.id} ${fix.pr}`,
+  };
+}
+
+export const MAX_ANSWER = 2000;
+
+/** Turns a click on an option, or a typed answer, into an answer to save. Or says in plain words why not. */
+export function answerRequest({ brief, question, choice, own, answers = [], now = new Date() }) {
+  if (!brief) throw new Error('This brief is not there any more.');
+  if (brief.status !== 'draft') throw new Error('This brief is approved. Tell the lead what should change.');
+  const asked = (questions(readBrief(brief.body).open) ?? []).find((x) => x.item === question);
+  if (!asked) throw new Error('That question is not in the brief any more. Reload the page.');
+  if (answers.some((a) => a.status === 'new' && a.question === question)) throw new Error('This question already has an answer. The lead has not put it in the brief yet.');
+  const picked = typeof choice === 'string' ? asked.options.find((o) => o.text === choice) : null;
+  const text = typeof own === 'string' ? own.trim() : '';
+  if (choice != null && !picked) throw new Error('That is not one of the options. Reload the page.');
+  if (picked && text) throw new Error('Choose an option or write your own answer, not both.');
+  if (!picked && !text) throw new Error('Choose an option, or write your own answer first.');
+  if (text.length > MAX_ANSWER) throw new Error(`Your answer is longer than ${MAX_ANSWER} characters. Make it shorter.`);
+  return { n: Math.max(0, ...answers.map((a) => a.n)) + 1, question, choice: picked?.text ?? null, advised: Boolean(picked?.advised), own: text, at: now.toISOString(), status: 'new' };
+}
+
+/** What the lead does with an answer from the board. */
+export function answerInstructions({ project, brief, answer, boardDir }) {
+  const given = answer.choice ? `chose "${answer.choice}"${answer.advised ? ' (the option the lead advised)' : ''}` : `wrote their own answer: ${answer.own}`;
+  return {
+    project: project.id,
+    brief: brief.slug,
+    message: [
+      `The user answered an open question of the brief \`${brief.path}\` on the agent board.`,
+      `Question: ${answer.question}`,
+      `The user ${given}.`,
+      `Update the brief as in "The brief is live" in \`${boardDir}/team/roles/lead.md\`: the decision under the heading where it belongs, the question out of "Open questions", and the story if it changes.`,
+      'This is the answer to that one question. It is not a go for anything else, and not an approval of the brief.',
+    ].join('\n'),
+    after: `node team.mjs brief-done ${project.id} ${brief.slug} ${answer.n}`,
   };
 }

@@ -157,12 +157,13 @@ export function handoffName({ role, card, brief, mapJob }) {
 }
 
 /** What `/team <code>` starts with: where the project is and what the last lead left. */
-export function openText({ project, steps, briefs, plans, lead, mapProblems, status, boardDir }) {
+export function openText({ answers = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir }) {
   const data = `${boardDir}/data/${project.id}`;
   const out = [`# ${project.name}`, `Code ${project.code ?? '-'}, project ${project.id}, ${project.repo ? `repository ${project.repo} in ${project.dir}` : 'no repository yet'}`, `Data: ${data}`];
   const now = steps?.find((s) => s.current);
   if (now) out.push('', '## Stage', `${steps.map((s) => `${s.done ? '[done]' : s.current ? '[now]' : '[later]'} ${s.short}`).join('  ')}`, `Now: ${now.title}. See "A new project" in team/roles/lead.md.`);
   if (briefs.length) out.push('', '## Briefs', ...briefs.map((b) => `- ${b.name} (${b.status}): ${b.path}`));
+  if (answers.length) out.push('', '## Answers from the board, not in the brief yet', ...answers.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions.')
   if (plans.length) out.push('', '## Plans', ...plans.map((p) => `- ${p.slug}: ${data}/plans/${p.slug}/plan.md, ${p.tickets} tickets`));
   if (mapProblems?.length) out.push('', '## Mistakes in the specs map', ...mapProblems.map((p) => `- Line ${p.line}: ${p.text}`));
   out.push('', '## Handoff from the last lead', lead?.trim() || `None yet. ${status ? 'Go by what is below' : 'Start at the beginning'}, and keep one in ${data}/handoffs/lead.md.`);
@@ -170,11 +171,15 @@ export function openText({ project, steps, briefs, plans, lead, mapProblems, sta
   return out.join('\n');
 }
 
+/** One line per answer that waits for the lead, with the brief it belongs to. */
+export const waitingAnswers = (briefs, bySlug) =>
+  briefs.flatMap((b) => (bySlug[b.slug] ?? []).filter((a) => a.status === 'new').map((a) => `${b.name}: "${a.question}" ${a.choice ? `chose "${a.choice}"` : `wrote "${a.own}"`} (answer ${a.n})`));
+
 const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   const add = (head, rows, max = 12) => {
@@ -185,6 +190,7 @@ export function statusText({ name, cards, columns, before, now = Date.now() }) {
     ...active.filter((c) => c.column === 'review').map((c) => `${label(c)}: review report is in, ${(c.report.findings ?? []).filter((f) => f.status !== 'resolved').length} open findings. ${c.pr.url}`),
     ...active.filter((c) => c.column === 'brief').map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
   ]);
+  add('The user answered a question on the board, not in the brief yet', answers);
   if (before) {
     add('Changed since last time', cards.filter((c) => before[c.id] !== c.column).map((c) => `${label(c)}: ${before[c.id] ? `${title[before[c.id]]} -> ` : 'new in '}${title[c.column]}`));
   }

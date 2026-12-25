@@ -5,14 +5,16 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
-import { fixInstructions, reviewedInstructions } from './src/actions.mjs';
+import { answerInstructions, fixInstructions, reviewedInstructions } from './src/actions.mjs';
+import { markAnswers, readAnswers } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { readAccounts } from './src/github.mjs';
+import { readBriefs } from './src/local.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { readProject } from './src/project.mjs';
 import { findProject, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, openText, reportProblems, settingsProblems, startInstructions, statusText } from './src/team.mjs';
+import { findCard, openText, waitingAnswers, reportProblems, settingsProblems, startInstructions, statusText } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -28,8 +30,9 @@ node team.mjs map <project> [file]         checks the map of the specs
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until the user asks for a fix on the board
-node team.mjs fix-sent <project> <PR number>`;
+node team.mjs watch [project]            waits until the user asks for a fix or answers a question on the board
+node team.mjs fix-sent <project> <PR number>
+node team.mjs brief-done <project> <brief> <answer number>`;
 
 async function main() {
   const args = process.argv.slice(2).filter((a) => !['--hard', '--mute'].includes(a));
@@ -48,7 +51,7 @@ async function main() {
   const status = async (project, board) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, before: last?.columns }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: waitingAnswers(board.briefs, await readAnswers(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -68,7 +71,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here);
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
+    console.log(openText({ answers: waitingAnswers(board.briefs, await readAnswers(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const text = rest[1] ? await readFile(rest[1], 'utf8') : (await readProject(project, here)).map?.text;
@@ -106,18 +109,33 @@ async function main() {
   } else if (command === 'watch') {
     const watched = rest[0] ? [projectOf(rest[0])] : projects;
     // Ends at the first request, which wakes the session that started this in the background.
-    for (;;) {
-      const found = [];
-      for (const project of watched) {
+    // Each kind of request has its own small reader. Another one can be added to the list.
+    const readers = [
+      async (project) => {
         const fresh = Object.values(await readFixes(here, project.id)).filter((f) => f.status === 'new');
-        if (!fresh.length) continue;
+        if (!fresh.length) return [];
         const { cards } = await readProject(project, here);
+        const found = [];
         for (const fix of fresh) {
           const card = cards.find((c) => c.pr?.number === fix.pr);
           if (card?.fix) found.push((fix.kind === 'reviewed' ? reviewedInstructions : fixInstructions)({ project, card, fix, boardDir: here.replaceAll('\\', '/') }));
           else await writeFix(here, project.id, { ...fix, status: 'outdated' });
         }
-      }
+        return found;
+      },
+      async (project) => {
+        const waiting = Object.entries(await readAnswers(here, project.id)).flatMap(([slug, list]) => list.filter((a) => a.status === 'new').map((answer) => ({ slug, answer })));
+        if (!waiting.length) return [];
+        const briefs = await readBriefs(join(here, 'data', project.id, 'briefs'));
+        return waiting.flatMap(({ slug, answer }) => {
+          const brief = briefs.find((b) => b.slug === slug);
+          return brief ? [answerInstructions({ project, brief, answer, boardDir: here.replaceAll('\\', '/') })] : [];
+        });
+      },
+    ];
+    for (;;) {
+      const found = [];
+      for (const project of watched) for (const read of readers) found.push(...(await read(project)));
       if (found.length) return console.log(JSON.stringify(found, null, 2));
       await new Promise((r) => setTimeout(r, 2000));
     }
@@ -136,6 +154,13 @@ async function main() {
     const fix = (await readFixes(here, project.id))[Number(rest[1])];
     if (!fix) throw new Error(`There is no fix request for PR #${rest[1]}.`);
     await writeFix(here, project.id, { ...fix, status: 'sent', sentAt: new Date().toISOString() });
+    console.log('Noted on the board.');
+  } else if (command === 'brief-done') {
+    const project = projectOf(rest[0]);
+    const [, slug, n] = rest;
+    const waiting = ((await readAnswers(here, project.id))[slug] ?? []).filter((a) => a.status === 'new' && (n === String(a.n)));
+    if (!waiting.length) throw new Error(`There is no answer ${n ?? ''} waiting for the brief "${slug ?? ''}".`);
+    await markAnswers(here, project.id, slug, waiting[0].n, 'done');
     console.log('Noted on the board.');
   } else {
     throw new Error(USAGE);

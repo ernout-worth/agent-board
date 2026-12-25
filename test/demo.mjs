@@ -39,11 +39,18 @@ const DOCS = [
   ] },
 ].map((t) => ({ ...t, docs: t.docs.map(([name, text, status]) => ({ name, path: `docs/${t.id === 'adr' ? 'adr' : 'design'}/${name}`, version: sha('d'), title: text.match(/^# (.+)$/m)[1], status, text, url: `https://github.com/${REPO}/blob/main/docs/${t.id === 'adr' ? 'adr' : 'design'}/${name}` })) }));
 
+// The open questions of the demo brief, as the lead writes them.
+const RETURNS = [
+  '- **How long may a customer send something back?** Counted from the day it arrives.\n  - Advies: 30 days.\n    - Most shops do this.\n  - 14 days, as the law asks.',
+  '- Who pays for sending it back? Advies: the customer, unless the shop made a mistake.',
+];
+
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
 export function demoProject() {
   const started = Date.now();
   let merged = false;
+  const given = []; // answers to the open questions of the brief
   const changed = {}; // report number -> what a click changed
   const ticketAt = {}; // report number -> when it became a ticket
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
@@ -95,7 +102,19 @@ export function demoProject() {
         pull(10, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
     }),
-    briefs: () => [{ slug: 'returns', name: 'Returns', status: 'draft', epic: null, body: '## What it is not\n\n- A refund system.\n\n## Open questions\n\n- **How long may a customer send something back?** Counted from the day it arrives.\n  - Advies: 30 days.\n  - 14 days, as the law asks.\n- Who pays for sending it back? Advies: the customer, unless the shop made a mistake.\n\n## For the architect\n\n- Can the warehouse report a return before the customer does?', path: 'data/demo/briefs/returns.md', updatedAt: hours(3) }],
+    // Answers live in memory. After 20 seconds the demo plays the lead: the question leaves "Open questions" and the choice goes under "What it is".
+    answers() {
+      const done = (a) => Date.now() - Date.parse(a.at) > 20_000;
+      return { returns: given.map((a) => ({ ...a, status: done(a) ? 'done' : 'new' })) };
+    },
+    answer: (slug, a) => given.push(a),
+    briefs: () => {
+      const gone = given.filter((a) => Date.now() - Date.parse(a.at) > 20_000);
+      const left = RETURNS.filter((q) => !gone.some((a) => a.question === q.split('\n')[0].slice(2)));
+      const decided = gone.map((a) => `- ${a.choice ?? a.own}`);
+      const body = `## What it is\n\n${decided.length ? decided.join('\n') : '- Customers can send something back.'}\n\n## What it is not\n\n- A refund system.\n\n## Open questions\n\n${left.join('\n')}\n\n## For the architect\n\n- Can the warehouse report a return before the customer does?`;
+      return [{ slug: 'returns', name: 'Returns', status: 'draft', epic: null, body, path: 'data/demo/briefs/returns.md', updatedAt: hours(3) }];
+    },
     sessions: () => [
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #11', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),

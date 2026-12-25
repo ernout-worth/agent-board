@@ -6,6 +6,7 @@
 # Wanneer de gebruiker beslist
 A. **Mergen.** De gebruiker keurt een pull request goed; de server kijkt alles opnieuw na en merget.
 B. **Fix vragen.** De gebruiker kiest bevindingen; de server bewaart die op deze computer en de lead stuurt ze door.
+C. **Een vraag beantwoorden.** De gebruiker kiest bij een brief in concept een optie of typt een antwoord; de server bewaart het op deze computer en de lead werkt de brief bij.
 
 # Parts
 
@@ -24,7 +25,7 @@ Kijkt op het bord en beslist met de knoppen.
 ## Server van het bord
 Leest alles, voegt het samen en schrijft alleen na een klik.
 - place: middle
-- steps: 1 2 A B
+- steps: 1 2 A B C
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - never: Luistert naar een andere computer.
@@ -35,6 +36,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - to GitHub: accepteren, afwijzen of een ticket maken van een melding
 - to Pagina van het bord: alles per project [3]
 - to Gegevens op deze computer: fixverzoeken [B]
+- to Gegevens op deze computer: antwoorden bij een brief [C]
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
@@ -66,7 +68,7 @@ De tabs ADR en Design system: de besluiten en designregels van het project, alle
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, handoffs, rapporten en fixverzoeken.
+Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken en antwoorden bij een brief.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -75,7 +77,7 @@ Projecten, briefs, plannen, handoffs, rapporten en fixverzoeken.
 De lead en de andere rollen, met hun regels en het commando team.mjs.
 - place: right
 - technical: team/, team.mjs
-- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken
+- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief
 - text: [README, The team](../README.md)
 
 # Decisions
@@ -84,6 +86,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs.
 - D3 Gegevens op deze computer: Komen mijn briefs, plannen en rapporten op GitHub? Nee. Ze staan in data/ en config.json, en git negeert die.
 - D4 Board: Kan het bord mergen als een check faalt? Nee. Alleen als het rapport over de nieuwste commit gaat, alle checks slagen en er geen conflict is.
 - D9 Documenten: Waar komen de ADR's en designregels vandaan? Van de standaardbranch op GitHub: docs/adr/ en docs/design/, één bestand per besluit of regel.
+- D11 Server van het bord: Past het bord mijn brief zelf aan als ik een vraag beantwoord? Nee. Je antwoord wordt een verzoek op deze computer; de lead werkt de brief bij en zegt in de chat wat het betekent.
 - D10 Feedback: Staan de meldingen van mijn app op een openbare pagina? Nee. Alleen als GitHub zegt dat de repository besloten is; anders is er geen tab, ook niet met meldingen.
 
 # Open questions

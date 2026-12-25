@@ -2,7 +2,7 @@ import { firstParagraph, points, questions, readBrief, storyOf, things } from '.
 import { diagramHtml, kindOf } from './diagrams.js';
 import { docsHtml } from './docs.js';
 import { feedbackHtml } from './feedback.js';
-import { questionsHtml } from './questions.js';
+import { questionsHtml, strayHtml } from './questions.js';
 import { esc, markdown, safeUrl } from './markdown.js';
 import { specsHtml } from './specs.js';
 
@@ -216,18 +216,30 @@ function partHtml(d, b, text, { icon, empty, id }) {
   return `${list(items.slice(0, SHOWN))}<details class="rest" data-fold-id="${esc(fold)}"${foldsOf(d)[fold] ? ' open' : ''}><summary>${items.length - SHOWN} more</summary>${list(items.slice(SHOWN))}</details>`;
 }
 
-function openTile(d, b, parts) {
+// What is typed in the answer fields, and what is being sent, outside the page so a redraw keeps it.
+let answerDraft = { texts: {}, busy: false, errors: {} };
+
+function openTile(d, b, parts, scope = '') {
   const head = `<h2>${ic('ask')}Still open</h2>`;
-  if (!parts.open) return `<section class="t ask is-none">${head}<p class="none">${b.status === 'approved' ? 'Nothing. The brief is approved.' : 'No open questions now. The lead writes them here while you talk.'}</p></section>`;
-  const items = questions(parts.open);
-  const body = !items
-    ? `<div class="md">${markdown(parts.open, d.repo)}</div>`
-    : questionsHtml(items, { inline: (t) => inlineMd(t, d), tag: (x) => newTag(ageOf(d, b, x.item)) });
-  return `<section class="t tone ask">${head}${body}${fileList(b, d, b.files.filter((f) => isOpenFile(f, parts)))}</section>`;
+  const waiting = b.answers ?? [];
+  const items = parts.open ? questions(parts.open) : [];
+  const draftBrief = b.status === 'draft';
+  const stray = waiting.filter((a) => !draftBrief || !items?.some((x) => x.item === a.question));
+  if (!parts.open && !stray.length) return `<section class="t ask is-none">${head}<p class="none">${b.status === 'approved' ? 'Nothing. The brief is approved.' : 'No open questions now. The lead writes them here while you talk.'}</p></section>`;
+  // The buttons are for a brief in draft only. The question is the point as written, so the server finds it again.
+  // An answer whose question is gone from the page, or one for an approved brief, is shown apart.
+  const to = `${d.id}/briefs/${b.slug}`;
+  const answer = draftBrief ? { to, scope, given: (x) => waiting.find((a) => a.question === x.item) ?? null, ago, text: (x) => answerDraft.texts[`${to}|${x.item}`] ?? '', error: (x) => answerDraft.errors[`${to}|${x.item}`] ?? '', busy: answerDraft.busy } : null;
+  const body = !parts.open
+    ? ''
+    : !items
+      ? `<div class="md">${markdown(parts.open, d.repo)}</div>`
+      : questionsHtml(items, { inline: (t) => inlineMd(t, d), tag: (x) => newTag(ageOf(d, b, x.item)), answer });
+  return `<section class="t tone ask">${head}${body}${strayHtml(stray, { ago })}${fileList(b, d, b.files.filter((f) => isOpenFile(f, parts)))}</section>`;
 }
 
 /** The whole brief on fixed places. Wide: 12 columns. Narrow, as in a window next to a chat: one or two. */
-function tilesHtml(d, b, parts) {
+function tilesHtml(d, b, parts, scope = '') {
   const opt = (id, icon, empty) => ({ id, icon, empty });
   const why = parts.why ?? parts.words;
   const age = why ? ageOf(d, b, why) : Infinity;
@@ -240,7 +252,7 @@ function tilesHtml(d, b, parts) {
     <section class="t tone goal"><h2>${ic('flag')}Done when</h2>${partHtml(d, b, parts.goal, opt('goal', 'ring', 'Not decided yet. How will you see that it works?'))}</section>
     <div class="scope"><section class="t is"><h2>What it is</h2>${partHtml(d, b, parts.is, opt('is', 'check', 'Not decided yet.'))}</section>
     <section class="t isnot"><h2>What it is not</h2>${partHtml(d, b, parts.not, opt('not', 'cross', 'Not decided yet. It helps to keep the project small.'))}</section></div>
-    ${openTile(d, b, parts)}
+    ${openTile(d, b, parts, scope)}
     <section class="t must${parts.must ? ' tone' : ' is-none'}"><h2>${ic('lock')}Non-negotiable</h2>${partHtml(d, b, parts.must, opt('must', 'lock', 'None yet. Must something always be true, whatever else changes? Tell the lead.'))}</section>
     <section class="t fixed"><h2>${ic('pin')}Fixed choices</h2>${partHtml(d, b, parts.fixed, opt('fixed', 'check', 'None yet.'))}</section>
     ${parts.why && parts.words ? `<section class="t whole"><h2>In your own words</h2><div class="md">${markdown(parts.words, d.repo)}</div></section>` : ''}
@@ -265,9 +277,9 @@ function filesHtml(b, d, parts) {
   return `<section class="files"><h2>Diagrams and notes</h2>${fileList(b, d, files) || '<p class="muted">None, and that is fine. You can add Camunda (BPMN), DMN, Mermaid, UML, or a text file.</p>'}${canAdd ? `<p><button type="button" class="quiet" data-add-file="${esc(b.slug)}">Add a file</button></p>` : ''}${error}</section>`;
 }
 /** A whole brief, for a fold or the ticket window. */
-function briefHtml(b, d) {
+function briefHtml(b, d, scope = '') {
   const parts = readBrief(b.body);
-  return `<div class="brief">${tilesHtml(d, b, parts)}${storyHtml(d, parts.story, false)}${filesHtml(b, d, parts)}</div>`;
+  return `<div class="brief">${tilesHtml(d, b, parts, scope)}${storyHtml(d, parts.story, false)}${filesHtml(b, d, parts)}</div>`;
 }
 
 async function changeFile(slug, action, body) {
@@ -296,7 +308,7 @@ function stageHtml(d, main, parts) {
   let next = at.text;
   if (at.id === 'brief') {
     const open = parts.open ? (questions(parts.open)?.length ?? 1) : 0;
-    if (open) next = `Answer the ${open === 1 ? 'question' : `${open} questions`} under “Still open” in your chat with the lead. After that, read the brief once more and say you approve it.`;
+    if (open) next = `Answer the ${open === 1 ? 'question' : `${open} questions`} under “Still open”, here or in your chat with the lead. After that, read the brief once more and say you approve it.`;
     else if (parts.why && parts.is && parts.goal) next = 'Read the brief once more. Is it right? Tell the lead that you approve it.';
   }
   const dots = d.steps.map((s, i) => `<li class="${s.done ? 'past' : s.current ? 'cur' : ''}"${s.current ? ' aria-current="step"' : ''}><span class="dot">${s.done ? ic('check') : i + 1}</span><span>${esc(s.short)}${s.done ? '<span class="visually-hidden">, done</span>' : ''}</span></li>`);
@@ -565,7 +577,7 @@ function ticketHtml(card, d, r) {
     ${section('Fix asked for', card.fix && card.fix.kind !== 'reviewed' && fixHtml(card))}
     ${section('Depends on', card.dependsOn.length && `<ul class="plain">${card.dependsOn.map(dep).join('')}</ul>`)}
     ${section('Unblocks', card.unblocks.length && `<ul class="plain">${card.unblocks.map((u) => `<li><a href="${esc(href({ ...r, item: u.id }))}">${esc(u.key ? `${u.key} · ${u.name}` : u.name)}</a></li>`).join('')}</ul>`)}
-    ${card.brief ? section('Brief', briefHtml(d.briefs.find((b) => `brief-${b.slug}` === card.id), d)) : section(card.number ? 'Story' : 'Description', `<div class="md">${markdown(storyText(card), d.repo) || '<p class="muted">No description.</p>'}</div>`)}`;
+    ${card.brief ? section('Brief', briefHtml(d.briefs.find((b) => `brief-${b.slug}` === card.id), d, 'panel-')) : section(card.number ? 'Story' : 'Description', `<div class="md">${markdown(storyText(card), d.repo) || '<p class="muted">No description.</p>'}</div>`)}`;
 }
 
 /* Files are read when you open them, and again when they change. */
@@ -829,12 +841,13 @@ function render() {
   if (html !== viewHtml) {
     viewHtml = html;
     // A redraw while the reason is being typed keeps the cursor where it was.
-    const typing = document.activeElement?.id === 'fb-reason' ? document.activeElement : null;
+    const typing = /^(fb-reason|own-\d+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
+    const typingId = typing?.id;
     $('view').innerHTML = html;
     if (typing) {
-      $('fb-reason')?.focus();
-      $('fb-reason')?.setSelectionRange(...caret);
+      $(typingId)?.focus();
+      $(typingId)?.setSelectionRange(...caret);
     }
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
     fit.disconnect();
@@ -895,6 +908,30 @@ async function act(card, action) {
   await load();
 }
 
+/** One answer to an open question of a brief. The server checks it again against the file. */
+async function answerAct(qa, choice, own) {
+  if (answerDraft.busy) return;
+  const key = `${qa.dataset.to}|${qa.dataset.q}`;
+  answerDraft.busy = true;
+  answerDraft.errors = {};
+  render();
+  let sent = false;
+  try {
+    const res = await fetch(`/api/projects/${qa.dataset.to}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: qa.dataset.q, choice, own }) });
+    if (!res.ok) throw new Error(await res.text());
+    $('said').textContent = (await res.json()).message;
+    delete answerDraft.texts[key];
+    sent = true;
+  } catch (e) {
+    answerDraft.errors[key] = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
+  }
+  answerDraft.busy = false;
+  await load();
+  render();
+  // The line that says what you chose gets the focus, so a keyboard user hears it.
+  if (sent) $(`${qa.dataset.scope}said-${qa.dataset.i}`)?.focus();
+}
+
 /** Accept, reject, make a ticket of, or reorder a report. The server checks everything again on fresh GitHub data. */
 async function feedbackAct(path, body, focus) {
   if (fbDraft.busy) return;
@@ -936,6 +973,7 @@ $('panel').addEventListener('cancel', (e) => {
 });
 $('panel').addEventListener('click', async (e) => {
   if (e.target === $('panel') || e.target.closest('[data-close]')) return closePanel();
+  if (answerClick(e)) return;
   const copy = e.target.closest('[data-copy]');
   if (copy) {
     await navigator.clipboard.writeText(copy.dataset.copy);
@@ -966,6 +1004,21 @@ $('panel').addEventListener('click', async (e) => {
     $(ask ? 'merge-now' : 'approve')?.focus();
   }
 });
+// Answers are given on Home and in a brief's own window, so both listen.
+function answerClick(e) {
+  const reply = e.target.closest('[data-answer-choice], [data-answer-send]');
+  if (!reply) return false;
+  const qa = reply.closest('.qa');
+  if (reply.dataset.answerSend != null) answerAct(qa, undefined, qa.querySelector('textarea').value);
+  else answerAct(qa, reply.dataset.answerChoice, undefined);
+  return true;
+}
+function answerInput(e) {
+  const qa = e.target.closest('.qa[data-q]');
+  if (qa && e.target.matches('textarea')) answerDraft.texts[`${qa.dataset.to}|${qa.dataset.q}`] = e.target.value;
+}
+$('view').addEventListener('input', answerInput);
+$('panel').addEventListener('input', answerInput);
 $('panel').addEventListener('input', (e) => {
   if (e.target.id === 'fix-note') draft.note = e.target.value;
   const pick = e.target.dataset.pick;
@@ -992,6 +1045,7 @@ $('pick-file').addEventListener('change', async (e) => {
   if (file) await changeFile(pickFor, 'add', { name: file.name, text: await textOfFile(file) });
 });
 $('view').addEventListener('click', async (e) => {
+  if (answerClick(e)) return;
   const fb = e.target.closest('[data-fb]');
   if (fb) {
     const n = Number(fb.dataset.n);

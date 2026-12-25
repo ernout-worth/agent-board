@@ -323,6 +323,11 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .options { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .options li { background: var(--paper); border: 1px solid var(--edge); border-radius: 8px; padding: .4rem .6rem; }
 .options li.advised { border: 2px solid var(--amber); font-weight: 600; }
+.options button.opt { display: block; width: 100%; text-align: left; white-space: normal; font-weight: inherit; border: 0; padding: 0; }
+.options .detail { display: block; margin-top: .2rem; color: var(--soft); font-size: .85em; font-weight: 400; }
+.own { display: grid; gap: .3rem; justify-items: start; margin-top: .3rem; }
+.own textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.qa.stray { border-top: 1px solid var(--edge); padding-top: .5rem; }
 .options .advice-tag { display: block; width: fit-content; margin-top: .15rem; background: var(--amber-bg); color: var(--amber); font-weight: 600; }
 .must { grid-column: span 4; background: var(--firm); }
 .must .pts { font-size: 1.2rem; font-weight: 600; }
