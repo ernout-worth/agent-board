@@ -10,7 +10,7 @@ let docQueryFor = '';
 export const drawDocs = (d, r) => {
   // Each tab starts with an empty search.
   if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docQueryFor] = ['', `${r.project}/${r.view}`];
-  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href });
+  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, folds: foldsOf(d) });
 };
 
 $('view').addEventListener('input', (e) => {
@@ -20,4 +20,10 @@ $('view').addEventListener('input', (e) => {
   render();
   $('doc-q')?.focus();
   $('doc-q')?.setSelectionRange(caret, caret);
+});
+
+// "Collapse all" and "Expand all" above the groups: the toggle events save each group, as for the lanes of Board.
+$('view').addEventListener('click', (e) => {
+  const fold = e.target.closest('[data-docs-fold]')?.dataset.docsFold;
+  if (fold) for (const g of $('view').querySelectorAll('.docs-group')) g.open = fold === 'expand';
 });

@@ -552,7 +552,12 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .docs-list a:hover { border-color: var(--link); }
 .docs-groups { display: grid; gap: 1.25rem; }
 .docs-group.rest { border-top: 1px solid var(--line); padding-top: 1.25rem; }
-.docs-group h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
+.docs-group > summary { position: relative; display: flex; gap: .6rem; align-items: baseline; padding: 0 0 .5rem 1.25rem; list-style: none; cursor: pointer; }
+.docs-group > summary::-webkit-details-marker { display: none; }
+.docs-group > summary::before { content: ''; position: absolute; left: .2rem; top: .45rem; border: solid currentColor; border-width: 0 2px 2px 0; width: .45rem; height: .45rem; transform: rotate(-45deg); }
+.docs-group[open] > summary::before { top: .35rem; transform: rotate(45deg); }
+.docs-group > summary:hover h2 { text-decoration: underline; }
+.docs-group h2 { margin: 0; font-size: 1.15rem; }
 .docs-line { margin: .2rem .8rem 0; font-size: .92rem; }
 .docs-meta { margin: 0; }
 

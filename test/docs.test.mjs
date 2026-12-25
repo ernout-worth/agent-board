@@ -146,14 +146,46 @@ test('the page shows group names as headings, the line of text, and searches the
   const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}` };
   const tab = d.docs[0];
   const list = docsHtml(d, { project: 'demo' }, tab, null, '', ui);
-  assert.match(list, /<h2 id="doc-g0">Accounts<\/h2>/);
-  assert.match(list, /<h2 id="doc-g1">Orders<\/h2>/);
+  assert.match(list, /<summary><h2>Accounts<\/h2><span class="count">1<\/span><\/summary>/);
+  assert.match(list, /<summary><h2>Orders<\/h2><span class="count">1<\/span><\/summary>/);
   assert.match(list, /class="docs-line muted">A customer signs in with an email address\./);
   assert.ok(list.indexOf('ADR-0001') < list.indexOf('ADR-0002') && list.indexOf('ADR-0002') < list.indexOf('ADR-0003'));
-  assert.equal(list.match(/<h2/g).length, 2);
+  assert.equal(list.match(/<h2/g).length, 3);
   const found = docsHtml(d, { project: 'demo' }, tab, null, 'whole number', ui);
   assert.match(found, /ADR-0003/);
-  assert.doesNotMatch(found, /<h2|ADR-0001/);
+  assert.doesNotMatch(found, /ADR-0001/);
+});
+
+const uiOf = (folds) => ({ ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}`, folds });
+
+test('every group is a details with a summary that holds a heading, open until closed; the unnamed one is "Other"', () => {
+  const d = { repo: 'example/demo', ...demoProject().github() };
+  const tab = d.docs[0];
+  const html = docsHtml(d, { project: 'demo' }, tab, null, '', uiOf({ 'docs:adr:Orders': false }));
+  const groups = html.match(/<details class="docs-group[^>]*>/g);
+  assert.equal(groups.length, 3);
+  assert.equal(html.match(/<details class="docs-group[^>]*><summary><h2>/g).length, 3);
+  assert.match(groups[0], /data-fold-id="docs:adr:Accounts" open/);
+  assert.doesNotMatch(groups[1], / open>/);
+  assert.match(html, /<h2>Other<\/h2><span class="count">1<\/span>/);
+  assert.match(groups[2], /data-fold-id="docs:adr:~rest" open/);
+  assert.match(html, /data-docs-fold="collapse"[^]*data-docs-fold="expand"/);
+});
+
+test('searching shows a group with a match open, without saving it; a group without a match is gone', () => {
+  const d = { repo: 'example/demo', ...demoProject().github() };
+  const tab = d.docs[0];
+  const html = docsHtml(d, { project: 'demo' }, tab, null, 'whole number', uiOf({ 'docs:adr:Orders': false }));
+  assert.equal(html.match(/<details/g).length, 1);
+  assert.match(html, /<details class="docs-group rest" open>/);
+  assert.doesNotMatch(html, /data-fold-id/);
+});
+
+test('a tab without groups has no buttons and no details', () => {
+  const d = { repo: 'example/demo', ...demoProject().github() };
+  const tab = { ...d.docs[0], groups: null };
+  const html = docsHtml(d, { project: 'demo' }, tab, null, '', uiOf({}));
+  assert.doesNotMatch(html, /data-docs-fold|<details|<h2/);
 });
 
 test('the line of text keeps underscores in words, the inside of backticks and a < b, and takes out real markup', () => {

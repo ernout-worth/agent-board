@@ -22,12 +22,20 @@ export function docsHtml(d, r, tab, item, query, ui) {
   const groups = (tab.groups ?? [{ name: null, docs: tab.docs.map((x) => x.name) }])
     .map((g) => ({ name: g.name, docs: g.docs.map((n) => tab.docs.find((x) => x.name === n)).filter((x) => x && found.has(x)) }))
     .filter((g) => g.docs.length);
-  const named = groups.some((g) => g.name);
-  const block = (g, i) => `<section class="docs-group${g.name || !named ? '' : ' rest'}"${g.name ? ` aria-labelledby="doc-g${i}"` : ''}>${g.name ? `<h2 id="doc-g${i}">${esc(g.name)}</h2>` : ''}<ul class="plain docs-list">${g.docs.map(row).join('')}</ul></section>`;
+  const named = !!tab.groups?.some((g) => g.name);
+  // What is open is remembered with the lanes of Board (ui.folds); a group nobody touched is open. While searching, groups with a match are open and nothing is saved.
+  const many = (tab.groups?.length ?? 0) > 1;
+  const block = (g) => {
+    if (!named) return `<section class="docs-group"><ul class="plain docs-list">${g.docs.map(row).join('')}</ul></section>`;
+    const id = `docs:${tab.id}:${g.name ?? '~rest'}`;
+    const open = query.trim() ? true : (ui.folds?.[id] ?? true);
+    return `<details class="docs-group${g.name || !named ? '' : ' rest'}"${query.trim() ? '' : ` data-fold-id="${esc(id)}"`}${open ? ' open' : ''}><summary><h2>${esc(g.name ?? 'Other')}</h2><span class="count">${g.docs.length}</span></summary><ul class="plain docs-list">${g.docs.map(row).join('')}</ul></details>`;
+  };
+  const tools = many ? '<p class="fold"><button type="button" class="quiet" data-docs-fold="collapse">Collapse all</button><button type="button" class="quiet" data-docs-fold="expand">Expand all</button></p>' : '';
   return `<div class="docs"><h1>${esc(tab.name)}</h1>
     <p class="docs-find"><label for="doc-q">Search in ${esc(tab.name)}</label><input id="doc-q" type="search" value="${esc(query)}" autocomplete="off" aria-controls="doc-list"></p>
     <p class="muted" role="status">${shown.length === tab.docs.length ? `${tab.docs.length} ${tab.docs.length === 1 ? 'document' : 'documents'}` : `${shown.length} of ${tab.docs.length} match`}</p>
-    <div id="doc-list" class="docs-groups${named ? ' named' : ''}">${groups.map(block).join('')}</div>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}</div>`;
+    ${tools}<div id="doc-list" class="docs-groups${named ? ' named' : ''}">${groups.map(block).join('')}</div>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}</div>`;
 }
 
 function openHtml(d, r, tab, x, ui) {
