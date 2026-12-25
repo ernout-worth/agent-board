@@ -34,7 +34,7 @@ const nameOf = (title) => title.replaceAll('`', '').replace(/^FB-\d+\s*[·:–-]
 
 /**
  * What the Feedback tab shows, or null. A repository that is not private (or not known to be) gives
- * nothing, even with reports: what people write in an app does not belong on a public page.
+ * nothing, even with reports; a private one always has the tab, so the first idea can be typed: what people write in an app does not belong on a public page.
  * `cards` are the board's cards, so a report that became a ticket shows where that ticket is.
  * `order` is the saved order of the accepted reports; one that is not in it comes last.
  * `epics` are the board's epics: the ideas go in groups by epic. They come with the reports and have their own column.
@@ -58,7 +58,6 @@ export function buildFeedback({ issues, isPrivate, cards = [], order = [], epics
     };
   });
   const ideas = buildIdeas({ issues, epics });
-  if (!items.length && !ideas.length) return null;
   const rank = new Map(mergeOrder(order, items.filter((x) => x.column === 'accepted').map((x) => x.number)).map((n, i) => [n, i]));
   const time = (x) => Date.parse((x.column === 'done' || x.column === 'rejected' ? x.closedAt : null) ?? x.createdAt) || 0;
   // Done shows the newest first, like Done on Board. The others keep the order they came in.

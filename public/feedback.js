@@ -5,7 +5,9 @@ const tags = (x) => [x.kind, x.level, x.env].filter(Boolean).map((t) => `<span c
 
 const MAX_REASON = 300;
 
-/** `f`: { columns, rejected, items }. `ticketColumns`: board column titles by id. `ui`: href(route), ic(name), fb: { rejecting, reason, error, busy }. */
+const MAX_IDEA = 2000;
+
+/** `f`: { columns, rejected, items }. `ticketColumns`: board column titles by id. `ui`: href(route), ic(name), fb: { rejecting, reason, error, busy }, idea: { text, error, busy }. */
 export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
   if (!f) return `<div class="docs"><p class="empty">This project has no reports or ideas.</p></div>`;
   const open = item && (f.items.find((x) => String(x.number) === item) ?? (f.ideas ?? []).flatMap((g) => g.items).find((x) => String(x.number) === item));
@@ -39,10 +41,18 @@ export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
   const idea = (x) => `<li class="idea-item"><a class="card" href="${esc(ui.href({ project: r.project, view: 'feedback', item: String(x.number) }))}"><span class="name">${esc(x.name)}</span></a></li>`;
   const groups = (f.ideas ?? []).map((g) => `<h3>${g.epic ? `${esc(g.epic.name)} <span class="muted">#${g.epic.number}</span>` : 'No epic'}</h3><ul class="cards">${g.items.map(idea).join('')}</ul>`);
   const ideaCount = (f.ideas ?? []).reduce((n, g) => n + g.items.length, 0);
-  const ideas = `<section class="fb-ideas" aria-label="Ideas"><h2>Ideas <span class="count">${ideaCount}</span></h2><p class="hint">Your own ideas, by epic</p>${groups.join('') || '<p class="muted">No ideas yet.</p>'}</section>`;
-  return `<div class="feedback">${fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}<div class="fb-cols">${cols.join('')}</div>
+  const typed = ui.idea ?? {};
+  const ideaForm = `<form class="idea-form" data-idea-form>
+      <label for="idea-text">New idea</label>
+      <textarea id="idea-text" name="text" rows="3" maxlength="${MAX_IDEA}" aria-describedby="idea-hint">${esc(typed.text ?? '')}</textarea>
+      <p class="hint" id="idea-hint">This goes to GitHub, as an issue in this project's private repository. Write no names.</p>
+      ${typed.error ? `<p class="notice" role="alert">${esc(typed.error)}</p>` : ''}
+      <div class="fb-actions"><button type="submit"${typed.busy ? ' disabled' : ''}>Add idea</button></div></form>`;
+  const ideas = `<section class="fb-ideas" aria-label="Ideas"><h2>Ideas <span class="count">${ideaCount}</span></h2><p class="hint">Your own ideas, by epic</p>${ideaForm}${groups.join('') || '<p class="muted">No ideas yet.</p>'}</section>`;
+  const reports = f.items.length ? `<div class="fb-cols">${cols.join('')}</div>` : '<p class="muted">No reports from the app yet.</p>';
+  return `<div class="feedback">${fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}${reports}
     ${ideas}
-    <details class="fb-rejected"><summary>${esc(f.rejected.title)} <span class="count">${no.length}</span></summary>${no.length ? `<ul class="cards">${no.map(card).join('')}</ul>` : '<p class="muted">Nothing was rejected.</p>'}</details></div>`;
+    ${f.items.length ? `<details class="fb-rejected"><summary>${esc(f.rejected.title)} <span class="count">${no.length}</span></summary>${no.length ? `<ul class="cards">${no.map(card).join('')}</ul>` : '<p class="muted">Nothing was rejected.</p>'}</details>` : ''}</div>`;
 }
 
 function openHtml(d, r, x, ticketColumns, ui) {

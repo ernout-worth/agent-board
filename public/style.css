@@ -572,3 +572,5 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .fb-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
 .fb-reject { display: grid; gap: .3rem; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .5rem; }
 .fb-reject input { font: inherit; padding: .3rem .4rem; }
+.idea-form { display: grid; gap: .3rem; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .5rem; margin: .4rem 0; }
+.idea-form textarea { font: inherit; padding: .3rem .4rem; resize: vertical; }

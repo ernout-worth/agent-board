@@ -24,8 +24,10 @@ test('a public repository has no Feedback tab, not even with reports', () => {
   assert.ok(buildFeedback({ issues, isPrivate: true }));
 });
 
-test('a private repository without reports has no Feedback tab', () => {
-  assert.equal(buildFeedback({ issues: [issue(1, 'A-1 · Thing')], isPrivate: true }), null);
+test('a private repository has the Feedback tab without reports or ideas, so the first idea can be typed', () => {
+  const f = buildFeedback({ issues: [issue(1, 'A-1 · Thing')], isPrivate: true });
+  assert.deepEqual([f.items, f.ideas], [[], []]);
+  assert.equal(buildFeedback({ issues: [issue(1, 'A-1 · Thing')], isPrivate: false }), null);
 });
 
 test('labels become kind, level and env; Done shows the newest first', () => {

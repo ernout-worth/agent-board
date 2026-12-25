@@ -34,3 +34,26 @@ export function buildIdeas({ issues, epics = [] }) {
   const order = [...open.keys(), null];
   return order.filter((k) => groups.has(k)).map((k) => groups.get(k));
 }
+
+export const MAX_IDEA = 2000;
+const MAX_TITLE = 100;
+
+/** The text of a new idea as it is sent, or an Error that says what is wrong. */
+export function cleanIdea(text) {
+  const t = typeof text === 'string' ? text.trim() : '';
+  if (!t) throw new Error('Type the idea first.');
+  if (t.length > MAX_IDEA) throw new Error(`Keep the idea under ${MAX_IDEA} characters. It is ${t.length} now.`);
+  return t;
+}
+
+/** Why an idea can't be sent to this repository, or null. Only a repository that is known to be private gets one. */
+export const ideaBlocks = (isPrivate) => (isPrivate === true ? null : 'This repository is not private, so the board does not send ideas to it.');
+
+/** The first line of the text, white space joined, at most 100 characters: cut at a word, with "…" when something is left out. */
+export function ideaTitle(text) {
+  const line = String(text).trim().split(/\r?\n/)[0].replace(/\s+/g, ' ').trim();
+  if (line.length <= MAX_TITLE) return line;
+  const cut = line.slice(0, MAX_TITLE - 1);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > 0 ? cut.slice(0, at) : cut).trimEnd()}…`;
+}

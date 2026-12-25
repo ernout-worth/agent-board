@@ -4,7 +4,26 @@ import { $, href, ic, load, render, route, state } from './shared.js';
 
 // The report that is being rejected, with the reason typed so far.
 let fbDraft = { rejecting: null, reason: '', error: null, busy: false };
-export const drawFeedback = (d, r) => feedbackHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, fb: fbDraft });
+// The idea that is being typed.
+let ideaDraft = { text: '', error: null, busy: false };
+export const drawFeedback = (d, r) => feedbackHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, fb: fbDraft, idea: ideaDraft });
+
+/** Add the idea in the field. The server checks everything again on fresh GitHub data. */
+async function addIdea() {
+  if (ideaDraft.busy) return;
+  ideaDraft = { ...ideaDraft, error: null, busy: true };
+  render();
+  try {
+    const res = await fetch(`/api/projects/${state.data.id}/ideas`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: ideaDraft.text }) });
+    if (!res.ok) throw new Error(await res.text());
+    $('said').textContent = (await res.json()).message;
+    ideaDraft = { text: '', error: null, busy: false };
+  } catch (e) {
+    ideaDraft = { ...ideaDraft, busy: false, error: e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message };
+  }
+  await load();
+  render();
+}
 
 /** Accept, reject, make a ticket of, or reorder a report. The server checks everything again on fresh GitHub data. */
 async function feedbackAct(path, body, focus) {
@@ -56,6 +75,11 @@ $('view').addEventListener('click', (e) => {
   }
 });
 $('view').addEventListener('submit', (e) => {
+  if (e.target.closest('[data-idea-form]')) {
+    e.preventDefault();
+    ideaDraft.text = e.target.closest('form').elements.text.value;
+    return addIdea();
+  }
   const form = e.target.closest('[data-fb-form]');
   if (!form) return;
   e.preventDefault();
@@ -94,4 +118,5 @@ $('view').addEventListener('drop', (e) => {
 });
 $('view').addEventListener('input', (e) => {
   if (e.target.id === 'fb-reason') fbDraft.reason = e.target.value;
+  if (e.target.id === 'idea-text') ideaDraft.text = e.target.value;
 });

@@ -1,6 +1,7 @@
-// The board's local server. Listens on this computer only. Three things change something, after a
-// click on the page: merging a PR, writing down which findings must be fixed, and deciding on a report
-// from the app (accept, or reject with a reason; the order of the accepted ones is saved here).
+// The board's local server. Listens on this computer only. Four things change something, after a
+// click on the page: merging a PR, writing down which findings must be fixed, deciding on a report
+// from the app (accept, or reject with a reason; the order of the accepted ones is saved here) and adding
+// an idea (an issue with the label idea, in a private repository only).
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -12,7 +13,9 @@ import { buildFeedback, cleanOrder, feedbackColumn, cleanReason, feedbackBlocks,
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, writeAnswer } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
-import { commitMessages, decideFeedback, mergePr, readAccounts } from './src/github.mjs';
+import { addIdea, commitMessages, decideFeedback, mergePr, readAccounts } from './src/github.mjs';
+import { writeIdeaRequest } from './src/idea-requests.mjs';
+import { cleanIdea, ideaBlocks } from './src/ideas.mjs';
 import { readBriefs, readDesigns } from './src/local.mjs';
 import { readOrder, writeOrder } from './src/order.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
@@ -253,6 +256,45 @@ async function decide(project, route, body) {
   return { message: { accept: 'Accepted.', reject: 'Rejected. The reason is on the issue.', ticket: `Made a ticket: FB-${number} is on Board now.` }[action] };
 }
 
+const typing = new Set();
+
+/** A new idea, typed on the page: an issue with the label `idea` on GitHub, and a request file for the lead. Checked again on fresh GitHub data. */
+async function typeIdea(project, body) {
+  if (!project.repo) throw new Refused('This project has no repository on GitHub.');
+  const entry = await fromGitHub(project, true);
+  if (entry.error) throw new Refused(entry.error);
+  const isPrivate = entry.data?.isPrivate;
+  const blocked = ideaBlocks(isPrivate);
+  if (blocked) throw new Refused(blocked);
+  let text;
+  try {
+    text = cleanIdea(body.text);
+  } catch (e) {
+    throw new Refused(e.message);
+  }
+  if (typing.has(project.id)) throw new Refused('Your other idea is still being added. Try again in a moment.');
+  typing.add(project.id);
+  try {
+    if (demo) return { message: demo.addIdea(text) };
+    let made;
+    try {
+      made = await addIdea(project, { isPrivate, text });
+    } catch (e) {
+      throw new Refused(e.message);
+    }
+    await fromGitHub(project, true);
+    try {
+      if (!made.number) throw new Error('no number');
+      await writeIdeaRequest(here, project.id, made);
+    } catch {
+      return { message: 'Added on GitHub, but the lead was not told. Tell the lead.' };
+    }
+    return { message: 'Added. The lead sorts it under an epic.' };
+  } finally {
+    typing.delete(project.id);
+  }
+}
+
 const briefOf = async (project, slug) => (await readBriefs(join(here, 'data', project.id, 'briefs'))).find((b) => b.slug === slug);
 
 async function changeFiles(project, slug, action, body) {
@@ -359,10 +401,13 @@ const server = createServer(async (req, res) => {
       const change = !demo && /^\/api\/setup\/(add|new|remove)$/.exec(path)?.[1];
       const f = !demo && /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/(add|remove)$/.exec(path);
       const owner = f && projects.find((p) => p.id === f[1]);
+      const idea = /^\/api\/projects\/([\w-]+)\/ideas$/.exec(path);
+      const typer = idea && projects.find((p) => p.id === idea[1]);
       const ans = /^\/api\/projects\/([\w-]+)\/briefs\/([\w-]+)\/answer$/.exec(path);
       const asked = ans && projects.find((p) => p.id === ans[1]);
-      if (!project && !change && !owner && !judge && !asked) return send(res, 404, 'Not found');
+      if (!project && !change && !owner && !judge && !asked && !typer) return send(res, 404, 'Not found');
       try {
+        if (typer) return send(res, 200, await typeIdea(typer, await readBody(req, 13_000)));
         if (asked) return send(res, 200, await answerBrief(asked, ans[2], await readBody(req, 12_000)));
         if (judge) return send(res, 200, await decide(judge, fb[4] ? { order: true } : { number: Number(fb[2]), action: fb[3] }, await readBody(req)));
         if (change) return send(res, 200, await changeProjects(change, await readBody(req, change === 'new' ? MAX_FILE * 2 : undefined)));

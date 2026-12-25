@@ -1,6 +1,8 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
 // The demo moves one ticket every 20 seconds, to show cards changing column.
 
+import { ideaTitle } from '../src/ideas.mjs';
+
 const REPO = 'example/demo';
 const now = Date.now();
 const hours = (n) => new Date(now - n * 3600e3).toISOString();
@@ -53,6 +55,7 @@ export function demoProject() {
   const given = []; // answers to the open questions of the brief
   const changed = {}; // report number -> what a click changed
   const ticketAt = {}; // report number -> when it became a ticket
+  const typed = []; // ideas typed on the page: { number, text, at }
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
   const decided = (i) => ({ ...i, ...(changed[i.number] ?? {}), ...(built(i.number) ? { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date(ticketAt[i.number] + 20_000).toISOString() } : {}) });
   const moved = () => Math.floor((Date.now() - started) / 20_000) % 2 === 1;
@@ -61,6 +64,11 @@ export function demoProject() {
     fixes: {},
     merge: () => (merged = true),
     order: [],
+    // A typed idea lives in memory and starts under No epic. After 20 seconds the demo plays the lead and sorts it under the epic of the demo.
+    addIdea(text) {
+      typed.push({ number: 100 + typed.length, text, at: Date.now() });
+      return 'Added. The lead sorts it under an epic.';
+    },
     decide(number, action, reason) {
       const i = this.github().issues.find((x) => x.number === number);
       if (action === 'ticket') {
@@ -101,7 +109,7 @@ export function demoProject() {
         issue(21, 'Show delivery times per country', { labels: ['idea', 'epic:3'], body: 'Not an epic, so no epic.', createdAt: hours(23) }),
         issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7' }),
-      ].map(decided),
+      ].map(decided).concat(typed.map((t) => issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() }))),
       prs: [
         pull(11, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in', ...(merged ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) }),
         ...(moved() ? [pull(12, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),

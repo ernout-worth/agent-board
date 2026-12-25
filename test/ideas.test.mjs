@@ -41,7 +41,7 @@ test('groups follow the order of the epics on Board, No epic is last, ideas keep
   assert.deepEqual(groupsOf(issues), [[10, [3]], [20, [2, 4]], [null, [1]]]);
 });
 
-test('a public repository, or one not known, has no tab and no ideas; a private one with only ideas has the tab', () => {
+test('a public repository, or one not known, has no tab and no ideas; a private one has the tab, with only ideas or with only closed ones', () => {
   const issues = [idea(1), issue(2, 'R', { labels: ['feedback'] })];
   assert.equal(buildFeedback({ issues, isPrivate: false }), null);
   assert.equal(buildFeedback({ issues, isPrivate: undefined }), null);
@@ -49,7 +49,7 @@ test('a public repository, or one not known, has no tab and no ideas; a private 
   const f = buildFeedback({ issues: [idea(1)], isPrivate: true });
   assert.deepEqual(f.items, []);
   assert.deepEqual(f.ideas.map((g) => g.items.map((x) => x.number)), [[1]]);
-  assert.equal(buildFeedback({ issues: [idea(1, [], CLOSED)], isPrivate: true }), null);
+  assert.deepEqual(buildFeedback({ issues: [idea(1, [], CLOSED)], isPrivate: true }).ideas, []);
 });
 
 test('Board makes no card of an idea without status:ticket, and an idea is never an epic', () => {
@@ -69,7 +69,7 @@ test('the demo shows ideas under its epic and under No epic; the report with kin
   const ui = { href: (r) => `#/${r.project}/${r.view}/${r.item ?? ''}`, ic: () => '' };
   const r = { project: 'demo', view: 'feedback' };
   const html = feedbackHtml({ repo: 'example/demo' }, r, f, null, {}, ui);
-  assert.match(html, /<section class="fb-ideas" aria-label="Ideas"><h2>Ideas <span class="count">4<\/span><\/h2><p class="hint">Your own ideas, by epic<\/p><h3>DEMO/);
+  assert.match(html, /<section class="fb-ideas" aria-label="Ideas"><h2>Ideas <span class="count">4<\/span><\/h2><p class="hint">Your own ideas, by epic<\/p><form[\s\S]*<\/form><h3>DEMO/);
   assert.ok(html.indexOf('<h3>No epic</h3>') > html.indexOf('<h3>DEMO'));
   assert.ok(html.indexOf('Gift wrapping') < html.indexOf('A weekly summary'));
   const open = feedbackHtml({ repo: 'example/demo' }, r, f, '18', {}, ui);

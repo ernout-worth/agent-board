@@ -7,6 +7,7 @@
 A. **Mergen.** De gebruiker keurt een pull request goed; de server kijkt alles opnieuw na en merget.
 B. **Fix vragen.** De gebruiker kiest bevindingen; de server bewaart die op deze computer en de lead stuurt ze door.
 C. **Een vraag beantwoorden.** De gebruiker kiest bij een brief in concept een optie of typt een antwoord; de server bewaart het op deze computer en de lead werkt de brief bij.
+D. **Idee typen.** De gebruiker typt een idee; de server zet het als issue in de besloten repository en bewaart op deze computer dat de lead het moet indelen.
 
 # Parts
 
@@ -25,18 +26,21 @@ Kijkt op het bord en beslist met de knoppen.
 ## Server van het bord
 Leest alles, voegt het samen en schrijft alleen na een klik.
 - place: middle
-- steps: 1 2 A B C
+- steps: 1 2 A B C D
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - never: Luistert naar een andere computer.
 - never: Verandert iets zonder klik.
+- never: Schrijft een melding of een idee naar een openbare repository.
 - from GitHub: issues, pull requests, documenten, of de repository besloten is [1]
 - from Claude desktop: sessies [2]
 - to GitHub: merge [A]
 - to GitHub: accepteren, afwijzen of een ticket maken van een melding
+- to GitHub: een nieuw idee [D]
 - to Pagina van het bord: alles per project [3]
 - to Gegevens op deze computer: fixverzoeken [B]
 - to Gegevens op deze computer: antwoorden bij een brief [C]
+- to Gegevens op deze computer: nieuwe ideeën voor de lead [D]
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
@@ -56,10 +60,11 @@ Waar het project om gaat, wat er wacht, en de kaart van hoe het werkt.
 - place: in Pagina van het bord
 
 ## Feedback
-De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Daarnaast een eigen kolom Ideeën: de ideeën van de gebruiker (issues met het label idea), per epic of onder Geen epic; alleen te zien. Alleen als de repository besloten is en er een melding of een idee is.
+De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Daarnaast een eigen kolom Ideeën: de ideeën van de gebruiker (issues met het label idea), per epic of onder Geen epic. Hij typt er een bij. Alleen als de repository besloten is, ook zonder meldingen of ideeën.
 - place: in Pagina van het bord
 - technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, public/feedback.js
 - never: Toont meldingen of ideeën van een openbare repository.
+- from Gebruiker: een nieuw idee [D]
 - stories: AB
 
 ## Documenten
@@ -68,7 +73,7 @@ De tabs ADR en Design system: de besluiten en designregels van het project, alle
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken en antwoorden bij een brief.
+Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij een brief en nieuwe ideeën voor de lead.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -89,6 +94,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs.
 - D11 Server van het bord: Past het bord mijn brief zelf aan als ik een vraag beantwoord? Nee. Je antwoord wordt een verzoek op deze computer; de lead werkt de brief bij en zegt in de chat wat het betekent.
 - D10 Feedback: Staan de meldingen van mijn app op een openbare pagina? Nee. Alleen als GitHub zegt dat de repository besloten is; anders is er geen tab, ook niet met meldingen.
 - D12 Feedback: Kan een idee in een openbare repository terechtkomen? Nee. Alleen bij een besloten repository is er een kolom Ideeën. Een idee is een issue met het label idea; de epic staat erop als label epic:<nummer>.
+- D13 Server van het bord: Kan het bord een idee naar een openbare repository sturen? Nee. De functie die het naar GitHub schrijft weigert dat zelf, dus ook een directe aanroep van de server of een ander commando kan het niet.
 
 # Open questions
 - Documenten: Hoe gaat wijzigen straks, als een project zijn ADR's uit een ander document maakt? [gap]

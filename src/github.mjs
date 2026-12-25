@@ -1,8 +1,9 @@
-// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr and decideFeedback.
+// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback and addIdea.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
 import { docsQuery, readDocs as docsFrom } from './docs.mjs';
+import { cleanIdea, ideaBlocks, ideaTitle } from './ideas.mjs';
 
 const run = promisify(execFile);
 
@@ -71,6 +72,36 @@ export async function decideFeedback({ repo, account }, { number, action, reason
       if (!/already exists/i.test(e.stderr || e.message)) throw e;
     });
     for (const args of feedbackArgs({ repo, number, action, reason, title, labels })) await gh(args, account);
+  } catch (e) {
+    throw new Error(`GitHub did not take it: ${lastLine(e)}`);
+  }
+}
+
+/**
+ * The gh calls for one new idea: the label `idea` (made when the repository has none), then the issue.
+ * Refuses itself, whoever calls it, when the repository is not known to be private. Nothing else goes to GitHub:
+ * the title, the text and the label.
+ */
+export function ideaArgs({ repo, isPrivate, text }) {
+  const blocked = ideaBlocks(isPrivate);
+  if (blocked) throw new Error(blocked);
+  const body = cleanIdea(text);
+  return {
+    label: ['label', 'create', 'idea', '--repo', repo, '--description', 'An idea, typed on the agent board'],
+    issue: ['issue', 'create', '--repo', repo, '--title', ideaTitle(body), '--body', body, '--label', 'idea'],
+  };
+}
+
+/** Writes one idea to GitHub as the project's account, and gives { number, title, url }. */
+export async function addIdea({ repo, account }, { isPrivate, text }) {
+  const args = ideaArgs({ repo, isPrivate, text });
+  try {
+    await gh(args.label, account).catch((e) => {
+      // Exists already: leave it as it is.
+      if (!/already exists/i.test(e.stderr || e.message)) throw e;
+    });
+    const url = (await gh(args.issue, account)).trim().split('\n').pop();
+    return { number: Number(/\/issues\/(\d+)$/.exec(url)?.[1]) || null, title: args.issue[args.issue.indexOf('--title') + 1], url };
   } catch (e) {
     throw new Error(`GitHub did not take it: ${lastLine(e)}`);
   }
