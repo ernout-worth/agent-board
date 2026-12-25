@@ -107,6 +107,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D18 Team: Doet de security specialist bij elk project mee? Nee. Alleen bij een project met een besloten repository waar hij aanstaat.
 - D19 Team: Telt een nieuw beeld van de beveiliging meteen? Nee. Pas als de gebruiker de pull request merget; de gewone reviewer kijkt hem eerst na.
 - D20 Feedback: Krijgt de lead een bericht als een idee een ticket wordt? Nee. Het idee staat op Board in Ready, en de lead schrijft het uit zoals een ticket uit een melding.
+- D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
 
 # Open questions
 - Documenten: Hoe gaat wijzigen straks, als een project zijn ADR's uit een ander document maakt? [gap]

@@ -149,10 +149,17 @@ function epicGroups(issue, repo) {
 /** Reviewer sessions are called "Review of PR #27". They judge a ticket, they don't build it. */
 const reviewedPr = (s) => Number(/^Review of PR #(\d+)\b/i.exec(s.title)?.[1]) || null;
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, briefs = [], fixes = {}, external = {} }) {
-  const sessions = all.filter((s) => !reviewedPr(s));
+/** The security specialist's sessions are called "Security review of PR #27". They are neither builder nor reviewer. */
+const securityPr = (s) => Number(/^Security review of PR #(\d+)\b/i.exec(s.title)?.[1]) || null;
+
+/** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
+export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
+
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, briefs = [], fixes = {}, external = {} }) {
+  const sessions = all.filter((s) => !reviewedPr(s) && !securityPr(s));
   const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
   const reviewersOf = (pr) => all.filter((s) => pr && reviewedPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  const securityOf = (pr) => all.filter((s) => pr && securityPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
   const byNumber = new Map(issues.map((i) => [i.number, i]));
   const stateOf = (d) => {
     const here = !d.repo || d.repo.toLowerCase() === repo.toLowerCase();
@@ -218,6 +225,10 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, briefs =
         fix: fixFor(pr),
         report,
         reportCurrent: reportIsCurrent(report, pr),
+        sensitive: isSensitive(issue),
+        securityReport: pr ? security[pr.number] ?? null : null,
+        securityCurrent: reportIsCurrent(pr ? security[pr.number] : null, pr),
+        securitySessions: securityOf(pr),
       };
     });
 
@@ -247,6 +258,10 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, briefs =
       fix: fixFor(pr),
       report,
       reportCurrent: reportIsCurrent(report, pr),
+      sensitive: false,
+      securityReport: null,
+      securityCurrent: false,
+      securitySessions: [],
     });
   }
 
@@ -255,7 +270,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, briefs =
     cards.push({
       id: `brief-${b.slug}`, number: null, key: null, name: b.name, url: null, body: b.body, labels: [], column: 'brief', dropped: false,
       dependsOn: [], waitsOn: [], movedAt: b.updatedAt, pr: null, otherPrs: [], sessions: [], reviewers: [], report: null, reportCurrent: false,
-      brief: { status: b.status, path: b.path },
+      sensitive: false, securityReport: null, securityCurrent: false, securitySessions: [], brief: { status: b.status, path: b.path },
     });
   }
 

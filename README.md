@@ -215,6 +215,10 @@ The list is in `config.json`. If you change that file by hand, start the board a
 }
 ```
 
+### Security report
+
+For a ticket that is marked sensitive (the line `**Sensitive:** yes` in the issue), the panel has a part "Security report" under "Review report": the conclusion, the findings, what was checked and the session of the security specialist. It reads `data/<project>/reviews/<pr>-security.json`, written by the security specialist in the same form as the review report. Like the review report it only counts for the commit it is about; the panel says so when the PR has new commits. A sensitive ticket without one says the report is still to come, and an ordinary ticket has no such part. The report never holds back a merge, and "Fix selected" shows only the findings of the ordinary review: you decide. A plan on Home shows `data/<project>/plans/<brief>/security.md` under it, or says that the report is still to come when the security specialist is on for the project.
+
 ## The code of the page
 
 `public/app.js` holds only the route, loading the data, choosing the screen and what all screens share (the pieces in `public/shared.js`). Each screen has its own file with what it draws and what a click on it does: `home.js` (Home), `brief-view.js` (a brief with its open questions and files, on Home and in a ticket's panel), `board.js` (Board), `stories.js`, `designs.js`, `docs-tab.js` (Specs, ADR, Design system and Security), `feedback-tab.js` (Feedback, drawn by `feedback.js`), `ticket.js` (the panel of a ticket), `decision.js` (the merge button, its reason and the waiting ticket or brief on Home, as text only), `approve.js` (the button that approves a brief, as text only), `file-panel.js` (the panel of a file), `panel.js` (which panel is open) and `setup.js` (the projects window). A new screen gets its own file, and `app.js` only learns that it exists.

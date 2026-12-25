@@ -57,7 +57,7 @@ async function fromGitHub(project, force) {
 async function projectData(project, force) {
   const [gh, local, designs] = await Promise.all([
     fromGitHub(project, force),
-    demo ? { sessions: demo.sessions(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: [] } : readLocal(project, here),
+    demo ? { sessions: demo.sessions(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security() } : readLocal(project, here),
     project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
@@ -65,7 +65,7 @@ async function projectData(project, force) {
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [] } = gh.data ?? {};
   const order = demo ? demo.order : await readOrder(here, project.id);
-  const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, briefs: local.briefs, fixes: local.fixes });
+  const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, briefs: local.briefs, fixes: local.fixes });
   for (const card of board.cards) {
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
@@ -85,6 +85,7 @@ async function projectData(project, force) {
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
     briefs: local.briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
+    securityRole: Boolean(project.roles?.includes('security')),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,

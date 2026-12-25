@@ -74,7 +74,7 @@ export function demoProject() {
   const decided = (i) => ({ ...i, ...(changed[i.number] ?? {}), ...(built(i.number) ? { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date(ticketAt[i.number] + 20_000).toISOString() } : {}) });
   const moved = () => Math.floor((Date.now() - started) / 20_000) % 2 === 1;
   return {
-    project: { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null },
+    project: { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'] },
     fixes: {},
     merge: () => (merged = true),
     order: [],
@@ -108,8 +108,8 @@ export function demoProject() {
       external: {},
       issues: [
         issue(1, 'DEMO-1 · Project skeleton', CLOSED),
-        issue(2, 'DEMO-2 · Sign-in page', { ...(merged ? { state: 'CLOSED', closedAt: new Date().toISOString() } : {}), body: '**Depends on:** #1\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
-        issue(3, 'DEMO-3 · Order overview', { body: '**Depends on:** #1' }),
+        issue(2, 'DEMO-2 · Sign-in page', { ...(merged ? { state: 'CLOSED', closedAt: new Date().toISOString() } : {}), body: '**Depends on:** #1\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
+        issue(3, 'DEMO-3 · Order overview', { body: '**Depends on:** #1\n**Sensitive:** yes, shows other people’s orders' }),
         issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3' }),
         issue(5, 'DEMO-5 · Search in orders', { body: '**Depends on:** #1' }),
         issue(6, 'DEMO-6 · Email notifications', { labels: ['brief'], body: 'What it is: one email per new order.\n\nWhat it is not: a template editor.' }),
@@ -154,8 +154,18 @@ export function demoProject() {
     sessions: () => [
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #11', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
+      session('security11', 'Security review of PR #11', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
     ],
+    // Plans: one with a security report, as the architect and the security specialist leave them.
+    plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.' }],
+    security: () => ({
+      11: {
+        pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
+        checked: ['How the password is stored'],
+        findings: [{ severity: 'minor', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like.', why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' }],
+      },
+    }),
     reports: () => ({
       11: {
         pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo report. The page works, one message leaks information.',

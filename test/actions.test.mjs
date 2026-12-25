@@ -54,3 +54,10 @@ test('a fix goes to the open session, and the ticket is building until a new com
   assert.match(go(card).message, /a\.ts:3/);
   assert.equal(go(board({}, [session('x', 'A-1: One', { isArchived: true })])).to, null);
 });
+
+test('a security report with an important finding changes nothing about merging', () => {
+  const security = { headSha: report.headSha, findings: [{ severity: 'important', title: 'S', plain: 'P', status: 'open' }] };
+  const card = buildBoard({ repo: 'example/demo', issues: [issue(1, 'A-1 · One')], prs: [pr()], sessions: [], reports: { 5: report }, security: { 5: security } }).cards[0];
+  assert.deepEqual(mergeBlocks(card.pr, card.report), []);
+  assert.equal(card.report.findings.length, 2);
+});

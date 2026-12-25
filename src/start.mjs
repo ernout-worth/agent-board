@@ -78,7 +78,8 @@ export async function readPlans(root, id) {
     const text = await readFile(join(dir, slug, 'plan.md'), 'utf8').catch(() => null);
     if (text == null) continue;
     const tickets = (await readdir(join(dir, slug))).filter((n) => /^\d+-.+\.md$/.test(n)).length;
-    out.push({ slug, body: text, tickets });
+    const security = await readFile(join(dir, slug, 'security.md'), 'utf8').catch(() => null);
+    out.push({ slug, body: text, tickets, security });
   }
   return out;
 }
