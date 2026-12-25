@@ -4,7 +4,7 @@ import { briefHtml, briefTag, filesHtml, storyHtml, tilesHtml } from './brief-vi
 import { $, ago, foldsOf, href, ic, link, openFindings, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
 import { waitingReviewHtml } from './decision.js';
-import { askMerge, want } from './ticket.js';
+import { askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
 
 /** One line for every project: the lead looks up where it stands. */
@@ -119,13 +119,14 @@ export function homeHtml(d, r) {
 
 $('view').addEventListener('click', (e) => {
   const open = e.target.closest('[data-want]');
-  if (open) Object.assign(want, { item: open.dataset.item, id: open.dataset.want });
+  const card = open && state.data.cards.find((c) => c.id === open.dataset.item);
+  if (card?.pr && card.report) askFix(card);
   const merge = e.target.closest('[data-home-merge]');
   if (merge) {
-    const card = state.data.cards.find((c) => c.id === merge.dataset.homeMerge);
-    if (!card?.pr || !card.report) return;
-    askMerge(card);
-    location.hash = href({ project: state.data.id, view: 'board', item: card.id });
+    const target = state.data.cards.find((c) => c.id === merge.dataset.homeMerge);
+    if (!target?.pr || !target.report) return;
+    askMerge(target);
+    location.hash = href({ project: state.data.id, view: 'board', item: target.id });
   }
   if (e.target.closest('[data-connect]')) openSetup({ connect: { id: state.data.id, name: state.data.name } });
 });

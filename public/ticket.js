@@ -174,6 +174,14 @@ export function askMerge(card) {
   Object.assign(want, { item: card.id, id: 'merge-now' });
 }
 
+/** "Choose what to fix" on Home: the panel opens on the tick boxes, also when a merge question was left open before. */
+export function askFix(card) {
+  const x = draftFor(card);
+  x.confirm = false;
+  x.error = null;
+  Object.assign(want, { item: card.id, id: 'decision' });
+}
+
 /** A click in the panel of a ticket that is none of the shared ones. */
 export function ticketClick(e) {
   const card = state.data?.cards.find((c) => c.id === route().item);
