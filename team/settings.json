@@ -5,6 +5,7 @@
     "designer": { "model": "claude-opus-5-5", "effort": "medium" },
     "coder": { "model": "claude-sonnet-5-5", "effort": "medium", "hard": { "model": "claude-opus-5-5", "effort": "high" } },
     "reviewer": { "model": "claude-opus-5-5", "effort": "high" },
+    "security": { "model": "claude-opus-5-5", "effort": "high", "perProject": true },
     "scrum": { "model": "claude-haiku-5-5", "effort": "low" }
   },
   "mute": [],

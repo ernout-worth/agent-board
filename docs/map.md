@@ -82,7 +82,7 @@ Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij ee
 - never: Komt in git: git negeert deze bestanden.
 
 ## Team
-De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic.
+De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De security specialist is een rol die per project aan of uit staat.
 - place: right
 - technical: team/, team.mjs
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken
@@ -102,6 +102,8 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D13 Server van het bord: Kan het bord een idee naar een openbare repository sturen? Nee. De functie die het naar GitHub schrijft weigert dat zelf, dus ook een directe aanroep van de server of een ander commando kan het niet.
 - D15 Home en Specs: Wanneer kan ik een brief op het bord goedkeuren? Als er geen vraag meer open staat en de lead al je antwoorden heeft verwerkt. Tot dan is de knop uit, met de reden erbij.
 - D17 Team: Maakt de lead een epic of een ticket van een idee? Nee. Hij deelt het alleen in bij een bestaand epic, of laat het onder Geen epic. Een ticket maken is de knop van de gebruiker.
+- D18 Team: Doet de security specialist bij elk project mee? Nee. Alleen bij een project met een besloten repository waar hij aanstaat.
+- D19 Team: Telt een nieuw beeld van de beveiliging meteen? Nee. Pas als de gebruiker de pull request merget; de gewone reviewer kijkt hem eerst na.
 
 # Open questions
 - Documenten: Hoe gaat wijzigen straks, als een project zijn ADR's uit een ander document maakt? [gap]

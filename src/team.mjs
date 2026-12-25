@@ -25,11 +25,13 @@ const overEffort = (x, lead) => EFFORTS.indexOf(x.effort) > EFFORTS.indexOf(lead
 
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect.
  * `parent` is the brief that a ticket comes from, if there is one. */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lead = settings.roles.lead, mute = false }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-5 medium`);
   const s = settings.roles[role];
   if (!s || role === 'lead') throw new Error(`Unknown role "${role}". Choose from ${Object.keys(settings.roles).filter((r) => r !== 'lead').join(', ')}.`);
+  // A role that is set per project only starts for a project that has it on.
+  if (s.perProject && !project.roles?.includes(role)) throw new Error(`The ${role} is not on for ${project.name}. Turn it on first: node team.mjs role ${project.id} ${role} on`);
   if (hard && !s.hard) throw new Error(`"${role}" has no "hard" setting in team/settings.json.`);
   const { model, effort } = hard ? s.hard : s;
   const { card, brief } = target;
@@ -53,6 +55,35 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     if (brief.status !== 'approved') throw new Error(`The brief "${brief.name}" is not approved yet.`);
     title = `Plan: ${brief.name}`;
     lines.push(`Brief: \`${brief.path}\``, `Write the plan and the tickets in: \`${boardDir}/data/${project.id}/plans/${brief.slug}/\``, `Ticket format: \`${boardDir}/team/templates/ticket.md\``, `Map of the specs: \`${project.repo ? 'docs/map.md' : `${boardDir}/data/${project.id}/map.md`}\`, format \`${boardDir}/team/templates/map.md\``);
+    if (project.roles?.includes('security')) lines.push('This project has a security specialist. Put under **Depends on:** in every ticket `**Sensitive:** yes, <reason>` when it touches rights, login, data or integrations, otherwise `**Sensitive:** no`.');
+  } else if (role === 'security') {
+    const go = 'The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security.md)';
+    if (brief) {
+      if (brief.status !== 'approved' || !plan) throw new Error(`The brief "${brief.name}" needs to be approved and have a plan before the security specialist can read it.`);
+      if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
+      title = `Security plan: ${brief.name}`;
+      lines.push(`Brief: \`${brief.path}\``, `Plan: \`${boardDir}/data/${project.id}/plans/${brief.slug}/plan.md\` and the tickets next to it`, `Write the report to: \`${boardDir}/data/${project.id}/plans/${brief.slug}/security.md\``, `Format: \`${boardDir}/team/templates/security-plan.md\``);
+    } else if (card) {
+      if (!card.pr) throw new Error('The security specialist needs a ticket with a pull request.');
+      if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
+      if (!card.reportCurrent) throw new Error(`PR #${card.pr.number} has no review report about its latest commit yet. The security specialist looks after the ordinary reviewer.`);
+      const n = card.pr.number;
+      title = `Security review of PR #${n}`;
+      lines.push(
+        `Pull request: ${card.pr.url}`,
+        card.number ? `Ticket: ${card.url} (${name})` : 'This PR has no ticket. Review it against its own description.',
+        `Head commit now: \`${card.pr.headSha}\``,
+        `Write the report to: \`${boardDir}/data/${project.id}/reviews/${n}-security.json\``,
+        `Format: \`${boardDir}/team/templates/review.json\``,
+        `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n} security\``,
+      );
+      if (earlierSecurity) lines.push('There is an earlier report in that file. This is the second round: read it before you overwrite it.');
+    } else {
+      if (securityDoc) throw new Error(`${project.name} already has docs/security.md on its default branch. Start the security specialist with a ticket, a pull request or a brief.`);
+      title = `Security: ${project.name}`;
+      lines.push(`Your job now is the first docs/security.md: "First job" in your role file. Format: \`${boardDir}/team/templates/security.md\``, 'Write it as `docs/security.md` on a branch of its own.');
+    }
+    lines.push(go);
   } else if (role === 'reviewer') {
     if (!card?.pr) throw new Error('The reviewer needs a ticket with a pull request.');
     const n = card.pr.number;
@@ -89,7 +120,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
 
   const from = brief ?? parent;
   // The reviewer looks with fresh eyes, so it only gets what must hold, not how it came about.
-  if (from && role === 'reviewer') {
+  if (from && (role === 'reviewer' || role === 'security')) {
     const { must } = readBrief(from.body);
     if (must) lines.push('', "The user's non-negotiables. They always hold:", must);
   } else if (from && role !== 'scrum') {

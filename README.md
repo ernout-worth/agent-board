@@ -150,6 +150,7 @@ This makes `/team` available in every project. Type it in a new session, with th
 | Designer | Designs the screens of a ticket | `team/roles/designer.md` |
 | Coder | Builds one ticket | `team/roles/coder.md` |
 | Reviewer | Does the pre-review and writes the report | `team/roles/reviewer.md` |
+| Security specialist | Looks at plans and changes for security, and writes `docs/security.md`. Only for a project with a private repository where you turned him on | `team/roles/security.md` |
 | Scrum assistant | Says where the work stands | `team/roles/scrum.md` |
 
 - **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `mute` lists the roles that don't write down their reasoning, or `all`. A change counts from the next session that starts.
@@ -163,6 +164,7 @@ node team.mjs open K7QF
 node team.mjs status web-shop
 node team.mjs start reviewer web-shop SHOP-1
 node team.mjs check-report web-shop 27
+node team.mjs role web-shop security on
 node team.mjs start architect web-shop map
 node team.mjs map web-shop
 node team.mjs new
@@ -171,6 +173,8 @@ node team.mjs connect my-project C:/path/to/my-project your-github-account
 ```
 
 `start` only prints the settings and the brief for a session. It starts nothing.
+
+**Security specialist.** `node team.mjs role <project> security on|off` puts `"roles": ["security"]` on the project in `config.json`, or takes it off. It refuses a repository that isn't private. Only `config.json` changes. `start security` refuses a project that has the role off. Without a ticket it writes the first `docs/security.md`; with a brief it reads the plan (report in `data/<project>/plans/<brief>/security.md`); with a ticket or PR it reads the change after the reviewer (`data/<project>/reviews/<PR number>-security.json`, checked with `node team.mjs check-report <project> <PR number> security`). He stops nothing: the user decides.
 
 **Ideas.** `node team.mjs add-idea <project> "<text>"` and `node team.mjs sort-idea <project> <idea number> <epic number | none>` write to GitHub, only in a private repository: the first makes the issue of an idea (the same function as the field on the Feedback tab), the second puts the label `epic:<number>` on it, or takes the `epic:` labels off for `none`. They send nothing to the board's server. A lead that runs `watch` is woken by an idea typed on the board and sorts it; `status` lists the ideas that wait under "Ideas to sort".
 

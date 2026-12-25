@@ -8,7 +8,7 @@ import { markdown } from '../public/markdown.js';
 import { questionsHtml } from '../public/questions.js';
 import { addFile, readDiagram, removeFile } from '../src/files.mjs';
 import { readBriefs } from '../src/local.mjs';
-import { accountFor, findClones, idFor, nameFor, newProject, put, readConfig, repoFromConfig, saveProjects } from '../src/setup.mjs';
+import { accountFor, findClones, idFor, nameFor, newProject, put, readConfig, repoFromConfig, saveProjects, setRole } from '../src/setup.mjs';
 import { startProject, startSteps } from '../src/start.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'agent-board-'));
@@ -198,4 +198,21 @@ test('a question without options looks as it did before, and options are listed 
 
 test('the phase text counts a question with options as one', () => {
   assert.equal(questions('- a?\n  - Advies: x\n  - y\n- b?\n  - p\n  - q').length, 2);
+});
+
+test('a per-project role goes on only for a private repository, and off again', () => {
+  const settings = { roles: { lead: {}, coder: {}, security: { perProject: true } } };
+  const p = { id: 'shop', name: 'Shop', repo: 'example/shop' };
+  const on = setRole(p, 'security', 'on', settings, true);
+  assert.deepEqual(on.roles, ['security']);
+  assert.deepEqual(setRole(on, 'security', 'on', settings, true).roles, ['security']);
+  assert.equal(setRole(on, 'security', 'off', settings, false).roles, undefined);
+  assert.equal('roles' in JSON.parse(JSON.stringify(setRole(on, 'security', 'off', settings, true))), false);
+  assert.throws(() => setRole(p, 'security', 'on', settings, false), /not private/);
+  assert.throws(() => setRole(p, 'security', 'on', settings, undefined), /not private/);
+  assert.throws(() => setRole({ id: 'x', name: 'X' }, 'security', 'on', settings, true), /no repository/);
+  assert.throws(() => setRole(p, 'coder', 'on', settings, true), /not set per project/);
+  assert.throws(() => setRole(p, 'lead', 'on', settings, true), /Unknown role/);
+  assert.throws(() => setRole(p, 'security', 'maybe', settings, true), /on\|off/);
+  assert.equal(p.roles, undefined);
 });

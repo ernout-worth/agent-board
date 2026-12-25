@@ -13,7 +13,7 @@ import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs } from './src/local.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { readProject } from './src/project.mjs';
-import { findProject, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
+import { findProject, newProject, put, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, openText, waitingAnswers, waitingIdeas, reportProblems, settingsProblems, startInstructions, statusText } from './src/team.mjs';
 
@@ -23,12 +23,13 @@ const USAGE = `A project is its code or its id.
 node team.mjs install                      makes /team available in Claude
 node team.mjs open <project>               where it stands, and what the last lead left
 node team.mjs status <project>
-node team.mjs start <architect|designer|coder|reviewer|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
-node team.mjs check-report <project> <PR number>
+node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
+node team.mjs check-report <project> <PR number> [security]
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
+node team.mjs role <project> <role> on|off  turns a per-project role (security) on or off; private repository only
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
 node team.mjs watch [project]            waits until the user asks for a fix, answers a question, approves a brief or types an idea on the board
@@ -86,6 +87,14 @@ async function main() {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));
     console.log(`It is called ${project.name} now. Its code stays ${project.code}.`);
+  } else if (command === 'role') {
+    const [id, role, state] = rest;
+    const project = projectOf(id);
+    const settings = await json(join(here, 'team', 'settings.json'));
+    const asked = state === 'on' && project.repo && settings.roles?.[role]?.perProject;
+    const isPrivate = asked ? (await readRepo(project.repo, project.account)).isPrivate : false;
+    await saveProjects(join(here, 'config.json'), put(setRole(project, role, state, settings, isPrivate)));
+    console.log(`The ${role} is ${state} for ${project.name}.`);
   } else if (command === 'start') {
     const [role, id, ref] = rest;
     const settings = await json(join(here, 'team', 'settings.json'));
@@ -95,14 +104,16 @@ async function main() {
     const board = role === 'scrum' ? { cards: [], briefs: [] } : await readProject(project, here);
     const mapJob = role === 'architect' && ref?.toLowerCase() === 'map';
     const brief = ref && board.briefs.find((b) => b.slug === ref.toLowerCase());
+    const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
     const card = ref && !brief ? findCard(board.cards, ref) : null;
     if (ref && !brief && !card && !mapJob) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, handoffs: await readHandoffs(here, project.id) }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id) }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
-    const report = await json(join(here, 'data', project.id, 'reviews', `${number}.json`));
+    if (rest[2] && rest[2] !== 'security') throw new Error('Use: node team.mjs check-report <project> <PR number> [security]');
+    const report = await json(join(here, 'data', project.id, 'reviews', `${number}${rest[2] ? '-security' : ''}.json`));
     const board = await readProject(project, here);
     const pr = board.cards.find((c) => c.pr?.number === number)?.pr;
     if (!pr) throw new Error(`PR #${number} is not on the board of ${project.name}.`);

@@ -101,6 +101,21 @@ export async function newProject(input, projects, accounts) {
 /** Adds a project to the list, or replaces the one with the same id. */
 export const put = (project) => (list) => (list.some((p) => p.id === project.id) ? list.map((p) => (p.id === project.id ? project : p)) : [...list, project]);
 
+/**
+ * Turns a role that is set per project on or off for one project. Returns the project; throws with the reason.
+ * `isPrivate` is what GitHub says about the repository; only a private one may turn a role on.
+ */
+export function setRole(project, role, state, settings, isPrivate) {
+  if (!['on', 'off'].includes(state)) throw new Error('Use: node team.mjs role <project> <role> on|off');
+  if (role === 'lead' || !settings.roles?.[role]) throw new Error(`Unknown role "${role ?? ''}". Choose from ${Object.keys(settings.roles ?? {}).filter((r) => r !== 'lead').join(', ')}.`);
+  if (!settings.roles[role].perProject) throw new Error(`The ${role} is not set per project: it can't be turned ${state}.`);
+  const roles = (project.roles ?? []).filter((r) => r !== role);
+  if (state === 'off') return { ...project, roles: undefined, ...(roles.length ? { roles } : {}) };
+  if (!project.repo) throw new Error(`${project.name} has no repository yet. The ${role} works from the repository.`);
+  if (isPrivate !== true) throw new Error(`The repository of ${project.name} is not private, or GitHub did not say so. The ${role} only works for a private repository.`);
+  return { ...project, roles: [...roles, role] };
+}
+
 /** Your settings and projects. The first time there is no config.json yet, so it is made. */
 export async function readConfig(file) {
   try {

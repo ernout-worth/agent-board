@@ -99,3 +99,47 @@ test('the status says what is waiting, stuck, changed and free', () => {
   assert.equal(findCard(b.cards, 'pr-5').key, 'A-3');
   assert.equal(findCard(b.cards, 'a-1').number, 1);
 });
+
+test('the security specialist starts only where the role is on, with the right job', () => {
+  const on = { ...project, roles: ['security'] };
+  const go = (over) => start({ role: 'security', project: on, ...over });
+  const said = (r) => r.then.message;
+  const approved = { ...brief('approved'), body: '## Non-negotiables\n- No leaks\n\n## Why\nBecause' };
+  const { cards } = board({ issues: [issue(1, 'A-1 · One')], prs: [pull(5, 'A-1 · One', { closes: [1] })], reports: { 5: { headSha: 'a'.repeat(40), findings: [] } } });
+  const card = { ...cards[0], reportCurrent: true };
+  assert.match(settings.roles.security.model + settings.roles.security.effort, /opus.*high/);
+  assert.equal(settings.roles.security.perProject, true);
+  // Off for the project: refused, with the command to turn it on.
+  assert.throws(() => start({ role: 'security' }), /not on for Demo[\s\S]+role demo security on/);
+  assert.throws(() => start({ role: 'security', project: { ...project, roles: [] } }), /not on/);
+  // The first docs/security.md: no ticket, no brief.
+  const first = go({});
+  assert.equal(first.title, 'Security: Demo');
+  assert.match(said(first), /First job[\s\S]+security\.md[\s\S]+The user said about commit, push and PR/);
+  assert.doesNotMatch(said(first), /handoff/);
+  assert.throws(() => go({ securityDoc: true }), /already has docs\/security\.md/);
+  // A plan: approved brief with a plan, and a docs/security.md.
+  const plan = go({ target: { brief: approved }, securityDoc: true, plan: { slug: 'x' } });
+  assert.equal(plan.title, 'Security plan: X');
+  assert.match(said(plan), /plans\/x\/security\.md[\s\S]+security-plan\.md[\s\S]+always hold:\n- No leaks$/);
+  assert.throws(() => go({ target: { brief: approved }, securityDoc: false, plan: { slug: 'x' } }), /no docs\/security\.md/);
+  assert.throws(() => go({ target: { brief: approved }, securityDoc: true }), /have a plan/);
+  assert.throws(() => go({ target: { brief: brief('draft') }, securityDoc: true, plan: {} }), /approved/);
+  // A change: a PR, a current ordinary report and a docs/security.md.
+  const change = go({ target: { card }, securityDoc: true });
+  assert.equal(change.title, 'Security review of PR #5');
+  assert.match(said(change), /reviews\/5-security\.json[\s\S]+review\.json[\s\S]+check-report demo 5 security/);
+  assert.doesNotMatch(said(change), /second round|handoff/);
+  assert.match(said(go({ target: { card }, securityDoc: true, earlierSecurity: true })), /second round/);
+  assert.throws(() => go({ target: { card }, securityDoc: false }), /no docs\/security\.md/);
+  assert.throws(() => go({ target: { card: { ...card, reportCurrent: false } }, securityDoc: true }), /no review report about its latest commit/);
+  assert.throws(() => go({ target: { card: { ...card, pr: null } }, securityDoc: true }), /pull request/);
+});
+
+test('the architect hears about Sensitive only when the security role is on', () => {
+  const line = /\*\*Sensitive:\*\* yes, <reason>/;
+  const plan = (p) => start({ role: 'architect', project: p, target: { brief: brief('approved') } }).then.message;
+  assert.match(plan({ ...project, roles: ['security'] }), line);
+  assert.doesNotMatch(plan(project), /Sensitive/);
+  assert.doesNotMatch(plan({ ...project, roles: [] }), /Sensitive/);
+});

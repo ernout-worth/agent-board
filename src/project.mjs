@@ -33,5 +33,5 @@ export async function readLocal(project, root) {
 
 export async function readProject(project, root) {
   const [gh, local] = await Promise.all([readGitHub(project), readLocal(project, root)]);
-  return { problems: local.problems, briefs: local.briefs, plans: local.plans, map: mapOf(project, gh.map, local.mapDraft), ...buildBoard({ repo: project.repo ?? '', ...gh, ...local }) };
+  return { securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, briefs: local.briefs, plans: local.plans, map: mapOf(project, gh.map, local.mapDraft), ...buildBoard({ repo: project.repo ?? '', ...gh, ...local }) };
 }
