@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { firstParagraph, points, question, readBrief, sections, storyOf, things } from '../public/brief.js';
+import { firstParagraph, points, question, questions, readBrief, sections, storyOf, things } from '../public/brief.js';
 import { markdown } from '../public/markdown.js';
+import { questionsHtml } from '../public/questions.js';
 import { addFile, readDiagram, removeFile } from '../src/files.mjs';
 import { readBriefs } from '../src/local.mjs';
 import { accountFor, findClones, idFor, nameFor, newProject, put, readConfig, repoFromConfig, saveProjects } from '../src/setup.mjs';
@@ -106,7 +107,7 @@ test('every heading of the template has its own place, and empty ones are left o
   const template = await readFile(new URL('../team/templates/brief.md', import.meta.url), 'utf8');
   const text = template.replace(/^[\s\S]*?(?=## )/, '');
   assert.deepEqual(readBrief(text), { other: [] });
-  assert.deepEqual(sections(text.replace(/<[^>]*>/g, 'x')).map((s) => s.kind), ['must', 'why', 'is', 'not', 'goal', 'fixed', 'story', 'open']);
+  assert.deepEqual(sections(text.replace(/<[^>]*>/g, 'x')).map((s) => s.kind), ['must', 'why', 'is', 'not', 'goal', 'fixed', 'story', 'open', 'other']);
   const p = readBrief('## Why\nTo test.\n\n## Non-negotiables\n- No accounts\n- <more>\n\n## What it is\n- <x>\n\n## Budget\nNone yet, ask.\n\n## Open questions\r\n- None.\r\n');
   assert.deepEqual(p, { why: 'To test.', must: '- No accounts', other: [{ kind: 'other', title: 'Budget', text: 'None yet, ask.' }] });
 });
@@ -165,4 +166,35 @@ test('markdown: tables and relative links work, and nothing unsafe gets through'
   assert.match(html, /<h3>H<\/h3>/);
   assert.match(html, /href="https:\/\/github\.com\/A\/b\/blob\/main\/docs\/a\.md"/);
   assert.doesNotMatch(html, /<script|javascript:|#top/);
+});
+
+test('open questions come with their options, and the lead\'s advice is marked', () => {
+  const opt = (text, advised = false) => ({ text, advised });
+  assert.deepEqual(questions('- **How long?** Some help.\n  - Advies: 30 days.\n  - 14 days.\n- Who pays? Advies: the customer.'), [
+    { item: '**How long?** Some help.', q: '**How long?** Some help.', advice: '', options: [opt('30 days.', true), opt('14 days.')] },
+    { item: 'Who pays? Advies: the customer.', q: 'Who pays?', advice: 'The customer.', options: [] },
+  ]);
+  assert.deepEqual(questions('- Q?\n  - A\n  - B').map((x) => x.options), [[opt('A'), opt('B')]]);
+  assert.deepEqual(questions('- Q? Recommendation: x')[0].advice, 'X');
+  assert.deepEqual(questions('- Q?\n  * Recommendation: A\n  * B')[0].options, [opt('A', true), opt('B')]);
+  assert.deepEqual(questions('- Q\n  goes on?\n  - A, which\n    goes on\n  - B')[0], { item: 'Q goes on?', q: 'Q goes on?', advice: '', options: [opt('A, which goes on'), opt('B')] });
+  assert.deepEqual(questions('- Q?\n  - Advies: A\n  - Advies: B')[0].options, [opt('A', true), opt('B')]);
+  for (const t of ['Text', '- a\n\nText', '  - option first', '1. a', '']) assert.equal(questions(t), null, t);
+  assert.deepEqual(things('## Open questions\n- a?\n  - x\n- b?'), ['a?', 'b?']);
+});
+
+test('a question without options looks as it did before, and options are listed with the advice marked', () => {
+  const inline = (t) => markdown(t).replace(/^<p>|<\/p>$/g, '');
+  const old = (item) => {
+    const { q, advice } = question(item);
+    return `<div class="qa"><p class="q large">${inline(q)}</p>${advice ? `<p class="advice"><strong>The lead’s advice</strong> ${inline(advice)}</p>` : ''}</div>`;
+  };
+  for (const item of ['Where does it run? Recommendation: here.', 'Where?']) assert.equal(questionsHtml(questions(`- ${item}`), { inline }), old(item));
+  const html = questionsHtml(questions('- Which?\n  - Advies: this\n  - that'), { inline });
+  assert.match(html, /<li class="advised">this <span class="tag advice-tag">The lead’s advice<\/span><\/li><li>that<\/li>/);
+  assert.doesNotMatch(html, /Advies/);
+});
+
+test('the phase text counts a question with options as one', () => {
+  assert.equal(questions('- a?\n  - Advies: x\n  - y\n- b?\n  - p\n  - q').length, 2);
 });

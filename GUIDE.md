@@ -126,7 +126,7 @@ Keep Home open next to Claude. It follows along: a few seconds after you decide 
 | **Why** (blue) | What it is for, and for whom |
 | **Done when** (green) | How you will see that it works |
 | **What it is** and **What it is not** | The edges of the project |
-| **Still open** (yellow) | What you still have to choose, with the lead's advice apart from it |
+| **Still open** (yellow) | What you still have to choose, with the lead's advice apart from it. A question can come with options; the lead's advice is marked |
 | **Non-negotiable** (orange) | What must always be true |
 | **Fixed choices** | What else is decided |
 

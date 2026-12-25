@@ -47,15 +47,51 @@ export function points(text) {
   return items.length ? items : null;
 }
 
-/** "Where does it run? Recommendation: here." -> the question and the advice. */
+const ADVICE = /^\**(?:Recommendation|Advies):\**\s*/i;
+
+/** "Where does it run? Recommendation: here." -> the question and the advice. Also with "Advies:". */
 export function question(item) {
-  const [q, ...rest] = item.split(/\s*\**Recommendation:\**\s*/i);
+  const [q, ...rest] = item.split(/\s*\**(?:Recommendation|Advies):\**\s*/i);
   const advice = rest.join(' ').trim();
   return { q: q.trim(), advice: advice ? advice[0].toUpperCase() + advice.slice(1) : '' };
 }
 
+/**
+ * Open questions: a list where a point may have indented options under it.
+ * [{ item, q, advice, options: [{ text, advised }] }], `item` being the point as written, and null when the text is more than such a list.
+ * An option that starts with "Advies:" or "Recommendation:" is the lead's advice. Only the first one counts.
+ */
+export function questions(text) {
+  const out = [];
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const top = /^[-*+]\s+(.+)$/.exec(line);
+    const sub = /^\s+[-*+]\s+(.+)$/.exec(line);
+    const last = out[out.length - 1];
+    if (top) out.push({ item: top[1].trim(), options: [] });
+    else if (sub && last) last.options.push(sub[1].trim());
+    else if (last && /^\s+(?![-*+]\s|\d+[.)]\s)\S/.test(line)) {
+      if (last.options.length) last.options[last.options.length - 1] += ` ${line.trim()}`;
+      else last.item += ` ${line.trim()}`;
+    } else return null;
+  }
+  if (!out.length) return null;
+  return out.map(({ item, options }) => {
+    let found = false;
+    return {
+      item,
+      ...question(item),
+      options: options.map((o) => {
+        const advised = !found && ADVICE.test(o);
+        if (advised) found = true;
+        return { text: o.replace(ADVICE, '').trim(), advised };
+      }),
+    };
+  });
+}
+
 /** Every separate thing in a brief, to notice what is new. */
-export const things = (body) => sections(body).flatMap((s) => points(s.text) ?? [s.text]);
+export const things = (body) => sections(body).flatMap((s) => points(s.text) ?? questions(s.text)?.map((x) => x.item) ?? [s.text]);
 
 /** The first real paragraph of a README or epic: no headings, lists, tables, badges or HTML. */
 export function firstParagraph(text) {

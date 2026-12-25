@@ -95,7 +95,7 @@ export function demoProject() {
         pull(10, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
     }),
-    briefs: () => [{ slug: 'returns', name: 'Returns', status: 'draft', epic: null, body: '## What it is not\n\n- A refund system.', path: 'data/demo/briefs/returns.md', updatedAt: hours(3) }],
+    briefs: () => [{ slug: 'returns', name: 'Returns', status: 'draft', epic: null, body: '## What it is not\n\n- A refund system.\n\n## Open questions\n\n- **How long may a customer send something back?** Counted from the day it arrives.\n  - Advies: 30 days.\n  - 14 days, as the law asks.\n- Who pays for sending it back? Advies: the customer, unless the shop made a mistake.\n\n## For the architect\n\n- Can the warehouse report a return before the customer does?', path: 'data/demo/briefs/returns.md', updatedAt: hours(3) }],
     sessions: () => [
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #11', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),

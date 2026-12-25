@@ -26,3 +26,7 @@ Epic:
 
 ## Open questions
 - <Everything that is not decided yet, with a recommendation. Gone from here once it is decided.>
+- <A question with options: write the options as a list indented under it, and start the one you advise with `Advies:`.>
+
+## For the architect
+- <Questions only the architect can answer. These don't hold up approval. This part may stay empty.>

@@ -320,6 +320,10 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .q.text { font-size: 1rem; font-weight: 600; line-height: 1.45; text-wrap: pretty; }
 .advice { border-top: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); padding-top: .5rem; }
 .advice strong { display: block; }
+.options { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.options li { background: var(--paper); border: 1px solid var(--edge); border-radius: 8px; padding: .4rem .6rem; }
+.options li.advised { border: 2px solid var(--amber); font-weight: 600; }
+.options .advice-tag { display: block; width: fit-content; margin-top: .15rem; background: var(--amber-bg); color: var(--amber); font-weight: 600; }
 .must { grid-column: span 4; background: var(--firm); }
 .must .pts { font-size: 1.2rem; font-weight: 600; }
 .must .pts .ic { display: none; }

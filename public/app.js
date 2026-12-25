@@ -1,7 +1,8 @@
-import { firstParagraph, points, question, readBrief, storyOf, things } from './brief.js';
+import { firstParagraph, points, questions, readBrief, storyOf, things } from './brief.js';
 import { diagramHtml, kindOf } from './diagrams.js';
 import { docsHtml } from './docs.js';
 import { feedbackHtml } from './feedback.js';
+import { questionsHtml } from './questions.js';
 import { esc, markdown, safeUrl } from './markdown.js';
 import { specsHtml } from './specs.js';
 
@@ -218,17 +219,10 @@ function partHtml(d, b, text, { icon, empty, id }) {
 function openTile(d, b, parts) {
   const head = `<h2>${ic('ask')}Still open</h2>`;
   if (!parts.open) return `<section class="t ask is-none">${head}<p class="none">${b.status === 'approved' ? 'Nothing. The brief is approved.' : 'No open questions now. The lead writes them here while you talk.'}</p></section>`;
-  const items = points(parts.open);
+  const items = questions(parts.open);
   const body = !items
     ? `<div class="md">${markdown(parts.open, d.repo)}</div>`
-    : items
-        .map((t) => {
-          const { q, advice } = question(t);
-          const age = ageOf(d, b, t);
-          const size = items.length === 1 && q.length < 60 ? ' large' : q.length > 120 ? ' text' : '';
-          return `<div class="qa"><p class="q${size}">${inlineMd(q, d)}${newTag(age)}</p>${advice ? `<p class="advice"><strong>The lead’s advice</strong> ${inlineMd(advice, d)}</p>` : ''}</div>`;
-        })
-        .join('');
+    : questionsHtml(items, { inline: (t) => inlineMd(t, d), tag: (x) => newTag(ageOf(d, b, x.item)) });
   return `<section class="t tone ask">${head}${body}${fileList(b, d, b.files.filter((f) => isOpenFile(f, parts)))}</section>`;
 }
 
@@ -301,7 +295,7 @@ function stageHtml(d, main, parts) {
   const at = d.steps.find((s) => s.current);
   let next = at.text;
   if (at.id === 'brief') {
-    const open = parts.open ? (points(parts.open)?.length ?? 1) : 0;
+    const open = parts.open ? (questions(parts.open)?.length ?? 1) : 0;
     if (open) next = `Answer the ${open === 1 ? 'question' : `${open} questions`} under “Still open” in your chat with the lead. After that, read the brief once more and say you approve it.`;
     else if (parts.why && parts.is && parts.goal) next = 'Read the brief once more. Is it right? Tell the lead that you approve it.';
   }
