@@ -13,7 +13,7 @@ import { docsHtml } from '../public/docs.js';
 const doc = (name, status, version = 'v1', dir = 'docs/adr/') => ({ name, path: `${dir}${name}`, version, title: name.replace('.md', ''), status, summary: null, text: `# ${name}`, url: `https://example.test/${name}` });
 const DOCS = [
   { id: 'adr', name: 'ADR', docs: [doc('0001.md', 'Accepted'), doc('0002.md', 'Withdrawn'), doc('0003.md', 'Superseded by ADR-9'), doc('0004.md', null)] },
-  { id: 'design', name: 'Design system', docs: [doc('buttons.md', null, 'v7', 'docs/design/')] },
+  { id: 'design', name: 'Design system', docs: [doc('buttons.md', null, 'v7', 'docs/design/'), doc('old.md', 'Deprecated', 'v8', 'docs/design/')] },
 ];
 const NOW = new Date('2026-12-25T10:00:00.000Z');
 const ask = (body, over = {}) => requestFrom({ docs: DOCS, body: { kind: 'change', tab: 'adr', path: 'docs/adr/0001.md', version: 'v1', text: 'Use the phone number too.', ...body }, now: NOW, ...over });
@@ -40,6 +40,8 @@ test('a click that is wrong is refused, with the reason in plain words', () => {
   refused({ tab: 'specs' }, /ADR or Design system tab/);
   refused({ kind: 'withdraw', path: 'docs/adr/0002.md' }, /already/);
   refused({ kind: 'withdraw', path: 'docs/adr/0003.md' }, /already/);
+  refused({ kind: 'delete', tab: 'design', path: 'docs/design/old.md', version: 'v8' }, /only ask to change it/);
+  assert.equal(ask({ tab: 'design', path: 'docs/design/old.md', version: 'v8' }).kind, 'change');
   refused({ text: '' }, /Say what should be different first/);
   refused({ text: '   ' }, /first/);
   refused({ kind: 'withdraw', text: '' }, /Give a reason first/);
@@ -86,6 +88,7 @@ test('an ADR that is withdrawn gets only Change; a design rule gets Change and D
   for (const s of ['Withdrawn', 'withdrawn', 'INGETROKKEN', 'Superseded by ADR-9', 'Vervangen', 'Deprecated']) assert.deepEqual(kindsOf('adr', s), ['change'], s);
   assert.equal(isWithdrawn('Accepted'), false);
   assert.deepEqual(kindsOf('design', null), ['change', 'delete']);
+  assert.deepEqual(kindsOf('design', 'Deprecated'), ['change']);
   assert.deepEqual(kindsOf('security', null), []);
 });
 

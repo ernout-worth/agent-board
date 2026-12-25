@@ -84,6 +84,7 @@ export function requestFrom({ docs = [], requests = [], prs = [], body = {}, now
   if (!doc) throw new Error('This document is not there any more. Read the page again.');
   if (doc.version !== version) throw new Error('The document changed since you opened it. Read it again.');
   if (kind === 'withdraw' && isWithdrawn(doc.status)) throw new Error('This ADR is withdrawn already.');
+  if (kind === 'delete' && isWithdrawn(doc.status)) throw new Error('This design rule is marked as withdrawn, replaced or deprecated. You can only ask to change it.');
   const text = typeof body.text === 'string' ? body.text.trim() : '';
   if (!text) throw new Error(ASKS[kind].empty);
   if (text.length > MAX_REQUEST) throw new Error(`Your text is longer than ${MAX_REQUEST} characters. Make it shorter.`);

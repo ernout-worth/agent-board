@@ -17,8 +17,8 @@ export const ASKS = {
 /** What can be asked on a tab: an ADR is changed or withdrawn, a design rule is changed or deleted. */
 export const TAB_KINDS = { adr: ['change', 'withdraw'], design: ['change', 'delete'] };
 
-/** The buttons a document gets. An ADR that is withdrawn already can only be changed. */
-export const kindsOf = (tab, status) => (TAB_KINDS[tab] ?? []).filter((k) => !(k === 'withdraw' && isWithdrawn(status)));
+/** The buttons a document gets. A document whose status says it is withdrawn (or replaced, deprecated) can only be changed. */
+export const kindsOf = (tab, status) => (TAB_KINDS[tab] ?? []).filter((k) => k === 'change' || !isWithdrawn(status));
 
 /** The request that holds a document, and the one that ended without a merge (only while the document is as it was). */
 export function requestsOn(requests, doc) {
