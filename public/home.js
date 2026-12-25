@@ -3,6 +3,8 @@ import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
 import { briefHtml, briefTag, filesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, href, ic, link, openFindings, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
+import { waitingReviewHtml } from './decision.js';
+import { askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
 
 /** One line for every project: the lead looks up where it stands. */
@@ -69,7 +71,8 @@ function partsHtml(d, r) {
 function runningHtml(d, r, intro) {
   const toCard = (c, note) => `<li><a href="${esc(href({ project: r.project, view: 'board', item: c.id }))}">${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}</a>${note ? `<span class="muted">${esc(note)}</span>` : ''}</li>`;
   const toBoard = (n) => (n > 0 ? `<p class="muted">and ${n} more on the <a href="${esc(href({ project: r.project, view: 'board' }))}">board</a></p>` : '');
-  const list = (cards, note, max) => `<ul class="rows">${cards.slice(0, max).map((c) => toCard(c, note(c))).join('')}</ul>${toBoard(cards.length - max)}`;
+  const panelOf = (c) => href({ project: r.project, view: 'board', item: c.id });
+  const list = (cards, note, max) => `<ul class="rows">${cards.slice(0, max).map((c) => (c.column === 'review' && c.report && c.pr ? waitingReviewHtml(c, panelOf(c)) : toCard(c, note(c)))).join('')}</ul>${toBoard(cards.length - max)}`;
   const on = (...ids) => d.cards.filter((c) => ids.includes(c.column));
   const holds = (c) => c.unblocks.filter((u) => d.cards.some((x) => x.id === u.id && x.column !== 'done')).length;
 
@@ -115,5 +118,15 @@ export function homeHtml(d, r) {
 }
 
 $('view').addEventListener('click', (e) => {
+  const open = e.target.closest('[data-want]');
+  const card = open && state.data.cards.find((c) => c.id === open.dataset.item);
+  if (card?.pr && card.report) askFix(card);
+  const merge = e.target.closest('[data-home-merge]');
+  if (merge) {
+    const target = state.data.cards.find((c) => c.id === merge.dataset.homeMerge);
+    if (!target?.pr || !target.report) return;
+    askMerge(target);
+    location.hash = href({ project: state.data.id, view: 'board', item: target.id });
+  }
   if (e.target.closest('[data-connect]')) openSetup({ connect: { id: state.data.id, name: state.data.name } });
 });

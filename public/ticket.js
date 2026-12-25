@@ -1,5 +1,6 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { briefHtml } from './brief-view.js';
+import { approveButton, reasonHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
 import { $, ago, checksTag, conflictTag, href, link, load, modelName, refOf, render, route, state } from './shared.js';
 
@@ -18,13 +19,20 @@ function findingHtml(x, i, card) {
   </details>`;
 }
 
-function reportHtml(card) {
+/** The verdict: it stays right above "Your decision". */
+function summaryHtml(card) {
   const rep = card.report;
   if (!rep) return card.pr ? '<p class="muted">No review report yet.</p>' : '';
   const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
   return `${stale}<p>${esc(rep.summary)}</p>
-    <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>
-    ${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card)).join('') || '<p>No findings.</p>'}
+    <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;
+}
+
+/** The findings and what was checked, with the agents that reviewed. */
+function reportHtml(card) {
+  const rep = card.report;
+  if (!rep) return '';
+  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card)).join('') || '<p>No findings.</p>'}
     ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
@@ -53,12 +61,11 @@ function decisionHtml(card) {
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
   const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span>${esc(f.title)}</span></label></li>`).join('');
-  const blocks = card.mergeBlocks ?? [];
   return `${picks ? `<ul class="plain picks">${picks}</ul>` : '<p>Nothing is open.</p>'}
     <label class="note" for="fix-note">Something else that should change (optional)</label>
     <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea>
-    <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button><button type="button" id="approve" data-confirm${blocks.length ? ' disabled' : off}>Approve and merge</button></p>
-    ${blocks.length ? `<p class="muted">Can't merge from here: ${esc(blocks.join(' '))}</p>` : ''}${error}`;
+    <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button>${approveButton(card, 'panel', 'data-confirm', off)}</p>
+    ${reasonHtml(card, 'panel')}${error}`;
 }
 
 /** For a PR you looked at yourself on GitHub. The lead hears it and reads your comments there. */
@@ -116,8 +123,9 @@ export function ticketHtml(card, d, r) {
       <p class="tags"><span class="tag">${pr.isDraft ? 'Draft' : pr.state === 'MERGED' ? `Merged ${esc(ago(pr.mergedAt))}` : pr.state === 'OPEN' ? 'Open' : 'Closed'}</span>${checksTag(pr.checksState)}${conflictTag(pr)}<span class="tag">${pr.changedFiles} files, +${pr.additions} −${pr.deletions}</span></p>
       ${pr.checks.filter((c) => !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.result)).map((c) => `<p>${link(c.url, c.name)}: ${esc(String(c.result).toLowerCase().replaceAll('_', ' '))}</p>`).join('')}
       ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`)}
-    ${section('Review report', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agents(card.reviewers)}</ul>` : ''))}
-    ${section('Your decision', card.column === 'review' && decisionHtml(card))}
+    ${section('Review report', summaryHtml(card))}
+    ${card.column === 'review' ? `<section><h3 id="decision" tabindex="-1">Your decision</h3>${decisionHtml(card)}</section>` : ''}
+    ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agents(card.reviewers)}</ul>` : ''))}
     ${section('Your own review', reviewedHtml(card))}
     ${section('Fix asked for', card.fix && card.fix.kind !== 'reviewed' && fixHtml(card))}
     ${section('Depends on', card.dependsOn.length && `<ul class="plain">${card.dependsOn.map(dep).join('')}</ul>`)}
@@ -153,6 +161,25 @@ async function act(card, action) {
 export function applyDraft(panel) {
   for (const x of panel.querySelectorAll('[data-pick]')) x.checked = draft.picked.has(Number(x.dataset.pick));
   if ($('fix-note')) $('fix-note').value = draft.note;
+}
+
+/** Where the keyboard goes when a panel is opened from Home: the decision, or the question before a merge. */
+export const want = { item: null, id: null };
+
+/** "Approve and merge" on Home: the panel opens with the same question as its own button gives. */
+export function askMerge(card) {
+  const x = draftFor(card);
+  x.confirm = true;
+  x.error = null;
+  Object.assign(want, { item: card.id, id: 'merge-now' });
+}
+
+/** "Choose what to fix" on Home: the panel opens on the tick boxes, also when a merge question was left open before. */
+export function askFix(card) {
+  const x = draftFor(card);
+  x.confirm = false;
+  x.error = null;
+  Object.assign(want, { item: card.id, id: 'decision' });
 }
 
 /** A click in the panel of a ticket that is none of the shared ones. */
