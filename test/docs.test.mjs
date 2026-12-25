@@ -136,3 +136,15 @@ test('the page shows group names as headings, the line of text, and searches the
   assert.match(found, /ADR-0003/);
   assert.doesNotMatch(found, /<h2|ADR-0001/);
 });
+
+test('the line of text keeps underscores in words, the inside of backticks and a < b, and takes out real markup', () => {
+  assert.equal(summaryOf('# T\n\nWe store the `user_id` field.'), 'We store the user_id field.');
+  assert.equal(summaryOf('# T\n\nIf a < b and c > d then sort.'), 'If a < b and c > d then sort.');
+  assert.equal(summaryOf('# T\n\nSome *emphasis*, __strong__ and _this_ <b>bold</b> text with snake_case_name.'), 'Some emphasis, strong and this bold text with snake_case_name.');
+});
+
+test('a sentence that starts with a few words and a colon is part of the paragraph; a block of Key: value lines is not', () => {
+  assert.equal(summaryOf('# T\n\nIn short: we use one database for all shops.\nThat keeps it simple.'), 'In short: we use one database for all shops. That keeps it simple.');
+  assert.equal(summaryOf('# T\n\nContext: the shop grows fast, so we need a queue.'), 'Context: the shop grows fast, so we need a queue.');
+  assert.equal(summaryOf('# T\n\n**Status:** Proposed\nDate: 2026-01-01\n\nThe text.'), 'The text.');
+});

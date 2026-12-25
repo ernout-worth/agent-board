@@ -23,29 +23,44 @@ export const statusOf = (text) => text?.match(/^[ \t]*[*_]*Status[*_]*[ \t]*:[*_
 const isDoc = (name) => /\.md$/i.test(name) && name.toLowerCase() !== 'readme.md';
 
 const SUMMARY_MAX = 200;
+// Markup comes out; the inside of backticks stays as written, `_` and `*` go only as emphasis around words, and only something that looks like an HTML tag goes.
 const plainText = (s) =>
   s
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
-    .replace(/<[^>]+>/g, '')
-    .replace(/[`*_~]/g, '')
+    .split(/(`+[^`]*`+)/)
+    .map((part, i) => (i % 2 ? part.replace(/^`+|`+$/g, '') : part
+      .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+      .replace(/(\*{1,3})(?=\S)(.+?)(?<=\S)\1/g, '$2')
+      .replace(/(^|[^\w])(_{1,3})(?=\S)(.+?)(?<=\S)\2(?![\w])/g, '$1$3')
+      .replace(/~~/g, '')))
+    .join('')
     .replace(/\s+/g, ' ')
     .trim();
 
-/** The first paragraph of plain text after the title, without markup, cut at about 200 characters at a word. Headings, tables, lists, quotes, code, comments and `Key: value` lines are skipped. */
+/** A `Key: value` line of the kind a document has under its title (`Status: Accepted`, `Date: 2026-01-01`): a short key, and a short value that is not a sentence. */
+const isMeta = (t) => {
+  const m = t.match(/^[*_]*[A-Z][\w-]*(?: [\w-]+){0,2}[*_]*\s*:[*_]*(?:\s+(.*\S))?$/);
+  return !!m && (m[1] ?? '').split(/\s+/).length <= 6 && !/[.,;!?]\s*\S|[.!?]$/.test(m[1] ?? '');
+};
+
+/** The first paragraph of plain text after the title, without markup, cut at about 200 characters at a word. Headings, tables, lists, quotes, code, comments and blocks made only of `Key: value` lines are skipped. */
 export function summaryOf(text) {
   if (!text) return null;
   const lines = text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
   const title = lines.findIndex((l) => /^# +\S/.test(l));
   let fence = false;
   let para = [];
+  // A block of nothing but metadata lines is dropped; anything else is the paragraph.
+  const done = () => para.length && !para.every(isMeta);
   for (const line of lines.slice(title + 1)) {
-    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; if (para.length) break; continue; }
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; if (done()) break; para = []; continue; }
     const t = line.trim();
-    const skip = fence || /^(#{1,6}\s|\||>|[-*+]\s|\d+[.)]\s|[-*_]{3,}$|={3,}$)/.test(t) || /^[*_]*[A-Z][\w-]*( [\w-]+){0,2}[*_]*\s*:[*_]*(\s+\S|$)/.test(t);
-    if (!t || skip) { if (para.length) break; continue; }
+    const skip = fence || /^(#{1,6}\s|\||>|[-*+]\s|\d+[.)]\s|[-*_]{3,}$|={3,}$)/.test(t);
+    if (!t || skip) { if (done()) break; para = []; continue; }
     para.push(t);
   }
+  if (!done()) para = [];
   const out = plainText(para.join(' '));
   if (!out) return null;
   if (out.length <= SUMMARY_MAX) return out;
