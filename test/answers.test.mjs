@@ -9,7 +9,7 @@ import { answerInstructions, answerRequest } from '../src/actions.mjs';
 import { readAnswers, writeAnswer } from '../src/answers.mjs';
 import { parseBrief } from '../src/board.mjs';
 import { readBriefs } from '../src/local.mjs';
-import { givenHtml, questionsHtml, strayHtml } from '../public/questions.js';
+import { givenHtml, keyOf, questionsHtml, strayHtml } from '../public/questions.js';
 import { questions } from '../public/brief.js';
 
 const TEXT = '# Returns\nStatus: draft\n\n## Open questions\n- How long?\n  - Advies: 30 days.\n    - Most shops do this.\n  - 14 days.\n- Who pays? Advies: the customer.\n';
@@ -85,10 +85,10 @@ test('a question has buttons and a field, and shows what you chose after you sen
   assert.equal(html.match(/data-answer-choice=/g).length, 2);
   assert.equal(html.match(/<textarea/g).length, 2);
   assert.equal(html.match(/data-answer-send/g).length, 2);
-  assert.match(html, /<label for="own-1">Your own answer<\/label>/);
+  assert.match(html, new RegExp(`<label for="own-${keyOf('Who pays?')}">Your own answer</label>`));
   // A question with options shows no buttons once answered, and the focus line is there.
   const said = questionsHtml(items, { inline, answer: target((x) => (x.item === 'How long?' ? { choice: '14 days.', own: '', at: 'x' } : null)) });
-  assert.match(said, /id="said-0" tabindex="-1"><strong>You chose “14 days\.”<\/strong>, just now\. The lead puts it in the brief/);
+  assert.match(said, new RegExp(`id="said-${keyOf('How long?')}" tabindex="-1"><strong>You chose “14 days\\.”</strong>, just now\\. The lead puts it in the brief`));
   assert.equal(said.match(/data-answer-choice=/g), null);
   assert.equal(said.match(/<textarea/g).length, 1);
   // Without a target nothing changes: no buttons.
@@ -170,4 +170,11 @@ test('the board answers only from its own page, for a brief it knows, and change
   } finally {
     server.kill();
   }
+});
+
+test('the ids of a question stay when a question above it is taken out', () => {
+  const field = (text, which) => new RegExp(`id="own-(\\w+)"[^>]*>[^<]*</textarea>`).exec(questionsHtml(questions(text), { inline, answer: target() }).split(`data-q="${which}"`)[1])[1];
+  const three = '- First?\n- Second?\n- Third?';
+  assert.equal(field(three, 'Second?'), field('- Second?\n- Third?', 'Second?'));
+  assert.notEqual(field(three, 'Second?'), field(three, 'Third?'));
 });

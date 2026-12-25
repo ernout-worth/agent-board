@@ -2,6 +2,12 @@
 // With `answer`, a question that is not answered yet also has buttons and a field for the user's own words.
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// An id from the question's own words, so it stays the same when another question is taken out above it.
+export const keyOf = (text) => {
+  let h = 5381;
+  for (const c of String(text)) h = (h * 33 + c.codePointAt(0)) >>> 0;
+  return h.toString(36);
+};
 const noLinks = (html) => html.replace(/<\/?a\b[^>]*>/g, '');
 
 /** What the user answered, and who hears it. Words as in "My review is done". */
@@ -21,7 +27,7 @@ export const strayHtml = (answers, { ago }) =>
  */
 export function questionsHtml(items, { inline, tag = () => '', answer = null }) {
   return items
-    .map((x, i) => {
+    .map((x) => {
       const size = items.length === 1 && x.q.length < 60 ? ' large' : x.q.length > 120 ? ' text' : '';
       const advice = x.advice ? `<p class="advice"><strong>The lead’s advice</strong> ${inline(x.advice)}</p>` : '';
       const given = answer?.given(x);
@@ -33,11 +39,11 @@ export function questionsHtml(items, { inline, tag = () => '', answer = null }) 
         ? `<ul class="options">${x.options.map((o) => `<li${o.advised ? ' class="advised"' : ''}>${label(o)}${mark(o)}${detail(o)}</li>`).join('')}</ul>`
         : '';
       const own = open
-        ? `<div class="own"><label for="${answer.scope}own-${i}">Your own answer</label><textarea id="${answer.scope}own-${i}" rows="2" maxlength="2000"${answer.busy ? ' disabled' : ''}>${esc(answer.text(x))}</textarea>
+        ? `<div class="own"><label for="${answer.scope}own-${keyOf(x.item)}">Your own answer</label><textarea id="${answer.scope}own-${keyOf(x.item)}" rows="2" maxlength="2000"${answer.busy ? ' disabled' : ''}>${esc(answer.text(x))}</textarea>
           <button type="button" data-answer-send${answer.busy ? ' disabled' : ''}>${answer.busy ? 'Sending…' : 'Send'}</button>${answer.error(x) ? `<p class="notice" role="alert">${esc(answer.error(x))}</p>` : ''}</div>`
         : '';
-      const attrs = answer ? ` data-q="${esc(x.item)}" data-to="${esc(answer.to)}" data-i="${i}" data-scope="${esc(answer.scope)}"` : '';
-      return `<div class="qa"${attrs}><p class="q${size}">${inline(x.q)}${tag(x)}</p>${given ? givenHtml(given, { ago: answer.ago, id: `${answer.scope}said-${i}` }) : options + own}${advice}</div>`;
+      const attrs = answer ? ` data-q="${esc(x.item)}" data-to="${esc(answer.to)}" data-key="${keyOf(x.item)}" data-scope="${esc(answer.scope)}"` : '';
+      return `<div class="qa"${attrs}><p class="q${size}">${inline(x.q)}${tag(x)}</p>${given ? givenHtml(given, { ago: answer.ago, id: `${answer.scope}said-${keyOf(x.item)}` }) : options + own}${advice}</div>`;
     })
     .join('');
 }

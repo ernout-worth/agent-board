@@ -841,7 +841,7 @@ function render() {
   if (html !== viewHtml) {
     viewHtml = html;
     // A redraw while the reason is being typed keeps the cursor where it was.
-    const typing = /^(fb-reason|own-\d+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
+    const typing = /^(fb-reason|(panel-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
     $('view').innerHTML = html;
@@ -929,7 +929,7 @@ async function answerAct(qa, choice, own) {
   await load();
   render();
   // The line that says what you chose gets the focus, so a keyboard user hears it.
-  if (sent) $(`${qa.dataset.scope}said-${qa.dataset.i}`)?.focus();
+  if (sent) $(`${qa.dataset.scope}said-${qa.dataset.key}`)?.focus();
 }
 
 /** Accept, reject, make a ticket of, or reorder a report. The server checks everything again on fresh GitHub data. */
