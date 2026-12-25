@@ -59,6 +59,7 @@ export function demoProject() {
   const started = Date.now();
   let merged = false;
   const given = []; // answers to the open questions of the brief
+  let approvedAt = null; // when the user approved the brief
   const changed = {}; // report number -> what a click changed
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, at }
@@ -128,12 +129,15 @@ export function demoProject() {
       return { returns: given.map((a) => ({ ...a, status: done(a) ? 'done' : 'new' })) };
     },
     answer: (slug, a) => given.push(a),
+    // The demo lead sets the brief to approved 20 seconds after the click.
+    approvals: () => (approvedAt ? { returns: { at: new Date(approvedAt).toISOString(), status: Date.now() - approvedAt > 20_000 ? 'done' : 'new' } } : {}),
+    approve: (slug, a) => { approvedAt = Date.parse(a.at); },
     briefs: () => {
       const gone = given.filter((a) => Date.now() - Date.parse(a.at) > 20_000);
       const left = RETURNS.filter((q) => !gone.some((a) => a.question === q.split('\n')[0].slice(2)));
       const decided = gone.map((a) => `- ${a.choice ?? a.own}`);
       const body = `## What it is\n\n${decided.length ? decided.join('\n') : '- Customers can send something back.'}\n\n## What it is not\n\n- A refund system.\n\n## Open questions\n\n${left.join('\n')}\n\n## For the architect\n\n- Can the warehouse report a return before the customer does?`;
-      return [{ slug: 'returns', name: 'Returns', status: 'draft', epic: null, body, path: 'data/demo/briefs/returns.md', updatedAt: hours(3) }];
+      return [{ slug: 'returns', name: 'Returns', status: approvedAt && Date.now() - approvedAt > 20_000 ? 'approved' : 'draft', epic: null, body, path: 'data/demo/briefs/returns.md', updatedAt: hours(3) }];
     },
     sessions: () => [
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),

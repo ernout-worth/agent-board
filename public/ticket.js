@@ -174,6 +174,11 @@ export function askMerge(card) {
   Object.assign(want, { item: card.id, id: 'merge-now' });
 }
 
+/** "Go to Still open" on Home: the brief's window opens on that heading. */
+export function askBrief(card) {
+  Object.assign(want, { item: card.id, id: `panel-open-${card.id.replace(/^brief-/, '')}` });
+}
+
 /** "Choose what to fix" on Home: the panel opens on the tick boxes, also when a merge question was left open before. */
 export function askFix(card) {
   const x = draftFor(card);

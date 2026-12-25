@@ -163,7 +163,7 @@ export function openText({ answers = [], project, steps, briefs, plans, lead, ma
   const now = steps?.find((s) => s.current);
   if (now) out.push('', '## Stage', `${steps.map((s) => `${s.done ? '[done]' : s.current ? '[now]' : '[later]'} ${s.short}`).join('  ')}`, `Now: ${now.title}. See "A new project" in team/roles/lead.md.`);
   if (briefs.length) out.push('', '## Briefs', ...briefs.map((b) => `- ${b.name} (${b.status}): ${b.path}`));
-  if (answers.length) out.push('', '## Answers from the board, not in the brief yet', ...answers.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions.')
+  if (answers.length) out.push('', '## Answers and approvals from the board, not handled yet', ...answers.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions.')
   if (plans.length) out.push('', '## Plans', ...plans.map((p) => `- ${p.slug}: ${data}/plans/${p.slug}/plan.md, ${p.tickets} tickets`));
   if (mapProblems?.length) out.push('', '## Mistakes in the specs map', ...mapProblems.map((p) => `- Line ${p.line}: ${p.text}`));
   out.push('', '## Handoff from the last lead', lead?.trim() || `None yet. ${status ? 'Go by what is below' : 'Start at the beginning'}, and keep one in ${data}/handoffs/lead.md.`);
@@ -171,9 +171,11 @@ export function openText({ answers = [], project, steps, briefs, plans, lead, ma
   return out.join('\n');
 }
 
-/** One line per answer that waits for the lead, with the brief it belongs to. */
-export const waitingAnswers = (briefs, bySlug) =>
-  briefs.flatMap((b) => (bySlug[b.slug] ?? []).filter((a) => a.status === 'new').map((a) => `${b.name}: "${a.question}" ${a.choice ? `chose "${a.choice}"` : `wrote "${a.own}"`} (answer ${a.n})`));
+/** One line per answer, or approval, that waits for the lead, with the brief it belongs to. */
+export const waitingAnswers = (briefs, bySlug, approvals = {}) => [
+  ...briefs.flatMap((b) => (bySlug[b.slug] ?? []).filter((a) => a.status === 'new').map((a) => `${b.name}: "${a.question}" ${a.choice ? `chose "${a.choice}"` : `wrote "${a.own}"`} (answer ${a.n})`)),
+  ...briefs.filter((b) => b.status === 'draft' && approvals[b.slug]?.status === 'new').map((b) => `${b.name}: the user approved the brief (approval)`),
+];
 
 const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
@@ -190,7 +192,7 @@ export function statusText({ name, cards, columns, before, answers = [], now = D
     ...active.filter((c) => c.column === 'review').map((c) => `${label(c)}: review report is in, ${(c.report.findings ?? []).filter((f) => f.status !== 'resolved').length} open findings. ${c.pr.url}`),
     ...active.filter((c) => c.column === 'brief').map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
   ]);
-  add('The user answered a question on the board, not in the brief yet', answers);
+  add('The user answered a question or approved a brief on the board, not handled yet', answers);
   if (before) {
     add('Changed since last time', cards.filter((c) => before[c.id] !== c.column).map((c) => `${label(c)}: ${before[c.id] ? `${title[before[c.id]]} -> ` : 'new in '}${title[c.column]}`));
   }

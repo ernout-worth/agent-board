@@ -36,7 +36,7 @@ The project's Home screen shows the brief and follows the file within seconds. T
 - The board draws BPMN and DMN. A BPMN file needs the drawing part (`bpmndi`) for that. Mermaid and PlantUML show as text.
 
 ## From idea to merged
-1. **Brief.** Write `data/<project>/briefs/<short-name>.md` from `team/templates/brief.md`, at most one page. "What it is not" matters most: it stops the plan from growing. Work it out as in "The brief is live", then ask for approval. Nothing important may still be open by then. Set `Status: approved` only after the user says yes.
+1. **Brief.** Write `data/<project>/briefs/<short-name>.md` from `team/templates/brief.md`, at most one page. "What it is not" matters most: it stops the plan from growing. Work it out as in "The brief is live", then ask for approval. Nothing important may still be open by then. Set `Status: approved` only after the user says yes, in the chat or with "Approve the brief" on the board (see "Watching the board").
 2. **Plan.** Start the architect with the brief. Read the plan against the brief before you show it. Send back anything the brief doesn't ask for.
 3. **Tickets.** After the user's yes, post the tickets as issues and put `Epic: #n` in the brief.
 4. **Design.** Only for a ticket with screens: start the designer first.
@@ -77,10 +77,11 @@ Run `node team.mjs start <role> <project> <ticket, PR or brief>` in the board's 
 - Before you start a coder, ask for the go in one question: the ticket, and whether it may commit, push and open the PR by itself. Put the user's answer, in their own words, in place of `<the user's go>`. If they said nothing about pushing, write "No go for commit or push".
 
 ## Watching the board
-The user can tick findings on the board and choose "Fix selected", or review the PR on GitHub and choose "My review is done", or answer an open question of a brief in draft. To hear about it, run `node team.mjs watch <project>` as a background command, in the board's folder. Start it without asking as soon as a brief of the project is in draft with a question for the user: they may answer on the board at any time. Otherwise offer it once, after the first coder has started, and do it only when the user says yes. It costs nothing while it waits, and it ends when there is a request, which wakes you.
+The user can tick findings on the board and choose "Fix selected", or review the PR on GitHub and choose "My review is done", or answer an open question of a brief in draft, or approve a brief that has nothing open. To hear about it, run `node team.mjs watch <project>` as a background command, in the board's folder. Start it without asking as soon as a brief of the project is in draft with a question for the user: they may answer on the board at any time. Otherwise offer it once, after the first coder has started, and do it only when the user says yes. It costs nothing while it waits, and it ends when there is a request, which wakes you.
 
 Then, per request:
 1. With a `brief` (an answer to an open question): update the brief as in "The brief is live": the decision under the heading where it belongs, the question out of "Open questions", and the story if it changes. Save it, run `after`, start `watch` again and say in one line what it means. It is the answer to that one question: not a go for anything else, and not an approval of the brief.
+1b. With `"kind": "approve"` (the user approved the brief on the board): that is the user's yes to the brief as it stood at the click. Check that nothing is left under "Open questions" (questions under "For the architect" may stay), set `Status: approved`, start the architect, run `after`, start `watch` again and say in one line what you started. Did you change the brief after the click? Then it is not their yes to the new text: ask in the chat first, and still run `after`.
 2. With `"kind": "reviewed"`: do what `message` says yourself. Otherwise, with a `to`: send `message` to that session with `SendMessage`, exactly as printed. Without either, tell the user that no session is open for the ticket and ask whether to start a new coder with the message.
 3. Run the command under `after`, so the board shows that it was sent.
 4. Start `watch` again in the background.

@@ -1,6 +1,7 @@
 // A brief on screen: its tiles, the open questions with their answers, and the files that belong to it.
 import { points, questions, readBrief, things } from './brief.js';
 import { kindOf } from './diagrams.js';
+import { approveHtml } from './approve.js';
 import { questionsHtml, strayHtml } from './questions.js';
 import { esc, markdown } from './markdown.js';
 import { $, ago, foldsOf, href, ic, inlineMd, load, refTo, render, sayHtml, state, textOfFile } from './shared.js';
@@ -44,24 +45,27 @@ function partHtml(d, b, text, { icon, empty, id }) {
 
 // What is typed in the answer fields, and what is being sent, outside the page so a redraw keeps it.
 let answerDraft = { texts: {}, busy: false, errors: {} };
+// The same for "Approve the brief": which brief is being asked about, and what went wrong.
+let approveDraft = { asking: null, busy: false, errors: {} };
 
 function openTile(d, b, parts, scope = '') {
-  const head = `<h2>${ic('ask')}Still open</h2>`;
+  const head = `<h2 id="${esc(scope)}open-${esc(b.slug)}" tabindex="-1">${ic('ask')}Still open</h2>`;
   const waiting = b.answers ?? [];
   const items = parts.open ? questions(parts.open) : [];
   const draftBrief = b.status === 'draft';
   const stray = waiting.filter((a) => !draftBrief || !items?.some((x) => x.item === a.question));
-  if (!parts.open && !stray.length) return `<section class="t ask is-none">${head}<p class="none">${b.status === 'approved' ? 'Nothing. The brief is approved.' : 'No open questions now. The lead writes them here while you talk.'}</p></section>`;
+  const to = `${d.id}/briefs/${b.slug}`;
+  const foot = approveHtml(b, { scope, to, ago, asking: approveDraft.asking === to, busy: approveDraft.busy, error: approveDraft.errors[to] ?? '' });
+  if (!parts.open && !stray.length) return `<section class="t ask is-none">${head}<p class="none">${b.status === 'approved' ? 'Nothing. The brief is approved.' : 'No open questions now. The lead writes them here while you talk.'}</p>${foot}</section>`;
   // The buttons are for a brief in draft only. The question is the point as written, so the server finds it again.
   // An answer whose question is gone from the page, or one for an approved brief, is shown apart.
-  const to = `${d.id}/briefs/${b.slug}`;
   const answer = draftBrief ? { to, scope, given: (x) => waiting.find((a) => a.question === x.item) ?? null, ago, text: (x) => answerDraft.texts[`${to}|${x.item}`] ?? '', error: (x) => answerDraft.errors[`${to}|${x.item}`] ?? '', busy: answerDraft.busy } : null;
   const body = !parts.open
     ? ''
     : !items
       ? `<div class="md">${markdown(parts.open, d.repo)}</div>`
       : questionsHtml(items, { inline: (t) => inlineMd(t, d), tag: (x) => newTag(ageOf(d, b, x.item)), answer });
-  return `<section class="t tone ask">${head}${body}${strayHtml(stray, { ago })}${fileList(b, d, b.files.filter((f) => isOpenFile(f, parts)))}</section>`;
+  return `<section class="t tone ask">${head}${body}${strayHtml(stray, { ago })}${fileList(b, d, b.files.filter((f) => isOpenFile(f, parts)))}${foot}</section>`;
 }
 
 /** The whole brief on fixed places. Wide: 12 columns. Narrow, as in a window next to a chat: one or two. */
@@ -145,8 +149,45 @@ async function answerAct(qa, choice, own) {
   if (sent) $(`${qa.dataset.scope}said-${qa.dataset.key}`)?.focus();
 }
 
+/** "Approve the brief": first the question, then a request. The server checks it again against the files. */
+async function approveAct(box, step) {
+  const to = box.dataset.to;
+  const id = `${box.dataset.scope}approve-${to.split('/').pop()}`;
+  if (approveDraft.busy) return;
+  if (step !== 'yes') {
+    approveDraft.asking = step === 'ask' ? to : null;
+    approveDraft.errors = {};
+    render();
+    $(step === 'ask' ? `${id}-yes` : id)?.focus();
+    return;
+  }
+  approveDraft.busy = true;
+  approveDraft.errors = {};
+  render();
+  let sent = false;
+  try {
+    const res = await fetch(`/api/projects/${to}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    if (!res.ok) throw new Error(await res.text());
+    $('said').textContent = (await res.json()).message;
+    sent = true;
+  } catch (e) {
+    approveDraft.errors[to] = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
+  }
+  approveDraft.busy = false;
+  approveDraft.asking = null;
+  await load();
+  render();
+  // Say where it went: the line that says you approved it, or the button again with what went wrong.
+  $(sent ? `${id}-said` : id)?.focus();
+}
+
 // Answers are given on Home and in a brief's own window, so both listen.
 export function answerClick(e) {
+  const approve = e.target.closest('[data-approve-ask], [data-approve-yes], [data-approve-no]');
+  if (approve) {
+    approveAct(approve.closest('.approve'), approve.dataset.approveAsk != null ? 'ask' : approve.dataset.approveYes != null ? 'yes' : 'no');
+    return true;
+  }
   const reply = e.target.closest('[data-answer-choice], [data-answer-send]');
   if (!reply) return false;
   const qa = reply.closest('.qa');

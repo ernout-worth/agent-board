@@ -5,8 +5,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
-import { answerInstructions, fixInstructions, reviewedInstructions } from './src/actions.mjs';
-import { markAnswers, readAnswers } from './src/answers.mjs';
+import { answerInstructions, approveInstructions, fixInstructions, reviewedInstructions } from './src/actions.mjs';
+import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { readAccounts } from './src/github.mjs';
 import { readBriefs } from './src/local.mjs';
@@ -30,9 +30,9 @@ node team.mjs map <project> [file]         checks the map of the specs
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until the user asks for a fix or answers a question on the board
+node team.mjs watch [project]            waits until the user asks for a fix, answers a question or approves a brief on the board
 node team.mjs fix-sent <project> <PR number>
-node team.mjs brief-done <project> <brief> <answer number>`;
+node team.mjs brief-done <project> <brief> <answer number | approve>`;
 
 async function main() {
   const args = process.argv.slice(2).filter((a) => !['--hard', '--mute'].includes(a));
@@ -51,7 +51,7 @@ async function main() {
   const status = async (project, board) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: waitingAnswers(board.briefs, await readAnswers(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -71,7 +71,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here);
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: waitingAnswers(board.briefs, await readAnswers(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
+    console.log(openText({ answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const text = rest[1] ? await readFile(rest[1], 'utf8') : (await readProject(project, here)).map?.text;
@@ -132,6 +132,16 @@ async function main() {
           return brief ? [answerInstructions({ project, brief, answer, boardDir: here.replaceAll('\\', '/') })] : [];
         });
       },
+      async (project) => {
+        const waiting = Object.entries(await readApprovals(here, project.id)).filter(([, a]) => a.status === 'new');
+        if (!waiting.length) return [];
+        const briefs = await readBriefs(join(here, 'data', project.id, 'briefs'));
+        // A brief that is approved already needs nothing more.
+        return waiting.flatMap(([slug, approval]) => {
+          const brief = briefs.find((b) => b.slug === slug && b.status === 'draft');
+          return brief ? [approveInstructions({ project, brief, approval, boardDir: here.replaceAll('\\', '/') })] : [];
+        });
+      },
     ];
     for (;;) {
       const found = [];
@@ -158,6 +168,11 @@ async function main() {
   } else if (command === 'brief-done') {
     const project = projectOf(rest[0]);
     const [, slug, n] = rest;
+    if (n === 'approve') {
+      if ((await readApprovals(here, project.id))[slug]?.status !== 'new') throw new Error(`There is no approval waiting for the brief "${slug ?? ''}".`);
+      await markApproval(here, project.id, slug, 'done');
+      return console.log('Noted on the board.');
+    }
     const waiting = ((await readAnswers(here, project.id))[slug] ?? []).filter((a) => a.status === 'new' && (n === String(a.n)));
     if (!waiting.length) throw new Error(`There is no answer ${n ?? ''} waiting for the brief "${slug ?? ''}".`);
     await markAnswers(here, project.id, slug, waiting[0].n, 'done');

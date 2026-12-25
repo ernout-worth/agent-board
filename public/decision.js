@@ -1,5 +1,6 @@
 // The "Approve and merge" button and what is said around it. Used in the ticket's panel and on Home, so both say the same.
 // Only text in, text out: no page needed, so a test can read the markup.
+import { questions, readBrief } from './brief.js';
 import { esc } from './markdown.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
@@ -36,4 +37,25 @@ export function waitingReviewHtml(card, url) {
     <span class="muted counts">${esc(countsText(card.report))}</span>
     <span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
     ${reasonHtml(card, 'home')}</li>`;
+}
+
+/** What a brief on Home waits for, in plain words. `b` is the brief as the page has it: { status, body, answers, approval }. */
+export function briefWaitsFor(b) {
+  if (b.status === 'approved' || b.approval) return 'approved, the lead takes it from here';
+  const open = readBrief(b.body).open;
+  const asked = open ? (questions(open) ?? [{ item: open }]) : [];
+  // A question with an answer on its way is not waiting for the user any more.
+  const unanswered = asked.filter((x) => !(b.answers ?? []).some((a) => a.question === x.item)).length;
+  if (unanswered) return `${unanswered} open question${unanswered === 1 ? '' : 's'}`;
+  if ((b.answers ?? []).length) return 'the lead is working in your answers';
+  return 'ready for your approval';
+}
+
+/** A brief waiting for the user on Home, in the same form as a ticket in review. `url` opens the brief; the button goes to "Still open". */
+export function waitingBriefHtml(card, brief, url) {
+  const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
+  const done = brief.status === 'approved' || brief.approval;
+  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
+    <span class="muted">Brief, ${esc(briefWaitsFor(brief))}</span>
+    ${done ? '' : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want-brief data-item="${esc(card.id)}">Go to “Still open”</a></span>`}</li>`;
 }

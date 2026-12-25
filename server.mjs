@@ -7,11 +7,11 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { answerRequest, fixInstructions, fixRequest, mergeBlocks, reviewedSignal, squashMessage } from './src/actions.mjs';
+import { answerRequest, approveRequest, fixInstructions, fixRequest, mergeBlocks, reviewedSignal, squashMessage } from './src/actions.mjs';
 import { buildBoard } from './src/board.mjs';
 import { buildFeedback, cleanOrder, feedbackColumn, cleanReason, feedbackBlocks, mergeOrder } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
-import { readAnswers, writeAnswer } from './src/answers.mjs';
+import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { addIdea, commitMessages, decideFeedback, mergePr, readAccounts } from './src/github.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
@@ -57,7 +57,7 @@ async function fromGitHub(project, force) {
 async function projectData(project, force) {
   const [gh, local, designs] = await Promise.all([
     fromGitHub(project, force),
-    demo ? { sessions: demo.sessions(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), plans: [] } : readLocal(project, here),
+    demo ? { sessions: demo.sessions(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: [] } : readLocal(project, here),
     project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
@@ -83,7 +83,7 @@ async function projectData(project, force) {
     feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
     map: mapOf(project, map, local.mapDraft),
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
-    briefs: local.briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new') })),
+    briefs: local.briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
@@ -334,6 +334,29 @@ async function answerBrief(project, slug, body) {
   }
 }
 
+/** "Approve the brief". Looks again at the brief and the answers as they are on disk; the brief itself is never changed here. */
+async function approveBrief(project, slug) {
+  const brief = demo ? demo.briefs().find((b) => b.slug === slug) : await briefOf(project, slug);
+  const key = `${project.id}/${slug}`;
+  if (answering.has(key)) throw new Refused('Your other answer is still being saved. Try again in a moment.');
+  answering.add(key);
+  try {
+    const answers = demo ? demo.answers()[slug] ?? [] : (await readAnswers(here, project.id))[slug] ?? [];
+    const approval = (demo ? demo.approvals() : await readApprovals(here, project.id))[slug] ?? null;
+    let request;
+    try {
+      request = approveRequest({ brief, answers, approval });
+    } catch (e) {
+      throw new Refused(e.message);
+    }
+    if (demo) demo.approve(slug, request);
+    else await writeApproval(here, project.id, slug, request);
+    return { message: 'The lead gets your approval.' };
+  } finally {
+    answering.delete(key);
+  }
+}
+
 async function readBody(req, max = 20_000) {
   let text = '';
   for await (const chunk of req) {
@@ -403,11 +426,12 @@ const server = createServer(async (req, res) => {
       const owner = f && projects.find((p) => p.id === f[1]);
       const idea = /^\/api\/projects\/([\w-]+)\/ideas$/.exec(path);
       const typer = idea && projects.find((p) => p.id === idea[1]);
-      const ans = /^\/api\/projects\/([\w-]+)\/briefs\/([\w-]+)\/answer$/.exec(path);
+      const ans = /^\/api\/projects\/([\w-]+)\/briefs\/([\w-]+)\/(answer|approve)$/.exec(path);
       const asked = ans && projects.find((p) => p.id === ans[1]);
       if (!project && !change && !owner && !judge && !asked && !typer) return send(res, 404, 'Not found');
       try {
         if (typer) return send(res, 200, await typeIdea(typer, await readBody(req, 13_000)));
+        if (asked && ans[3] === 'approve') return send(res, 200, await approveBrief(asked, ans[2]));
         if (asked) return send(res, 200, await answerBrief(asked, ans[2], await readBody(req, 12_000)));
         if (judge) return send(res, 200, await decide(judge, fb[4] ? { order: true } : { number: Number(fb[2]), action: fb[3] }, await readBody(req)));
         if (change) return send(res, 200, await changeProjects(change, await readBody(req, change === 'new' ? MAX_FILE * 2 : undefined)));

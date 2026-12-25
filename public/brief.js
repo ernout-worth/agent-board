@@ -117,3 +117,20 @@ export function firstParagraph(text) {
 
 /** The text under "## The story" in a README. */
 export const storyOf = (text) => sections(text).find((s) => s.kind === 'story')?.text ?? '';
+
+/**
+ * Why a brief can't be approved yet, in plain words. Empty means it can. The server and the page both use this.
+ * `answers` are the user's answers from the board, `approval` the one the user gave there. Only those with status `new` count.
+ * Questions under "For the architect" are not "Open questions", so they don't count.
+ */
+export function approveBlocks({ status, body, answers = [], approval = null }) {
+  if (status !== 'draft') return ['The brief is already approved.'];
+  const why = [];
+  const open = readBrief(body).open;
+  // A question with an answer on its way is the lead's to finish, so it is not counted twice.
+  const n = open ? (questions(open) ?? [{ item: open }]).filter((x) => !answers.some((a) => a.status === 'new' && a.question === x.item)).length : 0;
+  if (n) why.push(`Answer the ${n === 1 ? 'open question' : `${n} open questions`} first.`);
+  if (answers.some((a) => a.status === 'new')) why.push('The lead is still working your answers into the brief.');
+  if (approval?.status === 'new') why.push('Your approval is already waiting for the lead.');
+  return why;
+}

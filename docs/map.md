@@ -8,6 +8,7 @@ A. **Mergen.** De gebruiker keurt een pull request goed; de server kijkt alles o
 B. **Fix vragen.** De gebruiker kiest bevindingen; de server bewaart die op deze computer en de lead stuurt ze door.
 C. **Een vraag beantwoorden.** De gebruiker kiest bij een brief in concept een optie of typt een antwoord; de server bewaart het op deze computer en de lead werkt de brief bij.
 D. **Idee typen.** De gebruiker typt een idee; de server zet het als issue in de besloten repository en bewaart op deze computer dat de lead het moet indelen.
+E. **Een brief goedkeuren.** De gebruiker keurt een brief zonder open vragen goed; de server bewaart het op deze computer, de lead zet de brief op goedgekeurd en start de architect.
 
 # Parts
 
@@ -26,7 +27,7 @@ Kijkt op het bord en beslist met de knoppen.
 ## Server van het bord
 Leest alles, voegt het samen en schrijft alleen na een klik.
 - place: middle
-- steps: 1 2 A B C D
+- steps: 1 2 A B C D E
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - never: Luistert naar een andere computer.
@@ -41,6 +42,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - to Gegevens op deze computer: fixverzoeken [B]
 - to Gegevens op deze computer: antwoorden bij een brief [C]
 - to Gegevens op deze computer: nieuwe ideeën voor de lead [D]
+- to Gegevens op deze computer: goedkeuring van een brief [E]
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
@@ -91,11 +93,12 @@ De lead en de andere rollen, met hun regels en het commando team.mjs.
 - D3 Gegevens op deze computer: Komen mijn briefs, plannen en rapporten op GitHub? Nee. Ze staan in data/ en config.json, en git negeert die.
 - D4 Board: Kan het bord mergen als een check faalt? Nee. Alleen als het rapport over de nieuwste commit gaat, alle checks slagen en er geen conflict is.
 - D9 Documenten: Waar komen de ADR's en designregels vandaan? Van de standaardbranch op GitHub: docs/adr/ en docs/design/, één bestand per besluit of regel.
-- D11 Server van het bord: Past het bord mijn brief zelf aan als ik een vraag beantwoord? Nee. Je antwoord wordt een verzoek op deze computer; de lead werkt de brief bij en zegt in de chat wat het betekent.
+- D11 Server van het bord: Past het bord mijn brief zelf aan als ik een vraag beantwoord of hem goedkeur? Nee. Een klik wordt een verzoek op deze computer; de lead werkt de brief bij en zegt in de chat wat het betekent.
 - D10 Feedback: Staan de meldingen van mijn app op een openbare pagina? Nee. Alleen als GitHub zegt dat de repository besloten is; anders is er geen tab, ook niet met meldingen.
 - D14 Home en Specs: Kan ik op Home al mergen? Ja, met dezelfde controle en dezelfde vraag als in het paneel van het ticket. Kan het niet, dan staat de knop uit met de reden ernaast.
 - D12 Feedback: Kan een idee in een openbare repository terechtkomen? Nee. Alleen bij een besloten repository is er een kolom Ideeën. Een idee is een issue met het label idea; de epic staat erop als label epic:<nummer>.
 - D13 Server van het bord: Kan het bord een idee naar een openbare repository sturen? Nee. De functie die het naar GitHub schrijft weigert dat zelf, dus ook een directe aanroep van de server of een ander commando kan het niet.
+- D15 Home en Specs: Wanneer kan ik een brief op het bord goedkeuren? Als er geen vraag meer open staat en de lead al je antwoorden heeft verwerkt. Tot dan is de knop uit, met de reden erbij.
 
 # Open questions
 - Documenten: Hoe gaat wijzigen straks, als een project zijn ADR's uit een ander document maakt? [gap]

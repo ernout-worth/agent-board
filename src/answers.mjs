@@ -39,3 +39,28 @@ export async function markAnswers(root, id, slug, n, status) {
   const answer = JSON.parse(await readFile(file, 'utf8').catch(() => { throw new Error(`There is no answer ${n} for the brief "${slug}".`); }));
   await writeFile(file, JSON.stringify({ ...answer, status, doneAt: new Date().toISOString() }, null, 2));
 }
+
+const approveFile = (root, id, slug) => join(dirOf(root, id, slug), 'approve.json');
+
+/** { [brief slug]: { at, status } } for the briefs the user approved on the board. */
+export async function readApprovals(root, id) {
+  const base = join(root, 'data', id, 'answers');
+  const out = {};
+  for (const slug of await readdir(base).catch(() => [])) {
+    const approval = await readFile(approveFile(root, id, slug), 'utf8').then(JSON.parse).catch(() => null);
+    if (approval?.at) out[slug] = approval;
+  }
+  return out;
+}
+
+/** Saves "the user approved this brief". Only this file is written; the brief itself never changes. */
+export async function writeApproval(root, id, slug, approval) {
+  await mkdir(dirOf(root, id, slug), { recursive: true });
+  await writeFile(approveFile(root, id, slug), JSON.stringify(approval, null, 2));
+}
+
+/** Only the status changes. */
+export async function markApproval(root, id, slug, status) {
+  const approval = JSON.parse(await readFile(approveFile(root, id, slug), 'utf8').catch(() => { throw new Error(`There is no approval for the brief "${slug}".`); }));
+  await writeFile(approveFile(root, id, slug), JSON.stringify({ ...approval, status, doneAt: new Date().toISOString() }, null, 2));
+}

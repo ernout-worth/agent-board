@@ -3,8 +3,8 @@ import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
 import { briefHtml, briefTag, filesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, href, ic, link, openFindings, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
-import { waitingReviewHtml } from './decision.js';
-import { askFix, askMerge } from './ticket.js';
+import { waitingBriefHtml, waitingReviewHtml } from './decision.js';
+import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
 
 /** One line for every project: the lead looks up where it stands. */
@@ -16,8 +16,8 @@ function stageHtml(d, main, parts) {
   let next = at.text;
   if (at.id === 'brief') {
     const open = parts.open ? (questions(parts.open)?.length ?? 1) : 0;
-    if (open) next = `Answer the ${open === 1 ? 'question' : `${open} questions`} under “Still open”, here or in your chat with the lead. After that, read the brief once more and say you approve it.`;
-    else if (parts.why && parts.is && parts.goal) next = 'Read the brief once more. Is it right? Tell the lead that you approve it.';
+    if (open) next = `Answer the ${open === 1 ? 'question' : `${open} questions`} under “Still open”, here or in your chat with the lead. After that, read the brief once more and approve it under “Still open”.`;
+    else if (parts.why && parts.is && parts.goal) next = 'Read the brief once more and approve it under “Still open”.';
   }
   const dots = d.steps.map((s, i) => `<li class="${s.done ? 'past' : s.current ? 'cur' : ''}"${s.current ? ' aria-current="step"' : ''}><span class="dot">${s.done ? ic('check') : i + 1}</span><span>${esc(s.short)}${s.done ? '<span class="visually-hidden">, done</span>' : ''}</span></li>`);
   return `<div class="stage"><ol class="phase" aria-label="Where the project is">${dots.join('')}</ol><p><strong>Now: ${esc(at.now)}.</strong> ${esc(next)}</p></div>`;
@@ -72,7 +72,8 @@ function runningHtml(d, r, intro) {
   const toCard = (c, note) => `<li><a href="${esc(href({ project: r.project, view: 'board', item: c.id }))}">${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}</a>${note ? `<span class="muted">${esc(note)}</span>` : ''}</li>`;
   const toBoard = (n) => (n > 0 ? `<p class="muted">and ${n} more on the <a href="${esc(href({ project: r.project, view: 'board' }))}">board</a></p>` : '');
   const panelOf = (c) => href({ project: r.project, view: 'board', item: c.id });
-  const list = (cards, note, max) => `<ul class="rows">${cards.slice(0, max).map((c) => (c.column === 'review' && c.report && c.pr ? waitingReviewHtml(c, panelOf(c)) : toCard(c, note(c)))).join('')}</ul>${toBoard(cards.length - max)}`;
+  const list = (cards, note, max) => `<ul class="rows">${cards.slice(0, max).map((c) => (c.column === 'review' && c.report && c.pr ? waitingReviewHtml(c, panelOf(c)) : c.column === 'brief' && briefOf(c) ? waitingBriefHtml(c, briefOf(c), panelOf(c)) : toCard(c, note(c)))).join('')}</ul>${toBoard(cards.length - max)}`;
+  const briefOf = (c) => d.briefs.find((b) => `brief-${b.slug}` === c.id);
   const on = (...ids) => d.cards.filter((c) => ids.includes(c.column));
   const holds = (c) => c.unblocks.filter((u) => d.cards.some((x) => x.id === u.id && x.column !== 'done')).length;
 
@@ -121,6 +122,9 @@ $('view').addEventListener('click', (e) => {
   const open = e.target.closest('[data-want]');
   const card = open && state.data.cards.find((c) => c.id === open.dataset.item);
   if (card?.pr && card.report) askFix(card);
+  const brief = e.target.closest('[data-want-brief]');
+  const briefCard = brief && state.data.cards.find((c) => c.id === brief.dataset.item);
+  if (briefCard) askBrief(briefCard);
   const merge = e.target.closest('[data-home-merge]');
   if (merge) {
     const target = state.data.cards.find((c) => c.id === merge.dataset.homeMerge);

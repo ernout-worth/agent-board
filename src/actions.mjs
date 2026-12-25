@@ -1,6 +1,6 @@
 // The decisions behind the two buttons. Pure functions: no network, no disk.
 import { checksState, reportIsCurrent } from './board.mjs';
-import { questions, readBrief } from '../public/brief.js';
+import { approveBlocks, questions, readBrief } from '../public/brief.js';
 
 /** Why a PR can't be merged from the board. Empty means it can. */
 export function mergeBlocks(pr, report) {
@@ -112,5 +112,29 @@ export function answerInstructions({ project, brief, answer, boardDir }) {
       'This is the answer to that one question. It is not a go for anything else, and not an approval of the brief.',
     ].join('\n'),
     after: `node team.mjs brief-done ${project.id} ${brief.slug} ${answer.n}`,
+  };
+}
+
+/** Turns a click on "Approve the brief" into an approval to save. Looks at the brief and answers as they are now. */
+export function approveRequest({ brief, answers = [], approval = null, now = new Date() }) {
+  if (!brief) throw new Error('This brief is not there any more.');
+  const why = approveBlocks({ status: brief.status, body: brief.body, answers, approval });
+  if (why.length) throw new Error(why.join(' '));
+  return { at: now.toISOString(), status: 'new' };
+}
+
+/** What the lead does with an approval from the board. */
+export function approveInstructions({ project, brief, approval, boardDir }) {
+  return {
+    kind: 'approve',
+    project: project.id,
+    brief: brief.slug,
+    message: [
+      `The user approved the brief \`${brief.path}\` on the agent board, at ${approval.at}.`,
+      'Look in the brief that nothing is left under "Open questions" (questions under "For the architect" may stay). If something is open, tell the user and do not approve.',
+      `Is it clear, and is it the brief as it stood at the click? Set \`Status: approved\` as in "From idea to merged" in \`${boardDir}/team/roles/lead.md\`, and start the architect.`,
+      'Did you change the brief after the click? Then this is not their yes to the new text: ask in the chat.',
+    ].join('\n'),
+    after: `node team.mjs brief-done ${project.id} ${brief.slug} approve`,
   };
 }

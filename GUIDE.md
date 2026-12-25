@@ -126,7 +126,7 @@ Keep Home open next to Claude. It follows along: a few seconds after you decide 
 | **Why** (blue) | What it is for, and for whom |
 | **Done when** (green) | How you will see that it works |
 | **What it is** and **What it is not** | The edges of the project |
-| **Still open** (yellow) | What you still have to choose, with the lead's advice apart from it. A question can come with options; the lead's advice is marked. Click an option, or type your own answer and click Send. The lead puts it in the brief; the board never changes the brief itself. In a brief that is approved you can't answer here |
+| **Still open** (yellow) | What you still have to choose, with the lead's advice apart from it. A question can come with options; the lead's advice is marked. Click an option, or type your own answer and click Send. The lead puts it in the brief; the board never changes the brief itself. In a brief that is approved you can't answer here. At the bottom is **Approve the brief**: it is off, with the reason next to it, until nothing is open and the lead has put all your answers in the brief |
 | **Non-negotiable** (orange) | What must always be true |
 | **Fixed choices** | What else is decided |
 
@@ -148,7 +148,7 @@ Is something in the brief that you never decided? Tell the lead. It belongs unde
 
 You can also ask the lead to make one: "Draw this as a process". It stays under "Still open" until you say it is right.
 
-**3. Get a plan.** Say yes to the brief and the lead starts the architect. That can take a while. You get a plan of at most two pages. Read it on Home, under "Plan". The **Specs** tab shows the same as a drawing: the parts, what goes between them, and the choices as questions with an answer. Click a part to see more. Too big? Say "make it smaller". That is always allowed.
+**3. Get a plan.** Say yes to the brief, by clicking **Approve the brief** under "Still open" (the button is off while something is open) or by telling the lead. The lead starts the architect. That can take a while. You get a plan of at most two pages. Read it on Home, under "Plan". The **Specs** tab shows the same as a drawing: the parts, what goes between them, and the choices as questions with an answer. Click a part to see more. Too big? Say "make it smaller". That is always allowed.
 
 **4. Make the repository.** The lead proposes a name and asks for your yes. After that your project is on GitHub, with a README that says what it is. From now on, Home shows that README.
 
