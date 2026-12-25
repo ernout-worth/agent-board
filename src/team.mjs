@@ -181,7 +181,7 @@ const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   const add = (head, rows, max = 12) => {
@@ -193,6 +193,7 @@ export function statusText({ name, cards, columns, before, answers = [], now = D
     ...active.filter((c) => c.column === 'brief').map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
   ]);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
+  add('Ideas to sort', ideas);
   if (before) {
     add('Changed since last time', cards.filter((c) => before[c.id] !== c.column).map((c) => `${label(c)}: ${before[c.id] ? `${title[before[c.id]]} -> ` : 'new in '}${title[c.column]}`));
   }
@@ -222,3 +223,6 @@ export function findCard(cards, ref) {
   const n = /^#?(\d+)$/.exec(ref);
   return cards.find((c) => (n ? c.number === Number(n[1]) : c.key?.toLowerCase() === ref.toLowerCase()));
 }
+
+/** One line per idea typed on the board that the lead has not sorted yet. */
+export const waitingIdeas = (requests) => Object.values(requests).filter((r) => r.status === 'new').sort((a, b) => a.number - b.number).map((r) => `#${r.number} "${r.title}": ${r.url}`);

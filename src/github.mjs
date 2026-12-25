@@ -1,4 +1,4 @@
-// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback and addIdea.
+// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea and sortIdea.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
@@ -102,6 +102,21 @@ export async function addIdea({ repo, account }, { isPrivate, text }) {
     });
     const url = (await gh(args.issue, account)).trim().split('\n').pop();
     return { number: Number(/\/issues\/(\d+)$/.exec(url)?.[1]) || null, title: args.issue[args.issue.indexOf('--title') + 1], url };
+  } catch (e) {
+    throw new Error(`GitHub did not take it: ${lastLine(e)}`);
+  }
+}
+
+/** Runs the gh calls of `sortIdeaArgs` as the project's account. */
+export async function sortIdea({ account }, { label, edit }) {
+  try {
+    if (label) {
+      await gh(label, account).catch((e) => {
+        // Exists already: leave it as it is.
+        if (!/already exists/i.test(e.stderr || e.message)) throw e;
+      });
+    }
+    if (edit) await gh(edit, account);
   } catch (e) {
     throw new Error(`GitHub did not take it: ${lastLine(e)}`);
   }

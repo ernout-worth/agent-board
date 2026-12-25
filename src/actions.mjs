@@ -1,5 +1,6 @@
 // The decisions behind the two buttons. Pure functions: no network, no disk.
-import { checksState, reportIsCurrent } from './board.mjs';
+import { checksState, isEpic, reportIsCurrent, splitTitle } from './board.mjs';
+import { ideaBlocks, isLoneIdea } from './ideas.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
 
 /** Why a PR can't be merged from the board. Empty means it can. */
@@ -136,5 +137,47 @@ export function approveInstructions({ project, brief, approval, boardDir }) {
       'Did you change the brief after the click? Then this is not their yes to the new text: ask in the chat.',
     ].join('\n'),
     after: `node team.mjs brief-done ${project.id} ${brief.slug} approve`,
+  };
+}
+
+/** The open epics of a repository, by number: [{ number, name }]. */
+export const openEpics = (issues) => issues.filter((i) => i.state === 'OPEN' && isEpic(i)).sort((a, b) => a.number - b.number).map((e) => ({ number: e.number, name: splitTitle(e.title).name }));
+
+/** An idea the user typed that can still be sorted: open, an idea, not a ticket. */
+const sortable = (issue) => Boolean(issue) && issue.state === 'OPEN' && isLoneIdea(issue);
+
+/** What the lead does with an idea from the board, or null when the idea is closed, a ticket or no idea any more. */
+export function ideaInstructions({ project, request, issues }) {
+  if (!sortable(issues.find((i) => i.number === request.number))) return null;
+  return {
+    kind: 'idea',
+    project: project.id,
+    number: request.number,
+    title: request.title,
+    url: request.url,
+    epics: openEpics(issues),
+    message: `The user typed an idea on the board: #${request.number} "${request.title}" (${request.url}). Sort it under the open epic it fits, or none. Never make a new epic, and never make the idea a ticket.`,
+    after: `node team.mjs sort-idea ${project.id} ${request.number} <epic number or none>`,
+  };
+}
+
+/**
+ * The gh calls that put an idea under an epic (or under none), on fresh GitHub data. Throws, with the reason, when
+ * the repository is not known to be private, the number is not an open idea that is not a ticket, or `epic` is not
+ * an open epic. Nothing else of the issue changes: only labels `epic:<n>`.
+ */
+export function sortIdeaArgs({ repo, isPrivate, issues, number, epic }) {
+  const blocked = ideaBlocks(isPrivate);
+  if (blocked) throw new Error(blocked);
+  const idea = issues.find((i) => i.number === number);
+  if (!sortable(idea)) throw new Error(`#${number} is not an open idea that waits to be sorted.`);
+  const none = epic === 'none';
+  if (!none && !openEpics(issues).some((e) => e.number === epic)) throw new Error(`#${epic} is not an open epic of ${repo}.`);
+  const keep = none ? null : `epic:${epic}`;
+  const remove = idea.labels.filter((l) => /^epic:/i.test(l.trim()) && l !== keep);
+  const edit = ['issue', 'edit', String(number), '--repo', repo, ...(none ? [] : ['--add-label', keep]), ...remove.flatMap((l) => ['--remove-label', l])];
+  return {
+    label: none ? null : ['label', 'create', keep, '--repo', repo, '--description', `Sorted under epic #${epic} on the agent board`],
+    edit: none && !remove.length ? null : edit,
   };
 }

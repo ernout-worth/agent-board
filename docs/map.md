@@ -9,6 +9,7 @@ B. **Fix vragen.** De gebruiker kiest bevindingen; de server bewaart die op deze
 C. **Een vraag beantwoorden.** De gebruiker kiest bij een brief in concept een optie of typt een antwoord; de server bewaart het op deze computer en de lead werkt de brief bij.
 D. **Idee typen.** De gebruiker typt een idee; de server zet het als issue in de besloten repository en bewaart op deze computer dat de lead het moet indelen.
 E. **Een brief goedkeuren.** De gebruiker keurt een brief zonder open vragen goed; de server bewaart het op deze computer, de lead zet de brief op goedgekeurd en start de architect.
+F. **Idee indelen.** De lead hoort dat de gebruiker een idee typte, of de gebruiker zegt het in de chat; de lead deelt het in bij een open epic of laat het onder Geen epic. Het commando schrijft alleen het label epic:<nummer> naar GitHub, in een besloten repository.
 
 # Parts
 
@@ -81,10 +82,10 @@ Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij ee
 - never: Komt in git: git negeert deze bestanden.
 
 ## Team
-De lead en de andere rollen, met hun regels en het commando team.mjs.
+De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic.
 - place: right
 - technical: team/, team.mjs
-- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief
+- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken
 - text: [README, The team](../README.md)
 
 # Decisions
@@ -100,6 +101,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs.
 - D12 Feedback: Kan een idee in een openbare repository terechtkomen? Nee. Alleen bij een besloten repository is er een kolom Ideeën. Een idee is een issue met het label idea; de epic staat erop als label epic:<nummer>.
 - D13 Server van het bord: Kan het bord een idee naar een openbare repository sturen? Nee. De functie die het naar GitHub schrijft weigert dat zelf, dus ook een directe aanroep van de server of een ander commando kan het niet.
 - D15 Home en Specs: Wanneer kan ik een brief op het bord goedkeuren? Als er geen vraag meer open staat en de lead al je antwoorden heeft verwerkt. Tot dan is de knop uit, met de reden erbij.
+- D17 Team: Maakt de lead een epic of een ticket van een idee? Nee. Hij deelt het alleen in bij een bestaand epic, of laat het onder Geen epic. Een ticket maken is de knop van de gebruiker.
 
 # Open questions
 - Documenten: Hoe gaat wijzigen straks, als een project zijn ADR's uit een ander document maakt? [gap]

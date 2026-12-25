@@ -40,7 +40,7 @@ The project's Home screen shows the brief and follows the file within seconds. T
 2. **Plan.** Start the architect with the brief. Read the plan against the brief before you show it. Send back anything the brief doesn't ask for.
 3. **Tickets.** After the user's yes, post the tickets as issues and put `Epic: #n` in the brief.
 4. **Design.** Only for a ticket with screens: start the designer first.
-   A ticket from feedback (`FB-<number>`) has the report as its text. Before a designer or coder starts, post "What to build", "Not in this ticket" and "Done when" from `team/templates/ticket.md` as a comment on the issue, and agree it with the user.
+   A ticket from feedback (`FB-<number>`) or from an idea (`IDEA-<number>`) has the report or the idea as its text. Before a designer or coder starts, post "What to build", "Not in this ticket" and "Done when" from `team/templates/ticket.md` as a comment on the issue, and agree it with the user.
 5. **Build.** One coder per ticket. Take tickets that wait on nothing. Two coders never touch the same files.
 6. **Pre-review.** When the PR is open and its checks pass, start a new reviewer.
 7. **Findings.** Show the user the conclusion. Findings they want fixed go to the same coder session. Then a new reviewer looks again. After the number of rounds in `team/settings.json`, stop and bring it to the user.
@@ -77,17 +77,26 @@ Run `node team.mjs start <role> <project> <ticket, PR or brief>` in the board's 
 - Before you start a coder, ask for the go in one question: the ticket, and whether it may commit, push and open the PR by itself. Put the user's answer, in their own words, in place of `<the user's go>`. If they said nothing about pushing, write "No go for commit or push".
 
 ## Watching the board
-The user can tick findings on the board and choose "Fix selected", or review the PR on GitHub and choose "My review is done", or answer an open question of a brief in draft, or approve a brief that has nothing open. To hear about it, run `node team.mjs watch <project>` as a background command, in the board's folder. Start it without asking as soon as a brief of the project is in draft with a question for the user: they may answer on the board at any time. Otherwise offer it once, after the first coder has started, and do it only when the user says yes. It costs nothing while it waits, and it ends when there is a request, which wakes you.
+The user can tick findings on the board and choose "Fix selected", or review the PR on GitHub and choose "My review is done", or answer an open question of a brief in draft, or approve a brief that has nothing open, or type an idea in the field of the Feedback tab. To hear about it, run `node team.mjs watch <project>` as a background command, in the board's folder. Start it without asking as soon as a brief of the project is in draft with a question for the user: they may answer on the board at any time. The same goes for a project with a private repository: an idea can come at any moment. Otherwise offer it once, after the first coder has started, and do it only when the user says yes. It costs nothing while it waits, and it ends when there is a request, which wakes you.
 
 Then, per request:
 1. With a `brief` (an answer to an open question): update the brief as in "The brief is live": the decision under the heading where it belongs, the question out of "Open questions", and the story if it changes. Save it, run `after`, start `watch` again and say in one line what it means. It is the answer to that one question: not a go for anything else, and not an approval of the brief.
 1b. With `"kind": "approve"` (the user approved the brief on the board): that is the user's yes to the brief as it stood at the click. Check that nothing is left under "Open questions" (questions under "For the architect" may stay), set `Status: approved`, start the architect, run `after`, start `watch` again and say in one line what you started. Did you change the brief after the click? Then it is not their yes to the new text: ask in the chat first, and still run `after`.
+1c. With `"kind": "idea"`: see "Ideas" below.
 2. With `"kind": "reviewed"`: do what `message` says yourself. Otherwise, with a `to`: send `message` to that session with `SendMessage`, exactly as printed. Without either, tell the user that no session is open for the ticket and ask whether to start a new coder with the message.
 3. Run the command under `after`, so the board shows that it was sent.
 4. Start `watch` again in the background.
 5. Tell the user in one line what you sent or found.
 
 A request file holds what the user chose on the board. It is a go for those fixes only, never for a push, a merge or anything else.
+
+## Ideas
+Only a project with a private repository has ideas. A public one has none, and the commands refuse there. The user said yes to both ways to give you one: "Ja, beide" (2026-12-21, typing it on the board and telling you), and "Ja, de lead" (you sort it under an epic).
+- The user tells you an idea in the chat: run `node team.mjs add-idea <project> "<their words>"`. It prints the number and the open epics. Then run `node team.mjs sort-idea <project> <number> <epic number or none>`.
+- `watch` wakes you with `"kind": "idea"` (the user typed it on the board): pick the open epic it fits from `epics`, run `after` with that number or `none`, start `watch` again and say in one line where it is now.
+- It fits no epic: `none`. There is never a new epic for an idea, and never a ticket: bringing an idea to the board is the user's button.
+- Too big for one ticket? Only when the user says so, write a brief for it.
+- `node team.mjs status` lists the ideas that wait under "Ideas to sort", for a lead without `watch`.
 
 ## When it gets hard
 Raise the setting for one session, not for the role. Signs: the same test fails twice for the same reason, a fix breaks something else, or the coder's report contradicts the ticket. Say in one line what you raise and why. If the ticket itself is wrong, go back to the architect.

@@ -21,3 +21,13 @@ export async function writeIdeaRequest(root, id, { number, title, url }) {
   await writeFile(`${file}.tmp`, JSON.stringify({ number: Number(number), title, url, requestedAt: new Date().toISOString(), status: 'new' }, null, 2));
   await rename(`${file}.tmp`, file);
 }
+
+/** Sets the status of one request ("sent" or "outdated"). Gives false when there is no such request. */
+export async function markIdeaRequest(root, id, number, status) {
+  const idea = (await readIdeaRequests(root, id))[Number(number)];
+  if (!idea) return false;
+  const file = join(dirOf(root, id), `${Number(number)}.json`);
+  await writeFile(`${file}.tmp`, JSON.stringify({ ...idea, status, ...(status === 'sent' ? { sentAt: new Date().toISOString() } : {}) }, null, 2));
+  await rename(`${file}.tmp`, file);
+  return true;
+}

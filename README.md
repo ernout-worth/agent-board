@@ -172,6 +172,8 @@ node team.mjs connect my-project C:/path/to/my-project your-github-account
 
 `start` only prints the settings and the brief for a session. It starts nothing.
 
+**Ideas.** `node team.mjs add-idea <project> "<text>"` and `node team.mjs sort-idea <project> <idea number> <epic number | none>` write to GitHub, only in a private repository: the first makes the issue of an idea (the same function as the field on the Feedback tab), the second puts the label `epic:<number>` on it, or takes the `epic:` labels off for `none`. They send nothing to the board's server. A lead that runs `watch` is woken by an idea typed on the board and sorts it; `status` lists the ideas that wait under "Ideas to sort".
+
 ## Add or remove a project
 
 Click **+** next to the project tabs. The board lists the GitHub repositories it finds next to your projects, next to this folder and in your user folder. Choose one, check the name, the designs folder and the GitHub account, and add it. For a repository somewhere else, choose "Another folder…". The board reads the project from GitHub first, so one that can't be read is not added. No restart is needed.

@@ -5,16 +5,17 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
-import { answerInstructions, approveInstructions, fixInstructions, reviewedInstructions } from './src/actions.mjs';
+import { answerInstructions, approveInstructions, fixInstructions, ideaInstructions, openEpics, reviewedInstructions, sortIdeaArgs } from './src/actions.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
-import { readAccounts } from './src/github.mjs';
+import { addIdea, readAccounts, readRepo, sortIdea } from './src/github.mjs';
+import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs } from './src/local.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { readProject } from './src/project.mjs';
 import { findProject, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, openText, waitingAnswers, reportProblems, settingsProblems, startInstructions, statusText } from './src/team.mjs';
+import { findCard, openText, waitingAnswers, waitingIdeas, reportProblems, settingsProblems, startInstructions, statusText } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -30,9 +31,11 @@ node team.mjs map <project> [file]         checks the map of the specs
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until the user asks for a fix, answers a question or approves a brief on the board
+node team.mjs watch [project]            waits until the user asks for a fix, answers a question, approves a brief or types an idea on the board
 node team.mjs fix-sent <project> <PR number>
-node team.mjs brief-done <project> <brief> <answer number | approve>`;
+node team.mjs brief-done <project> <brief> <answer number | approve>
+node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
+node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)`;
 
 async function main() {
   const args = process.argv.slice(2).filter((a) => !['--hard', '--mute'].includes(a));
@@ -51,7 +54,7 @@ async function main() {
   const status = async (project, board) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ideas: waitingIdeas(await readIdeaRequests(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -142,6 +145,18 @@ async function main() {
           return brief ? [approveInstructions({ project, brief, approval, boardDir: here.replaceAll('\\', '/') })] : [];
         });
       },
+      async (project) => {
+        const fresh = Object.values(await readIdeaRequests(here, project.id)).filter((r) => r.status === 'new');
+        if (!fresh.length || !project.repo) return [];
+        const { issues } = await readRepo(project.repo, project.account);
+        const found = [];
+        for (const request of fresh) {
+          const instructions = ideaInstructions({ project, request, issues });
+          if (instructions) found.push(instructions);
+          else await markIdeaRequest(here, project.id, request.number, 'outdated');
+        }
+        return found;
+      },
     ];
     for (;;) {
       const found = [];
@@ -165,6 +180,22 @@ async function main() {
     if (!fix) throw new Error(`There is no fix request for PR #${rest[1]}.`);
     await writeFix(here, project.id, { ...fix, status: 'sent', sentAt: new Date().toISOString() });
     console.log('Noted on the board.');
+  } else if (command === 'add-idea') {
+    const project = projectOf(rest[0]);
+    if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);
+    const { isPrivate, issues } = await readRepo(project.repo, project.account);
+    const made = await addIdea(project, { isPrivate, text: rest.slice(1).join(' ') });
+    console.log([`Added idea #${made.number} "${made.title}": ${made.url}`, 'Open epics:', ...(openEpics(issues).map((e) => `- #${e.number} ${e.name}`)), `Now: node team.mjs sort-idea ${project.id} ${made.number} <epic number or none>`].join('\n'));
+  } else if (command === 'sort-idea') {
+    const project = projectOf(rest[0]);
+    const number = Number(rest[1]);
+    const epic = rest[2] === 'none' ? 'none' : /^\d+$/.test(rest[2] ?? '') ? Number(rest[2]) : null;
+    if (!Number.isInteger(number) || number < 1 || epic === null) throw new Error('Use: node team.mjs sort-idea <project> <idea number> <epic number | none>');
+    if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);
+    const { isPrivate, issues } = await readRepo(project.repo, project.account);
+    await sortIdea(project, sortIdeaArgs({ repo: project.repo, isPrivate, issues, number, epic }));
+    await markIdeaRequest(here, project.id, number, 'sent');
+    console.log(epic === 'none' ? `Idea #${number} is under No epic.` : `Idea #${number} is under epic #${epic}.`);
   } else if (command === 'brief-done') {
     const project = projectOf(rest[0]);
     const [, slug, n] = rest;
