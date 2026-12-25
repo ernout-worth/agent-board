@@ -219,6 +219,8 @@ The **Specs** tab is a map of the project. Follow the numbers to see what happen
 
 No map yet? The tab has a line to copy that lets the architect make one.
 
+The **ADR** and **Design system** tabs list the decisions and design rules of the project. Open one and you can ask for a change there: **Change** (write what should be different), **Withdraw** for an ADR (write why; the ADR stays readable, with the status withdrawn and your reason), or **Delete** for a design rule (write why; the whole document goes). The board doesn't change the document itself. Your request stays on this computer, the lead hears it, and the team makes one pull request. You read it and merge it on GitHub; only then the board shows the changed document. Until then the document says what you asked and which pull request waits for you, and the list says "Request open".
+
 ## Every day
 
 1. Start the board and open Home.

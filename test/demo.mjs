@@ -1,6 +1,7 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
 // The demo moves one ticket every 20 seconds, to show cards changing column.
-import { groupsOf, summaryOf } from '../src/docs.mjs';
+import { createHash } from 'node:crypto';
+import { groupsOf, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
 
@@ -34,7 +35,7 @@ const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.
 // An invented security document for the demo shop.
 const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
 
-const DOCS = [
+const RAW_DOCS = [
   { id: 'adr', name: 'ADR', readme: '# Decisions\n\n## Accounts\n- [Use the email address to sign in](0001-use-email-for-sign-in.md)\n\n## Orders\n| Decision | Status |\n|---|---|\n| [Orders are never deleted](0002-orders-are-never-deleted.md) | Proposed |\n| [Gone](0099-missing.md) | - |\n', docs: [
     ['0001-use-email-for-sign-in.md', '# ADR-0001 · Use the email address to sign in\n\nStatus: Accepted\n\n## Decision\nA customer signs in with an email address. No separate user name.\n\n## Why\nPeople forget user names. See [the shop docs](../api.md).', 'Accepted'],
     ['0002-orders-are-never-deleted.md', '# ADR-0002 · Orders are never deleted\n\n**Status:** Proposed\n\n## Decision\nAn order is marked cancelled; its row stays.', 'Proposed'],
@@ -48,11 +49,21 @@ const DOCS = [
   { id: 'security', name: 'Security', single: true, file: 'docs/security.md', docs: [
     ['security.md', SECURITY, null],
   ] },
-].map(({ readme, file, ...t }) => {
-  const dir = t.id === 'adr' ? 'docs/adr/' : 'docs/design/';
-  const docs = t.docs.map(([name, text, status]) => ({ name, path: file ?? `${dir}${name}`, version: sha('d'), title: text.match(/^# (.+)$/m)[1], status, summary: summaryOf(text), text, url: `https://github.com/${REPO}/blob/main/${file ?? `${dir}${name}`}` }));
-  return { single: false, ...t, docs, groups: groupsOf(readme, docs.map((x) => x.name)) };
-});
+];
+
+/** The documents of the demo shop. `changes` maps a path to new text, or to null for a document that is gone. */
+function docsOf(changes = {}) {
+  return RAW_DOCS.map(({ readme, file, ...t }) => {
+    const dir = t.id === 'adr' ? 'docs/adr/' : 'docs/design/';
+    const docs = t.docs.flatMap(([name, text]) => {
+      const path = file ?? `${dir}${name}`;
+      const now = path in changes ? changes[path] : text;
+      return now == null ? [] : [{ name, path, version: createHash('sha1').update(now).digest('hex'), title: titleOf(now, name), status: statusOf(now), summary: summaryOf(now), text: now, url: `https://github.com/${REPO}/blob/main/${path}` }];
+    });
+    return { single: false, ...t, docs, groups: groupsOf(readme, docs.map((x) => x.name)) };
+  });
+}
+
 
 // The open questions of the demo brief, as the lead writes them.
 const RETURNS = [
@@ -72,10 +83,30 @@ export function demoProject() {
   const typed = []; // ideas typed on the page: { number, text, at }
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
   const decided = (i) => ({ ...i, ...(changed[i.number] ?? {}), ...(built(i.number) ? { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date(ticketAt[i.number] + 20_000).toISOString() } : {}) });
+  // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
+  // after another 20 seconds it is merged, and the document is as asked.
+  const asked = [];
+  const age = (r) => Date.now() - Date.parse(r.at);
+  const DATE = () => new Date().toISOString().slice(0, 10);
+  const edit = (r, text) => {
+    if (r.kind === 'delete') return null;
+    if (r.kind === 'withdraw') return text.replace(/^(\*{0,2}Status\*{0,2}:\*{0,2}\s*).*$/im, '$1Withdrawn').replace(/^(# .+\n)/m, `$1\nWithdrawn on ${DATE()}: ${r.text}\n`);
+    return `${text}\n\n## Changed\n${r.text}`;
+  };
+  const applied = () => {
+    const changes = {};
+    for (const r of asked.filter((x) => age(x) >= 40_000)) {
+      const was = RAW_DOCS.find((t) => t.id === r.tab).docs.map(([name, text]) => [`${r.tab === 'adr' ? 'docs/adr/' : 'docs/design/'}${name}`, text]).find(([path]) => path === r.path);
+      changes[r.path] = edit(r, changes[r.path] ?? was[1]);
+    }
+    return changes;
+  };
   const moved = () => Math.floor((Date.now() - started) / 20_000) % 2 === 1;
   return {
     project: { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null },
     fixes: {},
+    request: (r) => asked.push(r),
+    requests: () => asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 30 + r.n } : {}) })),
     merge: () => (merged = true),
     order: [],
     // A typed idea lives in memory and starts under No epic. After 20 seconds the demo plays the lead and sorts it under the epic of the demo.
@@ -103,7 +134,7 @@ export function demoProject() {
     github: () => ({
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n' },
       map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: MAP },
-      docs: DOCS,
+      docs: docsOf(applied()),
       isPrivate: true,
       external: {},
       issues: [
@@ -132,6 +163,7 @@ export function demoProject() {
       prs: [
         pull(11, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in', ...(merged ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) }),
         ...(moved() ? [pull(12, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
+        ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(30 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
         pull(10, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
     }),

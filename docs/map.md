@@ -11,6 +11,7 @@ D. **Idee typen.** De gebruiker typt een idee; de server zet het als issue in de
 E. **Een brief goedkeuren.** De gebruiker keurt een brief zonder open vragen goed; de server bewaart het op deze computer, de lead zet de brief op goedgekeurd en start de architect.
 F. **Idee indelen.** De lead hoort dat de gebruiker een idee typte, of de gebruiker zegt het in de chat; de lead deelt het in bij een open epic of laat het onder Geen epic. Het commando schrijft alleen het label epic:<nummer> naar GitHub, in een besloten repository.
 G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij een idee; de server kijkt na dat het een open idee is in een besloten repository en zet op hetzelfde issue het label status:ticket en IDEA-<nummer> voor de titel. Het idee staat daarna als kaart in Ready op Board, in de baan van zijn epic; de lead schrijft het ticket uit.
+H. **Een besluit laten wijzigen.** De gebruiker vraagt bij een ADR of designregel om een wijziging of intrekking; de server bewaart het verzoek op deze computer en het team maakt er een pull request van.
 
 # Parts
 
@@ -29,7 +30,7 @@ Kijkt op het bord en beslist met de knoppen.
 ## Server van het bord
 Leest alles, voegt het samen en schrijft alleen na een klik.
 - place: middle
-- steps: 1 2 A B C D E G
+- steps: 1 2 A B C D E G H
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - never: Luistert naar een andere computer.
@@ -46,6 +47,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - to Gegevens op deze computer: antwoorden bij een brief [C]
 - to Gegevens op deze computer: nieuwe ideeën voor de lead [D]
 - to Gegevens op deze computer: goedkeuring van een brief [E]
+- to Gegevens op deze computer: verzoeken om een besluit te wijzigen [H]
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
@@ -73,12 +75,12 @@ De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In beh
 - stories: AB
 
 ## Documenten
-De tabs ADR, Design system en Security: de besluiten, designregels en het beeld van de beveiliging van het project, alleen lezen. Security is één bestand en toont dat document meteen. De groepen komen uit de README.md van de map; de regel tekst onder een titel is de eerste alinea van het document.
+De tabs ADR, Design system en Security: de besluiten, designregels en het beeld van de beveiliging van het project, Security is één bestand, alleen lezen, en toont dat document meteen. De groepen komen uit de README.md van de map; de regel tekst onder een titel is de eerste alinea van het document. De gebruiker kan bij een ADR of designregel vragen om een wijziging of intrekking.
 - place: in Pagina van het bord
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij een brief en nieuwe ideeën voor de lead.
+Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead en verzoeken om een besluit te wijzigen.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -87,7 +89,8 @@ Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij ee
 De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De security specialist is een rol die per project aan of uit staat.
 - place: right
 - technical: team/, team.mjs
-- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken
+- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken
+- to GitHub: een pull request per verzoek [H]
 - text: [README, The team](../README.md)
 
 # Decisions
@@ -107,7 +110,8 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D18 Team: Doet de security specialist bij elk project mee? Nee. Alleen bij een project met een besloten repository waar hij aanstaat.
 - D19 Team: Telt een nieuw beeld van de beveiliging meteen? Nee. Pas als de gebruiker de pull request merget; de gewone reviewer kijkt hem eerst na.
 - D20 Feedback: Krijgt de lead een bericht als een idee een ticket wordt? Nee. Het idee staat op Board in Ready, en de lead schrijft het uit zoals een ticket uit een melding.
+- D22 Documenten: Past het bord een besluit zelf aan als ik op wijzigen klik? Nee. Je klik wordt een verzoek; het team maakt een pull request, en het besluit verandert pas als jij samenvoegt.
+- D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
 
 # Open questions
-- Documenten: Hoe gaat wijzigen straks, als een project zijn ADR's uit een ander document maakt? [gap]
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

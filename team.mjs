@@ -12,6 +12,7 @@ import { addIdea, readAccounts, readRepo, sortIdea } from './src/github.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs } from './src/local.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
+import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
 import { readProject } from './src/project.mjs';
 import { findProject, newProject, put, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
@@ -32,9 +33,11 @@ node team.mjs new ["<name>"]             starts a project without a repository, 
 node team.mjs role <project> <role> on|off  turns a per-project role (security) on or off; private repository only
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until the user asks for a fix, answers a question, approves a brief or types an idea on the board
+node team.mjs watch [project]            waits until the user asks for a fix, answers a question, approves a brief, types an idea or asks to change a decision on the board
 node team.mjs fix-sent <project> <PR number>
 node team.mjs brief-done <project> <brief> <answer number | approve>
+node team.mjs request-taken <project> <request number>   the lead took a request to change an ADR or design rule
+node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
 node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)`;
 
@@ -55,7 +58,7 @@ async function main() {
   const status = async (project, board) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ideas: waitingIdeas(await readIdeaRequests(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -75,7 +78,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here);
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
+    console.log(openText({ answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const text = rest[1] ? await readFile(rest[1], 'utf8') : (await readProject(project, here)).map?.text;
@@ -168,6 +171,7 @@ async function main() {
         }
         return found;
       },
+      async (project) => (await readRequests(here, project.id)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
     ];
     for (;;) {
       const found = [];
@@ -207,6 +211,13 @@ async function main() {
     await sortIdea(project, sortIdeaArgs({ repo: project.repo, isPrivate, issues, number, epic }));
     await markIdeaRequest(here, project.id, number, 'sent');
     console.log(epic === 'none' ? `Idea #${number} is under No epic.` : `Idea #${number} is under epic #${epic}.`);
+  } else if (command === 'request-taken' || command === 'request-pr') {
+    const project = projectOf(rest[0]);
+    const n = Number(rest[1]);
+    const request = (await readRequests(here, project.id)).find((r) => r.n === n);
+    const patch = command === 'request-taken' ? takenPatch(request) : prPatch(request, rest[2]);
+    await markRequest(here, project.id, n, patch);
+    console.log('Noted on the board.');
   } else if (command === 'brief-done') {
     const project = projectOf(rest[0]);
     const [, slug, n] = rest;

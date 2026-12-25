@@ -1,5 +1,6 @@
 // The tabs with documents (ADR, Design system, Security): a list with a search field, and one document open. A tab that is one file shows that document at once.
 import { esc, markdown } from './markdown.js';
+import { requestHtml, requestsOn } from './request.js';
 
 /** The documents whose title or text holds every word of `query`. */
 export function filterDocs(docs, query) {
@@ -10,14 +11,14 @@ export function filterDocs(docs, query) {
   });
 }
 
-/** `tab`: { id, name, docs }. `ui`: what the page lends: href(route), ic(name). `query`: the search text. `item`: the file that is open. */
+/** `tab`: { id, name, docs }. `ui`: what the page lends: href(route), ic(name), ago(time), requests (what the server says is asked), req (what is being typed). `query`: the search text. `item`: the file that is open. */
 export function docsHtml(d, r, tab, item, query, ui) {
   if (!tab) return `<div class="docs"><p class="empty">This project has no documents for this tab.</p></div>`;
   if (tab.single) return openHtml(d, r, tab, tab.docs[0], ui);
   const open = item && tab.docs.find((x) => x.name === item);
   if (open) return openHtml(d, r, tab, open, ui);
   const shown = filterDocs(tab.docs, query);
-  const row = (x) => `<li><a href="${esc(ui.href({ project: r.project, view: tab.id, item: x.name }))}"><strong>${esc(x.title)}</strong>${x.status ? `<span class="tag">${esc(x.status)}</span>` : ''}</a>${x.summary ? `<p class="docs-line muted">${esc(x.summary)}</p>` : ''}</li>`;
+  const row = (x) => `<li><a href="${esc(ui.href({ project: r.project, view: tab.id, item: x.name }))}"><strong>${esc(x.title)}</strong>${x.status ? `<span class="tag">${esc(x.status)}</span>` : ''}${requestsOn(ui.requests, x).running ? '<span class="tag">Request open</span>' : ''}</a>${x.summary ? `<p class="docs-line muted">${esc(x.summary)}</p>` : ''}</li>`;
   const found = new Set(shown);
   const groups = (tab.groups ?? [{ name: null, docs: tab.docs.map((x) => x.name) }])
     .map((g) => ({ name: g.name, docs: g.docs.map((n) => tab.docs.find((x) => x.name === n)).filter((x) => x && found.has(x)) }))
@@ -43,5 +44,6 @@ function openHtml(d, r, tab, x, ui) {
   const body = x.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : `<div class="md page">${markdown(x.text, d.repo, { levels: true, base: x.url })}</div>`;
   return `<div class="docs">${back}
     <p class="docs-meta">${x.status ? `<span class="tag">${esc(x.status)}</span> ` : ''}<span class="muted">${esc(x.path)}</span> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Open on GitHub</a></p>
+    ${requestHtml(x, tab.id, ui)}
     ${body}</div>`;
 }
