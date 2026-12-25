@@ -202,6 +202,10 @@ The list is in `config.json`. If you change that file by hand, start the board a
 }
 ```
 
+## The code of the page
+
+`public/app.js` holds only the route, loading the data, choosing the screen and what all screens share (the pieces in `public/shared.js`). Each screen has its own file with what it draws and what a click on it does: `home.js` (Home), `brief-view.js` (a brief with its open questions and files, on Home and in a ticket's panel), `board.js` (Board), `stories.js`, `designs.js`, `docs-tab.js` (Specs, ADR and Design system), `feedback-tab.js` (Feedback, drawn by `feedback.js`), `ticket.js` (the panel of a ticket), `file-panel.js` (the panel of a file), `panel.js` (which panel is open) and `setup.js` (the projects window). A new screen gets its own file, and `app.js` only learns that it exists.
+
 ## Tests
 
 ```powershell

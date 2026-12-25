@@ -1,0 +1,23 @@
+// The tabs with documents: Specs, ADR and Design system. What each draws is in specs.js and docs.js.
+import { docsHtml } from './docs.js';
+import { specsHtml } from './specs.js';
+import { $, foldsOf, href, ic, render, route, sayHtml } from './shared.js';
+
+/** What the page lends to the Specs tab. */
+export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d) });
+let docQuery = '';
+let docQueryFor = '';
+export const drawDocs = (d, r) => {
+  // Each tab starts with an empty search.
+  if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docQueryFor] = ['', `${r.project}/${r.view}`];
+  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href });
+};
+
+$('view').addEventListener('input', (e) => {
+  if (e.target.id !== 'doc-q') return;
+  docQuery = e.target.value;
+  const caret = e.target.selectionStart;
+  render();
+  $('doc-q')?.focus();
+  $('doc-q')?.setSelectionRange(caret, caret);
+});

@@ -1,0 +1,101 @@
+// What every screen shares: where the page is (the address and the data), and the small pieces they all draw with.
+import { esc, markdown, safeUrl } from './markdown.js';
+
+export const $ = (id) => document.getElementById(id);
+
+const VIEWS = [
+  ['home', 'Home'],
+  ['specs', 'Specs'],
+  ['board', 'Board'],
+  ['stories', 'Stories'],
+  ['designs', 'Designs'],
+];
+/** The tabs of the project on screen: after Specs come the ones for its documents, if it has any. */
+export const viewsOf = (project) => {
+  const docs = state.data && state.data.id === project ? (state.data.docs ?? []) : [];
+  const feedback = state.data && state.data.id === project && state.data.feedback ? [['feedback', 'Feedback']] : [];
+  return [...VIEWS.slice(0, 2), ...docs.map((t) => [t.id, t.name]), VIEWS[2], ...feedback, ...VIEWS.slice(3)];
+};
+
+export const state = { projects: [], data: null, seen: '', failed: null };
+
+/* ---------- address: #/project/view/item ---------- */
+export function route() {
+  const [rawProject, view, item] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  const project = state.projects.find((p) => p.id === rawProject)?.id ?? state.projects[0]?.id;
+  return {
+    project,
+    view: viewsOf(project).some(([v]) => v === view) ? view : 'home',
+    item: item || null,
+  };
+}
+export const href = (r) => `#/${[r.project, r.view, r.item].filter(Boolean).map(encodeURIComponent).join('/')}`;
+
+/* ---------- small pieces ---------- */
+export const link = (url, text, cls = '') =>
+  safeUrl(url) ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text);
+
+export function ago(time) {
+  const t = typeof time === 'number' ? time : Date.parse(time);
+  if (!t) return 'unknown';
+  const min = Math.round((Date.now() - t) / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 60 * 24) return `${Math.round(min / 60)} h ago`;
+  const days = Math.round(min / 1440);
+  return days === 1 ? '1 day ago' : `${days} days ago`;
+}
+export const modelName = (m) => {
+  const x = /claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(m ?? '');
+  return x ? `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}${x[3] ? `.${x[3]}` : ''}` : 'Unknown model';
+};
+const CHECKS = { pass: 'Checks pass', fail: 'Checks fail', running: 'Checks running', none: 'No checks' };
+export const checksTag = (s) => `<span class="tag checks-${s}">${CHECKS[s]}</span>`;
+export const conflictTag = (pr) => (pr.state === 'OPEN' && pr.mergeable === 'CONFLICTING' ? `<span class="tag checks-fail">Conflicts with ${esc(pr.baseRefName)}</span>` : '');
+export const openFindings = (card) => (card.report?.findings ?? []).filter((x) => x.status !== 'resolved');
+
+export const refOf = (card) => card.key ?? (card.number ? `#${card.number}` : card.pr ? `PR #${card.pr.number}` : 'Brief');
+
+/* What you open and close is remembered per project, in this browser: { "lane id": true | false }. */
+export const foldsOf = (d) => {
+  try {
+    return JSON.parse(localStorage.getItem(`lanes:${d.id}`)) ?? {};
+  } catch {
+    return {};
+  }
+};
+
+const ICONS = {
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  cross: '<path d="m7 7 10 10M17 7 7 17"/>',
+  ring: '<circle cx="12" cy="12" r="7.5"/>',
+  flag: '<path d="M6 21V4M6 5h11l-2.5 3.5L17 12H6"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',
+  ask: '<path d="M9 9a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.5"/><path d="M12 17.6v.1"/>',
+  back: '<path d="M20 12H5M11 6l-6 6 6 6"/>',
+  arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+};
+export const ic = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+export const inlineMd = (text, d) => markdown(text, d.repo).replace(/^<p>|<\/p>$/g, '');
+
+export const sayHtml = (text) => `<div class="say"><pre><code>${esc(text)}</code></pre><button type="button" class="quiet" data-copy="${esc(text)}" aria-label="Copy the line: ${esc(text)}">Copy</button></div>`;
+
+/** What you type after /team. */
+export const refTo = (d) => d.code ?? d.id;
+
+/** Older Windows programs don't save text as UTF-8. */
+export async function textOfFile(file) {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+// app.js fills these in, so a screen can ask for a redraw or a reload without importing app.js.
+export const hooks = { render() {}, load: async () => {}, navigate() {} };
+export const render = () => hooks.render();
+export const load = (options) => hooks.load(options);
+export const navigate = () => hooks.navigate();

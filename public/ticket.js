@@ -1,0 +1,176 @@
+// The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
+import { briefHtml } from './brief-view.js';
+import { esc, markdown } from './markdown.js';
+import { $, ago, checksTag, conflictTag, href, link, load, modelName, refOf, render, route, state } from './shared.js';
+
+const SEVERITY = { important: 'Important', minor: 'Minor', question: 'Question' };
+
+function findingHtml(x, i, card) {
+  const where = x.file ? `${x.file}${x.line ? `:${x.line}` : ''}` : null;
+  const blob = where && card.report.headSha ? `https://github.com/${state.data.repo}/blob/${card.report.headSha}/${x.file.split('/').map(encodeURIComponent).join('/')}${x.line ? `#L${Number(x.line)}` : ''}` : null;
+  return `<details class="finding sev-${esc(x.severity)}" data-key="f${i}">
+    <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span> <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}</summary>
+    <p>${esc(x.plain)}</p>
+    ${x.why ? `<h4>Why it matters</h4><p>${esc(x.why)}</p>` : ''}
+    ${x.code ? `<h4>The code</h4><pre><code>${esc(x.code)}</code></pre>` : ''}
+    ${blob ? `<p class="where">${link(blob, where)}</p>` : ''}
+    ${x.comment ? `<h4>Comment for the PR</h4><div class="comment"><p>${esc(x.comment)}</p><button type="button" class="quiet" data-copy="${esc(x.comment)}">Copy</button></div>` : ''}
+  </details>`;
+}
+
+function reportHtml(card) {
+  const rep = card.report;
+  if (!rep) return card.pr ? '<p class="muted">No review report yet.</p>' : '';
+  const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
+  return `${stale}<p>${esc(rep.summary)}</p>
+    <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>
+    ${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card)).join('') || '<p>No findings.</p>'}
+    ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
+}
+
+/* What you ticked and typed for the open ticket. Gone when the PR gets a new commit. */
+let draft = { id: null };
+function draftFor(card) {
+  const id = `${state.data.id}/${card.id}/${card.pr.headSha}`;
+  if (draft.id !== id) {
+    const picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
+    draft = { id, picked, note: '', confirm: false, busy: false, error: null };
+  }
+  return draft;
+}
+
+/** The two buttons, for a ticket in "Your review". */
+function decisionHtml(card) {
+  const x = draftFor(card);
+  const { pr } = card;
+  const open = (card.report.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.status !== 'resolved');
+  const off = x.busy ? ' disabled' : '';
+  const error = x.error ? `<p class="notice" role="alert">${esc(x.error)}</p>` : '';
+  if (x.confirm) {
+    const left = open.length ? ` ${open.length === 1 ? 'One finding is' : `${open.length} findings are`} still open.` : '';
+    const waits = card.waitsOn.length ? ` The ticket still waits on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
+    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${waits} The commits become one commit. You can't undo this here.</p>
+      <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
+  }
+  const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span>${esc(f.title)}</span></label></li>`).join('');
+  const blocks = card.mergeBlocks ?? [];
+  return `${picks ? `<ul class="plain picks">${picks}</ul>` : '<p>Nothing is open.</p>'}
+    <label class="note" for="fix-note">Something else that should change (optional)</label>
+    <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea>
+    <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button><button type="button" id="approve" data-confirm${blocks.length ? ' disabled' : off}>Approve and merge</button></p>
+    ${blocks.length ? `<p class="muted">Can't merge from here: ${esc(blocks.join(' '))}</p>` : ''}${error}`;
+}
+
+/** For a PR you looked at yourself on GitHub. The lead hears it and reads your comments there. */
+function reviewedHtml(card) {
+  const { pr, fix } = card;
+  if (pr?.state !== 'OPEN' || pr.isDraft || (fix && fix.kind !== 'reviewed')) return '';
+  const error = draft.fixError === card.id ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : '';
+  if (fix) {
+    return `<p class="signal"><strong>You said your review is done</strong>, ${esc(ago(fix.requestedAt))}. ${fix.status === 'sent' ? 'The lead has picked it up.' : 'The lead hears it when it watches the board, or the next time you use /team.'}</p>
+      <p class="actions"><button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${error}`;
+  }
+  return `<p>${link(`${pr.url}/files`, `Review PR #${pr.number} on GitHub`)} and write your comments there. Click the button when you are done, and the lead takes it from there.</p>
+    <p class="actions"><button type="button" id="reviewed" class="quiet" data-act="reviewed"${draft.busy ? ' disabled' : ''}>${draft.busy ? 'Sending…' : 'My review is done'}</button></p>${error}`;
+}
+
+/** After "Fix selected", until the agent pushes a new commit. */
+function fixHtml(card) {
+  const { fix } = card;
+  const agent = card.sessions.find((s) => !s.isArchived);
+  const error = draft.fixError === card.id ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : '';
+  const where = fix.status === 'sent' ? `Sent to the agent ${esc(ago(fix.sentAt))}.` : `Asked ${esc(ago(fix.requestedAt))}. A lead that watches the board sends it to the agent.${agent ? ' No lead open? Copy the message and paste it in the agent’s session.' : ' No session is open for this ticket, so the lead has to start one.'}`;
+  return `<p>${where}</p>
+    ${fix.findings.length ? `<ul>${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}
+    <p class="actions"><button type="button" class="quiet" data-copy="${esc(card.fixMessage)}" data-label="Copy message">Copy message</button><button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${error}`;
+}
+
+/** The "Depends on" line has its own section with names and states, so it is left out of the text. */
+const storyText = (card) => (card.dependsOn.length ? card.body.replace(/^\W*depends on\b.*$/im, '') : card.body);
+
+export function ticketHtml(card, d, r) {
+  const column = d.columns.find((c) => c.id === card.column).title;
+  const dep = (x) => {
+    const target = x.number != null && d.cards.find((c) => c.number === x.number);
+    const text = x.name ? (x.key ? `${x.key} · ${x.name}` : x.name) : x.ref;
+    return `<li><span class="tag ${x.state === 'CLOSED' ? 'state-done' : 'waits'}">${x.state === 'CLOSED' ? 'Done' : x.state === 'OPEN' ? 'Open' : 'Unknown'}</span> ${target ? `<a href="${esc(href({ ...r, item: target.id }))}">${esc(text)}</a>` : link(x.url, text)}</li>`;
+  };
+  const agents = (list) => list
+    .map(
+      (s) => `<li class="agent"><div><strong>${esc(s.title)}</strong>
+        <span class="muted">${esc(modelName(s.model))}${s.effort ? `, ${esc(s.effort)} effort` : ''}. Last active ${esc(ago(s.lastActivityAt))}${s.isArchived ? ', archived' : ''}</span></div>
+        <a class="button" href="${esc(s.link)}">Open in Claude</a></li>`,
+    )
+    .join('');
+  const sessions = agents(card.sessions);
+  const pr = card.pr;
+  const section = (title, html) => (html ? `<section><h3>${title}</h3>${html}</section>` : '');
+  return `<header class="panel-head">
+      <p><span class="ref">${esc(refOf(card))}</span> <span class="tag state-${card.column}">${esc(column)}</span></p>
+      <button type="button" class="quiet" data-close>Close</button>
+      <h2 id="panel-title">${esc(card.name)}</h2>
+      <p>${card.number ? link(card.url, `Issue #${card.number} on GitHub`) : `<span class="muted">${card.brief ? esc(card.brief.path) : 'This PR closes no issue.'}</span>`}</p>
+    </header>
+    ${section('Agent', card.brief ? '' : sessions ? `<ul class="plain">${sessions}</ul>` : `<p class="muted">${card.column === 'ready' || card.column === 'brief' ? 'Nobody has started on this yet.' : 'No session matches this ticket. The work was probably done inside another session.'}</p>`)}
+    ${section('Pull request', pr && `<p>${link(pr.url, `#${pr.number} ${pr.title}`)}</p>
+      <p class="tags"><span class="tag">${pr.isDraft ? 'Draft' : pr.state === 'MERGED' ? `Merged ${esc(ago(pr.mergedAt))}` : pr.state === 'OPEN' ? 'Open' : 'Closed'}</span>${checksTag(pr.checksState)}${conflictTag(pr)}<span class="tag">${pr.changedFiles} files, +${pr.additions} −${pr.deletions}</span></p>
+      ${pr.checks.filter((c) => !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.result)).map((c) => `<p>${link(c.url, c.name)}: ${esc(String(c.result).toLowerCase().replaceAll('_', ' '))}</p>`).join('')}
+      ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`)}
+    ${section('Review report', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agents(card.reviewers)}</ul>` : ''))}
+    ${section('Your decision', card.column === 'review' && decisionHtml(card))}
+    ${section('Your own review', reviewedHtml(card))}
+    ${section('Fix asked for', card.fix && card.fix.kind !== 'reviewed' && fixHtml(card))}
+    ${section('Depends on', card.dependsOn.length && `<ul class="plain">${card.dependsOn.map(dep).join('')}</ul>`)}
+    ${section('Unblocks', card.unblocks.length && `<ul class="plain">${card.unblocks.map((u) => `<li><a href="${esc(href({ ...r, item: u.id }))}">${esc(u.key ? `${u.key} · ${u.name}` : u.name)}</a></li>`).join('')}</ul>`)}
+    ${card.brief ? section('Brief', briefHtml(d.briefs.find((b) => `brief-${b.slug}` === card.id), d, 'panel-')) : section(card.number ? 'Story' : 'Description', `<div class="md">${markdown(storyText(card), d.repo) || '<p class="muted">No description.</p>'}</div>`)}`;
+}
+
+/** Merge, fix, reviewed or withdraw. The server checks everything again before it does anything. */
+async function act(card, action) {
+  if (draft.busy) return;
+  draft.busy = true;
+  draft.error = null;
+  draft.fixError = null;
+  render();
+  try {
+    const res = await fetch(`/api/projects/${state.data.id}/prs/${card.pr.number}/${action}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ headSha: card.pr.headSha, findings: action === 'fix' ? [...draft.picked] : undefined, note: action === 'fix' ? draft.note : undefined }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const done = (await res.json()).message;
+    $('said').textContent = done;
+    draft = { id: null };
+  } catch (e) {
+    Object.assign(draft, { busy: false, confirm: false, fixError: ['withdraw', 'reviewed'].includes(action) ? card.id : null });
+    draft.error = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
+  }
+  await load();
+}
+
+/** What was ticked and typed is put back when the panel is drawn again. */
+export function applyDraft(panel) {
+  for (const x of panel.querySelectorAll('[data-pick]')) x.checked = draft.picked.has(Number(x.dataset.pick));
+  if ($('fix-note')) $('fix-note').value = draft.note;
+}
+
+/** A click in the panel of a ticket that is none of the shared ones. */
+export function ticketClick(e) {
+  const card = state.data?.cards.find((c) => c.id === route().item);
+  if (!card) return;
+  const action = e.target.closest('[data-act]')?.dataset.act;
+  if (action) return act(card, action);
+  const ask = e.target.closest('[data-confirm]');
+  if (ask || e.target.closest('[data-cancel]')) {
+    draft.confirm = Boolean(ask);
+    draft.error = null;
+    render();
+    $(ask ? 'merge-now' : 'approve')?.focus();
+  }
+}
+$('panel').addEventListener('input', (e) => {
+  if (e.target.id === 'fix-note') draft.note = e.target.value;
+  const pick = e.target.dataset.pick;
+  if (pick != null) draft.picked[e.target.checked ? 'add' : 'delete'](Number(pick));
+});

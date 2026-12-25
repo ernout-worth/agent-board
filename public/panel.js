@@ -1,0 +1,73 @@
+// The panel on top of the page: which screen's panel is open, and what a click in it does.
+import { answerClick, fileItem, pickFile } from './brief-view.js';
+import { designHtml, fit } from './designs.js';
+import { fileClick, fileHtml, zoomTo } from './file-panel.js';
+import { applyDraft, ticketClick, ticketHtml } from './ticket.js';
+import { $, href, render, route } from './shared.js';
+
+let panelHtml = '';
+let panelItem = null;
+export function renderPanel(d, r) {
+  const panel = $('panel');
+  const card = r.item && !['designs', 'specs'].includes(r.view) && d.cards.find((c) => c.id === r.item);
+  const design = r.item && r.view === 'designs' && d.designs.find((x) => x.file === r.item);
+  const owner = r.item && r.view === 'home' && d.briefs.find((b) => b.files.some((f) => fileItem(b, f) === r.item));
+  const file = owner && owner.files.find((f) => fileItem(owner, f) === r.item);
+  const html = file ? fileHtml(owner, file, d) : card ? ticketHtml(card, d, r) : design ? designHtml(design, d) : '';
+  if (!html) {
+    panelItem = null;
+    panelHtml = '';
+    if (panel.open) panel.close();
+    return;
+  }
+  if (html !== panelHtml) {
+    // The same ticket keeps its scroll position and opened findings when its data changes.
+    const same = panelItem === r.item;
+    const open = same ? [...panel.querySelectorAll('details[open]')].map((x) => x.dataset.key) : [];
+    const top = same ? panel.scrollTop : 0;
+    const focus = same && panel.contains(document.activeElement) ? document.activeElement : null;
+    const caret = focus?.selectionStart;
+    panel.innerHTML = html;
+    applyDraft(panel);
+    panel.classList.toggle('wide', Boolean(design || file));
+    for (const x of panel.querySelectorAll('details')) x.open = open.includes(x.dataset.key);
+    panel.scrollTop = top;
+    const screen = panel.querySelector('.screen');
+    if (screen) fit.observe(screen);
+    panelHtml = html;
+    panelItem = r.item;
+    const again = focus?.id && $(focus.id);
+    if (again) {
+      again.focus({ preventScroll: true });
+      if (caret != null && again.setSelectionRange) again.setSelectionRange(caret, caret);
+    }
+  }
+  if (!panel.open) panel.showModal();
+  if (file && !panel.querySelector('.drawing')?.style.getPropertyValue('--zoom')) zoomTo('fit');
+}
+
+const closePanel = () => {
+  const r = route();
+  if (r.item) history.pushState(null, '', href({ project: r.project, view: r.view }));
+  render();
+};
+
+$('panel').addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closePanel();
+});
+$('panel').addEventListener('click', async (e) => {
+  if (e.target === $('panel') || e.target.closest('[data-close]')) return closePanel();
+  if (answerClick(e)) return;
+  const copy = e.target.closest('[data-copy]');
+  if (copy) {
+    await navigator.clipboard.writeText(copy.dataset.copy);
+    copy.textContent = 'Copied';
+    setTimeout(() => (copy.textContent = copy.dataset.label ?? 'Copy'), 1500);
+    return;
+  }
+  if (fileClick(e)) return;
+  const add = e.target.closest('[data-add-file]');
+  if (add) return pickFile(add.dataset.addFile);
+  return ticketClick(e);
+});
