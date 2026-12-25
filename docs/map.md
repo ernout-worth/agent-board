@@ -54,10 +54,10 @@ Waar het project om gaat, wat er wacht, en de kaart van hoe het werkt.
 - place: in Pagina van het bord
 
 ## Feedback
-De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Alleen als de repository besloten is en er minstens één melding is.
+De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Daarnaast een eigen kolom Ideeën: de ideeën van de gebruiker (issues met het label idea), per epic of onder Geen epic; alleen te zien. Alleen als de repository besloten is en er een melding of een idee is.
 - place: in Pagina van het bord
-- technical: src/feedback.mjs, src/order.mjs, public/feedback.js
-- never: Toont meldingen van een openbare repository.
+- technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, public/feedback.js
+- never: Toont meldingen of ideeën van een openbare repository.
 - stories: AB
 
 ## Documenten
@@ -85,6 +85,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs.
 - D4 Board: Kan het bord mergen als een check faalt? Nee. Alleen als het rapport over de nieuwste commit gaat, alle checks slagen en er geen conflict is.
 - D9 Documenten: Waar komen de ADR's en designregels vandaan? Van de standaardbranch op GitHub: docs/adr/ en docs/design/, één bestand per besluit of regel.
 - D10 Feedback: Staan de meldingen van mijn app op een openbare pagina? Nee. Alleen als GitHub zegt dat de repository besloten is; anders is er geen tab, ook niet met meldingen.
+- D11 Feedback: Kan een idee in een openbare repository terechtkomen? Nee. Alleen bij een besloten repository is er een kolom Ideeën. Een idee is een issue met het label idea; de epic staat erop als label epic:<nummer>.
 
 # Open questions
 - Documenten: Hoe gaat wijzigen straks, als een project zijn ADR's uit een ander document maakt? [gap]

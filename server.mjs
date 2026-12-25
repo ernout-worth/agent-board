@@ -76,7 +76,7 @@ async function projectData(project, force) {
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
     docs,
-    feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order }),
+    feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
     map: mapOf(project, map, local.mapDraft),
     briefs: local.briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt })),
     plans: local.plans,

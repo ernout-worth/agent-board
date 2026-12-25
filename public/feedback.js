@@ -1,4 +1,4 @@
-// The tab Feedback: the reports from the project's app in columns, and one report open.
+// The tab Feedback: the reports from the project's app in columns, the ideas by epic, and one of them open.
 import { esc, markdown } from './markdown.js';
 
 const tags = (x) => [x.kind, x.level, x.env].filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
@@ -7,8 +7,8 @@ const MAX_REASON = 300;
 
 /** `f`: { columns, rejected, items }. `ticketColumns`: board column titles by id. `ui`: href(route), ic(name), fb: { rejecting, reason, error, busy }. */
 export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
-  if (!f) return `<div class="docs"><p class="empty">This project has no reports.</p></div>`;
-  const open = item && f.items.find((x) => String(x.number) === item);
+  if (!f) return `<div class="docs"><p class="empty">This project has no reports or ideas.</p></div>`;
+  const open = item && (f.items.find((x) => String(x.number) === item) ?? (f.ideas ?? []).flatMap((g) => g.items).find((x) => String(x.number) === item));
   if (open) return openHtml(d, r, open, ticketColumns, ui);
   const fb = ui.fb ?? {};
   const accepted = f.items.filter((x) => x.column === 'accepted');
@@ -36,7 +36,12 @@ export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
   const of = (id) => f.items.filter((x) => x.column === id);
   const cols = f.columns.map((c) => `<section class="fb-col" aria-label="${esc(c.title)}"><h2>${esc(c.title)} <span class="count">${of(c.id).length}</span></h2><p class="hint">${esc(c.hint)}</p><ul class="cards"${c.id === 'accepted' ? ' data-fb-list' : ''}>${of(c.id).map(card).join('')}</ul></section>`);
   const no = of(f.rejected.id);
+  const idea = (x) => `<li class="idea-item"><a class="card" href="${esc(ui.href({ project: r.project, view: 'feedback', item: String(x.number) }))}"><span class="name">${esc(x.name)}</span></a></li>`;
+  const groups = (f.ideas ?? []).map((g) => `<h3>${g.epic ? `${esc(g.epic.name)} <span class="muted">#${g.epic.number}</span>` : 'No epic'}</h3><ul class="cards">${g.items.map(idea).join('')}</ul>`);
+  const ideaCount = (f.ideas ?? []).reduce((n, g) => n + g.items.length, 0);
+  const ideas = `<section class="fb-ideas" aria-label="Ideas"><h2>Ideas <span class="count">${ideaCount}</span></h2><p class="hint">Your own ideas, by epic</p>${groups.join('') || '<p class="muted">No ideas yet.</p>'}</section>`;
   return `<div class="feedback">${fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}<div class="fb-cols">${cols.join('')}</div>
+    ${ideas}
     <details class="fb-rejected"><summary>${esc(f.rejected.title)} <span class="count">${no.length}</span></summary>${no.length ? `<ul class="cards">${no.map(card).join('')}</ul>` : '<p class="muted">Nothing was rejected.</p>'}</details></div>`;
 }
 
@@ -44,5 +49,6 @@ function openHtml(d, r, x, ticketColumns, ui) {
   return `<div class="docs"><a class="m-back" href="${esc(ui.href({ project: r.project, view: 'feedback' }))}">${ui.ic('back')}Back to Feedback</a>
     <h1>${esc(x.name)}</h1>
     <p class="docs-meta"><span class="tags">${tags(x)}</span> <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Open issue #${x.number} on GitHub</a></p>
+    ${'epic' in x ? `<p class="docs-meta">Epic: ${x.epic ? `<a href="${esc(x.epic.url)}" target="_blank" rel="noopener noreferrer">${esc(x.epic.name)} (#${x.epic.number})</a>` : 'No epic'}</p>` : ''}
     <div class="md page">${markdown(x.body, d.repo)}</div></div>`;
 }

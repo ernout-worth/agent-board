@@ -1,6 +1,8 @@
 // The reports from a project's app, read from the issues with the label `feedback`. Pure functions only.
 // The status lives on the issue itself: `status:` labels, and whether it is closed and why.
 
+import { buildIdeas } from './ideas.mjs';
+
 export const FEEDBACK_COLUMNS = [
   { id: 'new', title: 'New', hint: 'Nobody has looked yet' },
   { id: 'accepted', title: 'Accepted', hint: 'Worth building' },
@@ -35,8 +37,9 @@ const nameOf = (title) => title.replaceAll('`', '').replace(/^FB-\d+\s*[·:–-]
  * nothing, even with reports: what people write in an app does not belong on a public page.
  * `cards` are the board's cards, so a report that became a ticket shows where that ticket is.
  * `order` is the saved order of the accepted reports; one that is not in it comes last.
+ * `epics` are the board's epics: the ideas go in groups by epic. They come with the reports and have their own column.
  */
-export function buildFeedback({ issues, isPrivate, cards = [], order = [] }) {
+export function buildFeedback({ issues, isPrivate, cards = [], order = [], epics = [] }) {
   if (isPrivate !== true) return null;
   const items = issues.filter(isFeedback).map((i) => {
     const card = cards.find((c) => c.number === i.number);
@@ -54,13 +57,14 @@ export function buildFeedback({ issues, isPrivate, cards = [], order = [] }) {
       ticket: card ? { column: card.column } : null,
     };
   });
-  if (!items.length) return null;
+  const ideas = buildIdeas({ issues, epics });
+  if (!items.length && !ideas.length) return null;
   const rank = new Map(mergeOrder(order, items.filter((x) => x.column === 'accepted').map((x) => x.number)).map((n, i) => [n, i]));
   const time = (x) => Date.parse((x.column === 'done' || x.column === 'rejected' ? x.closedAt : null) ?? x.createdAt) || 0;
   // Done shows the newest first, like Done on Board. The others keep the order they came in.
   // Compare the column first, so the order is consistent: an open report between two done ones can't upset it.
   items.sort((a, b) => (a.column === b.column ? (a.column === 'done' ? time(b) - time(a) : a.column === 'accepted' ? rank.get(a.number) - rank.get(b.number) : a.number - b.number) : a.column < b.column ? -1 : 1));
-  return { columns: FEEDBACK_COLUMNS, rejected: REJECTED, items };
+  return { columns: FEEDBACK_COLUMNS, rejected: REJECTED, items, ideas };
 }
 
 export const MAX_REASON = 300;

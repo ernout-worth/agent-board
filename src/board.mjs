@@ -1,6 +1,7 @@
 // Turns GitHub issues, pull requests, sessions and review reports into board cards.
 // Pure functions only: no network, no disk. The tests cover this file.
 import { isLoneFeedback, isTicket } from './feedback.mjs';
+import { isIdea, isLoneIdea } from './ideas.mjs';
 
 export const COLUMNS = [
   { id: 'brief', title: 'Brief', hint: 'Agree what it is, and what it is not' },
@@ -131,6 +132,7 @@ export function columnFor({ issue, pr, sessions, report, fix }) {
 
 /** An epic has the label, or sub-issues, or is an unnumbered issue with a checklist of issues. */
 export function isEpic(issue) {
+  if (isIdea(issue)) return false;
   if (issue.labels.includes('epic') || issue.subIssues?.length) return true;
   return !splitTitle(issue.title).key && parseEpic(issue.body).flatMap((g) => g.refs).length > 1;
 }
@@ -170,7 +172,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, briefs =
   };
 
   // A PR belongs to the issues it closes. One that closes none goes by the keys its title starts with.
-  const numberOf = new Map(issues.filter((i) => !isEpic(i) && !isLoneFeedback(i)).map((i) => [keyOf(i), i.number]));
+  const numberOf = new Map(issues.filter((i) => !isEpic(i) && !isLoneFeedback(i) && !isLoneIdea(i)).map((i) => [keyOf(i), i.number]));
   const ticketsOf = new Map(
     prs.map((p) => {
       const closes = p.closes.filter((n) => byNumber.has(n));
@@ -183,9 +185,9 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, briefs =
       .filter((p) => ticketsOf.get(p).includes(n))
       .sort((a, b) => (b.state === 'OPEN') - (a.state === 'OPEN') || b.number - a.number);
 
-  // A report from the app is no card until it is a ticket; it has its own tab.
+  // A report from the app or an idea is no card until it is a ticket; they have their own tab.
   const cards = issues
-    .filter((i) => !isEpic(i) && !isLoneFeedback(i))
+    .filter((i) => !isEpic(i) && !isLoneFeedback(i) && !isLoneIdea(i))
     .map((issue) => {
       const { name } = splitTitle(issue.title);
       const key = keyOf(issue);

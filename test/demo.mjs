@@ -87,6 +87,12 @@ export function demoProject() {
         issue(15, 'Wrong total on the invoice', { labels: ['feedback', 'kind:bug', 'level:high', 'env:api'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(10), body: 'The invoice total ignored the discount.\n\nReported by user u-9001.', createdAt: hours(60) }),
         issue(16, 'Add a mascot', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web', 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(12), body: 'A mascot would be fun.\n\nReported by user u-5512.', createdAt: hours(55) }),
         issue(17, 'Show the order status in the app', { labels: ['feedback', 'kind:idea', 'level:medium', 'env:web', 'status:accepted'], body: 'I want to see where my order is.\n\nReported by user u-7310.', createdAt: hours(35) }),
+        // Ideas: one under the demo's epic, two without one, one that points at a ticket (not an epic), one closed.
+        issue(18, 'Let a customer save a wish list', { labels: ['idea', 'epic:8'], body: 'A list of things to buy later.', createdAt: hours(26) }),
+        issue(19, 'Gift wrapping at checkout', { labels: ['idea'], body: 'Offer paper and a card.', createdAt: hours(25) }),
+        issue(20, 'A weekly summary email', { labels: ['idea'], body: 'One email on Monday.', createdAt: hours(24) }),
+        issue(21, 'Show delivery times per country', { labels: ['idea', 'epic:3'], body: 'Not an epic, so no epic.', createdAt: hours(23) }),
+        issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7' }),
       ].map(decided),
       prs: [
