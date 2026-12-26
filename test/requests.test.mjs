@@ -38,7 +38,7 @@ test('a click that is wrong is refused, with the reason in plain words', () => {
   refused({ kind: 'withdraw', tab: 'design', path: 'docs/design/buttons.md', version: 'v7' }, /design rule can be changed or deleted, not withdrawn/);
   refused({ kind: 'delete' }, /An ADR is never deleted/);
   refused({ kind: 'burn' }, /not something you can ask for/);
-  refused({ tab: 'specs' }, /ADR or Design system tab/);
+  refused({ tab: 'security' }, /ADR or Design system tab, or a decision on the Specs tab/);
   refused({ kind: 'withdraw', path: 'docs/adr/0002.md' }, /already/);
   refused({ kind: 'withdraw', path: 'docs/adr/0003.md' }, /already/);
   refused({ kind: 'delete', tab: 'design', path: 'docs/design/old.md', version: 'v8' }, /only ask to change it/);

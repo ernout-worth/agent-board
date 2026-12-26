@@ -1,6 +1,7 @@
 // The Specs tab: a map of how the project works, drawn from docs/map.md.
 import { layout, parseMap } from './map.js';
 import { esc, markdown } from './markdown.js';
+import { decisionRequestHtml } from './request.js';
 
 const READ = new Map(); // text -> parsed map, so a refresh doesn't read the same text again
 const read = (text) => {
@@ -15,7 +16,7 @@ const badge = (id) => `<span class="m-no${/\d/.test(id) ? '' : ' m-letter'}"><sp
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? ''));
 
-/** `ui`: what the page lends: ic(name), href(route), say(line), folds. `item`: the part that is open. */
+/** `ui`: what the page lends: ic(name), href(route), say(line), folds, and for the buttons on a decision: ago, requests, privateRepo, req. `item`: the part that is open. */
 export function specsHtml(d, r, item, ui) {
   if (!d.map) return emptyHtml(d, r, ui);
   const map = read(d.map.text);
@@ -68,12 +69,17 @@ export function specsHtml(d, r, item, ui) {
   };
   const under = (slugs, ref) => `<span class="m-mini">${[nameOf(slugs), ref].filter(Boolean).join(' · ')}</span>`;
   const qa = (x) => (x.q ? `<span class="m-q">${inl(x.q)}</span><span class="m-a">${inl(x.a)}</span>` : `<span class="m-a">${inl(x.a)}</span>`);
-  const card = (x) => `<li${chosen && x.parts.includes(chosen.slug) ? ' class="m-hot"' : ''}>${qa(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div></li>`;
+  const card = (x) => `<li${chosen && x.parts.includes(chosen.slug) ? ' class="m-hot"' : ''}>${qa(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div>${ui.ago ? decisionRequestHtml(x, ui) : ''}</li>`;
+  // A decision that was withdrawn stays readable, without buttons. Its answer ends with the date and the reason.
+  const gone = (x) => `<li>${qa(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div></li>`;
+  const withdrawn = map.withdrawn.length
+    ? `<details class="rest m-withdrawn" data-fold-id="specs/withdrawn"${ui.folds['specs/withdrawn'] ? ' open' : ''}><summary>Withdrawn (${map.withdrawn.length})</summary><ul class="m-cards">${map.withdrawn.map(gone).join('')}</ul></details>`
+    : '';
   const decisions = `<section class="m-why"><h2>Why it is built this way</h2>${
     map.decisions.length
       ? `<p class="muted">${plural(map.decisions.length, 'technical decision')}.${chosen && map.decisions.some((x) => x.parts.includes(chosen.slug)) ? ` The marked ones are about ${esc(chosen.name)}.` : ''}</p><ul class="m-cards">${map.decisions.map(card).join('')}</ul>`
       : '<p class="m-gap">No technical decisions yet. The architect writes them down together with the plan. Each one gets a card here, with the part it is about.</p>'
-  }</section>`;
+  }${withdrawn}</section>`;
 
   const gaps = map.questions.filter((q) => q.ref === 'gap');
   const questions = map.questions.filter((q) => q.ref !== 'gap');

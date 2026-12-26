@@ -41,23 +41,33 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   let title;
 
   if (request) {
-    const who = { adr: 'architect', design: 'designer' }[request.tab];
-    if (role !== who) throw new Error(`A request on the ${request.tab === 'adr' ? 'ADR' : 'Design system'} tab goes to the ${who}: node team.mjs start ${who} ${project.id} request ${request.n}`);
+    const who = { adr: 'architect', design: 'designer', specs: 'architect' }[request.tab];
+    const tabName = { adr: 'ADR', design: 'Design system', specs: 'Specs' }[request.tab];
+    const decision = request.tab === 'specs';
+    if (role !== who) throw new Error(`A request on the ${tabName} tab goes to the ${who}: node team.mjs start ${who} ${project.id} request ${request.n}`);
     if (!['new', 'taken'].includes(request.status)) throw new Error(`Request ${request.n} is ${request.status}, so nobody starts on it.`);
-    const what = {
+    const reasonRule = (noun) => `Write the reason in the team's own words, not as the user typed it: it stays in the ${noun} for good, and the repository may be public or become so. Name no person and nothing of another project.`;
+    const what = decision ? {
+      change: `Change the line of decision ${request.decision} under \`# Decisions\` in \`docs/map.md\` so it says what the user asked, in the language of the map, and change nothing else in the map.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: change that ADR in the same pull request so that the two agree, and nothing else in it.` : ''}`,
+      withdraw: `Withdraw decision ${request.decision}. It is never deleted: move its line from \`# Decisions\` to the heading \`# Withdrawn\` in \`docs/map.md\` (make that heading after \`# Proposed\` if the map has none: \`${boardDir}/team/templates/map.md\` shows it), and end its answer with "Ingetrokken op <date>: <the reason>." in the language of the map, the date as the map writes dates (otherwise YYYY-MM-DD). ${reasonRule('map')} Open questions may still point to it.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: withdraw that ADR in the same pull request, as for a request on an ADR (its status line gets the word the repository uses for withdrawn, and the first paragraph after its title becomes "Withdrawn on <date>: <the reason>.", the same reason).` : ''}`,
+    }[request.kind] : {
       change: `Change the document so it says what the user asked, and change nothing else in it.`,
-      withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <the reason>." in the language of the document. Write the reason in the team\'s own words, not as the user typed it: it stays in the document for good, and the repository may be public or become so. Name no person and nothing of another project.',
+      withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <the reason>." in the language of the document. ' + reasonRule('document'),
       delete: 'Delete the design rule: the file goes, or only the rule the user named.',
     }[request.kind];
     title = `Request ${request.n}: ${request.title}`;
     lines.push(
       'Of your role file, only "A request from the board" applies now: the steps for a brief and a plan do not.',
-      `Your job now is one request from the board: ${request.kind} the document "${request.title}" (${request.tab === 'adr' ? 'ADR' : 'Design system'} tab), file \`${request.path}\`.`,
+      decision
+        ? `Your job now is one request from the board: ${request.kind} a decision in the specs, "${request.title}" (decision ${request.decision}, Specs tab), in \`${request.path}\`. Its line now: \`${request.line}\``
+        : `Your job now is one request from the board: ${request.kind} the document "${request.title}" (${tabName} tab), file \`${request.path}\`.`,
       `${request.kind === 'change' ? 'What should be different' : 'Their reason'}, in the user's words: "${request.text}"`,
       what,
       'Does the document say it is generated ("do not edit here", a source named in the README of its folder)? Then make no pull request: stop and tell the lead, who asks the user where the change should go.',
-      'Does `docs/map.md` link to what changes? Then change the map in the same pull request, and check it, in the board folder: `node team.mjs map <project> <the full path of your docs/map.md>`.',
-      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file and what they asked (change, withdraw or delete) in the description of the pull request: the reviewer checks it against that.${request.issue ? ` The request is also issue #${request.issue} in this private repository: the description says \`Closes #${request.issue}\` and may quote their words.` : ' This request is not an issue, so the repository may be public and everyone can read the pull request: describe in your own words what changes, do not quote their words, and name no person and nothing of another project.'} Never merge: the user merges on GitHub, and only then the board shows the changed document.`,
+      decision
+        ? 'Check the map, in the board folder, before you push: `node team.mjs map <project> <the full path of your docs/map.md>`. A decision may never be there twice, also not under `# Withdrawn`.'
+        : 'Does `docs/map.md` link to what changes? Then change the map in the same pull request, and check it, in the board folder: `node team.mjs map <project> <the full path of your docs/map.md>`.',
+      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file (and the decision number, for a decision) and what they asked (change, withdraw or delete) in the description of the pull request: the reviewer checks it against that.${request.issue ? ` The request is also issue #${request.issue} in this private repository: the description says \`Closes #${request.issue}\` and may quote their words.` : ' This request is not an issue, so the repository may be public and everyone can read the pull request: describe in your own words what changes, do not quote their words, and name no person and nothing of another project.'} Never merge: the user merges on GitHub, and only then the board shows the change.`,
     );
   } else if (role === 'architect' && mapJob) {
     if (!project.repo) throw new Error('Without a repository the map comes with the plan. Start the architect with the brief.');

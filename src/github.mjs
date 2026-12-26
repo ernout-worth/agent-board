@@ -186,11 +186,11 @@ export async function readReadme(repo, account) {
   }
 }
 
-/** docs/map.md on the default branch, for the Specs tab, or null. */
+/** docs/map.md on the default branch, for the Specs tab, or null. `version` is its blob id, so a click can say which map it was about. */
 export async function readMap(repo, account) {
   try {
-    const { url, content } = JSON.parse(await gh(['api', `repos/${repo}/contents/docs/map.md`, '--jq', '{url: .html_url, content}'], account));
-    return { url, text: Buffer.from(content, 'base64').toString('utf8') };
+    const { url, content, version } = JSON.parse(await gh(['api', `repos/${repo}/contents/docs/map.md`, '--jq', '{url: .html_url, content, version: .sha}'], account));
+    return { url, text: Buffer.from(content, 'base64').toString('utf8'), version };
   } catch {
     return null;
   }

@@ -5,7 +5,7 @@ import { requestDraft } from './request-tab.js';
 import { $, ago, foldsOf, href, ic, render, route, sayHtml } from './shared.js';
 
 /** What the page lends to the Specs tab. */
-export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d) });
+export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft() });
 let docQuery = '';
 let docQueryFor = '';
 export const drawDocs = (d, r) => {
