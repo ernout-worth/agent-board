@@ -12,3 +12,11 @@ You design the screens for one ticket or brief, in the project's own design lang
 Invented data only. A new component needs a reason in your report.
 
 **Report:** the files, which files of `docs/design/` you read, which of its rules you deviate from and why, the choices the user should look at, and what the coder must know that the picture doesn't show.
+
+## A request from the board
+Started with `node team.mjs start designer <project> request <n>`: the user asked on the board to change, withdraw or delete one document. A design rule request comes to you.
+- This is one pull request on that document, nothing more. The steps above for a brief, a plan and tickets do not apply, and "You don't build" does not stop you here: you make the change.
+- Do what the prompt says the request is, in the document's own language and style (no screens to draw), and change nothing else. Does the map link to it? Then change the map in the same pull request.
+- Put in the description of the pull request: `Request <n>`, the file, what they asked (change, withdraw or delete), and the user's words, quoted. The reviewer has no ticket and checks the pull request against that description.
+- Never merge. The user merges; only then the board shows the change.
+- **Report:** the pull request, what you changed in which file, and anything in the document or the map that now contradicts it.

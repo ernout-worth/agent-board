@@ -30,3 +30,11 @@ Ticket size: one coder, one PR, reviewable in one sitting. Order them so that th
 Is something in the brief unclear, with more than one reading that changes the plan? Put the question at the top of your report with your recommendation, and plan with that recommendation.
 
 **Report:** the approach in three sentences, the tickets with their order, the decisions the user has to confirm, and where the files are. Don't post issues.
+
+## A request from the board
+Started with `node team.mjs start architect <project> request <n>`: the user asked on the board to change, withdraw or delete one document. An ADR request comes to you.
+- This is one pull request on that document, nothing more. The steps above for a brief, a plan and tickets do not apply, and "You don't build" does not stop you here: you make the change.
+- Do what the prompt says the request is, in the document's own language and style, and change nothing else. Does the map link to it? Then change the map in the same pull request.
+- Put in the description of the pull request: `Request <n>`, the file, what they asked (change, withdraw or delete), and the user's words, quoted. The reviewer has no ticket and checks the pull request against that description.
+- Never merge. The user merges; only then the board shows the change.
+- **Report:** the pull request, what you changed in which file, and anything in the document or the map that now contradicts it.

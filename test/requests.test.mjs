@@ -274,6 +274,9 @@ test('start takes a request: the right role, the file, the words, one pull reque
   assert.equal(out.title, 'Request 1: 0001');
   for (const re of [/docs\/adr\/0001\.md/, /We use another way now\./, /Withdrawn on <date>/, /never deleted/, /one pull request/, /Never merge/, /handoffs\/request-1\.md/, /docs\/map\.md/]) assert.match(out.prompt, re);
   assert.doesNotMatch(out.prompt, /write the plan|tickets/i);
+  assert.match(out.prompt, /A request from the board/);
+  assert.match(out.prompt, /description of the pull request/);
+  for (const r of ['architect', 'designer']) assert.match(readFileSync(new URL(`../team/roles/${r}.md`, import.meta.url), 'utf8'), /## A request from the board[\s\S]*description of the pull request[\s\S]*Never merge/);
   const rule = go('designer', saved({ kind: 'delete', tab: 'design', path: 'docs/design/buttons.md', text: 'Gone.', status: 'taken' }));
   assert.match(rule.prompt, /Delete the design rule/);
   assert.throws(() => go('designer', adr), /goes to the architect: node team\.mjs start architect demo request 1/);
