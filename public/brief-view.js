@@ -194,8 +194,14 @@ export function answerClick(e) {
     approveAct(approve.closest('.approve'), approve.dataset.approveAsk != null ? 'ask' : approve.dataset.approveYes != null ? 'yes' : 'no');
     return true;
   }
-  const reply = e.target.closest('[data-answer-choice], [data-answer-send]');
-  if (!reply) return false;
+  let reply = e.target.closest('[data-answer-choice], [data-answer-send]');
+  if (!reply) {
+    // The whole tile of an answer picks it, but not a click on a link, and not the end of selecting text.
+    const tile = e.target.closest('li.pick');
+    if (!tile || e.target.closest('a') || globalThis.getSelection?.().toString()) return false;
+    reply = tile.querySelector('[data-answer-choice]');
+    if (!reply || reply.disabled) return true;
+  }
   const qa = reply.closest('.qa');
   if (reply.dataset.answerSend != null) answerAct(qa, undefined, qa.querySelector('textarea').value);
   else answerAct(qa, reply.dataset.answerChoice, undefined);
