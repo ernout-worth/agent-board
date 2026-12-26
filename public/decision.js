@@ -34,7 +34,7 @@ const reasonId = (card, where) => `${where}-why-${card.id}`;
 /** The reason a merge is not possible, in plain words. Empty when it is. */
 export const reasonHtml = (card, where) => {
   const blocks = card.mergeBlocks ?? [];
-  return blocks.length ? `<p class="muted why" id="${esc(reasonId(card, where))}">Can't merge from here: ${esc(blocks.join(' '))}</p>` : '';
+  return blocks.length ? `<p class="muted merge-why" id="${esc(reasonId(card, where))}">Can't merge from here: ${esc(blocks.join(' '))}</p>` : '';
 };
 
 /** The button is off when the PR can't be merged; `attrs` says what a click does and `off` when something is busy. */
