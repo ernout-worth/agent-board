@@ -35,6 +35,6 @@ Is something in the brief unclear, with more than one reading that changes the p
 Started with `node team.mjs start architect <project> request <n>`: the user asked on the board to change, withdraw or delete one document. An ADR request comes to you.
 - This is one pull request on that document, nothing more. The steps above for a brief, a plan and tickets do not apply, and "You don't build" does not stop you here: you make the change.
 - Do what the prompt says the request is, in the document's own language and style, and change nothing else. Does the map link to it? Then change the map in the same pull request.
-- Put in the description of the pull request: `Request <n>`, the file, what they asked (change, withdraw or delete), and the user's words, quoted. The reviewer has no ticket and checks the pull request against that description.
+- Put in the description of the pull request: `Request <n>`, the file, what they asked (change, withdraw or delete), and, when the prompt says the request is an issue in a private repository, `Closes #<issue>` and the user's words, quoted. Without an issue the repository may be public: describe in your own words what changes, quote nothing, and name no person and nothing of another project. The reviewer has no ticket and checks the pull request against that description.
 - Never merge. The user merges; only then the board shows the change.
 - **Report:** the pull request, what you changed in which file, and anything in the document or the map that now contradicts it.

@@ -15,7 +15,7 @@ import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/an
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
-import { addIdea, commitMessages, decideFeedback, ideaToTicket, mergePr, readAccounts } from './src/github.mjs';
+import { addIdea, addRequestIssue, commitMessages, decideFeedback, ideaToTicket, mergePr, readAccounts } from './src/github.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
 import { readBriefs, readDesigns } from './src/local.mjs';
@@ -89,7 +89,9 @@ async function projectData(project, force) {
     briefs: local.briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
-    requests: requestsOnPage(local.requests, prs),
+    requests: requestsOnPage(local.requests, prs, project.repo),
+    // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
+    privateRepo: isPrivate === true,
     securityRole: Boolean(project.roles?.includes('security')),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
@@ -410,6 +412,7 @@ const askForChange = (project, body) =>
     load: () => fromGitHub(project, true),
     list: async () => (demo ? demo.requests() : await readRequests(here, project.id)),
     save: async (request) => (demo ? demo.request(request) : await writeRequest(here, project.id, request)),
+    create: async (request) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate: true, request })),
   });
 
 async function readBody(req, max = 20_000) {

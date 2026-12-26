@@ -1,6 +1,7 @@
 // Requests to change or withdraw an ADR or a design rule, on disk: data/<project>/requests/<n>.json
-// A click on the board becomes one of these files. Nothing goes to GitHub: the lead hears it with `watch`,
-// the team makes a pull request, and the board reads from GitHub whether it was merged.
+// A click on the board becomes one of these files. In a private repository it also becomes an issue there (src/request-issue.mjs);
+// in any other it stays on this computer. The lead hears it with `watch`, the team makes a pull request, and the board reads
+// from GitHub whether it was merged.
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -61,12 +62,12 @@ export function requestState(request, prs = []) {
 }
 
 /** What the page gets: the requests that matter for it, each with its state and its pull request. */
-export function requestsOnPage(requests, prs = []) {
+export function requestsOnPage(requests, prs = [], repo = null) {
   return requests.flatMap((r) => {
     const state = requestState(r, prs);
     if (state === 'merged' || state === 'dropped') return [];
     const pr = prs.find((p) => p.number === r.pr);
-    return [{ n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, title: r.title, text: r.text, at: r.at, state, pr: r.pr ? { number: r.pr, url: pr?.url ?? null } : null }];
+    return [{ n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: r.pr ? { number: r.pr, url: pr?.url ?? null } : null }];
   });
 }
 
@@ -106,6 +107,7 @@ export function requestInstructions({ project, request, boardDir }) {
       `The user asked on the agent board to ${request.kind} a document: "${request.title}".`,
       `Tab: ${TAB_NAMES[request.tab]}. File: \`${request.path}\`${file}.`,
       `They want to ${WHAT[request.kind]}. ${request.kind === 'change' ? 'What should be different' : 'Their reason'}, in their words: ${request.text}`,
+      ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
       `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that does exactly this, and for nothing else.`,
     ].join('\n'),
     after: `node team.mjs request-taken ${project.id} ${request.n}`,
@@ -141,13 +143,15 @@ const asking = new Set();
 
 /**
  * A click on Change, Withdraw or Delete: saved as a request on this computer, after looking again at the documents on GitHub.
- * It only reads from GitHub (`load`), and never sends anything there.
+ * Whether it also becomes an issue is decided here, on that same fresh read: only when GitHub says `isPrivate` is exactly `true`.
+ * Unknown, `false` or anything else stays on this computer. Nothing in `body` can choose it: only the fields checked by `requestFrom` are read.
+ * `load` reads GitHub, `create` makes the issue (and gives its number), `save` writes the file.
  */
-export async function askAbout({ project, body, load, list, save }) {
+export async function askAbout({ project, body, load, list, save, create }) {
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
   const entry = await load();
   if (entry.error) throw new Refused(entry.error);
-  const { docs = [], prs = [] } = entry.data ?? {};
+  const { docs = [], prs = [], isPrivate } = entry.data ?? {};
   const key = `${project.id}/${body.tab}/${body.path}`;
   if (asking.has(key)) throw new Refused('Your other request for this document is still being saved. Try again in a moment.');
   asking.add(key);
@@ -158,8 +162,24 @@ export async function askAbout({ project, body, load, list, save }) {
     } catch (e) {
       throw new Refused(e.message);
     }
-    await save(request);
-    return { message: 'Asked for. The lead hears it.' };
+    let number = null;
+    if (isPrivate === true) {
+      // No file is written when the issue fails, so nothing is half done.
+      try {
+        number = (await create(request))?.number ?? null;
+      } catch (e) {
+        throw new Refused(e.message);
+      }
+      if (!number) throw new Refused('GitHub made the issue but did not say its number, so nothing was saved here. Look at the project’s issues on GitHub.');
+      request = { ...request, issue: number };
+    }
+    try {
+      await save(request);
+    } catch {
+      if (!number) throw new Refused('The request could not be saved on this computer.');
+      return { message: `The issue #${number} is on GitHub, but the lead was not told. Tell the lead.` };
+    }
+    return { message: number ? `Asked for. Issue #${number} is made in the project’s private repository. The lead hears it.` : 'Asked for. The lead hears it.' };
   } finally {
     asking.delete(key);
   }

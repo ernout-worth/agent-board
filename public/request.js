@@ -33,7 +33,8 @@ const prLink = (r) => (r.pr?.url ? `<a href="${esc(r.pr.url)}" target="_blank" r
 
 /** The line that says what you asked and where it stands. Your words are text, never markup. */
 export function signalHtml(r, ago) {
-  const asked = `<strong>You asked to ${ASKS[r.kind].verb} this</strong>, ${esc(ago(r.at))}: “${esc(r.text)}”.`;
+  const issue = r.issue ? ` ${r.issue.url ? `<a href="${esc(r.issue.url)}" target="_blank" rel="noopener noreferrer">Issue #${r.issue.number}</a>` : `Issue #${r.issue.number}`} holds it on GitHub.` : '';
+  const asked = `<strong>You asked to ${ASKS[r.kind].verb} this</strong>, ${esc(ago(r.at))}: “${esc(r.text)}”.${issue}`;
   const rest = {
     new: 'A lead that watches the board hears it now; otherwise at the next /team.',
     taken: 'The team is making a pull request for it.',
@@ -44,7 +45,7 @@ export function signalHtml(r, ago) {
 
 /**
  * Under the line with status and path of an open document: the buttons, and a small form under them.
- * `ui`: { requests, ago, req: { kind, path, text, error, busy } } (`req` is what is being typed, if anything).
+ * `ui`: { requests, ago, privateRepo (the repository is private), req: { kind, path, text, error, busy } } (`req` is what is being typed, if anything).
  */
 export function requestHtml(doc, tab, ui) {
   const kinds = kindsOf(tab, doc.status);
@@ -55,7 +56,7 @@ export function requestHtml(doc, tab, ui) {
   const form = draft ? `<form class="request-form" data-req-form="${draft.kind}" data-tab="${esc(tab)}" data-path="${esc(doc.path)}" data-version="${esc(doc.version)}">
       <label for="req-text">${esc(ASKS[draft.kind].label)}</label>
       <textarea id="req-text" name="text" rows="4" maxlength="${MAX_REQUEST}" required>${esc(draft.text)}</textarea>
-      <p class="hint">This stays on this computer. The lead hears it.</p>
+      <p class="hint">${ui.privateRepo ? 'This becomes an issue in this project’s private repository on GitHub. Write no names.' : 'This stays on this computer. The lead hears it.'}</p>
       ${draft.error ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : ''}
       <div class="fb-actions"><button type="submit"${draft.busy ? ' disabled' : ''}>Send</button><button type="button" class="quiet" data-req="cancel">Cancel</button></div></form>` : '';
   return `<div class="request">

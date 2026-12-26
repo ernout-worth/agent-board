@@ -46,7 +46,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     if (!['new', 'taken'].includes(request.status)) throw new Error(`Request ${request.n} is ${request.status}, so nobody starts on it.`);
     const what = {
       change: `Change the document so it says what the user asked, and change nothing else in it.`,
-      withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <their reason>." in the language of the document.',
+      withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <the reason>." in the language of the document. Write the reason in the team\'s own words, not as the user typed it: it stays in the document for good, and the repository may be public or become so. Name no person and nothing of another project.',
       delete: 'Delete the design rule: the file goes, or only the rule the user named.',
     }[request.kind];
     title = `Request ${request.n}: ${request.title}`;
@@ -57,7 +57,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       what,
       'Does the document say it is generated ("do not edit here", a source named in the README of its folder)? Then make no pull request: stop and tell the lead, who asks the user where the change should go.',
       'Does `docs/map.md` link to what changes? Then change the map in the same pull request, and check it, in the board folder: `node team.mjs map <project> <the full path of your docs/map.md>`.',
-      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file, what they asked and their words in the description of the pull request: the reviewer checks it against that. Never merge: the user merges on GitHub, and only then the board shows the changed document.`,
+      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file and what they asked (change, withdraw or delete) in the description of the pull request: the reviewer checks it against that.${request.issue ? ` The request is also issue #${request.issue} in this private repository: the description says \`Closes #${request.issue}\` and may quote their words.` : ' This request is not an issue, so the repository may be public and everyone can read the pull request: describe in your own words what changes, do not quote their words, and name no person and nothing of another project.'} Never merge: the user merges on GitHub, and only then the board shows the changed document.`,
     );
   } else if (role === 'architect' && mapJob) {
     if (!project.repo) throw new Error('Without a repository the map comes with the plan. Start the architect with the brief.');

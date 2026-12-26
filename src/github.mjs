@@ -1,9 +1,10 @@
-// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, sortIdea and ideaToTicket.
+// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, addRequestIssue, sortIdea and ideaToTicket.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
 import { docsQuery, readDocs as docsFrom } from './docs.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks, ideaTitle, ticketTitle } from './ideas.mjs';
+import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
 
 const run = promisify(execFile);
 
@@ -92,9 +93,11 @@ export function ideaArgs({ repo, isPrivate, text }) {
   };
 }
 
-/** Writes one idea to GitHub as the project's account, and gives { number, title, url }. */
-export async function addIdea({ repo, account }, { isPrivate, text }) {
-  const args = ideaArgs({ repo, isPrivate, text });
+/**
+ * Makes one issue as the project's account, after its label (made when the repository has none): { number, title, url }.
+ * `args` are `{ label, issue }` from `ideaArgs` or `requestArgs`, which refuse a repository that is not private themselves.
+ */
+async function makeIssue(account, args) {
   try {
     await gh(args.label, account).catch((e) => {
       // Exists already: leave it as it is.
@@ -106,6 +109,26 @@ export async function addIdea({ repo, account }, { isPrivate, text }) {
     throw new Error(`GitHub did not take it: ${lastLine(e)}`);
   }
 }
+
+/** Writes one idea to GitHub as the project's account, and gives { number, title, url }. */
+export const addIdea = async ({ repo, account }, { isPrivate, text }) => makeIssue(account, ideaArgs({ repo, isPrivate, text }));
+
+/**
+ * The gh calls for one request to change a decision: the label `board-request` (made when the repository has none), then the issue.
+ * Refuses itself, whoever calls it, unless `isPrivate` is exactly `true`. Nothing else goes to GitHub: the title and the body hold
+ * what the user chose or typed, the path of the document with a link to it, and nothing of this computer.
+ */
+export function requestArgs({ repo, isPrivate, request }) {
+  const blocked = requestBlocks(isPrivate);
+  if (blocked) throw new Error(blocked);
+  return {
+    label: ['label', 'create', 'board-request', '--repo', repo, '--description', 'A request from the agent board'],
+    issue: ['issue', 'create', '--repo', repo, '--title', requestTitle(request), '--body', requestBody({ repo, request }), '--label', 'board-request'],
+  };
+}
+
+/** Writes the issue of a request to GitHub as the project's account, and gives { number, title, url }. */
+export const addRequestIssue = async ({ repo, account }, { isPrivate, request }) => makeIssue(account, requestArgs({ repo, isPrivate, request }));
 
 /**
  * The gh calls for an idea that becomes a ticket: the label `status:ticket` (made when the repository has none),
