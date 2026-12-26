@@ -26,13 +26,13 @@ export const strayHtml = (answers, { ago }) =>
  * `items` come from questions() in brief.js. `inline` turns Markdown into inline HTML, `tag` gives the "New" mark of a question.
  * `by` is who gave the advice. An item may have `about`, a line of explanation under the question, and an option may have `line`, a short line under its detail.
  * `answer` is where the answers go and what is known about them, and comes from outside, so any document can use this:
- * { to, scope (a prefix for ids, when the same questions are on the page twice), given(x) -> the waiting answer or null, ago, text(x) -> what is typed, error(x), busy,
+ * { to, scope (a prefix for ids, when the same questions are on the page twice), kind and tab (what the click sends, when it is not an answer to a brief), hint (a line under the field), given(x) -> the waiting answer or null, ago, text(x) -> what is typed, error(x), busy,
  *   says(answer) -> what happens now, when it is not the brief's words, head -> the commit the page shows, which goes along with the answer }
  */
-export function questionsHtml(items, { inline, tag = () => '', answer = null, by = 'lead' }) {
+export function questionsHtml(items, { inline, tag = () => '', answer = null, by = 'lead', large = true }) {
   return items
     .map((x) => {
-      const size = items.length === 1 && x.q.length < 60 ? ' large' : x.q.length > 120 ? ' text' : '';
+      const size = large && items.length === 1 && x.q.length < 60 ? ' large' : x.q.length > 120 ? ' text' : '';
       const advice = x.advice ? `<p class="advice"><strong>The ${esc(by)}’s advice</strong> ${inline(x.advice)}</p>` : '';
       const given = answer?.given(x);
       const open = answer && !given;
@@ -44,9 +44,10 @@ export function questionsHtml(items, { inline, tag = () => '', answer = null, by
         : '';
       const own = open
         ? `<div class="own"><label for="${answer.scope}own-${keyOf(x.item)}">Your own answer</label><textarea id="${answer.scope}own-${keyOf(x.item)}" rows="2" maxlength="2000"${answer.busy ? ' disabled' : ''}>${esc(answer.text(x))}</textarea>
+          ${answer.hint ? `<p class="hint">${esc(answer.hint)}</p>` : ''}
           <button type="button" data-answer-send${answer.busy ? ' disabled' : ''}>${answer.busy ? 'Sending…' : 'Send'}</button>${answer.error(x) ? `<p class="notice" role="alert">${esc(answer.error(x))}</p>` : ''}</div>`
         : '';
-      const attrs = answer ? ` data-q="${esc(x.item)}" data-to="${esc(answer.to)}" data-key="${keyOf(x.item)}" data-scope="${esc(answer.scope)}"${answer.head ? ` data-head="${esc(answer.head)}"` : ''}` : '';
+      const attrs = answer ? ` data-q="${esc(x.item)}" data-to="${esc(answer.to)}" data-key="${keyOf(x.item)}" data-scope="${esc(answer.scope)}"${answer.kind ? ` data-kind="${esc(answer.kind)}" data-tab="${esc(answer.tab)}"` : ''}${answer.head ? ` data-head="${esc(answer.head)}"` : ''}` : '';
       return `<div class="qa"${attrs}><p class="q${size}">${inline(x.q)}${tag(x)}</p>${x.about ? `<p class="about">${inline(x.about)}</p>` : ''}${given ? givenHtml(given, { ago: answer.ago, id: `${answer.scope}said-${keyOf(x.item)}`, ...(answer.says ? { says: answer.says(given) } : {}) }) : options + own}${advice}</div>`;
     })
     .join('');

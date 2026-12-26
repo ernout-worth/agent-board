@@ -19,6 +19,14 @@ const blob = (repo, path) => `https://github.com/${repo}/blob/HEAD/${path.split(
  * A request on a decision in the specs (`tab: 'specs'`) names the decision and links to docs/map.md, and to the ADR it links to.
  */
 export function requestBody({ repo, request }) {
+  if (request.kind === 'answer') {
+    return [
+      'A request from the agent board: answer an open question on the Specs tab.',
+      `Question: ${request.title}`,
+      request.choice ? `They chose: ${request.choice}${request.advised ? ' (the option the team advised)' : ''}` : `Their own answer:\n\n${request.own}`,
+      `Map: [\`${request.path}\`](${blob(repo, request.path)})`,
+    ].join('\n\n');
+  }
   if (request.tab === 'specs') {
     return [
       `A request from the agent board: ${ASKS[request.kind].verb} a decision on the Specs tab.`,

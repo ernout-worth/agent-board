@@ -42,3 +42,7 @@ What it does, in one sentence.
 # Open questions
 - Our part: What is not decided yet? [0002]
 - Our part: What is not written down anywhere? [gap]
+- Our part: How long may someone send something back? (an example, with options)
+  - Recommendation: 30 days.
+  - 14 days, what the law asks.
+    - A line under an option is its detail.

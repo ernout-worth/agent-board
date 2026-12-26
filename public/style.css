@@ -516,8 +516,8 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .m-open h2 { display: flex; gap: .6rem; align-items: center; color: var(--amber); }
 .m-none { background: var(--paper); }
 .m-none h2 { color: inherit; }
-.m-page .m-open ul { display: grid; gap: .6rem; margin-top: .6rem; }
-.m-open li { border-top: 1px solid #d3ab5c; padding-top: .55rem; line-height: 1.4; }
+.m-page .m-open ul.m-asks { display: grid; gap: .6rem; margin-top: .6rem; }
+.m-open .m-asks > li { border-top: 1px solid #d3ab5c; padding-top: .55rem; line-height: 1.4; }
 .m-prop { background: #fff8e8; border: 1.5px dashed var(--amber-line); border-radius: 9px; padding: .7rem .85rem; margin-top: .7rem; line-height: 1.4; }
 .m-open .rest { margin-top: .6rem; }
 .m-gap { border: 1.5px dashed var(--edge); border-radius: 10px; padding: .8rem .95rem; color: var(--soft); }

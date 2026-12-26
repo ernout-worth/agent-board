@@ -139,7 +139,9 @@ async function answerAct(qa, choice, own) {
   render();
   let sent = false;
   try {
-    const res = await fetch(`/api/projects/${qa.dataset.to}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: qa.dataset.q, choice, own, headSha: qa.dataset.head }) });
+    // A question of the map is a request (AB-20), checked by the same route; a question of a brief or a review has its own.
+    const [url, body] = qa.dataset.kind ? [`/api/projects/${qa.dataset.to}/requests`, { kind: qa.dataset.kind, tab: qa.dataset.tab, question: qa.dataset.q, choice, own }] : [`/api/projects/${qa.dataset.to}/answer`, { question: qa.dataset.q, choice, own, headSha: qa.dataset.head }];
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) throw new Error(await res.text());
     $('said').textContent = (await res.json()).message;
     delete answerDraft.texts[key];

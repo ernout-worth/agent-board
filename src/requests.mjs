@@ -68,7 +68,7 @@ export function requestsOnPage(requests, prs = [], repo = null) {
     const state = requestState(r, prs);
     if (state === 'merged' || state === 'dropped') return [];
     const pr = prs.find((p) => p.number === r.pr);
-    return [{ n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: r.pr ? { number: r.pr, url: pr?.url ?? null } : null }];
+    return [{ n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, choice: r.choice ?? null, advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: r.pr ? { number: r.pr, url: pr?.url ?? null } : null }];
   });
 }
 
@@ -93,18 +93,37 @@ function decisionClick({ docs, map, body, kind }) {
   return { id, linked, title: (found.q || found.a).slice(0, 200), line: found.raw, version: map.version ?? null };
 }
 
+/** A click on an open question of the map: it is still there as written, the choice is one of its options (or the words are the user's own), and nobody is answering it already. */
+function answerFrom({ map, requests, running, body, now }) {
+  if (body.tab !== 'specs') throw new Error('Only an open question on the Specs tab can be answered here.');
+  if (!map?.text) throw new Error('This project has no docs/map.md in its repository, so there is no question to answer.');
+  const asked = parseMap(map.text).questions.find((x) => x.item === body.question);
+  if (!asked) throw new Error('This question is not under Open questions any more, or it changed. Read the page again.');
+  if (requests.some((r) => r.kind === 'answer' && r.question === asked.item && running(r))) throw new Error('This question already has an answer. Wait until its pull request is merged or closed.');
+  const picked = typeof body.choice === 'string' ? asked.options.find((o) => o.text === body.choice) : null;
+  const own = typeof body.own === 'string' ? body.own.trim() : '';
+  if (body.choice != null && !picked) throw new Error('That is not one of the options. Read the page again.');
+  if (picked && own) throw new Error('Choose an option or write your own answer, not both.');
+  if (!picked && !own) throw new Error(ASKS.answer.empty);
+  if (own.length > MAX_REQUEST) throw new Error(`Your answer is longer than ${MAX_REQUEST} characters. Make it shorter.`);
+  const title = asked.text.slice(0, 200);
+  return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'answer', tab: 'specs', path: MAP_FILE, version: map.version ?? null, question: asked.item, title, choice: picked?.text ?? null, advised: Boolean(picked?.advised), own, text: picked?.text ?? own, at: now.toISOString(), issue: null, pr: null, status: 'new' };
+}
+
 /**
  * Checks a click on fresh data and makes the request to save, or throws with the reason in plain words.
  * `docs` are the tabs of the project as GitHub has them now; `map` is its docs/map.md; `requests` the ones on disk; `prs` the pull requests.
- * A click on a decision in the specs is `{ kind, tab: 'specs', decision, line, text }`; on a document `{ kind, tab, path, version, text }`.
+ * A click on a decision in the specs is `{ kind, tab: 'specs', decision, line, text }`; on a document `{ kind, tab, path, version, text }`;
+ * an answer to an open question in the specs `{ kind: 'answer', tab: 'specs', question, choice, own }`.
  */
 export function requestFrom({ docs = [], map = null, requests = [], prs = [], body = {}, now = new Date() }) {
   const { kind, tab, path, version } = body;
+  const running = (r) => RUNNING.includes(requestState(r, prs));
+  if (kind === 'answer') return answerFrom({ map, requests, running, body, now });
   if (!TAB_KINDS[tab]) throw new Error('Open a document on the ADR or Design system tab, or a decision on the Specs tab, first.');
   if (kind === 'withdraw' && tab === 'design') throw new Error('A design rule can be changed or deleted, not withdrawn.');
   if (kind === 'delete' && tab === 'adr') throw new Error('An ADR is never deleted. Choose Change, or Withdraw.');
   if (!TAB_KINDS[tab].includes(kind) && tab !== 'specs') throw new Error('That is not something you can ask for here.');
-  const running = (r) => RUNNING.includes(requestState(r, prs));
   let target;
   if (tab === 'specs') target = decisionClick({ docs, map, body, kind });
   else {
@@ -139,6 +158,21 @@ const WHAT = { change: 'change it', withdraw: 'withdraw it', delete: 'delete it'
 export function requestInstructions({ project, request, boardDir }) {
   const link = (path) => (project.repo ? ` (https://github.com/${project.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')})` : '');
   const decision = request.tab === 'specs';
+  if (request.kind === 'answer') {
+    return {
+      kind: 'request',
+      project: project.id,
+      n: request.n,
+      message: [
+        `The user answered an open question in the specs on the agent board: "${request.title}" (the line in the map: \`${request.question}\`).`,
+        `File: \`${request.path}\`${link(request.path)}.`,
+        request.choice ? `They chose "${request.choice}"${request.advised ? ' (the option the team advised)' : ' (not the option the team advised)'}.` : `They wrote their own answer, in their words: ${request.own}`,
+        ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
+        `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that moves this question to the decisions, and for nothing else.`,
+      ].join('\n'),
+      after: `node team.mjs request-taken ${project.id} ${request.n}`,
+    };
+  }
   return {
     kind: 'request',
     project: project.id,
@@ -175,7 +209,7 @@ export function prPatch(request, arg, now = new Date()) {
 /** One line per request that waits for the lead, for `open` and `status`. */
 export const waitingRequests = (requests) => requests
   .filter((r) => r.status === 'new' || r.status === 'taken')
-  .map((r) => `#${r.n} ${ASKS[r.kind].button} "${r.title}" (${r.tab === 'specs' ? `decision ${r.decision} in ${r.path}` : r.path}): ${r.status === 'new' ? 'not picked up yet' : 'taken, no pull request yet'}`);
+  .map((r) => `#${r.n} ${ASKS[r.kind].button} "${r.title}" (${r.kind === 'answer' ? `open question in ${r.path}` : r.tab === 'specs' ? `decision ${r.decision} in ${r.path}` : r.path}): ${r.status === 'new' ? 'not picked up yet' : 'taken, no pull request yet'}`);
 
 /** Said to the user in plain words; the server answers it with a 409. */
 export class Refused extends Error {}
