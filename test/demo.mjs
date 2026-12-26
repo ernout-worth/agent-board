@@ -109,6 +109,8 @@ export function demoProject() {
     reviewAnswers: () => reviewGiven,
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
+    // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
+    requestIssue: () => ({ number: 200 + asked.length }),
     requests: () => asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 30 + r.n } : {}) })),
     merge: () => (merged = true),
     order: [],

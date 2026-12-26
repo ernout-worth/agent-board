@@ -236,8 +236,9 @@ test('watch prints a new request once, request-taken ends it, request-pr sets th
   }
 });
 
-test('the click only reads from GitHub: a stand-in that records every call sees reads only, for a private and a public repository', async () => {
-  for (const isPrivate of [true, false]) {
+test('the click on a public repository only reads from GitHub: a stand-in that records every call sees reads only', async () => {
+  {
+    const isPrivate = false;
     const calls = [];
     const kept = [];
     const project = { id: 'demo', repo: 'example/demo' };
@@ -247,12 +248,13 @@ test('the click only reads from GitHub: a stand-in that records every call sees 
       load: async () => (calls.push('read'), { data: { docs: DOCS, prs: [], isPrivate }, error: null }),
       list: async () => kept,
       save: async (r) => kept.push(r),
+      create: async () => assert.fail('an issue was made'),
     });
     const body = { kind: 'change', tab: 'adr', path: 'docs/adr/0001.md', version: 'v1', text: 'Use the phone number too.' };
     assert.deepEqual(await ask1(body), { message: 'Asked for. The lead hears it.' });
     assert.deepEqual(calls, ['read']);
     assert.deepEqual(kept.map((r) => [r.n, r.status, r.issue]), [[1, 'new', null]]);
-    // Not an issue, not a comment, not a pull request: nothing was asked to be written.
+    // Not an issue, not a comment, not a pull request: nothing was asked to be written. (A private repository: test/request-issue.test.mjs.)
     await assert.rejects(ask1({ ...body, path: 'docs/adr/0099.md' }), (e) => e instanceof Refused && /not there any more/.test(e.message));
     await assert.rejects(ask1(body), (e) => e instanceof Refused && /already has a request/.test(e.message));
     assert.equal(kept.length, 1);
