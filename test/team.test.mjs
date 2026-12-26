@@ -85,6 +85,38 @@ test('the report check finds what would go wrong on the board', async () => {
   assert.match(reportProblems({ ...good, findings: undefined }, pr)[0], /findings/);
 });
 
+test('the report check holds the reviewer to the verdict and to a question with answers', async () => {
+  const pr = { number: 27, headSha: 'a'.repeat(40) };
+  const template = JSON.parse(await read('team/templates/review.json'));
+  const good = { ...template, headSha: pr.headSha };
+  const question = good.findings.find((f) => f.severity === 'question');
+  const withQuestion = (over) => ({ ...good, findings: [good.findings[0], { ...question, ...over }] });
+  const only = (report, re) => { const p = reportProblems(report, pr); assert.equal(p.length, 1, p.join(' | ')); assert.match(p[0], re); };
+  assert.deepEqual(reportProblems(good, pr), []);
+  const { wouldMerge, ...noVerdict } = good;
+  only(noVerdict, /wouldMerge/);
+  only({ ...good, wouldMerge: 'yes' }, /wouldMerge/);
+  only({ ...good, wouldMerge: true }, /important is still open/);
+  assert.deepEqual(reportProblems({ ...good, wouldMerge: true, findings: [{ ...good.findings[0], status: 'resolved' }, question] }, pr), []);
+  const [a, b, c] = question.options;
+  only(withQuestion({ options: undefined }), /two or three/);
+  only(withQuestion({ options: [a] }), /two or three/);
+  only(withQuestion({ options: [a, b, c, c] }), /two or three/);
+  only(withQuestion({ options: [{ ...a, text: '' }, b] }), /answer 1: "text" is missing/);
+  only(withQuestion({ options: [a, { ...b, then: ' ' }] }), /answer 2: "then" is missing/);
+  only(withQuestion({ options: [{ ...a, text: 'x'.repeat(101) }, b] }), /at most 100/);
+  only(withQuestion({ options: [a, { ...b, asks: 'maybe' }] }), /nothing, fix or later/);
+  only(withQuestion({ options: [{ ...a, advice: false }, b] }), /exactly one answer/);
+  only(withQuestion({ options: [a, { ...b, advice: true }] }), /exactly one answer/);
+  only(withQuestion({ plain: 'x'.repeat(301) }), /at most 300/);
+  only(withQuestion({ plain: 'Look at `KEEP_DAYS`.' }), /without code/);
+  only(withQuestion({ plain: 'One.\nTwo.' }), /without code/);
+  only({ ...good, findings: [good.findings[0], question, question] }, /same|title/);
+  // A resolved question needs none of it, and the report of the security specialist has neither field.
+  assert.deepEqual(reportProblems(withQuestion({ status: 'resolved', options: undefined, plain: 'x'.repeat(400) }), pr), []);
+  assert.deepEqual(reportProblems({ ...noVerdict, findings: [{ ...question, options: undefined }] }, pr, { security: true }), []);
+});
+
 test('the status says what is waiting, stuck, changed and free', () => {
   const b = board({
     issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two', { body: 'Depends on: #1' }), issue(3, 'A-3 · Three')],

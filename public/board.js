@@ -1,6 +1,7 @@
 // The tab Board: the lanes, the columns and the cards.
 import { $, ago, checksTag, conflictTag, foldsOf, href, modelName, openFindings, refOf, render, state } from './shared.js';
 import { esc } from './markdown.js';
+import { verdictHtml } from './decision.js';
 
 /* ---------- board ---------- */
 function cardHtml(card, r) {
@@ -16,7 +17,7 @@ function cardHtml(card, r) {
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
   if (quiet > 86_400_000) bits.push(`<span class="tag waits">Agent last active ${esc(ago(agent.lastActivityAt))}</span>`);
   if (card.pr && card.column !== 'done') bits.push(checksTag(card.pr.checksState), conflictTag(card.pr));
-  if (card.reportCurrent && card.column === 'review') bits.push(`<span class="tag report">${findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'}</span>`);
+  if (card.reportCurrent && card.column === 'review') bits.push(`<span class="tag report">${findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'}</span>`, verdictHtml(card.report));
   return `<li style="view-transition-name:card-${esc(card.id)}">
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>

@@ -9,6 +9,11 @@ const pr = (over) => pull(5, 'A-1 · One', { closes: [1], ...over });
 const report = { headSha: 'a'.repeat(40), findings: [{ severity: 'important', title: 'T', plain: 'P', comment: 'C', file: 'a.ts', line: 3, status: 'open' }, { title: 'Old', status: 'resolved' }] };
 const run = (result) => ({ name: 'build', result });
 
+test('the reviewer’s verdict holds nothing back', () => {
+  assert.deepEqual(mergeBlocks(pr(), { ...report, wouldMerge: false }), mergeBlocks(pr(), { ...report, wouldMerge: true }));
+  assert.deepEqual(mergeBlocks(pr(), { ...report, wouldMerge: false }), []);
+});
+
 test('a PR merges only when it is reviewed, green and without conflict', () => {
   assert.deepEqual(mergeBlocks(pr(), report), []);
   for (const [over, rep] of [

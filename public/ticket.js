@@ -1,7 +1,8 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { briefHtml } from './brief-view.js';
-import { approveButton, reasonHtml } from './decision.js';
+import { approveButton, reasonHtml, reviewQuestions, verdictHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
+import { questionsHtml } from './questions.js';
 import { SEVERITY, findingHtml, securitySection } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, modelName, refOf, render, route, state } from './shared.js';
 
@@ -10,7 +11,8 @@ function summaryHtml(card) {
   const rep = card.report;
   if (!rep) return card.pr ? '<p class="muted">No review report yet.</p>' : '';
   const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
-  return `${stale}<p>${esc(rep.summary)}</p>
+  const verdict = verdictHtml(rep);
+  return `${stale}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>
     <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;
 }
 
@@ -47,7 +49,9 @@ function decisionHtml(card) {
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
   const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span>${esc(f.title)}</span></label></li>`).join('');
-  return `${picks ? `<ul class="plain picks">${picks}</ul>` : '<p>Nothing is open.</p>'}
+  const asked = reviewQuestions(card.report);
+  const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer' })}</div>` : '';
+  return `${questions}${picks ? `<ul class="plain picks">${picks}</ul>` : '<p>Nothing is open.</p>'}
     <label class="note" for="fix-note">Something else that should change (optional)</label>
     <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea>
     <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button>${approveButton(card, 'panel', 'data-confirm', off)}</p>

@@ -139,6 +139,8 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .waits, .report, .checks-running, .state-review, .state-prereview { background: var(--amber-bg); color: var(--amber); }
 .checks-pass, .state-done { background: var(--green-bg); color: var(--green); }
 .checks-fail { background: var(--red-bg); color: var(--red); }
+.verdict-yes { background: var(--green-bg); color: var(--green); font-weight: 600; }
+.verdict-no { background: var(--red-bg); color: var(--red); font-weight: 600; }
 .state-building { background: var(--blue-bg); color: #17242f; }
 
 /* stories */
@@ -325,6 +327,11 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .options li.advised { border: 2px solid var(--amber); font-weight: 600; }
 .options button.opt { display: block; width: 100%; text-align: left; white-space: normal; font-weight: inherit; border: 0; padding: 0; }
 .options .detail { display: block; margin-top: .2rem; color: var(--soft); font-size: .85em; font-weight: 400; }
+.qa .about { margin: 0; }
+.options .detail.line { margin-top: .1rem; font-style: italic; }
+.review-questions { margin-bottom: .8rem; }
+.review-questions .q.large { font-size: 1.2rem; }
+.tags .verdict-yes, .tags .verdict-no, .rows .verdict > .tag { justify-self: start; }
 .own { display: grid; gap: .3rem; justify-items: start; margin-top: .3rem; }
 .own textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .qa.stray { border-top: 1px solid var(--edge); padding-top: .5rem; }

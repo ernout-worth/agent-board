@@ -3,6 +3,7 @@
   "headSha": "<the full 40-character commit this review is about>",
   "model": "claude-opus-5-5",
   "createdAt": "2026-12-16T10:00:00Z",
+  "wouldMerge": false,
   "summary": "The conclusion in one or two sentences.",
   "note": "What was not run or checked.",
   "checked": ["What was looked at and found to be fine"],
@@ -16,6 +17,37 @@
       "line": 42,
       "code": "the lines it is about",
       "comment": "Text to paste into the PR.",
+      "status": "open"
+    },
+    {
+      "severity": "question",
+      "title": "Should the shop keep the order for 30 days or 90 days?",
+      "plain": "The ticket does not say how long a cancelled order stays visible to the customer. Only you know what the shop wants.",
+      "why": "The code needs one number; it is 30 now.",
+      "file": "src/orders.ts",
+      "line": 12,
+      "code": "const KEEP_DAYS = 30;",
+      "comment": "The ticket does not say how long to keep a cancelled order. Which is it?",
+      "options": [
+        {
+          "text": "30 days, as it is now",
+          "then": "Nothing changes in this pull request.",
+          "asks": "nothing",
+          "advice": true
+        },
+        {
+          "text": "90 days",
+          "then": "The coder changes the number in this pull request.",
+          "asks": "fix",
+          "advice": false
+        },
+        {
+          "text": "Make it a setting",
+          "then": "A new ticket is made for it, and this pull request stays as it is.",
+          "asks": "later",
+          "advice": false
+        }
+      ],
       "status": "open"
     }
   ]

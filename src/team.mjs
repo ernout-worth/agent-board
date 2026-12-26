@@ -173,8 +173,27 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   };
 }
 
-/** What is wrong with a review report. `pr` is the PR as GitHub has it now. */
-export function reportProblems(report, pr) {
+const ASKS = ['nothing', 'fix', 'later'];
+
+/** What is wrong with a question of the reviewer: the question, the lines about it and the answers to choose from. */
+function questionProblems(f, where) {
+  const p = [];
+  if (typeof f.plain === 'string' && f.plain.length > 300) p.push(`${where}"plain" of a question is ${f.plain.length} characters; use at most 300`);
+  if (/[`\n]/.test(f.plain ?? '')) p.push(`${where}"plain" of a question must be one or two sentences without code: no backtick and no new line`);
+  const o = f.options;
+  if (!Array.isArray(o) || o.length < 2 || o.length > 3) return [...p, `${where}a question needs "options": two or three answers`];
+  o.forEach((a, j) => {
+    const at = `${where}answer ${j + 1}: `;
+    for (const k of ['text', 'then']) if (typeof a?.[k] !== 'string' || !a[k].trim()) p.push(`${at}"${k}" is missing`);
+    if (typeof a?.text === 'string' && a.text.length > 100) p.push(`${at}"text" is ${a.text.length} characters; use at most 100`);
+    if (!ASKS.includes(a?.asks)) p.push(`${at}"asks" must be nothing, fix or later`);
+  });
+  if (o.filter((a) => a?.advice === true).length !== 1) p.push(`${where}exactly one answer must have "advice": true`);
+  return p;
+}
+
+/** What is wrong with a review report. `pr` is the PR as GitHub has it now. `security` is for the security specialist's report, which has no verdict and no answers. */
+export function reportProblems(report, pr, { security = false } = {}) {
   const p = [];
   const text = (o, k, where = '') => {
     if (typeof o?.[k] !== 'string' || !o[k].trim()) p.push(`${where}"${k}" is missing`);
@@ -186,6 +205,16 @@ export function reportProblems(report, pr) {
   if (Number.isNaN(Date.parse(report.createdAt))) p.push('"createdAt" must be a date and time');
   if (!Array.isArray(report.checked)) p.push('"checked" must be a list');
   if (!Array.isArray(report.findings)) return [...p, '"findings" must be a list, empty if there are none'];
+  if (!security) {
+    if (typeof report.wouldMerge !== 'boolean') p.push('"wouldMerge" must be true or false: would you merge this pull request as it is now?');
+    else if (report.wouldMerge && report.findings.some((f) => f?.severity === 'important' && f.status !== 'resolved')) p.push('"wouldMerge" is true, but a finding that is important is still open');
+    const seen = new Set();
+    for (const f of report.findings) {
+      if (f?.severity !== 'question') continue;
+      if (seen.has(f.title)) p.push(`Two questions have the title "${f.title}". An answer belongs to a title, so give each question its own`);
+      seen.add(f.title);
+    }
+  }
   report.findings.forEach((f, i) => {
     const where = `Finding ${i + 1}: `;
     if (!['important', 'minor', 'question'].includes(f?.severity)) p.push(`${where}"severity" must be important, minor or question`);
@@ -193,6 +222,7 @@ export function reportProblems(report, pr) {
     for (const k of ['title', 'plain', 'why', 'comment']) text(f, k, where);
     if (f?.line != null && !Number.isInteger(f.line)) p.push(`${where}"line" must be a whole number`);
     if (f?.file && /^([a-z]:|[\\/])/i.test(f.file)) p.push(`${where}"file" must be a path inside the repository`);
+    if (!security && f?.severity === 'question' && f.status === 'open') p.push(...questionProblems(f, where));
   });
   return p;
 }

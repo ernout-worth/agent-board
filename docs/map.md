@@ -58,12 +58,12 @@ Toont het werk in tabs en stuurt de klikken van de gebruiker naar de server.
 - from Gebruiker: klikken [A]
 
 ## Board
-De tickets in kolommen, van Brief tot Done, per epic.
+De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont het oordeel van de reviewer: zou samenvoegen, of zou nog niet samenvoegen.
 - place: in Pagina van het bord
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (met per review de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), en de kaart van hoe het werkt.
+Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), en de kaart van hoe het werkt.
 - place: in Pagina van het bord
 
 ## Feedback
@@ -86,7 +86,7 @@ Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij ee
 - never: Komt in git: git negeert deze bestanden.
 
 ## Team
-De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De security specialist is een rol die per project aan of uit staat.
+De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request. De security specialist is een rol die per project aan of uit staat.
 - place: right
 - technical: team/, team.mjs
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken
@@ -113,6 +113,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D22 Documenten: Past het bord een besluit zelf aan als ik op wijzigen klik? Nee. Je klik wordt een verzoek; het team maakt een pull request, en het besluit verandert pas als jij samenvoegt.
 - D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
+- D25 Board: Houdt een rood oordeel van de reviewer het samenvoegen tegen? Nee. Groen "zou samenvoegen" of rood "zou nog niet samenvoegen" is zijn advies; de knop kijkt alleen naar het rapport, de checks en conflicten.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

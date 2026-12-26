@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { approveButton, countsText, reasonHtml, waitingReviewHtml } from '../public/decision.js';
+import { approveButton, countsText, reasonHtml, reviewQuestions, verdictHtml, waitingReviewHtml } from '../public/decision.js';
+import { questionsHtml } from '../public/questions.js';
 
 const report = { summary: 'Works, one message leaks.', findings: [{ severity: 'important' }, { severity: 'minor' }, { severity: 'minor' }, { severity: 'question' }, { severity: 'important', status: 'resolved' }] };
 const card = (over) => ({ id: 'issue-4', key: 'A-4', name: 'Sign in', report, mergeBlocks: [], ...over });
@@ -33,4 +34,34 @@ test('a ticket that cannot be merged has the button off, with the reason, on Hom
 
 test('text from a report is escaped', () => {
   assert.doesNotMatch(waitingReviewHtml(card({ name: '<b>x</b>', report: { ...report, summary: '<i>y</i>' } }), '#x'), /<b>|<i>/);
+});
+
+test('the verdict says it in words, and an old report shows none', () => {
+  assert.match(verdictHtml({ wouldMerge: true }), /verdict-yes">Would merge</);
+  assert.match(verdictHtml({ wouldMerge: false }), /verdict-no">Would not merge yet</);
+  assert.equal(verdictHtml(report), '');
+  assert.equal(verdictHtml(null), '');
+  assert.match(waitingReviewHtml(card({ report: { ...report, wouldMerge: true } }), '#x'), /Would merge/);
+  assert.doesNotMatch(waitingReviewHtml(card(), '#x'), /merge<\/span>|verdict-/);
+});
+
+const asked = { severity: 'question', title: 'Keep it <b>30</b> days?', plain: 'About <i>time</i>.', options: [
+  { text: '30 <u>days</u>', then: 'Nothing <em>changes</em>.', asks: 'nothing', advice: true },
+  { text: '90 days', then: 'The coder changes it.', asks: 'fix' },
+  { text: 'A setting', then: 'A new ticket.', asks: 'later' }] };
+
+test('an open question with answers is drawn with the advice marked, what happens and what it asks', () => {
+  const items = reviewQuestions({ findings: [asked, { ...asked, status: 'resolved' }, { severity: 'question', title: 'Old', plain: 'p' }, { severity: 'minor', title: 'm' }] });
+  assert.equal(items.length, 1);
+  const html = questionsHtml(items, { inline: (t) => t.replace(/</g, '&lt;'), by: 'reviewer' });
+  assert.equal((html.match(/The reviewer’s advice/g) ?? []).length, 1);
+  assert.match(html, /30 &lt;u>days[\s\S]*The reviewer’s advice[\s\S]*Nothing &lt;em>changes/);
+  for (const line of ['Asks nothing of this pull request', 'Asks a change in this pull request', 'Work for later, not in this pull request']) assert.match(html, new RegExp(line));
+  assert.doesNotMatch(html, /<(b|i|u|em)>|<button|<textarea/);
+});
+
+test('a brief’s question looks as it did: the lead’s advice, no extra line', () => {
+  const html = questionsHtml([{ item: 'Q', q: 'Q', options: [{ text: 'A', advised: true }, { text: 'B' }], advice: null }], { inline: (t) => t });
+  assert.match(html, /The lead’s advice/);
+  assert.doesNotMatch(html, /class="about"|detail line/);
 });

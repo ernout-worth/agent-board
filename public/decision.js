@@ -14,6 +14,21 @@ export function countsText(report) {
   return text.length ? text.join(', ') : 'No findings';
 }
 
+/** The reviewer's verdict on the pull request as a small mark, always with words. A report from before it existed has none, and shows nothing. */
+export function verdictHtml(report) {
+  if (typeof report?.wouldMerge !== 'boolean') return '';
+  return report.wouldMerge ? '<span class="tag verdict-yes">Would merge</span>' : '<span class="tag verdict-no">Would not merge yet</span>';
+}
+
+const ASKS = { nothing: 'Asks nothing of this pull request', fix: 'Asks a change in this pull request', later: 'Work for later, not in this pull request' };
+
+/** The open questions of a report that come with answers to choose from, in the form `questionsHtml` draws. */
+export function reviewQuestions(report) {
+  return (report?.findings ?? [])
+    .filter((f) => f.severity === 'question' && f.status !== 'resolved' && Array.isArray(f.options) && f.options.length)
+    .map((f) => ({ item: f.title, q: String(f.title), about: String(f.plain ?? ''), options: f.options.map((o) => ({ text: String(o.text), detail: String(o.then ?? ''), line: ASKS[o.asks] ?? '', advised: o.advice === true })) }));
+}
+
 const reasonId = (card, where) => `${where}-why-${card.id}`;
 
 /** The reason a merge is not possible, in plain words. Empty when it is. */
@@ -32,7 +47,7 @@ export const approveButton = (card, where, attrs, off = '') => {
 /** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. */
 export function waitingReviewHtml(card, url) {
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
-  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
+  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>${verdictHtml(card.report) ? ` ${verdictHtml(card.report)}` : ''}
     <span class="muted">${esc(card.report?.summary ?? 'The review is in.')}</span>
     <span class="muted counts">${esc(countsText(card.report))}</span>
     <span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>

@@ -164,6 +164,8 @@ export function demoProject() {
         pull(11, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in', ...(merged ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) }),
         ...(moved() ? [pull(12, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
         ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(30 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
+        pull(23, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
+        pull(24, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c') }),
         pull(10, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
     }),
@@ -200,13 +202,34 @@ export function demoProject() {
     }),
     reports: () => ({
       11: {
-        pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo report. The page works, one message leaks information.',
+        pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, summary: 'Demo report. The page works, one message leaks information.',
         checked: ['The diff against the ticket'],
         findings: [{
           severity: 'important', title: 'The error message tells whether an email address exists', plain: 'An unknown address and a wrong password give different messages.',
           why: 'Anyone can use this to find out who has an account.', file: 'src/sign-in.ts', line: 42, code: "if (!user) return 'Unknown address';",
           comment: 'Use the same message for an unknown address and a wrong password.', status: 'open',
         }],
+      },
+      // Would merge, with an open question and three answers: one asks nothing, one a change, one work for later.
+      23: {
+        pr: 23, headSha: sha('b'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. The overview does what the ticket says; one choice is yours.',
+        checked: ['The diff against the ticket'],
+        findings: [{
+          severity: 'question', title: 'How long should a cancelled order stay in the overview?',
+          plain: 'The ticket does not say. Customers see cancelled orders for 30 days now, and the shop owner may want it different.',
+          why: 'The code needs one number.', file: 'src/orders.ts', line: 12, code: 'const KEEP_DAYS = 30;', comment: 'How long should a cancelled order stay visible?',
+          options: [
+            { text: '30 days, as it is now', then: 'Nothing changes in this pull request.', asks: 'nothing', advice: true },
+            { text: '90 days', then: 'The coder changes the number in this pull request.', asks: 'fix', advice: false },
+            { text: 'Let the shop owner set it', then: 'A new ticket is made for a setting; this pull request stays as it is.', asks: 'later', advice: false },
+          ], status: 'open',
+        }],
+      },
+      // A report in the old form: no verdict and no answers to choose from.
+      24: {
+        pr: 24, headSha: sha('c'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo report in the old form. The export works.',
+        checked: ['The diff against the ticket'],
+        findings: [{ severity: 'minor', title: 'The file name has no date', plain: 'Every export is called orders.csv, so a new one replaces the old.', why: 'People lose an earlier export.', file: 'src/export.ts', line: 8, comment: 'Add the date to the file name.', status: 'open' }],
       },
     }),
   };

@@ -112,7 +112,7 @@ New commits on a PR make its report out of date, so the ticket goes back to Pre-
 
 ## The buttons
 
-A ticket in **Your review** has a "Your decision" part in its panel, right under the pull request line. The report's summary line stands above it and the findings below it, so the buttons are in the first screen. On Home, under "Waiting for you", the same ticket shows the reviewer's summary line, the open findings by kind and two buttons: **Choose what to fix** opens the panel at "Your decision", and **Approve and merge** opens it with the question below. When merging is not possible, the button is off on both and the reason stands next to it.
+A ticket in **Your review** has a "Your decision" part in its panel, right under the pull request line. The report's summary line stands above it and the findings below it, so the buttons are in the first screen. When the report has the reviewer's verdict, it stands right above the summary, and each open question with answers to choose from stands in "Your decision" above the tick boxes (the question keeps its tick box under "Fix selected"). On Home, under "Waiting for you", the same ticket shows the reviewer's summary line, the open findings by kind and two buttons: **Choose what to fix** opens the panel at "Your decision", and **Approve and merge** opens it with the question below. When merging is not possible, the button is off on both and the reason stands next to it.
 
 - **Approve and merge** asks you to confirm (also when you pressed it on Home), then squash-merges the PR with the project's `account`. It only works when the report is about the newest commit, at least one check ran and all checks pass, and there is no conflict. The server checks this again on fresh data, and GitHub refuses if a new commit came in meanwhile. The branch stays. The commit text comes from the PR's commits, without lines that name an AI as co-author. To merge with a failing check on purpose, use GitHub.
 - **Fix selected** saves the findings you ticked, and your note, in `data/<project>/fixes/<PR number>.json`. The ticket goes back to Building. A lead that runs `node team.mjs watch` wakes up and sends it to the agent. Without a lead, copy the message from the ticket and paste it in the agent's session. "Withdraw" takes the request back.
@@ -200,6 +200,7 @@ The list is in `config.json`. If you change that file by hand, start the board a
   "headSha": "the full commit the review is about",
   "model": "claude-opus-5-5",
   "createdAt": "2026-12-16T10:00:00Z",
+  "wouldMerge": false,
   "summary": "The conclusion in one or two sentences.",
   "note": "Optional: what the review did not cover.",
   "checked": ["What was looked at and found to be fine"],
@@ -214,10 +215,22 @@ The list is in `config.json`. If you change that file by hand, start the board a
       "code": "the lines it is about",
       "comment": "Text to paste into the PR.",
       "status": "open | resolved"
+    },
+    {
+      "severity": "question",
+      "title": "The question itself, in one line",
+      "plain": "One or two sentences on what it is about, no code, at most 300 characters.",
+      "options": [
+        { "text": "An answer, at most 100 characters", "then": "What happens if you pick it.", "asks": "nothing | fix | later", "advice": true },
+        { "text": "Another answer", "then": "What happens then.", "asks": "fix", "advice": false }
+      ],
+      "status": "open"
     }
   ]
 }
 ```
+
+`wouldMerge` is the reviewer's verdict on the whole pull request as it is now: the board shows a green "Would merge" or a red "Would not merge yet", always with the words, in the ticket's panel, on its card in Your review and on Home under "Waiting for you". An open `important` finding means `false`. It is advice only: the merge button looks at the report, the checks and conflicts, as before. A question is only for what the user alone knows, a choice about what the product should do. It has two or three `options`, exactly one with `"advice": true`; `asks` says whether an answer asks nothing of this pull request (`nothing`), a change in it (`fix`) or work for later (`later`). The panel shows each question under "Your decision" with its answers, the reviewer's advice marked and, per answer, what happens then. Choosing an answer is still done in the chat. `node team.mjs check-report <project> <PR number>` refuses a new report that gets this wrong, with a line per mistake: a `wouldMerge` that is missing or `true` with an `important` finding open, a question without two or three answers, an answer without `text` or `then` or with an `asks` that isn't one of the three, not exactly one advice, a `text` over 100 or a `plain` over 300 characters, a `plain` with a backtick or a new line, and two questions with the same title. A report from before these fields keeps working: no verdict, and a question with only its tick box. The security specialist's report has neither field.
 
 ### Security report
 

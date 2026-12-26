@@ -125,7 +125,7 @@ async function main() {
     const board = await readProject(project, here);
     const pr = board.cards.find((c) => c.pr?.number === number)?.pr;
     if (!pr) throw new Error(`PR #${number} is not on the board of ${project.name}.`);
-    const wrong = reportProblems(report, pr);
+    const wrong = reportProblems(report, pr, { security: Boolean(rest[2]) });
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}`);
     console.log('The report is complete and about the latest commit.');
   } else if (command === 'watch') {
