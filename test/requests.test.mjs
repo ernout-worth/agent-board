@@ -279,6 +279,17 @@ test('start takes a request: the right role, the file, the words, one pull reque
   assert.match(out.prompt, /A request from the board/);
   assert.match(out.prompt, /description of the pull request/);
   for (const r of ['architect', 'designer']) assert.match(readFileSync(new URL(`../team/roles/${r}.md`, import.meta.url), 'utf8'), /## A request from the board[\s\S]*description of the pull request[\s\S]*Never merge/);
+  // Without an issue the repository may be public: the pull request quotes nothing and names no one. With an issue it may quote.
+  for (const role of ['architect', 'designer']) {
+    const tab = role === 'architect' ? 'adr' : 'design';
+    const open = go(role, saved({ tab, status: 'new' }));
+    assert.match(open.prompt, /may be public[\s\S]*in your own words[\s\S]*do not quote their words[\s\S]*no person and nothing of another project/);
+    assert.doesNotMatch(open.prompt, /Closes/);
+    const closed = go(role, saved({ tab, issue: 41 }));
+    assert.match(closed.prompt, /Closes #41[\s\S]*may quote their words/);
+    assert.doesNotMatch(closed.prompt, /do not quote/);
+    assert.match(readFileSync(new URL(`../team/roles/${role}.md`, import.meta.url), 'utf8'), /Without an issue[\s\S]*quote nothing[\s\S]*nothing of another project/);
+  }
   const rule = go('designer', saved({ kind: 'delete', tab: 'design', path: 'docs/design/buttons.md', text: 'Gone.', status: 'taken' }));
   assert.match(rule.prompt, /Delete the design rule/);
   assert.throws(() => go('designer', adr), /goes to the architect: node team\.mjs start architect demo request 1/);
