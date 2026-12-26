@@ -279,6 +279,9 @@ test('start takes a request: the right role, the file, the words, one pull reque
   assert.match(out.prompt, /A request from the board/);
   assert.match(out.prompt, /description of the pull request/);
   for (const r of ['architect', 'designer']) assert.match(readFileSync(new URL(`../team/roles/${r}.md`, import.meta.url), 'utf8'), /## A request from the board[\s\S]*description of the pull request[\s\S]*Never merge/);
+  // A withdrawn ADR gives the reason in the team's words, with or without an issue.
+  for (const r of [adr, saved({ kind: 'withdraw', issue: 41 })]) assert.match(go('architect', r).prompt, /Withdrawn on <date>: <the reason>\.[\s\S]*the team's own words, not as the user typed it[\s\S]*no person and nothing of another project/i);
+  assert.doesNotMatch(out.prompt, /<their reason>/);
   // Without an issue the repository may be public: the pull request quotes nothing and names no one. With an issue it may quote.
   for (const role of ['architect', 'designer']) {
     const tab = role === 'architect' ? 'adr' : 'design';

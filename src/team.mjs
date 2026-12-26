@@ -46,7 +46,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     if (!['new', 'taken'].includes(request.status)) throw new Error(`Request ${request.n} is ${request.status}, so nobody starts on it.`);
     const what = {
       change: `Change the document so it says what the user asked, and change nothing else in it.`,
-      withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <their reason>." in the language of the document.',
+      withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <the reason>." in the language of the document. Write the reason in the team\'s own words, not as the user typed it: it stays in the document for good, and the repository may be public or become so. Name no person and nothing of another project.',
       delete: 'Delete the design rule: the file goes, or only the rule the user named.',
     }[request.kind];
     title = `Request ${request.n}: ${request.title}`;
