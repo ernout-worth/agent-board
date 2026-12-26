@@ -133,3 +133,34 @@ export function prPatch(request, arg, now = new Date()) {
 export const waitingRequests = (requests) => requests
   .filter((r) => r.status === 'new' || r.status === 'taken')
   .map((r) => `#${r.n} ${ASKS[r.kind].button} "${r.title}" (${r.path}): ${r.status === 'new' ? 'not picked up yet' : 'taken, no pull request yet'}`);
+
+/** Said to the user in plain words; the server answers it with a 409. */
+export class Refused extends Error {}
+
+const asking = new Set();
+
+/**
+ * A click on Change, Withdraw or Delete: saved as a request on this computer, after looking again at the documents on GitHub.
+ * It only reads from GitHub (`load`), and never sends anything there.
+ */
+export async function askAbout({ project, body, load, list, save }) {
+  if (!project.repo) throw new Refused('This project has no repository on GitHub.');
+  const entry = await load();
+  if (entry.error) throw new Refused(entry.error);
+  const { docs = [], prs = [] } = entry.data ?? {};
+  const key = `${project.id}/${body.tab}/${body.path}`;
+  if (asking.has(key)) throw new Refused('Your other request for this document is still being saved. Try again in a moment.');
+  asking.add(key);
+  try {
+    let request;
+    try {
+      request = requestFrom({ docs, requests: await list(), prs, body });
+    } catch (e) {
+      throw new Refused(e.message);
+    }
+    await save(request);
+    return { message: 'Asked for. The lead hears it.' };
+  } finally {
+    asking.delete(key);
+  }
+}

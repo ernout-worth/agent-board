@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { isWithdrawn, kindsOf, requestHtml, requestsOn, signalHtml } from '../public/request.js';
-import { markRequest, prPatch, readRequests, requestFrom, requestInstructions, requestState, requestsOnPage, takenPatch, waitingRequests, writeRequest } from '../src/requests.mjs';
-import { statusText } from '../src/team.mjs';
+import { askAbout, markRequest, prPatch, Refused, readRequests, requestFrom, requestInstructions, requestState, requestsOnPage, takenPatch, waitingRequests, writeRequest } from '../src/requests.mjs';
+import { startInstructions, statusText } from '../src/team.mjs';
 import { docsHtml } from '../public/docs.js';
 
 const doc = (name, status, version = 'v1', dir = 'docs/adr/') => ({ name, path: `${dir}${name}`, version, title: name.replace('.md', ''), status, summary: null, text: `# ${name}`, url: `https://example.test/${name}` });
@@ -229,6 +230,77 @@ test('watch prints a new request once, request-taken ends it, request-pr sets th
     // The request is not printed again.
     const again = await run('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env, timeout: 2500 }).then(() => 'printed', () => 'waiting');
     assert.equal(again, 'waiting');
+    assert.equal(await readFile(join(root, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('the click only reads from GitHub: a stand-in that records every call sees reads only, for a private and a public repository', async () => {
+  for (const isPrivate of [true, false]) {
+    const calls = [];
+    const kept = [];
+    const project = { id: 'demo', repo: 'example/demo' };
+    const ask1 = (body) => askAbout({
+      project,
+      body,
+      load: async () => (calls.push('read'), { data: { docs: DOCS, prs: [], isPrivate }, error: null }),
+      list: async () => kept,
+      save: async (r) => kept.push(r),
+    });
+    const body = { kind: 'change', tab: 'adr', path: 'docs/adr/0001.md', version: 'v1', text: 'Use the phone number too.' };
+    assert.deepEqual(await ask1(body), { message: 'Asked for. The lead hears it.' });
+    assert.deepEqual(calls, ['read']);
+    assert.deepEqual(kept.map((r) => [r.n, r.status, r.issue]), [[1, 'new', null]]);
+    // Not an issue, not a comment, not a pull request: nothing was asked to be written.
+    await assert.rejects(ask1({ ...body, path: 'docs/adr/0099.md' }), (e) => e instanceof Refused && /not there any more/.test(e.message));
+    await assert.rejects(ask1(body), (e) => e instanceof Refused && /already has a request/.test(e.message));
+    assert.equal(kept.length, 1);
+  }
+  const none = (over) => askAbout({ project: { id: 'demo', repo: 'example/demo' }, body: {}, load: async () => ({ data: null, error: 'GitHub says no.' }), list: async () => [], save: async () => assert.fail('saved'), ...over });
+  await assert.rejects(none({}), /GitHub says no\./);
+  await assert.rejects(none({ project: { id: 'demo' } }), /no repository/);
+});
+
+test('start takes a request: the right role, the file, the words, one pull request and never merge', () => {
+  const settings = JSON.parse(readFileSync(new URL('../team/settings.json', import.meta.url), 'utf8'));
+  const project = { id: 'demo', name: 'Demo', repo: 'example/demo', dir: '/demo' };
+  const go = (role, request) => {
+    const o = startInstructions({ role, project, settings, boardDir: '/b', target: {}, request });
+    return { ...o, prompt: o.then?.message ?? o.prompt };
+  };
+  const adr = saved({ kind: 'withdraw', text: 'We use another way now.' });
+  const out = go('architect', adr);
+  assert.equal(out.title, 'Request 1: 0001');
+  for (const re of [/docs\/adr\/0001\.md/, /We use another way now\./, /Withdrawn on <date>/, /never deleted/, /one pull request/, /Never merge/, /handoffs\/request-1\.md/, /docs\/map\.md/]) assert.match(out.prompt, re);
+  assert.doesNotMatch(out.prompt, /write the plan|tickets/i);
+  const rule = go('designer', saved({ kind: 'delete', tab: 'design', path: 'docs/design/buttons.md', text: 'Gone.', status: 'taken' }));
+  assert.match(rule.prompt, /Delete the design rule/);
+  assert.throws(() => go('designer', adr), /goes to the architect: node team\.mjs start architect demo request 1/);
+  assert.throws(() => go('architect', saved({ tab: 'design' })), /goes to the designer/);
+  assert.throws(() => go('architect', saved({ status: 'pr', pr: 3 })), /is pr, so nobody starts/);
+  assert.throws(() => go('coder', adr), /goes to the architect/);
+});
+
+test('node team.mjs start … request <n> prints that prompt, and says why when there is no such request', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'board-requests-start-'));
+  try {
+    for (const n of ['team.mjs', 'src', 'public', 'team']) await cp(join(here, n), join(root, n), { recursive: true });
+    await writeFile(join(root, 'package.json'), '{"type":"module"}');
+    await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo' }] }));
+    await mkdir(join(root, 'bin'));
+    await writeFile(join(root, 'bin', 'gh'), `#!/bin/sh\necho "$@" >> "${join(root, 'gh-calls.txt')}"\nexit 1\n`);
+    await chmod(join(root, 'bin', 'gh'), 0o755);
+    const env = { ...process.env, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+    const team = (...args) => run('node', ['team.mjs', ...args], { cwd: root, env, timeout: 15_000 });
+    await writeRequest(root, 'demo', saved({ text: 'Use the phone number too.' }));
+    const { stdout } = await team('start', 'architect', 'demo', 'request', '1');
+    const o = JSON.parse(stdout);
+    const out = { prompt: o.then?.message ?? o.prompt };
+    assert.match(out.prompt, /Use the phone number too\./);
+    assert.match(out.prompt, /docs\/adr\/0001\.md/);
+    await assert.rejects(team('start', 'architect', 'demo', 'request', '9'), /There is no request 9/);
+    await assert.rejects(team('start', 'designer', 'demo', 'request', '1'), /goes to the architect/);
     assert.equal(await readFile(join(root, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
     await rm(root, { recursive: true, force: true });

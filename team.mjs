@@ -25,6 +25,7 @@ node team.mjs install                      makes /team available in Claude
 node team.mjs open <project>               where it stands, and what the last lead left
 node team.mjs status <project>
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
+node team.mjs start <architect|designer> <project> request <number>
 node team.mjs check-report <project> <PR number> [security]
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
@@ -99,19 +100,23 @@ async function main() {
     await saveProjects(join(here, 'config.json'), put(setRole(project, role, state, settings, isPrivate)));
     console.log(`The ${role} is ${state} for ${project.name}.`);
   } else if (command === 'start') {
-    const [role, id, ref] = rest;
+    const [role, id, ref, requestN] = rest;
     const settings = await json(join(here, 'team', 'settings.json'));
     const wrong = settingsProblems(settings);
     if (wrong.length) throw new Error(`team/settings.json: ${wrong.join('; ')}`);
     const project = projectOf(id);
-    const board = role === 'scrum' ? { cards: [], briefs: [] } : await readProject(project, here);
+    const forRequest = ref?.toLowerCase() === 'request';
+    // A request reads only its own file, so it needs nothing from GitHub.
+    const board = role === 'scrum' || forRequest ? { cards: [], briefs: [] } : await readProject(project, here);
     const mapJob = role === 'architect' && ref?.toLowerCase() === 'map';
-    const brief = ref && board.briefs.find((b) => b.slug === ref.toLowerCase());
-    const card = ref && !brief ? findCard(board.cards, ref) : null;
+    const request = forRequest ? (await readRequests(here, project.id)).find((r) => r.n === Number(requestN)) ?? null : null;
+    if (forRequest && !request) throw new Error(`There is no request ${requestN ?? ''} for ${project.name}. Use: node team.mjs start <architect|designer> <project> request <number>`);
+    const brief = ref && !forRequest && board.briefs.find((b) => b.slug === ref.toLowerCase());
+    const card = ref && !brief && !forRequest ? findCard(board.cards, ref) : null;
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
-    if (ref && !brief && !card && !mapJob) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    if (ref && !brief && !card && !mapJob && !forRequest) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id) }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id) }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);

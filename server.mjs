@@ -13,7 +13,7 @@ import { buildFeedback, cleanOrder, feedbackColumn, cleanReason, feedbackBlocks,
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
-import { readRequests, requestFrom, requestsOnPage, writeRequest } from './src/requests.mjs';
+import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
 import { addIdea, commitMessages, decideFeedback, ideaToTicket, mergePr, readAccounts } from './src/github.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
@@ -96,7 +96,6 @@ async function projectData(project, force) {
   };
 }
 
-class Refused extends Error {}
 
 /** What the projects window shows: the projects, and clones that are not on the board yet. */
 async function setup() {
@@ -386,32 +385,15 @@ async function approveBrief(project, slug) {
   }
 }
 
-const asking = new Set();
-
-/** A click on Change, Withdraw or Delete: saved as a request on this computer, after looking again at the documents on GitHub. Nothing goes to GitHub. */
-async function askForChange(project, body) {
-  if (!project.repo) throw new Refused('This project has no repository on GitHub.');
-  const entry = await fromGitHub(project, true);
-  if (entry.error) throw new Refused(entry.error);
-  const { docs = [], prs = [] } = entry.data ?? {};
-  const key = `${project.id}/${body.tab}/${body.path}`;
-  if (asking.has(key)) throw new Refused('Your other request for this document is still being saved. Try again in a moment.');
-  asking.add(key);
-  try {
-    const requests = demo ? demo.requests() : await readRequests(here, project.id);
-    let request;
-    try {
-      request = requestFrom({ docs, requests, prs, body });
-    } catch (e) {
-      throw new Refused(e.message);
-    }
-    if (demo) demo.request(request);
-    else await writeRequest(here, project.id, request);
-    return { message: 'Asked for. The lead hears it.' };
-  } finally {
-    asking.delete(key);
-  }
-}
+/** A click on Change, Withdraw or Delete. What it reads and writes is passed in, so a test can use stand-ins. */
+const askForChange = (project, body) =>
+  askAbout({
+    project,
+    body,
+    load: () => fromGitHub(project, true),
+    list: async () => (demo ? demo.requests() : await readRequests(here, project.id)),
+    save: async (request) => (demo ? demo.request(request) : await writeRequest(here, project.id, request)),
+  });
 
 async function readBody(req, max = 20_000) {
   let text = '';

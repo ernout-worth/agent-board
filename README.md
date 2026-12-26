@@ -51,7 +51,7 @@ Every project has a generated code in `config.json`, shown on Home and in the pr
 
 ## Handoffs
 
-Every agent leaves `data/<project>/handoffs/<ticket>.md` for the next one, in the format of `team/templates/handoff.md`. `<ticket>-design`, `plan-<brief>`, `map` and `lead` are the others. `node team.mjs start` names the ones to read: those of the ticket, of the tickets it depends on, and of the plan. The reviewer gets none, and no brief either: only the ticket, the PR and the non-negotiables. The scrum assistant writes none.
+Every agent leaves `data/<project>/handoffs/<ticket>.md` for the next one, in the format of `team/templates/handoff.md`. `<ticket>-design`, `plan-<brief>`, `request-<number>`, `map` and `lead` are the others. `node team.mjs start` names the ones to read: those of the ticket, of the tickets it depends on, and of the plan. The reviewer gets none, and no brief either: only the ticket, the PR and the non-negotiables. The scrum assistant writes none.
 
 ## Specs
 
@@ -171,6 +171,7 @@ node team.mjs start reviewer web-shop SHOP-1
 node team.mjs check-report web-shop 27
 node team.mjs role web-shop security on
 node team.mjs start architect web-shop map
+node team.mjs start designer web-shop request 3   # a request from the board: architect for an ADR, designer for a design rule
 node team.mjs map web-shop
 node team.mjs new
 node team.mjs name K7QF "My project"
