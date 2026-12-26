@@ -15,6 +15,7 @@ You talk to one agent: the **lead**. The lead helps you think and starts the oth
 | Designer | Draws the screens |
 | Coder | Builds one ticket |
 | Reviewer | Checks the work before you look at it |
+| Security specialist | Looks only at security, when you turn it on for a project; gives findings, stops nothing |
 | Scrum assistant | Tells you where things stand |
 
 Five words you will see a lot:
@@ -178,7 +179,7 @@ Is it only on GitHub and not on your laptop yet? Ask the lead to clone it first.
 
 3. The lead asks one question: may the coder put the work on GitHub by itself? Say yes if you want a pull request. Say no if you want to see it on your laptop first.
 4. The ticket moves to **Building**. The agent is listed under the lead's session in Claude desktop. Open it there, or click the ticket and choose **Open in Claude**. See "Watch an agent think".
-5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer.
+5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer, and the security specialist too when the ticket is sensitive or adds a dependency.
 
 For the architect, the reviewer and sometimes the designer, Claude asks you in the lead's session to allow a stronger model or more effort. Click **Allow**. Until then that agent only waits: it shows the lower setting and does nothing.
 
@@ -228,7 +229,7 @@ The **ADR** and **Design system** tabs list the decisions and design rules of th
 1. Start the board and open Home.
 2. Look at "Waiting for you" first. Others can't go on until you decide.
 3. Ask the lead what to do next.
-4. Stop whenever you like. Every agent leaves a handoff for the next one, so `/team` with the code goes on where you were. Only the reviewer gets none, because it has to look with fresh eyes.
+4. Stop whenever you like. Every agent leaves a handoff for the next one, so `/team` with the code goes on where you were. Only the reviewer and the security specialist get none: the reviewer has to look with fresh eyes, and the security specialist keeps its notes in the project's `docs/security.md`.
 5. Archive sessions in Claude desktop when their work is done. A ticket without a pull request stays in **Building** as long as its session is open.
 
 ## What protects you

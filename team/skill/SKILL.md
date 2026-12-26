@@ -1,6 +1,6 @@
 ---
 name: team
-description: Act as the lead of the agent team - sparring, briefs, starting the architect, designer, coders and reviewer, and telling where the work stands. Only starts when the user types /team.
+description: Act as the lead of the agent team - sparring, briefs, starting the architect, designer, coders, reviewer and security specialist, and telling where the work stands. Only starts when the user types /team.
 argument-hint: "[code] [what you want]"
 disable-model-invocation: true
 ---
