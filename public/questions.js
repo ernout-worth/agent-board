@@ -40,7 +40,7 @@ export function questionsHtml(items, { inline, tag = () => '', answer = null, by
       const detail = (o) => (o.detail ? `<small class="detail">${inline(o.detail)}</small>` : '') + (o.line ? `<small class="detail line">${esc(o.line)}</small>` : '');
       const label = (o) => (open ? `<button type="button" class="opt quiet" data-answer-choice="${esc(o.text)}"${answer.busy ? ' disabled' : ''}>${noLinks(inline(o.text))}</button>` : inline(o.text));
       const options = x.options.length
-        ? `<ul class="options">${x.options.map((o) => `<li${o.advised ? ' class="advised"' : ''}>${label(o)}${mark(o)}${detail(o)}</li>`).join('')}</ul>`
+        ? `<ul class="options">${x.options.map((o) => `<li${o.advised ? ` class="advised${open ? ' pick' : ''}"` : open ? ' class="pick"' : ''}>${label(o)}${mark(o)}${detail(o)}</li>`).join('')}</ul>`
         : '';
       const own = open
         ? `<div class="own"><label for="${answer.scope}own-${keyOf(x.item)}">Your own answer</label><textarea id="${answer.scope}own-${keyOf(x.item)}" rows="2" maxlength="2000"${answer.busy ? ' disabled' : ''}>${esc(answer.text(x))}</textarea>

@@ -67,7 +67,7 @@ function docsOf(changes = {}) {
 
 // The open questions of the demo brief, as the lead writes them.
 const RETURNS = [
-  '- **How long may a customer send something back?** Counted from the day it arrives.\n  - Advies: 30 days.\n    - Most shops do this.\n  - 14 days, as the law asks.',
+  '- **How long may a customer send something back?** Counted from the day it arrives.\n  - Advies: 30 days.\n    - Most shops do this, see [the guide](https://example.com/returns).\n  - 14 days, as the law asks.',
   '- Who pays for sending it back? Advies: the customer, unless the shop made a mistake.',
 ];
 

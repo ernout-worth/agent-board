@@ -325,6 +325,11 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .options { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .options li { background: var(--paper); border: 1px solid var(--edge); border-radius: 8px; padding: .4rem .6rem; }
 .options li.advised { border: 2px solid var(--amber); font-weight: 600; }
+.options li.pick { cursor: pointer; }
+.options li.pick:hover { background: var(--tag); border-color: var(--link); }
+.options li.pick:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
+.options li.pick a { cursor: auto; }
+.options li.pick button.opt:focus-visible { outline: none; }
 .options button.opt { display: block; width: 100%; text-align: left; white-space: normal; font-weight: inherit; border: 0; padding: 0; }
 .options .detail { display: block; margin-top: .2rem; color: var(--soft); font-size: .85em; font-weight: 400; }
 .qa .about { margin: 0; }

@@ -83,6 +83,12 @@ test('a question has buttons and a field, and shows what you chose after you sen
   // The choice is the label, the detail is shown apart as small text.
   assert.match(html, /<button type="button" class="opt quiet" data-answer-choice="30 days\.">30 days\.<\/button> <span class="tag advice-tag">The lead’s advice<\/span><small class="detail">Most shops do this\.<\/small>/);
   assert.equal(html.match(/data-answer-choice=/g).length, 2);
+  // Each answer is a tile that picks it, with one choice button inside; a link in the detail stays outside the button.
+  const tiles = html.match(/<li class="[^"]*\bpick\b[^"]*">[^]*?<\/li>/g);
+  assert.equal(tiles.length, 2);
+  for (const t of tiles) assert.equal(t.match(/data-answer-choice=/g).length, 1);
+  const linked = questionsHtml(questions('- How?\n  - Yes.\n    - See [docs](https://example.com).'), { inline: (t) => t.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2">$1</a>'), answer: target() });
+  assert.match(linked, /<\/button><small class="detail">See <a href="https:\/\/example\.com">docs<\/a>/);
   assert.equal(html.match(/<textarea/g).length, 2);
   assert.equal(html.match(/data-answer-send/g).length, 2);
   assert.match(html, new RegExp(`<label for="own-${keyOf('Who pays?')}">Your own answer</label>`));
@@ -90,6 +96,7 @@ test('a question has buttons and a field, and shows what you chose after you sen
   const said = questionsHtml(items, { inline, answer: target((x) => (x.item === 'How long?' ? { choice: '14 days.', own: '', at: 'x' } : null)) });
   assert.match(said, new RegExp(`id="said-${keyOf('How long?')}" tabindex="-1"><strong>You chose “14 days\\.”</strong>, just now\\. The lead puts it in the brief`));
   assert.equal(said.match(/data-answer-choice=/g), null);
+  assert.doesNotMatch(said, /class="pick"|\bpick\b/);
   assert.equal(said.match(/<textarea/g).length, 1);
   // Without a target nothing changes: no buttons.
   assert.doesNotMatch(questionsHtml(items, { inline }), /<button|<textarea/);

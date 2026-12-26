@@ -182,9 +182,14 @@ test('a question with answers has buttons and a field, with the advice marked, a
   assert.match(html, /data-answer-send/);
   assert.match(html, new RegExp(`data-head="${SHA}"`));
   assert.match(html, /data-to="demo\/prs\/5"/);
-  assert.match(html, /<li class="advised">[^]*30 days[^]*The reviewer’s advice/);
+  assert.match(html, /<li class="advised pick">[^]*30 days[^]*The reviewer’s advice/);
   assert.doesNotMatch(html, /type="checkbox"/);
   assert.match(html, /Your own answer/);
+  // The tile is the target: every answer is a tile with exactly one choice button, and no button holds a link.
+  const tiles = html.match(/<li class="[^"]*\bpick\b[^"]*">[^]*?<\/li>/g);
+  assert.equal(tiles.length, 3);
+  for (const t of tiles) assert.equal(t.match(/data-answer-choice=/g).length, 1);
+  assert.doesNotMatch(html, /<button[^>]*>[^<]*<a /);
 });
 
 test('after the click the line says what you chose and what happens now', () => {
