@@ -2,7 +2,7 @@
 // questions. The format is in team/templates/map.md. A mistake never hides the rest of the map:
 // it is reported with its line, and everything that can be drawn is drawn.
 
-const RESERVED = { parts: 'parts', decisions: 'decisions', proposed: 'proposed', 'open questions': 'questions' };
+const RESERVED = { parts: 'parts', decisions: 'decisions', proposed: 'proposed', withdrawn: 'withdrawn', 'open questions': 'questions' };
 const PLACES = ['left', 'middle', 'right'];
 const FACTS = ['technical', 'does', 'never', 'inside', 'text', 'stories'];
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -18,7 +18,7 @@ export function asQuestion(text) {
 }
 
 export function parseMap(source) {
-  const map = { flows: [], parts: [], links: [], decisions: [], proposed: [], questions: [], problems: [] };
+  const map = { flows: [], parts: [], links: [], decisions: [], proposed: [], withdrawn: [], questions: [], problems: [] };
   const wrong = (line, text) => map.problems.push({ line, text });
   const later = []; // checks that need every part and step
   let section = null;
@@ -104,14 +104,15 @@ export function parseMap(source) {
       map.questions.push(entry);
       later.push(() => {
         entry.parts = partsOf(entry.parts, n);
-        if (ref && !['brief', 'gap'].includes(ref) && ![...map.decisions, ...map.proposed].some((d) => d.id === ref)) wrong(n, `There is no decision ${ref}. Use its number, "brief" or "gap".`);
+        if (ref && !['brief', 'gap'].includes(ref) && ![...map.decisions, ...map.proposed, ...map.withdrawn].some((d) => d.id === ref)) wrong(n, `There is no decision ${ref}. Use its number, "brief" or "gap".`);
       });
       return;
     }
     const d = /^(?:\[(\w+)\]\(([^)\s]+)\)|(\w+))\s+(.+?):\s+(.+)$/.exec(item);
     if (!d) return wrong(n, 'A decision looks like "- [0001](adr/0001-name.md) Part: The question? The answer."');
-    const entry = { id: (d[1] ?? d[3]).toLowerCase(), url: d[2] ?? null, parts: d[4], ...asQuestion(d[5]) };
-    if ([...map.decisions, ...map.proposed].some((x) => x.id === entry.id)) wrong(n, `Decision ${entry.id} is there twice.`);
+    // `raw` is the line as written: a request on a decision names it, and the server checks it is still the same line.
+    const entry = { id: (d[1] ?? d[3]).toLowerCase(), url: d[2] ?? null, parts: d[4], ...asQuestion(d[5]), raw: line };
+    if ([...map.decisions, ...map.proposed, ...map.withdrawn].some((x) => x.id === entry.id)) wrong(n, `Decision ${entry.id} is there twice.`);
     map[section].push(entry);
     later.push(() => (entry.parts = partsOf(entry.parts, n)));
   });

@@ -1,11 +1,12 @@
-// Requests to change or withdraw an ADR or a design rule, on disk: data/<project>/requests/<n>.json
+// Requests to change or withdraw an ADR, a design rule or a decision in the specs, on disk: data/<project>/requests/<n>.json
 // A click on the board becomes one of these files. In a private repository it also becomes an issue there (src/request-issue.mjs);
 // in any other it stays on this computer. The lead hears it with `watch`, the team makes a pull request, and the board reads
 // from GitHub whether it was merged.
 import { randomUUID } from 'node:crypto';
 import { link, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ASKS, isWithdrawn, MAX_REQUEST, RUNNING, TAB_KINDS } from '../public/request.js';
+import { parseMap } from '../public/map.js';
+import { ASKS, isWithdrawn, linkedAdr, MAX_REQUEST, RUNNING, TAB_KINDS } from '../public/request.js';
 
 const dirOf = (root, id) => join(root, 'data', id, 'requests');
 
@@ -67,45 +68,85 @@ export function requestsOnPage(requests, prs = [], repo = null) {
     const state = requestState(r, prs);
     if (state === 'merged' || state === 'dropped') return [];
     const pr = prs.find((p) => p.number === r.pr);
-    return [{ n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: r.pr ? { number: r.pr, url: pr?.url ?? null } : null }];
+    return [{ n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: r.pr ? { number: r.pr, url: pr?.url ?? null } : null }];
   });
+}
+
+const MAP_FILE = 'docs/map.md';
+
+/** A click on a decision in the specs, checked against the map as GitHub has it now. Gives what the request needs, or throws. */
+function decisionClick({ docs, map, body, kind }) {
+  if (!TAB_KINDS.specs.includes(kind)) throw new Error(kind === 'delete' ? 'A decision is never deleted. Choose Change, or Withdraw.' : 'That is not something you can ask for here.');
+  if (!map?.text) throw new Error('This project has no docs/map.md in its repository, so there is no decision to change.');
+  const id = String(body.decision ?? '').toLowerCase();
+  const read = parseMap(map.text);
+  const found = read.decisions.find((x) => x.id === id);
+  if (!found) {
+    if (read.proposed.some((x) => x.id === id)) throw new Error('This is a proposal, not a decision yet. There is nothing to change or withdraw until it is accepted.');
+    if (read.withdrawn.some((x) => x.id === id)) throw new Error('This decision is withdrawn already.');
+    throw new Error('This decision is not there any more. Read the page again.');
+  }
+  if (found.raw !== String(body.line ?? '').trim()) throw new Error('The decision changed since you opened it. Read it again.');
+  // Does it link to an ADR that is there? Then the request is about both.
+  const adr = linkedAdr(found.url);
+  const linked = adr && docs.find((t) => t.id === 'adr')?.docs.some((x) => x.path === adr) ? adr : null;
+  return { id, linked, title: (found.q || found.a).slice(0, 200), line: found.raw, version: map.version ?? null };
 }
 
 /**
  * Checks a click on fresh data and makes the request to save, or throws with the reason in plain words.
- * `docs` are the tabs of the project as GitHub has them now; `requests` the ones on disk; `prs` the pull requests.
+ * `docs` are the tabs of the project as GitHub has them now; `map` is its docs/map.md; `requests` the ones on disk; `prs` the pull requests.
+ * A click on a decision in the specs is `{ kind, tab: 'specs', decision, line, text }`; on a document `{ kind, tab, path, version, text }`.
  */
-export function requestFrom({ docs = [], requests = [], prs = [], body = {}, now = new Date() }) {
+export function requestFrom({ docs = [], map = null, requests = [], prs = [], body = {}, now = new Date() }) {
   const { kind, tab, path, version } = body;
-  if (!TAB_KINDS[tab]) throw new Error('Open a document on the ADR or Design system tab first.');
+  if (!TAB_KINDS[tab]) throw new Error('Open a document on the ADR or Design system tab, or a decision on the Specs tab, first.');
   if (kind === 'withdraw' && tab === 'design') throw new Error('A design rule can be changed or deleted, not withdrawn.');
   if (kind === 'delete' && tab === 'adr') throw new Error('An ADR is never deleted. Choose Change, or Withdraw.');
-  if (!TAB_KINDS[tab].includes(kind)) throw new Error('That is not something you can ask for here.');
-  const doc = docs.find((t) => t.id === tab)?.docs.find((x) => x.path === path);
-  if (!doc) throw new Error('This document is not there any more. Read the page again.');
-  if (doc.version !== version) throw new Error('The document changed since you opened it. Read it again.');
-  if (kind === 'withdraw' && isWithdrawn(doc.status)) throw new Error('This ADR is withdrawn already.');
-  if (kind === 'delete' && isWithdrawn(doc.status)) throw new Error('This design rule is marked as withdrawn, replaced or deprecated. You can only ask to change it.');
+  if (!TAB_KINDS[tab].includes(kind) && tab !== 'specs') throw new Error('That is not something you can ask for here.');
+  const running = (r) => RUNNING.includes(requestState(r, prs));
+  let target;
+  if (tab === 'specs') target = decisionClick({ docs, map, body, kind });
+  else {
+    const doc = docs.find((t) => t.id === tab)?.docs.find((x) => x.path === path);
+    if (!doc) throw new Error('This document is not there any more. Read the page again.');
+    if (doc.version !== version) throw new Error('The document changed since you opened it. Read it again.');
+    if (kind === 'withdraw' && isWithdrawn(doc.status)) throw new Error('This ADR is withdrawn already.');
+    if (kind === 'delete' && isWithdrawn(doc.status)) throw new Error('This design rule is marked as withdrawn, replaced or deprecated. You can only ask to change it.');
+    target = { title: doc.title };
+  }
   const text = typeof body.text === 'string' ? body.text.trim() : '';
   if (!text) throw new Error(ASKS[kind].empty);
   if (text.length > MAX_REQUEST) throw new Error(`Your text is longer than ${MAX_REQUEST} characters. Make it shorter.`);
-  if (requests.some((r) => r.tab === tab && r.path === path && RUNNING.includes(requestState(r, prs)))) throw new Error('This document already has a request. Wait until its pull request is merged or closed.');
-  return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind, tab, path, version, title: doc.title, text, at: now.toISOString(), issue: null, pr: null, status: 'new' };
+  // A decision and the ADR it links to hold each other: one request at a time for both.
+  if (tab === 'specs') {
+    if (requests.some((r) => r.tab === 'specs' && r.decision === target.id && running(r))) throw new Error('This decision already has a request. Wait until its pull request is merged or closed.');
+    if (target.linked && requests.some((r) => r.tab === 'adr' && r.path === target.linked && running(r))) throw new Error('The ADR this decision links to already has a request. Wait until its pull request is merged or closed.');
+  } else {
+    if (requests.some((r) => r.tab === tab && r.path === path && running(r))) throw new Error('This document already has a request. Wait until its pull request is merged or closed.');
+    if (tab === 'adr' && requests.some((r) => r.tab === 'specs' && r.linked === path && running(r))) throw new Error('A decision in the specs links to this ADR and already has a request. Wait until its pull request is merged or closed.');
+  }
+  const base = { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind, tab };
+  const rest = { text, at: now.toISOString(), issue: null, pr: null, status: 'new' };
+  if (tab === 'specs') return { ...base, path: MAP_FILE, version: target.version, decision: target.id, line: target.line, linked: target.linked, title: target.title, ...rest };
+  return { ...base, path, version, title: target.title, ...rest };
 }
 
-const TAB_NAMES = { adr: 'ADR', design: 'Design system' };
+const TAB_NAMES = { adr: 'ADR', design: 'Design system', specs: 'Specs' };
 const WHAT = { change: 'change it', withdraw: 'withdraw it', delete: 'delete it' };
 
 /** What the lead does with a request from the board. */
 export function requestInstructions({ project, request, boardDir }) {
-  const file = project.repo ? ` (https://github.com/${project.repo}/blob/HEAD/${request.path.split('/').map(encodeURIComponent).join('/')})` : '';
+  const link = (path) => (project.repo ? ` (https://github.com/${project.repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')})` : '');
+  const decision = request.tab === 'specs';
   return {
     kind: 'request',
     project: project.id,
     n: request.n,
     message: [
-      `The user asked on the agent board to ${request.kind} a document: "${request.title}".`,
-      `Tab: ${TAB_NAMES[request.tab]}. File: \`${request.path}\`${file}.`,
+      `The user asked on the agent board to ${request.kind} ${decision ? `a decision in the specs: "${request.title}" (decision ${request.decision}, the line in the map: \`${request.line}\`)` : `a document: "${request.title}"`}.`,
+      `Tab: ${TAB_NAMES[request.tab]}. File: \`${request.path}\`${link(request.path)}.`,
+      ...(request.linked ? [`The decision links to an ADR: \`${request.linked}\`${link(request.linked)}. The request is about both: the ADR changes in the same pull request.`] : []),
       `They want to ${WHAT[request.kind]}. ${request.kind === 'change' ? 'What should be different' : 'Their reason'}, in their words: ${request.text}`,
       ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
       `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that does exactly this, and for nothing else.`,
@@ -134,7 +175,7 @@ export function prPatch(request, arg, now = new Date()) {
 /** One line per request that waits for the lead, for `open` and `status`. */
 export const waitingRequests = (requests) => requests
   .filter((r) => r.status === 'new' || r.status === 'taken')
-  .map((r) => `#${r.n} ${ASKS[r.kind].button} "${r.title}" (${r.path}): ${r.status === 'new' ? 'not picked up yet' : 'taken, no pull request yet'}`);
+  .map((r) => `#${r.n} ${ASKS[r.kind].button} "${r.title}" (${r.tab === 'specs' ? `decision ${r.decision} in ${r.path}` : r.path}): ${r.status === 'new' ? 'not picked up yet' : 'taken, no pull request yet'}`);
 
 /** Said to the user in plain words; the server answers it with a 409. */
 export class Refused extends Error {}
@@ -151,14 +192,15 @@ export async function askAbout({ project, body, load, list, save, create }) {
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
   const entry = await load();
   if (entry.error) throw new Refused(entry.error);
-  const { docs = [], prs = [], isPrivate } = entry.data ?? {};
-  const key = `${project.id}/${body.tab}/${body.path}`;
-  if (asking.has(key)) throw new Refused('Your other request for this document is still being saved. Try again in a moment.');
+  const { docs = [], prs = [], isPrivate, map = null } = entry.data ?? {};
+  // A decision and the ADR it links to hold each other, so a click on either waits for the other one that is being saved.
+  const key = `${project.id}/${body.tab === 'specs' ? 'adr' : body.tab}/${body.tab === 'adr' || body.tab === 'specs' ? '' : body.path}`;
+  if (asking.has(key)) throw new Refused('Your other request is still being saved. Try again in a moment.');
   asking.add(key);
   try {
     let request;
     try {
-      request = requestFrom({ docs, requests: await list(), prs, body });
+      request = requestFrom({ docs, map, requests: await list(), prs, body });
     } catch (e) {
       throw new Refused(e.message);
     }

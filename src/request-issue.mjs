@@ -9,15 +9,28 @@ export const requestBlocks = (isPrivate) => (isPrivate === true ? null : 'This r
 /** `Board request: <Change|Withdraw|Delete|Answer> · <title of the decision>`, at most 100 characters, no backticks. */
 export const requestTitle = ({ kind, title }) => ideaTitle(`Board request: ${ASKS[kind].button} · ${String(title).replaceAll('`', '')}`);
 
-const TAB_NAMES = { adr: 'ADR', design: 'Design system' };
+const TAB_NAMES = { adr: 'ADR', design: 'Design system', specs: 'Specs' };
 const WHAT = { change: 'What should be different', withdraw: 'Their reason to withdraw it', delete: 'Their reason to delete it' };
 
-/** The body: the tab, what they asked in their words, and the document with a link to it on the default branch. */
+const blob = (repo, path) => `https://github.com/${repo}/blob/HEAD/${path.split('/').map(encodeURIComponent).join('/')}`;
+
+/**
+ * The body: the tab, what they asked in their words, and the document with a link to it on the default branch.
+ * A request on a decision in the specs (`tab: 'specs'`) names the decision and links to docs/map.md, and to the ADR it links to.
+ */
 export function requestBody({ repo, request }) {
-  const link = `https://github.com/${repo}/blob/HEAD/${request.path.split('/').map(encodeURIComponent).join('/')}`;
+  if (request.tab === 'specs') {
+    return [
+      `A request from the agent board: ${ASKS[request.kind].verb} a decision on the Specs tab.`,
+      `${WHAT[request.kind]}:\n\n${request.text}`,
+      `Decision ${request.decision}: ${request.title}`,
+      `Map: [\`${request.path}\`](${blob(repo, request.path)})`,
+      ...(request.linked ? [`It links to this ADR, which changes with it: [\`${request.linked}\`](${blob(repo, request.linked)})`] : []),
+    ].join('\n\n');
+  }
   return [
     `A request from the agent board: ${ASKS[request.kind].verb} a document on the ${TAB_NAMES[request.tab]} tab.`,
     `${WHAT[request.kind]}:\n\n${request.text}`,
-    `Document: [\`${request.path}\`](${link})`,
+    `Document: [\`${request.path}\`](${blob(repo, request.path)})`,
   ].join('\n\n');
 }

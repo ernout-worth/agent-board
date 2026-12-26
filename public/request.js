@@ -1,4 +1,4 @@
-// Asking for a change to an ADR or a design rule: the words, what is allowed, and what the page draws.
+// Asking for a change to an ADR, a design rule or a decision in the specs: the words, what is allowed, and what the page draws.
 // The server uses the same words and rules (src/requests.mjs), so page and server never disagree.
 import { esc } from './markdown.js';
 
@@ -14,33 +14,80 @@ export const ASKS = {
   withdraw: { button: 'Withdraw', verb: 'withdraw', label: 'Why withdraw it? The ADR stays readable, with the status withdrawn and your reason.', empty: 'Give a reason first.' },
   delete: { button: 'Delete', verb: 'delete', label: 'Why delete it? The whole document goes. To take out one rule, choose Change.', empty: 'Give a reason first.' },
 };
-/** What can be asked on a tab: an ADR is changed or withdrawn, a design rule is changed or deleted. */
-export const TAB_KINDS = { adr: ['change', 'withdraw'], design: ['change', 'delete'] };
+/** What can be asked on a tab: an ADR or a decision in the specs is changed or withdrawn, a design rule is changed or deleted. */
+export const TAB_KINDS = { adr: ['change', 'withdraw'], design: ['change', 'delete'], specs: ['change', 'withdraw'] };
+
+/** The question above the field. A decision in the specs is not a document: it goes under Withdrawn in the map. */
+export const labelOf = (kind, tab) => (kind === 'withdraw' && tab === 'specs' ? 'Why withdraw it? It stays readable under Withdrawn, with your reason.' : ASKS[kind].label);
+
+/** The ADR that a decision of the map links to ("adr/0001-name.md" in docs/map.md), as a path in the repository, or null. */
+export function linkedAdr(url) {
+  if (!url || /^[a-z][a-z0-9+.-]*:|^[/#?]/i.test(url)) return null;
+  try {
+    const path = decodeURIComponent(new URL(url, 'https://map.invalid/docs/map.md').pathname.slice(1));
+    return /^docs\/adr\/[^/]+\.md$/.test(path) ? path : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The buttons a document gets. A document whose status says it is withdrawn (or replaced, deprecated) can only be changed. */
 export const kindsOf = (tab, status) => (TAB_KINDS[tab] ?? []).filter((k) => k === 'change' || !isWithdrawn(status));
 
 /** The request that holds a document, and the one that ended without a merge (only while the document is as it was). */
 export function requestsOn(requests, doc) {
-  const mine = (requests ?? []).filter((r) => r.path === doc.path);
+  // A request on a decision that links to this ADR holds the ADR too.
+  const mine = (requests ?? []).filter((r) => r.path === doc.path || (r.tab === 'specs' && r.linked === doc.path));
   return {
     running: mine.find((r) => RUNNING.includes(r.state)) ?? null,
     closed: mine.filter((r) => r.state === 'closed' && r.version === doc.version).sort((a, b) => b.n - a.n)[0] ?? null,
   };
 }
 
+/** The same for a decision of the map: its own request, one on the ADR it links to, and a closed one while the line is as it was. */
+export function requestsOnDecision(requests, decision) {
+  const linked = linkedAdr(decision.url);
+  const mine = (requests ?? []).filter((r) => (r.tab === 'specs' && r.decision === decision.id) || (linked && r.tab === 'adr' && r.path === linked));
+  return {
+    running: mine.find((r) => RUNNING.includes(r.state)) ?? null,
+    closed: mine.filter((r) => r.state === 'closed' && r.tab === 'specs' && r.line === decision.raw).sort((a, b) => b.n - a.n)[0] ?? null,
+  };
+}
+
 const prLink = (r) => (r.pr?.url ? `<a href="${esc(r.pr.url)}" target="_blank" rel="noopener noreferrer">PR #${r.pr.number}</a>` : `PR #${r.pr?.number}`);
 
 /** The line that says what you asked and where it stands. Your words are text, never markup. */
-export function signalHtml(r, ago) {
+export function signalHtml(r, ago, { id = 'req-said', about = 'this' } = {}) {
   const issue = r.issue ? ` ${r.issue.url ? `<a href="${esc(r.issue.url)}" target="_blank" rel="noopener noreferrer">Issue #${r.issue.number}</a>` : `Issue #${r.issue.number}`} holds it on GitHub.` : '';
-  const asked = `<strong>You asked to ${ASKS[r.kind].verb} this</strong>, ${esc(ago(r.at))}: “${esc(r.text)}”.${issue}`;
+  const asked = `<strong>You asked to ${ASKS[r.kind].verb} ${about}</strong>, ${esc(ago(r.at))}: “${esc(r.text)}”.${issue}`;
   const rest = {
     new: 'A lead that watches the board hears it now; otherwise at the next /team.',
     taken: 'The team is making a pull request for it.',
-    pr: `${prLink(r)} waits for you. The document changes once you merge it.`,
+    pr: `${prLink(r)} waits for you. The ${r.tab === 'specs' ? 'map changes' : 'document changes'} once you merge it.`,
   }[r.state];
-  return `<p class="signal" id="req-said" tabindex="-1">${asked} ${rest}</p>`;
+  return `<p class="signal" id="${esc(id)}" tabindex="-1">${asked} ${rest}</p>`;
+}
+
+/** Is the draft (what is being typed) for this one document or decision? */
+const isDraftFor = (req, target) => Boolean(req) && (target.decision != null ? req.decision === target.decision : req.decision == null && req.path === target.path);
+
+/**
+ * The buttons and the small form, for one document or one decision of the map. Both use this, so the words are the same.
+ * `target` is `{ path }` or `{ decision }`; `data` is what the form sends along (`data-version`, or `data-line`).
+ */
+function askHtml({ kinds, tab, target, data, running, closed, signal, ui }) {
+  const draft = isDraftFor(ui.req, target) && !running && kinds.includes(ui.req.kind) ? ui.req : null;
+  const where = target.decision != null ? `data-decision="${esc(target.decision)}"` : `data-path="${esc(target.path)}"`;
+  const button = (k) => `<button type="button" class="quiet" data-req="${k}" ${where}${running || ui.req?.busy ? ' disabled' : ''}${draft?.kind === k ? ' aria-expanded="true"' : ''}>${ASKS[k].button}</button>`;
+  const form = draft ? `<form class="request-form" data-req-form="${draft.kind}" data-tab="${esc(tab)}" ${where} ${data}>
+      <label for="req-text">${esc(labelOf(draft.kind, tab))}</label>
+      <textarea id="req-text" name="text" rows="4" maxlength="${MAX_REQUEST}" required>${esc(draft.text)}</textarea>
+      <p class="hint">${ui.privateRepo ? 'This becomes an issue in this project’s private repository on GitHub. Write no names.' : 'This stays on this computer. The lead hears it.'}</p>
+      ${draft.error ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : ''}
+      <div class="fb-actions"><button type="submit"${draft.busy ? ' disabled' : ''}>Send</button><button type="button" class="quiet" data-req="cancel">Cancel</button></div></form>` : '';
+  return `<div class="request">
+    ${running ? signal(running) : ''}${closed ? `<p class="notice">${prLink(closed)} was closed without merging, so nothing changed.</p>` : ''}
+    <p class="request-buttons">${kinds.map(button).join('')}</p>${running ? '<p class="hint">You can ask again once this request is done.</p>' : ''}${form}</div>`;
 }
 
 /**
@@ -51,15 +98,14 @@ export function requestHtml(doc, tab, ui) {
   const kinds = kindsOf(tab, doc.status);
   if (!kinds.length) return '';
   const { running, closed } = requestsOn(ui.requests, doc);
-  const draft = ui.req?.path === doc.path && !running && kinds.includes(ui.req.kind) ? ui.req : null;
-  const button = (k) => `<button type="button" class="quiet" data-req="${k}" data-path="${esc(doc.path)}"${running || ui.req?.busy ? ' disabled' : ''}${draft?.kind === k ? ' aria-expanded="true"' : ''}>${ASKS[k].button}</button>`;
-  const form = draft ? `<form class="request-form" data-req-form="${draft.kind}" data-tab="${esc(tab)}" data-path="${esc(doc.path)}" data-version="${esc(doc.version)}">
-      <label for="req-text">${esc(ASKS[draft.kind].label)}</label>
-      <textarea id="req-text" name="text" rows="4" maxlength="${MAX_REQUEST}" required>${esc(draft.text)}</textarea>
-      <p class="hint">${ui.privateRepo ? 'This becomes an issue in this project’s private repository on GitHub. Write no names.' : 'This stays on this computer. The lead hears it.'}</p>
-      ${draft.error ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : ''}
-      <div class="fb-actions"><button type="submit"${draft.busy ? ' disabled' : ''}>Send</button><button type="button" class="quiet" data-req="cancel">Cancel</button></div></form>` : '';
-  return `<div class="request">
-    ${running ? signalHtml(running, ui.ago) : ''}${closed ? `<p class="notice">${prLink(closed)} was closed without merging, so nothing changed.</p>` : ''}
-    <p class="request-buttons">${kinds.map(button).join('')}</p>${running ? '<p class="hint">You can ask again once this request is done.</p>' : ''}${form}</div>`;
+  return askHtml({ kinds, tab, target: { path: doc.path }, data: `data-version="${esc(doc.version)}"`, running, closed, ui, signal: (r) => signalHtml(r, ui.ago, { about: r.tab === 'specs' ? 'the decision that links to this' : 'this' }) });
+}
+
+/**
+ * On a card of the Specs tab: the same buttons and form for one decision under "Why it is built this way".
+ * `ui`: as for requestHtml, with `req: { kind, decision, ... }`.
+ */
+export function decisionRequestHtml(decision, ui) {
+  const { running, closed } = requestsOnDecision(ui.requests, decision);
+  return askHtml({ kinds: TAB_KINDS.specs, tab: 'specs', target: { decision: decision.id }, data: `data-line="${esc(decision.raw)}"`, running, closed, ui, signal: (r) => signalHtml(r, ui.ago, { id: `req-said-${decision.id}`, about: r.tab === 'adr' ? 'the ADR it links to' : 'this' }) });
 }

@@ -11,7 +11,7 @@ D. **Idee typen.** De gebruiker typt een idee; de server zet het als issue in de
 E. **Een brief goedkeuren.** De gebruiker keurt een brief zonder open vragen goed; de server bewaart het op deze computer, de lead zet de brief op goedgekeurd en start de architect.
 F. **Idee indelen.** De lead hoort dat de gebruiker een idee typte, of de gebruiker zegt het in de chat; de lead deelt het in bij een open epic of laat het onder Geen epic. Het commando schrijft alleen het label epic:<nummer> naar GitHub, in een besloten repository.
 G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij een idee; de server kijkt na dat het een open idee is in een besloten repository en zet op hetzelfde issue het label status:ticket en IDEA-<nummer> voor de titel. Het idee staat daarna als kaart in Ready op Board, in de baan van zijn epic; de lead schrijft het ticket uit.
-H. **Een besluit laten wijzigen.** De gebruiker vraagt bij een ADR of designregel om een wijziging of intrekking; de server bewaart het verzoek op deze computer en zet het, alleen bij een besloten repository, ook als issue daar. Het team maakt er een pull request van.
+H. **Een besluit laten wijzigen.** De gebruiker vraagt bij een ADR, een designregel of een besluit in de specs om een wijziging of intrekking; de server bewaart het verzoek op deze computer en zet het, alleen bij een besloten repository, ook als issue daar. Het team maakt er een pull request van.
 I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected.
 
 # Parts
@@ -66,7 +66,7 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), en de kaart van hoe het werkt.
+Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
 ## Feedback
@@ -122,6 +122,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D28 Team: Moet ik een vraag in een tweede ronde opnieuw beantwoorden? Nee. Je antwoord hoort bij de pull request en de vraag; de nieuwe reviewer krijgt het mee en vraagt het niet opnieuw.
 - D29 Team: Wat doet de lead met een antwoord voor later? Hij maakt er één ticket van in de repository van het project en zegt welk. Aan de pull request verandert niets.
 - D30 Server van het bord: Gaat mijn verzoek naar GitHub? Alleen als de repository van het project besloten is: dan wordt het een issue daar. Bij een openbare repository blijft het op deze computer.
+- D31 Home en Specs: Verdwijnt een besluit als ik het intrek? Nee. Het staat daarna onder Ingetrokken, met de datum en je reden.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

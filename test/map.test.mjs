@@ -24,7 +24,7 @@ const page = (text, item = null) => specsHtml({ id: 'x', code: 'K7QF', name: 'X'
 test('the template is a map without mistakes', () => {
   const map = parseMap(template);
   assert.deepEqual(map.problems, []);
-  assert.deepEqual([map.flows.length, map.parts.length, map.links.length, map.decisions.length, map.proposed.length, map.questions.length], [2, 3, 1, 1, 1, 2]);
+  assert.deepEqual([map.flows.length, map.parts.length, map.links.length, map.decisions.length, map.proposed.length, map.withdrawn.length, map.questions.length], [2, 3, 1, 1, 1, 1, 2]);
   assert.equal(map.parts[2].parent, 'our-part');
   assert.deepEqual(parseMap(template.replaceAll('\n', '\r\n')).problems, []);
 });
@@ -127,4 +127,31 @@ test('opening a project says where it stands and what the last lead left', () =>
 
 test('the demo has a map without mistakes', () => {
   assert.deepEqual(parseMap(demoProject().github().map.text).problems, []);
+});
+
+test('a map can have a Withdrawn list; a number is there once in all three lists; a question may point to a withdrawn decision', () => {
+  const head = '# Parts\n## One\n- place: middle\n';
+  const map = parseMap(`${head}# Decisions\n- [0001](adr/0001-a.md) One: Twice? No. Never.\n# Withdrawn\n- 0003 One: Old? Yes. Ingetrokken op 2026-12-01: it no longer holds.\n# Open questions\n- One: Still? [0003]`);
+  assert.deepEqual(map.problems, []);
+  assert.deepEqual(map.withdrawn.map((d) => [d.id, d.q, d.parts]), [['0003', 'Old?', ['one']]]);
+  assert.equal(map.withdrawn[0].raw, '- 0003 One: Old? Yes. Ingetrokken op 2026-12-01: it no longer holds.');
+  assert.equal(map.decisions[0].raw, '- [0001](adr/0001-a.md) One: Twice? No. Never.');
+  const twice = (a, b) => parseMap(`${head}${a}\n${b}`).problems.map((p) => p.text);
+  assert.deepEqual(twice('# Decisions\n- 0001 One: A? B.', '# Withdrawn\n- 0001 One: A? B.'), ['Decision 0001 is there twice.']);
+  assert.deepEqual(twice('# Proposed\n- 0001 One: A? B.', '# Withdrawn\n- 0001 One: A? B.'), ['Decision 0001 is there twice.']);
+  assert.deepEqual(twice('# Withdrawn\n- 0001 One: A? B.', '# Withdrawn\n- 0001 One: C? D.'), ['Decision 0001 is there twice.']);
+  assert.deepEqual(parseMap(`${head}# Withdrawn\nloose`).problems.map((p) => p.line), [5]);
+  // A map without the heading reads as before.
+  const plain = parseMap(`${head}# Decisions\n- 0001 One: A? B.`);
+  assert.deepEqual([plain.problems, plain.withdrawn], [[], []]);
+});
+
+test('the Specs tab shows Withdrawn (n) folded, without buttons, and remembers it', () => {
+  const text = '# Parts\n## One\n- place: middle\n# Decisions\n- 0001 One: Twice? No.\n# Withdrawn\n- 0003 One: Old? Yes. Ingetrokken op 2026-12-01: it no longer holds.\n- 0004 One: Older? Yes.';
+  const html = page(text);
+  assert.match(html, /<details class="rest m-withdrawn" data-fold-id="specs\/withdrawn"><summary>Withdrawn \(2\)<\/summary>[\s\S]*Ingetrokken op 2026-12-01: it no longer holds\./);
+  assert.match(specsHtml({ id: 'x', name: 'X', repo: 'a/b', epics: [], map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, folds: { 'specs/withdrawn': true } }), /data-fold-id="specs\/withdrawn" open>/);
+  assert.doesNotMatch(page('# Parts\n## One\n- place: middle\n# Decisions\n- 0001 One: Twice? No.'), /Withdrawn \(/);
+  // No buttons unless the page lends what they need.
+  assert.doesNotMatch(html, /data-req/);
 });

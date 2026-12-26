@@ -30,7 +30,7 @@ export function session(id, title, over = {}) {
   };
 }
 
-const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- 0001 Shop: Do I need an account to order? No. An email address is enough.\n\n# Open questions\n- Warehouse: How does it say that something is sold out? [gap]\n';
+const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Warehouse: How does it say that something is sold out? [gap]\n';
 
 // An invented security document for the demo shop.
 const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
@@ -97,10 +97,27 @@ export function demoProject() {
   const applied = () => {
     const changes = {};
     for (const r of asked.filter((x) => age(x) >= 40_000)) {
-      const was = RAW_DOCS.find((t) => t.id === r.tab).docs.map(([name, text]) => [`${r.tab === 'adr' ? 'docs/adr/' : 'docs/design/'}${name}`, text]).find(([path]) => path === r.path);
-      changes[r.path] = edit(r, changes[r.path] ?? was[1]);
+      // A decision in the specs that links to an ADR changes that ADR in the same pull request.
+      const [tab, path] = r.tab === 'specs' ? ['adr', r.linked] : [r.tab, r.path];
+      if (!path) continue;
+      const was = RAW_DOCS.find((t) => t.id === tab).docs.map(([name, text]) => [`${tab === 'adr' ? 'docs/adr/' : 'docs/design/'}${name}`, text]).find(([p]) => p === path);
+      changes[path] = edit(r, changes[path] ?? was[1]);
     }
     return changes;
+  };
+  // The map after the merged requests on its decisions: a change is written into the line, a withdrawn decision goes under # Withdrawn with the reason.
+  const mapText = () => {
+    let text = MAP;
+    const gone = [];
+    for (const r of asked.filter((x) => x.tab === 'specs' && age(x) >= 40_000)) {
+      const flat = r.text.replace(/\s+/g, ' ');
+      if (r.kind === 'change') text = text.replace(r.line, () => `${r.line} Changed: ${flat}`);
+      else {
+        text = text.replace(`${r.line}\n`, () => '');
+        gone.push(`${r.line} Ingetrokken op ${DATE()}: ${flat}`);
+      }
+    }
+    return gone.length ? text.replace('\n# Open questions', () => `\n# Withdrawn\n${gone.map((l) => `${l}\n`).join('')}\n# Open questions`) : text;
   };
   const moved = () => Math.floor((Date.now() - started) / 20_000) % 2 === 1;
   return {
@@ -138,7 +155,7 @@ export function demoProject() {
     },
     github: () => ({
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n' },
-      map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: MAP },
+      map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: mapText(), version: createHash('sha1').update(mapText()).digest('hex') },
       docs: docsOf(applied()),
       isPrivate: true,
       external: {},

@@ -57,10 +57,11 @@ Every agent leaves `data/<project>/handoffs/<ticket>.md` for the next one, in th
 
 The Specs tab draws `docs/map.md` from the default branch. As long as that file isn't there, it draws `data/<project>/map.md` and says that it is a draft. The format is in `team/templates/map.md`:
 
-- `# Parts`, `# Decisions`, `# Proposed` and `# Open questions` are fixed. Every other `#` heading is a list of steps, with numbers or capital letters.
+- `# Parts`, `# Decisions`, `# Proposed`, `# Withdrawn` and `# Open questions` are fixed. Every other `#` heading is a list of steps, with numbers or capital letters.
 - A part has a place: `left`, `middle`, `right` or `in <part>`, and `outside` if you don't make it. Parts in the middle are below each other, in the order of the file.
 - `from <part>:` and `to <part>:` are the arrows, with the step between `[ ]`. A link between parts that are not next to each other is listed under the map.
-- In a decision, the text up to the first question mark is the question and the rest is the answer.
+- In a decision, the text up to the first question mark is the question and the rest is the answer. A number is there once in `# Decisions`, `# Proposed` and `# Withdrawn` together. `# Withdrawn` holds the decisions that were withdrawn, as lines of the same form, the answer ending with the date and the reason ("Ingetrokken op <date>: <reason>."); an open question may point to one. They stand in a folded list "Withdrawn (n)" under the decisions, without buttons; the fold remembers its state like "more questions".
+- **Asking to change a decision.** Each decision under "Why it is built this way" has **Change** and **Withdraw**, with the same form and the same words as a document on the ADR tab (Withdraw says "It stays readable under Withdrawn, with your reason."). A decision under `# Proposed` or `# Withdrawn` has none. Send goes to the same route, `POST /api/projects/<id>/requests`, with `{ kind, tab: "specs", decision, line, text }`: `decision` is the number, `line` the decision's line in `docs/map.md` exactly as the page showed it. The server reads `docs/map.md` fresh from GitHub (with its blob sha, kept as `version`) and checks that the decision is still under `# Decisions` with that same line, that `kind` is `change` or `withdraw`, that the text is there, and that neither the decision nor the ADR it links to has a request that has not ended. When the decision links to a file in `docs/adr/` that exists, the request keeps its path as `linked`, and a running request on either one holds the other (the page shows it on both). It is saved like the others, `{ n, kind, tab: "specs", path: "docs/map.md", version, decision, line, linked, title, text, at, issue, pr, status }`, and in a private repository it becomes an issue too (title `Board request: <Change|Withdraw> · <the decision's question>`; the body names the decision, quotes what you typed and links `docs/map.md` and the ADR). A public repository gets no issue. The request goes to the architect: `node team.mjs start architect <project> request <n>`.
 
 A mistake is shown above the map with its line; the rest is still drawn. `node team.mjs map <project> [file]` does the same check.
 
@@ -138,7 +139,7 @@ The server only accepts these clicks from its own page.
 - **Answers to open questions:** `data/<project>/answers/<brief>/<n>.json`.
 - **Answers to a question of a review report:** `data/<project>/review-answers/<PR number>/<n>.json`.
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
-- **Requests to change a decision:** `data/<project>/requests/<n>.json`.
+- **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 
 ## The team
 

@@ -36,6 +36,9 @@ What it does, in one sentence.
 # Proposed
 - [0002](adr/0002-name.md) Our part: A question? The answer that is proposed.
 
+# Withdrawn
+- [0003](adr/0003-name.md) Our part: A question the user once asked? The answer it had. Ingetrokken op 2026-01-31: why it no longer holds, in the team's own words.
+
 # Open questions
 - Our part: What is not decided yet? [0002]
 - Our part: What is not written down anywhere? [gap]

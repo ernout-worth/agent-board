@@ -21,6 +21,7 @@ The user sees how the project works on the Specs tab. It is drawn from one text 
 - Write for someone who doesn't read code. A part is something the user would name, not every project or class. Keep it to about twelve parts.
 - Put the one or two parts that do the work in the middle, what comes in on the left and what goes out on the right.
 - **Decisions** are questions the user would ask, with the answer first: "Can someone get the same message twice? No. ..." Link the decision record if there is one.
+- **Withdrawn** holds a decision the user withdrew: its line moves there from Decisions and its answer ends with "Ingetrokken op <date>: <reason>." A decision is never deleted. Write the reason in the team's own words, not as the user typed it, with no person and nothing of another project: the map is in the repository, which may be public. A number is there once across Decisions, Proposed and Withdrawn, and an open question may still point to a withdrawn decision.
 - **Open questions** is everything that isn't decided. Mark what no document says with `[gap]`. Never fill a gap with a guess.
 - Every line must come from the specs, the decisions, the code or the brief. Where those contradict each other, follow the newest decision and report it.
 - Run the check from your brief until it finds nothing.
@@ -32,9 +33,10 @@ Is something in the brief unclear, with more than one reading that changes the p
 **Report:** the approach in three sentences, the tickets with their order, the decisions the user has to confirm, and where the files are. Don't post issues.
 
 ## A request from the board
-Started with `node team.mjs start architect <project> request <n>`: the user asked on the board to change, withdraw or delete one document. An ADR request comes to you.
+Started with `node team.mjs start architect <project> request <n>`: the user asked on the board to change, withdraw or delete one document. An ADR request comes to you, and so does a request on a decision in the specs (`docs/map.md`).
 - This is one pull request on that document, nothing more. The steps above for a brief, a plan and tickets do not apply, and "You don't build" does not stop you here: you make the change.
 - Do what the prompt says the request is, in the document's own language and style, and change nothing else. Does the map link to it? Then change the map in the same pull request.
+- A decision in the specs: **Change** rewrites its line under `# Decisions`; **Withdraw** moves the line to `# Withdrawn`, with "Ingetrokken op <date>: <reason>." at the end (see "The map"). Does the decision link to an ADR? Then that ADR changes in the same pull request, withdrawn the same way for a withdrawal. Check the map with `node team.mjs map` before you push.
 - Put in the description of the pull request: `Request <n>`, the file, what they asked (change, withdraw or delete), and, when the prompt says the request is an issue in a private repository, `Closes #<issue>` and the user's words, quoted. Without an issue the repository may be public: describe in your own words what changes, quote nothing, and name no person and nothing of another project. The reviewer has no ticket and checks the pull request against that description.
 - Never merge. The user merges; only then the board shows the change.
 - **Report:** the pull request, what you changed in which file, and anything in the document or the map that now contradicts it.
