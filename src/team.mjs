@@ -56,7 +56,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       what,
       'Does the document say it is generated ("do not edit here", a source named in the README of its folder)? Then make no pull request: stop and tell the lead, who asks the user where the change should go.',
       'Does `docs/map.md` link to what changes? Then change the map in the same pull request, and check it, in the board folder: `node team.mjs map <project> <the full path of your docs/map.md>`.',
-      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put `Request ${request.n}`, the file, what they asked and their words in the description of the pull request: the reviewer checks it against that. Never merge: the user merges on GitHub, and only then the board shows the changed document.`,
+      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file, what they asked and their words in the description of the pull request: the reviewer checks it against that. Never merge: the user merges on GitHub, and only then the board shows the changed document.`,
     );
   } else if (role === 'architect' && mapJob) {
     if (!project.repo) throw new Error('Without a repository the map comes with the plan. Start the architect with the brief.');
