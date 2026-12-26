@@ -81,6 +81,7 @@ export function demoProject() {
   const changed = {}; // report number -> what a click changed
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, at }
+  const reviewGiven = {}; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
   const decided = (i) => ({ ...i, ...(changed[i.number] ?? {}), ...(built(i.number) ? { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date(ticketAt[i.number] + 20_000).toISOString() } : {}) });
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
@@ -105,6 +106,8 @@ export function demoProject() {
   return {
     project: { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'] },
     fixes: {},
+    reviewAnswers: () => reviewGiven,
+    reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
     requests: () => asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 30 + r.n } : {}) })),
     merge: () => (merged = true),
@@ -223,6 +226,9 @@ export function demoProject() {
             { text: '90 days', then: 'The coder changes the number in this pull request.', asks: 'fix', advice: false },
             { text: 'Let the shop owner set it', then: 'A new ticket is made for a setting; this pull request stays as it is.', asks: 'later', advice: false },
           ], status: 'open',
+        }, {
+          severity: 'minor', title: 'A comment still says 14 days', plain: 'A comment above the number was not changed when the number was.', why: 'The next reader trusts the comment.',
+          file: 'src/orders.ts', line: 10, comment: 'Update the comment to match the number.', status: 'open',
         }],
       },
       // A report in the old form: no verdict and no answers to choose from.

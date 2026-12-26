@@ -5,9 +5,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
-import { answerInstructions, approveInstructions, fixInstructions, ideaInstructions, openEpics, reviewedInstructions, sortIdeaArgs } from './src/actions.mjs';
+import { answerInstructions, approveInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
+import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { addIdea, readAccounts, readRepo, sortIdea } from './src/github.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs } from './src/local.mjs';
@@ -16,7 +17,7 @@ import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, wa
 import { readProject } from './src/project.mjs';
 import { findProject, newProject, put, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, openText, waitingAnswers, waitingIdeas, reportProblems, settingsProblems, startInstructions, statusText } from './src/team.mjs';
+import { findCard, openText, waitingAnswers, waitingIdeas, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -37,6 +38,7 @@ node team.mjs connect <project> <folder> [GitHub account]
 node team.mjs watch [project]            waits until the user asks for a fix, answers a question, approves a brief, types an idea or asks to change a decision on the board
 node team.mjs fix-sent <project> <PR number>
 node team.mjs brief-done <project> <brief> <answer number | approve>
+node team.mjs review-answer-done <project> <PR number> <answer number>
 node team.mjs request-taken <project> <request number>   the lead took a request to change an ADR or design rule
 node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
@@ -56,10 +58,13 @@ async function main() {
     return p;
   };
 
+  // Waiting answers of the board: to a brief, an approval, and to a question of a review report.
+  const waitingForLead = async (project, board) => [...waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ...waitingReviewLines(waitingReviewAnswers(await readReviewAnswers(here, project.id)))];
+
   const status = async (project, board) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -79,7 +84,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here);
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
+    console.log(openText({ answers: await waitingForLead(project, board), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const text = rest[1] ? await readFile(rest[1], 'utf8') : (await readProject(project, here)).map?.text;
@@ -116,7 +121,7 @@ async function main() {
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
     if (ref && !brief && !card && !mapJob && !forRequest) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id) }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [] }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
@@ -176,6 +181,8 @@ async function main() {
         }
         return found;
       },
+      // An answer that asks a change is not here: it goes along with the fix request.
+      async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readRequests(here, project.id)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
     ];
     for (;;) {
@@ -234,6 +241,12 @@ async function main() {
     const waiting = ((await readAnswers(here, project.id))[slug] ?? []).filter((a) => a.status === 'new' && (n === String(a.n)));
     if (!waiting.length) throw new Error(`There is no answer ${n ?? ''} waiting for the brief "${slug ?? ''}".`);
     await markAnswers(here, project.id, slug, waiting[0].n, 'done');
+    console.log('Noted on the board.');
+  } else if (command === 'review-answer-done') {
+    const project = projectOf(rest[0]);
+    const [, pr, n] = rest;
+    if (!waitingReviewAnswers(await readReviewAnswers(here, project.id)).some((a) => String(a.pr) === pr && String(a.n) === n)) throw new Error(`There is no answer ${n ?? ''} waiting for PR #${pr ?? ''}.`);
+    await markReviewAnswer(here, project.id, pr, n, 'done');
     console.log('Noted on the board.');
   } else {
     throw new Error(USAGE);

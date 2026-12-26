@@ -45,8 +45,13 @@ function partHtml(d, b, text, { icon, empty, id }) {
 
 // What is typed in the answer fields, and what is being sent, outside the page so a redraw keeps it.
 let answerDraft = { texts: {}, busy: false, errors: {} };
+/** The question that was answered last, and where: a review question that asks nothing stays on the screen as the line that says what you chose. */
+export const justAnswered = { to: null, item: null };
 // The same for "Approve the brief": which brief is being asked about, and what went wrong.
 let approveDraft = { asking: null, busy: false, errors: {} };
+
+/** What `questionsHtml` needs to draw buttons for the questions at `to`: the typed text, the error and whether something is being sent. */
+export const answerParams = (to, scope, given, extra = {}) => ({ to, scope, given, ago, text: (x) => answerDraft.texts[`${to}|${x.item}`] ?? '', error: (x) => answerDraft.errors[`${to}|${x.item}`] ?? '', busy: answerDraft.busy, ...extra });
 
 function openTile(d, b, parts, scope = '') {
   const head = `<h2 id="${esc(scope)}open-${esc(b.slug)}" tabindex="-1">${ic('ask')}Still open</h2>`;
@@ -59,7 +64,7 @@ function openTile(d, b, parts, scope = '') {
   if (!parts.open && !stray.length) return `<section class="t ask is-none">${head}<p class="none">${b.status === 'approved' ? 'Nothing. The brief is approved.' : 'No open questions now. The lead writes them here while you talk.'}</p>${foot}</section>`;
   // The buttons are for a brief in draft only. The question is the point as written, so the server finds it again.
   // An answer whose question is gone from the page, or one for an approved brief, is shown apart.
-  const answer = draftBrief ? { to, scope, given: (x) => waiting.find((a) => a.question === x.item) ?? null, ago, text: (x) => answerDraft.texts[`${to}|${x.item}`] ?? '', error: (x) => answerDraft.errors[`${to}|${x.item}`] ?? '', busy: answerDraft.busy } : null;
+  const answer = draftBrief ? answerParams(to, scope, (x) => waiting.find((a) => a.question === x.item) ?? null) : null;
   const body = !parts.open
     ? ''
     : !items
@@ -134,10 +139,11 @@ async function answerAct(qa, choice, own) {
   render();
   let sent = false;
   try {
-    const res = await fetch(`/api/projects/${qa.dataset.to}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: qa.dataset.q, choice, own }) });
+    const res = await fetch(`/api/projects/${qa.dataset.to}/answer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: qa.dataset.q, choice, own, headSha: qa.dataset.head }) });
     if (!res.ok) throw new Error(await res.text());
     $('said').textContent = (await res.json()).message;
     delete answerDraft.texts[key];
+    Object.assign(justAnswered, { to: qa.dataset.to, item: qa.dataset.q });
     sent = true;
   } catch (e) {
     answerDraft.errors[key] = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;

@@ -1,8 +1,9 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
-import { briefHtml } from './brief-view.js';
+import { answerParams, briefHtml, justAnswered } from './brief-view.js';
 import { approveButton, reasonHtml, reviewQuestions, verdictHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
 import { questionsHtml } from './questions.js';
+import { afterText, answerOf, hasOptions, placeOf } from './review.js';
 import { SEVERITY, findingHtml, securitySection } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, modelName, refOf, render, route, state } from './shared.js';
 
@@ -20,7 +21,7 @@ function summaryHtml(card) {
 function reportHtml(card) {
   const rep = card.report;
   if (!rep) return '';
-  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report)).join('') || '<p>No findings.</p>'}
+  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null)).join('') || '<p>No findings.</p>'}
     ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
@@ -39,19 +40,25 @@ function draftFor(card) {
 function decisionHtml(card) {
   const x = draftFor(card);
   const { pr } = card;
-  const open = (card.report.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.status !== 'resolved');
+  const answers = card.reviewAnswers ?? [];
+  const open = (card.report.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, answers) === 'plain');
+  const unanswered = reviewQuestions(card.report, answers).filter((q) => !answerOf(answers, { title: q.item })).length;
+  const toCoder = reviewQuestions(card.report, answers).length - unanswered;
   const off = x.busy ? ' disabled' : '';
   const error = x.error ? `<p class="notice" role="alert">${esc(x.error)}</p>` : '';
   if (x.confirm) {
     const left = open.length ? ` ${open.length === 1 ? 'One finding is' : `${open.length} findings are`} still open.` : '';
+    const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected.` : ''}`;
     const waits = card.waitsOn.length ? ` The ticket still waits on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
-    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${waits} The commits become one commit. You can't undo this here.</p>
+    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${asks}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
   const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span>${esc(f.title)}</span></label></li>`).join('');
-  const asked = reviewQuestions(card.report);
-  const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer' })}</div>` : '';
-  return `${questions}${picks ? `<ul class="plain picks">${picks}</ul>` : '<p>Nothing is open.</p>'}
+  const to = `${state.data.id}/prs/${pr.number}`;
+  const asked = reviewQuestions(card.report, answers, justAnswered.to === to ? justAnswered.item : null);
+  const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha });
+  const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer', answer })}</div>` : '';
+  return `${questions}${picks ? `<ul class="plain picks">${picks}</ul>` : asked.length ? '' : '<p>Nothing is open.</p>'}
     <label class="note" for="fix-note">Something else that should change (optional)</label>
     <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea>
     <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button>${approveButton(card, 'panel', 'data-confirm', off)}</p>
@@ -78,7 +85,7 @@ function fixHtml(card) {
   const error = draft.fixError === card.id ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : '';
   const where = fix.status === 'sent' ? `Sent to the agent ${esc(ago(fix.sentAt))}.` : `Asked ${esc(ago(fix.requestedAt))}. A lead that watches the board sends it to the agent.${agent ? ' No lead open? Copy the message and paste it in the agent’s session.' : ' No session is open for this ticket, so the lead has to start one.'}`;
   return `<p>${where}</p>
-    ${fix.findings.length ? `<ul>${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}
+    ${fix.findings.length ? `<ul>${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}</ul>` : ''}${fix.answers?.length ? `<ul>${fix.answers.map((a) => `<li>${esc(a.question)} <strong>${esc(a.own ? `Your own answer: ${a.own}` : `You chose “${a.answer}”`)}</strong></li>`).join('')}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}
     <p class="actions"><button type="button" class="quiet" data-copy="${esc(card.fixMessage)}" data-label="Copy message">Copy message</button><button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${error}`;
 }
 

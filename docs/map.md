@@ -12,6 +12,7 @@ E. **Een brief goedkeuren.** De gebruiker keurt een brief zonder open vragen goe
 F. **Idee indelen.** De lead hoort dat de gebruiker een idee typte, of de gebruiker zegt het in de chat; de lead deelt het in bij een open epic of laat het onder Geen epic. Het commando schrijft alleen het label epic:<nummer> naar GitHub, in een besloten repository.
 G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij een idee; de server kijkt na dat het een open idee is in een besloten repository en zet op hetzelfde issue het label status:ticket en IDEA-<nummer> voor de titel. Het idee staat daarna als kaart in Ready op Board, in de baan van zijn epic; de lead schrijft het ticket uit.
 H. **Een besluit laten wijzigen.** De gebruiker vraagt bij een ADR of designregel om een wijziging of intrekking; de server bewaart het verzoek op deze computer en het team maakt er een pull request van.
+I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected.
 
 # Parts
 
@@ -30,7 +31,7 @@ Kijkt op het bord en beslist met de knoppen.
 ## Server van het bord
 Leest alles, voegt het samen en schrijft alleen na een klik.
 - place: middle
-- steps: 1 2 A B C D E G H
+- steps: 1 2 A B C D E G H I
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - never: Luistert naar een andere computer.
@@ -48,6 +49,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - to Gegevens op deze computer: nieuwe ideeën voor de lead [D]
 - to Gegevens op deze computer: goedkeuring van een brief [E]
 - to Gegevens op deze computer: verzoeken om een besluit te wijzigen [H]
+- to Gegevens op deze computer: antwoorden op een vraag na een review [I]
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
@@ -80,7 +82,7 @@ De tabs ADR, Design system en Security: de besluiten, designregels en het beeld 
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead en verzoeken om een besluit te wijzigen.
+Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen en antwoorden op een vraag na een review.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -89,7 +91,7 @@ Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij ee
 De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request. De security specialist is een rol die per project aan of uit staat.
 - place: right
 - technical: team/, team.mjs
-- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken
+- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review [I]
 - to GitHub: een pull request per verzoek [H]
 - text: [README, The team](../README.md)
 
@@ -114,6 +116,10 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
 - D25 Board: Houdt een rood oordeel van de reviewer het samenvoegen tegen? Nee. Groen "zou samenvoegen" of rood "zou nog niet samenvoegen" is zijn advies; de knop kijkt alleen naar het rapport, de checks en conflicten.
+- D26 Server van het bord: Verandert mijn antwoord op een vraag na een review het rapport? Nee. Je antwoord staat apart op deze computer. Het rapport blijft geldig, en er gaat niets naar GitHub.
+- D27 Board: Houdt een vraag zonder antwoord het samenvoegen tegen? Nee. Het bord zegt dat er nog een vraag open staat, maar de knop blijft aan.
+- D28 Team: Moet ik een vraag in een tweede ronde opnieuw beantwoorden? Nee. Je antwoord hoort bij de pull request en de vraag; de nieuwe reviewer krijgt het mee en vraagt het niet opnieuw.
+- D29 Team: Wat doet de lead met een antwoord voor later? Hij maakt er één ticket van in de repository van het project en zegt welk. Aan de pull request verandert niets.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

@@ -5,6 +5,7 @@ import { buildBoard, externalRefs } from './board.mjs';
 import { readExternal, readDocs, readMap, readReadme, readRepo } from './github.mjs';
 import { readAnswers, readApprovals } from './answers.mjs';
 import { readFixes } from './fixes.mjs';
+import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests } from './requests.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
 import { readPlans } from './start.mjs';
@@ -28,8 +29,8 @@ export async function readGitHub({ repo, account }) {
 
 export async function readLocal(project, root) {
   const data = join(root, 'data', project.id);
-  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests] = await Promise.all([readSessions(dirOf(project, root)), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id)]);
-  return { ...sessions, reports: review.reports, security: review.security, problems: review.problems, notices: review.notices, briefs, fixes, answers, approvals, plans, mapDraft, requests };
+  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers] = await Promise.all([readSessions(dirOf(project, root)), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id)]);
+  return { ...sessions, reports: review.reports, security: review.security, problems: review.problems, notices: review.notices, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers };
 }
 
 export async function readProject(project, root) {

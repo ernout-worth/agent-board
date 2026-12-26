@@ -1,5 +1,6 @@
 // What every screen shares: where the page is (the address and the data), and the small pieces they all draw with.
 import { esc, markdown, safeUrl } from './markdown.js';
+import { openFindingsOf } from './review.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -52,7 +53,7 @@ export const modelName = (m) => {
 const CHECKS = { pass: 'Checks pass', fail: 'Checks fail', running: 'Checks running', none: 'No checks' };
 export const checksTag = (s) => `<span class="tag checks-${s}">${CHECKS[s]}</span>`;
 export const conflictTag = (pr) => (pr.state === 'OPEN' && pr.mergeable === 'CONFLICTING' ? `<span class="tag checks-fail">Conflicts with ${esc(pr.baseRefName)}</span>` : '');
-export const openFindings = (card) => (card.report?.findings ?? []).filter((x) => x.status !== 'resolved');
+export const openFindings = (card) => openFindingsOf(card.report, card.reviewAnswers);
 
 export const refOf = (card) => card.key ?? (card.number ? `#${card.number}` : card.pr ? `PR #${card.pr.number}` : 'Brief');
 

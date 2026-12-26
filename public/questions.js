@@ -10,10 +10,12 @@ export const keyOf = (text) => {
 };
 const noLinks = (html) => html.replace(/<\/?a\b[^>]*>/g, '');
 
-/** What the user answered, and who hears it. Words as in "My review is done". */
-export function givenHtml(a, { ago, id = '' }) {
+const BRIEF_SAYS = 'The lead puts it in the brief. A lead that watches the board hears it now; otherwise at the next /team.';
+
+/** What the user answered, and who hears it. Words as in "My review is done". `says` is what happens now; a brief says it as above. */
+export function givenHtml(a, { ago, id = '', says = BRIEF_SAYS }) {
   const what = a.choice ? `<strong>You chose “${esc(a.choice)}”</strong>` : `<strong>You answered</strong>: “${esc(a.own)}”`;
-  return `<p class="signal" id="${esc(id)}" tabindex="-1">${what}, ${esc(ago(a.at))}. The lead puts it in the brief. A lead that watches the board hears it now; otherwise at the next /team.</p>`;
+  return `<p class="signal" id="${esc(id)}" tabindex="-1">${what}, ${esc(ago(a.at))}. ${esc(says)}</p>`;
 }
 
 /** An answer whose question is no longer on the screen, because the lead changed it. */
@@ -24,7 +26,8 @@ export const strayHtml = (answers, { ago }) =>
  * `items` come from questions() in brief.js. `inline` turns Markdown into inline HTML, `tag` gives the "New" mark of a question.
  * `by` is who gave the advice. An item may have `about`, a line of explanation under the question, and an option may have `line`, a short line under its detail.
  * `answer` is where the answers go and what is known about them, and comes from outside, so any document can use this:
- * { to, scope (a prefix for ids, when the same questions are on the page twice), given(x) -> the waiting answer or null, ago, text(x) -> what is typed, error(x), busy }
+ * { to, scope (a prefix for ids, when the same questions are on the page twice), given(x) -> the waiting answer or null, ago, text(x) -> what is typed, error(x), busy,
+ *   says(answer) -> what happens now, when it is not the brief's words, head -> the commit the page shows, which goes along with the answer }
  */
 export function questionsHtml(items, { inline, tag = () => '', answer = null, by = 'lead' }) {
   return items
@@ -43,8 +46,8 @@ export function questionsHtml(items, { inline, tag = () => '', answer = null, by
         ? `<div class="own"><label for="${answer.scope}own-${keyOf(x.item)}">Your own answer</label><textarea id="${answer.scope}own-${keyOf(x.item)}" rows="2" maxlength="2000"${answer.busy ? ' disabled' : ''}>${esc(answer.text(x))}</textarea>
           <button type="button" data-answer-send${answer.busy ? ' disabled' : ''}>${answer.busy ? 'Sending…' : 'Send'}</button>${answer.error(x) ? `<p class="notice" role="alert">${esc(answer.error(x))}</p>` : ''}</div>`
         : '';
-      const attrs = answer ? ` data-q="${esc(x.item)}" data-to="${esc(answer.to)}" data-key="${keyOf(x.item)}" data-scope="${esc(answer.scope)}"` : '';
-      return `<div class="qa"${attrs}><p class="q${size}">${inline(x.q)}${tag(x)}</p>${x.about ? `<p class="about">${inline(x.about)}</p>` : ''}${given ? givenHtml(given, { ago: answer.ago, id: `${answer.scope}said-${keyOf(x.item)}` }) : options + own}${advice}</div>`;
+      const attrs = answer ? ` data-q="${esc(x.item)}" data-to="${esc(answer.to)}" data-key="${keyOf(x.item)}" data-scope="${esc(answer.scope)}"${answer.head ? ` data-head="${esc(answer.head)}"` : ''}` : '';
+      return `<div class="qa"${attrs}><p class="q${size}">${inline(x.q)}${tag(x)}</p>${x.about ? `<p class="about">${inline(x.about)}</p>` : ''}${given ? givenHtml(given, { ago: answer.ago, id: `${answer.scope}said-${keyOf(x.item)}`, ...(answer.says ? { says: answer.says(given) } : {}) }) : options + own}${advice}</div>`;
     })
     .join('');
 }
