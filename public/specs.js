@@ -1,7 +1,8 @@
 // The Specs tab: a map of how the project works, drawn from docs/map.md.
 import { layout, parseMap } from './map.js';
 import { esc, markdown } from './markdown.js';
-import { decisionRequestHtml } from './request.js';
+import { decisionRequestHtml, requestsOnQuestion } from './request.js';
+import { questionsHtml } from './questions.js';
 
 const READ = new Map(); // text -> parsed map, so a refresh doesn't read the same text again
 const read = (text) => {
@@ -16,7 +17,8 @@ const badge = (id) => `<span class="m-no${/\d/.test(id) ? '' : ' m-letter'}"><sp
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? ''));
 
-/** `ui`: what the page lends: ic(name), href(route), say(line), folds, and for the buttons on a decision: ago, requests, privateRepo, req. `item`: the part that is open. */
+/** `ui`: what the page lends: ic(name), href(route), say(line), folds, and for the buttons on a decision: ago, requests, privateRepo, req.
+ * For the answers to the open questions: ago, and answer(given) -> what the piece that draws a question needs to put buttons on it. Without it the options are only shown. `item`: the part that is open. */
 export function specsHtml(d, r, item, ui) {
   if (!d.map) return emptyHtml(d, r, ui);
   const map = read(d.map.text);
@@ -83,15 +85,25 @@ export function specsHtml(d, r, item, ui) {
 
   const gaps = map.questions.filter((q) => q.ref === 'gap');
   const questions = map.questions.filter((q) => q.ref !== 'gap');
-  const question = (q) => `<li>${inl(q.text)}${under(q.parts, refOf(q.ref))}</li>`;
+  // Every open question is drawn like a question of a brief: its options as buttons, the advice marked, a field for your own answer.
+  const waiting = (x) => (ui.requests ?? []).find((r) => r.kind === 'answer' && r.question === x.item && ['new', 'taken', 'pr'].includes(r.state)) ?? null;
+  // Where the answer goes depends on the repository: a private one also gets an issue, so the user is told to write no names.
+  const hint = ui.privateRepo ? 'Your choice or your own words become an issue in this project’s private repository on GitHub. Write no names.' : 'This stays on this computer. The lead hears it. The team puts your answer in its own words in the map.';
+  const answer = ui.answer ? { ...ui.answer(waiting), hint } : null;
+  const ask = (q) => questionsHtml([{ item: q.item, q: q.text, advice: '', options: q.options }], { inline: inl, answer, large: false });
+  const closed = (q) => {
+    const c = requestsOnQuestion(ui.requests, q).closed;
+    return c ? `<p class="notice">${c.pr?.url ? `<a href="${esc(c.pr.url)}" target="_blank" rel="noopener noreferrer">PR #${c.pr.number}</a>` : `PR #${c.pr?.number}`} was closed without merging, so nothing changed.</p>` : '';
+  };
+  const question = (q) => `<li>${closed(q)}${ask(q)}${under(q.parts, refOf(q.ref))}</li>`;
   const SHOWN = 4;
   const rest = questions.length > SHOWN + 1 ? questions.slice(SHOWN) : [];
   const anyOpen = map.questions.length + map.proposed.length;
   const open = `<section class="m-open${anyOpen ? ' tone' : ' m-none'}"><h2>${ui.ic('ask')}Still open</h2>${anyOpen ? '' : '<p>Nothing is open now.</p>'}
     ${map.proposed.map((x) => `<div class="m-prop"><strong>Proposed, not accepted yet</strong>${qa(x)}${under(x.parts, decisionLink(x, 'Proposal'))}</div>`).join('')}
-    ${gaps.map((q) => `<div class="m-prop"><strong>Not written down yet</strong><span class="m-a">${inl(q.text)}</span>${under(q.parts, '')}</div>`).join('')}
-    ${questions.length ? `<ul>${questions.slice(0, questions.length - rest.length).map(question).join('')}</ul>` : ''}
-    ${rest.length ? `<details class="rest" data-fold-id="specs/open"${ui.folds['specs/open'] ? ' open' : ''}><summary>${rest.length} more questions</summary><ul>${rest.map(question).join('')}</ul></details>` : ''}</section>`;
+    ${gaps.map((q) => `<div class="m-prop"><strong>Not written down yet</strong>${closed(q)}${ask(q)}${under(q.parts, '')}</div>`).join('')}
+    ${questions.length ? `<ul class="m-asks">${questions.slice(0, questions.length - rest.length).map(question).join('')}</ul>` : ''}
+    ${rest.length ? `<details class="rest" data-fold-id="specs/open"${ui.folds['specs/open'] ? ' open' : ''}><summary>${rest.length} more questions</summary><ul class="m-asks">${rest.map(question).join('')}</ul></details>` : ''}</section>`;
 
   const steps = map.flows.length
     ? `<aside class="m-steps" aria-label="The steps">${map.flows.map((f) => `<h2>${esc(f.title)}</h2><ol>${f.steps.map((s) => `<li>${badge(s.id)}<span><strong>${inl(s.title)}</strong> <span class="muted">${inl(s.text)}</span></span></li>`).join('')}</ol>`).join('')}</aside>`

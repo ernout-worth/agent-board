@@ -2,10 +2,12 @@
 import { docsHtml } from './docs.js';
 import { specsHtml } from './specs.js';
 import { requestDraft } from './request-tab.js';
+import { answerParams } from './brief-view.js';
+import { answerSays } from './request.js';
 import { $, ago, foldsOf, href, ic, render, route, sayHtml } from './shared.js';
 
 /** What the page lends to the Specs tab. */
-export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft() });
+export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
 let docQuery = '';
 let docQueryFor = '';
 export const drawDocs = (d, r) => {

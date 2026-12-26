@@ -1,6 +1,7 @@
 // Reads docs/map.md: the steps, the parts and what goes between them, the decisions and the open
 // questions. The format is in team/templates/map.md. A mistake never hides the rest of the map:
 // it is reported with its line, and everything that can be drawn is drawn.
+import { questions as optionsOf } from './brief.js';
 
 const RESERVED = { parts: 'parts', decisions: 'decisions', proposed: 'proposed', withdrawn: 'withdrawn', 'open questions': 'questions' };
 const PLACES = ['left', 'middle', 'right'];
@@ -23,6 +24,8 @@ export function parseMap(source) {
   const later = []; // checks that need every part and step
   let section = null;
   let part = null;
+  let block = null; // the open question that is being read: its line and the indented lines under it (its options)
+  const blocks = [];
   const lines = String(source ?? '').replace(/^﻿/, '').replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, '')).split(/\r?\n/);
 
   lines.forEach((raw, i) => {
@@ -32,6 +35,7 @@ export function parseMap(source) {
     const h1 = /^#\s+(.+)$/.exec(line);
     if (h1) {
       part = null;
+      block = null;
       section = RESERVED[h1[1].toLowerCase()] ?? 'flow';
       if (section === 'flow') map.flows.push({ title: h1[1], steps: [] });
       return;
@@ -94,18 +98,16 @@ export function parseMap(source) {
       return;
     }
 
+    // An indented line under an open question belongs to it: it is an option, or its detail (AB-13 reads them).
+    if (section === 'questions' && block && /^\s/.test(raw)) {
+      block.lines.push(raw.trimEnd());
+      return;
+    }
     if (!/^[-*]\s/.test(line)) return wrong(n, 'Every line here starts with "- ".');
     const item = line.slice(1).trim();
     if (section === 'questions') {
-      const q = /^(.+?):\s+(.+?)\s*(?:\[([\w-]+)\])?$/.exec(item);
-      if (!q) return wrong(n, 'An open question looks like "- Part: The question? [0014]".');
-      const ref = q[3]?.toLowerCase() ?? null;
-      const entry = { parts: q[1], text: q[2], ref };
-      map.questions.push(entry);
-      later.push(() => {
-        entry.parts = partsOf(entry.parts, n);
-        if (ref && !['brief', 'gap'].includes(ref) && ![...map.decisions, ...map.proposed, ...map.withdrawn].some((d) => d.id === ref)) wrong(n, `There is no decision ${ref}. Use its number, "brief" or "gap".`);
-      });
+      block = { n, lines: [raw.trimEnd()] };
+      blocks.push(block);
       return;
     }
     const d = /^(?:\[(\w+)\]\(([^)\s]+)\)|(\w+))\s+(.+?):\s+(.+)$/.exec(item);
@@ -125,6 +127,23 @@ export function parseMap(source) {
       const p = map.parts.find((x) => same(x.name, name));
       if (!p) wrong(n, `There is no part called "${name}".`);
       return p ? [p.slug] : [];
+    });
+  }
+
+  // The open questions, now that each has all its lines. `item` is the question as written (a request names it, and the server checks it is still the same).
+  for (const { n, lines: own } of blocks) {
+    const read = optionsOf(own.join('\n'))?.[0];
+    const q = /^(.+?):\s+(.+?)\s*(?:\[([\w-]+)\])?$/.exec(read?.item ?? own[0].trim().slice(1).trim());
+    if (!q) {
+      wrong(n, 'An open question looks like "- Part: The question? [0014]".');
+      continue;
+    }
+    const ref = q[3]?.toLowerCase() ?? null;
+    const entry = { parts: q[1], text: q[2], ref, item: read?.item ?? own[0].trim().slice(1).trim(), options: read?.options ?? [] };
+    map.questions.push(entry);
+    later.push(() => {
+      entry.parts = partsOf(entry.parts, n);
+      if (ref && !['brief', 'gap'].includes(ref) && ![...map.decisions, ...map.proposed, ...map.withdrawn].some((d) => d.id === ref)) wrong(n, `There is no decision ${ref}. Use its number, "brief" or "gap".`);
     });
   }
 

@@ -13,6 +13,8 @@ export const ASKS = {
   change: { button: 'Change', verb: 'change', label: 'What should be different?', empty: 'Say what should be different first.' },
   withdraw: { button: 'Withdraw', verb: 'withdraw', label: 'Why withdraw it? The ADR stays readable, with the status withdrawn and your reason.', empty: 'Give a reason first.' },
   delete: { button: 'Delete', verb: 'delete', label: 'Why delete it? The whole document goes. To take out one rule, choose Change.', empty: 'Give a reason first.' },
+  // An answer to an open question in the specs has no buttons of its own: it is drawn like the questions of a brief (public/questions.js).
+  answer: { button: 'Answer', verb: 'answer', label: 'Your own answer', empty: 'Choose an option, or write your own answer first.' },
 };
 /** What can be asked on a tab: an ADR or a decision in the specs is changed or withdrawn, a design rule is changed or deleted. */
 export const TAB_KINDS = { adr: ['change', 'withdraw'], design: ['change', 'delete'], specs: ['change', 'withdraw'] };
@@ -54,6 +56,12 @@ export function requestsOnDecision(requests, decision) {
   };
 }
 
+/** The request that answers an open question of the map, and the one that ended without a merge (the latest one on that question, when it is not running). */
+export function requestsOnQuestion(requests, question) {
+  const mine = (requests ?? []).filter((r) => r.kind === 'answer' && r.tab === 'specs' && r.question === question.item).sort((a, b) => b.n - a.n);
+  return { running: mine.find((r) => RUNNING.includes(r.state)) ?? null, closed: mine[0]?.state === 'closed' ? mine[0] : null };
+}
+
 const prLink = (r) => (r.pr?.url ? `<a href="${esc(r.pr.url)}" target="_blank" rel="noopener noreferrer">PR #${r.pr.number}</a>` : `PR #${r.pr?.number}`);
 
 /** The line that says what you asked and where it stands. Your words are text, never markup. */
@@ -66,6 +74,17 @@ export function signalHtml(r, ago, { id = 'req-said', about = 'this' } = {}) {
     pr: `${prLink(r)} waits for you. The ${r.tab === 'specs' ? 'map changes' : 'document changes'} once you merge it.`,
   }[r.state];
   return `<p class="signal" id="${esc(id)}" tabindex="-1">${asked} ${rest}</p>`;
+}
+
+/** After the click on an answer: what the team does now, as plain text. It goes in the line "You chose …", which says what you chose and when. */
+export function answerSays(r) {
+  const issue = r.issue ? ` Issue #${r.issue.number} holds it on GitHub.` : '';
+  const rest = {
+    new: 'The team makes a pull request that moves it to the decisions. A lead that watches the board hears it now; otherwise at the next /team.',
+    taken: 'The team is making a pull request that moves it to the decisions.',
+    pr: `PR #${r.pr?.number} waits for you. The question moves to the decisions once you merge it.`,
+  }[r.state] ?? '';
+  return `${rest}${issue}`;
 }
 
 /** Is the draft (what is being typed) for this one document or decision? */

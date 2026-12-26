@@ -30,7 +30,7 @@ export function session(id, title, over = {}) {
   };
 }
 
-const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Warehouse: How does it say that something is sold out? [gap]\n';
+const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n';
 
 // An invented security document for the demo shop.
 const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
@@ -109,14 +109,23 @@ export function demoProject() {
   const mapText = () => {
     let text = MAP;
     const gone = [];
+    const answered = [];
     for (const r of asked.filter((x) => x.tab === 'specs' && age(x) >= 40_000)) {
       const flat = r.text.replace(/\s+/g, ' ');
-      if (r.kind === 'change') text = text.replace(r.line, () => `${r.line} Changed: ${flat}`);
+      if (r.kind === 'answer') {
+        // The question and its options leave "Open questions"; the question and the answer stand under the decisions, with the next free number.
+        const start = text.indexOf(`- ${r.question}\n`);
+        const end = start < 0 ? -1 : text.slice(start + 2).search(/\n(?=- |#|$)/);
+        if (start >= 0) text = text.slice(0, start) + text.slice(end < 0 ? text.length : start + 2 + end + 1);
+        const [part, ...q] = r.question.replace(/\s*\[[\w-]+\]$/, '').split(': ');
+        answered.push(`- ${String(5 + answered.length).padStart(4, '0')} ${part}: ${q.join(': ')} ${flat}`);
+      } else if (r.kind === 'change') text = text.replace(r.line, () => `${r.line} Changed: ${flat}`);
       else {
         text = text.replace(`${r.line}\n`, () => '');
         gone.push(`${r.line} Ingetrokken op ${DATE()}: ${flat}`);
       }
     }
+    if (answered.length) text = text.replace('\n# Open questions', () => `\n${answered.join('\n')}\n\n# Open questions`).replace(/\n\n\n/g, '\n\n');
     return gone.length ? text.replace('\n# Open questions', () => `\n# Withdrawn\n${gone.map((l) => `${l}\n`).join('')}\n# Open questions`) : text;
   };
   const moved = () => Math.floor((Date.now() - started) / 20_000) % 2 === 1;

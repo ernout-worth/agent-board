@@ -24,7 +24,8 @@ const page = (text, item = null) => specsHtml({ id: 'x', code: 'K7QF', name: 'X'
 test('the template is a map without mistakes', () => {
   const map = parseMap(template);
   assert.deepEqual(map.problems, []);
-  assert.deepEqual([map.flows.length, map.parts.length, map.links.length, map.decisions.length, map.proposed.length, map.withdrawn.length, map.questions.length], [2, 3, 1, 1, 1, 1, 2]);
+  assert.deepEqual([map.flows.length, map.parts.length, map.links.length, map.decisions.length, map.proposed.length, map.withdrawn.length, map.questions.length], [2, 3, 1, 1, 1, 1, 3]);
+  assert.deepEqual(map.questions[2].options.map((o) => [o.text, o.advised]), [['30 days.', true], ['14 days, what the law asks.', false]]);
   assert.equal(map.parts[2].parent, 'our-part');
   assert.deepEqual(parseMap(template.replaceAll('\n', '\r\n')).problems, []);
 });
