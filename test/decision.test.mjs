@@ -87,3 +87,9 @@ test('style.css has no rule that puts the bare class `why` in a grid or gives it
   assert.deepEqual(bare.map(([, sel]) => sel.trim()), []);
   assert.match(css, /\.t\.why \{ grid-column: span 7; background: var\(--blue-bg\)/);
 });
+
+test('in a narrow space the Why tile fills the row like every other tile', async () => {
+  const css = (await readFile(new URL('../public/style.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const narrow = css.match(/@container \(max-width: 56rem\) \{([\s\S]*?)\n\}/)[1];
+  assert.match(narrow, /\.t, \.t\.why, \.scope \{ grid-column: 1 \/ -1; \}/);
+});

@@ -399,7 +399,7 @@ dialog .brief .tone { --page: #fff; }
 dialog .brief section { padding-top: 1.1rem; }
 @container (max-width: 56rem) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .t, .scope { grid-column: 1 / -1; }
+  .t, .t.why, .scope { grid-column: 1 / -1; }
   .must, .fixed { grid-column: span 1; }
   .lead { font-size: 1.25rem; }
   .q.large { font-size: 1.5rem; }
