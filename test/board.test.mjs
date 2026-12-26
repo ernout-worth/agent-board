@@ -147,3 +147,65 @@ test('a report from the app is no card, on Board or in Stories, until it is a ti
   assert.deepEqual(b.cards.map((c) => c.number), [6]);
   assert.equal(b.cards[0].column, 'ready');
 });
+
+test('a security report sits on the card and only counts for the commit it is about', () => {
+  const one = issue(1, 'A-1 · Thing');
+  const pr = pull(9, 'A-1 · Thing', { closes: [1] });
+  const card = (headSha) => board({ issues: [one], prs: [pr], security: { 9: { headSha, findings: [] } } }).cards[0];
+  assert.equal(card(pr.headSha).securityReport.headSha, pr.headSha);
+  assert.equal(card(pr.headSha).securityCurrent, true);
+  assert.equal(card('old').securityCurrent, false);
+  assert.equal(board({ issues: [one], prs: [pr] }).cards[0].securityReport, null);
+  // It does not move the ticket: only the ordinary report does.
+  assert.equal(card(pr.headSha).column, 'prereview');
+});
+
+test('a ticket is sensitive when its text says so', () => {
+  const sensitive = (body) => board({ issues: [issue(1, 'A-1 · Thing', { body })] }).cards[0].sensitive;
+  assert.equal(sensitive('**Depends on:** #2\n**Sensitive:** yes, login'), true);
+  assert.equal(sensitive('**Sensitive:** Yes'), true);
+  assert.equal(sensitive('**Sensitive:** no'), false);
+  assert.equal(sensitive('Nothing about it'), false);
+  assert.equal(sensitive('The word **Sensitive:** yes in the middle of a line'), false);
+});
+
+test('a session "Security review of PR #n" is no builder and no ordinary reviewer', () => {
+  const pr = pull(9, 'A-1 · Thing', { closes: [1], branch: 'feature/a-1' });
+  const sec = session('s', 'Security review of PR #9', { branch: 'feature/a-1' });
+  const rev = session('r', 'Review of PR #9', { branch: 'feature/a-1' });
+  const c = board({ issues: [issue(1, 'A-1 · Thing')], prs: [pr], sessions: [sec, rev] }).cards[0];
+  assert.deepEqual(c.sessions, []);
+  assert.deepEqual(c.reviewers.map((s) => s.id), ['local_r']);
+  assert.deepEqual(c.securitySessions.map((s) => s.id), ['local_s']);
+});
+
+test('the reader keeps <n>-security.json apart from <n>.json, and a plan has its security.md', async () => {
+  const { mkdtemp, mkdir, rm, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { readReports } = await import('../src/local.mjs');
+  const { readPlans } = await import('../src/start.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'board-security-'));
+  try {
+    const reviews = join(root, 'data', 'p', 'reviews');
+    const plan = join(root, 'data', 'p', 'plans', 'one');
+    await mkdir(reviews, { recursive: true });
+    await mkdir(plan, { recursive: true });
+    await writeFile(join(reviews, '7.json'), '{"headSha":"a"}');
+    await writeFile(join(reviews, '7-security.json'), '{"headSha":"b"}');
+    await writeFile(join(reviews, '8-security.json'), '{nope');
+    await writeFile(join(plan, 'plan.md'), '# Plan');
+    await writeFile(join(plan, '01-thing.md'), 'ticket');
+    await writeFile(join(plan, 'security.md'), 'Fine.');
+    const got = await readReports(reviews);
+    assert.equal(got.reports[7].headSha, 'a');
+    assert.equal(got.security[7].headSha, 'b');
+    assert.equal(got.problems.length, 0); // a broken security report stops nothing
+    assert.equal(got.notices.length, 1);
+    const [p] = await readPlans(root, 'p');
+    assert.equal(p.tickets, 1); // security.md is no ticket
+    assert.equal(p.security, 'Fine.');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

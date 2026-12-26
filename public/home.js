@@ -6,6 +6,7 @@ import { openSetup } from './setup.js';
 import { waitingBriefHtml, waitingReviewHtml } from './decision.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
+import { planSecurityHtml } from './report-view.js';
 
 /** One line for every project: the lead looks up where it stands. */
 const pickupHtml = (d) => `<div class="pickup"><p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off.</p>${sayHtml(`/team ${refTo(d)}`)}</div>`;
@@ -106,7 +107,7 @@ export function homeHtml(d, r) {
   const draftsFirst = [...briefs].sort((a, b) => (a.status === 'approved') - (b.status === 'approved'));
   const docs = [
     ...draftsFirst.map((b) => fold(`brief-${b.slug}`, `Brief: ${esc(b.name)} ${briefTag(b)}`, briefHtml(b, d), b.status !== 'approved')),
-    ...d.plans.map((p) => fold(`plan-${p.slug}`, `Plan: ${esc(d.briefs.find((b) => b.slug === p.slug)?.name ?? p.slug)} <span class="muted">${p.tickets} ticket${p.tickets === 1 ? '' : 's'}</span>`, `<div class="md page">${markdown(p.body, d.repo, { levels: true })}</div>`, starting)),
+    ...d.plans.map((p) => fold(`plan-${p.slug}`, `Plan: ${esc(d.briefs.find((b) => b.slug === p.slug)?.name ?? p.slug)} <span class="muted">${p.tickets} ticket${p.tickets === 1 ? '' : 's'}</span>`, `<div class="md page">${markdown(p.body, d.repo, { levels: true })}</div>${planSecurityHtml(p, d)}`, starting)),
     d.readme ? fold('readme', 'The whole README', `<div class="md page">${markdown(d.readme.body.replace(/^\s*#\s+.+\r?\n/, ''), d.repo, { base: d.readme.url, levels: true })}</div><p class="muted">From ${link(d.readme.url, d.readme.path)} on GitHub.</p>`) : '',
   ].join('');
   const story = parts?.story || storyOf(d.readme?.body);

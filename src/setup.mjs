@@ -1,6 +1,6 @@
 // Finds repositories on this computer and keeps the list of projects in config.json.
 import { randomInt } from 'node:crypto';
-import { readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { link, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 
@@ -116,15 +116,40 @@ export function setRole(project, role, state, settings, isPrivate) {
   return { ...project, roles: [...roles, role] };
 }
 
-/** Your settings and projects. The first time there is no config.json yet, so it is made. */
+/**
+ * Your settings and projects. The first time there is no config.json yet, so it is made.
+ * Two servers may start at once: the one that loses the race reads what the other made. The file
+ * is put in place whole (a link, never a write over it), and an empty one is waited for briefly.
+ */
 export async function readConfig(file) {
-  try {
-    return JSON.parse(await readFile(file, 'utf8'));
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw new Error(`config.json can't be read: ${e.message}`);
-    const config = { port: 4317, refreshSeconds: 60, projects: [] };
-    await writeFile(file, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
-    return config;
+  const config = { port: 4317, refreshSeconds: 60, projects: [] };
+  for (let tries = 0; ; tries++) {
+    let text;
+    try {
+      text = await readFile(file, 'utf8');
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw new Error(`config.json can't be read: ${e.message}`);
+      const tmp = `${file}.${process.pid}.${randomInt(1e9)}.new`;
+      try {
+        await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
+        await link(tmp, file);
+        return config;
+      } catch (err) {
+        if (err.code !== 'EEXIST') throw err;
+      } finally {
+        await unlink(tmp).catch(() => {});
+      }
+      continue;
+    }
+    if (text.trim() === '' && tries < 50) {
+      await new Promise((r) => setTimeout(r, 20));
+      continue;
+    }
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      throw new Error(`config.json can't be read: ${e.message}`);
+    }
   }
 }
 

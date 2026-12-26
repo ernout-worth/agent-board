@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -65,6 +65,45 @@ test('the first start makes config.json, and a broken one is never replaced', as
   await writeFile(file, '{ half');
   await assert.rejects(readConfig(file), /can't be read/);
   assert.equal(await readFile(file, 'utf8'), '{ half');
+});
+
+test('twenty servers starting at once on a fresh folder all get the usual settings', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-board-config-'));
+  try {
+    const file = join(dir, 'config.json');
+    const all = await Promise.all(Array.from({ length: 20 }, () => readConfig(file)));
+    for (const c of all) assert.deepEqual(c, { port: 4317, refreshSeconds: 60, projects: [] });
+    assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { port: 4317, refreshSeconds: 60, projects: [] });
+    assert.deepEqual(await readdir(dir), ['config.json']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a config.json that is still empty because another process is writing it is waited for', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-board-config-'));
+  try {
+    const file = join(dir, 'config.json');
+    await writeFile(file, '');
+    setTimeout(() => writeFile(file, '{"port":1,"projects":[]}'), 100);
+    assert.deepEqual(await readConfig(file), { port: 1, projects: [] });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('an existing config.json with a project is exactly the same after twenty reads at once', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-board-config-'));
+  try {
+    const file = join(dir, 'config.json');
+    const text = `${JSON.stringify({ port: 5, projects: [one] }, null, 2)}\n`;
+    await writeFile(file, text);
+    await Promise.all(Array.from({ length: 20 }, () => readConfig(file)));
+    assert.equal(await readFile(file, 'utf8'), text);
+    assert.deepEqual(await readdir(dir), ['config.json']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('saving keeps the other settings', async () => {

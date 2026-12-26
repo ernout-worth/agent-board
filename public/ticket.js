@@ -2,22 +2,8 @@
 import { briefHtml } from './brief-view.js';
 import { approveButton, reasonHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
+import { SEVERITY, findingHtml, securitySection } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, modelName, refOf, render, route, state } from './shared.js';
-
-const SEVERITY = { important: 'Important', minor: 'Minor', question: 'Question' };
-
-function findingHtml(x, i, card) {
-  const where = x.file ? `${x.file}${x.line ? `:${x.line}` : ''}` : null;
-  const blob = where && card.report.headSha ? `https://github.com/${state.data.repo}/blob/${card.report.headSha}/${x.file.split('/').map(encodeURIComponent).join('/')}${x.line ? `#L${Number(x.line)}` : ''}` : null;
-  return `<details class="finding sev-${esc(x.severity)}" data-key="f${i}">
-    <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span> <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}</summary>
-    <p>${esc(x.plain)}</p>
-    ${x.why ? `<h4>Why it matters</h4><p>${esc(x.why)}</p>` : ''}
-    ${x.code ? `<h4>The code</h4><pre><code>${esc(x.code)}</code></pre>` : ''}
-    ${blob ? `<p class="where">${link(blob, where)}</p>` : ''}
-    ${x.comment ? `<h4>Comment for the PR</h4><div class="comment"><p>${esc(x.comment)}</p><button type="button" class="quiet" data-copy="${esc(x.comment)}">Copy</button></div>` : ''}
-  </details>`;
-}
 
 /** The verdict: it stays right above "Your decision". */
 function summaryHtml(card) {
@@ -32,7 +18,7 @@ function summaryHtml(card) {
 function reportHtml(card) {
   const rep = card.report;
   if (!rep) return '';
-  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card)).join('') || '<p>No findings.</p>'}
+  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report)).join('') || '<p>No findings.</p>'}
     ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
@@ -124,6 +110,7 @@ export function ticketHtml(card, d, r) {
       ${pr.checks.filter((c) => !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.result)).map((c) => `<p>${link(c.url, c.name)}: ${esc(String(c.result).toLowerCase().replaceAll('_', ' '))}</p>`).join('')}
       ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`)}
     ${section('Review report', summaryHtml(card))}
+    ${securitySection(card, ago, modelName, agents)}
     ${card.column === 'review' ? `<section><h3 id="decision" tabindex="-1">Your decision</h3>${decisionHtml(card)}</section>` : ''}
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agents(card.reviewers)}</ul>` : ''))}
     ${section('Your own review', reviewedHtml(card))}

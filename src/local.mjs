@@ -67,20 +67,23 @@ export async function readSessions(projectDir) {
   return { sessions, found: files.length > 0 };
 }
 
-/** data/<project>/reviews/<pr>.json -> { [pr]: report } */
+/** data/<project>/reviews/<pr>.json -> { [pr]: report }, and <pr>-security.json -> { [pr]: report } */
 export async function readReports(dir) {
   const reports = {};
+  const security = {};
   const problems = [];
+  const notices = [];
   for (const name of await readdir(dir).catch(() => [])) {
-    const m = /^(\d+)\.json$/.exec(name);
+    const m = /^(\d+)(-security)?\.json$/.exec(name);
     if (!m) continue;
     try {
-      reports[m[1]] = JSON.parse(await readFile(join(dir, name), 'utf8'));
+      (m[2] ? security : reports)[m[1]] = JSON.parse(await readFile(join(dir, name), 'utf8'));
     } catch (e) {
-      problems.push(`Review report ${name} is not valid JSON: ${e.message}`);
+      // A broken security report is shown, but it never stops the board from merging or fixing.
+      (m[2] ? notices : problems).push(`${m[2] ? 'Security report' : 'Review report'} ${name} is not valid JSON: ${e.message}`);
     }
   }
-  return { reports, problems };
+  return { reports, security, problems, notices };
 }
 
 /** Screens in the design folder, with titles and sizes from canvas.json when there is one. */
