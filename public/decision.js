@@ -2,12 +2,13 @@
 // Only text in, text out: no page needed, so a test can read the markup.
 import { questions, readBrief } from './brief.js';
 import { esc } from './markdown.js';
+import { decisionQuestions, openFindingsOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
-/** "1 important, 2 minor" for the findings that are still open. */
-export function countsText(report) {
-  const open = (report?.findings ?? []).filter((f) => f.status !== 'resolved');
+/** "1 important, 2 minor" for the findings that are still open. A question the user answered with "nothing" or "later" is not. */
+export function countsText(report, answers = []) {
+  const open = openFindingsOf(report, answers);
   const text = KINDS.map(([kind, many]) => [open.filter((f) => f.severity === kind).length, kind, many]).filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
   const other = open.filter((f) => !KINDS.some(([kind]) => kind === f.severity)).length;
   if (other) text.push(`${other} other`);
@@ -22,11 +23,10 @@ export function verdictHtml(report) {
 
 const ASKS = { nothing: 'Asks nothing of this pull request', fix: 'Asks a change in this pull request', later: 'Work for later, not in this pull request' };
 
-/** The open questions of a report that come with answers to choose from, in the form `questionsHtml` draws. */
-export function reviewQuestions(report) {
-  return (report?.findings ?? [])
-    .filter((f) => f.severity === 'question' && f.status !== 'resolved' && Array.isArray(f.options) && f.options.length)
-    .map((f) => ({ item: f.title, q: String(f.title), about: String(f.plain ?? ''), options: f.options.map((o) => ({ text: String(o.text), detail: String(o.then ?? ''), line: ASKS[o.asks] ?? '', advised: o.advice === true })) }));
+/** The questions that stay under "Your decision": the open ones with answers to choose from, and those with an answer that asks a change. In the form `questionsHtml` draws. */
+export function reviewQuestions(report, answers = [], keep = null) {
+  return decisionQuestions(report, answers, keep)
+    .map(({ finding: f }) => ({ item: f.title, q: String(f.title), about: String(f.plain ?? ''), options: f.options.map((o) => ({ text: String(o.text), detail: String(o.then ?? ''), line: ASKS[o.asks] ?? '', advised: o.advice === true })) }));
 }
 
 const reasonId = (card, where) => `${where}-why-${card.id}`;
@@ -49,7 +49,7 @@ export function waitingReviewHtml(card, url) {
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
   return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>${verdictHtml(card.report) ? ` ${verdictHtml(card.report)}` : ''}
     <span class="muted">${esc(card.report?.summary ?? 'The review is in.')}</span>
-    <span class="muted counts">${esc(countsText(card.report))}</span>
+    <span class="muted counts">${esc(countsText(card.report, card.reviewAnswers))}</span>
     <span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
     ${reasonHtml(card, 'home')}</li>`;
 }

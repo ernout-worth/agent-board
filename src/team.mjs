@@ -1,5 +1,6 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
+import { openFindingsOf } from '../public/review.js';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -25,7 +26,7 @@ const overEffort = (x, lead) => EFFORTS.indexOf(x.effort) > EFFORTS.indexOf(lead
 
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect.
  * `parent` is the brief that a ticket comes from, if there is one. */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [] }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-5 medium`);
   const s = settings.roles[role];
@@ -117,6 +118,16 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n}\``,
     );
     if (earlierReport) lines.push('There is an earlier report in that file. This is the second round: read it before you overwrite it.');
+    // An answer is decided. The reviewer does not ask it again, and keeps the title, which is how the board finds the answer.
+    if (earlierReport && reviewAnswers.length) {
+      lines.push('', 'The user already answered these questions of the earlier report on the board. They are decided: do not ask them again, and keep each `title` exactly as it was.');
+      for (const a of reviewAnswers) {
+        const what = a.choice ? `chose "${a.choice}"${a.advised ? ' (your advice)' : ''}` : `wrote their own answer: "${a.own}"`;
+        const asks = { nothing: 'asks nothing of the pull request', later: 'is work for later', fix: 'asks a change in the pull request' }[a.choice ? a.asks : 'fix'];
+        lines.push(`- "${a.question}": the user ${what}. That ${asks}.`);
+      }
+      lines.push('Set a question to `resolved` when its answer asks nothing or is work for later, or when the change it asks is in the new commits. Otherwise leave it open: the answer goes to the coder again with "Fix selected".');
+    }
   } else if (role === 'coder' || role === 'designer') {
     if (!card?.number && !(role === 'designer' && brief)) throw new Error(`The ${role} needs a ticket.`);
     if (role === 'coder' && card.waitsOn.length) throw new Error(`${name} still waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}.`);
@@ -271,7 +282,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   };
   const active = cards.filter((c) => c.column !== 'done');
   add('Waiting for the user', [
-    ...active.filter((c) => c.column === 'review').map((c) => `${label(c)}: review report is in, ${(c.report.findings ?? []).filter((f) => f.status !== 'resolved').length} open findings. ${c.pr.url}`),
+    ...active.filter((c) => c.column === 'review').map((c) => `${label(c)}: review report is in, ${openFindingsOf(c.report, c.reviewAnswers).length} open findings. ${c.pr.url}`),
     ...active.filter((c) => c.column === 'brief').map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
   ]);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
@@ -309,3 +320,6 @@ export function findCard(cards, ref) {
 
 /** One line per idea typed on the board that the lead has not sorted yet. */
 export const waitingIdeas = (requests) => Object.values(requests).filter((r) => r.status === 'new').sort((a, b) => a.number - b.number).map((r) => `#${r.number} "${r.title}": ${r.url}`);
+
+/** One line per answer to a question of a review report that the lead has not handled yet: those that ask nothing, or work for later. */
+export const waitingReviewLines = (answers) => answers.map((a) => `PR #${a.pr}: "${a.question}" ${a.choice ? `chose "${a.choice}"` : `wrote "${a.own}"`}, asks ${a.asks} (review answer ${a.n})`);

@@ -13,6 +13,7 @@ import { buildFeedback, cleanOrder, feedbackColumn, cleanReason, feedbackBlocks,
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
+import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
 import { addIdea, commitMessages, decideFeedback, ideaToTicket, mergePr, readAccounts } from './src/github.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
@@ -58,7 +59,7 @@ async function fromGitHub(project, force) {
 async function projectData(project, force) {
   const [gh, local, designs] = await Promise.all([
     fromGitHub(project, force),
-    demo ? { sessions: demo.sessions(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests() } : readLocal(project, here),
+    demo ? { sessions: demo.sessions(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers() } : readLocal(project, here),
     project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
@@ -67,7 +68,7 @@ async function projectData(project, force) {
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [] } = gh.data ?? {};
   const order = demo ? demo.order : await readOrder(here, project.id);
-  const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, briefs: local.briefs, fixes: local.fixes });
+  const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, briefs: local.briefs, fixes: local.fixes, reviewAnswers: local.reviewAnswers });
   for (const card of board.cards) {
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
@@ -174,10 +175,23 @@ async function act(project, number, action, body) {
     else await writeFix(here, project.id, signal);
     return { message: 'The lead gets the signal.' };
   }
+  if (action === 'answer') {
+    // An answer is saved on this computer, next to the report. The report stays as it is, and nothing is written to GitHub.
+    try {
+      await giveReviewAnswer({
+        project: project.id, pr, report, body,
+        list: async () => (demo ? demo.reviewAnswers() : await readReviewAnswers(here, project.id))[number] ?? [],
+        save: async (answer) => (demo ? demo.reviewAnswer(answer) : await writeReviewAnswer(here, project.id, answer)),
+      });
+    } catch (e) {
+      throw new Refused(e.message);
+    }
+    return { message: 'Your answer is saved.' };
+  }
   if (action === 'fix') {
     let fix;
     try {
-      fix = fixRequest({ pr, report, picked: body.findings, note: body.note });
+      fix = fixRequest({ pr, report, picked: body.findings, note: body.note, answers: card.reviewAnswers });
     } catch (e) {
       throw new Refused(e.message);
     }
@@ -458,7 +472,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST') {
       // Only the board's own page may do this. A page on another site always sends its own origin.
       if (req.headers.origin !== `http://${req.headers.host}` || req.headers['content-type'] !== 'application/json') return send(res, 403, 'Forbidden');
-      const a = /^\/api\/projects\/([\w-]+)\/prs\/(\d+)\/(merge|fix|reviewed|withdraw)$/.exec(path);
+      const a = /^\/api\/projects\/([\w-]+)\/prs\/(\d+)\/(merge|fix|reviewed|withdraw|answer)$/.exec(path);
       const project = a && projects.find((p) => p.id === a[1]);
       const fb = /^\/api\/projects\/([\w-]+)\/feedback\/(?:(\d+)\/(accept|reject|ticket)|(order))$/.exec(path);
       const judge = fb && projects.find((p) => p.id === fb[1]);

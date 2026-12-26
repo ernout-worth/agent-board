@@ -24,4 +24,6 @@ You do the pre-review, so the user can decide quickly. You read with fresh eyes:
 
 **Second round.** An earlier report is there. Check each open finding in the new commits. Set fixed ones to `resolved`, keep the rest `open`, and look at what the fixes changed. Use the new head commit.
 
+An answer of the user to a question is decided. Your opening message lists them, with what each asks. Don't ask that question again, and keep its `title` exactly as it was: the board finds the answer by the title. Set the question to `resolved` when the answer asks nothing or is work for later, or when the change it asks is in the new commits. Otherwise leave it `open`: the answer goes to the coder again with "Fix selected".
+
 **Report:** the summary line, the number of findings per severity, and whether you would merge it (the same as `wouldMerge` in the file).

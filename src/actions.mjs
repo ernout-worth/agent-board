@@ -2,6 +2,7 @@
 import { checksState, isEpic, reportIsCurrent, splitTitle } from './board.mjs';
 import { ideaBlocks, isLoneIdea } from './ideas.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
+import { fixAnswers, hasOptions } from '../public/review.js';
 
 /** Why a PR can't be merged from the board. Empty means it can. */
 export function mergeBlocks(pr, report) {
@@ -29,14 +30,16 @@ export function squashMessage(pr, messages) {
 }
 
 /** Turns ticked findings into a fix request, or says what is wrong with the choice. */
-export function fixRequest({ pr, report, picked, note, now = new Date() }) {
+export function fixRequest({ pr, report, picked, note, answers = [], now = new Date() }) {
   if (pr.state !== 'OPEN') throw new Error('The PR is no longer open.');
   if (!reportIsCurrent(report, pr)) throw new Error('The report is about an older commit. Look at the newest report first.');
   const all = report.findings ?? [];
   if (!Array.isArray(picked) || picked.some((i) => !Number.isInteger(i) || !all[i] || all[i].status === 'resolved')) throw new Error('That choice of findings is not valid. Reload the page.');
   const text = typeof note === 'string' ? note.trim().slice(0, 4000) : '';
-  if (!picked.length && !text) throw new Error('Tick a finding or write what should change.');
-  return { pr: pr.number, headSha: pr.headSha, requestedAt: now.toISOString(), status: 'new', note: text, findings: [...new Set(picked)].map((i) => all[i]) };
+  // An answer to a question that asks a change goes along, also when nothing is ticked.
+  const decided = fixAnswers(report, answers);
+  if (!picked.length && !text && !decided.length) throw new Error('Tick a finding or write what should change.');
+  return { pr: pr.number, headSha: pr.headSha, requestedAt: now.toISOString(), status: 'new', note: text, findings: [...new Set(picked)].map((i) => all[i]), answers: decided };
 }
 
 /** "My review is done": the user looked at the PR on GitHub. */
@@ -68,6 +71,7 @@ export function fixInstructions({ project, card, fix, boardDir }) {
     `Work from commit \`${fix.headSha}\`. Follow "Findings from a review" in \`${boardDir}/team/roles/coder.md\`.`,
     'Commit and push only if the go you already have covers it. Otherwise stage and stop.',
     ...fix.findings.flatMap((f, i) => ['', `${i + 1}. ${f.title} (${f.severity})`, ...(f.file ? [`   Where: \`${f.file}${f.line ? `:${f.line}` : ''}\``] : []), `   What happens: ${f.plain}`, `   Review comment: ${f.comment}`]),
+    ...(fix.answers ?? []).flatMap((a, i) => ['', `Question ${i + 1}: ${a.question}`, `   What it is about: ${a.plain}`, `   The user's answer: ${a.own ? `their own words: ${a.own}` : `"${a.answer}"`}`, ...(a.then ? [`   What that means: ${a.then}`] : []), '   The user decided this. Build what the answer asks.']),
     ...(fix.note ? ['', 'The user also wrote:', fix.note] : []),
   ];
   return {
@@ -82,6 +86,55 @@ export function fixInstructions({ project, card, fix, boardDir }) {
 }
 
 export const MAX_ANSWER = 2000;
+
+/**
+ * Turns a click on an answer of a review report into an answer to save, or says in plain words why not.
+ * `pr` and `report` are as they are now, `headSha` is the commit the page showed, `answers` are those already given for this pull request.
+ */
+export function reviewAnswerRequest({ pr, report, headSha, question, choice, own, answers = [], now = new Date() }) {
+  if (!pr || pr.state !== 'OPEN') throw new Error('The PR is no longer open.');
+  if (!reportIsCurrent(report, pr)) throw new Error('The report is about an older commit. Look at the newest report first.');
+  if (headSha !== pr.headSha) throw new Error('The PR has new commits since you opened it. Look at it again.');
+  const asked = (report.findings ?? []).find((f) => hasOptions(f) && f.status !== 'resolved' && f.title === question);
+  if (!asked) throw new Error('That question is not open in the report any more. Reload the page.');
+  if (answers.some((a) => a.question === question)) throw new Error('This question already has an answer.');
+  const picked = typeof choice === 'string' ? asked.options.find((o) => o.text === choice) : null;
+  const text = typeof own === 'string' ? own.trim() : '';
+  if (choice != null && !picked) throw new Error('That is not one of the answers. Reload the page.');
+  if (picked && text) throw new Error('Choose an answer or write your own, not both.');
+  if (!picked && !text) throw new Error('Choose an answer, or write your own first.');
+  if (text.length > MAX_ANSWER) throw new Error(`Your answer is longer than ${MAX_ANSWER} characters. Make it shorter.`);
+  return {
+    n: Math.max(0, ...answers.map((a) => a.n)) + 1, pr: pr.number, headSha: pr.headSha, question,
+    choice: picked?.text ?? null, then: picked ? String(picked.then ?? '') : '', asks: picked ? picked.asks : 'fix', advised: Boolean(picked?.advice),
+    own: text, at: now.toISOString(), status: 'new',
+  };
+}
+
+/** What the lead does with an answer that asks nothing, or work for later. An answer that asks a change goes with the fix request. */
+export function reviewAnswerInstructions({ project, answer, url, boardDir }) {
+  const given = answer.choice ? `chose "${answer.choice}"${answer.advised ? ' (the answer the reviewer advised)' : ''}` : `wrote their own answer: ${answer.own}`;
+  const later = answer.asks === 'later';
+  return {
+    kind: 'review-answer',
+    project: project.id,
+    pr: answer.pr,
+    url,
+    message: [
+      `The user answered a question of the review report of PR #${answer.pr}${url ? ` (${url})` : ''} on the agent board.`,
+      `Question: ${answer.question}`,
+      `The user ${given}.`,
+      later
+        ? `That is work for later: ${String(answer.then).replace(/[.\s]+$/, '')}. Make one ticket of it, as in "Watching the board" in \`${boardDir}/team/roles/lead.md\`.`
+        : 'That asks nothing of this pull request. Nothing goes to the coder: tell the user in one line.',
+      'This is not a go to merge, push or change the pull request.',
+    ].join('\n'),
+    after: `node team.mjs review-answer-done ${project.id} ${answer.pr} ${answer.n}`,
+  };
+}
+
+/** The answers the lead has not handled yet, and that the lead must hear: those that ask nothing, or work for later. */
+export const waitingReviewAnswers = (byPr) => Object.values(byPr).flat().filter((a) => a.status === 'new' && a.choice && ['nothing', 'later'].includes(a.asks));
 
 /** Turns a click on an option, or a typed answer, into an answer to save. Or says in plain words why not. */
 export function answerRequest({ brief, question, choice, own, answers = [], now = new Date() }) {

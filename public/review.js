@@ -1,0 +1,48 @@
+// Where a question of a review report stands, once the user answered it. Pure: no page, no disk.
+// The server, the page and the counts on the card and on Home all use this, so they say the same.
+// An answer belongs to the pull request and the title of the question, from whatever round.
+
+/** A question that comes with answers to choose from. An older report has none, and its question keeps its tick box. */
+export const hasOptions = (f) => f?.severity === 'question' && Array.isArray(f.options) && f.options.length > 0;
+
+/** The answer to a question: the first one given, by its title. */
+export const answerOf = (answers, f) => (answers ?? []).find((a) => a.question === f?.title) ?? null;
+
+/** What an answer asks of the pull request: nothing, a change (also for the user's own words) or work for later. */
+export const asksOf = (a) => (a.choice ? a.asks : 'fix');
+
+/**
+ * Where a finding of the newest report stands:
+ * 'resolved' (done), 'plain' (no question with answers: it has a tick box), 'open' (no answer yet),
+ * 'fix' (an answer that asks a change, still to go to the coder) or 'gone' (an answer that asks nothing, or work for later).
+ */
+export function placeOf(f, answers) {
+  if (f.status === 'resolved') return 'resolved';
+  if (!hasOptions(f)) return 'plain';
+  const a = answerOf(answers, f);
+  if (!a) return 'open';
+  return asksOf(a) === 'fix' ? 'fix' : 'gone';
+}
+
+/** The findings that are still open: a question with an answer that asks nothing, or work for later, is not. */
+export const openFindingsOf = (report, answers) => (report?.findings ?? []).filter((f) => !['resolved', 'gone'].includes(placeOf(f, answers)));
+
+/**
+ * The questions that stay under "Your decision": [{ finding, answer }]. `answer` is null for a question without one.
+ * `keep` is the title of a question that was answered just now with "nothing" or "later": it stays on the screen, as the line that says what you chose, until the page is left.
+ */
+export const decisionQuestions = (report, answers, keep = null) =>
+  (report?.findings ?? []).filter((f) => ['open', 'fix'].includes(placeOf(f, answers)) || (keep != null && f.title === keep && placeOf(f, answers) === 'gone')).map((finding) => ({ finding, answer: answerOf(answers, finding) }));
+
+/** The answers that ask a change in the newest report, as the fix request carries them. */
+export const fixAnswers = (report, answers) =>
+  decisionQuestions(report, answers).flatMap(({ finding, answer }) => (answer ? [{ question: finding.title, plain: String(finding.plain ?? ''), answer: answer.choice ?? null, then: answer.then ?? '', own: answer.own ?? '' }] : []));
+
+/** What happens now, in the words under the question after the click. */
+export function afterText(a) {
+  const asks = asksOf(a);
+  const hears = ' A lead that watches the board hears it now; otherwise at the next /team.';
+  if (asks === 'nothing') return `Nothing changes in this pull request. You can merge.${hears}`;
+  if (asks === 'later') return `The lead makes a ticket for later. You can merge.${hears}`;
+  return 'It goes to the coder when you click Fix selected.';
+}

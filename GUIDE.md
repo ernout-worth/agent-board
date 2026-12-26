@@ -196,7 +196,7 @@ A ticket in **Your review** is waiting for you. Click it and read the review rep
 
 - **Important:** should be fixed before you say yes.
 - **Minor:** real, but it can wait.
-- **Question:** a choice about what the product should do, which only you can make. It comes with two or three answers; the reviewer's advice is marked, and each answer says what happens if you pick it and whether it asks nothing of this pull request, a change in it, or work for later. For now you tell the lead your choice in the chat.
+- **Question:** a choice about what the product should do, which only you can make. It comes with two or three answers; the reviewer's advice is marked, and each answer says what happens if you pick it and whether it asks nothing of this pull request, a change in it, or work for later. Click an answer, or write your own and press Send. An answer that asks nothing, or is work for later, takes the question off your list, and the line under it says you can merge; the lead makes a ticket for work for later. An answer that asks a change, or your own words, goes to the coder with **Fix selected**, also when you tick nothing. Answers stay on this computer; nothing goes to GitHub.
 
 Above the summary stands the reviewer's advice on the whole pull request: a green **Would merge** or a red **Would not merge yet**, always with the words. It is advice, not a lock: the merge button doesn't look at it. An older report has no such line.
 

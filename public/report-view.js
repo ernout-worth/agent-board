@@ -4,13 +4,14 @@ import { link, state } from './shared.js';
 
 export const SEVERITY = { important: 'Important', minor: 'Minor', question: 'Question' };
 
-/** A finding of one report. `rep` is the report it is in; `key` keeps the open state apart from the other report's. */
-export function findingHtml(x, i, rep, key = 'f') {
+/** A finding of one report. `rep` is the report it is in; `key` keeps the open state apart from the other report's. `given` is the user's answer to a question. */
+export function findingHtml(x, i, rep, key = 'f', given = null) {
   const where = x.file ? `${x.file}${x.line ? `:${x.line}` : ''}` : null;
   const blob = where && rep.headSha ? `https://github.com/${state.data.repo}/blob/${rep.headSha}/${x.file.split('/').map(encodeURIComponent).join('/')}${x.line ? `#L${Number(x.line)}` : ''}` : null;
   return `<details class="finding sev-${esc(x.severity)}" data-key="${key}${i}">
-    <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span> <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}</summary>
+    <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span> <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
     <p>${esc(x.plain)}</p>
+    ${given ? `<p class="answered"><strong>Your answer</strong>: “${esc(given.choice ?? given.own)}”</p>` : ''}
     ${x.why ? `<h4>Why it matters</h4><p>${esc(x.why)}</p>` : ''}
     ${x.code ? `<h4>The code</h4><pre><code>${esc(x.code)}</code></pre>` : ''}
     ${blob ? `<p class="where">${link(blob, where)}</p>` : ''}
