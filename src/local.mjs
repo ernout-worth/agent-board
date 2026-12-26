@@ -72,16 +72,18 @@ export async function readReports(dir) {
   const reports = {};
   const security = {};
   const problems = [];
+  const notices = [];
   for (const name of await readdir(dir).catch(() => [])) {
     const m = /^(\d+)(-security)?\.json$/.exec(name);
     if (!m) continue;
     try {
       (m[2] ? security : reports)[m[1]] = JSON.parse(await readFile(join(dir, name), 'utf8'));
     } catch (e) {
-      problems.push(`${m[2] ? 'Security report' : 'Review report'} ${name} is not valid JSON: ${e.message}`);
+      // A broken security report is shown, but it never stops the board from merging or fixing.
+      (m[2] ? notices : problems).push(`${m[2] ? 'Security report' : 'Review report'} ${name} is not valid JSON: ${e.message}`);
     }
   }
-  return { reports, security, problems };
+  return { reports, security, problems, notices };
 }
 
 /** Screens in the design folder, with titles and sizes from canvas.json when there is one. */

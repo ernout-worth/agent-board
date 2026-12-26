@@ -19,7 +19,7 @@ const FOLLOW_MS = 3000;
 function renderSync() {
   const d = state.data;
   $('sync').textContent = state.failed ? 'Not connected to the board' : d?.readAt ? `GitHub read ${ago(d.readAt)}` : '';
-  const problems = state.failed ? [state.failed] : (d?.problems ?? []);
+  const problems = state.failed ? [state.failed] : [...(d?.problems ?? []), ...(d?.notices ?? [])];
   $('problems').innerHTML = problems.map((p) => `<p class="notice" role="alert">${esc(p)}</p>`).join('');
 }
 

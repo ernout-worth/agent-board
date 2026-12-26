@@ -61,6 +61,7 @@ async function projectData(project, force) {
     project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
+  const notices = local.notices ?? [];
   if (gh.error) problems.push(gh.error);
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [] } = gh.data ?? {};
@@ -89,6 +90,7 @@ async function projectData(project, force) {
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,
+    notices,
     designs,
     ...board,
   };

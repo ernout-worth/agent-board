@@ -200,7 +200,8 @@ test('the reader keeps <n>-security.json apart from <n>.json, and a plan has its
     const got = await readReports(reviews);
     assert.equal(got.reports[7].headSha, 'a');
     assert.equal(got.security[7].headSha, 'b');
-    assert.equal(got.problems.length, 1);
+    assert.equal(got.problems.length, 0); // a broken security report stops nothing
+    assert.equal(got.notices.length, 1);
     const [p] = await readPlans(root, 'p');
     assert.equal(p.tickets, 1); // security.md is no ticket
     assert.equal(p.security, 'Fine.');
