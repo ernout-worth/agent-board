@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { approveButton, countsText, reasonHtml, reviewQuestions, verdictHtml, waitingReviewHtml } from '../public/decision.js';
+import { approveHtml } from '../public/approve.js';
+import { parseBrief } from '../src/board.mjs';
 import { questionsHtml } from '../public/questions.js';
 
 const report = { summary: 'Works, one message leaks.', findings: [{ severity: 'important' }, { severity: 'minor' }, { severity: 'minor' }, { severity: 'question' }, { severity: 'important', status: 'resolved' }] };
@@ -64,4 +67,23 @@ test('a brief’s question looks as it did: the lead’s advice, no extra line',
   const html = questionsHtml([{ item: 'Q', q: 'Q', options: [{ text: 'A', advised: true }, { text: 'B' }], advice: null }], { inline: (t) => t });
   assert.match(html, /The lead’s advice/);
   assert.doesNotMatch(html, /class="about"|detail line/);
+});
+
+test('the line with the reason has its own class, not `why`, and the button still points at it', () => {
+  const blocked = card({ mergeBlocks: ['The checks are still running.'] });
+  const home = waitingReviewHtml(blocked, '#x');
+  assert.match(home, /<p class="muted merge-why" id="home-why-issue-4">/);
+  assert.match(reasonHtml(blocked, 'panel'), /^<p class="muted merge-why" id="panel-why-issue-4">/);
+  for (const html of [home, reasonHtml(blocked, 'panel')]) assert.doesNotMatch(html, /class="(?:[^"]* )?why[" ]/);
+  const brief = approveHtml({ ...{ slug: 'returns', path: 'data/demo/briefs/returns.md', ...parseBrief('## What it is\n- Returns.\n\n## Open questions\n- How long?\n- Who pays?\n', 'returns') }, answers: [], approval: null }, { to: 'demo/briefs/returns', ago: () => 'just now' });
+  assert.match(brief, /aria-describedby="approve-returns-why"/);
+  assert.match(brief, /<p class="muted merge-why" id="approve-returns-why">/);
+  assert.doesNotMatch(brief, /class="(?:[^"]* )?why[" ]/);
+});
+
+test('style.css has no rule that puts the bare class `why` in a grid or gives it a background', async () => {
+  const css = (await readFile(new URL('../public/style.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const bare = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, sel]) => sel.split(',').some((s) => /(^|[\s>+~])\.why\b/.test(s.trim()) && !/\.t\.why\b/.test(s)));
+  assert.deepEqual(bare.map(([, sel]) => sel.trim()), []);
+  assert.match(css, /\.t\.why \{ grid-column: span 7; background: var\(--blue-bg\)/);
 });

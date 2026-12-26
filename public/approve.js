@@ -24,6 +24,6 @@ export function approveHtml(b, { scope = '', to, ago, asking = false, busy = fal
     return `<div class="approve" ${attrs}><p id="${esc(id)}-ask" role="group"><strong>${ASK}</strong></p>
       <div class="actions"><button type="button" id="${esc(id)}-yes" data-approve-yes${busy ? ' disabled' : ''}>${busy ? 'Sending…' : 'Yes, approve it'}</button> <button type="button" class="quiet" id="${esc(id)}-no" data-approve-no${busy ? ' disabled' : ''}>Not yet</button></div>${fail}</div>`;
   }
-  const reason = why.length ? `<p class="muted why" id="${esc(id)}-why">${esc(why.join(' '))}</p>` : '';
+  const reason = why.length ? `<p class="muted merge-why" id="${esc(id)}-why">${esc(why.join(' '))}</p>` : '';
   return `<div class="approve" ${attrs}><div class="actions"><button type="button" id="${esc(id)}" data-approve-ask${why.length ? ` disabled aria-describedby="${esc(id)}-why"` : ''}>Approve the brief</button></div>${reason}${fail}</div>`;
 }
