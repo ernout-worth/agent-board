@@ -67,7 +67,7 @@ async function projectData(project, force) {
   const notices = local.notices ?? [];
   if (gh.error) problems.push(gh.error);
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
-  const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [] } = gh.data ?? {};
+  const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], releases = null } = gh.data ?? {};
   const order = demo ? demo.order : await readOrder(here, project.id);
   const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, briefs: local.briefs, fixes: local.fixes, reviewAnswers: local.reviewAnswers });
   for (const card of board.cards) {
@@ -84,6 +84,7 @@ async function projectData(project, force) {
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
     docs,
+    releases,
     feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
     map: mapOf(project, map, local.mapDraft),
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
