@@ -1,5 +1,6 @@
 // What was merged under the path of an environment, for the tab Releases. Pure functions: github.mjs asks GitHub, the page draws.
 // The board sees when something was merged under a path, never whether it runs there.
+import { keysInTitle } from './board.mjs';
 import { docsQuery, readDocs } from './docs.mjs';
 
 export const RELEASES_TAB = { id: 'releases', name: 'Releases', path: 'docs/releases.md' };
@@ -44,7 +45,7 @@ export function environmentsOf(text) {
 /** The one GraphQL question for the environments `askedEnvironments` gives (each with its `i`), with a part of its own for each: the commits that changed that path, with their merged pull request. Only a question, never a mutation. */
 export function releasesQuery(envs) {
   const part = (e) => `e${e.i}:history(path:${JSON.stringify(e.path)},first:${HISTORY}){pageInfo{hasNextPage} nodes{oid committedDate messageHeadline associatedPullRequests(first:5){nodes{number title url body state mergedAt mergeCommit{oid}}}}}`;
-  return `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name target{... on Commit{${envs.map(part).join(' ')}}}}}}`;
+  return `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name target{... on Commit{oid ${envs.map(part).join(' ')}}}}}}`;
 }
 
 /** The commit named by the line `Built from: <commit>` in the text of a pull request, or null. */
@@ -86,7 +87,7 @@ export function rowsOf(nodes, repo) {
 const sameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
 
 /**
- * What the page gets: { doc, branch, environments: [{ name, what, path, rows, more, error }], error }.
+ * What the page gets: { doc, branch, head, environments: [{ name, what, path, rows, more, error }], error }.
  * `doc` is the releases document as `readDocs` gives it, `history` the answer of `releasesQuery` (the `defaultBranchRef`), `error` a sentence when that question failed.
  */
 export function releasesOf({ doc, repo, history = null, error = null }) {
@@ -95,7 +96,7 @@ export function releasesOf({ doc, repo, history = null, error = null }) {
     const part = history?.target?.[`e${i}`];
     return { ...e, rows: e.path && part ? rowsOf(part.nodes, repo) : [], more: Boolean(part?.pageInfo?.hasNextPage), error: null };
   });
-  return { doc: { path: doc.path, url: doc.url, title: doc.title, text: doc.text }, branch, environments, error };
+  return { doc: { path: doc.path, url: doc.url, title: doc.title, text: doc.text }, branch, head: history?.target?.oid ?? null, environments, error };
 }
 
 /** Only the environments with a path are asked about. The index in the answer is the index among all environments. */
@@ -109,3 +110,186 @@ export const releasesDocOf = (repository, repo) => {
   const tab = readDocs(repository, repo, [RELEASES_TAB])[0];
   return tab ? { ...tab.docs[0], branch: repository?.defaultBranchRef?.name } : null;
 };
+
+/* ---------- which tickets went with a build ---------- */
+
+/** How many commits of one compare are read. Past that the tab says "and more". */
+export const COMPARE_MAX = 1000;
+
+export const pairKey = (a, b) => `${String(a).toLowerCase()}...${String(b).toLowerCase()}`;
+
+/**
+ * The pairs of commits that GitHub still has to compare, as [from, to]: each build with the build before it in the same environment, the newest build with the head of the default branch,
+ * and, for a build that is `behind` its predecessor, the other way round (what is no longer in it). `got` holds the answers so far, by pair: { status, shas, total } or null for a pair that could not be read.
+ */
+export function comparesNeeded(rel, got = new Map()) {
+  const need = new Map();
+  const want = (a, b) => {
+    if (!got.has(pairKey(a, b))) need.set(pairKey(a, b), [a, b]);
+  };
+  for (const env of rel?.environments ?? []) {
+    const builds = env.rows.filter((r) => r.kind === 'build');
+    builds.forEach((row, i) => {
+      const before = builds[i + 1];
+      if (!before) return;
+      want(before.built, row.built);
+      if (got.get(pairKey(before.built, row.built))?.status === 'behind') want(row.built, before.built);
+    });
+    if (builds[0] && rel.head) want(builds[0].built, rel.head);
+  }
+  return [...need.values()];
+}
+
+/**
+ * The releases with the answers of the compares on them: a build row gets `versus` ({ base, result, back }, or null for the first build the board sees), an environment with a build gets `pending` ({ base, head, result }).
+ * `result` is null when GitHub could not be asked; `more` says there are more commits than were read.
+ */
+export function attachCompares(rel, got) {
+  if (!rel) return rel;
+  const result = (a, b) => {
+    const r = got.get(pairKey(a, b));
+    return r ? { status: r.status, shas: r.shas, more: r.total > r.shas.length } : null;
+  };
+  return {
+    ...rel,
+    environments: rel.environments.map((env) => {
+      const builds = env.rows.filter((r) => r.kind === 'build');
+      const rows = env.rows.map((row) => {
+        if (row.kind !== 'build') return row;
+        const before = builds[builds.indexOf(row) + 1];
+        if (!before) return { ...row, versus: null };
+        const main = result(before.built, row.built);
+        return { ...row, versus: { base: before.built, result: main, back: main?.status === 'behind' ? result(row.built, before.built) : null } };
+      });
+      return { ...env, rows, pending: builds[0] && rel.head ? { base: builds[0].built, head: rel.head, result: result(builds[0].built, rel.head) } : null };
+    }),
+  };
+}
+
+/** The lines under `## Click through` in the text of a ticket, up to the next heading, or null when there are none. */
+export function clickThrough(text) {
+  let inside = false;
+  let fence = false;
+  const out = [];
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    else if (!fence) {
+      const heading = line.match(/^(#{1,6}) +(.+?) *#*\s*$/);
+      if (heading) {
+        if (inside) break;
+        inside = heading[1].length === 2 && /^click through$/i.test(heading[2]);
+        continue;
+      }
+    }
+    if (inside) out.push(line);
+  }
+  return out.join('\n').replace(/<!--[\s\S]*?-->/g, '').trim() || null;
+}
+
+const byNumber = (a, b) => a.number - b.number;
+
+/**
+ * The releases for the page: every build and change with its tickets (a build: `counts` { prs, tickets, lines, commits }, the tickets under their epic with and without lines, the pull requests without a ticket), and per environment what is merged and in no build.
+ * `cards` and `epics` are the board's, `prs` all pull requests of the repository (with `closes`, `mergeCommit` and `body`).
+ * A pull request went with a build when its merge commit is among the commits of the compare; its ticket is the issue it closes, as on the board. A pull request with `Built from:` is no ticket's work.
+ * Nothing in `rel` is changed. The commits themselves are dropped: the page gets counts and tickets.
+ */
+export function withTickets(rel, { cards, epics, prs }) {
+  if (!rel) return rel;
+  const cardOf = new Map(cards.filter((c) => c.number != null).map((c) => [c.number, c]));
+  const cardOfKey = new Map(cards.filter((c) => c.number != null && c.key).map((c) => [c.key.toUpperCase(), c]));
+  const prOfCommit = new Map(prs.filter((p) => p.state === 'MERGED' && p.mergeCommit?.oid).map((p) => [p.mergeCommit.oid, p]));
+  const prOfNumber = new Map(prs.map((p) => [p.number, p]));
+  const ticketsOfPr = (pr) => {
+    const closed = (pr.closes ?? []).filter((n) => cardOf.has(n));
+    if (closed.length) return closed.map((n) => cardOf.get(n));
+    const start = /^[A-Z][A-Z0-9]*-\d+[^·:]*(?=[·:])/.exec(pr.title)?.[0] ?? '';
+    return [...keysInTitle(start)].map((k) => cardOfKey.get(k.toUpperCase())).filter(Boolean);
+  };
+  const epicOf = (card) => epics.find((e) => e.number === card.epic);
+  const groups = (tickets) => {
+    const out = new Map();
+    for (const t of [...tickets].sort(byNumber)) {
+      const e = epicOf(t.card);
+      const id = e?.number ?? null;
+      if (!out.has(id)) out.set(id, { epic: e ? { number: e.number, key: e.key, name: e.name } : null, tickets: [] });
+      out.get(id).tickets.push(t);
+    }
+    const order = new Map(epics.map((e, i) => [e.number, i]));
+    return [...out.values()].sort((a, b) => (a.epic ? order.get(a.epic.number) : Infinity) - (b.epic ? order.get(b.epic.number) : Infinity));
+  };
+  const show = (t, lines) => ({ number: t.number, id: t.card.id, key: t.card.key, name: t.card.name, lines: lines ? clickThrough(t.card.body) : null, also: t.also });
+  const showGroups = (list, lines = true) => groups(list).map((g) => ({ epic: g.epic, tickets: g.tickets.map((t) => show(t, lines)) }));
+  const loose = (pr) => ({ number: pr.number, title: pr.title, url: pr.url });
+
+  return {
+    ...rel,
+    environments: rel.environments.map((env) => {
+      // The pull requests whose merge commit is one of the rows under the path: their ticket also changed something there.
+      const changed = new Set(env.rows.filter((r) => r.kind === 'change').flatMap((r) => r.prs.map((p) => p.number)));
+      /** The pull requests among `shas`: their tickets, the pull requests without one, and the commits without a pull request. */
+      const collect = (shas) => {
+        const tickets = new Map();
+        const noTicket = [];
+        let without = 0;
+        let count = 0;
+        for (const sha of shas) {
+          const pr = prOfCommit.get(sha);
+          if (!pr) without++;
+          else if (!builtFrom(pr.body)) {
+            count++;
+            const found = ticketsOfPr(pr);
+            if (!found.length) noTicket.push(loose(pr));
+            for (const card of found) {
+              const t = tickets.get(card.number) ?? { number: card.number, card, also: false };
+              t.also ||= changed.has(pr.number);
+              tickets.set(card.number, t);
+            }
+          }
+        }
+        return { count, all: [...tickets.values()], noTicket, without };
+      };
+      /** What the page shows of a build, or of what is merged and in no build. */
+      const report = (shas) => {
+        const { count, all, noTicket, without } = collect(shas);
+        const withLines = all.filter((t) => clickThrough(t.card.body));
+        return {
+          counts: { prs: count, tickets: all.length, lines: withLines.length, commits: without },
+          withLines: showGroups(withLines),
+          withoutLines: showGroups(all.filter((t) => !withLines.includes(t))),
+          noTicket,
+        };
+      };
+      const lost = (back) => {
+        if (!back) return null;
+        const { count, all, noTicket } = collect(back.shas);
+        return { prs: count, groups: showGroups(all, false), noTicket, more: back.more };
+      };
+      const rows = env.rows.map((row) => {
+        if (row.kind === 'build') {
+          const { versus, ...rest } = row;
+          const r = versus?.result;
+          if (!versus) return { ...rest, first: true };
+          if (!r) return { ...rest, failed: true };
+          return {
+            ...rest,
+            status: r.status,
+            more: r.more,
+            ...report(r.shas),
+            // Rolled back: what was in the build before and is no longer.
+            lost: r.status === 'behind' ? lost(versus.back) : undefined,
+          };
+        }
+        const found = row.prs.flatMap((p) => ticketsOfPr(prOfNumber.get(p.number) ?? { ...p, closes: [] }));
+        const tickets = [...new Map(found.map((c) => [c.number, c])).values()];
+        return { ...row, tickets: showGroups(tickets.map((card) => ({ number: card.number, card, also: false }))).flatMap((g) => g.tickets), noTicket: row.prs.length && !tickets.length ? row.prs.map((p) => ({ number: p.number, title: p.title, url: p.url })) : [] };
+      });
+      const { pending, ...rest } = env;
+      return {
+        ...rest,
+        rows,
+        pending: pending ? (pending.result ? { ...report(pending.result.shas), base: pending.base, more: pending.result.more } : { failed: true, base: pending.base }) : null,
+      };
+    }),
+  };
+}

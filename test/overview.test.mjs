@@ -214,6 +214,8 @@ test('a project that could not be read is not "nothing is waiting": not when the
     assert.match(html, /<a href="#\/bad\/home">Project bad<\/a>/);
     assert.match(html, /Something may be waiting here\./);
     assert.doesNotMatch(html, /\.\./);
+    // Not in the heading of the block either: it must not say "nothing waiting" over a line that says something may.
+    assert.doesNotMatch(html, /nothing waiting/);
     // The project that could be read is still said to be quiet, and only that one.
     assert.match(html, /Nothing is waiting in <a href="#\/one\/home">Project one<\/a>\./);
     assert.doesNotMatch(html, /Nothing is waiting in [^.]*Project bad/);

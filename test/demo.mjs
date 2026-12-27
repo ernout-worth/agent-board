@@ -2,6 +2,7 @@
 // The demo moves one ticket every 20 seconds, to show cards changing column.
 import { createHash } from 'node:crypto';
 import { releasesOf } from '../src/releases.mjs';
+import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
@@ -36,27 +37,9 @@ const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.
 // An invented security document for the demo shop.
 const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
 
-// An invented document about releases, with two invented environments. Paths, names and commits are made up.
-const RELEASES = '# Releases of the demo shop\n\n## Environments\n- `speeltuin`: where we try things out\n  - path: `omgevingen/speeltuin/`\n- `proefdraai`: the dress rehearsal\n  - path: `omgevingen/proefdraai/`\n\n## When we roll out\nAfter the user says so, on a working day.\n\n## Who rolls out\nThe lead, with the user.\n\n## How GitHub sees it\nA merge under the path of an environment is a change. A pull request that puts a new build in the folder says `Built from: <commit>`.\n\n## When it fails\nSay so in the chat; the user decides.\n';
-const NONE = '# Releases of the greenhouse\n\n## Environments\nNone.\n\n## When we roll out\nNothing is rolled out.\n';
-const releaseDoc = (text, repo) => ({ path: 'docs/releases.md', url: `https://github.com/${repo}/blob/main/docs/releases.md`, title: titleOf(text, 'releases.md'), text, branch: 'main' });
-// One commit under a path, as GitHub gives it: `pr` is the merged pull request with its text.
-const under = (at, c, n, title, body = '') => ({ oid: c.repeat(40), committedDate: hours(at), messageHeadline: title, associatedPullRequests: { nodes: n ? [{ number: n, title, url: `https://github.com/${REPO}/pull/${n}`, body, state: 'MERGED', mergedAt: hours(at), mergeCommit: { oid: c.repeat(40) } }] : [] } });
-const built = (c) => `Puts a new build in the folder.\n\nBuilt from: ${c.repeat(7)}`;
-const demoReleases = () => releasesOf({
-  doc: releaseDoc(RELEASES, REPO),
-  repo: REPO,
-  history: { name: 'main', target: {
-    e0: { pageInfo: { hasNextPage: false }, nodes: [
-      under(1, 'a', 61, 'Build 4: new return form', built('4')),
-      under(3, 'b', 60, 'Build 4, first step: the images', built('4')),
-      under(7, 'c', 58, 'Turn the shop banner off'),
-      under(30, 'd', 55, 'Build 3: faster order list', built('3')),
-      { ...under(50, 'e', 0, 'Fix a typo in the settings') },
-    ] },
-    e1: { pageInfo: { hasNextPage: false }, nodes: [under(26, 'f', 54, 'Build 2: sign in with a link', built('2')), under(120, '9', 40, 'Set the shop name')] },
-  } },
-});
+// The invented releases of the demo shop, in test/demo-releases.mjs: its tickets and pull requests are part of the demo's issues and pull requests below.
+const shop = () => (shopReleases ??= demoReleasesData({ repo: REPO, hours, issue, pull }));
+let shopReleases;
 
 const RAW_DOCS = [
   { id: 'adr', name: 'ADR', readme: '# Decisions\n\n## Accounts\n- [Use the email address to sign in](0001-use-email-for-sign-in.md)\n\n## Orders\n| Decision | Status |\n|---|---|\n| [Orders are never deleted](0002-orders-are-never-deleted.md) | Proposed |\n| [Gone](0099-missing.md) | - |\n', docs: [
@@ -223,7 +206,7 @@ export function demoProject() {
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n' },
       map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: mapText(), version: createHash('sha1').update(mapText()).digest('hex') },
       docs: docsOf(applied()),
-      releases: demoReleases(),
+      releases: shop().releases,
       isPrivate: true,
       external: {},
       issues: [
@@ -250,7 +233,7 @@ export function demoProject() {
         issue(21, 'Show delivery times per country', { labels: ['idea', 'epic:3'], body: 'Not an epic, so no epic.', createdAt: hours(23) }),
         issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7' }),
-      ].map(decided).concat(typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
+      ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(11, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in', ...(merged ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) }),
         ...(moved() ? [pull(12, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
@@ -259,6 +242,7 @@ export function demoProject() {
         pull(24, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] }), // its checks still run: it waits for you and can't be merged yet
         pull(25, 'DEMO-11 · Product photos', { closes: [], state: 'MERGED', mergedAt: hours(3), branch: 'feature/demo-11-photos' }), // merged, but it did not say Closes: the issue is still open
         pull(26, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
+        ...shop().prs,
         pull(10, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
     }),
