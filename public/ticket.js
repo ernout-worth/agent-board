@@ -1,6 +1,6 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { approveButton, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, verdictHtml } from './decision.js';
+import { approveButton, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, hasOptions, placeOf, securityPicksOf } from './review.js';
@@ -58,8 +58,9 @@ function decisionHtml(card) {
     const count = open.length + security.length;
     const left = count ? ` ${count === 1 ? 'One finding is' : `${count} findings are`} still open.` : '';
     const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected.` : ''}`;
+    const stays = staysOpenText(card);
     const waits = card.waitsOn.length ? ` The ticket still waits on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
-    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${asks}${waits} The commits become one commit. You can't undo this here.</p>
+    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
   const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span>${esc(f.title)}</span></label></li>`).join('');
@@ -128,7 +129,8 @@ export function ticketHtml(card, d, r) {
     </header>
     ${section('Agent', card.brief ? '' : sessions ? `<ul class="plain">${sessions}</ul>` : `<p class="muted">${card.column === 'ready' || card.column === 'brief' ? 'Nobody has started on this yet.' : 'No session matches this ticket. The work was probably done inside another session.'}</p>`)}
     ${section('Pull request', pr && `<p>${link(pr.url, `#${pr.number} ${pr.title}`)}</p>
-      <p class="tags"><span class="tag">${pr.isDraft ? 'Draft' : pr.state === 'MERGED' ? `Merged ${esc(ago(pr.mergedAt))}` : pr.state === 'OPEN' ? 'Open' : 'Closed'}</span>${checksTag(pr.checksState)}${conflictTag(pr)}<span class="tag">${pr.changedFiles} files, +${pr.additions} −${pr.deletions}</span></p>
+      <p class="tags"><span class="tag">${pr.isDraft ? 'Draft' : pr.state === 'MERGED' ? `Merged ${esc(ago(pr.mergedAt))}` : pr.state === 'OPEN' ? 'Open' : 'Closed'}</span>${checksTag(pr.checksState)}${conflictTag(pr)}${openMarksHtml(card)}<span class="tag">${pr.changedFiles} files, +${pr.additions} −${pr.deletions}</span></p>
+      ${openNoteHtml(card)}
       ${pr.checks.filter((c) => !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.result)).map((c) => `<p>${link(c.url, c.name)}: ${esc(String(c.result).toLowerCase().replaceAll('_', ' '))}</p>`).join('')}
       ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`)}
     ${section('Review report', summaryHtml(card))}

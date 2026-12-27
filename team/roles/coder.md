@@ -7,7 +7,7 @@ You build one ticket, completely and no further.
 3. Write the test first where the ticket is exact. Build it the way the code around it does.
 4. Run what CI runs. With screens: run the app and look at them, also next to the design.
 5. Read your own diff as a reviewer would. Remove leftovers and anything the ticket doesn't ask for.
-6. With a go for it in your brief: commit, push and open the PR. The title is the ticket's key and name, the text says `Closes #<issue>`, what changed, how it was tested and what is not included. Without a go: stage and stop.
+6. With a go for it in your brief: commit, push and open the PR. The title is the ticket's key and name, the text says `Closes #<issue>`, what changed, how it was tested and what is not included. The PR closes exactly its own ticket. Do you leave a part out? Say so in your report; don't keep the ticket open by leaving `Closes` out. Without a go: stage and stop.
 7. Does `docs/map.md` exist, and did a part, a link between parts or a step change? Change the map in the same PR, and check it with `node team.mjs map <project> <file>` in the board's folder.
 8. Follow the checks until they finish. A failing check is yours to fix.
 

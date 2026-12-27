@@ -125,8 +125,8 @@ export function columnFor({ issue, pr, sessions, report, fix }) {
   if (pr?.state === 'OPEN' && !pr.isDraft) return reportIsCurrent(report, pr) ? 'review' : 'prereview';
   if (pr?.state === 'OPEN') return 'building';
   if (labels.includes('brief')) return 'brief';
-  // A merged PR on an issue that is still open means work is left, so it is not done.
-  if (labels.includes('building') || sessions.some((s) => !s.isArchived)) return 'building';
+  // A merged PR on an issue that is still open: the lead closes the ticket or writes a new one for what is left. It is never Ready again.
+  if (pr?.state === 'MERGED' || labels.includes('building') || sessions.some((s) => !s.isArchived)) return 'building';
   return 'ready';
 }
 
@@ -214,6 +214,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         labels: issue.labels,
         column,
         leftOpen: issue.state === 'OPEN' && pr?.state === 'MERGED',
+        // Found by the key in its title only: merging it leaves the issue open.
+        wontClose: issue.state === 'OPEN' && pr?.state === 'OPEN' && !pr.closes.includes(issue.number),
         dropped: issue.stateReason === 'NOT_PLANNED',
         dependsOn,
         waitsOn: column === 'done' ? [] : dependsOn.filter((d) => d.state !== 'CLOSED'),

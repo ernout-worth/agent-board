@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { approveButton, countsText, reasonHtml, reviewQuestions, verdictHtml, waitingReviewHtml } from '../public/decision.js';
+import { approveButton, countsText, openMarksHtml, openNoteHtml, staysOpenText, reasonHtml, reviewQuestions, verdictHtml, waitingReviewHtml } from '../public/decision.js';
 import { approveHtml } from '../public/approve.js';
 import { parseBrief } from '../src/board.mjs';
 import { questionsHtml } from '../public/questions.js';
@@ -125,4 +125,17 @@ test('the count on the card and on Home takes the open security findings along, 
   assert.equal(allOpenOf({ ...c, securityReport: null }).length, 4);
   assert.match(waitingReviewHtml(c, '#/x'), /2 important, 3 minor, 2 questions/);
   assert.match(waitingReviewHtml({ ...c, securityCurrent: false }, '#/x'), /1 important, 2 minor, 1 question</);
+});
+
+test('the marks, the panel line and the merge question say in words that the ticket stays open', () => {
+  assert.equal(openMarksHtml(card()), '');
+  assert.equal(openNoteHtml(card()), '');
+  assert.equal(staysOpenText(card()), '');
+  const wont = card({ number: 4, wontClose: true, pr: { number: 9 } });
+  assert.match(openMarksHtml(wont), /<span class="tag waits">Won't close the ticket<\/span>/);
+  assert.match(openNoteHtml(wont), /doesn't say <code>Closes #4<\/code>.*stays open after the merge/);
+  assert.match(staysOpenText(wont), /PR #9 doesn't say Closes #4, so the ticket stays open after the merge\./);
+  const left = card({ leftOpen: true });
+  assert.match(openMarksHtml(left), /PR merged, issue still open/);
+  assert.match(openNoteHtml(left), /closes the ticket, or writes a new ticket for what is left/);
 });

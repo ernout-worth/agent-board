@@ -175,6 +175,8 @@ export function demoProject() {
         issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3' }),
         issue(5, 'DEMO-5 · Search in orders', { body: '**Depends on:** #1' }),
         issue(6, 'DEMO-6 · Email notifications', { labels: ['brief'], body: 'What it is: one email per new order.\n\nWhat it is not: a template editor.' }),
+        issue(11, 'DEMO-11 · Product photos', { body: '## Done when\n\n- [ ] A product shows its photos.' }),
+        issue(12, 'DEMO-12 · Gift cards', { body: '## Done when\n\n- [ ] A customer can buy a gift card.' }),
         issue(7, 'DEMO-7 · Audit log', { body: '**Depends on:** #2, #3' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),
         issue(10, 'Search should remember my last query', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web'], body: 'I search for the same thing every day. Could it remember it?\n\nReported by user u-1177.', createdAt: hours(28) }),
@@ -197,6 +199,8 @@ export function demoProject() {
         ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(30 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
         pull(23, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
         pull(24, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] }), // its checks still run: it waits for you and can't be merged yet
+        pull(25, 'DEMO-11 · Product photos', { closes: [], state: 'MERGED', mergedAt: hours(3), branch: 'feature/demo-11-photos' }), // merged, but it did not say Closes: the issue is still open
+        pull(26, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
         pull(10, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
     }),
@@ -268,6 +272,8 @@ export function demoProject() {
         checked: ['The diff against the ticket'],
         findings: [{ severity: 'minor', title: 'The file name has no date', plain: 'Every export is called orders.csv, so a new one replaces the old.', why: 'People lose an earlier export.', file: 'src/export.ts', line: 8, comment: 'Add the date to the file name.', status: 'open' }],
       },
+      // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
+      26: { pr: 26, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Gift cards work as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
     }),
   };
 }

@@ -132,6 +132,20 @@ test('the status says what is waiting, stuck, changed and free', () => {
   assert.equal(findCard(b.cards, 'a-1').number, 1);
 });
 
+test('the status names a merged ticket that is still open under its own heading, never under Can start now', () => {
+  const b = board({
+    issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two'), issue(3, 'A-3 · Three')],
+    prs: [pull(5, 'A-1 · One', { closes: [1], state: 'MERGED' }), pull(6, 'A-2 · Two')],
+  });
+  const text = statusText({ name: 'Demo', ...b });
+  const [head, rest] = text.split('## Will not close its ticket');
+  assert.match(head, /## Merged, ticket still open\n- A-1 · One: PR #5 is merged and the issue is still open\. The lead closes the ticket/);
+  assert.doesNotMatch(head.split('## Stuck')[1] ?? '', /A-1/);
+  assert.match(rest, /A-2 · Two: PR #6 does not say `Closes #2`, so the ticket stays open after the merge/);
+  assert.match(text.split('Can start now')[1], /A-3/);
+  assert.doesNotMatch(text.split('Can start now')[1], /A-1|A-2/);
+});
+
 test('the status counts the open findings of a security report about the newest commit', () => {
   const sha = 'a'.repeat(40);
   const state = (security) => statusText({ name: 'Demo', ...board({ issues: [issue(3, 'A-3 · Three')], prs: [pull(5, 'A-3 · Three', { closes: [3] })], reports: { 5: { headSha: sha, findings: [{ status: 'open' }] } }, security: { 5: security } }) });
