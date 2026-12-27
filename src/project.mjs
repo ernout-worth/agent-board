@@ -9,6 +9,7 @@ import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests } from './requests.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
 import { readPlans } from './start.mjs';
+import { reviewStats } from './review-stats.mjs';
 
 /** A project that has no repository yet works from its own folder in data/. */
 export const dirOf = (project, root) => project.dir ?? join(root, 'data', project.id);
@@ -36,5 +37,5 @@ export async function readLocal(project, root, projects = [project]) {
 
 export async function readProject(project, root) {
   const [gh, local] = await Promise.all([readGitHub(project), readLocal(project, root)]);
-  return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, briefs: local.briefs, plans: local.plans, map: mapOf(project, gh.map, local.mapDraft), ...buildBoard({ repo: project.repo ?? '', ...gh, ...local }) };
+  return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, briefs: local.briefs, plans: local.plans, reviewStats: reviewStats(local), map: mapOf(project, gh.map, local.mapDraft), ...buildBoard({ repo: project.repo ?? '', ...gh, ...local }) };
 }
