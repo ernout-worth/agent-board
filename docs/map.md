@@ -61,7 +61,7 @@ Toont het werk in tabs en stuurt de klikken van de gebruiker naar de server.
 - from Gebruiker: klikken [A]
 
 ## Board
-De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont het oordeel van de reviewer: zou samenvoegen, of zou nog niet samenvoegen.
+De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont het oordeel van de reviewer: zou samenvoegen, of zou nog niet samenvoegen. Wacht het op een ander ticket, dan staat dat erbij.
 - place: in Pagina van het bord
 - technical: src/board.mjs
 
@@ -151,6 +151,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D43 Team: Wie bepaalt wanneer er naar de sandbox wordt uitgerold? Jij, met de lead van het project. De regel staat in gewone taal in docs/releases.md van dat project; het bord toont hem en bedenkt niets.
 - D44 Team: Wie schrijft wat ik na een release kan naklikken? De architect, onder Click through in elk nieuw ticket. Het bord toont die regels bij de build of wijziging waarmee het ticket meeging; een ticket zonder dat kopje staat er met zijn titel.
 - D45 Team: Welke soorten punten geeft een review? Eén van acht, altijd dezelfde: past niet bij het ticket, gaat mis, test ontbreekt, dubbel gebouwd, wijkt af van een afspraak, security, tekst klopt niet meer, of een open keuze (alleen bij een vraag). Elk punt heeft er één, ook bij de security specialist, en `check-report` weigert een rapport zonder. Een oud rapport blijft zonder label op het bord staan.
+- D48 Board: Houdt het bord het samenvoegen tegen als een pull request op een breed ticket wacht? Nee. Het toont waarop hij wacht, op Home, op Overview, op de kaart en boven de keuzes in het ticket; de knop blijft aan, zoals bij een rood oordeel (D25). Jij zegt de lead wanneer hij verder mag.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { approveButton, countsText, openMarksHtml, openNoteHtml, staysOpenText, reasonHtml, reviewQuestions, verdictHtml, waitingReviewHtml } from '../public/decision.js';
+import { approveButton, countsText, openMarksHtml, openNoteHtml, staysOpenText, reasonHtml, reviewQuestions, verdictHtml, waitingReviewHtml, waitsLineHtml } from '../public/decision.js';
 import { approveHtml } from '../public/approve.js';
 import { parseBrief } from '../src/board.mjs';
 import { questionsHtml } from '../public/questions.js';
@@ -138,4 +138,23 @@ test('the marks, the panel line and the merge question say in words that the tic
   const left = card({ leftOpen: true });
   assert.match(openMarksHtml(left), /PR merged, issue still open/);
   assert.match(openNoteHtml(left), /closes the ticket, or writes a new ticket for what is left/);
+});
+
+test('a ticket in review that waits on another says so on its row, with a link when the ticket is on the board', () => {
+  const waiting = card({ waitsOn: [{ key: 'A-3', number: 3, state: 'OPEN' }, { ref: '#9', state: 'OPEN' }] });
+  const html = waitingReviewHtml(waiting, '#x', { targetUrl: (d) => (d.number === 3 ? '#/p/board/issue-3' : null) });
+  assert.match(html, /waits on <a href="#\/p\/board\/issue-3">A-3<\/a>, #9</);
+  assert.doesNotMatch(waitingReviewHtml(card(), '#x'), /waits on/);
+  assert.doesNotMatch(waitingReviewHtml(card({ waitsOn: [] }), '#x'), /waits on/);
+  assert.doesNotMatch(waitingReviewHtml(card({ waitsOn: [{ key: '<b>x</b>' }] }), '#x'), /<b>/);
+  // The overview uses the same row, without buttons.
+  assert.match(waitingReviewHtml(waiting, '#x', { buttons: false }), /waits on A-3, #9/);
+});
+
+test('the panel says above the choices what the pull request waits on, and the merge button stays on', () => {
+  const waiting = card({ waitsOn: [{ key: 'A-3', number: 3, state: 'OPEN' }] });
+  const line = waitsLineHtml(waiting, () => '#/p/board/issue-3');
+  assert.match(line, /This pull request waits on <a href="#\/p\/board\/issue-3">A-3<\/a>: merge that ticket first\./);
+  assert.equal(waitsLineHtml(card(), () => null), '');
+  assert.doesNotMatch(waitingReviewHtml(waiting, '#x'), /disabled/);
 });
