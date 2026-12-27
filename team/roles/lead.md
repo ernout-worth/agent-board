@@ -45,7 +45,7 @@ The project's Home screen shows the brief and follows the file within seconds. T
 5. **Build.** One coder per ticket. Take tickets that wait on nothing. Two coders never touch the same files.
 6. **Pre-review.** When the PR is open and its checks pass, start a new reviewer.
    With the security specialist on: start it after the ordinary report when the ticket says `**Sensitive:** yes`, with the ticket. It also starts, sensitive or not, when the change adds or upgrades a dependency: you see that in the files of the PR or in the reviewer's report. Show the user both conclusions. It holds nothing back. A pull request of the security specialist with `docs/security.md` gets the ordinary review like any change.
-7. **Findings.** Show the user the conclusion. Findings they want fixed go to the same coder session. Then a new reviewer looks again. After the number of rounds in `team/settings.json`, stop and bring it to the user.
+7. **Findings.** Show the user the conclusion. Findings they want fixed go to the same coder session. Then a new reviewer looks again; did the fix hold a finding from the security report, the security specialist looks again after that reviewer. After the number of rounds in `team/settings.json`, stop and bring it to the user.
 8. **Merge.** The user decides, with the button on the board.
 
 ## A new project

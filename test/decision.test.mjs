@@ -93,3 +93,36 @@ test('in a narrow space the Why tile fills the row like every other tile', async
   const narrow = css.match(/@container \(max-width: 56rem\) \{([\s\S]*?)\n\}/)[1];
   assert.match(narrow, /\.t, \.t\.why, \.scope \{ grid-column: 1 \/ -1; \}/);
 });
+
+// ---- findings of the security report under "Your decision" (AB-32) ----
+import { allOpenOf, openSecurityOf, securityPicksOf } from '../public/review.js';
+import { securityOlderHtml, securityPicksHtml } from '../public/decision.js';
+
+const secReport = { findings: [{ severity: 'important', title: 'Link <b>reused</b>' }, { severity: 'minor', title: 'No limit' }, { severity: 'question', title: 'Old one', status: 'resolved' }, { severity: 'question', title: 'Why?' }] };
+
+test('each open security finding gets a tick box with the mark Security, a resolved one none', () => {
+  const html = securityPicksHtml(securityPicksOf(secReport, true));
+  assert.equal((html.match(/type="checkbox"/g) ?? []).length, 3);
+  assert.deepEqual([...html.matchAll(/data-pick-security="(\d+)"/g)].map((m) => m[1]), ['0', '1', '3']);
+  assert.equal((html.match(/>Security</g) ?? []).length, 3);
+  assert.match(html, /\(from the security report\)/);
+  assert.doesNotMatch(html, /Old one/);
+  assert.match(html, /Link &lt;b&gt;reused&lt;\/b&gt;/);
+});
+
+test('a security report about an older commit has no tick boxes, and one line says why', () => {
+  assert.equal(securityPicksHtml(securityPicksOf(secReport, false)), '');
+  assert.match(securityOlderHtml({ securityReport: secReport, securityCurrent: false }), /about an older commit/);
+  assert.equal(securityOlderHtml({ securityReport: secReport, securityCurrent: true }), '');
+  assert.equal(securityOlderHtml({ securityReport: null, securityCurrent: false }), '');
+});
+
+test('the count on the card and on Home takes the open security findings along, only for the newest commit', () => {
+  const c = card({ reviewAnswers: [], securityReport: secReport, securityCurrent: true });
+  assert.equal(openSecurityOf(secReport, true).length, 3);
+  assert.equal(allOpenOf(c).length, 4 + 3);
+  assert.equal(allOpenOf({ ...c, securityCurrent: false }).length, 4);
+  assert.equal(allOpenOf({ ...c, securityReport: null }).length, 4);
+  assert.match(waitingReviewHtml(c, '#/x'), /2 important, 3 minor, 2 questions/);
+  assert.match(waitingReviewHtml({ ...c, securityCurrent: false }, '#/x'), /1 important, 2 minor, 1 question</);
+});

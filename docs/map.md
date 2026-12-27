@@ -124,6 +124,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D30 Server van het bord: Gaat mijn verzoek naar GitHub? Alleen als de repository van het project besloten is: dan wordt het een issue daar. Bij een openbare repository blijft het op deze computer.
 - D31 Home en Specs: Verdwijnt een besluit als ik het intrek? Nee. Het staat daarna onder Ingetrokken, met de datum en je reden.
 - D32 Home en Specs: Wie bedenkt de opties bij een open vraag? De lead of de architect, in docs/map.md, met hun advies erbij. Het bord bedenkt geen opties en geen antwoorden.
+- D33 Board: Kan ik een punt van de security specialist laten fixen? Ja, met een vinkje onder "Your decision", net als een punt van de reviewer. Het staat daar met het merk Security, en alleen als zijn rapport over de nieuwste commit gaat.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

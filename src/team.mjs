@@ -1,6 +1,6 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
-import { openFindingsOf } from '../public/review.js';
+import { allOpenOf } from '../public/review.js';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -299,7 +299,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   };
   const active = cards.filter((c) => c.column !== 'done');
   add('Waiting for the user', [
-    ...active.filter((c) => c.column === 'review').map((c) => `${label(c)}: review report is in, ${openFindingsOf(c.report, c.reviewAnswers).length} open findings. ${c.pr.url}`),
+    ...active.filter((c) => c.column === 'review').map((c) => `${label(c)}: review report is in, ${allOpenOf(c).length} open findings. ${c.pr.url}`),
     ...active.filter((c) => c.column === 'brief').map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
   ]);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
