@@ -1,8 +1,9 @@
 // Answers to the questions of a review report, on disk: data/<project>/review-answers/<pr>/<n>.json
 // The report itself is never changed, and nothing here talks to GitHub.
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { reviewAnswerRequest } from './actions.mjs';
+import { readJsonDir, saveJson, saveNext } from './store.mjs';
 
 const dirOf = (root, id, pr) => join(root, 'data', id, 'review-answers', String(Number(pr)));
 
@@ -11,11 +12,7 @@ export async function readReviewAnswers(root, id) {
   const base = join(root, 'data', id, 'review-answers');
   const out = {};
   for (const pr of (await readdir(base).catch(() => [])).filter((n) => /^\d+$/.test(n))) {
-    const list = [];
-    for (const name of (await readdir(join(base, pr)).catch(() => [])).filter((n) => /^\d+\.json$/.test(n))) {
-      const answer = await readFile(join(base, pr, name), 'utf8').then(JSON.parse).catch(() => null);
-      if (answer?.n && answer.question) list.push({ ...answer, pr: Number(pr) });
-    }
+    const list = (await readJsonDir(join(base, pr))).map((f) => f.value).filter((answer) => answer?.n && answer.question).map((answer) => ({ ...answer, pr: Number(pr) }));
     if (list.length) out[Number(pr)] = list.sort((a, b) => a.n - b.n);
   }
   return out;
@@ -25,21 +22,15 @@ export async function readReviewAnswers(root, id) {
 export async function writeReviewAnswer(root, id, answer) {
   const dir = dirOf(root, id, answer.pr);
   await mkdir(dir, { recursive: true });
-  for (let n = answer.n; ; n++) {
-    try {
-      await writeFile(join(dir, `${n}.json`), JSON.stringify({ ...answer, n }, null, 2), { flag: 'wx' });
-      return { ...answer, n };
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-    }
-  }
+  const n = await saveNext(dir, answer.n, (at) => ({ ...answer, n: at }));
+  return { ...answer, n };
 }
 
 /** Only the status changes. The answer's words stay as they were given. */
 export async function markReviewAnswer(root, id, pr, n, status) {
   const file = join(dirOf(root, id, pr), `${Number(n)}.json`);
   const answer = JSON.parse(await readFile(file, 'utf8').catch(() => { throw new Error(`There is no answer ${n} for PR #${pr}.`); }));
-  await writeFile(file, JSON.stringify({ ...answer, status, doneAt: new Date().toISOString() }, null, 2));
+  await saveJson(file, { ...answer, status, doneAt: new Date().toISOString() });
 }
 
 const giving = new Set();

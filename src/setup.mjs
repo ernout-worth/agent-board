@@ -1,8 +1,9 @@
 // Finds repositories on this computer and keeps the list of projects in config.json.
 import { randomInt } from 'node:crypto';
-import { link, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { createJson, saveJson } from './store.mjs';
 
 /** "https://github.com/Owner/name.git" or "git@github.com:Owner/name.git" -> "Owner/name" */
 export function repoFromConfig(text) {
@@ -123,7 +124,7 @@ export function setRole(project, role, state, settings, isPrivate) {
 /**
  * Your settings and projects. The first time there is no config.json yet, so it is made.
  * Two servers may start at once: the one that loses the race reads what the other made. The file
- * is put in place whole (a link, never a write over it), and an empty one is waited for briefly.
+ * is put in place whole (never a write over it), and an empty one is waited for briefly. When it can't be made, one sentence says so.
  */
 export async function readConfig(file) {
   const config = { port: 4317, refreshSeconds: 60, projects: [] };
@@ -133,15 +134,17 @@ export async function readConfig(file) {
       text = await readFile(file, 'utf8');
     } catch (e) {
       if (e.code !== 'ENOENT') throw new Error(`config.json can't be read: ${e.message}`);
-      const tmp = `${file}.${process.pid}.${randomInt(1e9)}.new`;
+      // Something is at that name but there is nothing to read (a link to nowhere): trying again would never end.
+      const cantMake = new Error(`config.json can't be made in ${dirname(resolve(file))}: something is in the way, or the disk doesn't let the board write there.`);
+      if (await lstat(file).then(() => true, () => false)) {
+        if (await readFile(file).then(() => true, (err) => err.code !== 'ENOENT')) continue; // another server made it just now
+        throw cantMake;
+      }
+      if (tries >= 50) throw cantMake;
       try {
-        await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
-        await link(tmp, file);
-        return config;
+        if (await createJson(file, config, { newline: true })) return config;
       } catch (err) {
-        if (err.code !== 'EEXIST') throw err;
-      } finally {
-        await unlink(tmp).catch(() => {});
+        throw new Error(`config.json can't be made in ${dirname(resolve(file))}: ${err.message}`);
       }
       continue;
     }
@@ -161,7 +164,6 @@ export async function readConfig(file) {
 export async function saveProjects(file, change) {
   const config = await readConfig(file);
   config.projects = withCodes(change(config.projects));
-  await writeFile(`${file}.tmp`, `${JSON.stringify(config, null, 2)}\n`);
-  await rename(`${file}.tmp`, file);
+  await saveJson(file, config, { newline: true });
   return config.projects;
 }
