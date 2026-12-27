@@ -1,6 +1,6 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { approveButton, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml } from './decision.js';
+import { approveButton, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, waitsLineHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
@@ -44,8 +44,11 @@ function draftFor(card) {
   return draft;
 }
 
+/** Where a ticket this one waits on is on the board, for the line above the choices. */
+const waitsTarget = (card, r, d) => (dep) => { const t = dep.number != null && d.cards.find((c) => c.number === dep.number); return t ? href({ ...r, item: t.id }) : null; };
+
 /** The two buttons, for a ticket in "Your review". */
-function decisionHtml(card) {
+function decisionHtml(card, r, d) {
   const x = draftFor(card);
   const { pr } = card;
   const answers = card.reviewAnswers ?? [];
@@ -71,7 +74,7 @@ function decisionHtml(card) {
   const asked = reviewQuestions(card.report, answers, justAnswered.to === to ? justAnswered.item : null);
   const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha });
   const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer', answer })}</div>` : '';
-  return `${questions}${picks || fromSecurity ? `<ul class="plain picks">${picks}${fromSecurity}</ul>` : asked.length ? '' : '<p>Nothing is open.</p>'}${older}
+  return `${waitsLineHtml(card, waitsTarget(card, r, d))}${questions}${picks || fromSecurity ? `<ul class="plain picks">${picks}${fromSecurity}</ul>` : asked.length ? '' : '<p>Nothing is open.</p>'}${older}
     <label class="note" for="fix-note">Something else that should change (optional)</label>
     <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea>
     <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button>${approveButton(card, 'panel', 'data-confirm', off)}</p>
@@ -136,7 +139,7 @@ export function ticketHtml(card, d, r) {
       ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`)}
     ${section('Review report', summaryHtml(card))}
     ${securitySection(card, ago, modelName, agents)}
-    ${card.column === 'review' ? `<section><h3 id="decision" tabindex="-1">Your decision</h3>${decisionHtml(card)}</section>` : ''}
+    ${card.column === 'review' ? `<section><h3 id="decision" tabindex="-1">Your decision</h3>${decisionHtml(card, r, d)}</section>` : ''}
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agents(card.reviewers)}</ul>` : ''))}
     ${section('Your own review', reviewedHtml(card))}
     ${section('Fix asked for', card.fix && card.fix.kind !== 'reviewed' && fixHtml(card))}
