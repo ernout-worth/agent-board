@@ -89,7 +89,7 @@ De tabs ADR, Design system en Security: de besluiten, designregels en het beeld 
 - stories: AB
 
 ## Releases
-De tab Releases, voor een project met docs/releases.md: het document, en per omgeving wat er onder haar pad op de standaardbranch is samengevoegd, nieuwste bovenaan. Een rij is een build, met de commit waarvan hij is gemaakt (de regel `Built from: <commit>` in zijn pull request), of een wijziging. Het bord ziet wanneer iets is samengevoegd, niet of het daar draait.
+De tab Releases, voor een project met docs/releases.md: het document, en per omgeving wat er onder haar pad op de standaardbranch is samengevoegd, nieuwste bovenaan. Een rij is een build, met de commit waarvan hij is gemaakt (de regel `Built from: <commit>` in zijn pull request), of een wijziging. Bij een build staan de tickets die erin zitten, met de regels om na te klikken uit `## Click through` van het ticket; bij een wijziging haar ene ticket; en per omgeving wat is samengevoegd en nog in geen build zit. Het bord ziet wanneer iets is samengevoegd, niet of het daar draait. Alle woorden op de tab zijn Engels, zoals de rest van het bord.
 - place: in Pagina van het bord
 - technical: src/releases.mjs, public/releases.js
 - never: Rolt iets uit of stuurt iets naar een omgeving.
@@ -143,11 +143,13 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D35 Claude desktop: Ziet het bord dat een chat op mij wacht? Ja, als Claude desktop dat na een beurt heeft opgeschreven, en alleen voor chats die ik zelf begon, bij het ene project waar de meeste sessies draaien die hij startte. De regel blijft op deze computer: het bord toont hem, bewaart hem niet en stuurt hem nergens heen.
 - D36 Overview: Waar zie ik wat er in al mijn projecten op mij wacht? Op Overview, eerst in de balk met de projecten. Het toont per project wat Home onder Waiting for you toont, met dezelfde rijen; beslissen doe ik in het project.
 - D37 Releases: Rolt het bord iets uit? Nee. Het leest alleen wat er op GitHub onder het pad van een omgeving is samengevoegd; uitrollen blijft van de gebruiker en het hulpmiddel van het project.
-- D38 Releases: Wat staat er op de tab? Per omgeving rijen, nieuwste bovenaan: een build ("Build van <commit> samengevoegd") of een wijziging ("Wijziging samengevoegd"), met tijd, commit en pull request, en daaronder het document.
+- D38 Releases: Wat staat er op de tab? Per omgeving rijen, nieuwste bovenaan: een build ("Build of <commit> merged") of een wijziging ("Change merged"), met tijd, commit en pull request, en daaronder het document. Boven de rijen staat wat is samengevoegd en in geen build zit ("Merged, in no build").
 - D39 Releases: Zie ik dat een versie al draait? Nee. De tab zegt wanneer iets onder het pad is samengevoegd; of het daar draait weet alleen het hulpmiddel dat uitrolt.
 - D40 Releases: Wanneer is een rij een build, en van welke commit? Als de samengevoegde pull request in zijn beschrijving één regel `Built from: <commit>` heeft. Zonder die regel is het een wijziging; het bord raadt geen build. Twee builds na elkaar van dezelfde commit zijn één build in stappen.
 - D41 Releases: Blijft wat de tab toont op deze computer? Ja. De server leest het hoogstens eens per minuut met alleen leesvragen, houdt het in het geheugen en schrijft er niets over weg of naar GitHub.
 - D42 Releases: Wat als een project geen omgeving of geen document heeft? Zonder docs/releases.md is er geen tab. Met `None.` staat er het document en één zin dat er niets wordt uitgerold, en vraagt het bord GitHub niets.
+- D43 Releases: Welke tickets gingen met een build mee? Die van de pull requests waarvan de merge-commit tussen de commit van de vorige build naar dezelfde omgeving en die van deze build zit (GitHub compare, alleen lezen, één keer per paar, tot 1000 commits); een pull request met `Built from:` telt niet. Het ticket is het issue dat de pull request sluit. Per build staan eerst de aantallen en de tickets met regels om na te klikken, per epic; opgevouwen de rest. Een ticket dat ook iets onder het pad veranderde, zegt dat. De eerste build die het bord ziet heeft geen tickets: het bord raadt niet.
+- D44 Releases: Wat zie ik bij een teruggedraaide build? "Rolled back to <commit>", met de tickets die er niet meer in zitten; die staan dan weer bij "Merged, in no build". Een build van een commit buiten de standaardbranch (compare zegt diverged) toont de tickets die erbij kwamen en één regel dat hij niet van de standaardbranch is.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

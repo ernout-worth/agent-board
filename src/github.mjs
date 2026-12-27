@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
 import { docsQuery, readDocs as docsFrom } from './docs.mjs';
-import { askedEnvironments, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
+import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks, ideaTitle, ticketTitle } from './ideas.mjs';
 import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
 
@@ -218,9 +218,43 @@ export function readQueryArgs(query, vars) {
 }
 
 /**
+ * The gh arguments of one page of a compare between two commits: a plain read of `repos/<repo>/compare/<from>...<to>`, with no field and no method, so never a change.
+ * Gives the status, the number of commits and their ids. A test looks at them.
+ */
+export function compareArgs({ repo, from, to, page = 1 }) {
+  const sha = /^[0-9a-f]{7,40}$/i;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !sha.test(from) || !sha.test(to) || !Number.isInteger(page) || page < 1) throw new Error('Not a compare of two commits.');
+  return ['api', `repos/${repo}/compare/${from}...${to}?per_page=100&page=${page}`, '--jq', '{status, total: .total_commits, shas: [(.commits // [])[].sha]}'];
+}
+
+/**
+ * A reader of compares: `ask(args, account)` gives what gh printed. A compare between two commits never changes, so each pair is asked once and kept in memory
+ * (never on disk); a pair that could not be read is asked again next time. Gives { status, shas, total } with at most COMPARE_MAX commits.
+ */
+export function compareReader(ask, keep = 500) {
+  const known = new Map();
+  return async (repo, from, to, account) => {
+    const key = `${repo}|${from}|${to}`.toLowerCase();
+    if (known.has(key)) return known.get(key);
+    let found = null;
+    for (let page = 1; page <= COMPARE_MAX / 100; page++) {
+      const got = JSON.parse(await ask(compareArgs({ repo, from, to, page }), account));
+      found = found ? { ...found, shas: [...found.shas, ...got.shas] } : got;
+      if (!got.shas.length || found.shas.length >= Math.min(found.total, COMPARE_MAX)) break;
+    }
+    found.shas = found.shas.slice(0, COMPARE_MAX);
+    if (known.size >= keep) known.delete(known.keys().next().value);
+    known.set(key, found);
+    return found;
+  };
+}
+
+const readCompare = compareReader(gh);
+
+/**
  * The releases document and what was merged under the path of each of its environments, for the tab Releases, or null without the document.
- * Two questions at most, both reading: the document, then the commits that changed the paths (not asked when there is no environment with a path).
- * A failed second question leaves the document and an `error`; a failed first one gives no tab, as for the other documents.
+ * Questions only, all reading: the document, the commits that changed the paths (not asked when there is no environment with a path), and the compares between builds.
+ * A failed second question leaves the document and an `error`; a failed first one gives no tab, as for the other documents. A compare that fails leaves its build without tickets.
  */
 export async function readReleases(repo, account) {
   const [owner, name] = repo.split('/');
@@ -233,11 +267,20 @@ export async function readReleases(repo, account) {
   if (!doc) return null;
   const asked = askedEnvironments(doc.text);
   if (!asked.length) return releasesOf({ doc, repo });
+  let rel;
   try {
-    return releasesOf({ doc, repo, history: (await graphql(releasesQuery(asked), { owner, name }, account)).repository.defaultBranchRef });
+    rel = releasesOf({ doc, repo, history: (await graphql(releasesQuery(asked), { owner, name }, account)).repository.defaultBranchRef });
   } catch (e) {
     return releasesOf({ doc, repo, error: e.message });
   }
+  const got = new Map();
+  for (let need = comparesNeeded(rel, got); need.length; need = comparesNeeded(rel, got)) {
+    // A few at a time: a first reading can hold dozens of pairs.
+    for (let i = 0; i < need.length; i += 6) {
+      await Promise.all(need.slice(i, i + 6).map(async ([from, to]) => got.set(pairKey(from, to), await readCompare(repo, from, to, account).catch(() => null))));
+    }
+  }
+  return attachCompares(rel, got);
 }
 
 /** The full messages of a PR's commits, oldest first. */
@@ -270,7 +313,7 @@ const ISSUES = `query($owner:String!,$name:String!,$after:String){repository(own
 
 const PRS = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){
   pullRequests(first:50,after:$after,orderBy:{field:CREATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}
-    nodes{number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName headRefName headRefOid additions deletions changedFiles
+    nodes{number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
       closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
       commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{
         ... on CheckRun{name conclusion status detailsUrl startedAt checkSuite{workflowRun{event workflow{name}}}}

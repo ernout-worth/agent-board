@@ -21,6 +21,7 @@ import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
 import { readBriefs, readDesigns } from './src/local.mjs';
 import { readOrder, writeOrder } from './src/order.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
+import { withTickets } from './src/releases.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
@@ -84,7 +85,8 @@ async function projectData(project, force) {
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
     docs,
-    releases,
+    // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
+    releases: withTickets(releases, { cards: board.cards, epics: board.epics, prs }),
     feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
     map: mapOf(project, map, local.mapDraft),
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
