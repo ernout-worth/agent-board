@@ -151,6 +151,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D43 Team: Wie bepaalt wanneer er naar de sandbox wordt uitgerold? Jij, met de lead van het project. De regel staat in gewone taal in docs/releases.md van dat project; het bord toont hem en bedenkt niets.
 - D44 Team: Wie schrijft wat ik na een release kan naklikken? De architect, onder Click through in elk nieuw ticket. Het bord toont die regels bij de build of wijziging waarmee het ticket meeging; een ticket zonder dat kopje staat er met zijn titel.
 - D45 Team: Welke soorten punten geeft een review? Eén van acht, altijd dezelfde: past niet bij het ticket, gaat mis, test ontbreekt, dubbel gebouwd, wijkt af van een afspraak, security, tekst klopt niet meer, of een open keuze (alleen bij een vraag). Elk punt heeft er één, ook bij de security specialist, en `check-report` weigert een rapport zonder. Een oud rapport blijft zonder label op het bord staan.
+- D48 Overview: Wat zegt het bord als het iets niet kon lezen? Dat het dat niet weet, en nooit "niets" of "klopt". Op Overview staat dan geen "Nothing is waiting for you" maar welk project niet (helemaal) gelezen kon worden, en dat daar iets kan wachten. Hetzelfde geldt voor de kaart van de specs en voor "Still to come" bij het securityrapport.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

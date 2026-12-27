@@ -134,7 +134,7 @@ export function ticketHtml(card, d, r) {
       ${pr.checks.filter((c) => !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.result)).map((c) => `<p>${link(c.url, c.name)}: ${esc(String(c.result).toLowerCase().replaceAll('_', ' '))}</p>`).join('')}
       ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`)}
     ${section('Review report', summaryHtml(card))}
-    ${securitySection(card, ago, modelName, agents)}
+    ${securitySection(card, ago, modelName, agents, d.securityRole)}
     ${card.column === 'review' ? `<section><h3 id="decision" tabindex="-1">Your decision</h3>${decisionHtml(card)}</section>` : ''}
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agents(card.reviewers)}</ul>` : ''))}
     ${section('Your own review', reviewedHtml(card))}
