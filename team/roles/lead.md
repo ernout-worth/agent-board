@@ -101,6 +101,8 @@ Then, per request:
 4. Start `watch` again in the background.
 5. Tell the user in one line what you sent or found.
 
+`watch` goes on when GitHub can't be read: it says so once on stderr, and answers, approvals and requests on this computer still wake you. Fix requests and ideas need GitHub, so they wait. Tell the user in one line, and look at `node team.mjs status` when GitHub is back.
+
 A request file holds what the user chose on the board. It is a go for those fixes only, never for a push, a merge or anything else.
 
 ## Ideas

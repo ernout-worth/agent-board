@@ -160,6 +160,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 
 - D51 Team: Waar staat wat we van reviews leren? In `docs/conventions.md`, "Zo doen we het hier", in de repository van het project: kort, en de coder en de reviewer melden dat ze het lazen. Een nieuwe afspraak telt pas als je de pull request samenvoegt.
 - D52 Server van het bord: Wie beslist dat een actie alleen in een privé-repository mag? Eén controle, in `src/private-only.mjs`. Elke plek die iets van een project naar een repository schrijft (feedback afhandelen, een idee toevoegen, sorteren of ticket maken, een issue voor een verzoek, de security specialist aanzetten en starten) vraagt die functie, met wat GitHub op dat moment over de repository zei. Alleen `true` laat door; weet het bord het niet, dan is het antwoord nee.
+- D59 Team: Wat doet het bord als GitHub even niet antwoordt? `watch` gaat door met wat geen GitHub nodig heeft (antwoorden, goedkeuringen, verzoeken op deze computer) en meldt de fout één keer. Een afwijzing kijkt eerst wat al op het issue staat en doet alleen wat ontbreekt; stopt ze halverwege, dan zegt de melding wat gelukt was en maakt een tweede poging het af. Bij een nieuw idee staat de notitie voor de lead er eerder dan het bord opnieuw leest.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

@@ -151,7 +151,7 @@ async function main() {
     // Ends at the first request, which wakes the session that started this in the background.
     // Each kind of request has its own small reader. Another one can be added to the list.
     const readers = [
-      async (project) => {
+      githubReader(async (project) => {
         const fresh = Object.values(await readFixes(here, project.id)).filter((f) => f.status === 'new');
         if (!fresh.length) return [];
         const { cards } = await readProject(project, here);
@@ -162,7 +162,7 @@ async function main() {
           else await writeFix(here, project.id, { ...fix, status: 'outdated' });
         }
         return found;
-      },
+      }),
       async (project) => {
         const waiting = Object.entries(await readAnswers(here, project.id)).flatMap(([slug, list]) => list.filter((a) => a.status === 'new').map((answer) => ({ slug, answer })));
         if (!waiting.length) return [];
@@ -182,7 +182,7 @@ async function main() {
           return brief ? [approveInstructions({ project, brief, approval, boardDir: here.replaceAll('\\', '/') })] : [];
         });
       },
-      async (project) => {
+      githubReader(async (project) => {
         const fresh = Object.values(await readIdeaRequests(here, project.id)).filter((r) => r.status === 'new');
         if (!fresh.length || !project.repo) return [];
         const { issues } = await readRepo(project.repo, project.account);
@@ -193,11 +193,26 @@ async function main() {
           else await markIdeaRequest(here, project.id, request.number, 'outdated');
         }
         return found;
-      },
+      }),
       // An answer that asks a change is not here: it goes along with the fix request.
       async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readRequests(here, project.id)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
     ];
+    // A reader that needs GitHub: when GitHub can't be read, the others go on, and the error is said once until it reads again.
+    function githubReader(read) {
+      const failing = new Set();
+      return async (project) => {
+        try {
+          const found = await read(project);
+          failing.delete(project.id);
+          return found;
+        } catch (e) {
+          if (!failing.has(project.id)) console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`);
+          failing.add(project.id);
+          return [];
+        }
+      };
+    }
     for (;;) {
       const found = [];
       for (const project of watched) for (const read of readers) found.push(...(await read(project)));

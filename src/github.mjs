@@ -66,19 +66,44 @@ export function feedbackArgs({ repo, number, action, reason, title = '', labels 
   return [edit, ['issue', 'comment', ...target, '--body', `Afgewezen: ${reason}`], ['issue', 'close', ...target, '--reason', 'not planned']];
 }
 
-/** Writes one decision on a report to GitHub, as the project's account. Refuses itself unless `isPrivate` (what GitHub just said) is `true`. Creates the status label first if the repository has none. */
+/** The issue as GitHub has it now: its labels, its state and whether it has a rejection comment already. */
+async function issueNow({ repo, number }, account) {
+  const now = JSON.parse(await gh(['issue', 'view', String(number), '--repo', repo, '--json', 'labels,state,comments'], account));
+  return { labels: (now.labels ?? []).map((l) => l.name), closed: now.state === 'CLOSED', commented: (now.comments ?? []).some((c) => String(c.body).startsWith('Afgewezen:')) };
+}
+
+/**
+ * Writes one decision on a report to GitHub, as the project's account. Refuses itself unless `isPrivate` (what GitHub just said) is `true`. Creates the status label first if the repository has none.
+ * A rejection is three calls and can stop halfway. It asks GitHub what is on the issue first, does only what is still missing, and says what had worked when one fails: the next try finishes it.
+ */
 export async function decideFeedback({ repo, account }, { isPrivate, number, action, reason, title, labels }) {
   const blocked = privateOnly(isPrivate, 'feedback');
   if (blocked) throw new Error(blocked);
   const name = { accept: 'status:accepted', reject: 'status:rejected', ticket: 'status:ticket' }[action];
+  const done = [];
   try {
+    let calls = feedbackArgs({ repo, number, action, reason, title, labels });
+    let steps = ['the decision'];
+    if (action === 'reject') {
+      const now = await issueNow({ repo, number }, account);
+      calls = feedbackArgs({ repo, number, action, reason, title, labels: now.labels });
+      steps = ['the label status:rejected', 'the reason as a comment', 'the issue closed'];
+      const had = [now.labels.includes(name), now.commented, now.closed];
+      calls = calls.filter((_, i) => !had[i]);
+      steps.forEach((step, i) => had[i] && done.push(step));
+      steps = steps.filter((_, i) => !had[i]);
+    }
     await gh(labelArgs({ repo, name }), account).catch((e) => {
       // Exists already: leave it as it is.
       if (!/already exists/i.test(e.stderr || e.message)) throw e;
     });
-    for (const args of feedbackArgs({ repo, number, action, reason, title, labels })) await gh(args, account);
+    for (const [i, args] of calls.entries()) {
+      await gh(args, account);
+      done.push(steps[i]);
+    }
   } catch (e) {
-    throw new Error(`GitHub did not take it: ${lastLine(e)}`);
+    const worked = action === 'reject' && done.length ? `${/[.!?]$/.test(lastLine(e)) ? '' : '.'} Already done: ${done.join(', ')}. Reject it again to finish.` : '';
+    throw new Error(`GitHub did not take it: ${lastLine(e)}${worked}`);
   }
 }
 
