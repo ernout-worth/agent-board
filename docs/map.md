@@ -61,7 +61,7 @@ Toont het werk in tabs en stuurt de klikken van de gebruiker naar de server.
 - from Gebruiker: klikken [A]
 
 ## Board
-De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont het oordeel van de reviewer: zou samenvoegen, of zou nog niet samenvoegen.
+De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont het oordeel van de reviewer: zou samenvoegen, of zou nog niet samenvoegen. Wacht het op een ander ticket, dan staat dat erbij.
 - place: in Pagina van het bord
 - technical: src/board.mjs
 
@@ -103,12 +103,13 @@ Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij ee
 - never: Komt in git: git negeert deze bestanden.
 
 ## Team
-De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij zoekt ook naar dubbel werk. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken.
+De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij zoekt ook naar dubbel werk. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken. Wat het team van reviews leert, staat per project in `docs/conventions.md`, "Zo doen we het hier": de coder en de reviewer lezen het en melden dat.
 - place: right
 - technical: team/, team.mjs
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review [I]
 - to GitHub: een pull request per verzoek [H]
 - text: [README, The team](../README.md)
+- text: [Zo doen we het hier](conventions.md)
 
 # Decisions
 - D1 Server van het bord: Kan iemand anders bij het bord? Nee. De server luistert alleen op deze computer en weigert andere hostnamen en klikken van andere pagina's.
@@ -153,8 +154,11 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D45 Team: Welke soorten punten geeft een review? Eén van acht, altijd dezelfde: past niet bij het ticket, gaat mis, test ontbreekt, dubbel gebouwd, wijkt af van een afspraak, security, tekst klopt niet meer, of een open keuze (alleen bij een vraag). Elk punt heeft er één, ook bij de security specialist, en `check-report` weigert een rapport zonder. Een oud rapport blijft zonder label op het bord staan.
 - D46 Releases: Welke tickets gingen met een build mee? Die van de pull requests waarvan de merge-commit tussen de commit van de vorige build naar dezelfde omgeving en die van deze build zit (GitHub compare, alleen lezen, één keer per paar, tot 1000 commits); een pull request met `Built from:` telt niet. Het ticket is het issue dat de pull request sluit. Per build staan eerst de aantallen en de tickets met regels om na te klikken, per epic; opgevouwen de rest. Een ticket dat ook iets onder het pad veranderde, zegt dat. De eerste build die het bord ziet heeft geen tickets: het bord raadt niet.
 - D47 Releases: Wat zie ik bij een teruggedraaide build? "Rolled back to <commit>", met de tickets die er niet meer in zitten; die staan dan weer bij "Merged, in no build". Een build van een commit buiten de standaardbranch (compare zegt diverged) toont de tickets die erbij kwamen en één regel dat hij niet van de standaardbranch is.
+- D48 Board: Houdt het bord het samenvoegen tegen als een pull request op een breed ticket wacht? Nee. Het toont waarop hij wacht, op Home, op Overview, op de kaart en boven de keuzes in het ticket; de knop blijft aan, zoals bij een rood oordeel (D25). Jij zegt de lead wanneer hij verder mag.
 - D49 Overview: Wat zegt het bord als het iets niet kon lezen? Dat het dat niet weet, en nooit "niets" of "klopt". Op Overview staat dan geen "Nothing is waiting for you" maar welk project niet (helemaal) gelezen kon worden, en dat daar iets kan wachten. Hetzelfde geldt voor de kaart van de specs en voor "Still to come" bij het securityrapport.
 - D50 Home en Specs: Hoe zie ik welke soort punt terugkomt? Op Home, onder Reviews: hoeveel punten elke review vond, en per soort hoe vaak in de laatste tien pull requests tegen de tien ervoor. Het blok stelt geen doel en kleurt niets als te veel; punten zonder soort staan apart, en een soort telt als "komt terug" vanaf twee pull requests.
+
+- D51 Team: Waar staat wat we van reviews leren? In `docs/conventions.md`, "Zo doen we het hier", in de repository van het project: kort, en de coder en de reviewer melden dat ze het lazen. Een nieuwe afspraak telt pas als je de pull request samenvoegt.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

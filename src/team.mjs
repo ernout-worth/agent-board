@@ -27,6 +27,11 @@ export function settingsProblems(settings) {
 const overModel = (x, lead) => family(x.model) > family(lead.model);
 const overEffort = (x, lead) => EFFORTS.indexOf(x.effort) > EFFORTS.indexOf(lead.effort);
 
+const CONVENTIONS_LINE = {
+  coder: 'The project may have `docs/conventions.md` ("Zo doen we het hier"). Read it before you begin and say in your report that you read it, and which agreements applied.',
+  reviewer: 'The project may have `docs/conventions.md` ("Zo doen we het hier"). Read it before you begin and say in the `conventions` field of your report that you read it.',
+};
+
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect.
  * `parent` is the brief that a ticket comes from, if there is one. */
 export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [] }) {
@@ -136,6 +141,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       `Write the report to: \`${file}\``,
       `Format: \`${boardDir}/team/templates/review.json\``,
       `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n}\``,
+      CONVENTIONS_LINE.reviewer,
     );
     if (earlierReport) lines.push('There is an earlier report in that file. This is the second round: read it before you overwrite it.');
     // An answer is decided. The reviewer does not ask it again, and keeps the title, which is how the board finds the answer.
@@ -154,6 +160,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     title = card ? `${role === 'designer' ? 'Design: ' : ''}${name}` : `Design: ${brief.name}`;
     lines.push(card ? `Ticket: ${card.url}` : `Brief: \`${brief.path}\``);
     if (project.designs) lines.push(`Designs: the folder \`${project.designs}\` in the repository`);
+    if (role === 'coder') lines.push(CONVENTIONS_LINE.coder);
     lines.push('The user said about commit, push and PR: "<the user\'s go>"');
   } else {
     title = `Status: ${project.name}`;
@@ -237,6 +244,7 @@ export function reportProblems(report, pr, { security = false } = {}) {
   if (!Array.isArray(report.checked)) p.push('"checked" must be a list');
   if (!Array.isArray(report.findings)) return [...p, '"findings" must be a list, empty if there are none'];
   if (!security) {
+    text(report, 'conventions');
     if (typeof report.wouldMerge !== 'boolean') p.push('"wouldMerge" must be true or false: would you merge this pull request as it is now?');
     else if (report.wouldMerge && report.findings.some((f) => f?.severity === 'important' && f.status !== 'resolved')) p.push('"wouldMerge" is true, but a finding that is important is still open');
     const seen = new Set();

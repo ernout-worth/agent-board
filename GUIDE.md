@@ -193,6 +193,8 @@ Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or 
 
 ## Decide
 
+A pull request in review can say “waits on” a ticket, on Home, on Overview, on the card and above your choices in the ticket. It means the team wants that other ticket merged first, because the finding is best fixed in the whole solution. The merge button stays on: you decide whether to wait, and you tell the lead when to go on.
+
 Under **Waiting for you** on Home you also see the chats in Claude desktop that wait for an answer from you, each with one line about what is needed and the button **Open in Claude**. The line only appears once a turn of the chat is finished, and only for chats you started yourself, not for sessions another session started. The line is shown here and stored nowhere.
 
 With more than one project, **Overview** comes first in the bar at the top, and the board opens there when you give it no address. It shows what Home shows under "Waiting for you" for every project, in one place, with the number of things that wait next to "Overview". Projects where nothing waits are in one line at the bottom. A row takes you to the ticket, the brief or the chat in its own project. You can't merge or approve from the overview: you decide in the project. A project the board can't read, or can't read completely, says why in one line and doesn't hold back the others. It is never counted as "nothing waits": when one can't be read, the top says it can't tell whether anything is waiting, and names that project.
