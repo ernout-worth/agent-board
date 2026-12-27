@@ -1,6 +1,6 @@
 # Wanneer het bord ververst
 1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten, wat er onder het pad van een omgeving is samengevoegd en de kaart van het project.
-2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen en rapporten in de map data.
+2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken en rapporten in de map data.
 3. **Tonen.** De pagina zet alles in tabs, per project.
 
 # Wanneer de gebruiker beslist
@@ -66,7 +66,7 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), en de kaart van hoe het werkt. Onder de naam van het project staat één regel met de laatste build naar een omgeving: wanneer hij is samengevoegd, hoeveel tickets erin zaten en hoeveel wijzigingen er daarna meegingen, met een link naar de tab Releases; zonder omgeving of iets onder een pad staat er niets. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
+Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), onder elk plan de terugblik van de architect, en de kaart van hoe het werkt. Onder de naam van het project staat één regel met de laatste build naar een omgeving: wanneer hij is samengevoegd, hoeveel tickets erin zaten en hoeveel wijzigingen er daarna meegingen, met een link naar de tab Releases; zonder omgeving of iets onder een pad staat er niets. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
 ## Overview
@@ -97,7 +97,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen en antwoorden op een vraag na een review.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen en antwoorden op een vraag na een review.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -160,6 +160,8 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 
 - D51 Team: Waar staat wat we van reviews leren? In `docs/conventions.md`, "Zo doen we het hier", in de repository van het project: kort, en de coder en de reviewer melden dat ze het lazen. Een nieuwe afspraak telt pas als je de pull request samenvoegt.
 - D52 Server van het bord: Wie beslist dat een actie alleen in een privé-repository mag? Eén controle, in `src/private-only.mjs`. Elke plek die iets van een project naar een repository schrijft (feedback afhandelen, een idee toevoegen, sorteren of ticket maken, een issue voor een verzoek, de security specialist aanzetten en starten) vraagt die functie, met wat GitHub op dat moment over de repository zei. Alleen `true` laat door; weet het bord het niet, dan is het antwoord nee.
+
+- D53 Gegevens op deze computer: Komt de terugblik in de repository? Nee. De terugblik en de uitkomst per punt staan bij het plan in data/, ook bij een openbare repository. Het ticket toont bij elk punt de uitkomst (alleen hier, in de hele oplossing aangepakt, of ervan geleerd); Home toont het geheel onder het plan.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

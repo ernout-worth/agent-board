@@ -11,7 +11,8 @@ import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { addIdea, readAccounts, readRepo, sortIdea } from './src/github.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
-import { readBriefs } from './src/local.mjs';
+import { readBriefs, readReports } from './src/local.mjs';
+import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
@@ -29,6 +30,7 @@ node team.mjs status <project>
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs check-report <project> <PR number> [security]
+node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
@@ -146,6 +148,13 @@ async function main() {
     const wrong = reportProblems(report, pr, { security: Boolean(rest[2]) });
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}`);
     console.log('The report is complete and about the latest commit.');
+  } else if (command === 'check-lookback') {
+    const project = projectOf(rest[0]);
+    if (!rest[1] || /[\\/]/.test(rest[1])) throw new Error('Use: node team.mjs check-lookback <project> <plan>');
+    const file = await json(join(here, 'data', project.id, 'plans', rest[1], 'outcomes.json')).catch((e) => { throw new Error(`The outcomes of the plan ${rest[1]} are not readable: ${e.message}`); });
+    const wrong = lookbackProblems(file, await readReports(join(here, 'data', project.id, 'reviews')));
+    if (wrong.length) throw new Error(`The outcomes are not right yet:\n- ${wrong.join('\n- ')}`);
+    console.log('The outcomes are complete and every point is in its report.');
   } else if (command === 'watch') {
     const watched = rest[0] ? [projectOf(rest[0])] : projects;
     // Ends at the first request, which wakes the session that started this in the background.
