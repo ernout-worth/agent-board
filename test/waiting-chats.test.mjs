@@ -1,8 +1,10 @@
 // Chats in Claude desktop that wait for the user: reading the session file, which chat belongs to a project, and how Home shows it.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { WAIT_LINE, chatsByProject, projectOf, readSessions, sessionsOf, waitsForOf } from '../src/local.mjs';
 import { waitingChatHtml, waitingHeadHtml, waitingOf } from '../public/decision.js';
@@ -173,5 +175,97 @@ test('what waits is one list: chats, then reviews, then briefs; nothing waits wh
 test('the line from a chat is kept out of the files the board writes and the requests to GitHub', async () => {
   for (const f of ['src/requests.mjs', 'src/answers.mjs', 'src/github.mjs', 'src/fixes.mjs', 'src/review-answers.mjs', 'src/order.mjs']) {
     assert.doesNotMatch(await readFile(new URL(`../${f}`, import.meta.url), 'utf8'), /waitsFor|\.chats\b|postTurnSummary/, f);
+  }
+});
+
+// A session file as Claude desktop writes it, in a folder of invented sessions that the board is told to read.
+async function sessionFolder(files) {
+  const dir = await mkdtemp(join(tmpdir(), 'board-chats-files-'));
+  const folder = join(dir, 'a', 'b');
+  await mkdir(folder, { recursive: true });
+  for (const [id, over] of files) await writeFile(join(folder, `${id}.json`), JSON.stringify(file(id, over)));
+  return dir;
+}
+
+test('who started a session is read from the file itself: the session never waits, and its starter shows at the project it started it in', async () => {
+  const dir = await sessionFolder([
+    ['local_lead', { cwd: '/work/lead-folder' }],
+    ['local_coder', { cwd: '/work/shop/.claude/worktrees/y', spawnedFrom: { sessionId: 'local_lead' } }],
+    ['local_odd', { cwd: '/work/shop', spawnedFrom: 'local_lead' }],
+  ]);
+  process.env.AGENT_BOARD_SESSIONS = dir;
+  try {
+    // The coder waits too, but another session started it. A spawnedFrom that is no object means nobody started it.
+    const dirs = [PROJECT, '/work/lead-folder'];
+    const shop = await readSessions(PROJECT, dirs);
+    assert.deepEqual(shop.chats.map((c) => c.id).sort(), ['local_lead', 'local_odd']);
+    assert.equal(shop.sessions.length, 2);
+    assert.deepEqual((await readSessions('/work/lead-folder', dirs)).chats.map((c) => c.id), []);
+  } finally {
+    delete process.env.AGENT_BOARD_SESSIONS;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+const run = promisify(execFile);
+const here = new URL('..', import.meta.url).pathname;
+const element = () => ({ addEventListener() {}, click() {}, focus() {}, value: '', textContent: '' });
+
+test('the server hands over the chats of each project, weighed against the folders of the other projects, and Home lists them under "Waiting for you"', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'board-chats-server-'));
+  const folders = { shop: join(root, 'shop'), blog: join(root, 'blog') };
+  const sessions = await sessionFolder([
+    // The lead runs in the shop's folder, but started two sessions in the blog's and one in the shop's: it belongs to the blog.
+    ['local_lead', { title: 'Plan the blog', cwd: folders.shop }],
+    ['local_k1', { cwd: folders.blog, spawnedFrom: { sessionId: 'local_lead' }, postTurnSummary: undefined }],
+    ['local_k2', { cwd: join(folders.blog, '.claude', 'worktrees', 'a'), spawnedFrom: { sessionId: 'local_lead' }, postTurnSummary: undefined }],
+    ['local_k3', { cwd: folders.shop, spawnedFrom: { sessionId: 'local_lead' }, postTurnSummary: undefined }],
+    ['local_plain', { title: 'Shop question', cwd: folders.shop }],
+  ]);
+  let server;
+  try {
+    for (const n of ['server.mjs', 'src', 'public', 'team']) await cp(join(here, n), join(root, n), { recursive: true });
+    await writeFile(join(root, 'package.json'), '{"type":"module"}');
+    const port = 5200 + Math.floor(Math.random() * 700);
+    await writeFile(join(root, 'config.json'), JSON.stringify({ port, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', dir: folders.shop }, { id: 'blog', name: 'Blog', dir: folders.blog }] }));
+    // The projects have no repository, so nothing asks GitHub. A gh that fails and writes down every call would show it.
+    await mkdir(join(root, 'bin'));
+    await writeFile(join(root, 'bin', 'gh'), `#!/bin/sh\necho "$@" >> "${join(root, 'gh-calls.txt')}"\nexit 1\n`);
+    await chmod(join(root, 'bin', 'gh'), 0o755);
+    const env = { ...process.env, PORT: String(port), AGENT_BOARD_SESSIONS: sessions, PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+    server = spawn('node', ['server.mjs'], { cwd: root, env });
+    let stderr = '';
+    server.stderr.on('data', (c) => (stderr += c));
+    await new Promise((resolve, reject) => {
+      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
+      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
+    });
+    const get = async (id) => (await fetch(`http://localhost:${port}/api/projects/${id}`)).json();
+    const [shop, blog] = [await get('shop'), await get('blog')];
+    assert.deepEqual(shop.chats.map((c) => c.id), ['local_plain']);
+    assert.deepEqual(blog.chats.map((c) => c.id), ['local_lead']);
+    assert.deepEqual(Object.keys(blog.chats[0]).sort(), ['id', 'lastActivityAt', 'line', 'link', 'title']);
+    assert.equal(blog.chats[0].line, 'Choose the cheaper plan or the faster one.');
+    // Home draws them as rows under the heading "Waiting for you", before anything else that waits.
+    globalThis.document = { getElementById: element };
+    const { homeHtml } = await import('../public/home.js');
+    // A project without a ticket on GitHub shows its start page on Home, so these two are given a running project's Home: `steps` is null then.
+    const home = (d) => homeHtml({ ...d, steps: null }, { project: d.id, view: 'home', item: null });
+    const page = home(blog);
+    const box = page.slice(page.indexOf('Waiting for you'));
+    assert.ok(page.includes('<h2>Waiting for you</h2>'));
+    assert.doesNotMatch(page, /Nothing is waiting for you/);
+    assert.match(box.slice(0, box.indexOf('</section>')), /<li class="verdict chat">[\s\S]*Plan the blog[\s\S]*Choose the cheaper plan or the faster one\.[\s\S]*Open in Claude/);
+    assert.match(home(shop), /<h2>Waiting for you<\/h2>[\s\S]*Shop question/);
+    assert.doesNotMatch(home(shop), /Plan the blog/);
+    assert.equal(await readFile(join(root, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
+  } finally {
+    delete globalThis.document;
+    if (server) {
+      server.kill();
+      await new Promise((resolve) => (server.exitCode !== null ? resolve() : server.once('close', resolve)));
+    }
+    await rm(sessions, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   }
 });

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -72,12 +72,18 @@ test('node team.mjs map finds nothing in a map with options, and finds a mistake
     await writeFile(join(dir, 'package.json'), '{"type":"module"}');
     await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 4999, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo' }] }));
     await writeFile(join(dir, 'map.md'), TEXT);
-    const check = () => spawnSync('node', ['team.mjs', 'map', 'demo', join(dir, 'map.md')], { cwd: dir, encoding: 'utf8' });
+    // A gh that writes down every call and fails it: checking a map reads a file and never asks GitHub anything.
+    await mkdir(join(dir, 'bin'));
+    await writeFile(join(dir, 'bin', 'gh'), `#!/bin/sh\necho "$@" >> "${join(dir, 'gh-calls.txt')}"\nexit 1\n`);
+    await chmod(join(dir, 'bin', 'gh'), 0o755);
+    const env = { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` };
+    const check = () => spawnSync('node', ['team.mjs', 'map', 'demo', join(dir, 'map.md')], { cwd: dir, encoding: 'utf8', env });
     const run = check();
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout, /The map is right: 1 parts, 1 decisions, 4 open questions\./);
     await writeFile(join(dir, 'map.md'), mapOf('- Nowhere: Q? [gap]', '  - Option.'));
     assert.match(check().stderr, /Line 7: There is no part called "Nowhere"/);
+    assert.equal(await readFile(join(dir, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -235,7 +241,17 @@ test('a question of a brief looks as it did: the same markup, large when alone, 
   const items = questions('- Where does it run?\n  - Advies: Here.\n  - There.');
   const brief = (large) => questionsHtml(items, { inline: (t) => t, ...(large === undefined ? {} : { large }), answer: { to: 'p/briefs/b', scope: '', given: () => null, ago: () => 'now', text: () => '', error: () => '', busy: false } });
   assert.equal(brief(), brief(true));
-  assert.match(brief(), /<div class="qa" data-q="Where does it run\?" data-to="p\/briefs\/b" data-key="[a-z0-9]+" data-scope=""><p class="q large">Where does it run\?<\/p>/);
+  // The whole markup, not only its start: a change anywhere in a brief's question shows here. (Line breaks between tags are not markup.)
+  const whole = (html) => html.replace(/>\s*\n\s*</g, '><');
+  assert.equal(whole(brief()), [
+    '<div class="qa" data-q="Where does it run?" data-to="p/briefs/b" data-key="1l5iv0c" data-scope="">',
+    '<p class="q large">Where does it run?</p>',
+    '<ul class="options"><li class="advised pick"><button type="button" class="opt quiet" data-answer-choice="Here.">Here.</button> <span class="tag advice-tag">The lead’s advice</span></li>',
+    '<li class="pick"><button type="button" class="opt quiet" data-answer-choice="There.">There.</button></li></ul>',
+    '<div class="own"><label for="own-1l5iv0c">Your own answer</label><textarea id="own-1l5iv0c" rows="2" maxlength="2000"></textarea>',
+    '<button type="button" data-answer-send>Send</button></div></div>',
+  ].join(''));
+  assert.equal(whole(brief(false)), whole(brief()).replace('<p class="q large">', '<p class="q">'));
   assert.doesNotMatch(brief(), /data-kind|data-tab/);
   assert.doesNotMatch(brief(false), /class="q large"/);
 });

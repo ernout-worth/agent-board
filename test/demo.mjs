@@ -345,7 +345,7 @@ export function demoProject() {
       24: {
         pr: 24, headSha: sha('c'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo report in the old form. The export works.',
         checked: ['The diff against the ticket'],
-        findings: [{ severity: 'minor', title: 'The file name has no date', plain: 'Every export is called orders.csv, so a new one replaces the old.', why: 'People lose an earlier export.', file: 'src/export.ts', line: 8, comment: 'Add the date to the file name.', status: 'open' }],
+        findings: [{ severity: 'minor', title: 'The file name has no date', plain: 'Every export is called orders.csv, so a new one replaces the old.', why: 'People lose an earlier export.', file: 'src/export.ts', line: 8, comment: 'Add the date to the file name.', status: 'open' }, { severity: 'question', kind: 'choice', title: 'Should an export keep its old file name?', plain: 'The ticket does not say. A question in the old form has no answers to choose from, so it keeps its tick box.', why: 'Only for the demo.', file: 'src/export.ts', line: 3, comment: 'Invented.', status: 'open' }],
       },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
       26: { pr: 26, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Gift cards work as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
