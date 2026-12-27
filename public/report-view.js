@@ -1,18 +1,37 @@
 // The parts of a report that the review and the security specialist's report have in common.
 import { esc, markdown } from './markdown.js';
 import { kindLabel } from './kinds.js';
+import { OUTCOMES, outcomeCounts, outcomeLabel, outcomeOf } from './outcomes.js';
 import { ago, href, link, state } from './shared.js';
 
 export const SEVERITY = { important: 'Important', minor: 'Minor', question: 'Question' };
 
 /** A finding of one report. `rep` is the report it is in; `key` keeps the open state apart from the other report's. `given` is the user's answer to a question. */
-export function findingHtml(x, i, rep, key = 'f', given = null) {
+/** The ticket of a broad outcome: a link when the board knows it, else the words as the architect wrote them. */
+function outcomeTicket(t) {
+  if (t == null || t === '') return '';
+  const word = String(t).trim();
+  const card = state.data.cards.find((c) => (c.key && c.key.toLowerCase() === word.toLowerCase()) || (c.number != null && `#${c.number}` === word));
+  return card ? ` <a href="${esc(href({ project: state.data.id, view: 'board', item: card.id }))}">${esc(word)}</a>` : ` <span class="muted">${esc(word)}</span>`;
+}
+
+/** What became of a point, in words: its label, the line the architect wrote and, for "Only here", that a point still open was not fixed. */
+export function outcomeHtml(o, x) {
+  const label = outcomeLabel(o?.outcome);
+  if (!label) return '';
+  const open = o.outcome === 'here' && x.status !== 'resolved';
+  return `<p class="outcome outcome-${esc(o.outcome)}"><strong>${esc(label)}</strong>: ${esc(o.note)}${o.outcome === 'broad' ? outcomeTicket(o.ticket) : ''}${open ? ' <span class="muted">This point is not fixed.</span>' : ''}</p>`;
+}
+
+export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null) {
   const kind = kindLabel(x.kind);
+  const label = outcomeLabel(outcome?.outcome);
   const where = x.file ? `${x.file}${x.line ? `:${x.line}` : ''}` : null;
   const blob = where && rep.headSha ? `https://github.com/${state.data.repo}/blob/${rep.headSha}/${x.file.split('/').map(encodeURIComponent).join('/')}${x.line ? `#L${Number(x.line)}` : ''}` : null;
   return `<details class="finding sev-${esc(x.severity)}" data-key="${key}${i}">
-    <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span>${kind ? ` <span class="tag kind">${esc(kind)}</span>` : ''} <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
+    <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span>${kind ? ` <span class="tag kind">${esc(kind)}</span>` : ''} <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${label ? ` <span class="tag outcome">${esc(label)}</span>` : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
     <p>${esc(x.plain)}</p>
+    ${outcomeHtml(outcome, x)}
     ${given ? `<p class="answered"><strong>Your answer</strong>: “${esc(given.choice ?? given.own)}”</p>` : ''}
     ${x.why ? `<h4>Why it matters</h4><p>${esc(x.why)}</p>` : ''}
     ${x.code ? `<h4>The code</h4><pre><code>${esc(x.code)}</code></pre>` : ''}
@@ -27,7 +46,7 @@ export function securitySection(card, ago, modelName, agents) {
   if (!rep && !card.sensitive) return '';
   if (!rep) return '<section><h3>Security report</h3><p class="muted">The security report is still to come.</p></section>';
   const stale = !card.securityCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
-  const found = (rep.findings ?? []).map((x, i) => findingHtml(x, i, rep, 's')).join('') || '<p>No findings.</p>';
+  const found = (rep.findings ?? []).map((x, i) => findingHtml(x, i, rep, 's', null, outcomeOf(card.outcomes, 'security', x.title))).join('') || '<p>No findings.</p>';
   const checked = rep.checked?.length ? `<details class="checked" data-key="s-checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : '';
   const who = card.securitySessions.length ? `<ul class="plain">${agents(card.securitySessions)}</ul>` : '';
   return `<section><h3>Security report</h3>${stale}<p>${esc(rep.summary)}</p>
@@ -38,6 +57,16 @@ export function securitySection(card, ago, modelName, agents) {
 export function planSecurityHtml(plan, d) {
   if (plan.security == null) return d.securityRole ? '<h3>Security report</h3><p class="muted">Security report still to come.</p>' : '';
   return `<h3>Security report</h3><div class="md page">${markdown(plan.security, d.repo, { levels: true })}</div>`;
+}
+
+/** Under a plan on Home, after the security report: how many points got each outcome, and the look-back the architect wrote. Nothing when there is neither. */
+export function planLookbackHtml(plan, d) {
+  const list = plan.outcomes ?? [];
+  if (!list.length && plan.lookback == null) return '';
+  const counts = outcomeCounts(list);
+  const numbers = list.length ? `<ul class="plain outcomes">${Object.keys(OUTCOMES).map((k) => `<li><strong>${esc(OUTCOMES[k])}</strong>: ${plural(counts[k], 'point')}</li>`).join('')}</ul>` : '';
+  const text = plan.lookback == null ? '<p class="muted">The look-back follows when the plan is done.</p>' : `<div class="md page">${markdown(plan.lookback, d.repo, { levels: true })}</div>`;
+  return `<h3>Look-back</h3>${numbers}${text}`;
 }
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

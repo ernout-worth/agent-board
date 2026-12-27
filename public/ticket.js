@@ -2,6 +2,7 @@
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
 import { approveButton, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
+import { outcomeOf } from './outcomes.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { SEVERITY, findingHtml, securitySection } from './report-view.js';
@@ -22,7 +23,7 @@ function summaryHtml(card) {
 function reportHtml(card) {
   const rep = card.report;
   if (!rep) return '';
-  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null)).join('') || '<p>No findings.</p>'}
+  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null, outcomeOf(card.outcomes, 'review', x.title))).join('') || '<p>No findings.</p>'}
     ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
