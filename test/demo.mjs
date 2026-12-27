@@ -73,8 +73,27 @@ const RETURNS = [
 
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
+const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'] };
+
+/**
+ * A second invented project, with nothing that waits for the user, so the overview has a block and a quiet project.
+ * AGENT_BOARD_DEMO_PROJECTS=1 leaves it out, to see the board with one project.
+ */
+function quietProject() {
+  return {
+    project: { id: 'greenhouse', name: 'Greenhouse', code: 'GR33', repo: 'example/greenhouse', dir: '.', designs: null, roles: [] },
+    github: () => ({
+      readme: null, map: null, docs: [], isPrivate: false, external: {},
+      issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }],
+      prs: [],
+    }),
+    local: () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {} }),
+  };
+}
+
 export function demoProject() {
   const started = Date.now();
+  const quiet = quietProject();
   let merged = false;
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -130,7 +149,10 @@ export function demoProject() {
   };
   const moved = () => Math.floor((Date.now() - started) / 20_000) % 2 === 1;
   return {
-    project: { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'] },
+    project: SHOP,
+    quiet,
+    // The demo shop first, then the project where nothing waits.
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project],
     fixes: {},
     reviewAnswers: () => reviewGiven,
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),

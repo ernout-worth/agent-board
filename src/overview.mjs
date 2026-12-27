@@ -1,0 +1,33 @@
+// The overview: what waits for the user in every project, side by side. Nothing is worked out here that a project's own data doesn't have.
+import { waitingOf } from '../public/decision.js';
+import { OVERVIEW_ID } from './setup.mjs';
+
+/** The projects the board can show: one with the id of the overview would have no address. */
+export const usable = (projects) => projects.filter((p) => p.id !== OVERVIEW_ID);
+
+/**
+ * One project as the overview holds it: only what `waitingOf` lists, so the page draws the rows Home draws. A chat's line is in it, like in the project's own data.
+ * `d` is what the server answers for the project.
+ */
+export function waitingPart(d) {
+  const waiting = waitingOf(d);
+  const cards = waiting.filter((x) => x.card).map((x) => x.card);
+  return {
+    id: d.id,
+    name: d.name,
+    readAt: d.readAt ?? null,
+    cards,
+    briefs: d.briefs.filter((b) => cards.some((c) => c.id === `brief-${b.slug}`)),
+    chats: waiting.filter((x) => x.chat).map((x) => x.chat),
+    // The first thing that went wrong in reading it, in one line. The rows that could be read still show.
+    problem: d.problems?.[0] ?? null,
+  };
+}
+
+/** All projects read side by side. One that cannot be read has `error` and the others still show. `read(project)` gives the data of one project. */
+export async function overviewOf(projects, read) {
+  const settled = await Promise.allSettled(projects.map((p) => read(p)));
+  const list = settled.map((s, i) => (s.status === 'fulfilled' ? waitingPart(s.value) : { id: projects[i].id, name: projects[i].name, error: String(s.reason?.message ?? s.reason ?? 'Unknown error').split('\n')[0] }));
+  const times = list.map((p) => p.readAt).filter(Boolean);
+  return { projects: list, readAt: times.length ? Math.min(...times) : null };
+}

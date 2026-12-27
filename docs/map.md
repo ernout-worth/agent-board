@@ -69,6 +69,12 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
+## Overview
+Een eigen plek op het bord, boven de projecten, met in de balk het getal van wat wacht. Per project staat wat Home onder Waiting for you toont: chats, tickets in review en briefs, met dezelfde rijen. Een rij brengt de gebruiker naar het ticket, de brief of de chat in zijn eigen project; er staat geen knop om samen te voegen of goed te keuren. Projecten waar niets wacht staan in één regel, een project dat niet te lezen is geeft zijn reden en houdt de rest niet tegen. Het bord opent hier als het adres leeg is en er meer dan één project is.
+- place: in Pagina van het bord
+- technical: src/overview.mjs, public/overview.js, public/waiting.js
+- never: Voegt samen of keurt goed.
+
 ## Feedback
 De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Daarnaast een eigen kolom Ideeën: de ideeën van de gebruiker (issues met het label idea), per epic of onder Geen epic. Hij typt er een bij en maakt van een idee met één klik een ticket (IDEA-<nummer>, in de baan van zijn epic). Alleen als de repository besloten is, ook zonder meldingen of ideeën.
 - place: in Pagina van het bord
@@ -127,6 +133,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D33 Board: Kan ik een punt van de security specialist laten fixen? Ja, met een vinkje onder "Your decision", net als een punt van de reviewer. Het staat daar met het merk Security, en alleen als zijn rapport over de nieuwste commit gaat.
 - D34 Team: Wat gebeurt er als een pull request is samengevoegd en het ticket nog open staat? De lead zet het dicht, of maakt een nieuw ticket voor wat overblijft. Het bord waarschuwt alleen en zet zelf niets dicht.
 - D35 Claude desktop: Ziet het bord dat een chat op mij wacht? Ja, als Claude desktop dat na een beurt heeft opgeschreven, en alleen voor chats die ik zelf begon, bij het ene project waar de meeste sessies draaien die hij startte. De regel blijft op deze computer: het bord toont hem, bewaart hem niet en stuurt hem nergens heen.
+- D36 Overview: Waar zie ik wat er in al mijn projecten op mij wacht? Op Overview, eerst in de balk met de projecten. Het toont per project wat Home onder Waiting for you toont, met dezelfde rijen; beslissen doe ik in het project.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

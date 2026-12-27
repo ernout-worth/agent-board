@@ -1,0 +1,35 @@
+// The overview: what waits for you in every project, on one page. It shows what Home shows under "Waiting for you", and nothing decides here:
+// a row takes you to the ticket, the brief or the chat in its own project.
+import { waitingHeadHtml, waitingOf } from './decision.js';
+import { esc } from './markdown.js';
+import { href, ic } from './shared.js';
+import { waitListHtml } from './waiting.js';
+
+/** How many things wait in a project of the overview. A project that could not be read has none to count. */
+export const countOf = (p) => (p.error ? 0 : waitingOf(p).length);
+/** How many things wait in all of them. */
+export const totalOf = (o) => (o?.projects ?? []).reduce((n, p) => n + countOf(p), 0);
+
+/** The words behind "Overview" in the bar: the number, for a screen reader too. Empty when nothing waits or nothing is known yet. */
+export const barCount = (o) => {
+  const n = totalOf(o);
+  return n ? `<span class="bar-count">${n}<span class="visually-hidden"> waiting for you</span></span>` : '';
+};
+
+const projectLink = (p) => `<a href="${esc(href({ project: p.id, view: 'home' }))}">${esc(p.name)}</a>`;
+
+/** `o` is the answer of /api/overview: { projects: [{ id, name, cards, briefs, chats, problem } or { id, name, error }] }. */
+export function overviewHtml(o) {
+  const projects = o?.projects ?? [];
+  const total = totalOf(o);
+  const blocks = projects.filter((p) => p.error || p.problem || countOf(p));
+  const quiet = projects.filter((p) => !blocks.includes(p));
+  const block = (p) => {
+    if (p.error) return `<section class="t tone you"><h2>${projectLink(p)}</h2><p class="muted">Couldn’t read this project: ${esc(p.error)}</p></section>`;
+    const items = waitingOf(p);
+    return `<section class="t tone you${items.length ? ' ask' : ''}"><h2>${projectLink(p)} <span class="muted">${items.length ? `${items.length} waiting` : 'nothing waiting'}</span></h2>${p.problem ? `<p class="muted">Not everything could be read: ${esc(p.problem)}</p>` : ''}${items.length ? waitListHtml(p, items, { buttons: false }) : ''}</section>`;
+  };
+  return `<div class="home overview"><header class="home-head"><div><h1>Overview</h1>${total ? `<h2>${total} waiting for you</h2><p class="muted">In all your projects. Open a row to decide there.</p>` : waitingHeadHtml(0, ic('check'))}</div></header>
+    ${blocks.length ? `<div class="fits"><div class="tiles">${blocks.map(block).join('')}</div></div>` : ''}
+    ${quiet.length ? `<p class="quiet-projects muted">Nothing is waiting in ${quiet.map(projectLink).join(', ')}.</p>` : ''}</div>`;
+}

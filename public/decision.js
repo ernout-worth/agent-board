@@ -60,14 +60,14 @@ export const approveButton = (card, where, attrs, off = '') => {
   return `<button type="button" id="${esc(id)}" ${attrs}${blocks.length ? ` disabled aria-describedby="${esc(reasonId(card, where))}"` : off}>Approve and merge</button>`;
 };
 
-/** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. */
-export function waitingReviewHtml(card, url) {
+/** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. */
+export function waitingReviewHtml(card, url, { buttons = true } = {}) {
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
   return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>${verdictHtml(card.report) ? ` ${verdictHtml(card.report)}` : ''}
     <span class="muted">${esc(card.report?.summary ?? 'The review is in.')}</span>
     <span class="muted counts">${esc(countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent)))}</span>
-    <span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
-    ${reasonHtml(card, 'home')}</li>`;
+    ${buttons ? `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
+    ${reasonHtml(card, 'home')}` : ''}</li>`;
 }
 
 /** What a brief on Home waits for, in plain words. `b` is the brief as the page has it: { status, body, answers, approval }. */
@@ -82,13 +82,13 @@ export function briefWaitsFor(b) {
   return 'ready for your approval';
 }
 
-/** A brief waiting for the user on Home, in the same form as a ticket in review. `url` opens the brief; the button goes to "Still open". */
-export function waitingBriefHtml(card, brief, url) {
+/** A brief waiting for the user on Home, in the same form as a ticket in review. `url` opens the brief; the button goes to "Still open". With `buttons: false` there is no button. */
+export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
   const done = brief.status === 'approved' || brief.approval;
   return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
     <span class="muted">Brief, ${esc(briefWaitsFor(brief))}</span>
-    ${done ? '' : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want-brief data-item="${esc(card.id)}">Go to “Still open”</a></span>`}</li>`;
+    ${done || !buttons ? '' : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want-brief data-item="${esc(card.id)}">Go to “Still open”</a></span>`}</li>`;
 }
 
 /**

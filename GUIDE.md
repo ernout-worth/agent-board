@@ -195,6 +195,8 @@ Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or 
 
 Under **Waiting for you** on Home you also see the chats in Claude desktop that wait for an answer from you, each with one line about what is needed and the button **Open in Claude**. The line only appears once a turn of the chat is finished, and only for chats you started yourself, not for sessions another session started. The line is shown here and stored nowhere.
 
+With more than one project, **Overview** comes first in the bar at the top, and the board opens there when you give it no address. It shows what Home shows under "Waiting for you" for every project, in one place, with the number of things that wait next to "Overview". Projects where nothing waits are in one line at the bottom. A row takes you to the ticket, the brief or the chat in its own project. You can't merge or approve from the overview: you decide in the project. A project the board can't read says why in one line and doesn't hold back the others.
+
 A ticket in **Your review** is waiting for you. Click it and read the review report. Every finding says in plain words what is wrong and why it matters.
 
 - **Important:** should be fixed before you say yes.

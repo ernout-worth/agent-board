@@ -7,19 +7,20 @@ import { designsHtml, fit } from './designs.js';
 import { drawDocs, drawSpecs } from './docs-tab.js';
 import { drawFeedback } from './feedback-tab.js';
 import { homeHtml } from './home.js';
+import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
-import { $, ago, foldsOf, hooks, href, route, state, viewsOf } from './shared.js';
+import { $, ago, foldsOf, hooks, href, overviewHref, route, state, viewsOf } from './shared.js';
 
 const POLL_MS = 15_000;
 // While a brief is being worked out, Home follows every decision.
 const FOLLOW_MS = 3000;
 
 function renderSync() {
-  const d = state.data;
+  const d = route().overview ? state.overview : state.data;
   $('sync').textContent = state.failed ? 'Not connected to the board' : d?.readAt ? `GitHub read ${ago(d.readAt)}` : '';
-  const problems = state.failed ? [state.failed] : [...(d?.problems ?? []), ...(d?.notices ?? [])];
+  const problems = state.failed ? [state.failed] : route().overview ? [] : [...(d?.problems ?? []), ...(d?.notices ?? [])];
   $('problems').innerHTML = problems.map((p) => `<p class="notice" role="alert">${esc(p)}</p>`).join('');
 }
 
@@ -28,9 +29,13 @@ const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFe
 
 function render() {
   const r = route();
-  $('projects').innerHTML = state.projects.map((p) => `<a href="${esc(href({ project: p.id, view: r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');
-  $('tabs').innerHTML = viewsOf(r.project).map(([id, name]) => `<a href="${esc(href({ project: r.project, view: id }))}"${id === r.view ? ' aria-current="page"' : ''}>${name}</a>`).join('');
+  // "Overview" comes first, above the projects, when there is more than one. Its number is words, so a screen reader hears it too.
+  const overview = state.projects.length > 1 ? `<a href="${overviewHref()}"${r.overview ? ' aria-current="page"' : ''}>Overview${barCount(state.overview)}</a>` : '';
+  $('projects').innerHTML = overview + state.projects.map((p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');
+  $('tabs').innerHTML = r.overview ? '' : viewsOf(r.project).map(([id, name]) => `<a href="${esc(href({ project: r.project, view: id }))}"${id === r.view ? ' aria-current="page"' : ''}>${name}</a>`).join('');
+  $('tabs').hidden = r.overview;
   renderSync();
+  if (r.overview) return drawOverview();
   const d = state.data;
   if (!d || d.id !== r.project) return;
   document.title = `${d.name} · Agent board`;
@@ -54,8 +59,47 @@ function render() {
   renderPanel(d, r);
 }
 
+/** The page of the overview. It is redrawn only when it changed, like the other pages. */
+function drawOverview() {
+  document.title = 'Overview · Agent board';
+  if (!state.overview) {
+    if (viewHtml !== 'loading') $('view').innerHTML = '<p class="empty">Reading GitHub…</p>';
+    viewHtml = 'loading';
+    return;
+  }
+  const html = overviewHtml(state.overview);
+  if (html !== viewHtml) {
+    viewHtml = html;
+    $('view').innerHTML = html;
+  }
+  $('panel').open && $('panel').close();
+}
+
+// What waits in every project. It is read as often as the page of a project is, not on every click.
+async function loadOverview({ refresh = false } = {}) {
+  if (state.projects.length < 2) return;
+  try {
+    const res = await fetch(`/api/overview${refresh ? '?refresh' : ''}`);
+    if (!res.ok) throw new Error(await res.text());
+    const text = await res.text();
+    state.failed = null;
+    if (text !== state.overviewSeen) {
+      state.overviewSeen = text;
+      state.overview = JSON.parse(text);
+    }
+    render();
+  } catch (e) {
+    // A failed read of the overview is only worth a word when it is what is on the screen.
+    if (route().overview) {
+      state.failed = e instanceof TypeError ? 'The board’s server is not running. Start it again with start-board.cmd; this page picks it up by itself.' : e.message;
+      renderSync();
+    }
+  }
+}
+
 async function load({ refresh = false } = {}) {
-  const { project } = route();
+  const { project, overview } = route();
+  if (overview) return loadOverview({ refresh });
   if (!project) {
     $('view').innerHTML = '<p class="empty">No projects yet. Use + to add one.</p>';
     return;
@@ -71,7 +115,11 @@ async function load({ refresh = false } = {}) {
     state.seen = text;
     state.data = JSON.parse(text);
     noteNew(state.data);
-    if (state.data.projects) state.projects = state.data.projects;
+    if (state.data.projects) {
+      const more = state.data.projects.length !== state.projects.length;
+      state.projects = state.data.projects;
+      if (more) loadOverview();
+    }
     // Cards glide to their new column when only the data changed.
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches || $('panel').open || document.hidden;
     if (changed && sameProject && document.startViewTransition && !still) document.startViewTransition(render);
@@ -120,7 +168,9 @@ const navigate = () => {
   const part = route().view === 'specs' ? route().item : null;
   if (part !== openPart) $(part ? 'detail-title' : `part-${openPart}`)?.focus();
   openPart = part;
-  if (state.data?.id !== route().project) {
+  if (route().overview) {
+    if (!state.overview) load();
+  } else if (state.data?.id !== route().project) {
     viewHtml = '';
     $('view').innerHTML = '<p class="empty">Reading GitHub…</p>';
     load();
@@ -138,11 +188,18 @@ state.projects = await fetch('/api/projects').then((r) => r.json());
 $('manage').hidden = state.projects[0]?.id === 'demo';
 render();
 await load();
+// The number at "Overview" is there on every page, so the overview is read once the page of the project is.
+if (!route().overview) loadOverview();
 let loadedAt = Date.now();
 setInterval(() => {
-  const following = route().view === 'home' && state.data?.briefs.some((b) => b.status !== 'approved');
+  const following = !route().overview && route().view === 'home' && state.data?.briefs.some((b) => b.status !== 'approved');
   if (document.hidden || Date.now() - loadedAt < (following ? FOLLOW_MS : POLL_MS) - 100) return;
   loadedAt = Date.now();
   load();
+  if (!route().overview) loadOverview();
 }, FOLLOW_MS);
-document.addEventListener('visibilitychange', () => !document.hidden && load());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  load();
+  if (!route().overview) loadOverview();
+});
