@@ -13,5 +13,8 @@
 ## Done when
 - [ ] <Something a reviewer can check. Name the test or the screen.>
 
+## Click through
+- <What you can click through after the release, in the sandbox or a test environment: where you go, what you do, what you then see. Two to four lines, for someone who does not read the code. Nothing to see? Say why. A project without an environment: what you can click through in the app on your own computer.>
+
 ## Read first
 - <The decision, spec section, design or example that matters.>
