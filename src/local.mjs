@@ -29,27 +29,73 @@ const inside = (child, parent) => norm(child) === norm(parent) || norm(child).st
 // Session files are large and mostly unchanged, so each is parsed again only when it changes.
 const cache = new Map();
 
+const text = (v) => (typeof v === 'string' ? v : '');
+
+/** The session that started this one, or null for a chat the user started. */
+const spawnedByOf = (j) => (j.spawnedFrom && typeof j.spawnedFrom === 'object' ? text(j.spawnedFrom.sessionId) || null : null);
+
+/** Longest line the board keeps from a chat. */
+export const WAIT_LINE = 240;
+
+/**
+ * What the chat needs from the user, as one line of plain text, or null when it does not wait. It waits when Claude desktop's
+ * summary of the last turn says `blocked`, gives a line, and is about the chat's last answer. An archived chat never waits.
+ */
+export function waitsForOf(j) {
+  const p = j?.postTurnSummary;
+  if (j?.isArchived || !p || typeof p !== 'object' || p.status_category !== 'blocked') return null;
+  if (typeof j.lastAssistantUuid !== 'string' || !j.lastAssistantUuid || p.summarizes_uuid !== j.lastAssistantUuid) return null;
+  const line = text(p.needs_action).replace(/\s+/g, ' ').trim();
+  return line ? (line.length > WAIT_LINE ? `${line.slice(0, WAIT_LINE - 1).trimEnd()}…` : line) : null;
+}
+
 async function readSession(file) {
   const { mtimeMs } = await stat(file);
   const hit = cache.get(file);
   if (hit?.mtimeMs === mtimeMs) return hit.session;
   const j = JSON.parse(await readFile(file, 'utf8'));
   // Only these fields are kept: the file also holds settings that have no place on a board.
+  // `spawnedBy` and `waitsFor` were added for the chats that wait for the user: who started the session, and the line of
+  // Claude desktop's own summary of the last turn. Both are read defensively; anything unexpected means "does not wait".
   const session = {
     id: j.sessionId,
-    title: j.title ?? 'Untitled session',
+    title: text(j.title) || 'Untitled session',
     branch: j.branch ?? null,
-    cwd: j.cwd ?? '',
-    originCwd: j.originCwd ?? j.cwd ?? '',
+    cwd: text(j.cwd),
+    originCwd: text(j.originCwd) || text(j.cwd),
     model: j.model ?? null,
     effort: j.effort ?? null,
     isArchived: Boolean(j.isArchived),
     createdAt: j.createdAt ?? 0,
-    lastActivityAt: j.lastActivityAt ?? 0,
+    lastActivityAt: Number(j.lastActivityAt) || 0,
     link: `claude://claude.ai/epitaxy/${j.sessionId}`,
+    spawnedBy: spawnedByOf(j),
+    waitsFor: waitsForOf(j),
   };
   cache.set(file, { mtimeMs, session });
   return session;
+}
+
+/**
+ * The sessions of a project, and the chats that wait for the user. A chat is a session the user started himself. It belongs to the
+ * project when it runs in the project's folder (or a worktree of it) or started a session that does. The list of chats is what
+ * a screen over all projects can use too.
+ */
+export function sessionsOf(all, projectDir) {
+  const seen = new Map();
+  for (const s of all) {
+    if (!s?.id) continue;
+    const old = seen.get(s.id);
+    if (!old || s.lastActivityAt > old.lastActivityAt) seen.set(s.id, s);
+  }
+  const mine = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir));
+  const starters = new Set(mine.map((s) => s.spawnedBy).filter(Boolean));
+  const chats = [...seen.values()]
+    .filter((s) => !s.spawnedBy && s.waitsFor && (starters.has(s.id) || mine.includes(s)))
+    .map(({ id, title, link, lastActivityAt, waitsFor }) => ({ id, title, link, lastActivityAt, line: waitsFor }))
+    .sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  const sessions = mine.map(({ cwd, originCwd, spawnedBy, waitsFor, ...s }) => s);
+  return { sessions, chats };
 }
 
 export async function readSessions(projectDir) {
@@ -57,14 +103,7 @@ export async function readSessions(projectDir) {
   const lists = await Promise.all(roots.map(async (root) => (await readdir(root, { recursive: true }).catch(() => [])).map((n) => join(root, n))));
   const files = lists.flat().filter((n) => /[\\/]local_[\w-]+\.json$/.test(n));
   const all = await Promise.all(files.map((n) => readSession(n).catch(() => null)));
-  const seen = new Map();
-  for (const s of all) {
-    if (!s?.id || !(inside(s.originCwd, projectDir) || inside(s.cwd, projectDir))) continue;
-    const old = seen.get(s.id);
-    if (!old || s.lastActivityAt > old.lastActivityAt) seen.set(s.id, s);
-  }
-  const sessions = [...seen.values()].map(({ cwd, originCwd, ...s }) => s);
-  return { sessions, found: files.length > 0 };
+  return { ...sessionsOf(all, projectDir), found: files.length > 0 };
 }
 
 /** data/<project>/reviews/<pr>.json -> { [pr]: report }, and <pr>-security.json -> { [pr]: report } */

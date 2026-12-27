@@ -220,6 +220,12 @@ export function demoProject() {
       const body = `## What it is\n\n${decided.length ? decided.join('\n') : '- Customers can send something back.'}\n\n## What it is not\n\n- A refund system.\n\n## Open questions\n\n${left.join('\n')}\n\n## For the architect\n\n- Can the warehouse report a return before the customer does?`;
       return [{ slug: 'returns', name: 'Returns', status: approvedAt && Date.now() - approvedAt > 20_000 ? 'approved' : 'draft', epic: null, body, path: 'data/demo/briefs/returns.md', updatedAt: hours(3) }];
     },
+    // Invented chats that wait for the user. AGENT_BOARD_DEMO_CHATS says how many (default 1), to look at Home with none or many.
+    chats: () => Array.from({ length: Number(process.env.AGENT_BOARD_DEMO_CHATS ?? 1) || 0 }, (_, i) => ({
+      id: `local_chat${i + 1}`, title: i ? `Demo chat ${i + 1}` : 'Planning the next release with the lead', link: `claude://claude.ai/epitaxy/local_chat${i + 1}`,
+      lastActivityAt: now - (25 + i * 7) * 60e3,
+      line: i ? `Which of the two layouts should ${i + 1} use?` : 'Which payment provider should the shop start with: the cheaper one or the one with a Dutch bank?',
+    })),
     sessions: () => [
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #11', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),

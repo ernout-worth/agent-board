@@ -126,6 +126,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D32 Home en Specs: Wie bedenkt de opties bij een open vraag? De lead of de architect, in docs/map.md, met hun advies erbij. Het bord bedenkt geen opties en geen antwoorden.
 - D33 Board: Kan ik een punt van de security specialist laten fixen? Ja, met een vinkje onder "Your decision", net als een punt van de reviewer. Het staat daar met het merk Security, en alleen als zijn rapport over de nieuwste commit gaat.
 - D34 Team: Wat gebeurt er als een pull request is samengevoegd en het ticket nog open staat? De lead zet het dicht, of maakt een nieuw ticket voor wat overblijft. Het bord waarschuwt alleen en zet zelf niets dicht.
+- D35 Claude desktop: Ziet het bord dat een chat op mij wacht? Ja, als Claude desktop dat na een beurt heeft opgeschreven, en alleen voor chats die ik zelf begon. De regel blijft op deze computer: het bord toont hem, bewaart hem niet en stuurt hem nergens heen.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

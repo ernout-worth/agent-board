@@ -30,7 +30,6 @@ export function reviewQuestions(report, answers = [], keep = null) {
     .map(({ finding: f }) => ({ item: f.title, q: String(f.title), about: String(f.plain ?? ''), options: f.options.map((o) => ({ text: String(o.text), detail: String(o.then ?? ''), line: ASKS[o.asks] ?? '', advised: o.advice === true })) }));
 }
 
-/** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
 /** The marks about a ticket and its pull request that stay open after a merge. Words, not only a colour. */
 export const openMarksHtml = (card) => `${card.leftOpen ? '<span class="tag waits">PR merged, issue still open</span>' : ''}${card.wontClose ? '<span class="tag waits">Won\'t close the ticket</span>' : ''}`;
 
@@ -40,6 +39,7 @@ export const openNoteHtml = (card) => `${card.leftOpen ? '<p>The pull request is
 /** The sentence in the question before a merge. */
 export const staysOpenText = (card) => (card.wontClose ? ` PR #${card.pr.number} doesn't say Closes #${card.number}, so the ticket stays open after the merge.` : '');
 
+/** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
 export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label></li>`).join('');
 
 /** One line when the security report is about an older commit: its findings have no tick boxes. */
@@ -90,3 +90,23 @@ export function waitingBriefHtml(card, brief, url) {
     <span class="muted">Brief, ${esc(briefWaitsFor(brief))}</span>
     ${done ? '' : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want-brief data-item="${esc(card.id)}">Go to “Still open”</a></span>`}</li>`;
 }
+
+/**
+ * Everything on a project that waits for the user, in the order Home lists it: chats in Claude desktop first, then tickets with
+ * a review, then briefs. One list, so a screen over all projects can use the same one. `d` is the project as the page has it.
+ */
+export function waitingOf(d) {
+  const cards = (column) => d.cards.filter((c) => c.column === column);
+  return [...(d.chats ?? []).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').map((card) => ({ card }))];
+}
+
+/** A chat in Claude desktop that waits for the user: its title, the line that says what is needed, and the button that opens it. `when` is how long ago, in words. The line is plain text from a chat, so it is escaped and never made into markup. */
+export function waitingChatHtml(chat, when) {
+  return `<li class="verdict chat"><span class="chat-title"><span class="tag waits">Chat</span> <strong>${esc(chat.title)}</strong></span>
+    <span class="muted chat-line">${esc(chat.line)}</span>
+    <span class="muted">Waiting ${esc(when)}</span>
+    <span class="actions"><a class="button quiet" href="${esc(chat.link)}">Open in Claude<span class="visually-hidden">: ${esc(chat.title)}</span></a></span></li>`;
+}
+
+/** The heading of the box on Home: "Waiting for you", or the line that says nothing is. `check` is the tick icon. */
+export const waitingHeadHtml = (n, check = '') => `<h2>${n ? 'Waiting for you' : `${check}Nothing is waiting for you`}</h2>`;
