@@ -1,15 +1,17 @@
 // The parts of a report that the review and the security specialist's report have in common.
 import { esc, markdown } from './markdown.js';
+import { kindLabel } from './kinds.js';
 import { link, state } from './shared.js';
 
 export const SEVERITY = { important: 'Important', minor: 'Minor', question: 'Question' };
 
 /** A finding of one report. `rep` is the report it is in; `key` keeps the open state apart from the other report's. `given` is the user's answer to a question. */
 export function findingHtml(x, i, rep, key = 'f', given = null) {
+  const kind = kindLabel(x.kind);
   const where = x.file ? `${x.file}${x.line ? `:${x.line}` : ''}` : null;
   const blob = where && rep.headSha ? `https://github.com/${state.data.repo}/blob/${rep.headSha}/${x.file.split('/').map(encodeURIComponent).join('/')}${x.line ? `#L${Number(x.line)}` : ''}` : null;
   return `<details class="finding sev-${esc(x.severity)}" data-key="${key}${i}">
-    <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span> <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
+    <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span>${kind ? ` <span class="tag kind">${esc(kind)}</span>` : ''} <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
     <p>${esc(x.plain)}</p>
     ${given ? `<p class="answered"><strong>Your answer</strong>: “${esc(given.choice ?? given.own)}”</p>` : ''}
     ${x.why ? `<h4>Why it matters</h4><p>${esc(x.why)}</p>` : ''}

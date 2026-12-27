@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { buildBoard, parseBrief } from '../src/board.mjs';
+import { KIND_KEYS, kindLabel } from '../public/kinds.js';
+import { findingHtml } from '../public/report-view.js';
 import { findCard, reportProblems, settingsProblems, startInstructions, statusText } from '../src/team.mjs';
 import { issue, pull, session } from './demo.mjs';
 
@@ -115,6 +117,46 @@ test('the report check holds the reviewer to the verdict and to a question with 
   // A resolved question needs none of it, and the report of the security specialist has neither field.
   assert.deepEqual(reportProblems(withQuestion({ status: 'resolved', options: undefined, plain: 'x'.repeat(400) }), pr), []);
   assert.deepEqual(reportProblems({ ...noVerdict, findings: [{ ...question, options: undefined }] }, pr, { security: true }), []);
+});
+
+test('every finding has a kind from the list, also in the security report', async () => {
+  const pr = { number: 27, headSha: 'a'.repeat(40) };
+  const good = { ...JSON.parse(await read('team/templates/review.json')), headSha: pr.headSha };
+  const [plain, question] = good.findings;
+  const one = (report, re, opts) => { const p = reportProblems(report, pr, opts); assert.equal(p.length, 1, p.join(' | ')); assert.match(p[0], re); };
+  const withPlain = (over) => ({ ...good, findings: [{ ...plain, ...over }, question] });
+  const withQuestion = (over) => ({ ...good, findings: [plain, { ...question, ...over }] });
+  assert.deepEqual(reportProblems(good, pr), []);
+  one(withPlain({ kind: undefined }), /"kind" must be one of ticket, bug/);
+  one(withPlain({ kind: 'typo' }), /"kind" must be one of/);
+  one(withQuestion({ kind: undefined }), /"kind" must be one of/);
+  one(withQuestion({ kind: 'bug' }), /always has "kind": "choice"/);
+  one(withPlain({ kind: 'choice' }), /only for a question/);
+  // The security report has the same rule, and no verdict or answers.
+  const { wouldMerge, ...security } = good;
+  const sec = (over) => ({ ...security, findings: [{ ...plain, kind: 'security', ...over }] });
+  assert.deepEqual(reportProblems(sec({}), pr, { security: true }), []);
+  one(sec({ kind: undefined }), /"kind" must be one of/, { security: true });
+  one(sec({ kind: 'nope' }), /"kind" must be one of/, { security: true });
+  one(sec({ kind: 'choice' }), /only for a question/, { security: true });
+});
+
+test('the kinds in the reviewer role are the kinds in the code', async () => {
+  const text = await read('team/roles/reviewer.md');
+  const part = text.split('**Kind.**')[1].split('**Writing.**')[0];
+  const listed = [...part.matchAll(/^- `(\w+)`:/gm)].map((m) => m[1]);
+  assert.deepEqual(listed, KIND_KEYS);
+});
+
+test('a finding shows its kind in words, and an older one shows none and breaks nothing', () => {
+  const rep = { headSha: 'a'.repeat(40) };
+  const f = { severity: 'minor', kind: 'duplicate', title: 'Same list twice', plain: 'x', status: 'open' };
+  const html = findingHtml(f, 0, rep);
+  assert.match(html, /<span class="tag kind">Built twice<\/span>/);
+  assert.ok(html.indexOf('>Minor<') < html.indexOf('Built twice') && html.indexOf('Built twice') < html.indexOf('Same list twice'));
+  for (const kind of [undefined, 'old-kind']) assert.doesNotMatch(findingHtml({ ...f, kind }, 0, rep), /class="tag kind"/);
+  assert.equal(kindLabel('choice'), 'Open choice');
+  assert.equal(kindLabel('toString'), null);
 });
 
 test('the status says what is waiting, stuck, changed and free', () => {
