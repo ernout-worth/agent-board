@@ -7,6 +7,7 @@ import { briefWaitsFor, leadsBrief, waitingHeadHtml, waitingOf } from './decisio
 import { cardRowHtml, toBoardHtml, waitListHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
+import { latestHtml } from './releases.js';
 import { planSecurityHtml, plural, reviewsHtml } from './report-view.js';
 
 /** One line for every project: the lead looks up where it stands. */
@@ -110,7 +111,7 @@ export function homeHtml(d, r) {
   const story = parts?.story || storyOf(d.readme?.body);
   const where = d.repo ? link(`https://github.com/${d.repo}`, d.repo) : 'No repository yet';
   const status = starting && main ? `. Brief ${briefTag(main)} updated ${esc(ago(main.updatedAt))}` : '';
-  return `<div class="home"><header class="home-head"><div><h1>${esc(d.name)}</h1><p class="muted">${where}${status}</p>${starting && d.id !== 'demo' ? pickupHtml(d) : ''}</div>${starting ? stageHtml(d, main, parts ?? {}) : ''}</header>
+  return `<div class="home"><header class="home-head"><div><h1>${esc(d.name)}</h1><p class="muted">${where}${status}</p>${latestHtml(d, d.releases, { ago })}${starting && d.id !== 'demo' ? pickupHtml(d) : ''}</div>${starting ? stageHtml(d, main, parts ?? {}) : ''}</header>
     ${starting ? (main ? tilesHtml(d, main, parts) : '') : runningHtml(d, r, firstParagraph(d.readme?.body) || parts?.why)}
     ${storyHtml(d, story, d.id !== 'demo')}
     ${starting ? startFoot(d, main, parts) : ''}${docs}</div>`;

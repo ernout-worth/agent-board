@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { compareArgs, compareReader, readQueryArgs } from '../src/github.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets } from '../src/releases.mjs';
-import { releasesHtml, rowHtml } from '../public/releases.js';
+import { latestHtml, releasesHtml, rowHtml } from '../public/releases.js';
 import { state, viewsOf } from '../public/shared.js';
 import { demoProject } from './demo.mjs';
 
@@ -343,4 +343,55 @@ test('the demo: a build with more than a hundred pull requests reads in one scre
   assert.doesNotMatch(html, /succeeded|deployed|running/i);
   // All words are English.
   assert.doesNotMatch(html, /samengevoegd|Wijziging|pull request zonder|Teruggedraaid|Pad:/);
+});
+
+const row = (kind, at, over = {}) => ({ kind, at, commit: 'a'.repeat(40), built: kind === 'build' ? 'b'.repeat(7) : null, prs: [], ...over });
+const buildRow = (at, tickets, over = {}) => row('build', at, { status: 'ahead', counts: { prs: tickets, tickets, lines: 0, commits: 0 }, ...over });
+const envOf = (name, rows, over = {}) => ({ name, what: '', path: `p/${name}/`, rows, more: false, error: null, ...over });
+const relOf = (...environments) => ({ doc: { path: 'docs/releases.md' }, branch: 'main', environments, error: null });
+const ago = (at) => `ago(${at.slice(0, 10)})`;
+const line = (rel) => latestHtml({ id: 'demo' }, rel, { ago });
+const text = (html) => html.replace(/<[^>]+>/g, '');
+
+test('Home line: a build with tickets, and how many changes went after it', () => {
+  assert.equal(text(line(relOf(envOf('speeltuin', [buildRow('2026-03-02T10:00:00Z', 5)])))), 'Latest build on speeltuin: merged ago(2026-03-02), 5 tickets');
+  assert.equal(text(line(relOf(envOf('speeltuin', [buildRow('2026-03-02T10:00:00Z', 1)])))), 'Latest build on speeltuin: merged ago(2026-03-02), 1 ticket');
+  const html = line(relOf(envOf('speeltuin', [row('change', '2026-03-04T10:00:00Z'), row('change', '2026-03-03T10:00:00Z'), buildRow('2026-03-02T10:00:00Z', 5), row('change', '2026-03-01T10:00:00Z')])));
+  assert.equal(text(html), 'Latest build on speeltuin: merged ago(2026-03-02), 5 tickets, then 2 changes');
+  assert.match(html, /<a href="#\/demo\/releases">/, 'the line is a link to the tab Releases');
+  assert.match(text(line(relOf(envOf('x', [row('change', '2026-03-04T10:00:00Z'), buildRow('2026-03-02T10:00:00Z', 2)])))), /then 1 change$/);
+});
+
+test('Home line: rolled back, only changes, and a build without tickets', () => {
+  assert.equal(text(line(relOf(envOf('proefdraai', [buildRow('2026-03-02T10:00:00Z', 0, { status: 'behind', counts: undefined })])))), 'Rolled back on proefdraai, ago(2026-03-02)');
+  assert.equal(text(line(relOf(envOf('proefdraai', [row('change', '2026-03-02T10:00:00Z'), row('change', '2026-03-01T10:00:00Z')])))), 'Latest change on proefdraai: merged ago(2026-03-02)');
+  assert.equal(text(line(relOf(envOf('proefdraai', [row('build', '2026-03-02T10:00:00Z', { first: true })])))), 'Latest build on proefdraai: merged ago(2026-03-02)');
+  assert.equal(text(line(relOf(envOf('proefdraai', [row('build', '2026-03-02T10:00:00Z', { failed: true })])))), 'Latest build on proefdraai: merged ago(2026-03-02)');
+});
+
+test('Home line: the newest build over two environments counts; a build beats a newer change elsewhere', () => {
+  const a = envOf('speeltuin', [buildRow('2026-03-02T10:00:00Z', 5)]);
+  const b = envOf('proefdraai', [buildRow('2026-03-03T10:00:00Z', 7)]);
+  assert.equal(text(line(relOf(a, b))), 'Latest build on proefdraai: merged ago(2026-03-03), 7 tickets');
+  assert.equal(text(line(relOf(b, a))), 'Latest build on proefdraai: merged ago(2026-03-03), 7 tickets');
+  assert.equal(text(line(relOf(a, envOf('proefdraai', [row('change', '2026-03-09T10:00:00Z')])))), 'Latest build on speeltuin: merged ago(2026-03-02), 5 tickets');
+});
+
+test('Home line: none without a document, an environment, anything under a path, or when reading failed', () => {
+  assert.equal(line(null), '');
+  assert.equal(line(undefined), '');
+  assert.equal(line(relOf()), '');
+  assert.equal(line(relOf(envOf('a', []), envOf('b', [], { path: null }))), '');
+  assert.equal(line({ ...relOf(envOf('a', [buildRow('2026-03-02T10:00:00Z', 5)])), error: 'GitHub said no' }), '');
+  assert.equal(line(relOf(envOf('a', [buildRow('2026-03-02T10:00:00Z', 5)], { error: 'x' }))), '');
+  assert.doesNotMatch(line(relOf(envOf('a', [buildRow('2026-03-02T10:00:00Z', 5)]))), /succeeded|deployed|running/i);
+});
+
+test('Home line in the demo: the shop has one, a project with no environment has none', () => {
+  const demo = demoProject();
+  const gh = demo.github();
+  const board = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, sessions: [], reports: {}, security: {}, briefs: [], fixes: {}, reviewAnswers: {}, external: {} });
+  const rel = withTickets(gh.releases, { cards: board.cards, epics: board.epics, prs: gh.prs });
+  assert.match(text(line(rel)), /^Latest build on speeltuin: merged ago\(.+\), 4\d tickets?$/);
+  assert.equal(line(withTickets(demo.quiet.github().releases, { cards: [], epics: [], prs: [] })), '');
 });

@@ -66,7 +66,7 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
+Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), en de kaart van hoe het werkt. Onder de naam van het project staat één regel met de laatste build naar een omgeving: wanneer hij is samengevoegd, hoeveel tickets erin zaten en hoeveel wijzigingen er daarna meegingen, met een link naar de tab Releases; zonder omgeving of iets onder een pad staat er niets. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
 ## Overview
