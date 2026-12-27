@@ -1,5 +1,6 @@
 // The user's own ideas, read from the issues with the label `idea`. Pure functions only.
 // An idea is an issue with `idea` and without `feedback`: one with both is a report from the app.
+import { privateOnly } from './private-only.mjs';
 
 const labelsOf = (issue) => issue.labels ?? [];
 
@@ -40,7 +41,8 @@ export function buildIdeas({ issues, epics = [] }) {
  * { number, labels, state }. Nothing is written to a repository that is not known to be private.
  */
 export function ideaTicketBlocks(issue, isPrivate) {
-  if (isPrivate !== true) return 'This repository is not private, so the board does not change ideas in it.';
+  const refused = privateOnly(isPrivate, 'idea-ticket');
+  if (refused) return refused;
   if (!issue || !isIdea(issue)) return 'That issue is not an idea.';
   if (issue.state !== 'OPEN') return `Idea #${issue.number} is closed. Only an open idea can become a ticket.`;
   if (labelsOf(issue).includes('status:ticket')) return `Idea #${issue.number} is a ticket already. Look at the board again.`;
@@ -65,7 +67,7 @@ export function cleanIdea(text) {
 }
 
 /** Why an idea can't be sent to this repository, or null. Only a repository that is known to be private gets one. */
-export const ideaBlocks = (isPrivate) => (isPrivate === true ? null : 'This repository is not private, so the board does not send ideas to it.');
+export const ideaBlocks = (isPrivate) => privateOnly(isPrivate, 'idea');
 
 /** The first line of the text, white space joined, at most 100 characters: cut at a word, with "…" when something is left out. */
 export function ideaTitle(text) {

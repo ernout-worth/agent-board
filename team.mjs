@@ -14,6 +14,7 @@ import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs } from './src/local.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
+import { privateOnly } from './src/private-only.mjs';
 import { readProject } from './src/project.mjs';
 import { findProject, newProject, put, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
@@ -116,6 +117,12 @@ async function main() {
     const wrong = settingsProblems(settings);
     if (wrong.length) throw new Error(`team/settings.json: ${wrong.join('; ')}`);
     const project = projectOf(id);
+    if (role === 'security' && project.roles?.includes('security')) {
+      // The security specialist reads the repository and writes into it: asked of GitHub again, now, not taken from what is saved.
+      if (!project.repo) throw new Error(`${project.name} has no repository yet. The security specialist works from the repository.`);
+      const refused = privateOnly((await readRepo(project.repo, project.account)).isPrivate, 'role', { name: project.name, role });
+      if (refused) throw new Error(refused);
+    }
     const forRequest = ref?.toLowerCase() === 'request';
     // A request reads only its own file, so it needs nothing from GitHub.
     const board = role === 'scrum' || forRequest ? { cards: [], briefs: [] } : await readProject(project, here);
