@@ -73,6 +73,29 @@ test('a PR that closes nothing belongs to the key at the start of its title', ()
   assert.deepEqual(b.cards.map((c) => [c.id, c.pr?.number, Boolean(c.leftOpen)]), [['1', 5, true], ['2', 5, true], ['pr-6', 6, false]]);
 });
 
+test('an open issue with a merged PR and no session is in Building, not Ready', () => {
+  const one = issue(1, 'A-1 · Thing');
+  const merged = pull(9, 'A-1 · Thing', { closes: [1], state: 'MERGED' });
+  const c = board({ issues: [one], prs: [merged] }).cards[0];
+  assert.equal(c.column, 'building');
+  assert.equal(c.leftOpen, true);
+  // The issue closing is what makes it done.
+  assert.equal(board({ issues: [{ ...one, ...CLOSED }], prs: [merged] }).cards[0].leftOpen, false);
+  // A new open PR for the same ticket is shown, with its own review, as before.
+  const next = pull(10, 'A-1 · More', { closes: [1] });
+  const again = board({ issues: [one], prs: [merged, next] }).cards[0];
+  assert.deepEqual([again.column, again.pr.number, again.leftOpen], ['prereview', 10, false]);
+});
+
+test('an open PR found only by the key in its title is marked as not closing its ticket', () => {
+  const one = issue(1, 'A-1 · Thing');
+  const by = (p) => board({ issues: [one], prs: [p] }).cards[0].wontClose;
+  assert.equal(by(pull(9, 'A-1 · Thing')), true);
+  assert.equal(by(pull(9, 'A-1 · Thing', { closes: [1] })), false);
+  assert.equal(by(pull(9, 'A-1 · Thing', { closes: [1], state: 'MERGED' })), false);
+  assert.equal(board({ issues: [one, issue(2, 'A-2 · Two')], prs: [pull(9, 'A-1 and 2 · Both', { closes: [1, 2] })] }).cards.every((x) => !x.wontClose), true);
+});
+
 test('one session can take several tickets', () => {
   const keys = (t) => [...keysInTitle(t)].join(' ');
   assert.equal(keys('UX-10 to UX-12 · Admin designs'), 'UX-10 UX-11 UX-12');
