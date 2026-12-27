@@ -70,16 +70,26 @@ export function waitingReviewHtml(card, url, { buttons = true } = {}) {
     ${reasonHtml(card, 'home')}` : ''}</li>`;
 }
 
-/** What a brief on Home waits for, in plain words. `b` is the brief as the page has it: { status, body, answers, approval }. */
-export function briefWaitsFor(b) {
-  if (b.status === 'approved' || b.approval) return 'approved, the lead takes it from here';
+/** Where a brief stands for the user: 'approved' (his approval is given, or the lead set it), 'questions' (`n` open questions he has not answered), 'working' (he answered them all, the lead is working it in) or 'ready' (nothing open, waits for his approval). `b` is the brief as the page has it: { status, body, answers, approval }. */
+export function briefState(b) {
+  if (b.status === 'approved' || b.approval) return { kind: 'approved' };
   const open = readBrief(b.body).open;
   const asked = open ? (questions(open) ?? [{ item: open }]) : [];
   // A question with an answer on its way is not waiting for the user any more.
-  const unanswered = asked.filter((x) => !(b.answers ?? []).some((a) => a.question === x.item)).length;
-  if (unanswered) return `${unanswered} open question${unanswered === 1 ? '' : 's'}`;
-  if ((b.answers ?? []).length) return 'the lead is working in your answers';
-  return 'ready for your approval';
+  const n = asked.filter((x) => !(b.answers ?? []).some((a) => a.question === x.item)).length;
+  if (n) return { kind: 'questions', n };
+  return { kind: (b.answers ?? []).length ? 'working' : 'ready' };
+}
+
+/** Is there something for the user to do on this brief? Only a question he has not answered, or the approval. Otherwise the lead is next. */
+export const briefWaitsForUser = (b) => ['questions', 'ready'].includes(briefState(b).kind);
+
+/** What a brief on Home waits for, in plain words. */
+export function briefWaitsFor(b) {
+  const { kind, n } = briefState(b);
+  if (kind === 'approved') return 'approved, the lead takes it from here';
+  if (kind === 'questions') return `${n} open question${n === 1 ? '' : 's'}`;
+  return kind === 'working' ? 'the lead is working in your answers' : 'ready for your approval';
 }
 
 /** A brief waiting for the user on Home, in the same form as a ticket in review. `url` opens the brief; the button goes to "Still open". With `buttons: false` there is no button. */
@@ -96,13 +106,13 @@ export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
  */
 export function waitingOf(d) {
   const cards = (column) => d.cards.filter((c) => c.column === column);
-  return [...(d.chats ?? []).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !approvedBrief(d, c)).map((card) => ({ card }))];
+  return [...(d.chats ?? []).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card }))];
 }
 
-/** The brief of a card in the column Brief, when the user has approved it (or just did, on the board): it waits for the lead now, not for the user. A card without a brief on the page is not one. */
-export function approvedBrief(d, card) {
+/** The brief of a card in the column Brief when the lead is next, not the user: it is approved, or all its questions have an answer on their way. A card for which the page has no brief is not one. */
+export function leadsBrief(d, card) {
   const b = card.column === 'brief' && d.briefs?.find((x) => `brief-${x.slug}` === card.id);
-  return b && (b.status === 'approved' || Boolean(b.approval)) ? b : null;
+  return b && !briefWaitsForUser(b) ? b : null;
 }
 
 /** A chat in Claude desktop that waits for the user: its title, the line that says what is needed, and the button that opens it. `when` is how long ago, in words. The line is plain text from a chat, so it is escaped and never made into markup. */

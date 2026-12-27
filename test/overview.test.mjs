@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { statusText } from '../src/team.mjs';
-import { waitingOf } from '../public/decision.js';
+import { briefWaitsFor, waitingOf } from '../public/decision.js';
 import { barCount, countOf, overviewHtml, totalOf } from '../public/overview.js';
 import { overviewRead, route, state } from '../public/shared.js';
 import { waitListHtml } from '../public/waiting.js';
@@ -176,8 +176,30 @@ test('an approved brief, or one the user just approved, is not waiting for the u
 test('the status text puts an approved brief under its own heading, a draft stays under Waiting for the user', () => {
   const card = (slug, status) => ({ id: `brief-${slug}`, key: null, name: `Brief ${slug}`, column: 'brief', brief: { status }, sessions: [], waitsOn: [] });
   const text = statusText({ name: 'P', columns: [{ id: 'brief', title: 'Brief' }], cards: [card('a', 'draft'), card('b', 'approved')] });
-  const [waiting, rest] = text.split('## Approved brief, no plan yet: the architect can start');
+  const [waiting, rest] = text.split('## Brief with the lead, not waiting for the user');
   assert.match(waiting, /## Waiting for the user\n- Brief a: brief \(draft\)/);
   assert.doesNotMatch(waiting, /Brief b/);
-  assert.match(rest, /- Brief b: the user approved this brief and it has no tickets yet/);
+  assert.match(rest, /- Brief b: approved by the user, it has no tickets yet: the architect can start/);
+});
+
+const OPEN = '## Open questions\n\n- Who pays?\n- How long?\n';
+const draft = (over = {}) => ({ slug: 'x', status: 'draft', body: OPEN, answers: [], ...over });
+const wait = (b) => waitingOf({ cards: [brief('x')], briefs: [b], chats: [] }).length;
+
+test('a brief waits for the user only when there is something for him to do', () => {
+  assert.equal(wait(draft()), 1); // two questions, none answered
+  assert.equal(wait(draft({ answers: [{ question: '- Who pays?'.slice(2) }] })), 1); // one answered, one still open
+  assert.equal(wait(draft({ answers: [{ question: 'Who pays?' }, { question: 'How long?' }] })), 0); // all answered, the lead is working
+  assert.equal(wait(draft({ body: '## Why\n\nx\n', answers: [] })), 1); // nothing open, no answer on its way: ready for approval
+  assert.equal(wait(draft({ body: '## Why\n\nx\n', answers: [{ question: 'Old?' }] })), 0); // answers on their way, nothing else open
+  // the words and the list agree
+  assert.equal(briefWaitsFor(draft({ answers: [{ question: 'Who pays?' }, { question: 'How long?' }] })), 'the lead is working in your answers');
+});
+
+test('the status text puts a brief whose answers the lead is working in with the lead', () => {
+  const b = draft({ answers: [{ question: 'Who pays?' }, { question: 'How long?' }] });
+  const card = { id: 'brief-x', key: null, name: 'Brief x', column: 'brief', brief: { status: 'draft' }, sessions: [], waitsOn: [] };
+  const text = statusText({ name: 'P', columns: [{ id: 'brief', title: 'Brief' }], cards: [card], briefs: [b] });
+  assert.doesNotMatch(text.split('## Brief with the lead')[0], /Brief x/);
+  assert.match(text, /## Brief with the lead, not waiting for the user\n- Brief x: the lead is working in your answers/);
 });
