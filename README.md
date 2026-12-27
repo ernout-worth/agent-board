@@ -165,6 +165,7 @@ This makes `/team` available in every project. Type it in a new session, with th
 - **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `mute` lists the roles that don't write down their reasoning, or `all`. A change counts from the next session that starts.
 - **Rules for everyone** are in `team/rules.md`: local by default, no AI as co-author, the repository's own rules first. Put your own in `team/my-rules.md`; they win.
 - **Formats** for briefs, tickets and reports are in `team/templates/`.
+- **How we work here** is `docs/conventions.md` in a project's repository: at most fifteen one-line agreements from what reviews taught. The coder and the reviewer read it and say so in their report; an agreement counts once you merge the pull request that adds it.
 
 The lead uses these commands, and you can too:
 

@@ -3,6 +3,9 @@
 // An answer belongs to the pull request and the title of the question, from whatever round.
 
 /** A question that comes with answers to choose from. An older report has none, and its question keeps its tick box. */
+/** The reviewer's one sentence about the project's agreements. A report from before the field has none: then nothing shows. */
+export const conventionsOf = (report) => (typeof report?.conventions === 'string' ? report.conventions.trim() : '');
+
 export const hasOptions = (f) => f?.severity === 'question' && Array.isArray(f.options) && f.options.length > 0;
 
 /** The answer to a question: the first one given, by its title. */
