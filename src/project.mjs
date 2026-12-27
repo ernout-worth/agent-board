@@ -27,9 +27,10 @@ export async function readGitHub({ repo, account }) {
   return { issues, prs, isPrivate, readme, map, docs, external: await readExternal(externalRefs(issues, repo), account) };
 }
 
-export async function readLocal(project, root) {
+/** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
+export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
-  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers] = await Promise.all([readSessions(dirOf(project, root)), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id)]);
+  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id)]);
   return { ...sessions, reports: review.reports, security: review.security, problems: review.problems, notices: review.notices, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers };
 }
 
