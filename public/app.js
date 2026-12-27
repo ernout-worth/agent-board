@@ -11,7 +11,7 @@ import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
-import { $, ago, foldsOf, hooks, href, overviewHref, route, state, viewsOf } from './shared.js';
+import { $, ago, foldsOf, hooks, href, overviewHref, overviewRead, route, state, viewsOf } from './shared.js';
 
 const POLL_MS = 15_000;
 // While a brief is being worked out, Home follows every decision.
@@ -30,7 +30,7 @@ const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFe
 function render() {
   const r = route();
   // "Overview" comes first, above the projects, when there is more than one. Its number is words, so a screen reader hears it too.
-  const overview = state.projects.length > 1 ? `<a href="${overviewHref()}"${r.overview ? ' aria-current="page"' : ''}>Overview${barCount(state.overview)}</a>` : '';
+  const overview = state.projects.length > 1 ? `<a href="${overviewHref()}"${r.overview ? ' aria-current="page"' : ''}>Overview ${barCount(state.overview)}</a>` : '';
   $('projects').innerHTML = overview + state.projects.map((p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');
   $('tabs').innerHTML = r.overview ? '' : viewsOf(r.project).map(([id, name]) => `<a href="${esc(href({ project: r.project, view: id }))}"${id === r.view ? ' aria-current="page"' : ''}>${name}</a>`).join('');
   $('tabs').hidden = r.overview;
@@ -82,7 +82,7 @@ async function loadOverview({ refresh = false } = {}) {
     const res = await fetch(`/api/overview${refresh ? '?refresh' : ''}`);
     if (!res.ok) throw new Error(await res.text());
     const text = await res.text();
-    state.failed = null;
+    overviewRead(state, route().overview);
     if (text !== state.overviewSeen) {
       state.overviewSeen = text;
       state.overview = JSON.parse(text);

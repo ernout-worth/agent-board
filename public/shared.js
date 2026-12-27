@@ -35,6 +35,10 @@ export function route() {
   };
 }
 export const href = (r) => `#/${[r.project, r.view, r.item].filter(Boolean).map(encodeURIComponent).join('/')}`;
+/** A good read of the overview ends a failure only when the overview is what is on screen: on a project's page the message of that project stays. */
+export const overviewRead = (st, onOverview) => {
+  if (onOverview) st.failed = null;
+};
 export const overviewHref = () => `#/${OVERVIEW}`;
 
 /* ---------- small pieces ---------- */

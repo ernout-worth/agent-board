@@ -85,7 +85,7 @@ button:disabled { opacity: .6; cursor: default; }
 .projects a { color: #c6d5e1; text-decoration: none; padding: .45rem 1rem .5rem; border-radius: 7px 7px 0 0; font-weight: 600; }
 .projects a:hover { color: #fff; }
 .projects a[aria-current] { background: var(--ground); color: var(--ink); }
-.projects .bar-count { margin-left: .5rem; padding: 0 .5rem; border-radius: 1em; background: #f2b14a; color: #17242f; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.projects .bar-count { margin-left: .15rem; padding: 0 .5rem; border-radius: 1em; background: #f2b14a; color: #17242f; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .top :focus-visible { outline-color: #fff; }
 .sync { display: flex; align-items: center; gap: .75rem; padding-bottom: .5rem; font-size: .87rem; }
 .sync .quiet { border-color: #52708a; }

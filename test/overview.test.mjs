@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waitingOf } from '../public/decision.js';
 import { barCount, countOf, overviewHtml, totalOf } from '../public/overview.js';
-import { route, state } from '../public/shared.js';
+import { overviewRead, route, state } from '../public/shared.js';
 import { waitListHtml } from '../public/waiting.js';
 import { overviewOf, usable, waitingPart } from '../src/overview.mjs';
 import { idFor, OVERVIEW_ID } from '../src/setup.mjs';
@@ -147,4 +147,12 @@ test('no project can be called Overview: it is refused with a reason, and one fr
   assert.throws(() => idFor(' overview!', ['x']), /Overview/);
   assert.equal(idFor('Overview page', []), 'overview-page');
   assert.deepEqual(usable([{ id: 'one' }, { id: 'overview' }, { id: 'two' }]).map((p) => p.id), ['one', 'two']);
+});
+
+test('a good read of the overview keeps the error of a project page, and ends its own', () => {
+  const st = { failed: 'The project could not be read.' };
+  overviewRead(st, false);
+  assert.equal(st.failed, 'The project could not be read.');
+  overviewRead(st, true);
+  assert.equal(st.failed, null);
 });
