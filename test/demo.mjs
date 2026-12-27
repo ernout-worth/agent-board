@@ -94,6 +94,25 @@ const RETURNS = [
   '- Who pays for sending it back? Advies: the customer, unless the shop made a mistake.',
 ];
 
+/**
+ * Older reviews of invented pull requests, so Home can show a kind that comes back (test, duplicate, bug)
+ * and one that stayed away (convention). One entry: pull request -> the kinds of its findings, and which of them are in the security report.
+ */
+const OLDER = {
+  6: ['docs'], 7: ['convention', 'test'], 8: [], 9: ['convention'], 10: ['bug', 'docs'], 12: ['docs'], 13: ['convention', 'convention'], 14: ['convention', 'security'], 15: ['docs'],
+  16: ['bug'], 17: ['duplicate'], 18: ['test', 'duplicate'], 19: ['bug', null], 20: ['duplicate', 'security'], 21: ['test'], 22: ['test', 'duplicate'],
+};
+const SECURITY_OF = { 14: ['security'], 20: ['security'] };
+function olderReports() {
+  const report = (pr, kinds) => ({
+    pr, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours((30 - pr) * 20), wouldMerge: true, summary: `Demo report of an invented pull request ${pr}.`, checked: ['The diff against the ticket'],
+    findings: kinds.map((kind, i) => ({ severity: 'minor', ...(kind ? { kind } : {}), title: `Invented finding ${i + 1}`, plain: 'Invented for the demo.', why: 'Only for the demo.', file: 'src/demo.ts', line: i + 1, comment: 'Invented.', status: i ? 'open' : 'fixed' })),
+  });
+  const reviews = Object.fromEntries(Object.entries(OLDER).map(([pr, kinds]) => [pr, report(Number(pr), kinds.filter((k) => k !== 'security'))]));
+  const security = Object.fromEntries(Object.entries(SECURITY_OF).map(([pr, kinds]) => [pr, report(Number(pr), kinds)]));
+  return { reviews, security };
+}
+
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
 const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'] };
@@ -281,6 +300,7 @@ export function demoProject() {
     // Plans: one with a security report, as the architect and the security specialist leave them.
     plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.' }],
     security: () => ({
+      ...olderReports().security,
       11: {
         pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],
@@ -291,6 +311,7 @@ export function demoProject() {
       },
     }),
     reports: () => ({
+      ...olderReports().reviews,
       11: {
         pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, summary: 'Demo report. The page works, one message leaks information.',
         checked: ['The diff against the ticket'],

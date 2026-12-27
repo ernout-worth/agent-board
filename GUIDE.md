@@ -197,6 +197,8 @@ Under **Waiting for you** on Home you also see the chats in Claude desktop that 
 
 With more than one project, **Overview** comes first in the bar at the top, and the board opens there when you give it no address. It shows what Home shows under "Waiting for you" for every project, in one place, with the number of things that wait next to "Overview". Projects where nothing waits are in one line at the bottom. A row takes you to the ticket, the brief or the chat in its own project. You can't merge or approve from the overview: you decide in the project. A project the board can't read says why in one line and doesn't hold back the others.
 
+Under **Reviews** on Home you see how many findings each of the last twenty reviews had, and per kind how often it came up in the last ten pull requests against the ten before. A kind that was in two or more of the last ten is marked "comes back". It sets no goal and colours nothing as too much: it only shows whether what the team learns is working. Findings of older reports have no kind and are counted apart.
+
 A ticket in **Your review** is waiting for you. Click it and read the review report. Every finding says in plain words what is wrong and why it matters.
 
 - **Important:** should be fixed before you say yes.

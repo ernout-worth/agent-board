@@ -66,7 +66,7 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
+Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
 ## Overview
@@ -151,6 +151,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D43 Team: Wie bepaalt wanneer er naar de sandbox wordt uitgerold? Jij, met de lead van het project. De regel staat in gewone taal in docs/releases.md van dat project; het bord toont hem en bedenkt niets.
 - D44 Team: Wie schrijft wat ik na een release kan naklikken? De architect, onder Click through in elk nieuw ticket. Het bord toont die regels bij de build of wijziging waarmee het ticket meeging; een ticket zonder dat kopje staat er met zijn titel.
 - D45 Team: Welke soorten punten geeft een review? Eén van acht, altijd dezelfde: past niet bij het ticket, gaat mis, test ontbreekt, dubbel gebouwd, wijkt af van een afspraak, security, tekst klopt niet meer, of een open keuze (alleen bij een vraag). Elk punt heeft er één, ook bij de security specialist, en `check-report` weigert een rapport zonder. Een oud rapport blijft zonder label op het bord staan.
+- D50 Home en Specs: Hoe zie ik welke soort punt terugkomt? Op Home, onder Reviews: hoeveel punten elke review vond, en per soort hoe vaak in de laatste tien pull requests tegen de tien ervoor. Het blok stelt geen doel en kleurt niets als te veel; punten zonder soort staan apart, en een soort telt als "komt terug" vanaf twee pull requests.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

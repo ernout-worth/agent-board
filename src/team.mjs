@@ -1,7 +1,8 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
 import { briefState, briefWaitsFor, briefWaitsForUser } from '../public/decision.js';
-import { KIND_KEYS } from '../public/kinds.js';
+import { KIND_KEYS, kindLabel } from '../public/kinds.js';
+import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -296,7 +297,7 @@ const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], briefs = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], briefs = [], stats = null, now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   const add = (head, rows, max = 12) => {
@@ -340,7 +341,16 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   // Of the open tickets only: finished ones are no longer held up.
   const holds = (c) => c.unblocks.filter((u) => active.some((x) => x.id === u.id)).length;
   add('Can start now', free.sort((a, b) => holds(b) - holds(a)).map((c) => `${label(c)}${holds(c) ? ` (unblocks ${holds(c)})` : ''}`), 8);
+  out.push('', reviewsLine(stats));
   return out.join('\n');
+}
+
+/** One line about the reviews of the last ten pull requests. `stats` is the result of `reviewStats`. */
+export function reviewsLine(stats) {
+  if (!stats?.prs.length) return 'Reviews: no reviews yet';
+  const back = stats.comesBack.map((k) => kindLabel(k));
+  const none = stats.kinds.find((k) => k.kind === NO_KIND)?.last.points;
+  return `Reviews: ${stats.reports} ${stats.reports === 1 ? 'report' : 'reports'} with ${stats.points} ${stats.points === 1 ? 'finding' : 'findings'} in the last ${Math.min(stats.prs.length, WINDOW)} pull requests. Kinds that come back: ${back.length ? back.join(', ') : 'none'}.${none ? ` ${none} without a kind.` : ''}`;
 }
 
 /** Finds a card by ticket key (PW-9), issue number (#9 or 9) or PR number (pr-27). */
