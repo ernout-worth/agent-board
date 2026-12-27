@@ -16,20 +16,26 @@ export const barCount = (o) => {
   return n ? `<span class="bar-count">${n}<span class="visually-hidden"> waiting for you</span></span>` : '';
 };
 
+/** A project the board could not read, or not all of: what waits there is not known, so "nothing" may not be said. */
+export const unknownIn = (o) => (o?.projects ?? []).filter((p) => p.error || p.problem);
+const stop = (t) => String(t).replace(/[.\s]+$/, '');
+const nameList = (list) => list.map((p) => esc(p.name)).join(', ');
+
 const projectLink = (p) => `<a href="${esc(href({ project: p.id, view: 'home' }))}">${esc(p.name)}</a>`;
 
 /** `o` is the answer of /api/overview: { projects: [{ id, name, cards, briefs, chats, problem } or { id, name, error }] }. */
 export function overviewHtml(o) {
   const projects = o?.projects ?? [];
   const total = totalOf(o);
+  const unknown = unknownIn(o);
   const blocks = projects.filter((p) => p.error || p.problem || countOf(p));
   const quiet = projects.filter((p) => !blocks.includes(p));
   const block = (p) => {
-    if (p.error) return `<section class="t tone you"><h2>${projectLink(p)}</h2><p class="muted">Couldn’t read this project: ${esc(p.error)}</p></section>`;
+    if (p.error) return `<section class="t tone you"><h2>${projectLink(p)}</h2><p class="muted">Couldn’t read this project: ${esc(stop(p.error))}. Something may be waiting here.</p></section>`;
     const items = waitingOf(p);
-    return `<section class="t tone you${items.length ? ' ask' : ''}"><h2>${projectLink(p)} <span class="muted">${items.length ? `${items.length} waiting` : 'nothing waiting'}</span></h2>${p.problem ? `<p class="muted">Not everything could be read: ${esc(p.problem)}</p>` : ''}${items.length ? waitListHtml(p, items, { buttons: false }) : ''}</section>`;
+    return `<section class="t tone you${items.length ? ' ask' : ''}"><h2>${projectLink(p)} <span class="muted">${items.length ? `${items.length} waiting` : p.problem ? 'can’t tell' : 'nothing waiting'}</span></h2>${p.problem ? `<p class="muted">Not everything could be read: ${esc(items.length ? p.problem : `${stop(p.problem)}. Something may be waiting here.`)}</p>` : ''}${items.length ? waitListHtml(p, items, { buttons: false }) : ''}</section>`;
   };
-  return `<div class="home overview"><header class="home-head"><div><h1>Overview</h1>${total ? `<h2>${total} waiting for you</h2><p class="muted">In all your projects. Open a row to decide there.</p>` : waitingHeadHtml(0, ic('check'))}</div></header>
+  return `<div class="home overview"><header class="home-head"><div><h1>Overview</h1>${total ? `<h2>${total} waiting for you</h2><p class="muted">In all your projects. Open a row to decide there.</p>` : unknown.length ? `<h2>Can’t tell if anything is waiting for you</h2>` : waitingHeadHtml(0, ic('check'))}${unknown.length ? `<p class="muted">Couldn’t read everything in ${nameList(unknown)}, so something may be waiting there.</p>` : ''}</div></header>
     ${blocks.length ? `<div class="fits"><div class="tiles">${blocks.map(block).join('')}</div></div>` : ''}
     ${quiet.length ? `<p class="quiet-projects muted">Nothing is waiting in ${quiet.map(projectLink).join(', ')}.</p>` : ''}</div>`;
 }

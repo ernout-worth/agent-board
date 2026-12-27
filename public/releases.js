@@ -127,3 +127,27 @@ export function releasesHtml(d, rel, ui) {
     <p class="docs-meta"><span class="muted">${esc(rel.doc.path)}</span> · ${a(rel.doc.url, 'Open on GitHub')}</p>
     ${doc}</div>`;
 }
+
+/**
+ * The one line in the head of Home: the latest build to an environment and what went after it, with a link to the tab.
+ * The environment with the newest build counts; with no build anywhere, the newest change. Rolled back says so. Nothing when there is no document, no environment, nothing under a path, or the read failed.
+ * It says when something was merged, never that it runs. `ui.ago(time)` says how long ago.
+ */
+export function latestHtml(d, rel, ui) {
+  if (!rel || rel.error) return '';
+  const rows = (rel.environments ?? []).filter((e) => !e.error).flatMap((e) => e.rows.map((row, i) => ({ env: e, row, i })));
+  const newest = (list) => list.reduce((best, x) => (!best || Date.parse(x.row.at) > Date.parse(best.row.at) ? x : best), null);
+  const build = newest(rows.filter((x) => x.row.kind === 'build'));
+  const last = build ?? newest(rows);
+  if (!last) return '';
+  const { env, row } = last;
+  const time = esc(ui.ago(row.at));
+  const after = build ? env.rows.slice(0, last.i).filter((r) => r.kind === 'change').length : 0;
+  const name = `<code>${esc(env.name)}</code>`;
+  const text = !build
+    ? `Latest change on ${name}: merged ${time}`
+    : row.status === 'behind'
+      ? `Rolled back on ${name}, ${time}`
+      : `Latest build on ${name}: merged ${time}${row.counts ? `, ${count(row.counts.tickets, 'ticket')}` : ''}${after ? `, then ${count(after, 'change')}` : ''}`;
+  return `<p class="home-release"><a href="${esc(href({ project: d.id, view: 'releases' }))}">${text}</a></p>`;
+}

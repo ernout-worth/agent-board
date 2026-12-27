@@ -156,3 +156,14 @@ test('the Specs tab shows Withdrawn (n) folded, without buttons, and remembers i
   // No buttons unless the page lends what they need.
   assert.doesNotMatch(html, /data-req/);
 });
+
+test('an open question with numbered answers has them as options, and a line it cannot read is reported with its number', () => {
+  const head = '# Parts\n## One\n- place: middle\n# Open questions\n';
+  const numbered = parseMap(`${head}- One: How long? [brief]\n  1. 30 days.\n  2) 14 days.\n    - the law asks it\n  - Or never.\n- One: Next?`);
+  assert.deepEqual(numbered.problems, []);
+  assert.deepEqual(numbered.questions[0].options.map((o) => [o.text, o.detail]), [['30 days.', ''], ['14 days.', 'the law asks it'], ['Or never.', '']]);
+  assert.equal(numbered.questions[0].text, 'How long?');
+  const lettered = parseMap(`${head}- One: How long?\n  a) 30 days.\n  b) 14 days.`);
+  assert.deepEqual(lettered.problems.map((p) => p.line), [6, 7]);
+  assert.match(lettered.problems[0].text, /not understood/);
+});

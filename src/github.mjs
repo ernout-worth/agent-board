@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
 import { docsQuery, readDocs as docsFrom } from './docs.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
+import { privateOnly } from './private-only.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks, ideaTitle, ticketTitle } from './ideas.mjs';
 import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
 
@@ -65,8 +66,10 @@ export function feedbackArgs({ repo, number, action, reason, title = '', labels 
   return [edit, ['issue', 'comment', ...target, '--body', `Afgewezen: ${reason}`], ['issue', 'close', ...target, '--reason', 'not planned']];
 }
 
-/** Writes one decision on a report to GitHub, as the project's account. Creates the status label first if the repository has none. */
-export async function decideFeedback({ repo, account }, { number, action, reason, title, labels }) {
+/** Writes one decision on a report to GitHub, as the project's account. Refuses itself unless `isPrivate` (what GitHub just said) is `true`. Creates the status label first if the repository has none. */
+export async function decideFeedback({ repo, account }, { isPrivate, number, action, reason, title, labels }) {
+  const blocked = privateOnly(isPrivate, 'feedback');
+  if (blocked) throw new Error(blocked);
   const name = { accept: 'status:accepted', reject: 'status:rejected', ticket: 'status:ticket' }[action];
   try {
     await gh(labelArgs({ repo, name }), account).catch((e) => {
