@@ -20,7 +20,8 @@ export const waitNote = (c) => {
 export function waitRowHtml(d, c, { buttons = true } = {}) {
   const brief = d.briefs.find((b) => `brief-${b.slug}` === c.id);
   const url = href({ project: d.id, view: 'board', item: c.id });
-  if (c.column === 'review' && c.report && c.pr) return waitingReviewHtml(c, url, { buttons });
+  const targetUrl = (dep) => { const t = dep.number != null && d.cards.find((x) => x.number === dep.number); return t ? href({ project: d.id, view: 'board', item: t.id }) : null; };
+  if (c.column === 'review' && c.report && c.pr) return waitingReviewHtml(c, url, { buttons, targetUrl });
   if (c.column === 'brief' && brief) return waitingBriefHtml(c, brief, url, { buttons });
   return cardRowHtml(d.id, c, waitNote(c));
 }
