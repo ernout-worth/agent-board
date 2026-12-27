@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { WAIT_LINE, readSessions, sessionsOf, waitsForOf } from '../src/local.mjs';
+import { WAIT_LINE, chatsByProject, projectOf, readSessions, sessionsOf, waitsForOf } from '../src/local.mjs';
 import { waitingChatHtml, waitingHeadHtml, waitingOf } from '../public/decision.js';
 
 // An invented session file, as Claude desktop writes it. `over` changes a field; undefined removes it.
@@ -79,6 +79,42 @@ test('a chat elsewhere belongs to the project when it started a session there, a
   assert.deepEqual(sessionsOf([lead, other, coder], PROJECT).chats.map((c) => c.id), ['local_lead']);
   assert.deepEqual(sessionsOf([lead, other], PROJECT).chats, []);
   assert.deepEqual(sessionsOf([lead, other, coder], '/work/another').chats, []);
+});
+
+const kid = (id, cwd, of = 'local_lead', over = {}) => kept(id, { cwd, spawnedFrom: { sessionId: of }, postTurnSummary: undefined, ...over });
+const DIRS = ['/work/shop', '/work/blog'];
+const owners = (all, dirs = DIRS) => Object.fromEntries([...chatsByProject(all, dirs)].map(([d, l]) => [d, l.map((c) => c.id)]));
+
+test('a chat that started sessions in two projects shows only at the one with the most', () => {
+  const lead = kept('local_lead', { cwd: '/work/shop' });
+  const all = [lead, kid('local_k1', '/work/blog'), kid('local_k2', '/work/blog/.claude/worktrees/a'), kid('local_k3', '/work/shop')];
+  assert.deepEqual(owners(all), { '/work/shop': [], '/work/blog': ['local_lead'] });
+  // Archived sessions count too.
+  assert.deepEqual(owners([...all, kid('local_k4', '/work/shop', 'local_lead', { isArchived: true }), kid('local_k5', '/work/shop')]), { '/work/shop': ['local_lead'], '/work/blog': [] });
+  // Through sessionsOf, each project sees only its own.
+  assert.deepEqual(sessionsOf(all, '/work/shop', DIRS).chats, []);
+  assert.deepEqual(sessionsOf(all, '/work/blog', DIRS).chats.map((c) => c.id), ['local_lead']);
+});
+
+test('equal counts: the project the chat runs in, if it is one of them, otherwise none', () => {
+  const two = (cwd) => [kept('local_lead', { cwd }), kid('local_k1', '/work/shop'), kid('local_k2', '/work/blog')];
+  assert.deepEqual(owners(two('/work/blog')), { '/work/shop': [], '/work/blog': ['local_lead'] });
+  assert.deepEqual(owners(two('/work/shop/sub')), { '/work/shop': ['local_lead'], '/work/blog': [] });
+  assert.deepEqual(owners(two('/work/elsewhere')), { '/work/shop': [], '/work/blog': [] });
+});
+
+test('a chat that started sessions in no project belongs to the project it runs in', () => {
+  const all = [kept('local_lead', { cwd: '/work/blog' }), kid('local_k1', '/nowhere')];
+  assert.deepEqual(owners(all), { '/work/shop': [], '/work/blog': ['local_lead'] });
+});
+
+test('a project folder inside another one: the deepest folder that holds the session wins', () => {
+  const dirs = ['/work/board', '/work/board/apps/shop'];
+  assert.equal(projectOf('/work/board/apps/shop/src', dirs), '/work/board/apps/shop');
+  assert.equal(projectOf('/work/board/other', dirs), '/work/board');
+  assert.equal(projectOf('/work/boardgame', dirs), null);
+  const all = [kept('local_lead', { cwd: '/work/board' }), kid('local_k1', '/work/board/apps/shop/.claude/worktrees/a'), kid('local_k2', '/work/board/.claude/worktrees/b'), kid('local_k3', '/work/board/apps/shop')];
+  assert.deepEqual(owners(all, dirs), { '/work/board': [], '/work/board/apps/shop': ['local_lead'] });
 });
 
 test('an archived chat, or one without a line, does not show up', () => {

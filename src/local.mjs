@@ -77,33 +77,73 @@ async function readSession(file) {
 }
 
 /**
- * The sessions of a project, and the chats that wait for the user. A chat is a session the user started himself. It belongs to the
- * project when it runs in the project's folder (or a worktree of it) or started a session that does. The list of chats is what
- * a screen over all projects can use too.
+ * The project a path belongs to: the deepest of `dirs` that holds it, or null. One project's folder can lie inside another's.
  */
-export function sessionsOf(all, projectDir) {
+export function projectOf(path, dirs) {
+  let best = null;
+  for (const d of dirs) if (inside(path, d) && (!best || norm(d).length > norm(best).length)) best = d;
+  return best;
+}
+
+/**
+ * Which project each chat that waits belongs to: exactly one, or none. A chat is a session the user started himself.
+ * It belongs to the project where most of the sessions it started run (archived ones count too). Equal counts: the project
+ * it runs in itself, if that is one of the tied ones, otherwise none. It started none in any project: the project it runs in.
+ * `all` are the sessions as `readSession` gives them, `dirs` the folders of all projects. Returns a Map from a folder in `dirs`
+ * to its chats, newest first. A screen over all projects can use this as it is.
+ */
+export function chatsByProject(all, dirs) {
   const seen = new Map();
   for (const s of all) {
     if (!s?.id) continue;
     const old = seen.get(s.id);
     if (!old || s.lastActivityAt > old.lastActivityAt) seen.set(s.id, s);
   }
-  const mine = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir));
-  const starters = new Set(mine.map((s) => s.spawnedBy).filter(Boolean));
-  const chats = [...seen.values()]
-    .filter((s) => !s.spawnedBy && s.waitsFor && (starters.has(s.id) || mine.includes(s)))
-    .map(({ id, title, link, lastActivityAt, waitsFor }) => ({ id, title, link, lastActivityAt, line: waitsFor }))
-    .sort((a, b) => b.lastActivityAt - a.lastActivityAt);
-  const sessions = mine.map(({ cwd, originCwd, spawnedBy, waitsFor, ...s }) => s);
-  return { sessions, chats };
+  const homeOf = (s) => projectOf(s.originCwd, dirs) ?? projectOf(s.cwd, dirs);
+  const started = new Map(); // chat id -> Map(project folder -> how many of its sessions run there)
+  for (const s of seen.values()) {
+    const home = s.spawnedBy && homeOf(s);
+    if (!home) continue;
+    const counts = started.get(s.spawnedBy) ?? new Map();
+    counts.set(home, (counts.get(home) ?? 0) + 1);
+    started.set(s.spawnedBy, counts);
+  }
+  const result = new Map(dirs.map((d) => [d, []]));
+  for (const s of seen.values()) {
+    if (s.spawnedBy || !s.waitsFor) continue;
+    const own = homeOf(s);
+    let owner = own;
+    const counts = started.get(s.id);
+    if (counts) {
+      const most = Math.max(...counts.values());
+      const top = [...counts].filter(([, n]) => n === most).map(([d]) => d);
+      owner = top.length === 1 ? top[0] : top.includes(own) ? own : null;
+    }
+    if (owner) result.get(owner).push({ id: s.id, title: s.title, link: s.link, lastActivityAt: s.lastActivityAt, line: s.waitsFor });
+  }
+  for (const list of result.values()) list.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  return result;
 }
 
-export async function readSessions(projectDir) {
+/** The sessions of one project and its chats that wait. `dirs` are the folders of all projects; without them the project is alone. */
+export function sessionsOf(all, projectDir, dirs = [projectDir]) {
+  const seen = new Map();
+  for (const s of all) {
+    if (!s?.id) continue;
+    const old = seen.get(s.id);
+    if (!old || s.lastActivityAt > old.lastActivityAt) seen.set(s.id, s);
+  }
+  const allDirs = dirs.includes(projectDir) ? dirs : [...dirs, projectDir];
+  const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, ...s }) => s);
+  return { sessions, chats: chatsByProject(all, allDirs).get(projectDir) };
+}
+
+export async function readSessions(projectDir, dirs) {
   const roots = await sessionRoots();
   const lists = await Promise.all(roots.map(async (root) => (await readdir(root, { recursive: true }).catch(() => [])).map((n) => join(root, n))));
   const files = lists.flat().filter((n) => /[\\/]local_[\w-]+\.json$/.test(n));
   const all = await Promise.all(files.map((n) => readSession(n).catch(() => null)));
-  return { ...sessionsOf(all, projectDir), found: files.length > 0 };
+  return { ...sessionsOf(all, projectDir, dirs), found: files.length > 0 };
 }
 
 /** data/<project>/reviews/<pr>.json -> { [pr]: report }, and <pr>-security.json -> { [pr]: report } */
