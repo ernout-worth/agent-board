@@ -1,9 +1,9 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { approveButton, reasonHtml, reviewQuestions, verdictHtml } from './decision.js';
+import { approveButton, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, verdictHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
 import { questionsHtml } from './questions.js';
-import { afterText, answerOf, hasOptions, placeOf } from './review.js';
+import { afterText, answerOf, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { SEVERITY, findingHtml, securitySection } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, modelName, refOf, render, route, state } from './shared.js';
 
@@ -28,10 +28,12 @@ function reportHtml(card) {
 /* What you ticked and typed for the open ticket. Gone when the PR gets a new commit. */
 let draft = { id: null };
 function draftFor(card) {
-  const id = `${state.data.id}/${card.id}/${card.pr.headSha}`;
+  const id = `${state.data.id}/${card.id}/${card.pr.headSha}/${card.securityCurrent ? card.securityReport?.createdAt : ''}`;
   if (draft.id !== id) {
     const picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
-    draft = { id, picked, note: '', confirm: false, busy: false, error: null };
+    // The security report's findings are ticked by their number in that report, apart from the reviewer's.
+    const pickedSecurity = new Set(securityPicksOf(card.securityReport, card.securityCurrent).flatMap(({ f, i }) => (f.severity === 'important' ? [i] : [])));
+    draft = { id, picked, pickedSecurity, note: '', confirm: false, busy: false, error: null };
   }
   return draft;
 }
@@ -42,23 +44,27 @@ function decisionHtml(card) {
   const { pr } = card;
   const answers = card.reviewAnswers ?? [];
   const open = (card.report.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, answers) === 'plain');
+  const security = securityPicksOf(card.securityReport, card.securityCurrent);
   const unanswered = reviewQuestions(card.report, answers).filter((q) => !answerOf(answers, { title: q.item })).length;
   const toCoder = reviewQuestions(card.report, answers).length - unanswered;
   const off = x.busy ? ' disabled' : '';
   const error = x.error ? `<p class="notice" role="alert">${esc(x.error)}</p>` : '';
   if (x.confirm) {
-    const left = open.length ? ` ${open.length === 1 ? 'One finding is' : `${open.length} findings are`} still open.` : '';
+    const count = open.length + security.length;
+    const left = count ? ` ${count === 1 ? 'One finding is' : `${count} findings are`} still open.` : '';
     const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected.` : ''}`;
     const waits = card.waitsOn.length ? ` The ticket still waits on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
     return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${asks}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
   const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span>${esc(f.title)}</span></label></li>`).join('');
+  const fromSecurity = securityPicksHtml(security, off);
+  const older = securityOlderHtml(card);
   const to = `${state.data.id}/prs/${pr.number}`;
   const asked = reviewQuestions(card.report, answers, justAnswered.to === to ? justAnswered.item : null);
   const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha });
   const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer', answer })}</div>` : '';
-  return `${questions}${picks ? `<ul class="plain picks">${picks}</ul>` : asked.length ? '' : '<p>Nothing is open.</p>'}
+  return `${questions}${picks || fromSecurity ? `<ul class="plain picks">${picks}${fromSecurity}</ul>` : asked.length ? '' : '<p>Nothing is open.</p>'}${older}
     <label class="note" for="fix-note">Something else that should change (optional)</label>
     <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea>
     <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button>${approveButton(card, 'panel', 'data-confirm', off)}</p>
@@ -85,7 +91,7 @@ function fixHtml(card) {
   const error = draft.fixError === card.id ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : '';
   const where = fix.status === 'sent' ? `Sent to the agent ${esc(ago(fix.sentAt))}.` : `Asked ${esc(ago(fix.requestedAt))}. A lead that watches the board sends it to the agent.${agent ? ' No lead open? Copy the message and paste it in the agent’s session.' : ' No session is open for this ticket, so the lead has to start one.'}`;
   return `<p>${where}</p>
-    ${fix.findings.length ? `<ul>${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}</ul>` : ''}${fix.answers?.length ? `<ul>${fix.answers.map((a) => `<li>${esc(a.question)} <strong>${esc(a.own ? `Your own answer: ${a.own}` : `You chose “${a.answer}”`)}</strong></li>`).join('')}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}
+    ${fix.findings.length || fix.securityFindings?.length ? `<ul>${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}${(fix.securityFindings ?? []).map((f) => `<li><span class="tag security">Security</span> ${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></li>`).join('')}</ul>` : ''}${fix.answers?.length ? `<ul>${fix.answers.map((a) => `<li>${esc(a.question)} <strong>${esc(a.own ? `Your own answer: ${a.own}` : `You chose “${a.answer}”`)}</strong></li>`).join('')}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}
     <p class="actions"><button type="button" class="quiet" data-copy="${esc(card.fixMessage)}" data-label="Copy message">Copy message</button><button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${error}`;
 }
 
@@ -142,7 +148,7 @@ async function act(card, action) {
     const res = await fetch(`/api/projects/${state.data.id}/prs/${card.pr.number}/${action}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ headSha: card.pr.headSha, findings: action === 'fix' ? [...draft.picked] : undefined, note: action === 'fix' ? draft.note : undefined }),
+      body: JSON.stringify({ headSha: card.pr.headSha, findings: action === 'fix' ? [...draft.picked] : undefined, securityFindings: action === 'fix' ? [...draft.pickedSecurity] : undefined, note: action === 'fix' ? draft.note : undefined }),
     });
     if (!res.ok) throw new Error(await res.text());
     const done = (await res.json()).message;
@@ -158,6 +164,7 @@ async function act(card, action) {
 /** What was ticked and typed is put back when the panel is drawn again. */
 export function applyDraft(panel) {
   for (const x of panel.querySelectorAll('[data-pick]')) x.checked = draft.picked.has(Number(x.dataset.pick));
+  for (const x of panel.querySelectorAll('[data-pick-security]')) x.checked = draft.pickedSecurity.has(Number(x.dataset.pickSecurity));
   if ($('fix-note')) $('fix-note').value = draft.note;
 }
 
@@ -203,4 +210,6 @@ $('panel').addEventListener('input', (e) => {
   if (e.target.id === 'fix-note') draft.note = e.target.value;
   const pick = e.target.dataset.pick;
   if (pick != null) draft.picked[e.target.checked ? 'add' : 'delete'](Number(pick));
+  const pickSecurity = e.target.dataset.pickSecurity;
+  if (pickSecurity != null) draft.pickedSecurity[e.target.checked ? 'add' : 'delete'](Number(pickSecurity));
 });

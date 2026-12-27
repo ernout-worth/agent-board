@@ -66,3 +66,41 @@ test('a security report with an important finding changes nothing about merging'
   assert.deepEqual(mergeBlocks(card.pr, card.report), []);
   assert.equal(card.report.findings.length, 2);
 });
+
+// ---- findings of the security report (AB-32) ----
+const sec = { headSha: report.headSha, findings: [{ severity: 'important', title: 'S1', plain: 'SP', comment: 'SC', file: 's.ts', line: 9, status: 'open' }, { severity: 'minor', title: 'S2', plain: 'SP2', comment: 'SC2', status: 'open' }, { severity: 'question', title: 'S3', plain: 'SP3', status: 'resolved' }] };
+
+test('a fix request takes findings from the security report, kept apart from the reviewer’s', () => {
+  const ask = (over) => fixRequest({ pr: pr(), report, picked: [0], pickedSecurity: [1, 0], securityReport: sec, note: '', ...over });
+  const fix = ask();
+  assert.deepEqual(fix.findings.map((f) => f.title), ['T']);
+  assert.deepEqual(fix.securityFindings.map((f) => f.title), ['S2', 'S1']);
+  // Number 0 of the security report is not number 0 of the reviewer's report.
+  assert.deepEqual(ask({ picked: [], pickedSecurity: [0] }).securityFindings.map((f) => f.title), ['S1']);
+  // Without a security choice the request looks as it did.
+  assert.equal('securityFindings' in ask({ pickedSecurity: [] }), false);
+  assert.equal('securityFindings' in ask({ pickedSecurity: undefined, securityReport: null }), false);
+  for (const over of [{ pickedSecurity: [3] }, { pickedSecurity: [2] }, { pickedSecurity: [-1] }, { pickedSecurity: ['0'] }, { pickedSecurity: 0 }, { securityReport: null }]) assert.throws(() => ask(over), /not valid/, JSON.stringify(over));
+  assert.throws(() => ask({ securityReport: { ...sec, headSha: 'b'.repeat(40) } }), /security report is about an older commit/);
+  // An old security report is fine as long as none of its findings is chosen.
+  assert.equal(ask({ pickedSecurity: [], securityReport: { ...sec, headSha: 'b'.repeat(40) } }).findings.length, 1);
+});
+
+test('only security findings, with no reviewer finding and no text, is a valid request', () => {
+  const only = fixRequest({ pr: pr(), report, picked: [], pickedSecurity: [0], securityReport: sec, note: '' });
+  assert.equal(only.findings.length, 0);
+  assert.equal(only.securityFindings.length, 1);
+  assert.throws(() => fixRequest({ pr: pr(), report, picked: [], pickedSecurity: [], securityReport: sec, note: '' }), /Tick a finding or write what should change\./);
+  assert.throws(() => fixRequest({ pr: pr(), report, picked: [], note: '' }), /Tick a finding or write what should change\./);
+});
+
+test('the message to the coder says which finding comes from the security report', () => {
+  const go = (fix) => fixInstructions({ project: { id: 'demo' }, card: { key: 'A-1', sessions: [], pr: { url: 'https://example.org/pr/5' } }, fix, boardDir: 'C:/board' }).message;
+  const both = go(fixRequest({ pr: pr(), report, picked: [0], pickedSecurity: [0], securityReport: sec, note: '' }));
+  assert.match(both, /1\. T \(important\)\n/);
+  assert.match(both, /2\. S1 \(important\), from the security report\n/);
+  assert.match(both, /s\.ts:9/);
+  assert.doesNotMatch(go(fixRequest({ pr: pr(), report, picked: [0], note: '' })), /security/i);
+  // A request saved before this existed has no security list and reads as before.
+  assert.match(go({ pr: 5, headSha: 'a', findings: [report.findings[0]], answers: [] }), /1\. T \(important\)\n/);
+});

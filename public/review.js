@@ -28,6 +28,18 @@ export function placeOf(f, answers) {
 export const openFindingsOf = (report, answers) => (report?.findings ?? []).filter((f) => !['resolved', 'gone'].includes(placeOf(f, answers)));
 
 /**
+ * The findings of the security report that are still open, only when that report is about the newest commit (`current`).
+ * A security finding has no answer buttons, so a question in it is a plain finding. Card, Home, "Your decision" and `status` all count with this.
+ */
+export const openSecurityOf = (report, current) => securityPicksOf(report, current).map(({ f }) => f);
+
+/** The same, each with its number in the security report: what the tick boxes and the fix request use. */
+export const securityPicksOf = (report, current) => (current ? (report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.status !== 'resolved') : []);
+
+/** Everything that is open on a card: the reviewer's findings and those of the security report. */
+export const allOpenOf = (card) => [...openFindingsOf(card.report, card.reviewAnswers), ...openSecurityOf(card.securityReport, card.securityCurrent)];
+
+/**
  * The questions that stay under "Your decision": [{ finding, answer }]. `answer` is null for a question without one.
  * `keep` is the title of a question that was answered just now with "nothing" or "later": it stays on the screen, as the line that says what you chose, until the page is left.
  */

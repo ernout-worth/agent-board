@@ -228,7 +228,10 @@ export function demoProject() {
       11: {
         pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],
-        findings: [{ severity: 'minor', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like.', why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' }],
+        findings: [
+          { severity: 'minor', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like.', why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' },
+          { severity: 'important', title: 'The sign-in link stays valid after it is used', plain: 'A link from an old e-mail still signs someone in.', why: 'Whoever finds the e-mail can use the link again.', file: 'src/sign-in.ts', line: 58, comment: 'Let a link work once.', status: 'open' },
+        ],
       },
     }),
     reports: () => ({

@@ -2,13 +2,14 @@
 // Only text in, text out: no page needed, so a test can read the markup.
 import { questions, readBrief } from './brief.js';
 import { esc } from './markdown.js';
-import { decisionQuestions, openFindingsOf } from './review.js';
+import { SEVERITY } from './report-view.js';
+import { decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
-/** "1 important, 2 minor" for the findings that are still open. A question the user answered with "nothing" or "later" is not. */
-export function countsText(report, answers = []) {
-  const open = openFindingsOf(report, answers);
+/** "1 important, 2 minor" for the findings that are still open. A question the user answered with "nothing" or "later" is not. `security` are the open findings of a security report about the newest commit. */
+export function countsText(report, answers = [], security = []) {
+  const open = [...openFindingsOf(report, answers), ...security];
   const text = KINDS.map(([kind, many]) => [open.filter((f) => f.severity === kind).length, kind, many]).filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
   const other = open.filter((f) => !KINDS.some(([kind]) => kind === f.severity)).length;
   if (other) text.push(`${other} other`);
@@ -28,6 +29,12 @@ export function reviewQuestions(report, answers = [], keep = null) {
   return decisionQuestions(report, answers, keep)
     .map(({ finding: f }) => ({ item: f.title, q: String(f.title), about: String(f.plain ?? ''), options: f.options.map((o) => ({ text: String(o.text), detail: String(o.then ?? ''), line: ASKS[o.asks] ?? '', advised: o.advice === true })) }));
 }
+
+/** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
+export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label></li>`).join('');
+
+/** One line when the security report is about an older commit: its findings have no tick boxes. */
+export const securityOlderHtml = (card) => (card.securityReport && !card.securityCurrent ? '<p class="muted">The security report is about an older commit, so its findings can’t be chosen here.</p>' : '');
 
 const reasonId = (card, where) => `${where}-why-${card.id}`;
 
@@ -49,7 +56,7 @@ export function waitingReviewHtml(card, url) {
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
   return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>${verdictHtml(card.report) ? ` ${verdictHtml(card.report)}` : ''}
     <span class="muted">${esc(card.report?.summary ?? 'The review is in.')}</span>
-    <span class="muted counts">${esc(countsText(card.report, card.reviewAnswers))}</span>
+    <span class="muted counts">${esc(countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent)))}</span>
     <span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
     ${reasonHtml(card, 'home')}</li>`;
 }

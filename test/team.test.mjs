@@ -132,6 +132,14 @@ test('the status says what is waiting, stuck, changed and free', () => {
   assert.equal(findCard(b.cards, 'a-1').number, 1);
 });
 
+test('the status counts the open findings of a security report about the newest commit', () => {
+  const sha = 'a'.repeat(40);
+  const state = (security) => statusText({ name: 'Demo', ...board({ issues: [issue(3, 'A-3 · Three')], prs: [pull(5, 'A-3 · Three', { closes: [3] })], reports: { 5: { headSha: sha, findings: [{ status: 'open' }] } }, security: { 5: security } }) });
+  const findings = [{ status: 'open' }, { status: 'open' }, { status: 'resolved' }];
+  assert.match(state({ headSha: sha, findings }), /A-3 · Three: review report is in, 3 open findings/);
+  assert.match(state({ headSha: 'b'.repeat(40), findings }), /A-3 · Three: review report is in, 1 open findings/);
+});
+
 test('the security specialist starts only where the role is on, with the right job', () => {
   const on = { ...project, roles: ['security'] };
   const go = (over) => start({ role: 'security', project: on, ...over });

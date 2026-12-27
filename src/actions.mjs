@@ -29,17 +29,30 @@ export function squashMessage(pr, messages) {
   return { subject: `${pr.title} (#${pr.number})`, body };
 }
 
-/** Turns ticked findings into a fix request, or says what is wrong with the choice. */
-export function fixRequest({ pr, report, picked, note, answers = [], now = new Date() }) {
+/**
+ * Turns ticked findings into a fix request, or says what is wrong with the choice.
+ * `picked` are numbers in the reviewer's report, `pickedSecurity` numbers in the security report: an index always means one finding in one report.
+ * The request keeps them apart too: `findings` (the reviewer's, as always) and `securityFindings` (an older request has none).
+ */
+export function fixRequest({ pr, report, picked, note, answers = [], pickedSecurity = [], securityReport = null, now = new Date() }) {
   if (pr.state !== 'OPEN') throw new Error('The PR is no longer open.');
   if (!reportIsCurrent(report, pr)) throw new Error('The report is about an older commit. Look at the newest report first.');
   const all = report.findings ?? [];
   if (!Array.isArray(picked) || picked.some((i) => !Number.isInteger(i) || !all[i] || all[i].status === 'resolved')) throw new Error('That choice of findings is not valid. Reload the page.');
+  const safe = pickedSecurity ?? [];
+  const security = securityReport?.findings ?? [];
+  if (!Array.isArray(safe) || safe.some((i) => !Number.isInteger(i) || !security[i] || security[i].status === 'resolved')) throw new Error('That choice of security findings is not valid. Reload the page.');
+  if (safe.length && !reportIsCurrent(securityReport, pr)) throw new Error('The security report is about an older commit. Its findings can’t be chosen now.');
   const text = typeof note === 'string' ? note.trim().slice(0, 4000) : '';
   // An answer to a question that asks a change goes along, also when nothing is ticked.
   const decided = fixAnswers(report, answers);
-  if (!picked.length && !text && !decided.length) throw new Error('Tick a finding or write what should change.');
-  return { pr: pr.number, headSha: pr.headSha, requestedAt: now.toISOString(), status: 'new', note: text, findings: [...new Set(picked)].map((i) => all[i]), answers: decided };
+  if (!picked.length && !safe.length && !text && !decided.length) throw new Error('Tick a finding or write what should change.');
+  return {
+    pr: pr.number, headSha: pr.headSha, requestedAt: now.toISOString(), status: 'new', note: text,
+    findings: [...new Set(picked)].map((i) => all[i]),
+    ...(safe.length ? { securityFindings: [...new Set(safe)].map((i) => security[i]) } : {}),
+    answers: decided,
+  };
 }
 
 /** "My review is done": the user looked at the PR on GitHub. */
@@ -70,7 +83,7 @@ export function fixInstructions({ project, card, fix, boardDir }) {
     `The user chose on the agent board what to fix in PR #${fix.pr} (${card.pr.url}).`,
     `Work from commit \`${fix.headSha}\`. Follow "Findings from a review" in \`${boardDir}/team/roles/coder.md\`.`,
     'Commit and push only if the go you already have covers it. Otherwise stage and stop.',
-    ...fix.findings.flatMap((f, i) => ['', `${i + 1}. ${f.title} (${f.severity})`, ...(f.file ? [`   Where: \`${f.file}${f.line ? `:${f.line}` : ''}\``] : []), `   What happens: ${f.plain}`, `   Review comment: ${f.comment}`]),
+    ...[...fix.findings.map((f) => [f, false]), ...(fix.securityFindings ?? []).map((f) => [f, true])].flatMap(([f, security], i) => ['', `${i + 1}. ${f.title} (${f.severity})${security ? ', from the security report' : ''}`, ...(f.file ? [`   Where: \`${f.file}${f.line ? `:${f.line}` : ''}\``] : []), `   What happens: ${f.plain}`, `   Review comment: ${f.comment}`]),
     ...(fix.answers ?? []).flatMap((a, i) => ['', `Question ${i + 1}: ${a.question}`, `   What it is about: ${a.plain}`, `   The user's answer: ${a.own ? `their own words: ${a.own}` : `"${a.answer}"`}`, ...(a.then ? [`   What that means: ${a.then}`] : []), '   The user decided this. Build what the answer asks.']),
     ...(fix.note ? ['', 'The user also wrote:', fix.note] : []),
   ];
