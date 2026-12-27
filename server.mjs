@@ -23,6 +23,7 @@ import { readOrder, writeOrder } from './src/order.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
+import { privateOnly } from './src/private-only.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
@@ -97,7 +98,7 @@ async function projectData(project, force) {
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
     requests: requestsOnPage(local.requests, prs, project.repo),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
-    privateRepo: isPrivate === true,
+    privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: Boolean(project.roles?.includes('security')),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
@@ -239,8 +240,8 @@ async function decide(project, route, body) {
   const accepted = () => reports.filter((i) => feedbackColumn(i) === 'accepted').map((i) => i.number);
 
   if (route.order) {
-    const blocked = feedbackBlocks('order', reports[0] ?? { labels: ['feedback'] }, isPrivate);
-    if (isPrivate !== true) throw new Refused(blocked);
+    const blocked = privateOnly(isPrivate, 'feedback');
+    if (blocked) throw new Refused(blocked);
     let order;
     try {
       order = mergeOrder(cleanOrder(body.order), accepted());
@@ -269,7 +270,7 @@ async function decide(project, route, body) {
   deciding.add(key);
   try {
     if (demo) demo.decide(number, action, reason);
-    else await decideFeedback(project, { number, action, reason, title: issue.title, labels: issue.labels });
+    else await decideFeedback(project, { isPrivate, number, action, reason, title: issue.title, labels: issue.labels });
     // A report that became a ticket leaves the order of the accepted ones.
     if (action === 'ticket') {
       const left = (demo ? demo.order : await readOrder(here, project.id)).filter((n) => n !== number);
@@ -420,7 +421,7 @@ const askForChange = (project, body) =>
     load: () => fromGitHub(project, true),
     list: async () => (demo ? demo.requests() : await readRequests(here, project.id)),
     save: async (request) => (demo ? demo.request(request) : await writeRequest(here, project.id, request)),
-    create: async (request) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate: true, request })),
+    create: async (request, isPrivate) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate, request })),
   });
 
 async function readBody(req, max = 20_000) {

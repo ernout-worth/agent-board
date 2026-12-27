@@ -2,9 +2,10 @@
 // Only this goes to GitHub: what the user chose or typed, the document's path with a link, and nothing of this computer.
 import { ASKS } from '../public/request.js';
 import { ideaTitle } from './ideas.mjs';
+import { privateOnly } from './private-only.mjs';
 
 /** Why a request can't be made an issue in this repository, or null. Only a repository that is known to be private gets one. */
-export const requestBlocks = (isPrivate) => (isPrivate === true ? null : 'This repository is not private, so the board makes no issue in it.');
+export const requestBlocks = (isPrivate) => privateOnly(isPrivate, 'request');
 
 /** `Board request: <Change|Withdraw|Delete|Answer> · <title of the decision>`, at most 100 characters, no backticks. */
 export const requestTitle = ({ kind, title }) => ideaTitle(`Board request: ${ASKS[kind].button} · ${String(title).replaceAll('`', '')}`);

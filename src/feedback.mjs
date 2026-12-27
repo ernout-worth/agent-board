@@ -2,6 +2,7 @@
 // The status lives on the issue itself: `status:` labels, and whether it is closed and why.
 
 import { buildIdeas } from './ideas.mjs';
+import { privateOnly } from './private-only.mjs';
 
 export const FEEDBACK_COLUMNS = [
   { id: 'new', title: 'New', hint: 'Nobody has looked yet' },
@@ -40,7 +41,7 @@ const nameOf = (title) => title.replaceAll('`', '').replace(/^FB-\d+\s*[·:–-]
  * `epics` are the board's epics: the ideas go in groups by epic. They come with the reports and have their own column.
  */
 export function buildFeedback({ issues, isPrivate, cards = [], order = [], epics = [] }) {
-  if (isPrivate !== true) return null;
+  if (privateOnly(isPrivate, 'feedback')) return null;
   const items = issues.filter(isFeedback).map((i) => {
     const card = cards.find((c) => c.number === i.number);
     return {
@@ -75,7 +76,8 @@ const ONLY = { accept: 'Only a report in New can be accepted.', reject: 'Only a 
  * { number, labels, state, stateReason }. Nothing is written to a repository that is not known to be private.
  */
 export function feedbackBlocks(action, issue, isPrivate) {
-  if (isPrivate !== true) return 'This repository is not private, so the board does not handle reports from it.';
+  const refused = privateOnly(isPrivate, 'feedback');
+  if (refused) return refused;
   if (!issue || !isFeedback(issue)) return 'That issue is not a report from the app.';
   const column = feedbackColumn(issue);
   const from = ACTIONS[action];

@@ -78,7 +78,7 @@ Een eigen plek op het bord, boven de projecten, met in de balk het getal van wat
 ## Feedback
 De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Daarnaast een eigen kolom Ideeën: de ideeën van de gebruiker (issues met het label idea), per epic of onder Geen epic. Hij typt er een bij en maakt van een idee met één klik een ticket (IDEA-<nummer>, in de baan van zijn epic). Alleen als de repository besloten is, ook zonder meldingen of ideeën.
 - place: in Pagina van het bord
-- technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, public/feedback.js
+- technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, src/private-only.mjs, public/feedback.js
 - never: Toont meldingen of ideeën van een openbare repository.
 - from Gebruiker: een nieuw idee [D]
 - stories: AB
@@ -158,6 +158,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D50 Home en Specs: Hoe zie ik welke soort punt terugkomt? Op Home, onder Reviews: hoeveel punten elke review vond, en per soort hoe vaak in de laatste tien pull requests tegen de tien ervoor. Het blok stelt geen doel en kleurt niets als te veel; punten zonder soort staan apart, en een soort telt als "komt terug" vanaf twee pull requests.
 
 - D51 Team: Waar staat wat we van reviews leren? In `docs/conventions.md`, "Zo doen we het hier", in de repository van het project: kort, en de coder en de reviewer melden dat ze het lazen. Een nieuwe afspraak telt pas als je de pull request samenvoegt.
+- D52 Server van het bord: Wie beslist dat een actie alleen in een privé-repository mag? Eén controle, in `src/private-only.mjs`. Elke plek die iets van een project naar een repository schrijft (feedback afhandelen, een idee toevoegen, sorteren of ticket maken, een issue voor een verzoek, de security specialist aanzetten en starten) vraagt die functie, met wat GitHub op dat moment over de repository zei. Alleen `true` laat door; weet het bord het niet, dan is het antwoord nee.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

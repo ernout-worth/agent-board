@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseMap } from '../public/map.js';
 import { readJsonDir, saveJson, saveNext } from './store.mjs';
+import { privateOnly } from './private-only.mjs';
 import { ASKS, isWithdrawn, linkedAdr, MAX_REQUEST, RUNNING, TAB_KINDS } from '../public/request.js';
 
 const dirOf = (root, id) => join(root, 'data', id, 'requests');
@@ -225,10 +226,10 @@ export async function askAbout({ project, body, load, list, save, create }) {
       throw new Refused(e.message);
     }
     let number = null;
-    if (isPrivate === true) {
+    if (!privateOnly(isPrivate, 'request')) {
       // No file is written when the issue fails, so nothing is half done.
       try {
-        number = (await create(request))?.number ?? null;
+        number = (await create(request, isPrivate))?.number ?? null;
       } catch (e) {
         throw new Refused(e.message);
       }
