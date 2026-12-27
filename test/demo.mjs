@@ -1,6 +1,7 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
 // The demo moves one ticket every 20 seconds, to show cards changing column.
 import { createHash } from 'node:crypto';
+import { releasesOf } from '../src/releases.mjs';
 import { groupsOf, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
@@ -34,6 +35,28 @@ const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.
 
 // An invented security document for the demo shop.
 const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
+
+// An invented document about releases, with two invented environments. Paths, names and commits are made up.
+const RELEASES = '# Releases of the demo shop\n\n## Environments\n- `speeltuin`: where we try things out\n  - path: `omgevingen/speeltuin/`\n- `proefdraai`: the dress rehearsal\n  - path: `omgevingen/proefdraai/`\n\n## When we roll out\nAfter the user says so, on a working day.\n\n## Who rolls out\nThe lead, with the user.\n\n## How GitHub sees it\nA merge under the path of an environment is a change. A pull request that puts a new build in the folder says `Built from: <commit>`.\n\n## When it fails\nSay so in the chat; the user decides.\n';
+const NONE = '# Releases of the greenhouse\n\n## Environments\nNone.\n\n## When we roll out\nNothing is rolled out.\n';
+const releaseDoc = (text, repo) => ({ path: 'docs/releases.md', url: `https://github.com/${repo}/blob/main/docs/releases.md`, title: titleOf(text, 'releases.md'), text, branch: 'main' });
+// One commit under a path, as GitHub gives it: `pr` is the merged pull request with its text.
+const under = (at, c, n, title, body = '') => ({ oid: c.repeat(40), committedDate: hours(at), messageHeadline: title, associatedPullRequests: { nodes: n ? [{ number: n, title, url: `https://github.com/${REPO}/pull/${n}`, body, state: 'MERGED', mergedAt: hours(at), mergeCommit: { oid: c.repeat(40) } }] : [] } });
+const built = (c) => `Puts a new build in the folder.\n\nBuilt from: ${c.repeat(7)}`;
+const demoReleases = () => releasesOf({
+  doc: releaseDoc(RELEASES, REPO),
+  repo: REPO,
+  history: { name: 'main', target: {
+    e0: { pageInfo: { hasNextPage: false }, nodes: [
+      under(1, 'a', 61, 'Build 4: new return form', built('4')),
+      under(3, 'b', 60, 'Build 4, first step: the images', built('4')),
+      under(7, 'c', 58, 'Turn the shop banner off'),
+      under(30, 'd', 55, 'Build 3: faster order list', built('3')),
+      { ...under(50, 'e', 0, 'Fix a typo in the settings') },
+    ] },
+    e1: { pageInfo: { hasNextPage: false }, nodes: [under(26, 'f', 54, 'Build 2: sign in with a link', built('2')), under(120, '9', 40, 'Set the shop name')] },
+  } },
+});
 
 const RAW_DOCS = [
   { id: 'adr', name: 'ADR', readme: '# Decisions\n\n## Accounts\n- [Use the email address to sign in](0001-use-email-for-sign-in.md)\n\n## Orders\n| Decision | Status |\n|---|---|\n| [Orders are never deleted](0002-orders-are-never-deleted.md) | Proposed |\n| [Gone](0099-missing.md) | - |\n', docs: [
@@ -83,7 +106,7 @@ function quietProject() {
   return {
     project: { id: 'greenhouse', name: 'Greenhouse', code: 'GR33', repo: 'example/greenhouse', dir: '.', designs: null, roles: [] },
     github: () => ({
-      readme: null, map: null, docs: [], isPrivate: false, external: {},
+      readme: null, map: null, docs: [], isPrivate: false, external: {}, releases: releasesOf({ doc: releaseDoc(NONE, 'example/greenhouse'), repo: 'example/greenhouse' }),
       issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }],
       prs: [],
     }),
@@ -188,6 +211,7 @@ export function demoProject() {
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n' },
       map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: mapText(), version: createHash('sha1').update(mapText()).digest('hex') },
       docs: docsOf(applied()),
+      releases: demoReleases(),
       isPrivate: true,
       external: {},
       issues: [

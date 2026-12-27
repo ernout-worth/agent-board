@@ -1,5 +1,5 @@
 # Wanneer het bord ververst
-1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten en de kaart van het project.
+1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten, wat er onder het pad van een omgeving is samengevoegd en de kaart van het project.
 2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen en rapporten in de map data.
 3. **Tonen.** De pagina zet alles in tabs, per project.
 
@@ -17,7 +17,7 @@ I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in
 # Parts
 
 ## GitHub
-De repository van het project: issues, pull requests, checks en documenten.
+De repository van het project: issues, pull requests, checks, documenten en de commits die het pad van een omgeving veranderen.
 - place: left, outside
 
 ## Claude desktop
@@ -37,7 +37,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - never: Luistert naar een andere computer.
 - never: Verandert iets zonder klik.
 - never: Schrijft een melding, een idee of een verzoek naar een openbare repository.
-- from GitHub: issues, pull requests, documenten, of de repository besloten is [1]
+- from GitHub: issues, pull requests, documenten, wat er onder het pad van een omgeving is samengevoegd, of de repository besloten is [1]
 - from Claude desktop: sessies [2]
 - to GitHub: merge [A]
 - to GitHub: accepteren, afwijzen of een ticket maken van een melding
@@ -88,6 +88,14 @@ De tabs ADR, Design system en Security: de besluiten, designregels en het beeld 
 - place: in Pagina van het bord
 - stories: AB
 
+## Releases
+De tab Releases, voor een project met docs/releases.md: het document, en per omgeving wat er onder haar pad op de standaardbranch is samengevoegd, nieuwste bovenaan. Een rij is een build, met de commit waarvan hij is gemaakt (de regel `Built from: <commit>` in zijn pull request), of een wijziging. Het bord ziet wanneer iets is samengevoegd, niet of het daar draait.
+- place: in Pagina van het bord
+- technical: src/releases.mjs, public/releases.js
+- never: Rolt iets uit of stuurt iets naar een omgeving.
+- never: Bewaart wat het over releases leest.
+- stories: AB
+
 ## Gegevens op deze computer
 Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen en antwoorden op een vraag na een review.
 - place: right
@@ -134,6 +142,12 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D34 Team: Wat gebeurt er als een pull request is samengevoegd en het ticket nog open staat? De lead zet het dicht, of maakt een nieuw ticket voor wat overblijft. Het bord waarschuwt alleen en zet zelf niets dicht.
 - D35 Claude desktop: Ziet het bord dat een chat op mij wacht? Ja, als Claude desktop dat na een beurt heeft opgeschreven, en alleen voor chats die ik zelf begon, bij het ene project waar de meeste sessies draaien die hij startte. De regel blijft op deze computer: het bord toont hem, bewaart hem niet en stuurt hem nergens heen.
 - D36 Overview: Waar zie ik wat er in al mijn projecten op mij wacht? Op Overview, eerst in de balk met de projecten. Het toont per project wat Home onder Waiting for you toont, met dezelfde rijen; beslissen doe ik in het project.
+- D37 Releases: Rolt het bord iets uit? Nee. Het leest alleen wat er op GitHub onder het pad van een omgeving is samengevoegd; uitrollen blijft van de gebruiker en het hulpmiddel van het project.
+- D38 Releases: Wat staat er op de tab? Per omgeving rijen, nieuwste bovenaan: een build ("Build van <commit> samengevoegd") of een wijziging ("Wijziging samengevoegd"), met tijd, commit en pull request, en daaronder het document.
+- D39 Releases: Zie ik dat een versie al draait? Nee. De tab zegt wanneer iets onder het pad is samengevoegd; of het daar draait weet alleen het hulpmiddel dat uitrolt.
+- D40 Releases: Wanneer is een rij een build, en van welke commit? Als de samengevoegde pull request in zijn beschrijving één regel `Built from: <commit>` heeft. Zonder die regel is het een wijziging; het bord raadt geen build. Twee builds na elkaar van dezelfde commit zijn één build in stappen.
+- D41 Releases: Blijft wat de tab toont op deze computer? Ja. De server leest het hoogstens eens per minuut met alleen leesvragen, houdt het in het geheugen en schrijft er niets over weg of naar GitHub.
+- D42 Releases: Wat als een project geen omgeving of geen document heeft? Zonder docs/releases.md is er geen tab. Met `None.` staat er het document en één zin dat er niets wordt uitgerold, en vraagt het bord GitHub niets.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

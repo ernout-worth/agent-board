@@ -625,3 +625,17 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .request-buttons { display: flex; gap: .5rem; flex-wrap: wrap; }
 .request-form { display: grid; gap: .3rem; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .5rem; max-width: 42rem; }
 .request-form textarea { font: inherit; padding: .3rem .4rem; resize: vertical; }
+
+/* Releases: what was merged under the path of an environment. A build stands out from a change. */
+.releases { max-width: 52rem; }
+.releases-say { margin: 0; }
+.release-env { display: grid; gap: .5rem; }
+.release-env h2 { margin: 0; font-size: 1.15rem; }
+.release-path { margin: 0; }
+.releases-rows { display: grid; gap: .4rem; list-style: none; padding: 0; margin: 0; }
+.release { padding: .55rem .8rem; border: 1px solid var(--line); border-left-width: 3px; border-radius: 8px; background: var(--paper); }
+.release.build { border-left-color: var(--link); }
+.release p { margin: 0; overflow-wrap: anywhere; }
+.release-head { font-size: 1.02rem; }
+.release.change .release-head strong { font-weight: 500; }
+.release-meta { font-size: .88rem; }

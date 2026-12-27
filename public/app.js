@@ -4,7 +4,7 @@ import { esc } from './markdown.js';
 import { noteNew } from './brief-view.js';
 import { boardHtml } from './board.js';
 import { designsHtml, fit } from './designs.js';
-import { drawDocs, drawSpecs } from './docs-tab.js';
+import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
 import { drawFeedback } from './feedback-tab.js';
 import { homeHtml } from './home.js';
 import { barCount, overviewHtml } from './overview.js';
@@ -25,7 +25,7 @@ function renderSync() {
 }
 
 let viewHtml = '';
-const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, board: boardHtml, stories: storiesHtml, designs: designsHtml })[r.view]?.(d, r) ?? drawDocs(d, r);
+const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, board: boardHtml, stories: storiesHtml, designs: designsHtml })[r.view]?.(d, r) ?? drawDocs(d, r);
 
 function render() {
   const r = route();

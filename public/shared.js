@@ -11,11 +11,12 @@ const VIEWS = [
   ['stories', 'Stories'],
   ['designs', 'Designs'],
 ];
-/** The tabs of the project on screen: after Specs come the ones for its documents, if it has any. */
+/** The tabs of the project on screen: after Specs come the ones for its documents, if it has any, then Releases when it has a document about releases. */
 export const viewsOf = (project) => {
   const docs = state.data && state.data.id === project ? (state.data.docs ?? []) : [];
   const feedback = state.data && state.data.id === project && state.data.feedback ? [['feedback', 'Feedback']] : [];
-  return [...VIEWS.slice(0, 2), ...docs.map((t) => [t.id, t.name]), VIEWS[2], ...feedback, ...VIEWS.slice(3)];
+  const releases = state.data && state.data.id === project && state.data.releases ? [['releases', 'Releases']] : [];
+  return [...VIEWS.slice(0, 2), ...docs.map((t) => [t.id, t.name]), ...releases, VIEWS[2], ...feedback, ...VIEWS.slice(3)];
 };
 
 export const state = { projects: [], data: null, seen: '', failed: null, overview: null };

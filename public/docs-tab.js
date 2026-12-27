@@ -1,5 +1,6 @@
 // The tabs with documents: Specs, ADR, Design system and Security. What each draws is in specs.js and docs.js.
 import { docsHtml } from './docs.js';
+import { releasesHtml } from './releases.js';
 import { specsHtml } from './specs.js';
 import { requestDraft } from './request-tab.js';
 import { answerParams } from './brief-view.js';
@@ -8,6 +9,8 @@ import { $, ago, foldsOf, href, ic, render, route, sayHtml } from './shared.js';
 
 /** What the page lends to the Specs tab. */
 export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
+/** What the page lends to the tab Releases. */
+export const drawReleases = (d) => releasesHtml(d, d.releases, { ago });
 let docQuery = '';
 let docQueryFor = '';
 export const drawDocs = (d, r) => {
