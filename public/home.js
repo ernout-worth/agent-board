@@ -1,9 +1,10 @@
 // The tab Home: what a project is, what waits for you, and how far each part is. A new project gets its brief here.
 import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
 import { briefHtml, briefTag, filesHtml, storyHtml, tilesHtml } from './brief-view.js';
-import { $, ago, foldsOf, href, ic, link, openFindings, refTo, sayHtml, state } from './shared.js';
+import { $, ago, foldsOf, href, ic, link, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
-import { waitingBriefHtml, waitingChatHtml, waitingHeadHtml, waitingOf, waitingReviewHtml } from './decision.js';
+import { briefWaitsFor, leadsBrief, waitingHeadHtml, waitingOf } from './decision.js';
+import { cardRowHtml, toBoardHtml, waitListHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
 import { planSecurityHtml } from './report-view.js';
@@ -70,36 +71,23 @@ function partsHtml(d, r) {
 
 /** A running project: what it is, what waits for you, and how far each part is. Where each ticket is, is on the Board. */
 function runningHtml(d, r, intro) {
-  const toCard = (c, note) => `<li><a href="${esc(href({ project: r.project, view: 'board', item: c.id }))}">${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}</a>${note ? `<span class="muted">${esc(note)}</span>` : ''}</li>`;
-  const toBoard = (n) => (n > 0 ? `<p class="muted">and ${n} more on the <a href="${esc(href({ project: r.project, view: 'board' }))}">board</a></p>` : '');
-  const panelOf = (c) => href({ project: r.project, view: 'board', item: c.id });
-  const row = (c, note) => (c.column === 'review' && c.report && c.pr ? waitingReviewHtml(c, panelOf(c)) : c.column === 'brief' && briefOf(c) ? waitingBriefHtml(c, briefOf(c), panelOf(c)) : toCard(c, note(c)));
-  const list = (cards, note, max) => `<ul class="rows">${cards.slice(0, max).map((c) => row(c, note)).join('')}</ul>${toBoard(cards.length - max)}`;
-  // What waits for the user: chats, tickets and briefs in one list. Chats are not on the board, so a cut-off chat has no link there.
-  const waitList = (items, note, max) => {
-    const shown = items.slice(0, max);
-    const rest = items.slice(max);
-    const more = rest.some((x) => x.chat) ? `<p class="muted">and ${rest.length} more</p>` : toBoard(rest.length);
-    return `<ul class="rows">${shown.map((x) => (x.chat ? waitingChatHtml(x.chat, ago(x.chat.lastActivityAt)) : row(x.card, note))).join('')}</ul>${more}`;
-  };
-  const briefOf = (c) => d.briefs.find((b) => `brief-${b.slug}` === c.id);
+  const toCard = (c, note) => cardRowHtml(r.project, c, note);
+  const list = (cards, note, max) => `<ul class="rows">${cards.slice(0, max).map((c) => toCard(c, note(c))).join('')}</ul>${toBoardHtml(r.project, cards.length - max)}`;
   const on = (...ids) => d.cards.filter((c) => ids.includes(c.column));
   const holds = (c) => c.unblocks.filter((u) => d.cards.some((x) => x.id === u.id && x.column !== 'done')).length;
 
   const waiting = waitingOf(d);
-  const waitNote = (c) => {
-    if (c.column === 'brief') return c.brief?.status === 'approved' ? 'approved brief, no tickets yet' : 'brief, needs your approval';
-    const n = openFindings(c).length;
-    return `review is in, ${n ? `${n} finding${n > 1 ? 's' : ''}` : 'no findings'}`;
-  };
+  // A brief that waits for the lead (approved, or its answers are being worked in), so it is not under "Waiting for you", but it stays on Home.
+  const withLead = on('brief').filter((c) => leadsBrief(d, c));
   const busy = on('building', 'prereview').sort((a, b) => (b.sessions[0]?.lastActivityAt ?? 0) - (a.sessions[0]?.lastActivityAt ?? 0));
   const busyNote = (c) => (c.column === 'prereview' ? 'needs a pre-review' : c.sessions[0] ? `agent last active ${ago(c.sessions[0].lastActivityAt)}` : 'building');
   const free = on('ready').filter((c) => !c.waitsOn.length).sort((a, b) => holds(b) - holds(a));
   const says = sayHtml(`/team ${refTo(d)}`);
   return `<div class="fits"><div class="tiles">
     <section class="t tone why"><h2>What it is</h2>${intro ? `<div class="md lead${intro.length > 260 ? ' long' : ''}">${markdown(intro, d.repo, { base: d.readme?.url })}</div>` : '<p class="none">Nothing says yet what this project is. Ask the lead to write a README: every agent reads it first.</p>'}</section>
-    <section class="t tone you ${waiting.length ? 'ask' : 'goal'}">${waitingHeadHtml(waiting.length, ic('check'))}${waiting.length ? waitList(waiting, waitNote, 4) : ''}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
+    <section class="t tone you ${waiting.length ? 'ask' : 'goal'}">${waitingHeadHtml(waiting.length, ic('check'))}${waiting.length ? waitListHtml(d, waiting, { max: 4 }) : ''}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
     ${partsHtml(d, r)}
+    ${withLead.length ? `<section class="t half"><h2>With the lead</h2><ul class="rows">${withLead.map((c) => toCard(c, `brief ${briefWaitsFor(leadsBrief(d, c))}`)).join('')}</ul></section>` : ''}
     ${busy.length ? `<section class="t half"><h2>In progress</h2>${list(busy, busyNote, 3)}</section>` : ''}
     ${free.length ? `<section class="t half"><h2>Good to start next</h2>${list(free, (c) => (holds(c) ? `${holds(c)} other ticket${holds(c) > 1 ? 's wait' : ' waits'} for it` : ''), 3)}</section>` : ''}
   </div></div>`;

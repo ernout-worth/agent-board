@@ -1,0 +1,36 @@
+// The rows of "Waiting for you", for Home and for the overview. Text in, text out: the project is the one the rows belong to.
+import { waitingBriefHtml, waitingChatHtml, waitingReviewHtml } from './decision.js';
+import { esc } from './markdown.js';
+import { ago, href, openFindings } from './shared.js';
+
+/** One ticket as a row: its key and name as a link to the ticket, with a note after it. */
+export const cardRowHtml = (project, c, note) => `<li><a href="${esc(href({ project, view: 'board', item: c.id }))}">${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}</a>${note ? `<span class="muted">${esc(note)}</span>` : ''}</li>`;
+
+/** "and 2 more on the board", or nothing. */
+export const toBoardHtml = (project, n) => (n > 0 ? `<p class="muted">and ${n} more on the <a href="${esc(href({ project, view: 'board' }))}">board</a></p>` : '');
+
+/** What the row of a ticket or a brief that waits says after its name. */
+export const waitNote = (c) => {
+  if (c.column === 'brief') return c.brief?.status === 'approved' ? 'approved brief, no tickets yet' : 'brief, needs your approval';
+  const n = openFindings(c).length;
+  return `review is in, ${n ? `${n} finding${n > 1 ? 's' : ''}` : 'no findings'}`;
+};
+
+/** A ticket or a brief that waits for the user, as the row Home has. `d` is the project (its briefs), `buttons: false` leaves out what decides. */
+export function waitRowHtml(d, c, { buttons = true } = {}) {
+  const brief = d.briefs.find((b) => `brief-${b.slug}` === c.id);
+  const url = href({ project: d.id, view: 'board', item: c.id });
+  if (c.column === 'review' && c.report && c.pr) return waitingReviewHtml(c, url, { buttons });
+  if (c.column === 'brief' && brief) return waitingBriefHtml(c, brief, url, { buttons });
+  return cardRowHtml(d.id, c, waitNote(c));
+}
+
+/**
+ * The list of what waits (`waitingOf(d)`), `max` rows of it. A chat has no page on the board, so when a chat is cut off,
+ * "and n more" has no link. `buttons: false` leaves out the buttons that decide.
+ */
+export function waitListHtml(d, items, { max = items.length, buttons = true } = {}) {
+  const rest = items.slice(max);
+  const more = rest.some((x) => x.chat) ? `<p class="muted">and ${rest.length} more</p>` : toBoardHtml(d.id, rest.length);
+  return `<ul class="rows">${items.slice(0, max).map((x) => (x.chat ? waitingChatHtml(x.chat, ago(x.chat.lastActivityAt)) : waitRowHtml(d, x.card, { buttons }))).join('')}</ul>${more}`;
+}

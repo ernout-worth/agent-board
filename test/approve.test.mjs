@@ -115,7 +115,6 @@ test('Home says what each brief waits for, and the button goes to "Still open"',
   assert.match(html, /^<li class="verdict"><a href="#\/p\/board\/brief-returns">&lt;b&gt;Returns/);
   assert.match(html, /Brief, ready for your approval/);
   assert.match(html, /<a class="button quiet" href="#\/p\/board\/brief-returns" data-want-brief data-item="brief-returns">Go to “Still open”<\/a>/);
-  assert.doesNotMatch(waitingBriefHtml(card, b(CLEAR, { approval: { at: 'x' } }), '#x'), /button/);
 });
 
 test('what the lead is told, and what open and status say', () => {

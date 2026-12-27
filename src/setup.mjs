@@ -11,8 +11,12 @@ export function repoFromConfig(text) {
   return m?.[1] ?? null;
 }
 
+/** The overview of the board has this address (#/overview), so no project can have it as its id. */
+export const OVERVIEW_ID = 'overview';
+
 export function idFor(name, taken) {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'project';
+  if (base === OVERVIEW_ID) throw new Error('A project can’t be called “Overview”: that is the page above the projects, with what waits for you in all of them. Give it another name.');
   let id = base;
   for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
   return id;

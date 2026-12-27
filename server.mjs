@@ -20,6 +20,7 @@ import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
 import { readBriefs, readDesigns } from './src/local.mjs';
 import { readOrder, writeOrder } from './src/order.mjs';
+import { overviewOf, usable } from './src/overview.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
@@ -28,15 +29,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const config = await readConfig(join(here, 'config.json'));
 const demo = process.argv.includes('--demo') ? (await import('./test/demo.mjs')).demoProject() : null;
 const port = Number(process.env.PORT ?? config.port) + (demo && !process.env.PORT ? 1 : 0);
-let projects = demo ? [demo.project] : config.projects;
+let projects = demo ? demo.projects : usable(config.projects);
 // A project from before there were codes gets one now.
-if (!demo && projects.some((p) => !p.code)) projects = await saveProjects(join(here, 'config.json'), (list) => list);
+if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects(join(here, 'config.json'), (list) => list));
 
 const github = new Map(); // project id -> { data, readAt, error, pending }
 
 /** GitHub data at most `refreshSeconds` old. After a failed read the last good data stays, with the error. */
 async function fromGitHub(project, force) {
-  if (demo) return { data: demo.github(), readAt: Date.now(), error: null };
+  if (demo) return { data: (project.id === demo.project.id ? demo : demo.quiet).github(), readAt: Date.now(), error: null };
   const entry = github.get(project.id) ?? { data: null, readAt: 0, triedAt: 0, error: null, pending: null };
   github.set(project.id, entry);
   const stale = Date.now() - entry.triedAt > config.refreshSeconds * 1000;
@@ -59,7 +60,7 @@ async function fromGitHub(project, force) {
 async function projectData(project, force) {
   const [gh, local, designs] = await Promise.all([
     fromGitHub(project, force),
-    demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers() } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? demo.quiet.local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers() } : readLocal(project, here, projects),
     project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
@@ -119,7 +120,7 @@ async function changeProjects(action, body) {
   const file = join(here, 'config.json');
   if (action === 'remove') {
     if (!projects.some((p) => p.id === body.id)) throw new Refused('That project is not on the board.');
-    projects = await saveProjects(file, (list) => list.filter((p) => p.id !== body.id));
+    projects = usable(await saveProjects(file, (list) => list.filter((p) => p.id !== body.id)));
     github.delete(body.id);
     return { message: 'Removed from the board.' };
   }
@@ -130,7 +131,7 @@ async function changeProjects(action, body) {
     } catch (e) {
       throw new Refused(e.message);
     }
-    projects = await saveProjects(file, put(started));
+    projects = usable(await saveProjects(file, put(started)));
     return { message: `${started.name} is on the board.`, id: started.id };
   }
   let project;
@@ -146,7 +147,7 @@ async function changeProjects(action, body) {
     github.delete(project.id);
     throw new Refused(`${entry.error}${project.account ? ` (as ${project.account})` : ''}`);
   }
-  projects = await saveProjects(file, put(project));
+  projects = usable(await saveProjects(file, put(project)));
   return { message: `${project.name} is on the board.`, id: project.id };
 }
 
@@ -470,7 +471,7 @@ const server = createServer(async (req, res) => {
     // Refuses other host names, so a website can't reach the board through a DNS trick.
     if (![`localhost:${port}`, `127.0.0.1:${port}`].includes(req.headers.host)) return send(res, 403, 'Forbidden');
     // config.json can change while the board runs: the lead adds projects there too.
-    if (!demo) projects = await readFile(join(here, 'config.json'), 'utf8').then((t) => JSON.parse(t).projects).catch(() => projects);
+    if (!demo) projects = await readFile(join(here, 'config.json'), 'utf8').then((t) => usable(JSON.parse(t).projects)).catch(() => projects);
     const url = new URL(req.url, `http://${req.headers.host}`);
     const path = decodeURIComponent(url.pathname);
 
@@ -511,6 +512,8 @@ const server = createServer(async (req, res) => {
 
     if (path === '/api/guide') return send(res, 200, { text: await readFile(join(here, 'GUIDE.md'), 'utf8') });
     if (path === '/api/setup' && !demo) return send(res, 200, await setup());
+    // What waits for the user in every project. Each project is read as its own page reads it, side by side.
+    if (path === '/api/overview') return send(res, 200, await overviewOf(projects, (p) => projectData(p, url.searchParams.has('refresh'))));
     if (path === '/api/projects') return send(res, 200, projects.map(({ id, name }) => ({ id, name })));
     const api = /^\/api\/projects\/([\w-]+)$/.exec(path);
     if (api) {

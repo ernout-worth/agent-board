@@ -61,10 +61,16 @@ async function main() {
   // Waiting answers of the board: to a brief, an approval, and to a question of a review report.
   const waitingForLead = async (project, board) => [...waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ...waitingReviewLines(waitingReviewAnswers(await readReviewAnswers(here, project.id)))];
 
+  // The briefs as the board's page has them, so the status and the page agree on what waits for the user.
+  const briefsOnPage = async (project, board) => {
+    const [answers, approvals] = await Promise.all([readAnswers(here, project.id), readApprovals(here, project.id)]);
+    return board.briefs.map(({ slug, status, body }) => ({ slug, status, body, answers: (answers[slug] ?? []).filter((a) => a.status === 'new'), approval: approvals[slug]?.status === 'new' ? approvals[slug] : null }));
+  };
+
   const status = async (project, board) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;

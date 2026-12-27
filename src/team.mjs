@@ -1,5 +1,6 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
+import { briefState, briefWaitsFor, briefWaitsForUser } from '../public/decision.js';
 import { allOpenOf } from '../public/review.js';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -291,17 +292,27 @@ const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], briefs = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   const add = (head, rows, max = 12) => {
     if (rows.length) out.push('', `## ${head}`, ...rows.slice(0, max).map((r) => `- ${r}`), ...(rows.length > max ? [`- and ${rows.length - max} more`] : []));
   };
   const active = cards.filter((c) => c.column !== 'done');
+  // A brief waits for the user only when there is something for him to do; `briefs` are as the page has them. Without one, the status says.
+  const leads = (c) => {
+    const b = c.column === 'brief' && briefs.find((x) => `brief-${x.slug}` === c.id);
+    return b ? !briefWaitsForUser(b) : c.column === 'brief' && c.brief?.status === 'approved';
+  };
   add('Waiting for the user', [
     ...active.filter((c) => c.column === 'review').map((c) => `${label(c)}: review report is in, ${allOpenOf(c).length} open findings. ${c.pr.url}`),
-    ...active.filter((c) => c.column === 'brief').map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
+    ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
   ]);
+  add('Brief with the lead, not waiting for the user', active.filter(leads).map((c) => {
+    const b = briefs.find((x) => `brief-${x.slug}` === c.id);
+    const approved = !b || briefState(b).kind === 'approved';
+    return `${label(c)}: ${approved ? 'approved by the user, it has no tickets yet: the architect can start' : briefWaitsFor(b)}`;
+  }));
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
   add('Ideas to sort', ideas);
   add('Requests from the board to change a decision, not handled yet', requests);

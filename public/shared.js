@@ -18,11 +18,15 @@ export const viewsOf = (project) => {
   return [...VIEWS.slice(0, 2), ...docs.map((t) => [t.id, t.name]), VIEWS[2], ...feedback, ...VIEWS.slice(3)];
 };
 
-export const state = { projects: [], data: null, seen: '', failed: null };
+export const state = { projects: [], data: null, seen: '', failed: null, overview: null };
 
-/* ---------- address: #/project/view/item ---------- */
+/* ---------- address: #/project/view/item, or #/overview ---------- */
+/** The overview is a place of its own, above the projects. The board opens there when the address is empty and there is more than one project. */
+export const OVERVIEW = 'overview';
 export function route() {
   const [rawProject, view, item] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  const many = state.projects.length > 1;
+  if ((rawProject === OVERVIEW && many) || (!rawProject && many)) return { project: null, view: OVERVIEW, item: null, overview: true };
   const project = state.projects.find((p) => p.id === rawProject)?.id ?? state.projects[0]?.id;
   return {
     project,
@@ -31,6 +35,11 @@ export function route() {
   };
 }
 export const href = (r) => `#/${[r.project, r.view, r.item].filter(Boolean).map(encodeURIComponent).join('/')}`;
+/** A good read of the overview ends a failure only when the overview is what is on screen: on a project's page the message of that project stays. */
+export const overviewRead = (st, onOverview) => {
+  if (onOverview) st.failed = null;
+};
+export const overviewHref = () => `#/${OVERVIEW}`;
 
 /* ---------- small pieces ---------- */
 export const link = (url, text, cls = '') =>
