@@ -27,13 +27,18 @@ function reportHtml(card) {
 
 /* What you ticked and typed for the open ticket. Gone when the PR gets a new commit. */
 let draft = { id: null };
+/** The security ticks are set again when a new security report arrives; the rest of the draft stays. */
+const importantOf = (card) => new Set(securityPicksOf(card.securityReport, card.securityCurrent).flatMap(({ f, i }) => (f.severity === 'important' ? [i] : [])));
 function draftFor(card) {
-  const id = `${state.data.id}/${card.id}/${card.pr.headSha}/${card.securityCurrent ? card.securityReport?.createdAt : ''}`;
+  const id = `${state.data.id}/${card.id}/${card.pr.headSha}`;
+  const securityId = card.securityCurrent ? `${card.securityReport?.createdAt}` : '';
   if (draft.id !== id) {
     const picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
     // The security report's findings are ticked by their number in that report, apart from the reviewer's.
-    const pickedSecurity = new Set(securityPicksOf(card.securityReport, card.securityCurrent).flatMap(({ f, i }) => (f.severity === 'important' ? [i] : [])));
-    draft = { id, picked, pickedSecurity, note: '', confirm: false, busy: false, error: null };
+    draft = { id, securityId, picked, pickedSecurity: importantOf(card), note: '', confirm: false, busy: false, error: null };
+  } else if (draft.securityId !== securityId) {
+    draft.securityId = securityId;
+    draft.pickedSecurity = importantOf(card);
   }
   return draft;
 }
