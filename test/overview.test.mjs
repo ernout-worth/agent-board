@@ -1,6 +1,7 @@
 // The overview: what waits for the user in every project, side by side. Invented projects only.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { statusText } from '../src/team.mjs';
 import { waitingOf } from '../public/decision.js';
 import { barCount, countOf, overviewHtml, totalOf } from '../public/overview.js';
 import { overviewRead, route, state } from '../public/shared.js';
@@ -155,4 +156,28 @@ test('a good read of the overview keeps the error of a project page, and ends it
   assert.equal(st.failed, 'The project could not be read.');
   overviewRead(st, true);
   assert.equal(st.failed, null);
+});
+
+// A brief the user approved waits for the lead, not for the user.
+test('an approved brief, or one the user just approved, is not waiting for the user; a draft is', () => {
+  const d = { cards: [brief('draft'), brief('done'), brief('just'), brief('nobody')], briefs: [{ slug: 'draft', status: 'draft', body: '' }, { slug: 'done', status: 'approved', body: '' }, { slug: 'just', status: 'draft', approval: { at: 'x' }, body: '' }], chats: [] };
+  assert.deepEqual(waitingOf(d).map((x) => x.card.id), ['brief-draft', 'brief-nobody']);
+  // The overview follows without a rule of its own: rows, total and number in the bar.
+  const part = waitingPart({ ...d, id: 'p', name: 'P', problems: [] });
+  assert.deepEqual(part.cards.map((c) => c.id), ['brief-draft', 'brief-nobody']);
+  const html = overviewHtml({ projects: [part] });
+  assert.match(html, /2 waiting for you/);
+  assert.doesNotMatch(html, /brief-done|brief-just/);
+  assert.match(barCount({ projects: [part] }), />2</);
+  const only = { ...d, cards: [brief('done')] };
+  assert.equal(waitingOf(only).length, 0);
+});
+
+test('the status text puts an approved brief under its own heading, a draft stays under Waiting for the user', () => {
+  const card = (slug, status) => ({ id: `brief-${slug}`, key: null, name: `Brief ${slug}`, column: 'brief', brief: { status }, sessions: [], waitsOn: [] });
+  const text = statusText({ name: 'P', columns: [{ id: 'brief', title: 'Brief' }], cards: [card('a', 'draft'), card('b', 'approved')] });
+  const [waiting, rest] = text.split('## Approved brief, no plan yet: the architect can start');
+  assert.match(waiting, /## Waiting for the user\n- Brief a: brief \(draft\)/);
+  assert.doesNotMatch(waiting, /Brief b/);
+  assert.match(rest, /- Brief b: the user approved this brief and it has no tickets yet/);
 });

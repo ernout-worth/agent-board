@@ -300,8 +300,9 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   const active = cards.filter((c) => c.column !== 'done');
   add('Waiting for the user', [
     ...active.filter((c) => c.column === 'review').map((c) => `${label(c)}: review report is in, ${allOpenOf(c).length} open findings. ${c.pr.url}`),
-    ...active.filter((c) => c.column === 'brief').map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
+    ...active.filter((c) => c.column === 'brief' && c.brief?.status !== 'approved').map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
   ]);
+  add('Approved brief, no plan yet: the architect can start', active.filter((c) => c.column === 'brief' && c.brief?.status === 'approved').map((c) => `${label(c)}: the user approved this brief and it has no tickets yet`));
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
   add('Ideas to sort', ideas);
   add('Requests from the board to change a decision, not handled yet', requests);

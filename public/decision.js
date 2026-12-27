@@ -85,10 +85,9 @@ export function briefWaitsFor(b) {
 /** A brief waiting for the user on Home, in the same form as a ticket in review. `url` opens the brief; the button goes to "Still open". With `buttons: false` there is no button. */
 export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
-  const done = brief.status === 'approved' || brief.approval;
   return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
     <span class="muted">Brief, ${esc(briefWaitsFor(brief))}</span>
-    ${done || !buttons ? '' : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want-brief data-item="${esc(card.id)}">Go to “Still open”</a></span>`}</li>`;
+    ${!buttons ? '' : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want-brief data-item="${esc(card.id)}">Go to “Still open”</a></span>`}</li>`;
 }
 
 /**
@@ -97,7 +96,13 @@ export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
  */
 export function waitingOf(d) {
   const cards = (column) => d.cards.filter((c) => c.column === column);
-  return [...(d.chats ?? []).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').map((card) => ({ card }))];
+  return [...(d.chats ?? []).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !approvedBrief(d, c)).map((card) => ({ card }))];
+}
+
+/** The brief of a card in the column Brief, when the user has approved it (or just did, on the board): it waits for the lead now, not for the user. A card without a brief on the page is not one. */
+export function approvedBrief(d, card) {
+  const b = card.column === 'brief' && d.briefs?.find((x) => `brief-${x.slug}` === card.id);
+  return b && (b.status === 'approved' || Boolean(b.approval)) ? b : null;
 }
 
 /** A chat in Claude desktop that waits for the user: its title, the line that says what is needed, and the button that opens it. `when` is how long ago, in words. The line is plain text from a chat, so it is escaped and never made into markup. */
