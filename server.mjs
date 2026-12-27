@@ -23,6 +23,7 @@ import { readOrder, writeOrder } from './src/order.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
+import { privateOnly } from './src/private-only.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
 import { choicesOnPage } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
@@ -40,7 +41,7 @@ const github = new Map(); // project id -> { data, readAt, error, pending }
 
 /** GitHub data at most `refreshSeconds` old. After a failed read the last good data stays, with the error. */
 async function fromGitHub(project, force) {
-  if (demo) return { data: (project.id === demo.project.id ? demo : demo.quiet).github(), readAt: Date.now(), error: null };
+  if (demo) return { data: (project.id === demo.project.id ? demo : demo.other(project.id)).github(), readAt: Date.now(), error: null };
   const entry = github.get(project.id) ?? { data: null, readAt: 0, triedAt: 0, error: null, pending: null };
   github.set(project.id, entry);
   const stale = Date.now() - entry.triedAt > config.refreshSeconds * 1000;
@@ -63,7 +64,7 @@ async function fromGitHub(project, force) {
 async function projectData(project, force) {
   const [gh, local, designs] = await Promise.all([
     fromGitHub(project, force),
-    demo && project.id !== demo.project.id ? demo.quiet.local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices() } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices() } : readLocal(project, here, projects),
     project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
@@ -98,7 +99,7 @@ async function projectData(project, force) {
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
     requests: requestsOnPage(local.requests, prs, project.repo),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
-    privateRepo: isPrivate === true,
+    privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: Boolean(project.roles?.includes('security')),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
@@ -242,8 +243,8 @@ async function decide(project, route, body) {
   const accepted = () => reports.filter((i) => feedbackColumn(i) === 'accepted').map((i) => i.number);
 
   if (route.order) {
-    const blocked = feedbackBlocks('order', reports[0] ?? { labels: ['feedback'] }, isPrivate);
-    if (isPrivate !== true) throw new Refused(blocked);
+    const blocked = privateOnly(isPrivate, 'feedback');
+    if (blocked) throw new Refused(blocked);
     let order;
     try {
       order = mergeOrder(cleanOrder(body.order), accepted());
@@ -272,7 +273,7 @@ async function decide(project, route, body) {
   deciding.add(key);
   try {
     if (demo) demo.decide(number, action, reason);
-    else await decideFeedback(project, { number, action, reason, title: issue.title, labels: issue.labels });
+    else await decideFeedback(project, { isPrivate, number, action, reason, title: issue.title, labels: issue.labels });
     // A report that became a ticket leaves the order of the accepted ones.
     if (action === 'ticket') {
       const left = (demo ? demo.order : await readOrder(here, project.id)).filter((n) => n !== number);
@@ -423,7 +424,7 @@ const askForChange = (project, body) =>
     load: () => fromGitHub(project, true),
     list: async () => (demo ? demo.requests() : await readRequests(here, project.id)),
     save: async (request) => (demo ? demo.request(request) : await writeRequest(here, project.id, request)),
-    create: async (request) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate: true, request })),
+    create: async (request, isPrivate) => (demo ? demo.requestIssue(request) : await addRequestIssue(project, { isPrivate, request })),
   });
 
 async function readBody(req, max = 20_000) {

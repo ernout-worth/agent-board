@@ -33,7 +33,7 @@ export function session(id, title, over = {}) {
   };
 }
 
-const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n';
+const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n';
 
 // An invented security document for the demo shop.
 const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
@@ -117,9 +117,19 @@ function quietProject() {
   };
 }
 
+/** A third invented project that cannot be read: GitHub does not answer for it, so the overview must not say that nothing waits. */
+function brokenProject() {
+  return {
+    project: { id: 'orchard', name: 'Orchard', code: '0RCH', repo: 'example/orchard', dir: '.', designs: null, roles: [] },
+    github: () => { throw new Error('GitHub did not answer for example/orchard.'); },
+    local: () => quietProject().local(),
+  };
+}
+
 export function demoProject() {
   const started = Date.now();
   const quiet = quietProject();
+  const broken = brokenProject();
   let merged = false;
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -177,8 +187,10 @@ export function demoProject() {
   return {
     project: SHOP,
     quiet,
-    // The demo shop first, then the project where nothing waits.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project],
+    // The project of the demo besides the shop: the one where nothing waits, or the one that cannot be read.
+    other: (id) => (id === broken.project.id ? broken : quiet),
+    // The demo shop first, then the project where nothing waits, then the one that cannot be read.
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project],
     fixes: {},
     reviewAnswers: () => reviewGiven,
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),

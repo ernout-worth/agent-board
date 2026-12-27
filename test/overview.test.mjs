@@ -203,3 +203,27 @@ test('the status text puts a brief whose answers the lead is working in with the
   assert.doesNotMatch(text.split('## Brief with the lead')[0], /Brief x/);
   assert.match(text, /## Brief with the lead, not waiting for the user\n- Brief x: the lead is working in your answers/);
 });
+
+test('a project that could not be read is not "nothing is waiting": not when the read failed, not when only part of it was read', () => {
+  for (const bad of [{ id: 'bad', name: 'Project bad', error: 'GitHub did not answer.' }, project('bad', { cards: [], chats: [], briefs: [], problems: ['GitHub did not answer.'] })]) {
+    const none = o(project('one', { cards: [], chats: [], briefs: [] }), bad);
+    const html = overviewHtml(none);
+    assert.doesNotMatch(html, /Nothing is waiting for you/);
+    assert.match(html, /Can’t tell if anything is waiting for you/);
+    assert.match(html, /Couldn’t read everything in Project bad, so something may be waiting there/);
+    assert.match(html, /<a href="#\/bad\/home">Project bad<\/a>/);
+    assert.match(html, /Something may be waiting here\./);
+    assert.doesNotMatch(html, /\.\./);
+    // Not in the heading of the block either: it must not say "nothing waiting" over a line that says something may.
+    assert.doesNotMatch(html, /nothing waiting/);
+    // The project that could be read is still said to be quiet, and only that one.
+    assert.match(html, /Nothing is waiting in <a href="#\/one\/home">Project one<\/a>\./);
+    assert.doesNotMatch(html, /Nothing is waiting in [^.]*Project bad/);
+  }
+});
+
+test('with something waiting elsewhere, an unreadable project is still named', () => {
+  const html = overviewHtml(o(project('one'), { id: 'bad', name: 'Project bad', error: 'No answer' }));
+  assert.match(html, /<h2>4 waiting for you<\/h2>/);
+  assert.match(html, /Couldn’t read everything in Project bad/);
+});

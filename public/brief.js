@@ -67,7 +67,8 @@ export function questions(text) {
   for (const line of String(text ?? '').split(/\r?\n/)) {
     if (!line.trim()) continue;
     const top = /^[-*+]\s+(.+)$/.exec(line);
-    const sub = /^(\s+)[-*+]\s+(.+)$/.exec(line);
+    // An option may be a bullet or a numbered line ("1." or "1)"): both are answers.
+    const sub = /^(\s+)(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line);
     const last = out[out.length - 1];
     if (top) out.push({ item: top[1].trim(), options: [], details: [] });
     else if (sub && last) {

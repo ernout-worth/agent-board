@@ -4,6 +4,7 @@ import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { createJson, saveJson } from './store.mjs';
+import { privateOnly } from './private-only.mjs';
 
 /** "https://github.com/Owner/name.git" or "git@github.com:Owner/name.git" -> "Owner/name" */
 export function repoFromConfig(text) {
@@ -117,7 +118,8 @@ export function setRole(project, role, state, settings, isPrivate) {
   const roles = (project.roles ?? []).filter((r) => r !== role);
   if (state === 'off') return { ...project, roles: undefined, ...(roles.length ? { roles } : {}) };
   if (!project.repo) throw new Error(`${project.name} has no repository yet. The ${role} works from the repository.`);
-  if (isPrivate !== true) throw new Error(`The repository of ${project.name} is not private, or GitHub did not say so. The ${role} only works for a private repository.`);
+  const refused = privateOnly(isPrivate, 'role', { name: project.name, role });
+  if (refused) throw new Error(refused);
   return { ...project, roles: [...roles, role] };
 }
 

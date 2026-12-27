@@ -251,9 +251,9 @@ test('`start security` runs from the command line, and is refused where the role
     await writeFile(`${dir}/config.json`, JSON.stringify({ port: 4999, projects: [{ id: 'off', name: 'Off', code: 'O2AB' }, { id: 'on', name: 'On', code: 'N2AB', roles: ['security'] }] }));
     const run = (id) => new Promise((resolve) => execFile('node', ['team.mjs', 'start', 'security', id], { cwd: dir }, (e, out, err) => resolve({ e, out, err })));
     assert.match((await run('off')).err, /not on for Off[\s\S]+role off security on/);
+    // `on` has no repository, and the security specialist works from one: refused (the private case is in private-only.test.mjs).
     const on = await run('on');
-    assert.equal(on.e, null, on.err);
-    assert.equal(JSON.parse(on.out).title, "Security: On");
+    assert.match(on.err, /has no repository yet/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

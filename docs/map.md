@@ -66,7 +66,7 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (de keuzes van de lead eerst, met hun antwoorden en zijn advies; met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
+Waar het project om gaat, wat er wacht (de keuzes van de lead eerst, met hun antwoorden en zijn advies; met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), en de kaart van hoe het werkt. Onder de naam van het project staat één regel met de laatste build naar een omgeving: wanneer hij is samengevoegd, hoeveel tickets erin zaten en hoeveel wijzigingen er daarna meegingen, met een link naar de tab Releases; zonder omgeving of iets onder een pad staat er niets. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
 ## Overview
@@ -78,7 +78,7 @@ Een eigen plek op het bord, boven de projecten, met in de balk het getal van wat
 ## Feedback
 De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Daarnaast een eigen kolom Ideeën: de ideeën van de gebruiker (issues met het label idea), per epic of onder Geen epic. Hij typt er een bij en maakt van een idee met één klik een ticket (IDEA-<nummer>, in de baan van zijn epic). Alleen als de repository besloten is, ook zonder meldingen of ideeën.
 - place: in Pagina van het bord
-- technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, public/feedback.js
+- technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, src/private-only.mjs, public/feedback.js
 - never: Toont meldingen of ideeën van een openbare repository.
 - from Gebruiker: een nieuw idee [D]
 - stories: AB
@@ -156,9 +156,11 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D46 Releases: Welke tickets gingen met een build mee? Die van de pull requests waarvan de merge-commit tussen de commit van de vorige build naar dezelfde omgeving en die van deze build zit (GitHub compare, alleen lezen, één keer per paar, tot 1000 commits); een pull request met `Built from:` telt niet. Het ticket is het issue dat de pull request sluit. Per build staan eerst de aantallen en de tickets met regels om na te klikken, per epic; opgevouwen de rest. Een ticket dat ook iets onder het pad veranderde, zegt dat. De eerste build die het bord ziet heeft geen tickets: het bord raadt niet.
 - D47 Releases: Wat zie ik bij een teruggedraaide build? "Rolled back to <commit>", met de tickets die er niet meer in zitten; die staan dan weer bij "Merged, in no build". Een build van een commit buiten de standaardbranch (compare zegt diverged) toont de tickets die erbij kwamen en één regel dat hij niet van de standaardbranch is.
 - D48 Board: Houdt het bord het samenvoegen tegen als een pull request op een breed ticket wacht? Nee. Het toont waarop hij wacht, op Home, op Overview, op de kaart en boven de keuzes in het ticket; de knop blijft aan, zoals bij een rood oordeel (D25). Jij zegt de lead wanneer hij verder mag.
+- D49 Overview: Wat zegt het bord als het iets niet kon lezen? Dat het dat niet weet, en nooit "niets" of "klopt". Op Overview staat dan geen "Nothing is waiting for you" maar welk project niet (helemaal) gelezen kon worden, en dat daar iets kan wachten. Hetzelfde geldt voor de kaart van de specs en voor "Still to come" bij het securityrapport.
 - D50 Home en Specs: Hoe zie ik welke soort punt terugkomt? Op Home, onder Reviews: hoeveel punten elke review vond, en per soort hoe vaak in de laatste tien pull requests tegen de tien ervoor. Het blok stelt geen doel en kleurt niets als te veel; punten zonder soort staan apart, en een soort telt als "komt terug" vanaf twee pull requests.
 
 - D51 Team: Waar staat wat we van reviews leren? In `docs/conventions.md`, "Zo doen we het hier", in de repository van het project: kort, en de coder en de reviewer melden dat ze het lazen. Een nieuwe afspraak telt pas als je de pull request samenvoegt.
+- D52 Server van het bord: Wie beslist dat een actie alleen in een privé-repository mag? Eén controle, in `src/private-only.mjs`. Elke plek die iets van een project naar een repository schrijft (feedback afhandelen, een idee toevoegen, sorteren of ticket maken, een issue voor een verzoek, de security specialist aanzetten en starten) vraagt die functie, met wat GitHub op dat moment over de repository zei. Alleen `true` laat door; weet het bord het niet, dan is het antwoord nee.
 - D55 Team: Bedenkt het bord zelf een keuze? Nee. Alleen de lead zet er een op, met `node team.mjs ask`, op het moment dat hij haar in de chat stelt; het bord bedenkt niets en toont wat er staat.
 - D56 Gegevens op deze computer: Gaan de keuzes van de lead naar GitHub? Nee. Ze staan in data/, en git negeert die.
 - D57 Claude desktop: Staat een chat er nog als zijn keuze al op het bord staat? Nee. Dan staat alleen de keuze er, met een knop naar de chat, zolang de lead haar niet heeft afgehandeld.
