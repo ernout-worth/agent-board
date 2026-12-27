@@ -203,6 +203,8 @@ With more than one project, **Overview** comes first in the bar at the top, and 
 
 Under **Reviews** on Home you see how many findings each of the last twenty reviews had, and per kind how often it came up in the last ten pull requests against the ten before. A kind that was in two or more of the last ten is marked "comes back". It sets no goal and colours nothing as too much: it only shows whether what the team learns is working. Findings of older reports have no kind and are counted apart.
 
+At each finding in a ticket you may see what became of it: **Only here** (fixed in this pull request, or left as it is, and then the ticket says it is not fixed), **Across the project** (a wide ticket takes it on, with a link) or **Learned from** (it became an agreement or a check). Under each plan on Home, below the security report, stands **Look-back**: how many points got each outcome, and the architect's look-back. Both are written on this computer by the architect, stay in `data/` and are never put in the repository; the board only shows them.
+
 A ticket in **Your review** is waiting for you. Click it and read the review report. Every finding says in plain words what is wrong and why it matters.
 
 - **Important:** should be fixed before you say yes.

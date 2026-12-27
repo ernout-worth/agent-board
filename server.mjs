@@ -20,6 +20,7 @@ import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
 import { readBriefs, readDesigns } from './src/local.mjs';
 import { readOrder, writeOrder } from './src/order.mjs';
+import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
@@ -73,7 +74,7 @@ async function projectData(project, force) {
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], releases = null } = gh.data ?? {};
   const order = demo ? demo.order : await readOrder(here, project.id);
-  const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, briefs: local.briefs, fixes: local.fixes, reviewAnswers: local.reviewAnswers });
+  const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, briefs: local.briefs, fixes: local.fixes, reviewAnswers: local.reviewAnswers, outcomes: outcomesByPr(local.plans) });
   for (const card of board.cards) {
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;

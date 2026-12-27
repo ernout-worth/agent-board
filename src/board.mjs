@@ -155,7 +155,7 @@ const securityPr = (s) => Number(/^Security review of PR #(\d+)\b/i.exec(s.title
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, briefs = [], fixes = {}, reviewAnswers = {}, external = {} }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {} }) {
   const sessions = all.filter((s) => !reviewedPr(s) && !securityPr(s));
   const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
   const reviewersOf = (pr) => all.filter((s) => pr && reviewedPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
@@ -228,6 +228,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         report,
         reportCurrent: reportIsCurrent(report, pr),
         reviewAnswers: pr ? reviewAnswers[pr.number] ?? [] : [],
+        outcomes: pr ? outcomes[pr.number] ?? [] : [],
         sensitive: isSensitive(issue),
         securityReport: pr ? security[pr.number] ?? null : null,
         securityCurrent: reportIsCurrent(pr ? security[pr.number] : null, pr),
@@ -262,6 +263,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       report,
       reportCurrent: reportIsCurrent(report, pr),
       reviewAnswers: reviewAnswers[pr.number] ?? [],
+      outcomes: outcomes[pr.number] ?? [],
       sensitive: false,
       securityReport: null,
       securityCurrent: false,
@@ -273,7 +275,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   for (const b of briefs.filter((x) => !x.epic)) {
     cards.push({
       id: `brief-${b.slug}`, number: null, key: null, name: b.name, url: null, body: b.body, labels: [], column: 'brief', dropped: false,
-      dependsOn: [], waitsOn: [], movedAt: b.updatedAt, pr: null, otherPrs: [], sessions: [], reviewers: [], report: null, reportCurrent: false, reviewAnswers: [],
+      dependsOn: [], waitsOn: [], movedAt: b.updatedAt, pr: null, otherPrs: [], sessions: [], reviewers: [], report: null, reportCurrent: false, reviewAnswers: [], outcomes: [],
       sensitive: false, securityReport: null, securityCurrent: false, securitySessions: [], brief: { status: b.status, path: b.path },
     });
   }
