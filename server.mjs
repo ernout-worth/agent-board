@@ -20,6 +20,7 @@ import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
 import { readBriefs, readDesigns } from './src/local.mjs';
 import { readOrder, writeOrder } from './src/order.mjs';
+import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
@@ -92,6 +93,7 @@ async function projectData(project, force) {
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
     briefs: local.briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
+    reviewStats: reviewStats(local),
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
     requests: requestsOnPage(local.requests, prs, project.repo),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.

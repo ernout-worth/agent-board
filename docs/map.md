@@ -66,7 +66,7 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
+Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
 ## Overview
@@ -154,6 +154,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D46 Releases: Welke tickets gingen met een build mee? Die van de pull requests waarvan de merge-commit tussen de commit van de vorige build naar dezelfde omgeving en die van deze build zit (GitHub compare, alleen lezen, één keer per paar, tot 1000 commits); een pull request met `Built from:` telt niet. Het ticket is het issue dat de pull request sluit. Per build staan eerst de aantallen en de tickets met regels om na te klikken, per epic; opgevouwen de rest. Een ticket dat ook iets onder het pad veranderde, zegt dat. De eerste build die het bord ziet heeft geen tickets: het bord raadt niet.
 - D47 Releases: Wat zie ik bij een teruggedraaide build? "Rolled back to <commit>", met de tickets die er niet meer in zitten; die staan dan weer bij "Merged, in no build". Een build van een commit buiten de standaardbranch (compare zegt diverged) toont de tickets die erbij kwamen en één regel dat hij niet van de standaardbranch is.
 - D48 Board: Houdt het bord het samenvoegen tegen als een pull request op een breed ticket wacht? Nee. Het toont waarop hij wacht, op Home, op Overview, op de kaart en boven de keuzes in het ticket; de knop blijft aan, zoals bij een rood oordeel (D25). Jij zegt de lead wanneer hij verder mag.
+- D50 Home en Specs: Hoe zie ik welke soort punt terugkomt? Op Home, onder Reviews: hoeveel punten elke review vond, en per soort hoe vaak in de laatste tien pull requests tegen de tien ervoor. Het blok stelt geen doel en kleurt niets als te veel; punten zonder soort staan apart, en een soort telt als "komt terug" vanaf twee pull requests.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]
