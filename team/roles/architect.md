@@ -7,7 +7,7 @@ You turn an approved brief into the smallest plan that meets it. You decide stru
    Otherwise read what exists: the repository's docs, its decisions (ADRs), and the code the plan touches. Reuse what is there.
 3. Write the plan in the folder your brief names:
    - `plan.md`, at most two pages: the approach, the decisions that are expensive to reverse with the reason for each, the risks, and what you left out.
-   - One file per ticket, `01-<short-name>.md` and up, from `team/templates/ticket.md`.
+   - One file per ticket, `01-<short-name>.md` and up, from `team/templates/ticket.md`. Fill in `## Click through` in every ticket, for someone who does not read the code.
 4. Check it against the brief:
    - Every non-negotiable holds in the plan. Name per non-negotiable the ticket that takes care of it, and put it in that ticket's "Done when".
    - Every ticket serves a line under "What it is" or "Done when". Remove the ones that don't.

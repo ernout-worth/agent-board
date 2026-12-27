@@ -103,7 +103,7 @@ Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij ee
 - never: Komt in git: git negeert deze bestanden.
 
 ## Team
-De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request. De security specialist is een rol die per project aan of uit staat.
+De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken.
 - place: right
 - technical: team/, team.mjs
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review [I]
@@ -148,6 +148,8 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D40 Releases: Wanneer is een rij een build, en van welke commit? Als de samengevoegde pull request in zijn beschrijving één regel `Built from: <commit>` heeft. Zonder die regel is het een wijziging; het bord raadt geen build. Twee builds na elkaar van dezelfde commit zijn één build in stappen.
 - D41 Releases: Blijft wat de tab toont op deze computer? Ja. De server leest het hoogstens eens per minuut met alleen leesvragen, houdt het in het geheugen en schrijft er niets over weg of naar GitHub.
 - D42 Releases: Wat als een project geen omgeving of geen document heeft? Zonder docs/releases.md is er geen tab. Met `None.` staat er het document en één zin dat er niets wordt uitgerold, en vraagt het bord GitHub niets.
+- D43 Team: Wie bepaalt wanneer er naar de sandbox wordt uitgerold? Jij, met de lead van het project. De regel staat in gewone taal in docs/releases.md van dat project; het bord toont hem en bedenkt niets.
+- D44 Team: Wie schrijft wat ik na een release kan naklikken? De architect, onder Click through in elk nieuw ticket. Het bord toont die regels bij de build of wijziging waarmee het ticket meeging; een ticket zonder dat kopje staat er met zijn titel.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]
