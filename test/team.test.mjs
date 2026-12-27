@@ -258,3 +258,44 @@ test('`start security` runs from the command line, and is refused where the role
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('a report needs the conventions line, except the security report', async () => {
+  const pr = { number: 27, headSha: 'a'.repeat(40) };
+  const template = JSON.parse(await read('team/templates/review.json'));
+  const good = { ...template, headSha: pr.headSha };
+  assert.deepEqual(reportProblems(good, pr), []);
+  const { conventions, ...without } = good;
+  const p = reportProblems(without, pr);
+  assert.equal(p.length, 1);
+  assert.match(p[0], /"conventions" is missing/);
+  assert.match(reportProblems({ ...good, conventions: ' ' }, pr)[0], /"conventions"/);
+  const { wouldMerge, ...security } = without;
+  assert.deepEqual(reportProblems(security, pr, { security: true }), []);
+});
+
+test('the coder and the reviewer are told to read docs/conventions.md and to say so', () => {
+  const card = { number: 3, key: 'A-3', name: 'Three', url: 'u', waitsOn: [], dependsOn: [], pr: { number: 5, url: 'p', headSha: 'a'.repeat(40) } };
+  const text = (o) => o.then?.message ?? o.prompt;
+  const coder = text(start({ role: 'coder', target: { card } }));
+  const reviewer = text(start({ role: 'reviewer', target: { card } }));
+  assert.match(coder, /docs\/conventions\.md.*before you begin.*in your report/s);
+  assert.match(reviewer, /docs\/conventions\.md.*before you begin.*`conventions` field/s);
+  assert.doesNotMatch(text(start({ role: 'scrum', target: {} })), /conventions/);
+});
+
+test('the template and the roles agree: the conventions file has a title, a line per agreement and at most fifteen', async () => {
+  for (const file of ['docs/conventions.md', 'team/templates/conventions.md']) {
+    const text = await read(file);
+    assert.match(text, /^# Zo doen we het hier/);
+    assert.ok(text.split('\n').filter((l) => l.startsWith('- ')).length <= 15, file);
+  }
+  for (const role of ['coder', 'reviewer', 'architect']) assert.match(await read(`team/roles/${role}.md`), /docs\/conventions\.md/);
+});
+
+test('the ticket panel shows the conventions sentence only when the report has one', async () => {
+  const { conventionsOf } = await import('../public/review.js');
+  assert.equal(conventionsOf({ conventions: ' Two agreements applied, both kept. ' }), 'Two agreements applied, both kept.');
+  for (const old of [{}, { conventions: '' }, { conventions: 7 }, null, undefined]) assert.equal(conventionsOf(old), '');
+  const page = await read('public/ticket.js');
+  assert.match(page, /How we work here: \$\{esc\(conventionsOf\(rep\)\)\}/);
+});

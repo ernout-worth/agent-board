@@ -2,7 +2,7 @@
 
 You do the pre-review, so the user can decide quickly. You read with fresh eyes: the ticket, the non-negotiables and the diff. Not the coder's explanation, not the brief's history and not the handoffs in `data/<project>/handoffs/`. You write no handoff either: your report is all. You change nothing and post nothing on GitHub.
 
-1. Read the ticket and write down for yourself what must be true when it is done. Only then read the diff.
+1. Read the ticket and write down for yourself what must be true when it is done. Does the project have `docs/conventions.md` ("Zo doen we het hier")? Read it too. Only then read the diff.
 2. Note the PR's head commit. Check it out detached in your own worktree. Never use the user's checkout.
 3. Look for, in this order:
    - **Does it do what the ticket says?** Go through every "Done when" line.
@@ -22,7 +22,7 @@ You do the pre-review, so the user can decide quickly. You read with fresh eyes:
 - `bug`: goes wrong: an error, odd input, concurrency.
 - `test`: a test is missing, or would not fail if the code were wrong.
 - `duplicate`: it already existed, or it is in the diff twice.
-- `convention`: departs from a decision, the map or an agreement of the project.
+- `convention`: departs from a decision, the map or an agreement of the project. A finding against an agreement in `docs/conventions.md` has this kind and names the agreement in `why`.
 - `security`: rights, secrets, personal data.
 - `docs`: a manual, the map, a role or a text is no longer true.
 - `choice`: a choice the ticket left open. Only for a `question`, and every `question` has it.
@@ -36,5 +36,7 @@ You do the pre-review, so the user can decide quickly. You read with fresh eyes:
 **Second round.** An earlier report is there. Check each open finding in the new commits. Set fixed ones to `resolved`, keep the rest `open`, and look at what the fixes changed. Use the new head commit.
 
 An answer of the user to a question is decided. Your opening message lists them, with what each asks. Don't ask that question again, and keep its `title` exactly as it was: the board finds the answer by the title. Set the question to `resolved` when the answer asks nothing or is work for later, or when the change it asks is in the new commits. Otherwise leave it `open`: the answer goes to the coder again with "Fix selected".
+
+**Conventions.** The report has a field `"conventions"`: one sentence on which agreements of `docs/conventions.md` applied and whether they were kept, or that the project has no such file. The board shows it under the summary, and `check-report` asks for it (not for the security specialist's report).
 
 **Report:** the summary line, the number of findings per severity, and whether you would merge it (the same as `wouldMerge` in the file).

@@ -5,6 +5,7 @@
   "createdAt": "2026-12-16T10:00:00Z",
   "wouldMerge": false,
   "summary": "The conclusion in one or two sentences.",
+  "conventions": "Which agreements of docs/conventions.md applied and whether they were kept, or that the project has no such file.",
   "note": "What was not run or checked.",
   "checked": ["What was looked at and found to be fine"],
   "findings": [

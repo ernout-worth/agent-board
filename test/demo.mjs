@@ -292,7 +292,7 @@ export function demoProject() {
     }),
     reports: () => ({
       11: {
-        pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, summary: 'Demo report. The page works, one message leaks information.',
+        pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
         checked: ['The diff against the ticket'],
         findings: [{
           severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'An unknown address and a wrong password give different messages.',

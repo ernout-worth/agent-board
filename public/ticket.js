@@ -3,7 +3,7 @@ import { answerParams, briefHtml, justAnswered } from './brief-view.js';
 import { approveButton, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
 import { questionsHtml } from './questions.js';
-import { afterText, answerOf, hasOptions, placeOf, securityPicksOf } from './review.js';
+import { afterText, answerOf, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { SEVERITY, findingHtml, securitySection } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, modelName, refOf, render, route, state } from './shared.js';
 
@@ -14,6 +14,7 @@ function summaryHtml(card) {
   const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
   const verdict = verdictHtml(rep);
   return `${stale}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>
+    ${conventionsOf(rep) ? `<p class="muted">How we work here: ${esc(conventionsOf(rep))}</p>` : ''}
     <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;
 }
 

@@ -33,6 +33,9 @@ Is something in the brief unclear, with more than one reading that changes the p
 
 **Report:** the approach in three sentences, the tickets with their order, the decisions the user has to confirm, and where the files are. Don't post issues.
 
+## Zo doen we het hier
+What the team learns from reviews is in `docs/conventions.md` of the project, titled "Zo doen we het hier", in the format of `team/templates/conventions.md`. You keep it, with a pull request (with the go from your brief; without it, stage and stop). It stays under fifteen agreements, one line each with where it comes from. An agreement counts only once the user merges the pull request. Public repository: only general agreements, no text from a report, nothing of another project, no open weak spot.
+
 ## A request from the board
 Started with `node team.mjs start architect <project> request <n>`: the user asked on the board to change, withdraw or delete one document, or answered an open question. An ADR request comes to you, and so does a request on a decision in the specs (`docs/map.md`) and an answer to an open question there.
 - This is one pull request on that document, nothing more. The steps above for a brief, a plan and tickets do not apply, and "You don't build" does not stop you here: you make the change.
