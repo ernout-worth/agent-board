@@ -2,10 +2,10 @@
 // A click on the board becomes one of these files. In a private repository it also becomes an issue there (src/request-issue.mjs);
 // in any other it stays on this computer. The lead hears it with `watch`, the team makes a pull request, and the board reads
 // from GitHub whether it was merged.
-import { randomUUID } from 'node:crypto';
-import { link, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseMap } from '../public/map.js';
+import { readJsonDir, saveJson, saveNext } from './store.mjs';
 import { ASKS, isWithdrawn, linkedAdr, MAX_REQUEST, RUNNING, TAB_KINDS } from '../public/request.js';
 
 const dirOf = (root, id) => join(root, 'data', id, 'requests');
@@ -14,10 +14,7 @@ const dirOf = (root, id) => join(root, 'data', id, 'requests');
 export async function readRequests(root, id) {
   const dir = dirOf(root, id);
   const found = [];
-  for (const name of (await readdir(dir).catch(() => [])).filter((n) => /^\d+\.json$/.test(n))) {
-    const request = await readFile(join(dir, name), 'utf8').then(JSON.parse).catch(() => null);
-    if (request?.n) found.push(request);
-  }
+  for (const { value: request } of await readJsonDir(dir)) if (request?.n) found.push(request);
   return found.sort((a, b) => a.n - b.n);
 }
 
@@ -25,18 +22,8 @@ export async function readRequests(root, id) {
 export async function writeRequest(root, id, request) {
   const dir = dirOf(root, id);
   await mkdir(dir, { recursive: true });
-  for (let n = request.n; ; n++) {
-    const tmp = join(dir, `${n}.${randomUUID()}.tmp`);
-    await writeFile(tmp, JSON.stringify({ ...request, n }, null, 2));
-    try {
-      await link(tmp, join(dir, `${n}.json`));
-      return { ...request, n };
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-    } finally {
-      await rm(tmp, { force: true });
-    }
-  }
+  const n = await saveNext(dir, request.n, (at) => ({ ...request, n: at }));
+  return { ...request, n };
 }
 
 /** Changes some fields of one request. Gives false when there is no such request. */
@@ -44,8 +31,7 @@ export async function markRequest(root, id, n, patch) {
   const request = (await readRequests(root, id)).find((r) => r.n === Number(n));
   if (!request) return false;
   const file = join(dirOf(root, id), `${request.n}.json`);
-  await writeFile(`${file}.tmp`, JSON.stringify({ ...request, ...patch }, null, 2));
-  await rename(`${file}.tmp`, file);
+  await saveJson(file, { ...request, ...patch });
   return true;
 }
 

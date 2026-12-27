@@ -269,8 +269,8 @@ export function demoProject() {
         pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],
         findings: [
-          { severity: 'minor', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like.', why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' },
-          { severity: 'important', title: 'The sign-in link stays valid after it is used', plain: 'A link from an old e-mail still signs someone in.', why: 'Whoever finds the e-mail can use the link again.', file: 'src/sign-in.ts', line: 58, comment: 'Let a link work once.', status: 'open' },
+          { severity: 'minor', kind: 'security', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like.', why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' },
+          { severity: 'important', kind: 'security', title: 'The sign-in link stays valid after it is used', plain: 'A link from an old e-mail still signs someone in.', why: 'Whoever finds the e-mail can use the link again.', file: 'src/sign-in.ts', line: 58, comment: 'Let a link work once.', status: 'open' },
         ],
       },
     }),
@@ -279,9 +279,15 @@ export function demoProject() {
         pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, summary: 'Demo report. The page works, one message leaks information.',
         checked: ['The diff against the ticket'],
         findings: [{
-          severity: 'important', title: 'The error message tells whether an email address exists', plain: 'An unknown address and a wrong password give different messages.',
+          severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'An unknown address and a wrong password give different messages.',
           why: 'Anyone can use this to find out who has an account.', file: 'src/sign-in.ts', line: 42, code: "if (!user) return 'Unknown address';",
           comment: 'Use the same message for an unknown address and a wrong password.', status: 'open',
+        }, {
+          severity: 'minor', kind: 'duplicate', title: 'The e-mail check is written twice', plain: 'The sign-in page and the sign-up page each have their own copy of the check for a valid address.',
+          why: 'A fix in one copy is forgotten in the other.', file: 'src/sign-up.ts', line: 9, comment: 'Use the check that already exists in src/sign-in.ts.', status: 'open',
+        }, {
+          severity: 'minor', kind: 'test', title: 'Nothing tests the new message', plain: 'No test would fail if the message went back to telling an unknown address apart.',
+          why: 'The leak could come back unnoticed.', file: 'src/sign-in.ts', line: 44, comment: 'Add a test for an unknown address and for a wrong password.', status: 'open',
         }],
       },
       // Would merge, with an open question and three answers: one asks nothing, one a change, one work for later.
@@ -289,7 +295,7 @@ export function demoProject() {
         pr: 23, headSha: sha('b'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. The overview does what the ticket says; one choice is yours.',
         checked: ['The diff against the ticket'],
         findings: [{
-          severity: 'question', title: 'How long should a cancelled order stay in the overview?',
+          severity: 'question', kind: 'choice', title: 'How long should a cancelled order stay in the overview?',
           plain: 'The ticket does not say. Customers see cancelled orders for 30 days now, and the shop owner may want it different.',
           why: 'The code needs one number.', file: 'src/orders.ts', line: 12, code: 'const KEEP_DAYS = 30;', comment: 'How long should a cancelled order stay visible?',
           options: [
@@ -298,7 +304,7 @@ export function demoProject() {
             { text: 'Let the shop owner set it', then: 'A new ticket is made for a setting; this pull request stays as it is.', asks: 'later', advice: false },
           ], status: 'open',
         }, {
-          severity: 'minor', title: 'A comment still says 14 days', plain: 'A comment above the number was not changed when the number was.', why: 'The next reader trusts the comment.',
+          severity: 'minor', kind: 'docs', title: 'A comment still says 14 days', plain: 'A comment above the number was not changed when the number was.', why: 'The next reader trusts the comment.',
           file: 'src/orders.ts', line: 10, comment: 'Update the comment to match the number.', status: 'open',
         }],
       },

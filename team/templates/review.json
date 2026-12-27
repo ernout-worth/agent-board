@@ -10,6 +10,7 @@
   "findings": [
     {
       "severity": "important",
+      "kind": "bug",
       "title": "The finding in one line",
       "plain": "What happens, in plain language.",
       "why": "Why it matters.",
@@ -21,6 +22,7 @@
     },
     {
       "severity": "question",
+      "kind": "choice",
       "title": "Should the shop keep the order for 30 days or 90 days?",
       "plain": "The ticket does not say how long a cancelled order stays visible to the customer. Only you know what the shop wants.",
       "why": "The code needs one number; it is 30 now.",
