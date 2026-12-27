@@ -100,6 +100,8 @@ export function parseMap(source) {
 
     // An indented line under an open question belongs to it: it is an option, or its detail (AB-13 reads them).
     if (section === 'questions' && block && /^\s/.test(raw)) {
+      // A list marker the board does not read (a letter, as in "a)") would be taken for more words of the question: say so.
+      if (/^\s+[A-Za-z][.)]\s/.test(raw)) wrong(n, 'This option is not understood. Write an option as "  - text" or "  1. text".');
       block.lines.push(raw.trimEnd());
       return;
     }

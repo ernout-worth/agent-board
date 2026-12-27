@@ -40,7 +40,7 @@ const github = new Map(); // project id -> { data, readAt, error, pending }
 
 /** GitHub data at most `refreshSeconds` old. After a failed read the last good data stays, with the error. */
 async function fromGitHub(project, force) {
-  if (demo) return { data: (project.id === demo.project.id ? demo : demo.quiet).github(), readAt: Date.now(), error: null };
+  if (demo) return { data: (project.id === demo.project.id ? demo : demo.other(project.id)).github(), readAt: Date.now(), error: null };
   const entry = github.get(project.id) ?? { data: null, readAt: 0, triedAt: 0, error: null, pending: null };
   github.set(project.id, entry);
   const stale = Date.now() - entry.triedAt > config.refreshSeconds * 1000;
@@ -63,7 +63,7 @@ async function fromGitHub(project, force) {
 async function projectData(project, force) {
   const [gh, local, designs] = await Promise.all([
     fromGitHub(project, force),
-    demo && project.id !== demo.project.id ? demo.quiet.local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers() } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers() } : readLocal(project, here, projects),
     project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
