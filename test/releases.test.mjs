@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readQueryArgs } from '../src/github.mjs';
-import { askedEnvironments, builtFrom, environmentsOf, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf } from '../src/releases.mjs';
-import { releasesHtml } from '../public/releases.js';
+import { compareArgs, compareReader, readQueryArgs } from '../src/github.mjs';
+import { buildBoard } from '../src/board.mjs';
+import { askedEnvironments, attachCompares, builtFrom, clickThrough, comparesNeeded, environmentsOf, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery, rowsOf, withTickets } from '../src/releases.mjs';
+import { releasesHtml, rowHtml } from '../public/releases.js';
 import { state, viewsOf } from '../public/shared.js';
 import { demoProject } from './demo.mjs';
 
@@ -101,30 +102,245 @@ test('None.: the document and one sentence, and GitHub is asked nothing more', (
   const found = releasesDocOf({ defaultBranchRef: { name: 'main' }, releases: blob(doc('None.')) }, 'o/r');
   assert.deepEqual(askedEnvironments(found.text), []);
   const html = releasesHtml({ repo: 'o/r' }, releasesOf({ doc: found, repo: 'o/r' }), ui);
-  assert.match(html, /Dit project heeft geen omgeving: er wordt niets uitgerold\./);
+  assert.match(html, /This project has no environment: nothing is rolled out\./);
   assert.match(html, /When we roll out/);
-  assert.match(html, /niet of het daar al draait/);
+  assert.match(html, /not whether it runs there/);
 });
 
 test('a failed question shows the reason and the document; an environment without commits says so', () => {
   const found = releasesDocOf({ defaultBranchRef: { name: 'main' }, releases: blob(doc('- `speeltuin`: x\n  - path: `map/a/`\n- `kaal`: y')) }, 'o/r');
   const failed = releasesHtml({ repo: 'o/r' }, releasesOf({ doc: found, repo: 'o/r', error: 'GitHub could not be read: timeout' }), ui);
   assert.match(failed, /role="alert">GitHub could not be read: timeout/);
-  assert.match(failed, /Er is nog niets samengevoegd onder <code>map\/a\/<\/code> op <code>main<\/code>/);
-  assert.match(failed, /Het document noemt geen pad voor deze omgeving/);
+  assert.match(failed, /Nothing has been merged under <code>map\/a\/<\/code> on <code>main<\/code> yet/);
+  assert.match(failed, /The document names no path for this environment/);
   assert.match(failed, /When we roll out/);
+  assert.match(releasesHtml({ repo: 'o/r' }, null, ui), /This project has no document about releases\./);
 });
 
-test('the demo shows both environments with builds and changes, the sentence, and the document', () => {
+/* ---------- which tickets went with a build ---------- */
+
+// An invented history: commits c(n) are in order of n; a short commit is the first seven characters.
+const c = (n) => `c${String(n).padStart(6, '0')}`.padEnd(40, '0');
+const short = (n) => c(n).slice(0, 7);
+const mergedPr = (number, n, over = {}) => ({ number, title: `PR ${number}`, url: `https://github.com/o/r/pull/${number}`, state: 'MERGED', body: '', closes: [], mergedAt: '2026-01-02T10:00:00Z', mergeCommit: { oid: c(n) }, ...over });
+const built = (n) => `Puts a build in the folder.\n\nBuilt from: ${short(n)}`;
+const ticketBody = (lines) => `## Done when\n- [ ] x\n${lines ? `\n## Click through\n${lines}\n` : ''}\n## Not in this ticket\n- y\n`;
+const card = (number, over = {}) => ({ id: String(number), number, key: `T-${number}`, name: `Ticket ${number}`, body: ticketBody(`- check ${number}`), epic: 90, ...over });
+const EPICS = [{ number: 90, key: 'T-E1', name: 'First epic' }, { number: 91, key: 'T-E2', name: 'Second epic' }];
+const CARDS = [card(1), card(2, { epic: 91 }), card(3, { body: ticketBody(null) }), card(7), card(8, { epic: null, body: ticketBody(null) }), card(9)];
+const commitNode = (n, pr) => ({ oid: c(n), committedDate: pr?.mergedAt ?? '2026-01-02T10:00:00Z', messageHeadline: `Commit ${n}`, associatedPullRequests: { nodes: pr ? [{ ...pr }] : [] } });
+const found = (envs) => releasesDocOf({ defaultBranchRef: { name: 'main' }, releases: blob(doc(envs)) }, 'o/r');
+/** The releases of one environment `speeltuin` with `nodes` (newest first), the answers of the compares by pair, and the head of the branch. */
+const scene = ({ nodes, prs, compares, head = 99, cards = CARDS }) => {
+  const got = new Map(Object.entries(compares).map(([k, v]) => [pairKey(...k.split('>').map((n) => (Number(n) === head ? c(head) : short(Number(n))))), v]));
+  const head0 = { name: 'main', target: { oid: c(head), e0: { pageInfo: { hasNextPage: false }, nodes } } };
+  const rel = attachCompares(releasesOf({ doc: found('- `speeltuin`: x\n  - path: `p/s/`'), repo: 'o/r', history: head0 }), got);
+  return withTickets(rel, { cards, epics: EPICS, prs });
+};
+const range = (from, to, status = 'ahead') => ({ status, shas: Array.from({ length: to - from }, (_, i) => c(from + 1 + i)), total: to - from });
+
+test('between two builds go the tickets of the pull requests whose merge commit is between them: squash and merge commit; a build is no ticket', () => {
+  const prs = [
+    mergedPr(70, 5, { closes: [1] }), // squash merge: one commit
+    mergedPr(71, 6, { closes: [2] }), // merge commit: its branch commits 7 and 8 have no pull request of their own
+    mergedPr(72, 9, { closes: [3] }),
+    mergedPr(73, 11), // closes no ticket
+    mergedPr(90, 50, { body: built(1) }),
+    mergedPr(91, 60, { body: built(10) }),
+    mergedPr(95, 12, { closes: [1] }), // after the build: not in the compare
+  ];
+  const rel = scene({
+    nodes: [commitNode(60, prs[5]), commitNode(50, prs[4])],
+    prs,
+    compares: { '1>10': { status: 'ahead', shas: [c(5), c(6), c(7), c(8), c(9), c(11), c(50)], total: 7 }, '10>99': range(10, 12) },
+  });
+  const row = rel.environments[0].rows[0];
+  assert.equal(row.kind, 'build');
+  assert.deepEqual([row.counts.prs, row.counts.tickets, row.counts.lines, row.counts.commits], [4, 3, 2, 2]);
+  assert.deepEqual(row.withLines.map((g) => [g.epic.name, g.tickets.map((t) => t.number)]), [['First epic', [1]], ['Second epic', [2]]]);
+  assert.deepEqual(row.withoutLines.flatMap((g) => g.tickets.map((t) => [g.epic.name, t.number])), [['First epic', 3]]);
+  assert.deepEqual(row.noTicket.map((p) => p.number), [73]);
+  assert.equal(row.first, undefined);
+  assert.equal(JSON.stringify(rel).includes(c(5)), false, 'the commits do not go to the page');
+});
+
+test('the first build has no tickets and its sentence; a build off the default branch says so', () => {
+  const prs = [mergedPr(90, 50, { body: built(1) })];
+  const rel = scene({ nodes: [commitNode(50, prs[0])], prs, compares: { '1>99': range(1, 3) } });
+  const row = rel.environments[0].rows[0];
+  assert.equal(row.first, true);
+  assert.equal(row.counts, undefined);
+  assert.match(releasesHtml({ id: 'p', repo: 'o/r' }, rel, ui), /The board sees no earlier build to <code>speeltuin<\/code>\./);
+  assert.equal(rel.environments[0].pending.counts.prs, 0);
+
+  const prs2 = [mergedPr(70, 5, { closes: [1] }), mergedPr(90, 50, { body: built(1) }), mergedPr(91, 60, { body: built(10) })];
+  const off = scene({ nodes: [commitNode(60, prs2[2]), commitNode(50, prs2[1])], prs: prs2, compares: { '1>10': { status: 'diverged', shas: [c(5)], total: 1 }, '10>99': range(10, 10, 'identical') } });
+  assert.equal(off.environments[0].rows[0].counts.tickets, 1);
+  assert.match(releasesHtml({ id: 'p', repo: 'o/r' }, off, ui), /This build was not made from a commit on the default branch\./);
+});
+
+test('a change shows the ticket of its own pull request; a ticket that also changed the path says so at the build and under "in no build"', () => {
+  const prs = [
+    mergedPr(70, 5, { closes: [1] }),
+    mergedPr(80, 7, { closes: [7] }), // a change under the path, in the range of the build
+    mergedPr(81, 14, { closes: [9] }), // a change under the path, after the build: in no build yet
+    mergedPr(74, 15, { closes: [8] }),
+    mergedPr(90, 50, { body: built(1) }),
+    mergedPr(91, 60, { body: built(10) }),
+  ];
+  const rel = scene({
+    nodes: [commitNode(15, prs[3]), commitNode(14, prs[2]), commitNode(60, prs[5]), commitNode(50, prs[4]), commitNode(7, prs[1])],
+    prs,
+    compares: { '1>10': range(1, 10), '10>99': range(10, 15) },
+  });
+  const [, change9, build, , change7] = rel.environments[0].rows;
+  assert.deepEqual(change7.tickets.map((t) => [t.number, t.also, t.lines]), [[7, false, '- check 7']]);
+  assert.deepEqual(change9.tickets.map((t) => t.number), [9]);
+  const alsoAtBuild = build.withLines.flatMap((g) => g.tickets).filter((t) => t.also).map((t) => t.number);
+  assert.deepEqual(alsoAtBuild, [7]);
+  const pending = rel.environments[0].pending;
+  assert.deepEqual([pending.counts.prs, pending.counts.tickets], [2, 2]);
+  assert.deepEqual(pending.withLines.flatMap((g) => g.tickets).filter((t) => t.also).map((t) => t.number), [9]);
+  const html = releasesHtml({ id: 'p', repo: 'o/r' }, rel, ui);
+  assert.match(html, /Its change under <code>p\/s\/<\/code> already went with its merge\./);
+  assert.match(html, /<h3>Merged, in no build<\/h3>/);
+  // A change without a ticket shows its title, a commit without a pull request its own.
+  assert.match(rowHtml({ id: 'p', repo: 'o/r' }, { kind: 'change', at: '2026-01-02T10:00:00Z', commit: c(1), commitUrl: '', prs: [], title: 'Direct fix', tickets: [], noTicket: [] }, { name: 'x', path: 'p/' }, ui), /Direct fix/);
+});
+
+test('Everything merged is in the latest build; without a build there is no such part', () => {
+  const prs = [mergedPr(90, 50, { body: built(1) }), mergedPr(91, 60, { body: built(10) })];
+  const rel = scene({ nodes: [commitNode(60, prs[1]), commitNode(50, prs[0])], prs, compares: { '1>10': range(1, 10), '10>99': range(10, 10, 'identical') } });
+  assert.match(releasesHtml({ id: 'p', repo: 'o/r' }, rel, ui), /Everything that was merged is in the latest build to <code>speeltuin<\/code>\./);
+  const none = scene({ nodes: [commitNode(7, mergedPr(80, 7, { closes: [7] }))], prs: [], compares: {} });
+  assert.equal(none.environments[0].pending, null);
+  assert.doesNotMatch(releasesHtml({ id: 'p', repo: 'o/r' }, none, ui), /Merged, in no build/);
+});
+
+test('a rolled back build names what is no longer in it, and those tickets are in no build again', () => {
+  const prs = [
+    mergedPr(70, 5, { closes: [1] }),
+    mergedPr(72, 9, { closes: [3] }),
+    mergedPr(90, 50, { body: built(1) }),
+    mergedPr(91, 60, { body: built(10) }),
+    mergedPr(92, 70, { body: built(4) }), // goes back to commit 4
+  ];
+  const rel = scene({
+    nodes: [commitNode(70, prs[4]), commitNode(60, prs[3]), commitNode(50, prs[2])],
+    prs,
+    compares: { '1>10': range(1, 10), '10>4': { status: 'behind', shas: [], total: 0 }, '4>10': range(4, 10), '4>99': range(4, 99) },
+  });
+  const back = rel.environments[0].rows[0];
+  assert.equal(back.status, 'behind');
+  assert.deepEqual(back.lost.groups.flatMap((g) => g.tickets.map((t) => t.number)), [1, 3]);
+  assert.ok(back.lost.groups.every((g) => g.tickets.every((t) => t.lines === null)));
+  const html = releasesHtml({ id: 'p', repo: 'o/r' }, rel, ui);
+  assert.match(html, /Rolled back to <code>c000004<\/code>/);
+  assert.match(html, /No longer in it:/);
+  // They are merged and in no build again: the compare of the build we went back to with the head holds them.
+  assert.ok(rel.environments[0].pending.withLines.flatMap((g) => g.tickets).some((t) => t.number === 1));
+});
+
+test('a compare that fails leaves its build without tickets, with a sentence', () => {
+  const prs = [mergedPr(90, 50, { body: built(1) }), mergedPr(91, 60, { body: built(10) })];
+  const rel = scene({ nodes: [commitNode(60, prs[1]), commitNode(50, prs[0])], prs, compares: { '1>10': null, '10>99': null } });
+  assert.equal(rel.environments[0].rows[0].failed, true);
+  assert.equal(rel.environments[0].pending.failed, true);
+  const html = releasesHtml({ id: 'p', repo: 'o/r' }, rel, ui);
+  assert.match(html, /GitHub could not compare this build with the one before it\./);
+  assert.match(html, /GitHub could not compare the latest build with the default branch\./);
+});
+
+test('the lines to click through are read up to the next heading; no heading, an empty one or one inside a code block gives none', () => {
+  assert.equal(clickThrough('## Done when\n- a\n\n## Click through\n- one\n- two\n\n## Read first\n- x'), '- one\n- two');
+  assert.equal(clickThrough('## click through\n- one\n### Sub\n- two'), '- one');
+  assert.equal(clickThrough('## Click through\n```\n## not a heading\n```\n- after\n'), '```\n## not a heading\n```\n- after');
+  assert.equal(clickThrough('## Click through\n\n## Next'), null);
+  assert.equal(clickThrough('## Done when\n- a'), null);
+  assert.equal(clickThrough('```\n## Click through\n- no\n```'), null);
+  assert.equal(clickThrough(null), null);
+  assert.equal(clickThrough('### Click through\n- no'), null);
+});
+
+test('the compares: only reads, a pair is asked once, a long compare is paged up to 1000, a failed pair is asked again', async () => {
+  const args = compareArgs({ repo: 'o/r', from: 'abc1234', to: 'ABCDEF1234', page: 2 });
+  assert.deepEqual(args.slice(0, 2), ['api', 'repos/o/r/compare/abc1234...ABCDEF1234?per_page=100&page=2']);
+  // Nothing that makes gh write: no field, no method, no input, and nothing that is not a commit or a repository.
+  assert.equal(args.some((a) => /^(-f|-F|-X|--field|--raw-field|--method|--input)$/.test(a)), false);
+  assert.throws(() => compareArgs({ repo: 'o/r', from: 'abc1234; rm', to: 'abc1234' }), /Not a compare/);
+  assert.throws(() => compareArgs({ repo: 'o/r/../x', from: 'abc1234', to: 'abc1234' }), /Not a compare/);
+  assert.throws(() => compareArgs({ repo: 'o/r', from: 'main', to: 'abc1234' }), /Not a compare/);
+
+  const asked = [];
+  const read = compareReader(async (a) => {
+    asked.push(a);
+    const page = Number(/page=(\d+)/.exec(a[1])[1]);
+    return JSON.stringify({ status: 'ahead', total: 1500, shas: Array.from({ length: 100 }, (_, i) => `${page}-${i}`) });
+  });
+  const first = await read('o/r', 'abc1234', 'def5678');
+  const again = await read('O/R', 'ABC1234', 'def5678');
+  assert.equal(asked.length, 10, 'ten pages of 100, then no more');
+  assert.equal(first.shas.length, 1000);
+  assert.equal(first.total, 1500);
+  assert.equal(again, first);
+  assert.ok(asked.every((a) => a[0] === 'api' && a[1].startsWith('repos/o/r/compare/abc1234...def5678?per_page=100&page=')));
+
+  let tries = 0;
+  const flaky = compareReader(async () => {
+    if (++tries === 1) throw new Error('timeout');
+    return JSON.stringify({ status: 'identical', total: 0, shas: [] });
+  });
+  await assert.rejects(flaky('o/r', 'abc1234', 'def5678'));
+  assert.equal((await flaky('o/r', 'abc1234', 'def5678')).status, 'identical');
+  assert.equal(tries, 2);
+});
+
+test('which compares are needed: each build with the one before, the newest with the head, and the way back for a build that went back', () => {
+  const prs = [mergedPr(90, 50, { body: built(1) }), mergedPr(91, 60, { body: built(10) }), mergedPr(92, 70, { body: built(4) })];
+  const rel = releasesOf({ doc: found('- `speeltuin`: x\n  - path: `p/s/`'), repo: 'o/r', history: { name: 'main', target: { oid: c(99), e0: { pageInfo: { hasNextPage: false }, nodes: [commitNode(70, prs[2]), commitNode(60, prs[1]), commitNode(50, prs[0])] } } } });
+  const got = new Map();
+  const first = comparesNeeded(rel, got).map(([a, b]) => `${a}>${b}`);
+  assert.deepEqual(first.sort(), [`${short(1)}>${short(10)}`, `${short(10)}>${short(4)}`, `${short(4)}>${c(99)}`].sort());
+  got.set(pairKey(short(10), short(4)), { status: 'behind', shas: [], total: 0 });
+  for (const [a, b] of comparesNeeded(rel, got)) got.set(pairKey(a, b), { status: 'ahead', shas: [], total: 0 });
+  assert.deepEqual(comparesNeeded(rel, got), []);
+  assert.ok(got.has(pairKey(short(4), short(10))), 'the way back was asked too');
+});
+
+test('the demo: a build with more than a hundred pull requests reads in one screen, with the rest folded; both environments, the rollback and the sentences', () => {
   const demo = demoProject();
-  const rel = demo.github().releases;
+  const gh = demo.github();
+  const board = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, sessions: [], reports: {}, security: {}, briefs: [], fixes: {}, reviewAnswers: {}, external: {} });
+  const rel = withTickets(gh.releases, { cards: board.cards, epics: board.epics, prs: gh.prs });
   assert.deepEqual(rel.environments.map((e) => e.name), ['speeltuin', 'proefdraai']);
-  assert.ok(rel.environments[0].rows.some((r) => r.kind === 'build' && r.prs.length === 2));
-  assert.ok(rel.environments[0].rows.some((r) => r.kind === 'change' && r.prs.length === 0));
-  const html = releasesHtml({ repo: 'example/demo' }, rel, ui);
-  assert.match(html, /Build van <a [^>]*><code>4444444<\/code><\/a> samengevoegd/);
-  assert.match(html, /Wijziging samengevoegd/);
-  assert.match(html, /in 2 stappen/);
+  const [speeltuin, proefdraai] = rel.environments;
+  const big = speeltuin.rows.find((r) => r.kind === 'build' && r.prs.length === 2);
+  assert.ok(big.counts.prs > 100);
+  assert.ok(big.counts.tickets > 40 && big.counts.lines > 20 && big.noTicket.length > 3 && big.counts.commits > 3);
+  assert.deepEqual(big.withLines.map((g) => g.epic?.name ?? null), ['DEMO · Returns and gifts', 'DEMO · Order tools', null], 'in two epics, and a ticket without one');
+  assert.ok(speeltuin.pending.counts.tickets > 0);
+  assert.ok(proefdraai.rows[0].status === 'behind' && proefdraai.rows[0].lost.groups.length > 0);
+  assert.equal(proefdraai.rows.find((r) => r.first).kind, 'build');
+
+  const html = releasesHtml({ id: 'demo', repo: 'example/demo' }, rel, ui);
+  assert.match(html, /\d{3} pull requests · 49 tickets · 31 with lines to click through/);
+  assert.match(html, /<h4>(?:<span class="key">[^<]+<\/span> )?DEMO · Returns and gifts<\/h4>/);
+  assert.match(html, /ticket(?:s)? without lines to click through/);
+  assert.match(html, /pull requests? without a ticket/);
+  assert.match(html, /commits? without a pull request/);
+  assert.match(html, /Build of <code>[0-9a-f]{7}<\/code> merged/);
+  assert.match(html, /in 2 steps/);
+  assert.match(html, /Change merged/);
+  assert.match(html, /Its change under <code>omgevingen\/speeltuin\/<\/code> already went with its merge\./);
+  assert.match(html, /Rolled back to <code>[0-9a-f]{7}<\/code>/);
+  assert.match(html, /The board sees no earlier build to <code>proefdraai<\/code>\./);
   assert.match(html, /Open on GitHub/);
+  // The newest build of an environment is open, the older ones are folded; every fold has an id and a summary to reach with Tab.
+  const folds = [...html.matchAll(/<details[^>]*data-fold-id="releases\/speeltuin\/[^"]+"([^>]*)>/g)].map((m) => /\sopen\b/.test(m[1]));
+  assert.ok(folds.length >= 3 && folds.filter(Boolean).length >= 1);
+  assert.equal([...html.matchAll(/<details/g)].length, [...html.matchAll(/<\/summary>/g)].length);
   assert.equal(demo.quiet.github().releases.environments.length, 0);
+  assert.doesNotMatch(html, /succeeded|deployed|running/i);
+  // All words are English.
+  assert.doesNotMatch(html, /samengevoegd|Wijziging|pull request zonder|Teruggedraaid|Pad:/);
 });
