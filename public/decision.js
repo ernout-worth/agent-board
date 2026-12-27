@@ -60,12 +60,30 @@ export const approveButton = (card, where, attrs, off = '') => {
   return `<button type="button" id="${esc(id)}" ${attrs}${blocks.length ? ` disabled aria-describedby="${esc(reasonId(card, where))}"` : off}>Approve and merge</button>`;
 };
 
-/** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. */
-export function waitingReviewHtml(card, url, { buttons = true } = {}) {
+/** The open tickets this one waits on, as "AB-3, AB-5": a link where `targetUrl(dep)` knows the ticket on the board, plain text otherwise. Empty without `waitsOn`. */
+export function waitsOnHtml(card, targetUrl = () => null) {
+  return (card.waitsOn ?? []).map((d) => {
+    const text = esc(d.key ?? d.ref);
+    const to = targetUrl(d);
+    return to ? `<a href="${esc(to)}">${text}</a>` : text;
+  }).join(', ');
+}
+
+/** One line above the choices in the ticket's panel when it waits on another open ticket. The button stays on: the board holds nothing back (D25). Empty without `waitsOn`. */
+export function waitsLineHtml(card, targetUrl) {
+  const many = (card.waitsOn ?? []).length > 1;
+  const list = waitsOnHtml(card, targetUrl);
+  return list ? `<p class="waits-on"><span class="tag waits">Waits on</span> This pull request waits on ${list}: merge ${many ? 'those tickets' : 'that ticket'} first.</p>` : '';
+}
+
+/** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
+export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {}) {
+  const waits = waitsOnHtml(card, targetUrl);
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
   return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>${verdictHtml(card.report) ? ` ${verdictHtml(card.report)}` : ''}
     <span class="muted">${esc(card.report?.summary ?? 'The review is in.')}</span>
-    <span class="muted counts">${esc(countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent)))}</span>
+    <span class="muted counts">${esc(countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent)))}</span>${waits ? `
+    <span class="muted waits-on">waits on ${waits}</span>` : ''}
     ${buttons ? `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
     ${reasonHtml(card, 'home')}` : ''}</li>`;
 }
