@@ -158,3 +158,17 @@ test('the panel says above the choices what the pull request waits on, and the m
   assert.equal(waitsLineHtml(card(), () => null), '');
   assert.doesNotMatch(waitingReviewHtml(waiting, '#x'), /disabled/);
 });
+
+test('the panel line says "that ticket" for one and "those tickets" for several', () => {
+  assert.match(waitsLineHtml(card({ waitsOn: [{ key: 'A-3' }] }), () => null), /merge that ticket first/);
+  assert.match(waitsLineHtml(card({ waitsOn: [{ key: 'A-3' }, { key: 'A-5' }] }), () => null), /A-3, A-5: merge those tickets first/);
+});
+
+test('the link after "waits on" on a row is not a block and has the link colour', async () => {
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.rows \.waits-on a \{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /display:\s*inline\b/);
+  assert.match(rule, /color:\s*var\(--link\)/);
+  assert.match(rule, /text-decoration:\s*underline/);
+  assert.match(waitingReviewHtml(card({ waitsOn: [{ key: 'A-3', number: 3 }] }), '#x', { targetUrl: () => '#t' }), /<span class="muted waits-on">waits on <a href="#t">A-3<\/a><\/span>/);
+});

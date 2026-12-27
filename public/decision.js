@@ -71,8 +71,9 @@ export function waitsOnHtml(card, targetUrl = () => null) {
 
 /** One line above the choices in the ticket's panel when it waits on another open ticket. The button stays on: the board holds nothing back (D25). Empty without `waitsOn`. */
 export function waitsLineHtml(card, targetUrl) {
+  const many = (card.waitsOn ?? []).length > 1;
   const list = waitsOnHtml(card, targetUrl);
-  return list ? `<p class="waits-on"><span class="tag waits">Waits on</span> This pull request waits on ${list}: merge that ticket first.</p>` : '';
+  return list ? `<p class="waits-on"><span class="tag waits">Waits on</span> This pull request waits on ${list}: merge ${many ? 'those tickets' : 'that ticket'} first.</p>` : '';
 }
 
 /** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */

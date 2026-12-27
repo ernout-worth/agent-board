@@ -205,7 +205,7 @@ export function demoProject() {
         issue(5, 'DEMO-5 · Search in orders', { body: '**Depends on:** #1' }),
         issue(6, 'DEMO-6 · Email notifications', { labels: ['brief'], body: 'What it is: one email per new order.\n\nWhat it is not: a template editor.' }),
         issue(11, 'DEMO-11 · Product photos', { body: '## Done when\n\n- [ ] A product shows its photos.' }),
-        issue(12, 'DEMO-12 · Gift cards', { body: '**Depends on:** #5\n\n## Done when\n\n- [ ] A customer can buy a gift card.' }),
+        issue(12, 'DEMO-12 · Gift cards', { body: '**Depends on:** #3, #5\n\n## Done when\n\n- [ ] A customer can buy a gift card.' }),
         issue(7, 'DEMO-7 · Audit log', { body: '**Depends on:** #2, #3' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),
         issue(10, 'Search should remember my last query', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web'], body: 'I search for the same thing every day. Could it remember it?\n\nReported by user u-1177.', createdAt: hours(28) }),
