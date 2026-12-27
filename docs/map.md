@@ -103,10 +103,10 @@ Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rap
 - never: Komt in git: git negeert deze bestanden.
 
 ## Team
-De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij zoekt ook naar dubbel werk. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken. Wat het team van reviews leert, staat per project in `docs/conventions.md`, "Zo doen we het hier": de coder en de reviewer lezen het en melden dat.
+De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij zoekt ook naar dubbel werk. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken. Wat het team van reviews leert, staat per project in `docs/conventions.md`, "Zo doen we het hier": de coder en de reviewer lezen het en melden dat. De architect kijkt terug na elk plan, en meteen bij een belangrijk punt of een punt dat terugkomt: hij geeft elk punt een uitkomst, stelt tickets en afspraken voor en houdt `docs/conventions.md` bij; `node team.mjs status` zegt wanneer hij aan de beurt is.
 - place: right
 - technical: team/, team.mjs
-- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review [I]
+- from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review, terugblikken en uitkomsten [I]
 - to GitHub: een pull request per verzoek [H]
 - text: [README, The team](../README.md)
 - text: [Zo doen we het hier](conventions.md)
@@ -162,6 +162,9 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D52 Server van het bord: Wie beslist dat een actie alleen in een privé-repository mag? Eén controle, in `src/private-only.mjs`. Elke plek die iets van een project naar een repository schrijft (feedback afhandelen, een idee toevoegen, sorteren of ticket maken, een issue voor een verzoek, de security specialist aanzetten en starten) vraagt die functie, met wat GitHub op dat moment over de repository zei. Alleen `true` laat door; weet het bord het niet, dan is het antwoord nee.
 
 - D53 Gegevens op deze computer: Komt de terugblik in de repository? Nee. De terugblik en de uitkomst per punt staan bij het plan in data/, ook bij een openbare repository. Het ticket toont bij elk punt de uitkomst (alleen hier, in de hele oplossing aangepakt, of ervan geleerd); Home toont het geheel onder het plan.
+
+- D61 Team: Wanneer kijkt de architect terug? Na elk plan waarvan alle tickets dicht zijn, en meteen bij een punt dat belangrijk is of terugkomt (dezelfde soort in hetzelfde bestand als in een eerdere pull request) en nog geen uitkomst heeft. `node team.mjs status` zegt het onder "For the architect"; de lead start dan één terugblik over alles wat wacht, nooit meer dan één tegelijk. Weet het bord iets niet te lezen, dan zegt het dat, en telt dat niet als "niets".
+- D62 Team: Wie kijkt of een punt uit het securityrapport ook elders speelt? Dezelfde terugblik: de architect, met dezelfde uitkomsten. Heeft het project een security specialist, dan leest die een breed ticket met `**Sensitive:** yes` voor het geplaatst wordt, en zet hij het risico in `docs/security.md`.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

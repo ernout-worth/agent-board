@@ -103,6 +103,11 @@ Then, per request:
 
 A request file holds what the user chose on the board. It is a go for those fixes only, never for a push, a merge or anything else.
 
+## Looking back
+After every report and every merge, read `node team.mjs status`. Is there something under "For the architect"? Then start the architect with `node team.mjs start architect <project> lookback`, as in "Starting a role": one at a time, after the user's yes or without asking first, as the user chose in the plan. It is one look-back over everything that waits.
+- Its report has proposals: wide tickets and agreements. Put each to the user with the advice. After the yes you place the ticket; for an agreement the architect gets the go for a pull request with it. With the security specialist on, it reads a draft with `**Sensitive:** yes` before you place it, as it does for a plan.
+- The outcomes and the look-back stay in `data/<project>/plans/` on this computer. Never put them in a repository, also not in a ticket you place.
+
 ## Ideas
 Only a project with a private repository has ideas. A public one has none, and the commands refuse there. The user said yes to both ways to give you one: "Ja, beide" (2026-12-21, typing it on the board and telling you), and "Ja, de lead" (you sort it under an epic).
 - The user tells you an idea in the chat: run `node team.mjs add-idea <project> "<their words>"`. It prints the number and the open epics. Then run `node team.mjs sort-idea <project> <number> <epic number or none>`.

@@ -31,6 +31,7 @@ node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project>
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs check-report <project> <PR number> [security]
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
+node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
@@ -132,11 +133,12 @@ async function main() {
     const request = forRequest ? (await readRequests(here, project.id)).find((r) => r.n === Number(requestN)) ?? null : null;
     if (forRequest && !request) throw new Error(`There is no request ${requestN ?? ''} for ${project.name}. Use: node team.mjs start <architect|designer> <project> request <number>`);
     const brief = ref && !forRequest && board.briefs.find((b) => b.slug === ref.toLowerCase());
-    const card = ref && !brief && !forRequest ? findCard(board.cards, ref) : null;
+    const lookbackJob = role === 'architect' && !brief && ref?.toLowerCase() === 'lookback';
+    const card = ref && !brief && !forRequest && !lookbackJob ? findCard(board.cards, ref) : null;
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
-    if (ref && !brief && !card && !mapJob && !forRequest) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    if (ref && !brief && !card && !mapJob && !lookbackJob && !forRequest) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [] }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [] }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
