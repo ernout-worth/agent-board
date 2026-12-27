@@ -1,6 +1,7 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
 import { briefState, briefWaitsFor, briefWaitsForUser } from '../public/decision.js';
+import { KIND_KEYS } from '../public/kinds.js';
 import { allOpenOf } from '../public/review.js';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -249,6 +250,9 @@ export function reportProblems(report, pr, { security = false } = {}) {
     if (!['important', 'minor', 'question'].includes(f?.severity)) p.push(`${where}"severity" must be important, minor or question`);
     if (!['open', 'resolved'].includes(f?.status)) p.push(`${where}"status" must be open or resolved`);
     for (const k of ['title', 'plain', 'why', 'comment']) text(f, k, where);
+    if (!KIND_KEYS.includes(f?.kind)) p.push(`${where}"kind" must be one of ${KIND_KEYS.join(', ')}`);
+    else if (f.severity === 'question' && f.kind !== 'choice') p.push(`${where}a question always has "kind": "choice"`);
+    else if (f.kind === 'choice' && f.severity !== 'question') p.push(`${where}"kind": "choice" is only for a question`);
     if (f?.line != null && !Number.isInteger(f.line)) p.push(`${where}"line" must be a whole number`);
     if (f?.file && /^([a-z]:|[\\/])/i.test(f.file)) p.push(`${where}"file" must be a path inside the repository`);
     if (!security && f?.severity === 'question' && f.status === 'open') p.push(...questionProblems(f, where));
