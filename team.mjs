@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { answerInstructions, approveInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
+import { choiceFrom, chatOf, choiceLines, finishChoice, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
@@ -39,6 +40,8 @@ node team.mjs watch [project]            waits until the user asks for a fix, an
 node team.mjs fix-sent <project> <PR number>
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>
+node team.mjs ask <project>               puts a choice for the user on the board; the question comes on stdin, as a question in a brief
+node team.mjs choice-done <project> <number>   takes a choice off the board: the user answered in the chat, or it no longer applies
 node team.mjs request-taken <project> <request number>   the lead took a request to change an ADR or design rule
 node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
@@ -70,7 +73,7 @@ async function main() {
   const status = async (project, board) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)), stats: board.reviewStats }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)), stats: board.reviewStats, choices: choiceLines(board.choices) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -90,7 +93,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here);
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const text = rest[1] ? await readFile(rest[1], 'utf8') : (await readProject(project, here)).map?.text;
@@ -253,6 +256,17 @@ async function main() {
     const [, pr, n] = rest;
     if (!waitingReviewAnswers(await readReviewAnswers(here, project.id)).some((a) => String(a.pr) === pr && String(a.n) === n)) throw new Error(`There is no answer ${n ?? ''} waiting for PR #${pr ?? ''}.`);
     await markReviewAnswer(here, project.id, pr, n, 'done');
+    console.log('Noted on the board.');
+  } else if (command === 'ask') {
+    const project = projectOf(rest[0]);
+    if (process.stdin.isTTY) throw new Error('Give the question on stdin, in the form of a question in a brief.');
+    let text = '';
+    for await (const part of process.stdin) text += part;
+    const made = await writeChoice(here, project.id, choiceFrom(text, { chat: chatOf() }));
+    console.log(`Choice ${made.n} is on the board for ${project.name}. When the user answered in the chat, or it no longer applies: node team.mjs choice-done ${project.id} ${made.n}`);
+  } else if (command === 'choice-done') {
+    const project = projectOf(rest[0]);
+    await finishChoice(here, project.id, rest[1]);
     console.log('Noted on the board.');
   } else {
     throw new Error(USAGE);

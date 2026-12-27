@@ -7,6 +7,7 @@ import { readAnswers, readApprovals } from './answers.mjs';
 import { readFixes } from './fixes.mjs';
 import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests } from './requests.mjs';
+import { readChoices } from './choices.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
 import { readPlans } from './start.mjs';
 import { reviewStats } from './review-stats.mjs';
@@ -31,11 +32,11 @@ export async function readGitHub({ repo, account }) {
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
 export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
-  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id)]);
-  return { ...sessions, reports: review.reports, security: review.security, problems: review.problems, notices: review.notices, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers };
+  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id), readChoices(root, project.id)]);
+  return { ...sessions, reports: review.reports, security: review.security, problems: review.problems, notices: review.notices, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices };
 }
 
 export async function readProject(project, root) {
   const [gh, local] = await Promise.all([readGitHub(project), readLocal(project, root)]);
-  return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, briefs: local.briefs, plans: local.plans, reviewStats: reviewStats(local), map: mapOf(project, gh.map, local.mapDraft), ...buildBoard({ repo: project.repo ?? '', ...gh, ...local }) };
+  return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), map: mapOf(project, gh.map, local.mapDraft), ...buildBoard({ repo: project.repo ?? '', ...gh, ...local }) };
 }

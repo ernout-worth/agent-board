@@ -35,6 +35,9 @@ const text = (v) => (typeof v === 'string' ? v : '');
 const spawnedByOf = (j) => (j.spawnedFrom && typeof j.spawnedFrom === 'object' ? text(j.spawnedFrom.sessionId) || null : null);
 
 /** Longest line the board keeps from a chat. */
+/** The address that opens a chat in Claude desktop. */
+export const chatHref = (id) => `claude://claude.ai/epitaxy/${id}`;
+
 export const WAIT_LINE = 240;
 
 /**
@@ -68,7 +71,7 @@ async function readSession(file) {
     isArchived: Boolean(j.isArchived),
     createdAt: j.createdAt ?? 0,
     lastActivityAt: Number(j.lastActivityAt) || 0,
-    link: `claude://claude.ai/epitaxy/${j.sessionId}`,
+    link: chatHref(j.sessionId),
     spawnedBy: spawnedByOf(j),
     waitsFor: waitsForOf(j),
   };

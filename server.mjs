@@ -24,6 +24,7 @@ import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
+import { choicesOnPage } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
 
@@ -62,7 +63,7 @@ async function fromGitHub(project, force) {
 async function projectData(project, force) {
   const [gh, local, designs] = await Promise.all([
     fromGitHub(project, force),
-    demo && project.id !== demo.project.id ? demo.quiet.local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers() } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? demo.quiet.local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices() } : readLocal(project, here, projects),
     project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
@@ -104,6 +105,8 @@ async function projectData(project, force) {
     problems,
     notices,
     designs,
+    // The choices the lead put to the user in the chat and that are still open, in the order he asked them.
+    choices: choicesOnPage(local.choices ?? []),
     // Chats in Claude desktop that wait for the user. The line comes from a chat: it is shown, never stored or sent anywhere.
     chats: local.chats ?? [],
     ...board,

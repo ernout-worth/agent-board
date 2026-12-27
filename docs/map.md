@@ -66,11 +66,11 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
+Waar het project om gaat, wat er wacht (de keuzes van de lead eerst, met hun antwoorden en zijn advies; met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), en de kaart van hoe het werkt. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
 ## Overview
-Een eigen plek op het bord, boven de projecten, met in de balk het getal van wat wacht. Per project staat wat Home onder Waiting for you toont: chats, tickets in review en briefs, met dezelfde rijen. Een rij brengt de gebruiker naar het ticket, de brief of de chat in zijn eigen project; er staat geen knop om samen te voegen of goed te keuren. Projecten waar niets wacht staan in één regel, een project dat niet te lezen is geeft zijn reden en houdt de rest niet tegen. Het bord opent hier als het adres leeg is en er meer dan één project is.
+Een eigen plek op het bord, boven de projecten, met in de balk het getal van wat wacht. Per project staat wat Home onder Waiting for you toont: keuzes van de lead, chats, tickets in review en briefs, met dezelfde rijen. Een rij brengt de gebruiker naar het ticket, de brief of de chat in zijn eigen project; er staat geen knop om samen te voegen of goed te keuren. Projecten waar niets wacht staan in één regel, een project dat niet te lezen is geeft zijn reden en houdt de rest niet tegen. Het bord opent hier als het adres leeg is en er meer dan één project is.
 - place: in Pagina van het bord
 - technical: src/overview.mjs, public/overview.js, public/waiting.js
 - never: Voegt samen of keurt goed.
@@ -97,7 +97,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen en antwoorden op een vraag na een review.
+Projecten, briefs, plannen, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review en de keuzes van de lead.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -107,6 +107,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - place: right
 - technical: team/, team.mjs
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review [I]
+- to Gegevens op deze computer: keuzes van de lead
 - to GitHub: een pull request per verzoek [H]
 - text: [README, The team](../README.md)
 - text: [Zo doen we het hier](conventions.md)
@@ -158,6 +159,9 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D50 Home en Specs: Hoe zie ik welke soort punt terugkomt? Op Home, onder Reviews: hoeveel punten elke review vond, en per soort hoe vaak in de laatste tien pull requests tegen de tien ervoor. Het blok stelt geen doel en kleurt niets als te veel; punten zonder soort staan apart, en een soort telt als "komt terug" vanaf twee pull requests.
 
 - D51 Team: Waar staat wat we van reviews leren? In `docs/conventions.md`, "Zo doen we het hier", in de repository van het project: kort, en de coder en de reviewer melden dat ze het lazen. Een nieuwe afspraak telt pas als je de pull request samenvoegt.
+- D55 Team: Bedenkt het bord zelf een keuze? Nee. Alleen de lead zet er een op, met `node team.mjs ask`, op het moment dat hij haar in de chat stelt; het bord bedenkt niets en toont wat er staat.
+- D56 Gegevens op deze computer: Gaan de keuzes van de lead naar GitHub? Nee. Ze staan in data/, en git negeert die.
+- D57 Claude desktop: Staat een chat er nog als zijn keuze al op het bord staat? Nee. Dan staat alleen de keuze er, met een knop naar de chat, zolang de lead haar niet heeft afgehandeld.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

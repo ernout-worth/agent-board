@@ -19,6 +19,7 @@ export function waitingPart(d) {
     cards,
     briefs: d.briefs.filter((b) => cards.some((c) => c.id === `brief-${b.slug}`)),
     chats: waiting.filter((x) => x.chat).map((x) => x.chat),
+    choices: waiting.filter((x) => x.choice).map((x) => x.choice),
     // The first thing that went wrong in reading it, in one line. The rows that could be read still show.
     problem: d.problems?.[0] ?? null,
   };
