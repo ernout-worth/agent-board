@@ -119,7 +119,8 @@ export const reportIsCurrent = (report, pr) => Boolean(report && pr && report.he
 
 export function columnFor({ issue, pr, sessions, report, fix }) {
   const labels = issue?.labels ?? [];
-  if (issue ? issue.state === 'CLOSED' : pr.state !== 'OPEN') return 'done';
+  // A closed issue is done, unless a pull request for it is still open: that one is still work.
+  if (issue ? issue.state === 'CLOSED' && pr?.state !== 'OPEN' : pr.state !== 'OPEN') return 'done';
   // A fix was asked for this commit, so the ticket is the agent's again until it pushes a new one.
   if (pr?.state === 'OPEN' && fix?.headSha === pr.headSha && fix.kind !== 'reviewed') return 'building';
   if (pr?.state === 'OPEN' && !pr.isDraft) return reportIsCurrent(report, pr) ? 'review' : 'prereview';
@@ -214,6 +215,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         labels: issue.labels,
         column,
         leftOpen: issue.state === 'OPEN' && pr?.state === 'MERGED',
+        closedOpenPr: issue.state === 'CLOSED' && pr?.state === 'OPEN',
         // Found by the key in its title only: merging it leaves the issue open.
         wontClose: issue.state === 'OPEN' && pr?.state === 'OPEN' && !pr.closes.includes(issue.number),
         dropped: issue.stateReason === 'NOT_PLANNED',

@@ -245,6 +245,7 @@ On the **Specs** tab you can do the same with a decision. Under "Why it is built
 3. Ask the lead what to do next.
 4. Stop whenever you like. Every agent leaves a handoff for the next one, so `/team` with the code goes on where you were. Only the reviewer and the security specialist get none: the reviewer has to look with fresh eyes, and the security specialist keeps its notes in the project's `docs/security.md`.
 5. A ticket has one pull request. A card that says **PR merged, issue still open** is in Building because the work is merged but the issue is not closed; the lead closes it, or writes a new ticket for what is left. **Won't close the ticket** on an open pull request means its text lacks `Closes #<issue>`, so the ticket stays open after the merge; the board only warns, and you can still merge.
+   A card is in **Done** when its issue is closed and no pull request for it is open any more. A closed issue with a pull request that is still open stays where that pull request is (Building, Pre-review or Your review) and says **Issue closed, PR still open**, so it still waits for you like any other.
 6. Archive sessions in Claude desktop when their work is done. A ticket without a pull request stays in **Building** as long as its session is open.
 
 ## What protects you
