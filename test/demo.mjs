@@ -35,7 +35,7 @@ export function session(id, title, over = {}) {
   };
 }
 
-const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle, module\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Catalogue\nKeeps the products.\n- place: in Shop, module\n\n## Cart\nHolds what a customer picked.\n- place: in Shop, module\n\n## Checkout\nTakes the order and the payment.\n- place: in Shop, module\n\n## Accounts\nSigns a customer in.\n- place: in Shop, module\n\n## Mail\nSends the mails.\n- place: in Shop, module\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n- Customer: May someone order without giving a phone number?\n  - Recommendation: Yes, the number is optional.\n  - No, the courier needs it.\n- Shop: Which countries do we send to?\n';
+const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# When a customer sends something back\n3. **Announce.** The customer says what comes back.\n4. **Receive.** The warehouse says it arrived.\n\n# When shop staff change a price\n5. **Change.** The new price shows in the catalogue.\n\n# When the stock runs out\n6. **Sold out.** The product can no longer be picked.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop staff\nKeep the prices and the stock.\n- place: left, outside\n- to Catalogue: prices and stock [5]\n\n## Shop\nShows the products and takes the order.\n- place: middle, module\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Catalogue\nKeeps the products.\n- place: in Shop, module\n- to Cart: the price and the stock [6]\n\n## Cart\nHolds what a customer picked.\n- place: in Shop, module\n- to Checkout: what was picked\n\n## Checkout\nTakes the order and the payment.\n- place: in Shop, module\n- does: Takes a cart to a paid order\n- never: Store a card number\n- to Accounts: who ordered\n- to Payment provider: the amount\n- from Payment provider: paid or not\n- to Orders and stock: the order\n\n## Accounts\nSigns a customer in.\n- place: in Shop, module\n\n## Mail\nSends the mails.\n- place: in Shop, module\n\n## Orders and stock\nWhat the shop keeps: orders, customers, prices and stock.\n- technical: `db`\n- place: in Shop\n\n## Warehouse\nPacks the order.\n- place: right, outside\n- to Shop: what came back [4]\n\n## Payment provider\nTakes the payment on its own page.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n- Customer: May someone order without giving a phone number?\n  - Recommendation: Yes, the number is optional.\n  - No, the courier needs it.\n- Checkout: Which countries do we send to?\n';
 // An answer that is on its way, so the row under "Waiting for you" counts two of the three questions with options.
 const ASKED_BEFORE = { n: 1, kind: 'answer', tab: 'specs', path: 'docs/map.md', question: 'Customer: May someone order without giving a phone number?', title: 'May someone order without giving a phone number?', choice: 'Yes, the number is optional.', advised: true, own: '', text: 'Yes, the number is optional.', issue: 199, status: 'taken' };
 
@@ -235,11 +235,32 @@ function afterMerges(gh, mergedPrs) {
   };
 }
 
+/** A fifth invented project, quiet too: its map names no modules, so Specs shows the parts as the map has them, here in two groups. */
+function plannerProject() {
+  const part = (name, about, ...lines) => `## ${name}\n${about}\n${lines.map((l) => `- ${l}\n`).join('')}`;
+  const inside = (group, names) => names.map((name) => part(name, `Looks after ${name.toLowerCase()}.`, `place: in ${group}`));
+  // Two parts with parts inside them and more than nine boxes, so the first view draws groups.
+  const map = ['# When a week is planned\n1. **Pick.** Someone picks the meals.\n2. **List.** The planner makes the shopping list.\n\n# Parts\n',
+    part('Cook', 'Plans the meals.', 'place: left, outside', 'to Week: the meals [1]'),
+    part('Week', 'Keeps the week.', 'place: middle'), ...inside('Week', ['Days', 'Meals', 'Recipes', 'Guests', 'Reminders']),
+    part('Shopping', 'Makes the list.', 'place: middle', 'to Shop: the list [2]'), ...inside('Shopping', ['List', 'Prices', 'Cupboard', 'Orders', 'Receipts']),
+    part('Shop', 'Sells the food.', 'place: right, outside')].join('\n');
+  return {
+    project: { id: 'planner', name: 'Week Planner', code: 'W33K', repo: 'example/planner', dir: '.', designs: null, roles: [] },
+    github: () => ({
+      readme: { path: 'README.md', url: 'https://github.com/example/planner/blob/main/README.md', body: '# Week Planner\n\nAn invented planner for the meals of a week.\n' },
+      map: { url: 'https://github.com/example/planner/blob/main/docs/map.md', text: map, version: 'p1' }, docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [],
+    }),
+    local: nothingLocal,
+  };
+}
+
 export function demoProject() {
   const started = Date.now();
   const quiet = quietProject();
   const broken = brokenProject();
   const library = libraryProject();
+  const planner = plannerProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -301,10 +322,10 @@ export function demoProject() {
   return {
     project: SHOP,
     quiet,
-    // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read and the new one.
-    other: (id) => [quiet, broken, library].find((p) => p.project.id === id),
+    // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
+    other: (id) => [quiet, broken, library, planner].find((p) => p.project.id === id),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
     fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),

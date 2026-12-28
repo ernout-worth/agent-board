@@ -77,6 +77,9 @@ Is something in the brief unclear, with more than one reading that changes the p
 
 **Report:** the approach in three sentences, the tickets with their order and which are bundled, the decisions the user has to confirm, and where the files are. Don't post issues.
 
+## Context for what is there
+Started with `node team.mjs start architect <project> context`: one proposal for a project that was on the board already, with its modules on the map, the line `Part:` and a short version in each ADR and design rule, and a list of the module of every open ticket. The prompt names the steps. Never a guess: what you are not sure of you leave out and name in your report. You change no issue.
+
 ## Zo doen we het hier
 What the team learns from reviews is in `docs/conventions.md` of the project, titled "Zo doen we het hier", in the format of `team/templates/conventions.md`. You keep it, with a pull request (with the go from your brief; without it, stage and stop). It stays under fifteen agreements, one line each with where it comes from. An agreement counts only once the user merges the pull request. Public repository: only general agreements, no text from a report, nothing of another project, no open weak spot.
 
