@@ -23,11 +23,15 @@ test('the filter narrows the list, and the keyboard stays on it and on an attack
   await expect(page.locator('#risk-4')).toBeFocused();
 });
 
+/** The page learns a moment later that something was opened. A redraw before that draws it closed again. */
+const saved = (page, fold) => expect.poll(() => page.evaluate(() => localStorage.getItem('lanes:demo'))).toContain(`"${fold}":true`);
+
 // The demo keeps a request as long as it runs, so only one of the two widths can ask.
 test('Make ticket asks the lead, and the measure says so with its issue', async ({ page }, info) => {
   test.skip(info.project.name !== 'wide', 'one request for one demo');
   await page.goto('/#/demo/security');
   await page.locator('#risk-4').press('Enter');
+  await saved(page, 'security:4');
   await page.locator('#measure-4-0').getByRole('button', { name: /^Make ticket/ }).press('Enter');
   await expect(page.locator('#measure-4-0')).toContainText('Asked');
   await expect(page.locator('#measure-4-0').getByRole('link', { name: /^Issue #/ })).toBeVisible();
@@ -41,6 +45,7 @@ test('the keyboard alone opens a list of the baselines and follows a gap to its 
   await expect(page.locator('#security-baselines')).toBeFocused();
   const list = page.locator('[data-fold-id="security:baseline-0"]');
   await list.locator('summary').press('Enter');
+  await saved(page, 'security:baseline-0');
   await expect(list.getByRole('link', { name: 'A07 Authentication Failures' })).toHaveAttribute('target', '_blank');
   await drawAgain(page);
   await expect(list).toHaveAttribute('open', '');
