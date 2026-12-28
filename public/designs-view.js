@@ -164,7 +164,7 @@ function openHtml(d, design) {
   const shot = (s, i) => `<li><a id="design-shot-${i + 1}" href="${address(d, s.key)}"><span class="thumb" style="aspect-ratio:${Number(s.w)}/${Math.min(Number(s.h), Number(s.w) * 0.72)}">
         <iframe loading="lazy" tabindex="-1" aria-hidden="true" title="" src="${esc(srcOf(s, d))}" data-w="${Number(s.w)}" style="width:${Number(s.w)}px;height:${Number(s.h)}px"></iframe></span>
         <span class="name">${i + 1} · ${esc(s.title)}</span></a></li>`;
-  return `<section class="design-open" aria-labelledby="design-title">
+  return `<section class="design-open" data-open="${esc(design.id)}" aria-labelledby="design-title">
     <header class="design-head"><p class="muted">${drawnFor}</p>
       <h2 id="design-title" tabindex="-1">${esc(design.title)}</h2>
       <p class="design-state">${statusHtml(f)}${modulesNamed(d, f).map(partTagHtml).join('')}<span class="muted">${plural(design.screens.length, 'screen')}${design.changedAt ? ` · changed ${esc(ago(design.changedAt))}` : ''}</span></p>

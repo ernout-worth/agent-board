@@ -24,14 +24,31 @@ export const fit = new ResizeObserver((entries) => {
   }
 });
 
+/** After another design is opened: its row is in sight in the list, and the design itself does not start above the window. */
+function intoView(list, open) {
+  const row = list?.querySelector('[aria-current]');
+  if (row) {
+    const [box, at] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
+    if (at.top < box.top || at.bottom > Math.min(box.bottom, innerHeight)) list.scrollTop += at.top - box.top - Math.min(box.height, innerHeight) / 3;
+  }
+  if (open.getBoundingClientRect().top < 0) open.scrollIntoView();
+}
+
 /**
- * Called before the page is drawn again; what it gives back is called after. The keyboard stays on the control of this tab it was on;
- * when that one is gone with the design it belonged to, it goes to the title of the design that is open now.
+ * Called before the page is drawn again; what it gives back is called after. The list stays scrolled where it was. The keyboard stays on
+ * the control of this tab it was on; when that one is gone with the design it belonged to, it goes to the title of the design that is open now.
  */
 export function keepFocus() {
+  const view = $('view');
+  const scrolled = view.querySelector('.design-list')?.scrollTop ?? 0;
+  const was = view.querySelector('.design-open')?.dataset.open;
   const { id, selectionStart, selectionEnd } = document.activeElement ?? {};
-  if (!id?.startsWith('design-')) return () => {};
   return () => {
+    const open = view.querySelector('.design-open');
+    const list = view.querySelector('.design-list');
+    if (list) list.scrollTop = scrolled;
+    if (open && open.dataset.open !== was) intoView(list, open);
+    if (!id?.startsWith('design-')) return;
     const to = $(id) ?? $('design-title');
     to?.focus({ preventScroll: true });
     if (selectionStart != null) to?.setSelectionRange?.(selectionStart, selectionEnd);
@@ -59,7 +76,7 @@ export function designPanelHtml(d, item) {
   const design = d.designs.find((x) => x.id === id);
   if (!design) return '';
   if (what === 'proposal') {
-    return design.proposal ? fileViewHtml(design.proposal, `${d.id}/designs/${design.id}/${design.proposal}/${design.changedAt}`, proposalUrl(design, d), (res) => res.text()) : '';
+    return design.proposal ? fileViewHtml(design.proposal, `${d.id}/designs/${design.id}/${design.proposal}/${design.proposalChangedAt}`, proposalUrl(design, d), (res) => res.text()) : '';
   }
   const brief = d.briefs.find((b) => b.slug === design.brief?.toLowerCase());
   if (!brief) return '';

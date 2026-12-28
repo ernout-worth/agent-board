@@ -57,3 +57,46 @@ test('the proposal and the brief open in the panel, and the tickets open on the 
   await expect(page).toHaveURL(/#\/demo\/board$/);
   expect(await page.evaluate(() => localStorage.getItem('epic:demo'))).toBe('8');
 });
+
+test('the Board of a finished design says which epic it shows, and gives the way back, also after a reload', async ({ page }) => {
+  await page.goto('/#/demo/designs/skeleton');
+  await page.getByRole('link', { name: 'Show them on Board' }).click();
+  const list = page.getByRole('combobox', { name: 'Show' });
+  for (const _ of ['as opened', 'after a reload']) {
+    await expect(list.locator('option:checked')).toHaveText('DEMO · The skeleton');
+    await expect(page.getByText(/This filter hides \d+ tickets? that waits? for you/)).toBeVisible();
+    await page.reload();
+  }
+  await list.selectOption({ label: 'all epics' });
+  await expect(page.getByText(/This filter hides/)).toBeHidden();
+});
+
+// The demo has too few designs to fill the window, so the answer of the board gets forty more.
+test('in a long list, a design far down opens in sight and the list stays where it was', async ({ page }) => {
+  test.skip(page.viewportSize().width < 900, 'at 390 there is no list beside the design, only a list to choose from');
+  const data = await (await page.request.get('/api/projects/demo')).json();
+  const more = Array.from({ length: 40 }, (_, i) => ({ ...data.designs[0], id: `more-${i + 10}`, title: `More ${i + 10}`, brief: null, replaces: null, changedAt: new Date(Date.UTC(2020, 0, 40 - i)).toISOString(), screens: Array.from({ length: 30 }, (_, n) => ({ ...data.designs[0].screens[0], key: `more-${i + 10}/${n}.html` })) }));
+  await page.route('**/api/projects/demo', (route) => route.fulfill({ json: { ...data, designs: [...data.designs, ...more] } }));
+  await page.goto('/#/demo/designs/more-45');
+  const list = page.getByRole('navigation', { name: 'Designs' });
+  // An address that names a design halfway shows its row.
+  await expect(page.locator('#design-row-more-45')).toBeInViewport();
+
+  await list.evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const row = page.locator('#design-row-more-12');
+  await row.scrollIntoViewIfNeeded();
+  const scrolled = await list.evaluate((e) => e.scrollTop);
+  await row.click();
+  await expect(page.locator('#design-title')).toHaveText('More 12');
+  await expect(page.locator('#design-title')).toBeInViewport();
+  await expect(row).toBeInViewport();
+  expect(await list.evaluate((e) => e.scrollTop)).toBe(scrolled);
+  // Far down in the screens of one design, the next one does not start above the window.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(page.locator('#design-title')).not.toBeInViewport();
+  // The list is still there beside the screens you are looking at.
+  await expect(page.locator('#design-row-more-13')).toBeInViewport();
+  await page.locator('#design-row-more-13').click();
+  await expect(page.locator('#design-title')).toBeInViewport();
+});

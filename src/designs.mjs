@@ -124,7 +124,7 @@ async function proposalIn(dir, notices) {
   return found.sort((a, b) => PROPOSAL.test(b) - PROPOSAL.test(a) || a.localeCompare(b))[0] ?? null;
 }
 
-/** When a sketch of the design was changed last, or null. A sketch whose time can't be read is passed over. */
+/** When one of these files of the design was changed last, or null. A file whose time can't be read is passed over. */
 async function changedAt({ dir, sketches }) {
   const times = await Promise.all(sketches.map((file) => stat(join(dir, file)).then((s) => s.mtimeMs, (e) => (GONE.has(e.code) || unlessDenied(e), 0))));
   const last = Math.max(0, ...times);
@@ -143,7 +143,7 @@ export function withDesigner(designs, briefs, sessions) {
 }
 
 /**
- * The designs of a project: `{ designs: [{ id, title, brief, replaces, screens, proposal, changedAt }], notices }`. The folder in config.json
+ * The designs of a project: `{ designs: [{ id, title, brief, replaces, screens, proposal, proposalChangedAt, changedAt }], notices }`. The folder in config.json
  * comes first, then the others by name. `briefs` are the project's briefs: a folder with the name of one belongs to it,
  * unless its canvas.json names another.
  */
@@ -155,13 +155,15 @@ export async function readDesigns(places, briefs = []) {
       const canvas = await readCanvas(folder, notices);
       const about = record(canvas.design);
       const name = basename(resolve(folder.dir));
+      const proposal = await proposalIn(folder.dir, notices);
       return {
         id: folder.id,
         title: words(about.title) ?? name,
         brief: words(about.brief) ?? briefs.find((b) => b.slug === name.toLowerCase())?.slug ?? null,
         replaces: words(about.replaces),
         screens: screensOf(folder, canvas),
-        proposal: await proposalIn(folder.dir, notices),
+        proposal,
+        proposalChangedAt: proposal && (await changedAt({ dir: folder.dir, sketches: [proposal] })),
         changedAt: await changedAt(folder),
       };
     }),

@@ -112,6 +112,18 @@ test('a chosen epic that hides a ticket that waits says so too', () => {
   assert.match(html, /data-board-hidden="review" data-board-clear>/);
 });
 
+test('a chosen epic that is closed is named in the list, with the way back to all epics, also when the page is loaded again', () => {
+  // "Show them on Board" on Designs chooses the epic of a finished design.
+  const d = project({ epics: [{ ...epic(10, 'Finished'), state: 'CLOSED' }, epic(11, 'Running')], cards: [card(1, 'done', { epic: 10 }), card(2, 'review', { epic: 11 })] });
+  stored.set('epic:demo', '10');
+  state.data = d;
+  for (const html of [view_(d, { epic: '10' }), boardHtml(d, r)]) {
+    assert.match(html, /<option value="">all epics<\/option><option value="10" selected>Finished<\/option>/);
+    assert.match(html, /hides 1 ticket that waits for you:<\/strong> A-2\./);
+  }
+  stored.delete('epic:demo');
+});
+
 test('a total in the head of an epic is a button outside the fold', () => {
   const d = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready', { epic: 10 }), card(3, 'ready', { epic: 11 })] });
   const html = view_(d);

@@ -1,6 +1,6 @@
 // What the tab Designs shows: every design in one list and one open beside it. Everything here is invented.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -117,6 +117,25 @@ test('one flat folder gives one row and the same screens as before', async (t) =
   assert.deepEqual([...html.matchAll(/<iframe[^>]*src="([^"]*)"/g)].map((m) => m[1]), ['/designs/shop/home.html', '/designs/shop/cart.html']);
   const file = await designFile({ own: join(root, 'none'), configured: join(root, 'ux') }, 'ux/voorstel.md');
   assert.equal(file.path, 'voorstel.md');
+});
+
+test('a proposal that was changed is read again, also when no sketch changed', async (t) => {
+  globalThis.ResizeObserver ??= class {};
+  const { designPanelHtml } = await import('../public/designs.js');
+  const root = await folder(t, { 'own/shop/a.html': 'a', 'own/shop/proposal.md': 'one' });
+  const read = async () => (await readDesigns({ own: join(root, 'own'), configured: null })).designs;
+  const asked = [];
+  const before = globalThis.fetch;
+  globalThis.fetch = (url) => (asked.push(url), new Promise(() => {}));
+  t.after(() => (globalThis.fetch = before));
+
+  const first = await read();
+  designPanelHtml({ ...project(first), id: 'p' }, 'proposal:shop');
+  await utimes(join(root, 'own', 'shop', 'proposal.md'), new Date(), new Date(Date.now() + 60_000));
+  const second = await read();
+  assert.equal(second[0].changedAt, first[0].changedAt);
+  designPanelHtml({ ...project(second), id: 'p' }, 'proposal:shop');
+  assert.equal(asked.length, 2);
 });
 
 test('a text file that leads elsewhere is not a proposal, and takes no design away', async (t) => {
