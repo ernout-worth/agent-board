@@ -1,0 +1,129 @@
+// The clicks on the switches in the head of "Your review": asking first, what goes to the server, and what is said after.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+// Just enough of a page: the elements by their id, what listens on them, and which one got the keyboard.
+const elements = new Map();
+let focused = null;
+const element = (id) => {
+  if (!elements.has(id)) {
+    const at = { id, textContent: '', listeners: {}, addEventListener: (type, fn) => (at.listeners[type] ??= []).push(fn), focus: () => (focused = id), querySelectorAll: () => [] };
+    elements.set(id, at);
+  }
+  return elements.get(id);
+};
+globalThis.document = { getElementById: element, activeElement: null };
+globalThis.location = { hash: '#/shop/board' };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+
+const { boardHtml } = await import('../public/board.js');
+const { hooks, route, state } = await import('../public/shared.js');
+
+const off = { on: false, since: null, built: true };
+const project = (id) => ({ id, name: id, cards: [], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: '' }], auto: { fix: { ...off }, merge: { ...off }, notice: null } });
+state.projects = [{ id: 'shop' }, { id: 'other' }];
+
+let html = '';
+const draw = () => (html = boardHtml(state.data, route()));
+hooks.render = draw;
+
+/** A fresh page of the project, and what the server was sent. `answer` is what it says to a POST. */
+function open(answer = () => ({ ok: true, json: async () => ({ message: 'Done.' }) })) {
+  location.hash = '#/other/home';
+  boardHtml(project('other'), { project: 'other', view: 'home' });
+  location.hash = '#/shop/board';
+  state.data = project('shop');
+  draw();
+  const sent = [];
+  const saved = [];
+  let loads = 0;
+  let overviews = 0;
+  hooks.overview = async () => overviews++;
+  hooks.load = async () => {
+    loads++;
+    for (const [, url, body] of saved) state.data.auto[url.endsWith('fix') ? 'fix' : 'merge'].on = JSON.parse(body).on;
+    draw();
+  };
+  globalThis.fetch = async (url, options) => {
+    sent.push([options.method, url, options.body]);
+    const res = answer();
+    if (res.ok) saved.push([options.method, url, options.body]);
+    return res;
+  };
+  focused = null;
+  element('said').textContent = '';
+  return { sent, loads: () => loads, overviews: () => overviews };
+}
+
+/** A click on the button with this `data-` name and value. */
+async function click(name, which) {
+  const button = { dataset: { [name]: which } };
+  const target = { closest: (selector) => (selector.includes(`[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`) ? button : null) };
+  for (const listener of element('view').listeners.click) listener({ target });
+  await new Promise((resolve) => setImmediate(resolve));
+}
+
+test('turning on asks first: nothing is sent until OK, and Cancel sends nothing', async () => {
+  const page = open();
+  await click('auto', 'fix');
+  assert.match(html, /data-auto-yes="fix"/);
+  assert.equal(focused, 'auto-fix-yes');
+  await click('autoNo', 'fix');
+  assert.doesNotMatch(html, /data-auto-yes/);
+  assert.equal(focused, 'auto-fix');
+  assert.deepEqual(page.sent, []);
+});
+
+test('OK turns it on, reads the project again and says so', async () => {
+  const page = open();
+  await click('auto', 'merge');
+  await click('autoYes', 'merge');
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"on":true}']]);
+  assert.equal(page.loads(), 1);
+  // The Overview says which switch is on, so it is read again too.
+  assert.equal(page.overviews(), 1);
+  assert.equal(element('said').textContent, 'Done.');
+  assert.equal(focused, 'auto-merge');
+  assert.doesNotMatch(html, /data-auto-yes/);
+  assert.match(html, /data-auto="merge" aria-pressed="true"/);
+  assert.match(html, /data-auto="fix" aria-pressed="false"/);
+});
+
+test('turning off asks nothing', async () => {
+  const page = open();
+  state.data.auto.fix = { on: true, since: '2030-01-01T10:00:00.000Z', built: true };
+  draw();
+  await click('auto', 'fix');
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-fix', '{"on":false}']]);
+  assert.doesNotMatch(html, /data-auto-yes/);
+});
+
+test('a click that fails is said at the switches', async () => {
+  open(() => ({ ok: false, text: async () => 'Auto-fix stays off: it could not be saved.' }));
+  await click('auto', 'fix');
+  await click('autoYes', 'fix');
+  assert.match(html, /<p class="notice" role="alert">Auto-fix stays off: it could not be saved\.<\/p>/);
+  assert.equal(element('said').textContent, '');
+  assert.match(html, /data-auto="fix" aria-pressed="false">/);
+});
+
+test('a server that does not answer is said in plain words', async () => {
+  open(() => {
+    throw new TypeError('fetch failed');
+  });
+  await click('auto', 'fix');
+  await click('autoYes', 'fix');
+  assert.match(html, /The board’s server did not answer/);
+});
+
+test('the question and a failed click belong to one project', async () => {
+  open(() => ({ ok: false, text: async () => 'No.' }));
+  await click('auto', 'fix');
+  await click('autoYes', 'fix');
+  await click('auto', 'merge');
+  assert.match(html, /data-auto-yes="merge"/);
+  location.hash = '#/other/board';
+  state.data = project('other');
+  draw();
+  assert.doesNotMatch(html, /data-auto-yes|role="alert"/);
+});

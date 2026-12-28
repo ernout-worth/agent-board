@@ -124,6 +124,7 @@ export const NEVER_ASKED = {
   },
   data: {
     answers: 'made by your clicks',
+    'auto-merge': 'made by your clicks',
     briefs: 'made by the work',
     'choice-answers': 'made by your clicks',
     choices: 'made by the work',

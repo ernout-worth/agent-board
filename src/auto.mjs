@@ -4,6 +4,7 @@
 // while it runs never turns anything on: it turns both off.
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Refused } from './requests.mjs';
 import { saveJson } from './store.mjs';
 
 const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
@@ -130,13 +131,13 @@ export function createSwitches({ root, demo = false, built = BUILT, now = () => 
       const { entry } = await check(id);
       return viewOf(entry.state, open, entry.notice);
     }),
-    /** A click of the user. Gives the sentence for the page; throws an Error with the reason in plain words. */
+    /** A click of the user. Gives the sentence for the page; throws `Refused` with the reason in plain words. */
     set: (id, which, on) => inLine(id, async () => {
-      if (!KEYS.includes(which)) throw new Error('There is no such switch.');
-      if (typeof on !== 'boolean') throw new Error('Say "on": true or "on": false.');
+      if (!KEYS.includes(which)) throw new Refused('There is no such switch.');
+      if (typeof on !== 'boolean') throw new Refused('Say "on": true or "on": false.');
       const name = NAMES[which];
       const { entry, changed } = await check(id);
-      if (on && !open[which]) throw new Error(`${name} is coming later: the board can’t do this yet.`);
+      if (on && !open[which]) throw new Refused(`${name} is coming later: the board can’t do this yet.`);
       const was = entry.state[which];
       const next = { ...entry.state, [which]: { on, changedAt: was.on === on && was.changedAt ? was.changedAt : now().toISOString() } };
       try {
@@ -145,7 +146,7 @@ export function createSwitches({ root, demo = false, built = BUILT, now = () => 
         if (!e.code) throw e;
         // Off counts at once, also when it can't be saved. On only counts once it is.
         if (!on) entry.state = next;
-        throw new Error(on ? `${name} stays off: it could not be saved (${e.code}).` : `${name} is off now, but that could not be saved (${e.code}). It may be on again after a restart.`);
+        throw new Refused(on ? `${name} stays off: it could not be saved (${e.code}).` : `${name} is off now, but that could not be saved (${e.code}). It may be on again after a restart.`);
       }
       entry.state = next;
       // A click that found the file changed leaves that sentence: the user has not read it yet.

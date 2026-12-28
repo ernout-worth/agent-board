@@ -9,6 +9,7 @@ import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
 import { clickThrough } from './releases.mjs';
+import { switchText } from '../public/shared.js';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -635,9 +636,11 @@ function securityRow(c) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
+  // Only shown here: the user sets the switches on the board, and no command does.
+  if (auto) out.push(`${switchText('fix', auto.fix, now)}\n${switchText('merge', auto.merge, now)}`, ...(auto.notice ? [auto.notice] : []));
   const add = (head, rows, max = 12) => {
     if (rows.length) out.push('', `## ${head}`, ...rows.slice(0, max).map((r) => `- ${r}`), ...(rows.length > max ? [`- and ${rows.length - max} more`] : []));
   };

@@ -1,9 +1,21 @@
+// The switches for auto-fix and auto-merge: the module, the server's two routes, what the page draws and what `status` says.
+// Everything here is invented and runs in a temporary folder: no test writes in the board's own data/.
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { boardViewHtml } from '../public/board-view.js';
+import { overviewHtml } from '../public/overview.js';
+import { sinceText } from '../public/shared.js';
 import { BUILT, CHANGED_OUTSIDE, createSwitches, readSwitches } from '../src/auto.mjs';
+import { waitingPart } from '../src/overview.mjs';
+import { statusText } from '../src/team.mjs';
+import { startServer } from './free-port.mjs';
 
 const OPEN = { fix: true, merge: true };
 const inFolder = async (fn) => {
@@ -221,3 +233,198 @@ test('the demo keeps the switches in memory only, and can turn both on', () => i
   assert.equal(view.notice, null);
   await assert.rejects(stat(join(root, 'data')), { code: 'ENOENT' });
 }));
+
+/* ---------- the server, run from a copy of the board in a temporary folder ---------- */
+const HERE = fileURLToPath(new URL('..', import.meta.url));
+
+/** A copy of the board with one invented project that has no repository. `open` says both switches are built, as in a later release. */
+async function withBoard({ open = true }, fn) {
+  const copy = await mkdtemp(join(tmpdir(), 'agent-board-switch-'));
+  for (const f of ['server.mjs', 'team.mjs', 'package.json', 'src', 'public', 'team']) await cp(join(HERE, f), join(copy, f), { recursive: true });
+  await writeFile(join(copy, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', code: 'SH' }] }));
+  if (open) {
+    const file = join(copy, 'src', 'auto.mjs');
+    const source = await readFile(file, 'utf8');
+    const opened = source.replace('Object.freeze({ fix: false, merge: false })', 'Object.freeze({ fix: true, merge: true })');
+    assert.notEqual(opened, source);
+    await writeFile(file, opened);
+  }
+  // Its own home folder, so no chat of this computer is read.
+  const env = { ...process.env, HOME: join(copy, 'home'), LOCALAPPDATA: join(copy, 'home'), APPDATA: join(copy, 'home'), AGENT_BOARD_RECORD_MS: '3600000' };
+  const running = [];
+  const start = async () => {
+    const { server, port } = await startServer({ cwd: copy, env });
+    running.push(server);
+    const origin = `http://127.0.0.1:${port}`;
+    const post = (which, body, { headers = {}, project = 'shop' } = {}) => new Promise((resolve, reject) => {
+      // Not fetch: it does not let a test choose the Host header.
+      const req = request({ host: '127.0.0.1', port, method: 'POST', path: `/api/projects/${project}/${which}`, headers: { origin, 'content-type': 'application/json', ...headers } }, (res) => {
+        let text = '';
+        res.on('data', (c) => (text += c));
+        res.on('end', () => resolve([res.statusCode, text]));
+      }).on('error', reject);
+      req.end(typeof body === 'string' ? body : JSON.stringify(body));
+    });
+    const read = async (path = '/api/projects/shop') => (await fetch(`${origin}${path}`)).json();
+    const stop = () => new Promise((resolve) => (server.exitCode !== null ? resolve() : server.once('close', resolve).kill()));
+    return { post, read, stop, port };
+  };
+  try {
+    await fn({ copy, start, env });
+  } finally {
+    for (const server of running) server.kill();
+    await rm(copy, { recursive: true, force: true });
+  }
+}
+
+test('each route sets its own switch, leaves the other as it was, and writes the file', () => withBoard({}, async ({ copy, start }) => {
+  const board = await start();
+  assert.deepEqual(onOff((await board.read()).auto), [false, false]);
+  const steps = [['auto-fix', true, [true, false], 'Auto-fix is on.'], ['auto-merge', true, [true, true], 'Auto-merge is on.'], ['auto-fix', false, [false, true], 'Auto-fix is off.'], ['auto-merge', false, [false, false], 'Auto-merge is off.']];
+  for (const [route, on, want, sentence] of steps) {
+    assert.deepEqual(await board.post(route, { on }), [200, JSON.stringify({ message: sentence })]);
+    const { auto } = await board.read();
+    assert.deepEqual(onOff(auto), want);
+    assert.equal(auto.notice, null);
+    const file = await saved(copy);
+    assert.deepEqual([file.fix.on, file.merge.on], want);
+  }
+}));
+
+test('a POST that is not from the board’s own page, or does not say true or false, changes nothing', () => withBoard({}, async ({ copy, start }) => {
+  const board = await start();
+  for (const route of ['auto-fix', 'auto-merge']) {
+    for (const headers of [{ origin: 'http://example.test' }, { origin: '' }, { host: 'example.test', origin: 'http://example.test' }, { host: `localhost.example.test:${board.port}`, origin: `http://localhost.example.test:${board.port}` }, { 'content-type': 'text/plain' }]) {
+      const [status] = await board.post(route, { on: true }, { headers });
+      assert.equal(status, 403, `${route} ${JSON.stringify(headers)}`);
+    }
+    for (const body of [{ on: 'yes' }, { on: 'true' }, { on: 1 }, {}, '[', 'null']) {
+      const [status] = await board.post(route, body);
+      assert.equal(status, 409, `${route} ${JSON.stringify(body)}`);
+    }
+    assert.equal((await board.post(route, { on: true }, { project: 'other' }))[0], 404);
+  }
+  await assert.rejects(stat(fileOf(copy)), { code: 'ENOENT' });
+  assert.deepEqual(onOff((await board.read()).auto), [false, false]);
+}));
+
+test('while a switch is not built the route refuses to turn it on', () => withBoard({ open: false }, async ({ copy, start }) => {
+  const board = await start();
+  for (const route of ['auto-fix', 'auto-merge']) {
+    const [status, text] = await board.post(route, { on: true });
+    assert.equal(status, 409);
+    assert.match(text, /is coming later/);
+  }
+  await assert.rejects(stat(fileOf(copy)), { code: 'ENOENT' });
+  const { auto } = await board.read();
+  assert.deepEqual([auto.fix.built, auto.merge.built], [false, false]);
+}));
+
+test('a restart keeps the switches, and a change to the file while the board runs turns both off', () => withBoard({}, async ({ copy, start }) => {
+  let board = await start();
+  await board.post('auto-merge', { on: true });
+  const { since } = (await board.read()).auto.merge;
+  await board.stop();
+  board = await start();
+  assert.deepEqual((await board.read()).auto.merge, { on: true, since, built: true });
+  await put(copy, BOTH_ON);
+  const { auto } = await board.read();
+  assert.deepEqual(onOff(auto), [false, false]);
+  assert.equal(auto.notice, CHANGED_OUTSIDE);
+  const file = await saved(copy);
+  assert.deepEqual([file.fix.on, file.merge.on], [false, false]);
+}));
+
+test('the board reads the file at the start, so a change before the first page counts as one from outside', () => withBoard({}, async ({ copy, start }) => {
+  await put(copy, '{}');
+  const board = await start();
+  // Another address first: it reads no project, and it is answered after the look at the start.
+  await board.read('/api/projects');
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  await put(copy, BOTH_ON);
+  const { auto } = await board.read();
+  assert.deepEqual(onOff(auto), [false, false]);
+  assert.equal(auto.notice, CHANGED_OUTSIDE);
+}));
+
+test('the overview gets the switches of each project', () => withBoard({}, async ({ start }) => {
+  const board = await start();
+  await board.post('auto-fix', { on: true });
+  const { projects } = await board.read('/api/overview');
+  assert.deepEqual(onOff(projects[0].auto), [true, false]);
+}));
+
+test('`status` shows the switches and sets none: no command of team.mjs names them', () => withBoard({}, async ({ copy, env }) => {
+  const run = (...args) => promisify(execFile)(process.execPath, ['team.mjs', ...args], { cwd: copy, env }).then((r) => r.stdout + r.stderr, (e) => e.stdout + e.stderr);
+  assert.match(await run('status', 'shop'), /\nAuto-fix: off\nAuto-merge: off\n/);
+  await put(copy, BOTH_ON);
+  assert.match(await run('status', 'shop'), /\nAuto-fix: on since 1 Jan 2030 \d\d:00\nAuto-merge: on since 1 Jan 2030 \d\d:00\n/);
+  // It only reads: the file is as it was.
+  assert.deepEqual(await saved(copy), BOTH_ON);
+  const usage = await run();
+  assert.match(usage, /status/);
+  assert.doesNotMatch(usage, /auto-fix|auto-merge|switch/i);
+  const source = await readFile(join(HERE, 'team.mjs'), 'utf8');
+  assert.doesNotMatch(source, /auto\.mjs|auto-merge|createSwitches/);
+}));
+
+/* ---------- what the page and `status` say ---------- */
+const NOW = new Date(2030, 0, 2, 15, 0).getTime();
+const at = (day, hour) => new Date(2030, 0, day, hour, 5).toISOString();
+const view = (fix, merge, { built = true, notice = null } = {}) => ({ fix: { on: Boolean(fix), since: fix || null, built }, merge: { on: Boolean(merge), since: merge || null, built }, notice });
+const boardOf = (auto, ui) => boardViewHtml({ id: 'shop', name: 'Shop <b>', cards: [], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'ready', title: 'Ready', hint: 'Can start' }, { id: 'review', title: 'Your review', hint: 'Yours' }], auto }, { project: 'shop', view: 'board' }, { auto: ui, now: NOW });
+const headOf = (html, column) => html.split('<div class="col-head ').find((part) => part.startsWith(`head-${column}"`)).split('<div class="lane">')[0];
+
+test('the time since a switch is on: the clock today, the day before that', () => {
+  assert.equal(sinceText(at(2, 9), NOW), '09:05');
+  assert.equal(sinceText(at(1, 23), NOW), '1 Jan 23:05');
+  assert.equal(sinceText(new Date(2029, 11, 31, 8, 5).toISOString(), NOW), '31 Dec 2029 08:05');
+});
+
+test('the head of "Your review" has two buttons with the state in words and aria-pressed', () => {
+  const html = boardOf(view(at(2, 9), null));
+  assert.match(headOf(html, 'review'), /<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="true">Auto-fix: on since 09:05<\/button>/);
+  assert.match(headOf(html, 'review'), /<button type="button" class="quiet" id="auto-merge" data-auto="merge" aria-pressed="false">Auto-merge: off<\/button>/);
+  assert.doesNotMatch(headOf(html, 'ready'), /data-auto/);
+  assert.doesNotMatch(html, /Coming later|role="alert"|data-auto-yes/);
+});
+
+test('a switch that is not built is disabled and says "Coming later"', () => {
+  const html = boardOf(view(null, null, { built: false }));
+  for (const which of ['fix', 'merge']) {
+    assert.match(html, new RegExp(`data-auto="${which}" aria-pressed="false" disabled aria-describedby="auto-${which}-later">Auto-${which}: off</button><span class="muted later-word" id="auto-${which}-later">Coming later</span>`));
+  }
+  // Also when something asked for it: there is nothing to say OK to.
+  assert.doesNotMatch(boardOf(view(null, null, { built: false }), { asking: 'fix' }), /data-auto-yes/);
+});
+
+test('turning on asks its own question per switch', () => {
+  const fix = boardOf(view(null, null), { asking: 'fix' });
+  assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request\. Merging doesn’t change\./);
+  assert.match(fix, /data-auto-yes="fix">OK<\/button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix">Cancel/);
+  assert.match(fix, /data-auto="merge"/);
+  assert.match(boardOf(view(null, null), { asking: 'merge' }), /<strong>Turn on auto-merge for Shop &lt;b&gt;\?<\/strong> The board then merges a reviewed pull request by itself when nothing important or open is in its reports\. Don’t turn it on for a project where merging also rolls out\./);
+  assert.match(boardOf(view(null, null), { asking: 'merge', busy: 'merge' }), /data-auto-yes="merge" disabled>Turning on…/);
+});
+
+test('the notice and a click that failed are said at the switches, as text', () => {
+  const head = headOf(boardOf(view(null, null, { notice: CHANGED_OUTSIDE }), { error: 'No <luck>.' }), 'review');
+  assert.ok(head.includes(`<p class="notice" role="alert">${CHANGED_OUTSIDE}</p>`));
+  assert.ok(head.includes('<p class="notice" role="alert">No &lt;luck&gt;.</p>'));
+});
+
+test('Overview marks only a switch that is on, also for a project where nothing waits', () => {
+  const part = (id, auto) => waitingPart({ id, name: id, briefs: [], cards: [], chats: [], choices: [], columns: [], epics: [], problems: [], auto });
+  const quiet = overviewHtml({ projects: [part('a', view(at(2, 9), null)), part('b', view(null, null)), part('c', view(null, at(2, 9)))] });
+  assert.match(quiet, />a<\/a> <span class="tag">Auto-fix on<\/span>, <a [^>]+>b<\/a>, <a [^>]+>c<\/a> <span class="tag">Auto-merge on<\/span>/);
+  assert.equal(quiet.match(/Auto-/g).length, 2);
+  const waiting = overviewHtml({ projects: [{ ...part('a', view(at(2, 9), at(2, 9))), specQuestions: 1 }] });
+  assert.match(waiting, /<h2><a [^>]+>a<\/a> <span class="tag">Auto-fix on<\/span> <span class="tag">Auto-merge on<\/span> <span class="muted">1 waiting/);
+  assert.doesNotMatch(waiting, /data-auto|<button[^>]*>Auto/);
+});
+
+test('`status` says both switches in its first lines, on and off', () => {
+  const lines = statusText({ name: 'Shop', cards: [], columns: [{ id: 'ready', title: 'Ready' }], auto: view(at(2, 9), null), now: NOW }).split('\n');
+  assert.deepEqual(lines.slice(0, 4), ['# Shop', 'Ready 0', 'Auto-fix: on since 09:05', 'Auto-merge: off']);
+  assert.ok(statusText({ name: 'Shop', cards: [], columns: [], auto: view(null, null, { notice: CHANGED_OUTSIDE }), now: NOW }).includes(`Auto-merge: off\n${CHANGED_OUTSIDE}`));
+});

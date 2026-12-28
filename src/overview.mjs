@@ -16,6 +16,7 @@ export function waitingPart(d) {
   return {
     id: d.id,
     name: d.name,
+    auto: d.auto,
     readAt: d.readAt ?? null,
     cards,
     briefs: d.briefs.filter((b) => cards.some((c) => c.id === `brief-${b.slug}`)),
