@@ -1,4 +1,4 @@
-// Reads what only exists on this computer: Claude desktop sessions, review reports and designs.
+// Reads what only exists on this computer: Claude desktop sessions, review reports and briefs.
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -137,7 +137,8 @@ export function sessionsOf(all, projectDir, dirs = [projectDir]) {
     if (!old || s.lastActivityAt > old.lastActivityAt) seen.set(s.id, s);
   }
   const allDirs = dirs.includes(projectDir) ? dirs : [...dirs, projectDir];
-  const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, ...s }) => s);
+  // That a session waits for an answer goes along as yes or no, never the line itself.
+  const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, ...s }) => ({ ...s, waiting: Boolean(waitsFor) }));
   return { sessions, chats: chatsByProject(all, allDirs).get(projectDir) };
 }
 
@@ -166,23 +167,6 @@ export async function readReports(dir) {
     }
   }
   return { reports, security, problems, notices };
-}
-
-/** Screens in the design folder, with titles and sizes from canvas.json when there is one. */
-export async function readDesigns(dir) {
-  const names = (await readdir(dir).catch(() => [])).filter((n) => n.endsWith('.html'));
-  let boards = {};
-  try {
-    boards = JSON.parse(await readFile(join(dir, 'canvas.json'), 'utf8')).boards ?? {};
-  } catch {
-    /* no canvas: file names and a default size */
-  }
-  return names
-    .map((file) => {
-      const b = boards[file] ?? {};
-      return { file, title: b.title ?? file.replace(/(\.dc)?\.html$/, ''), w: b.w ?? 1440, h: b.h ?? 900, x: b.x ?? 0, y: b.y ?? 0 };
-    })
-    .sort((a, b) => a.y - b.y || a.x - b.x || a.file.localeCompare(b.file));
 }
 
 /** data/<project>/briefs/<slug>.md -> [{ slug, name, status, epic, body, path, dir, files, updatedAt }] */
