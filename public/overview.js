@@ -35,7 +35,7 @@ export function overviewHtml(o) {
     const items = waitingOf(p);
     return `<section class="t tone you${items.length ? ' ask' : ''}"><h2>${projectLink(p)} <span class="muted">${items.length ? `${items.length} waiting` : p.problem ? 'can’t tell' : 'nothing waiting'}</span></h2>${p.problem ? `<p class="muted">Not everything could be read: ${esc(items.length ? p.problem : `${stop(p.problem)}. Something may be waiting here.`)}</p>` : ''}${items.length ? waitListHtml(p, items, { buttons: false }) : ''}</section>`;
   };
-  return `<div class="home overview"><header class="home-head"><div><h1>Overview</h1>${total ? `<h2>${total} waiting for you</h2><p class="muted">In all your projects. Open a row to decide there.</p>` : unknown.length ? `<h2>Can’t tell if anything is waiting for you</h2>` : waitingHeadHtml(0, ic('check'))}${unknown.length ? `<p class="muted">Couldn’t read everything in ${nameList(unknown)}, so something may be waiting there.</p>` : ''}</div></header>
+  return `<div class="home overview"><header class="home-head"><div><h1>Overview</h1>${total ? `<h2>${total} waiting for you</h2><p class="muted">In all your projects. Open a row to decide there.</p>` : waitingHeadHtml(0, ic('check'), unknown.length > 0)}${unknown.length ? `<p class="muted">Couldn’t read everything in ${nameList(unknown)}, so something may be waiting there.</p>` : ''}</div></header>
     ${blocks.length ? `<div class="fits"><div class="tiles">${blocks.map(block).join('')}</div></div>` : ''}
     ${quiet.length ? `<p class="quiet-projects muted">Nothing is waiting in ${quiet.map(projectLink).join(', ')}.</p>` : ''}</div>`;
 }

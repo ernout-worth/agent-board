@@ -165,6 +165,7 @@ The server only accepts these clicks from its own page.
 - **Answers to open questions:** `data/<project>/answers/<brief>/<n>.json`.
 - **Answers to a question of a review report:** `data/<project>/review-answers/<PR number>/<n>.json`.
 - **Choices of the lead, and your answers to them:** `data/<project>/choices/<n>.json` and `data/<project>/choice-answers/<n>/<answer>.json`.
+- **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 
@@ -221,6 +222,8 @@ node team.mjs connect my-project C:/path/to/my-project your-github-account
 
 **Ideas.** `node team.mjs add-idea <project> "<text>"` and `node team.mjs sort-idea <project> <idea number> <epic number | none>` write to GitHub, only in a private repository: the first makes the issue of an idea (the same function as the field under Input), the second puts the label `epic:<number>` on it, or takes the `epic:` labels off for `none`. They send nothing to the board's server. A lead that runs `watch` is woken by an idea typed on the board and sorts it; `status` lists the ideas that wait under "Ideas to sort".
 
+**Bundles.** Small tickets of one plan can be built together: one coder, one pull request, one review. The architect proposes them in the plan and you choose, per plan. `node team.mjs start coder <project> <ticket> <ticket> [<ticket>]` gives one brief for them. On Home and Overview the pull request is one row with all their names. On Board each ticket keeps its own card, the cards move together, and a choice, a fix or an answer holds for all of them. The rule is "Bundles" in `team/roles/architect.md`.
+
 ## Add or remove a project
 
 Click **+** next to the project tabs. The board lists the GitHub repositories it finds next to your projects, next to this folder and in your user folder. Choose one, check the name, the designs folder and the GitHub account, and add it. For a repository somewhere else, choose "Another folder…". The board reads the project from GitHub first, so one that can't be read is not added. No restart is needed.
@@ -228,6 +231,31 @@ Click **+** next to the project tabs. The board lists the GitHub repositories it
 Removing a project only takes it off the board. Its folder, GitHub, and its briefs and reports in `data/` stay.
 
 The list is in `config.json`. If you change that file by hand, start the board again.
+
+## What a project has set up
+
+The board keeps one list of what a project can have set up, in `src/setup-points.mjs`:
+
+| Point | What it gives | Asked | It is there when |
+|---|---|---|---|
+| Security specialist (`security`) | Someone who looks only at security, in plans and in sensitive changes. | at the start | the role is on |
+| Designs (`designs`) | Your sketches on the board, next to the work they belong to. | once there is a repository | the board finds a design, as on the screen Designs |
+| Prototype (`prototype`) | What your prototype can do, next to what is built. | once there is a repository | the project names its folder |
+| Environments (`environments`) | Which tickets each build took along, and what waits for the next one. | once an epic is finished | `docs/releases.md` names an environment |
+
+```bash
+node team.mjs setup <project>
+```
+
+says how many are set up and where each point stands. What is really there always wins over an answer. Something that could not be read is "Not known", never "Not set up".
+
+```bash
+node team.mjs setup <project> <point> yes|later|no|open
+```
+
+saves your answer, and `open` takes it away. It saves only the answer: it turns no role on and changes no folder. The answers stay on this computer, in `data/<project>/setup/<point>.json`.
+
+A new role, setting of a project, document or folder in `data/` needs a point in the list, or a row in its second table with why it is never asked. `test/setup-points.test.mjs` fails until it has one.
 
 ## Review report
 
@@ -276,11 +304,11 @@ The list is in `config.json`. If you change that file by hand, start the board a
 
 At each tick box under "Your decision" the panel has a fold, closed at first: "What it means", with what the reviewer (or the security specialist) would do. It shows `plain`, `ifLeft` and the reason of `advice`; `why` stays with the whole finding further down, and goes to the coder. The advice ticks nothing: you choose. `check-report` asks for `ifLeft` and `advice` on every open finding with a tick box (not on a question with answers), refuses `leave` on an `important` one, a text that is too long or has a backtick or a new line, and a `title`, `plain`, `ifLeft` or `because` that names the file of the finding or has a name with `()`. A report written before these fields stays valid on the page and shows what it has; checked again, its open findings need the new fields.
 
-`wouldMerge` is the reviewer's verdict on the whole pull request as it is now: the board shows a green "Would merge" or a red "Would not merge yet", always with the words, in the ticket's panel, on its card in Your review and on Home under "Waiting for you". An open `important` finding means `false`. It is advice only: the merge button looks at the report, the checks and conflicts, as before. A question is only for what the user alone knows, a choice about what the product should do. It has two or three `options`, exactly one with `"advice": true`; `asks` says whether an answer asks nothing of this pull request (`nothing`), a change in it (`fix`) or work for later (`later`). The panel shows each question under "Your decision" with its answers, the reviewer's advice marked and, per answer, what happens then. Choosing an answer is still done in the chat. `node team.mjs check-report <project> <PR number>` refuses a new report that gets this wrong, with a line per mistake: a `wouldMerge` that is missing or `true` with an `important` finding open, a question without two or three answers, an answer without `text` or `then` or with an `asks` that isn't one of the three, not exactly one advice, a `text` over 100 or a `plain` over 300 characters, a `plain` with a backtick or a new line, and two questions with the same title. A report from before these fields keeps working: no verdict, and a question with only its tick box. The security specialist's report has neither field.
+`wouldMerge` is the reviewer's verdict on the whole pull request as it is now. The board shows one verdict, a green "Would merge" or a red "Would not merge yet", always with the words, in the ticket's panel, on its card in Your review, on Home under "Waiting for you" and on Overview. It is the reviewer's, unless security turns it red, with the reason in words: an `important` finding in the security report that is not marked as fixed, also in a report about an older commit, or a security report that can't be read. An open `important` finding of the reviewer means `false`. It is advice only: the merge button looks at the report, the checks and conflicts, as before. A question is only for what the user alone knows, a choice about what the product should do. It has two or three `options`, exactly one with `"advice": true`; `asks` says whether an answer asks nothing of this pull request (`nothing`), a change in it (`fix`) or work for later (`later`). The panel shows each question under "Your decision" with its answers, the reviewer's advice marked and, per answer, what happens then. Choosing an answer is still done in the chat. `node team.mjs check-report <project> <PR number>` refuses a new report that gets this wrong, with a line per mistake: a `wouldMerge` that is missing or `true` with an `important` finding open, a question without two or three answers, an answer without `text` or `then` or with an `asks` that isn't one of the three, not exactly one advice, a `text` over 100 or a `plain` over 300 characters, a `plain` with a backtick or a new line, and two questions with the same title. A report from before these fields keeps working: no verdict, and a question with only its tick box. The security specialist's report has neither field.
 
 ### Security report
 
-For a ticket that is marked sensitive (the line `**Sensitive:** yes` in the issue) in a project with a security specialist, the panel has a part "Security report" under "Review report": the conclusion, the findings, what was checked and the session of the security specialist. It reads `data/<project>/reviews/<pr>-security.json`, written by the security specialist in the same form as the review report. Like the review report it only counts for the commit it is about; the panel says so when the PR has new commits. There, a sensitive ticket without one says the report is still to come, and an ordinary ticket has no such part. The report never holds back a merge, and "Fix selected" shows only the findings of the ordinary review: you decide. A plan on Home shows `data/<project>/plans/<brief>/security.md` under it, or says that the report is still to come when the security specialist is on for the project.
+For a ticket that is marked sensitive (the line `**Sensitive:** yes` in the issue) in a project with a security specialist, the panel has a part "Security report" under "Review report": the conclusion, the findings, what was checked and the session of the security specialist. It reads `data/<project>/reviews/<pr>-security.json`, written by the security specialist in the same form as the review report. Like the review report, its findings only count and can only be chosen for the commit it is about; the panel says so when the PR has new commits. The verdict is different: an open `important` finding keeps it red until a newer security report says otherwise. A report that can't be read keeps it red too, and the panel says it is there but can't be read. There, a sensitive ticket without one says the report is still to come, and an ordinary ticket has no such part. The report never holds back a merge, and "Fix selected" shows only the findings of the ordinary review: you decide. A plan on Home shows `data/<project>/plans/<brief>/security.md` under it, or says that the report is still to come when the security specialist is on for the project.
 
 ## Test report
 

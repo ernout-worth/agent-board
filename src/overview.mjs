@@ -1,5 +1,5 @@
 // The overview: what waits for the user in every project, side by side. Nothing is worked out here that a project's own data doesn't have.
-import { waitingOf } from '../public/decision.js';
+import { unreadOf, waitingOf } from '../public/decision.js';
 import { OVERVIEW_ID } from './setup.mjs';
 
 /** The projects the board can show: one with the id of the overview would have no address. */
@@ -22,8 +22,8 @@ export function waitingPart(d) {
     choices: waiting.filter((x) => x.choice).map((x) => x.choice),
     // Only the number: the map stays with the project.
     specQuestions: waiting.find((x) => x.specs)?.specs ?? 0,
-    // The first thing that went wrong in reading it, in one line. The rows that could be read still show.
-    problem: d.problems?.[0] ?? null,
+    // The first thing that could not be read and could hold work, in one line. The rows that could be read still show.
+    problem: unreadOf(d),
   };
 }
 

@@ -26,6 +26,17 @@ The threat model is the list of risks in `docs/security.md` of a project with a 
 
 The lead advises the moment, the user decides.
 
+## Bundles
+Small tickets of one plan may be built together: one coder, one pull request, one review. They stay tickets of their own, each with its own text and "Done when".
+
+- **What fits together:** two or three tickets of the same plan that follow each other or touch the same files, with together at most about twelve files of code.
+- **What stays apart:** a sensitive ticket, a ticket that is large by itself, and a ticket that others wait on when the rest of the bundle would hold it up. A whole plan is never one bundle: the review gets less sharp, and one mistake holds up everything.
+- **Write it down:** `plan.md` has a part `## Bundles`, with which tickets go together and why, or that none do.
+- **The user chooses, per plan:** the bundles, or every ticket on its own.
+- **Building:** the branch and the title of the pull request start with all keys ("AB-1, AB-2 · name"), and the text has a `Closes #<issue>` line for each. The coder builds them in their order, each in at least one commit of its own, and starts the next only when the tests of the one before pass. Does one get stuck? The coder stops and says so; what is done goes on without it.
+- **Reviewing:** one review of the whole. It goes through "Done when" of every ticket, and a finding about one of them names it.
+- **Starting:** `node team.mjs start coder <project> <ticket> <ticket> [<ticket>]`. The board shows one row for the pull request, and moves the cards of the tickets together.
+
 ## Two lines in every ticket
 Put both under **Depends on:**, in every project, in a ticket of a plan and in a ticket draft of a look-back.
 
@@ -54,11 +65,11 @@ The user sees how the project works on the Specs tab. It is drawn from one text 
 - Every line must come from the specs, the decisions, the code or the brief. Where those contradict each other, follow the newest decision and report it.
 - Run the check from your brief until it finds nothing.
 
-Ticket size: one coder, one PR, reviewable in one sitting. Order them so that the first ones already show something working, and so that tickets that can run at the same time touch different files.
+Ticket size: one coder, one PR, reviewable in one sitting. Small ones may share that PR: see "Bundles". Order them so that the first ones already show something working, and so that tickets that can run at the same time touch different files.
 
 Is something in the brief unclear, with more than one reading that changes the plan? Put the question at the top of your report with your recommendation, and plan with that recommendation.
 
-**Report:** the approach in three sentences, the tickets with their order, the decisions the user has to confirm, and where the files are. Don't post issues.
+**Report:** the approach in three sentences, the tickets with their order and which are bundled, the decisions the user has to confirm, and where the files are. Don't post issues.
 
 ## Zo doen we het hier
 What the team learns from reviews is in `docs/conventions.md` of the project, titled "Zo doen we het hier", in the format of `team/templates/conventions.md`. You keep it, with a pull request (with the go from your brief; without it, stage and stop). It stays under fifteen agreements, one line each with where it comes from. An agreement counts only once the user merges the pull request. Public repository: only general agreements, no text from a report, nothing of another project, no open weak spot.

@@ -2,7 +2,7 @@
 import { $, ago, checksTag, conflictTag, foldsOf, href, modelName, openFindings, refOf, render, state } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
-import { openMarksHtml, verdictHtml } from './decision.js';
+import { keysText, openMarksHtml, verdictHtml } from './decision.js';
 
 /* ---------- board ---------- */
 function cardHtml(card, r) {
@@ -18,11 +18,12 @@ function cardHtml(card, r) {
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
   if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));
   if (card.pr && card.column !== 'done') bits.push(checksTag(card.pr.checksState), conflictTag(card.pr));
-  if (card.reportCurrent && card.column === 'review') bits.push(markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'), verdictHtml(card.report));
+  if (card.reportCurrent && card.column === 'review') bits.push(markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'), verdictHtml(card));
   return `<li style="view-transition-name:card-${esc(card.id)}">
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>
       <span class="name">${esc(card.name)}</span>
+      ${card.together?.length ? `<span class="muted together">Together with ${esc(keysText(card.together))}</span>` : ''}
       ${bits.length ? `<span class="tags">${bits.join('')}</span>` : ''}
       <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
     </a></li>`;

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { verdictHtml } from '../public/decision.js';
 import { WINDOW } from '../src/review-stats.mjs';
 import { demoProject } from './demo.mjs';
 
@@ -173,6 +174,7 @@ const CARD_PARTS = {
   securityReport: someCard('securityReport', (c, panel) => has(section(panel, 'Security report'), escaped(c.securityReport.summary))),
   securityCurrent: someCard('securityCurrent', (c, panel) => has(panel, 'data-pick-security=')),
   securitySessions: someCard('securitySessions', (c, panel) => has(section(panel, 'Security report'), escaped(c.securitySessions[0].title))),
+  together: someCard('together', (c, panel, p) => has(panel, '<p class="together">Together with ', `href="#/demo/board/${c.together[0].id}"`) && has(p.board, `Together with ${c.together[0].key}`)),
   unblocks: someCard('unblocks', (c, panel) => has(section(panel, 'Unblocks'), escaped(c.unblocks[0].name))),
   epic: someCard('epic', (c, panel, p, d) => has(p.board, `<h3>${escaped(d.epics.find((e) => e.number === c.epic).name)}</h3>`)),
   brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),
@@ -282,7 +284,8 @@ test('the project that cannot be read opens with what could not be read, and no 
 
 test('the list of reviews on Home is in order of date, and the reviews of the demo tickets come first and are counted', () => {
   const { reviewStats, cards } = answers.demo;
-  const own = cards.filter((c) => c.report || c.securityReport).map((c) => c.pr.number);
+  // The cards of a bundle share one pull request.
+  const own = [...new Set(cards.filter((c) => c.report || c.securityReport).map((c) => c.pr.number))];
   for (const pr of own) assert.match(pages.demo.home, new RegExp(`PR #${pr}</a><span class="bar"`));
   const at = reviewStats.prs.map((p) => Date.parse(p.at));
   assert.deepEqual(at, [...at].sort((a, b) => b - a));
@@ -348,4 +351,26 @@ test('a ticket of the demo shop explains each finding at its tick box and in the
   for (const text of ['What it means · the reviewer would do it now', 'What it means · the reviewer would leave it', 'What it means · the security specialist would do it now', '<h4>If you leave it</h4>', '<h4>Why it can wait</h4>', '<h4>The reviewer would leave it</h4>', '<h4>Why it matters</h4>']) {
     assert.ok(panels.some((panel) => panel.includes(text)), text);
   }
+});
+
+test('the card, the row on Home, the row on the overview and the panel give one verdict, red for an important security finding', () => {
+  // Home draws only the first rows, so the four places are compared on DEMO-2, which stands near the top.
+  const of = (key) => answers.demo.cards.find((c) => c.key === key);
+  const piece = (html, start) => html.split(start).slice(1).map((s) => s.slice(0, s.indexOf('</li>'))).join('');
+  const onBoard = (c) => piece(pages.demo.board, `href="#/demo/board/${c.id}">`);
+  const row = (html, c) => piece(html, `<li class="verdict"><a href="#/demo/home/${c.id}">`);
+  const same = (ticket, places) => {
+    const verdict = verdictHtml(ticket);
+    assert.match(verdict, /Would not merge yet.*Security: 1 important finding is still open\./);
+    for (const [name, html] of Object.entries(places)) {
+      assert.ok(html.includes(verdict), `${ticket.key} ${name}`);
+      assert.ok(!html.includes('verdict-yes'), `${ticket.key} ${name}`);
+    }
+  };
+  const first = of('DEMO-2');
+  same(first, { card: onBoard(first), home: row(pages.demo.home, first), overview: row(overviewPage.view, first), panel: pages.demo.tickets[first.id] });
+  // Here the reviewer would merge: security alone turns it red.
+  const would = of('DEMO-13');
+  assert.equal(would.report.wouldMerge, true);
+  same(would, { card: onBoard(would), panel: pages.demo.tickets[would.id] });
 });

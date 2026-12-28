@@ -203,7 +203,6 @@ summary { cursor: pointer; }
 .finding > :not(summary), .checked > :not(summary) { margin-top: .5rem; }
 .finding h4 { font-size: .87rem; color: var(--soft); font-weight: 600; }
 .sev-important .sev, .sev.sev-important { background: var(--red-bg); color: var(--red); }
-.sev-question .sev, .sev.sev-question { background: var(--blue-bg); color: #17242f; }
 .comment { display: flex; gap: .75rem; justify-content: space-between; align-items: start; background: var(--ground); border-radius: 6px; padding: .6rem .75rem; }
 pre { margin: 0; overflow-x: auto; background: var(--ground); border-radius: 6px; padding: .6rem .75rem; }
 code { font: .87em/1.5 'Cascadia Mono', Consolas, monospace; }
@@ -314,7 +313,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 
 /* ---------- home ---------- */
 /* A tinted tile has light paper in both modes, so what is on it always has dark ink. */
-.tone { --ink: #17242f; --soft: #43545f; --link: #124a7a; --line: #a9bac6; --paper: #fff; --col: #ffffffb3; --tag: #ffffffb3; --ground: #ffffffb3; --green-mark: #35805c; color: var(--ink); }
+.tone { --ink: #17242f; --soft: #43545f; --link: #124a7a; --line: #a9bac6; --paper: #fff; --col: #ffffffb3; --tag: #ffffffb3; --ground: #ffffffb3; --green-mark: #35805c; --edge: #465c6d; color: var(--ink); }
 .ic { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
 .home { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); max-width: 100rem; }
 .home h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }
@@ -382,6 +381,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .review-questions { margin-bottom: .8rem; }
 .review-questions .q.large { font-size: 1.2rem; }
 .tags .verdict-yes, .tags .verdict-no { justify-self: start; }
+.card .verdict-why { font-size: .8rem; }
 .own { display: grid; gap: .3rem; justify-items: start; margin-top: .3rem; }
 .own textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .qa.stray { border-top: 1px solid var(--edge); padding-top: .5rem; }
