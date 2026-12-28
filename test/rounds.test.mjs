@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readFixes, removeFix, writeFix } from '../src/fixes.mjs';
 import { readReports } from '../src/local.mjs';
-import { keepReport, keepReports, readRounds, roundsOf } from '../src/rounds.mjs';
+import { writeReviewAnswer } from '../src/review-answers.mjs';
+import { keepFixes, keepReport, keepReports, readRounds, roundsOf } from '../src/rounds.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -16,7 +17,7 @@ const open = (title) => ({ title, status: 'open' });
 const done = (title) => ({ title, status: 'resolved' });
 const report = (headSha, ...findings) => ({ pr: 5, headSha, findings });
 const fix = (headSha, more = {}) => ({ pr: 5, headSha, requestedAt: `2026-01-01T00:00:00Z ${headSha}`, status: 'new', note: '', findings: [open('X')], answers: [], ...more });
-const conflictOnly = (headSha) => fix(headSha, { findings: [], conflict: { base: 'main' } });
+const conflictOnly = (headSha, more = {}) => fix(headSha, { findings: [], conflict: { base: 'main' }, ...more });
 const of = (history) => roundsOf(5, { 5: history });
 
 async function folder(t) {
@@ -68,6 +69,56 @@ test('from before the copies: a resolved finding or a request gives at least one
   assert.deepEqual(of({ reports: [report('b', done('W'), open('X')), report('c', done('W'), done('X'))] }), { rounds: 2, atLeast: true });
 });
 
+const question = (title, status = 'open') => ({ title, status, severity: 'question' });
+const answered = (title, asks, more = {}) => ({ question: title, headSha: 'a', asks, own: '', ...more });
+const asked = (status) => [report('a', question('Q')), report('b', question('Q', status))];
+
+test('a solved finding that is said in other words later is no extra round', () => {
+  const reports = [report('a', open('X')), report('b', done('X')), report('c', done('X, said otherwise'))];
+  assert.deepEqual(of({ reports, fixes: [fix('a')] }), { rounds: 1, atLeast: false });
+  assert.deepEqual(of({ reports }), { rounds: 1, atLeast: false });
+  assert.deepEqual(of({ security: reports }), { rounds: 1, atLeast: false });
+});
+
+test('a question that is closed because its answer asks nothing is no round', () => {
+  const reports = asked('resolved');
+  for (const asks of ['nothing', 'later']) assert.deepEqual(of({ reports, answers: [answered('Q', asks)] }), { rounds: 0, atLeast: false });
+  // The answer asks a change and the question is closed: the coder made it.
+  assert.deepEqual(of({ reports, answers: [answered('Q', 'fix')] }), { rounds: 1, atLeast: false });
+  // The newest answer about this commit counts.
+  assert.deepEqual(of({ reports, answers: [answered('Q', 'nothing'), answered('Q', 'fix', { headSha: 'z' })] }), { rounds: 0, atLeast: false });
+  // Also under another title.
+  assert.deepEqual(of({ reports: [report('a', question('Q')), report('b', done('Q, said otherwise'))], answers: [answered('Q', 'nothing')] }), { rounds: 0, atLeast: false });
+});
+
+test('a finding that comes back after it was solved, and is solved again, is a second round', () => {
+  const reports = [report('a', open('X')), report('b', done('X')), report('c', open('X')), report('d', done('X'))];
+  assert.deepEqual(of({ reports }), { rounds: 2, atLeast: false });
+  assert.deepEqual(of({ security: reports }), { rounds: 2, atLeast: false });
+});
+
+test('where the reports can’t tell, the count says “at least”', () => {
+  // A closed question with no answer on the board, or an answer in the user’s own words: that can ask anything.
+  assert.deepEqual(of({ reports: asked('resolved') }), { rounds: 0, atLeast: true });
+  assert.deepEqual(of({ reports: asked('resolved'), answers: [answered('Q', 'fix', { own: 'Leave it as it is.' })] }), { rounds: 0, atLeast: true });
+  assert.deepEqual(of({ reports: [report('b', question('Q', 'resolved'))] }), { rounds: 0, atLeast: true });
+  // With a request about that commit, the round is known.
+  assert.deepEqual(of({ reports: asked('resolved'), fixes: [fix('a')] }), { rounds: 1, atLeast: false });
+  // One finding is gone, one is solved and one is open, each under a title of its own.
+  assert.deepEqual(of({ reports: [report('a', open('X')), report('b', done('Other'), open('New'))] }), { rounds: 0, atLeast: true });
+  // Solved without ever being open in a report.
+  assert.deepEqual(of({ reports: [report('a'), report('b', done('W'))] }), { rounds: 0, atLeast: true });
+});
+
+test('readRounds hands the answers to the questions to the count', async (t) => {
+  const root = await folder(t);
+  await keepReport(root, 'p', 5, report('a', question('Q')));
+  await keepReport(root, 'p', 5, report('b', question('Q', 'resolved')));
+  await utimes(join(root, 'data', 'p', 'reviews', 'rounds', '5-a.json'), new Date(1000), new Date(1000));
+  await writeReviewAnswer(root, 'p', { n: 1, pr: 5, ...answered('Q', 'nothing') });
+  assert.deepEqual(roundsOf(5, (await readRounds(root, 'p')).byPr), { rounds: 0, atLeast: false });
+});
+
 test('a new version about the same commit replaces its copy; one about a new commit stands next to it', async (t) => {
   const root = await folder(t);
   await keepReport(root, 'p', 5, report('aa1', open('X')));
@@ -95,14 +146,82 @@ test('a copy that can’t be made gives a notice', async (t) => {
   assert.match(notice, /could not keep a copy of a review report/);
 });
 
-test('every request to fix gets a copy; "My review is done" and only a conflict do not replace one', async (t) => {
+test('every request to fix gets a copy; "My review is done" and only a conflict do not replace a sent one', async (t) => {
   const root = await folder(t);
   await writeFix(root, 'p', fix('aa1'));
+  await writeFix(root, 'p', fix('aa1', { status: 'sent' }));
   await writeFix(root, 'p', fix('bb2'));
-  await writeFix(root, 'p', { kind: 'reviewed', pr: 5, headSha: 'cc3', findings: [] });
+  await writeFix(root, 'p', fix('bb2', { status: 'sent' }));
+  await writeFix(root, 'p', { kind: 'reviewed', pr: 5, headSha: 'cc3', requestedAt: 'later', findings: [] });
   assert.deepEqual(await names(root, 'fixes'), ['5-aa1.json', '5-bb2.json']);
   await writeFix(root, 'p', conflictOnly('bb2'));
   assert.equal((await read(root, 'fixes/rounds/5-bb2.json')).findings.length, 1);
+  // A new request about the same commit that is not sent yet leaves the sent one too.
+  await writeFix(root, 'p', fix('bb2', { requestedAt: 'again' }));
+  assert.equal((await read(root, 'fixes/rounds/5-bb2.json')).status, 'sent');
+});
+
+test('an unsent request that is replaced leaves no copy, and so is no round; a sent one keeps its copy', async (t) => {
+  const root = await folder(t);
+  const rounds = async () => roundsOf(5, (await readRounds(root, 'p', { fixes: await readFixes(root, 'p') })).byPr);
+  await writeFix(root, 'p', fix('aa1', { status: 'sent' }));
+  await writeFix(root, 'p', fix('bb2'));
+  await writeFix(root, 'p', fix('cc3'));
+  assert.deepEqual(await names(root, 'fixes'), ['5-aa1.json', '5-cc3.json']);
+  assert.deepEqual(await rounds(), { rounds: 2, atLeast: false });
+  await writeFix(root, 'p', { kind: 'reviewed', pr: 5, headSha: 'dd4', requestedAt: 'later', findings: [] });
+  assert.deepEqual(await names(root, 'fixes'), ['5-aa1.json']);
+  // About the same commit, by a request with only a conflict: the findings never reach the coder.
+  await writeFix(root, 'p', fix('ee5'));
+  await writeFix(root, 'p', conflictOnly('ee5', { requestedAt: 'after' }));
+  assert.deepEqual(await rounds(), { rounds: 1, atLeast: false });
+});
+
+test('a request that went out of date before it was sent gives no round', async (t) => {
+  const root = await folder(t);
+  await writeFix(root, 'p', fix('aa1'));
+  await writeFix(root, 'p', fix('aa1', { status: 'outdated' }));
+  assert.deepEqual(await names(root, 'fixes'), []);
+  const { byPr } = await readRounds(root, 'p', { fixes: await readFixes(root, 'p') });
+  assert.deepEqual(roundsOf(5, byPr), { rounds: 0, atLeast: false });
+  // Also when a copy of it is still there from before.
+  assert.deepEqual(of({ fixes: [fix('aa1', { status: 'outdated' })], request: fix('bb2', { status: 'outdated' }) }), { rounds: 0, atLeast: false });
+  // A sent one about the same commit stays.
+  await writeFix(root, 'p', fix('bb2', { status: 'sent' }));
+  await writeFix(root, 'p', fix('bb2', { requestedAt: 'again' }));
+  await writeFix(root, 'p', fix('bb2', { requestedAt: 'again', status: 'outdated' }));
+  assert.equal((await read(root, 'fixes/rounds/5-bb2.json')).status, 'sent');
+});
+
+test('a missing copy of a request is made again, and one that is behind is brought up to date', async (t) => {
+  const root = await folder(t);
+  const made = () => read(root, 'fixes/rounds/5-aa1.json');
+  await mkdir(join(root, 'data', 'p', 'fixes'), { recursive: true });
+  const keep = async () => keepFixes(root, 'p', await readFixes(root, 'p'));
+  const save = (value) => writeFile(join(root, 'data', 'p', 'fixes', '5.json'), JSON.stringify(value));
+  await save(fix('aa1'));
+  assert.deepEqual(await keep(), []);
+  // Made later than the request, so earlier requests of this pull request may be lost.
+  assert.deepEqual(await made(), { ...fix('aa1'), late: true });
+  assert.deepEqual(roundsOf(5, (await readRounds(root, 'p')).byPr), { rounds: 1, atLeast: true });
+  await save(fix('aa1', { status: 'sent' }));
+  assert.deepEqual(await keep(), []);
+  assert.deepEqual(await made(), { ...fix('aa1', { status: 'sent' }), late: true });
+  await writeFix(root, 'p', { kind: 'reviewed', pr: 5, headSha: 'cc3', requestedAt: 'later', findings: [] });
+  await keep();
+  assert.deepEqual(await names(root, 'fixes'), ['5-aa1.json']);
+});
+
+test('a copy of a request that can’t be made gives a notice, and the request stays as it was', async (t) => {
+  const root = await folder(t);
+  t.mock.method(console, 'error', () => {});
+  await mkdir(join(root, 'data', 'p', 'fixes'), { recursive: true });
+  await writeFile(join(root, 'data', 'p', 'fixes', 'rounds'), 'a file where the folder belongs');
+  await writeFix(root, 'p', fix('aa1'));
+  const before = await readFile(join(root, 'data', 'p', 'fixes', '5.json'), 'utf8');
+  const [notice] = await keepFixes(root, 'p', await readFixes(root, 'p'));
+  assert.match(notice, /could not keep a copy of the request to fix PR #5/);
+  assert.equal(await readFile(join(root, 'data', 'p', 'fixes', '5.json'), 'utf8'), before);
 });
 
 test('withdrawing a request that was not sent removes its copy, and one that was sent keeps it', async (t) => {
@@ -186,7 +305,7 @@ test('a broken copy of a request is left as it is and said; the request and the 
 /** A copy of the board with one pull request, a `gh` of its own and a data folder of its own. */
 async function board(t) {
   const dir = await mkdtemp(join(tmpdir(), 'agent-board-rounds-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const sha = 'a'.repeat(40);
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
@@ -206,6 +325,19 @@ async function board(t) {
 
 const right = (headSha) => ({ pr: 5, headSha, model: 'm', createdAt: '2026-01-02T00:00:00Z', summary: 'Fine.', conventions: 'The project has no such file.', part: 'A thing', about: ['A thing changes for everyone.', 'It belongs to the thing, which does something.'], verdictLine: 'Nothing found.', wouldMerge: true, checked: ['x'], findings: [] });
 
+/** Starts the server of that copy, and gives what reads the project from it. Only this server is stopped, before the folder goes. */
+async function serve(t, dir, env) {
+  const port = 5600 + Math.floor(Math.random() * 300);
+  const server = spawn(process.execPath, ['server.mjs'], { cwd: dir, env: { ...env, PORT: String(port) } });
+  const gone = new Promise((resolve) => server.once('exit', resolve));
+  t.after(() => (server.kill(), gone));
+  await new Promise((resolve, reject) => {
+    server.stdout.once('data', resolve);
+    server.once('exit', (code) => reject(new Error(`The server stopped with ${code}`)));
+  });
+  return async () => (await fetch(`http://127.0.0.1:${port}/api/projects/p`)).json();
+}
+
 test('`check-report` keeps a copy of a right report and none of a wrong one', async (t) => {
   const { dir, env, sha, write } = await board(t);
   const check = (...args) => new Promise((resolve) => execFile(process.execPath, ['team.mjs', 'check-report', 'p', '5', ...args], { cwd: dir, env }, (e, out, err) => resolve({ code: e?.code ?? 0, out, err })));
@@ -222,17 +354,25 @@ test('`check-report` keeps a copy of a right report and none of a wrong one', as
   assert.deepEqual(await names(dir, 'reviews'), [`5-${sha}-security.json`, `5-${sha}.json`]);
 });
 
+test('the server makes the copy of a request that is missing, and says on the page when it can’t', async (t) => {
+  const { dir, env, sha } = await board(t);
+  const fixes = join(dir, 'data', 'p', 'fixes');
+  await mkdir(fixes, { recursive: true });
+  const asked = JSON.stringify(fix(sha));
+  await writeFile(join(fixes, '5.json'), asked);
+  const page = await serve(t, dir, env);
+  assert.ok(!(await page()).notices.some((n) => /keep a copy/.test(n)));
+  assert.deepEqual(await names(dir, 'fixes'), [`5-${sha}.json`]);
+  await rm(join(fixes, 'rounds'), { recursive: true });
+  await writeFile(join(fixes, 'rounds'), 'a file where the folder belongs');
+  assert.ok((await page()).notices.some((n) => /keep a copy of the request to fix PR #5/.test(n)));
+  assert.equal(await readFile(join(fixes, '5.json'), 'utf8'), asked);
+});
+
 test('the server makes a copy of a report it reads, and says on the page when it can’t', async (t) => {
   const { dir, env, sha, write } = await board(t);
   await write('5.json', right(sha));
-  const port = 5600 + Math.floor(Math.random() * 300);
-  const server = spawn(process.execPath, ['server.mjs'], { cwd: dir, env: { ...env, PORT: String(port) } });
-  t.after(() => server.kill());
-  await new Promise((resolve, reject) => {
-    server.stdout.once('data', resolve);
-    server.once('exit', (code) => reject(new Error(`The server stopped with ${code}`)));
-  });
-  const page = async () => (await fetch(`http://127.0.0.1:${port}/api/projects/p`)).json();
+  const page = await serve(t, dir, env);
   assert.ok(!(await page()).notices.some((n) => /keep a copy/.test(n)));
   assert.deepEqual(await names(dir, 'reviews'), [`5-${sha}.json`]);
   await rm(join(dir, 'data', 'p', 'reviews', 'rounds'), { recursive: true });
