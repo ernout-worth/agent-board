@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { applyAutoFix, boardRequest, OF } from '../src/auto-fix.mjs';
+import { applyAutoFix, boardRequest, HELD, OF } from '../src/auto-fix.mjs';
 import { buildBoard } from '../src/board.mjs';
-import { createAttempt, readAttempts, withdrawAttempt } from '../src/auto.mjs';
+import { createAttempt, noteSent, readAttempts, withdrawAttempt } from '../src/auto.mjs';
 import { applyOwnTickets, ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from '../src/own-tickets.mjs';
 import { startInstructions, statusText } from '../src/team.mjs';
 import { board, sleep } from './board-on-fake.mjs';
@@ -44,13 +44,13 @@ const reportOf = (findings, headSha = HEAD) => ({ headSha, createdAt: '2026-01-0
 const record = (more = {}) => ({ pr: 5, headSha: HEAD, ticket: 2, titles: ['Small'], at: '2026-01-02T00:00:00Z', ...more });
 
 /** An invented project: ticket 1 with pull request 5 and its report, ticket 2 open, ticket 3 closed. Gives { cards, card }. */
-function boardOf({ findings = [minor()], security = null, records = [], over = {}, fixes = {}, reportHead = null, body = '', unreadable = false } = {}) {
+function boardOf({ findings = [minor()], security = null, records = [], over = {}, fixes = {}, reportHead = null, securityHead = null, body = '', unreadable = false, roleOn = false } = {}) {
   const prs = [pull(5, 'A-1 · One', { closes: [1], headSha: HEAD, ...over })];
   const head = reportHead ?? prs[0].headSha;
   const { cards } = buildBoard({
     repo: 'example/demo', sessions: [], prs, fixes,
     issues: [issue(1, 'A-1 · One', { body }), issue(2, 'A-2 · Small one'), issue(3, 'A-3 · Done', { state: 'CLOSED' })],
-    reports: { 5: reportOf(findings, head) }, security: security ? { 5: reportOf(security, head) } : {}, securityRole: Boolean(security) || unreadable, unreadableSecurity: unreadable ? ['5'] : [],
+    reports: { 5: reportOf(findings, head) }, security: security ? { 5: reportOf(security, securityHead ?? head) } : {}, securityRole: roleOn || Boolean(security) || unreadable, unreadableSecurity: unreadable ? ['5'] : [],
   });
   applyOwnTickets(cards, records.length ? { 5: records } : {});
   return { cards, card: cards.find((c) => c.pr?.number === 5) };
@@ -58,7 +58,7 @@ function boardOf({ findings = [minor()], security = null, records = [], over = {
 const refusal = (made, more = {}) => ownTicketRefusal({ ...made, on: true, ticket: 2, ...more });
 const userFix = { pr: 5, headSha: HEAD, status: 'new', requestedAt: '2026-01-01T00:00:00Z', findings: [] };
 const boardFix = (more = {}) => ({ ...userFix, by: 'board', attempt: 1, of: OF, findings: [minor()], ...more });
-const attempt = (n, headSha, more = {}) => ({ pr: 5, n, of: OF, headSha, requestedAt: '2026-01-01T00:00:00Z', minorOnly: true, request: { findings: [{ title: 'Small' }], answers: [] }, ...more });
+const attempt = (n, headSha, more = {}) => ({ pr: 5, n, of: OF, headSha, requestedAt: '2026-01-01T00:00:00Z', minorOnly: true, request: { findings: [minor()], answers: [] }, ...more });
 
 test('when every rule holds, the command may give the ticket, with or without a request of the board', () => {
   assert.equal(refusal(boardOf()), null);
@@ -75,6 +75,8 @@ for (const [rule, made, more, sentence] of [
   ['no finding is without a kind', { findings: [minor('Small', { kind: undefined })] }, {}, REFUSED.security],
   ['no finding comes from the security report', { security: [minor('Safe')] }, {}, REFUSED.securityReport],
   ['the security report can be read', { unreadable: true }, {}, REFUSED.securityReport],
+  ['the security report is in, where one belongs', { roleOn: true, body: '**Sensitive:** yes' }, {}, REFUSED.securityWait],
+  ['the security report is about the newest commit', { security: [finding('important', 'Big')], securityHead: NEXT }, {}, REFUSED.securityWait],
   ['there is no important finding', { findings: [minor(), finding('important', 'Big')] }, {}, REFUSED.back],
   ['there is no important finding of security', { security: [finding('important', 'Big')] }, {}, REFUSED.back],
   ['there is no conflict', { over: { mergeable: 'CONFLICTING' } }, {}, REFUSED.back],
@@ -106,8 +108,8 @@ test('it also works after the round for minor findings, and after the merge', ()
 
 test('after the command the card does not go back, also not on a next commit, and two attempts are left', () => {
   const first = boardOf();
-  const made = ownTicketChoice(first.card, 2, { request: boardFix(), attempts: [attempt(1, HEAD)] });
-  assert.deepEqual([made.record.titles, made.record.ticket, made.record.dropped, made.removes], [['Small'], 2, boardFix().requestedAt, true]);
+  const made = ownTicketChoice(first.card, 2, { request: boardFix() });
+  assert.deepEqual([made.record.titles, made.record.ticket, made.removes], [['Small'], 2, true]);
   for (const over of [{}, { headSha: NEXT }]) {
     const { card } = boardOf({ records: [made.record], over });
     assert.equal(applyAutoFix([card], { on: true, attempts: { 5: [attempt(1, HEAD)] } }).size, 0);
@@ -120,16 +122,63 @@ test('after the command the card does not go back, also not on a next commit, an
   assert.deepEqual(boardRequest(important.card, what).findings.map((f) => f.title), ['Big']);
 });
 
-test('an attempt that was saved without its request is dropped too, and one that was sent still counts', () => {
-  const { card } = boardOf();
-  assert.equal(ownTicketChoice(card, 2, { attempts: [attempt(1, HEAD)] }).record.dropped, attempt(1, HEAD).requestedAt);
-  assert.equal(ownTicketChoice(card, 2, { request: boardFix({ status: 'sent' }), attempts: [attempt(1, HEAD)] }).record.dropped, undefined);
+/** What auto-fix makes of a card: its column, which attempt it shows, and why it stays. */
+const after = (made, attempts, fixes = {}) => {
+  const send = applyAutoFix([made.card], { on: true, attempts: { 5: attempts }, fixes });
+  return { column: made.card.column, n: made.card.autoFix?.n, held: made.card.autoHeld, send: send.get(5) };
+};
+
+test('only an attempt that nobody got, for findings that all have their own ticket, never happened', () => {
+  const records = [record()];
+  // Saved without its request: it never happened.
+  assert.equal(after(boardOf({ records }), [attempt(1, HEAD)]).n, undefined);
+  for (const [why, more] of [
+    ['it was sent', { sentAt: '2026-01-01T01:00:00Z' }],
+    ['the user withdrew it', { withdrawn: '2026-01-01T01:00:00Z' }],
+    ['it asked for an important finding', { request: { findings: [finding('important', 'Small')] } }],
+    ['it asked for a finding of security', { request: { findings: [minor('Small', { kind: 'security' })] } }],
+    ['it asked for the security report too', { request: { findings: [minor()], securityFindings: [minor('Safe')] } }],
+    ['it asked for a conflict too', { request: { findings: [minor()], conflict: { base: 'main' } } }],
+    ['one of its findings has no ticket', { request: { findings: [minor(), minor('Other')] } }],
+    ['it asked for no finding', { request: { findings: [] } }],
+    ['the record is of another commit', { headSha: NEXT }],
+  ]) assert.equal(after(boardOf({ records }), [attempt(1, HEAD, more)]).n, 1, why);
 });
 
-test('an attempt that was sent before a newer request is not dropped after the branch went back', () => {
-  const later = { ...boardFix(), headSha: NEXT, status: 'sent', requestedAt: '2026-01-03T00:00:00Z' };
-  const { record: made } = ownTicketChoice(boardOf().card, 2, { request: later, attempts: [attempt(1, HEAD)] });
-  assert.equal(made.dropped, undefined);
+test('a record written by hand takes no request away and gives no third round', () => {
+  const big = boardFix({ findings: [finding('important', 'Big')] });
+  const fixes = { 5: big };
+  const hand = boardOf({ findings: [finding('important', 'Big')], fixes, records: [record({ titles: ['Big'] })] });
+  assert.equal(after(hand, [], fixes).column, 'building');
+  assert.equal(hand.card.fix.requestedAt, big.requestedAt);
+  const sent = { 5: boardFix({ status: 'sent' }) };
+  assert.equal(after(boardOf({ fixes: sent, records: [record()] }), [], sent).column, 'building', 'the coder has it');
+  const C = 'c'.repeat(40);
+  const two = [attempt(1, HEAD, { sentAt: '2026-01-01T01:00:00Z' }), attempt(2, NEXT, { minorOnly: false, sentAt: '2026-01-01T02:00:00Z' })];
+  const third = after(boardOf({ findings: [finding('important', 'Big')], over: { headSha: C }, records: [record()] }), two);
+  assert.deepEqual([third.held, third.send], [HELD.twice, undefined]);
+});
+
+test('an important finding and one of security go back, also with the title of a finding that has its own ticket', () => {
+  const findings = [minor(), finding('important', 'Small'), minor('Small', { kind: 'security' })];
+  const { card, cards } = boardOf({ findings, records: [record()] });
+  state.data = data(card, cards);
+  const panel = ticketHtml(card, state.data, { project: 'demo', view: 'board', item: card.id });
+  assert.equal(panel.match(/class="own-ticket"/g).length, 1);
+  const what = applyAutoFix([card], { on: true }).get(5);
+  assert.deepEqual(boardRequest(card, what).findings.map((f) => [f.severity, f.kind]), [['important', 'bug'], ['minor', 'security']]);
+  assert.match(statusText({ name: 'Demo', columns: data(card).columns, cards: boardOf({ findings, records: [record()] }).cards }), /review report is in, 2 open findings\./);
+});
+
+test('an attempt keeps that its request was sent', async (t) => {
+  // On disk as sent, and not noted in the attempt yet: it counts all the same.
+  const sent = { 5: boardFix({ status: 'sent', sentAt: '2026-01-01T01:00:00Z' }) };
+  assert.equal(after(boardOf({ over: { headSha: NEXT }, records: [record()] }), [attempt(1, HEAD)], sent).n, 1);
+  const root = await mkdtemp(join(tmpdir(), 'own-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await createAttempt(root, 'p', attempt(1, HEAD));
+  assert.deepEqual(await noteSent(root, 'p', sent), []);
+  assert.equal((await readAttempts(root, 'p')).attempts[5][0].sentAt, '2026-01-01T01:00:00Z');
 });
 
 test('a withdrawal is written in the newest attempt of the commit, not in one that never happened', async (t) => {
@@ -144,14 +193,14 @@ test('a withdrawal is written in the newest attempt of the commit, not in one th
 
 test('a request that the board left on disk after the choice reaches nobody', () => {
   const fixes = { 5: boardFix() };
-  const { card } = boardOf({ fixes, records: [record({ dropped: fixes[5].requestedAt })] });
+  const { card } = boardOf({ fixes, records: [record()] });
   assert.equal(card.column, 'building');
   applyAutoFix([card], { on: true, fixes, attempts: { 5: [attempt(1, HEAD)] } });
   assert.deepEqual([card.fix, card.column], [null, 'review']);
 });
 
 test('a conflict on the same commit, after the command, gives a new request', () => {
-  const { card } = boardOf({ records: [record({ dropped: attempt(1, HEAD).requestedAt })], over: { mergeable: 'CONFLICTING' } });
+  const { card } = boardOf({ records: [record()], over: { mergeable: 'CONFLICTING' } });
   const what = applyAutoFix([card], { on: true, attempts: { 5: [attempt(1, HEAD)] } }).get(5);
   assert.deepEqual([what.send, what.attempt, what.n], [null, 1, 2]);
   assert.equal(boardRequest(card, what).conflict.base, 'main');
@@ -168,14 +217,16 @@ test('a file written by hand for an important finding, a finding of security or 
   assert.equal(applyAutoFix([safe.card], { on: true }).size, 1);
 });
 
-test('the records are saved next to each other, and one that can’t be read counts for nothing', async (t) => {
+test('the records are saved next to each other, and one that can’t be read counts for nothing and is named', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'own-tickets-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await saveOwnTicket(root, 'p', record());
   await saveOwnTicket(root, 'p', record({ ticket: 4, at: '2026-01-03T00:00:00Z' }));
   await writeFile(join(root, 'data', 'p', 'own-tickets', `6-${HEAD}.json`), '{"pr":6}');
-  const read = await readOwnTickets(root, 'p');
-  assert.deepEqual([Object.keys(read), read[5].map((r) => r.ticket)], [['5'], [2, 4]]);
+  await writeFile(join(root, 'data', 'p', 'own-tickets', `7-${HEAD}.json`), '{"pr":7,"ti');
+  const { records, notices } = await readOwnTickets(root, 'p');
+  assert.deepEqual([Object.keys(records), records[5].map((r) => r.ticket)], [['5'], [2, 4]]);
+  assert.deepEqual(notices.map((n) => n.match(/own-tickets\/(\d+)-/)[1]).sort(), ['6', '7']);
 });
 
 const data = (card, cards) => ({ id: 'demo', name: 'Demo', repo: 'example/demo', columns: [{ id: 'ready', title: 'Ready', hint: '' }, { id: 'building', title: 'Building', hint: '' }, { id: 'review', title: 'Your review', hint: '' }], cards: cards ?? [card], epics: [], briefs: [], plans: [], chats: [], choices: [], documents: [], requests: [], problems: [], notices: [], docs: [], releases: null, steps: null, specQuestions: 0 });
@@ -247,9 +298,12 @@ async function asked(t, findings) {
 }
 
 test('watch gives no command for a request where it would be refused', async (t) => {
-  const { woken } = await asked(t, [minor('Small', { kind: 'security' })]);
+  const { b, run, woken } = await asked(t, [minor('Small', { kind: 'security' })]);
   assert.equal(woken.pr, 5);
   assert.equal(woken.ownTicket, undefined);
+  await run('fix-sent', 'p', '5');
+  const saved = () => readFile(join(b.dir, 'data', 'p', 'auto-merge', 'fix-5-1.json'), 'utf8').then(JSON.parse);
+  await until(async () => (await b.get()) && (await saved()).sentAt, 'note that the attempt was sent');
 });
 
 test('watch gives the command, the command takes the request away, and the board asks no more', async (t) => {
@@ -260,6 +314,13 @@ test('watch gives the command, the command takes the request away, and the board
   await writeFile(join(b.dir, 'data', 'p', 'fixes', '5.json'), whole.slice(0, 20));
   await assert.rejects(run('own-ticket', 'p', '5', '2'), (e) => e.stderr.includes(REFUSED.unread) && e.stderr.includes('fixes/5.json'));
   await writeFile(join(b.dir, 'data', 'p', 'fixes', '5.json'), whole);
+  const cut = join(b.dir, 'data', 'p', 'own-tickets', `5-${head}.json`);
+  await mkdir(join(b.dir, 'data', 'p', 'own-tickets'));
+  await writeFile(cut, '{"pr":5,');
+  await assert.rejects(run('own-ticket', 'p', '5', '2'), (e) => e.stderr.includes(REFUSED.unread) && e.stderr.includes(`own-tickets/5-${head}.json`));
+  assert.ok((await b.get()).notices.some((n) => n.includes(`own-tickets/5-${head}.json`)), 'the page says it');
+  assert.ok((await run('status', 'p')).stdout.includes(`own-tickets/5-${head}.json`), 'status says it');
+  await rm(join(b.dir, 'data', 'p', 'own-tickets'), { recursive: true });
   assert.ok(await fix(), 'a refused command changes nothing');
   await assert.rejects(readdir(join(b.dir, 'data', 'p', 'own-tickets')), { code: 'ENOENT' });
   const switches = await readdir(join(b.dir, 'data', 'p', 'auto-merge'));

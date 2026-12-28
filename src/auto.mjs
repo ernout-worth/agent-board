@@ -243,6 +243,29 @@ export async function withdrawAttempt(root, id, pr, headSha, now = new Date()) {
 }
 
 /**
+ * Writes in its attempt that a request of the board went to the coder, while the request is still on disk: from then on the
+ * attempt counts, whatever a file of a small ticket says (D95). The server does this; no command writes in this folder.
+ * Gives a notice for each that could not be written.
+ */
+export async function noteSent(root, id, fixes = {}) {
+  const sent = Object.values(fixes).filter((f) => f.by === 'board' && f.status === 'sent');
+  if (!sent.length) return [];
+  const { attempts } = await readAttempts(root, id);
+  const notices = [];
+  for (const fix of sent) {
+    const attempt = (attempts[fix.pr] ?? []).find((a) => a.requestedAt === fix.requestedAt);
+    if (!attempt || attempt.sentAt) continue;
+    try {
+      await saveJson(attemptFile(root, id, attempt), { ...attempt, sentAt: fix.sentAt ?? fix.requestedAt });
+    } catch (e) {
+      if (!e.code) throw e;
+      notices.push(`The board could not note in data/${id}/auto-merge/ that the request of PR #${fix.pr} was sent: ${e.message}`);
+    }
+  }
+  return notices;
+}
+
+/**
  * Saves a request of the board: the attempt first, so a board that stops in between saves the request from it later.
  * `attempt` is null when it is saved already. False when its number is taken: then nothing is written.
  */

@@ -38,7 +38,7 @@ import { withTickets } from './src/releases.mjs';
 import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
-import { createSwitches, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
+import { createSwitches, noteSent, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { autoFix, buildWithReports, designPlaces, mapOf, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
@@ -204,6 +204,8 @@ async function projectData(project, force, wait, asked = null, send = new Map())
   const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null, ownTickets: demo ? demo.ownTickets(project.id) : null,
     blocked: !demo && unreadFor({ problems, mapUnread }), failed: await stuckOf(project) });
   notices.push(...fixing.notices);
+  // Before any click or request of this round can write over a request that was sent (D95).
+  if (!demo) notices.push(...(await noteSent(here, project.id, local.fixes)));
   for (const [number, what] of fixing.send) send.set(number, what);
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));

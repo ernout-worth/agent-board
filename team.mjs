@@ -405,7 +405,7 @@ async function main() {
     const project = projectOf(rest[0]);
     if (rest.length !== 3 || !/^[1-9]\d*$/.test(rest[1])) throw new Error('Use: node team.mjs own-ticket <project> <PR number> <ticket>');
     const pr = Number(rest[1]);
-    const { cards, auto, ownTickets, attempts, problems } = await readProject(project, here);
+    const { cards, auto, ownTickets, problems } = await readProject(project, here);
     // What could not be read may be exactly what says no.
     if (problems.length) throw new Error([REFUSED.unread, ...problems].join('\n'));
     const card = cards.find((c) => c.pr?.number === pr);
@@ -415,7 +415,7 @@ async function main() {
     const request = (await readFixes(here, project.id))[pr] ?? null;
     const refused = ownTicketRefusal({ card, cards, on: auto.fix.on, request, records: ownTickets, ticket: target?.number ?? null });
     if (refused) throw new Error(refused);
-    const { record, removes } = ownTicketChoice(card, target.number, { request, attempts: attempts[pr] ?? [] });
+    const { record, removes } = ownTicketChoice(card, target.number, { request });
     // The record first: stopped in between, the board already leaves the request alone.
     await saveOwnTicket(here, project.id, record);
     if (removes) await removeFix(here, project.id, pr);

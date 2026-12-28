@@ -3,7 +3,7 @@
 // and at most two per pull request, and at most one of those is for minor findings only.
 import { fixRequest } from './actions.mjs';
 import { ticketTurn } from './turns.mjs';
-import { ownTicketOf } from '../public/own-tickets.js';
+import { allTicketed, ownTicketOf } from '../public/own-tickets.js';
 import { conflictBase, placeOf, securityPicksOf } from '../public/review.js';
 
 export const OF = 2;
@@ -21,8 +21,8 @@ export const HELD = {
 
 export const noLeadText = (code) => `No lead has picked this up. Type /team ${code} in Claude.`;
 
-/** A request the lead's choice of a ticket took away before it was sent (D95): that attempt never happened. */
-const dropped = (card, a) => Boolean(a.minorOnly) && !a.withdrawn && Boolean(card.ownDropped?.includes(a.requestedAt));
+/** A request for minor findings that all got their own ticket, and that was neither sent nor withdrawn (D95): that attempt never happened. */
+const dropped = (card, a) => !a.withdrawn && !a.sentAt && allTicketed(card, a.headSha, a.request);
 
 /** Which of the two an attempt is: its number without the ones before it that never happened. */
 const nthOf = (card, attempts, a) => a.n - attempts.filter((x) => x.n < a.n && dropped(card, x)).length;
@@ -112,20 +112,22 @@ export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, cod
     if (!pr) continue;
     // A request of the board ends with its pull request: nothing of it is sent, said or copied after that.
     // One that was marked outdated (a reopened pull request) reaches nobody either, so the card goes by its reports again.
-    if (card.fix?.by === 'board' && (pr.state !== 'OPEN' || card.fix.status === 'outdated' || card.ownDropped?.includes(card.fix.requestedAt))) {
+    if (card.fix?.by === 'board' && (pr.state !== 'OPEN' || card.fix.status === 'outdated' || (card.fix.status === 'new' && allTicketed(card, card.fix.headSha, card.fix)))) {
       const asked = card.turn?.line === 'a fix was asked for';
       card.fix = null;
       if (pr.state === 'OPEN' && card.column === 'building' && !pr.isDraft) card.column = card.reportCurrent ? 'review' : 'prereview';
       if (asked) card.turn = ticketTurn(card);
     }
     const { fix } = card;
-    const mine = attempts[pr.number] ?? [];
+    const request = fixes[pr.number] ?? null;
+    // A request that is on disk as sent says so itself, also before the server has noted it in the attempt.
+    const mine = (attempts[pr.number] ?? []).map((a) => (request?.status === 'sent' && request.requestedAt === a.requestedAt ? { ...a, sentAt: request.sentAt ?? a.requestedAt } : a));
     // Numbered as they count: an attempt that never happened is not shown.
     const shown = mine.filter((a) => !dropped(card, a)).map((a) => ({ ...a, n: nthOf(card, mine, a) }));
     if (shown.length && pr.state !== 'MERGED') card.autoFix = { n: shown.at(-1).n, of: OF, attempts: shown.map(attemptView) };
     if (fix?.by === 'board' && fix.status === 'new' && now - Date.parse(fix.requestedAt) >= NO_LEAD_AFTER) card.noLead = noLeadText(code);
     if (!on || card.column !== 'review' || broken.has(pr.number)) continue;
-    const what = decide(card, mine, fixes[pr.number] ?? null);
+    const what = decide(card, mine, request);
     if (what?.held) card.autoHeld = what.held;
     else if (what) {
       send.set(pr.number, what);
