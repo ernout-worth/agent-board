@@ -31,9 +31,13 @@ export function topHtml(d, waiting, ui) {
 }
 
 const DRAWN = new WeakMap(); // map -> its drawing, so a refresh doesn't search for it again
-const drawingOf = (map, name) => {
-  if (!DRAWN.has(map)) DRAWN.set(map, draw(map, { name }));
-  return DRAWN.get(map);
+/** The drawing that starts from `memory`, the places of last time. */
+const drawingOf = (map, name, memory) => {
+  const last = DRAWN.get(map);
+  if (last?.name === name && last.places.memory === memory) return last.places;
+  const places = draw(map, { name, memory });
+  DRAWN.set(map, { name, places });
+  return places;
 };
 
 /**
@@ -98,7 +102,8 @@ function wordsHtml(map, c) {
 function madeHtml(map, c) {
   if (!map.parts.length) return '<p class="muted">The map names no parts yet.</p>';
   const modules = new Set(modulesOf(map).map((m) => m.part.slug));
-  const places = drawingOf(map, c.name);
+  const places = drawingOf(map, c.name, c.memory);
+  c.remember?.(places.memory);
   const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
   const inside = (road) => !outside.has(road.a) && !outside.has(road.b);
   const lines = places.roads.filter(inside).length;
@@ -154,7 +159,8 @@ function ioHtml(map, c) {
   return rows.length ? `<p class="muted">Everything the product gives to, or gets from, the outside.</p><ul class="v-io">${rows.join('')}</ul>` : '<p class="muted">The map names nobody and nothing outside the product yet.</p>';
 }
 
-/** The switch and the chosen view. `c`: { name, view, flow, chosen, folds, link(p), to(p), plain, inl, badge }. */
+/** The switch and the chosen view. `c`: { name, view, flow, chosen, folds, link(p), to(p), plain, inl, badge } and, for the
+ * places of the drawing, `memory` (what was kept) and remember(memory). */
 export function viewsHtml(map, c) {
   const view = VIEWS.some(([id]) => id === c.view) ? c.view : 'made';
   return `<div class="v-switch"><div class="seg" role="group" aria-label="View">${VIEWS.map(([id, name]) => `<button type="button" id="view-${id}" data-specs-view="${id}" aria-pressed="${id === view}">${name}</button>`).join('')}</div>

@@ -96,8 +96,10 @@ test('a long word in a line that is in no step does not push the page sideways',
 
 // The demo's project with the large invented map in place of its own.
 const withLargeMap = async (page, change = (text) => text) => {
-  const text = change(readFileSync(new URL('../test/large-map.md', import.meta.url), 'utf8'));
+  const map = readFileSync(new URL('../test/large-map.md', import.meta.url), 'utf8');
   await page.route('**/api/projects/demo', async (route) => {
+    // Asked again each time, so a test can change the map while the page is open.
+    const text = change(map);
     const response = await route.fetch();
     const data = await response.json();
     await route.fulfill({ response, json: { ...data, map: { ...data.map, text } } });
@@ -107,12 +109,13 @@ const sideways = (page) => page.evaluate(() => document.documentElement.scrollWi
 
 test('in the drawing of a large map no text falls out of a block or the name of a frame', async ({ page }) => {
   // One first sentence that is far too long for a block.
-  await withLargeMap(page, (text) => text.replace('Where a librarian helps a reader.', `Where a librarian helps a reader ${'and helps once more '.repeat(8)}all day.`));
+  let extra = '';
+  await withLargeMap(page, (text) => text.replace('Where a librarian helps a reader.', `Where a librarian helps a reader ${'and helps once more '.repeat(8)}all day.`).replace('## Reader\n', `${extra}## Reader\n`));
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/#/demo/specs');
   await expect(page.locator('.d-box')).toHaveCount(22);
   await expect(page.locator('.d-name')).toHaveCount(3);
-  const out = await page.evaluate(() => {
+  const spilled = () => page.evaluate(() => {
     const over = [...document.querySelectorAll('.d-box')].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.id);
     // A frame's name ends above what the frame holds.
     const low = [...document.querySelectorAll('.d-holder')].filter((li) => {
@@ -121,7 +124,12 @@ test('in the drawing of a large map no text falls out of a block or the name of 
     }).map((li) => li.querySelector('.d-name').id);
     return [...over, ...low];
   });
-  expect(out).toEqual([]);
+  expect(await spilled()).toEqual([]);
+  // And from the places of last time: a new part with a long name, in a frame that has no empty place.
+  extra = '## Returns and reservations correspondence\nWrites the letters about what is late or waiting.\n- place: middle, module, in Lending\n- to Loans: what is late\n\n';
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('.d-box')).toHaveCount(23);
+  expect(await spilled()).toEqual([]);
   expect(await sideways(page)).toBe(0);
 });
 
@@ -152,4 +160,38 @@ test('the button under the drawing opens what goes in and out, with the keyboard
   await page.goto('/#/demo/specs');
   await page.locator('.d-panel').getByRole('button', { name: 'What goes in and out?' }).click();
   await expect(control(page, 'io')).toBeFocused();
+});
+
+// Where each of these blocks stands among them: which row, and which column, whatever the room between them is.
+const spots = (page, ids) => page.evaluate((all) => {
+  const boxes = all.map((id) => document.getElementById(id).getBoundingClientRect());
+  const ranks = (side) => {
+    const at = [...new Set(boxes.map((box) => Math.round(box[side])))].sort((a, b) => a - b);
+    return boxes.map((box) => at.indexOf(Math.round(box[side])));
+  };
+  const [x, y] = [ranks('x'), ranks('y')];
+  return all.map((id, i) => `${id} ${x[i]},${y[i]}`);
+}, ids);
+
+test('when the map changes while the page is open the blocks stay where they stood, also after a reload', async ({ page }) => {
+  let extra = '';
+  await withLargeMap(page, (text) => text.replace('## Reader\n', `${extra}## Reader\n`));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#/demo/specs');
+  await expect(page.locator('.d-box')).toHaveCount(22);
+  const ids = await page.locator('.d-box').evaluateAll((all) => all.map((box) => box.id));
+  const before = await spots(page, ids);
+
+  extra = '## Study room\nA room to read in.\n- place: middle\n- to Website: a free hour\n\n';
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('.d-box')).toHaveCount(23);
+  expect(await spots(page, ids)).toEqual(before);
+  await page.reload();
+  await expect(page.locator('.d-box')).toHaveCount(23);
+  expect(await spots(page, ids)).toEqual(before);
+  // Without what was kept, the same map is drawn another way.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.locator('.d-box')).toHaveCount(23);
+  expect(await spots(page, ids)).not.toEqual(before);
 });

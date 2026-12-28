@@ -168,6 +168,36 @@ test('no two lines lie on top of each other over a stretch', () => {
   for (const [i, map] of maps.entries()) assert.deepEqual(stacked(draw(map)), [], `map ${i}`);
 });
 
+// The same guards for a drawing that starts from the places of another map: a line less, a part less, one more.
+const changed = (map) => {
+  const [first] = map.parts.filter((p) => !p.outside);
+  const last = map.parts.at(-1);
+  const extra = { ...last, name: 'Extra', slug: 'extra', parent: first?.slug ?? null, outside: false, place: null };
+  return [
+    { ...map, links: map.links.slice(1) },
+    { ...map, parts: map.parts.filter((p) => p !== last), links: map.links.filter((l) => l.from !== last.slug && l.to !== last.slug) },
+    { ...map, parts: [...map.parts, extra], links: [...map.links, { from: 'extra', to: last.slug, text: 'x', step: null }] },
+  ];
+};
+
+test('with the places of last time no line is lost, hidden under another or drawn through a block', () => {
+  const maps = [...Object.values(MAPS).map((text) => parseMap(text)), ...Object.values(HARD), CROWDED, ...inventedMaps(150)];
+  for (const [i, map] of maps.entries()) {
+    const { memory } = draw(map);
+    // Each change once from the map as it was, and then one after the other from the places that gave.
+    let chain = memory;
+    for (const [j, next] of changed(map).entries()) {
+      for (const from of [memory, chain]) {
+        const d = draw(next, { memory: from });
+        holds(next, d);
+        clear(d);
+        assert.deepEqual(stacked(d), [], `map ${i}, change ${j}`);
+      }
+      chain = draw(next, { memory: chain }).memory;
+    }
+  }
+});
+
 test('one road per pair of parts, with an arrow at each end where something arrives', () => {
   const map = mapOf(part('Shop', 'place: middle', 'to Till: a', 'to Till: b', 'from Till: c'), part('Till', 'place: middle'));
   const [road, ...others] = draw(map).roads;
