@@ -32,8 +32,8 @@ const files = (d) => d.screens.map((s) => s.file);
 
 test('three folders give three designs, each with its screens in the order of its canvas.json', async (t) => {
   const own = await folder(t, {
-    'returns/a.html': 'a', 'returns/b.html': 'b', 'returns/c.html': 'c',
-    'returns/canvas.json': canvas({ 'c.html': { title: 'First', x: 0, y: 0, w: 390, h: 700 }, 'a.html': { x: 1, y: 0 }, 'b.html': { x: 0, y: 1 } }),
+    'Returns/a.html': 'a', 'Returns/b.html': 'b', 'Returns/c.html': 'c',
+    'Returns/canvas.json': canvas({ 'c.html': { title: 'First', x: 0, y: 0, w: 390, h: 700 }, 'a.html': { x: 1, y: 0 }, 'b.html': { x: 0, y: 1 } }),
     'account/in.html': 'in',
     'account/canvas.json': canvas({}, { title: 'Signing in', brief: 'accounts', replaces: 'login' }),
     'checkout/pay.html': 'pay',
@@ -41,9 +41,9 @@ test('three folders give three designs, each with its screens in the order of it
   });
   const { designs, notices } = await readDesigns({ own, configured: null }, [{ slug: 'returns' }, { slug: 'other' }]);
   assert.deepEqual(notices, []);
-  assert.deepEqual(designs.map((d) => [d.id, d.title, d.brief, d.replaces]), [['account', 'Signing in', 'accounts', 'login'], ['checkout', 'checkout', null, null], ['returns', 'returns', 'returns', null]]);
+  assert.deepEqual(designs.map((d) => [d.id, d.title, d.brief, d.replaces]), [['account', 'Signing in', 'accounts', 'login'], ['checkout', 'checkout', null, null], ['Returns', 'Returns', 'returns', null]]);
   assert.deepEqual(files(designs[2]), ['c.html', 'a.html', 'b.html']);
-  assert.deepEqual(designs[2].screens[0], { key: 'returns/c.html', file: 'c.html', title: 'First', w: 390, h: 700, x: 0, y: 0 });
+  assert.deepEqual(designs[2].screens[0], { key: 'Returns/c.html', file: 'c.html', title: 'First', w: 390, h: 700, x: 0, y: 0 });
 });
 
 test('one flat folder from config.json is one design, with the screens and addresses of before', async (t) => {
@@ -88,6 +88,39 @@ test('no canvas.json, a broken one or a folder without a sketch: the folder name
   assert.equal(notices.length, 1);
   assert.match(notices[0], /canvas\.json of the design broken can’t be read/);
   assert.deepEqual(await readDesigns({ own: join(own, 'none'), configured: join(own, 'none either') }), { designs: [], notices: [] });
+});
+
+// Without read rights needs a system that has them, and a user they hold for.
+const noRights = process.platform === 'win32' || process.getuid?.() === 0;
+
+test('a folder or canvas.json the board may not read is named, and the other designs stay', { skip: noRights }, async (t) => {
+  const root = await folder(t, {
+    'own/good/a.html': 'a', 'own/shut/b.html': 'b', 'own/bare/notes.md': 'no sketch', 'own/titled/c.html': 'c', 'own/titled/canvas.json': canvas({}, { title: 'Hidden' }),
+    'own/listed/d.html': 'd', 'ux/flat.html': 'f', 'half/inner/e.html': 'e',
+  });
+  const locked = [['own/shut', 0o000], ['own/bare', 0o000], ['own/titled/canvas.json', 0o000], ['own/listed', 0o600], ['ux', 0o000], ['half', 0o600]];
+  for (const [name, mode] of locked) await chmod(join(root, name), mode);
+  // Registered after the folder's own removal, so it has to give the rights back before that can work.
+  const open = async () => Promise.all(locked.map(([name]) => chmod(join(root, name), 0o700)));
+  try {
+    const places = { own: join(root, 'own'), configured: join(root, 'ux') };
+    const { designs, notices } = await readDesigns(places);
+    assert.deepEqual(designs.map((d) => [d.id, d.title]), [['good', 'good'], ['listed', 'listed'], ['titled', 'titled']]);
+    for (const name of ['own/shut', 'own/bare', 'ux']) assert.equal(notices.filter((n) => n.includes(`${join(root, name)} can’t be read (EACCES)`)).length, 1, `${name}: ${notices.join(' | ')}`);
+    assert.ok(notices.some((n) => /canvas\.json of the design titled can’t be read/.test(n)), notices.join(' | '));
+    assert.equal((await designFile(places, 'good/a.html')).path, 'a.html');
+    for (const path of ['shut/b.html', 'listed/d.html', 'flat.html']) assert.equal(await designFile(places, path), null, path);
+    // A folder that may be listed but not entered: what is under it is named too.
+    const half = await readDesigns({ own: places.own, configured: join(root, 'half') });
+    assert.ok(half.notices.some((n) => n.includes(`${join(root, 'half', 'inner')} can’t be read`)), half.notices.join(' | '));
+    assert.ok(half.designs.some((d) => d.id === 'good'));
+  } finally {
+    await open();
+  }
+});
+
+test('an error nobody expects is passed on', async () => {
+  await assert.rejects(readDesigns({ own: 'a\0b', configured: null }), { code: 'ERR_INVALID_ARG_VALUE' });
 });
 
 test('a path out of the folder of a design is refused, also by way of a link', async (t) => {
@@ -157,6 +190,7 @@ test('the server finds the designs by itself and serves a sketch from its own fo
     await put('package.json', '{"type":"module"}');
     await put('data/shop/designs/returns/form.html', '<h1>Return form</h1>');
     await put('data/shop/briefs/returns.md', '# Returns\n');
+    await put('data/shop/designs/returns/canvas.json', '{ not json');
     await put('data/shop/answers.html', 'not a sketch');
     await put('shop/ux/home.html', '<h1>Home</h1>');
     await put('secret.html', 'secret');
@@ -176,6 +210,7 @@ test('the server finds the designs by itself and serves a sketch from its own fo
     });
     const data = JSON.parse((await get(port, '/api/projects/shop')).body);
     assert.deepEqual(data.designs.map((d) => [d.id, d.brief, d.screens.map((s) => s.key)]), [['ux', null, ['home.html']], ['returns', 'returns', ['returns/form.html']]]);
+    assert.ok(data.notices.some((n) => /canvas\.json of the design returns can’t be read/.test(n)), data.notices.join(' | '));
     const strict = "default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'self'; sandbox";
     for (const [path, text] of [['/designs/shop/home.html', 'Home'], ['/designs/shop/returns/form.html', 'Return form']]) {
       const res = await get(port, path);

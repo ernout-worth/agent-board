@@ -14,6 +14,19 @@ const unlessGone = (value) => (e) => {
   throw e;
 };
 
+/** Throws every error but the one for a folder or file the board may not read. */
+const unlessDenied = (e) => {
+  if (e.code !== 'EACCES' && e.code !== 'EPERM') throw e;
+};
+
+/** What `reading` gives. May the board not read it, then `otherwise`, and `notices` names the folder; the others go on. */
+const allowed = (reading, dir, otherwise, notices) =>
+  reading.catch((e) => {
+    unlessDenied(e);
+    notices.push(`The sketches in ${dir} can’t be read (${e.code}).`);
+    return otherwise;
+  });
+
 /** A backslash or a control character in a name has no place in an address. */
 const addressable = (name) => !/[\\\x00-\x1f]/.test(name);
 
@@ -48,17 +61,19 @@ async function sketchesIn(dir) {
  * same name gets `-2`. `flat` marks the folder in config.json itself, whose sketches keep their address without the id.
  * One folder that is reached both ways is one design.
  */
-async function designFolders({ own, configured }) {
-  const listed = [...(await foldersIn(own)), ...(configured ? [configured, ...(await foldersIn(configured))] : [])];
-  const flatDir = configured && (await realpath(configured).catch(unlessGone(null)));
+async function designFolders({ own, configured }, notices = []) {
+  const under = (dir) => allowed(foldersIn(dir), dir, [], notices);
+  const realOf = (dir) => allowed(realpath(dir).catch(unlessGone(null)), dir, null, notices);
+  const listed = [...(await under(own)), ...(configured ? [configured, ...(await under(configured))] : [])];
+  const flatDir = configured && (await realOf(configured));
   const seen = new Set();
   const ids = new Set();
   const folders = [];
   for (const dir of listed) {
-    const real = await realpath(dir).catch(unlessGone(null));
+    const real = await realOf(dir);
     if (!real || seen.has(real)) continue;
     seen.add(real);
-    const sketches = await sketchesIn(dir);
+    const sketches = await allowed(sketchesIn(dir), dir, [], notices);
     if (!sketches.length) continue;
     const name = basename(resolve(dir));
     let id = name;
@@ -74,14 +89,13 @@ const words = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const size = (v, otherwise) => (Number.isFinite(v) && v > 0 ? v : otherwise);
 const place = (v) => (Number.isFinite(v) ? v : 0);
 
-/** canvas.json of a folder. None, or a broken one, gives nothing; a broken one is said in `notices`. */
+/** canvas.json of a folder. None, or one that can’t be read, gives nothing; the latter is said in `notices`. */
 async function readCanvas({ id, dir }, notices) {
-  const inside = await within(dir, join(dir, 'canvas.json'));
-  if (!inside) return {};
   try {
-    return record(JSON.parse(await readFile(inside.file, 'utf8')));
+    const inside = await within(dir, join(dir, 'canvas.json'));
+    return inside ? record(JSON.parse(await readFile(inside.file, 'utf8'))) : {};
   } catch (e) {
-    if (!(e instanceof SyntaxError) && e.code !== 'EISDIR') throw e;
+    if (!(e instanceof SyntaxError) && e.code !== 'EISDIR') unlessDenied(e);
     notices.push(`canvas.json of the design ${id} can’t be read: ${e.message}`);
     return {};
   }
@@ -105,7 +119,7 @@ function screensOf({ id, flat, sketches }, canvas) {
  */
 export async function readDesigns(places, briefs = []) {
   const notices = [];
-  const folders = (await designFolders(places)).sort((a, b) => b.flat - a.flat || a.id.localeCompare(b.id));
+  const folders = (await designFolders(places, notices)).sort((a, b) => b.flat - a.flat || a.id.localeCompare(b.id));
   const designs = await Promise.all(
     folders.map(async (folder) => {
       const canvas = await readCanvas(folder, notices);
@@ -120,7 +134,8 @@ export async function readDesigns(places, briefs = []) {
       };
     }),
   );
-  return { designs, notices };
+  // One folder can be met twice on the way, so each thing is said once.
+  return { designs, notices: [...new Set(notices)] };
 }
 
 /**
@@ -134,6 +149,7 @@ export async function designFile(places, path) {
   const own = parts.length > 1 && (await designFolders(places)).find((f) => f.id === parts[0]);
   const dir = own ? own.dir : places.configured;
   if (!dir) return null;
-  const inside = await within(dir, join(dir, ...(own ? parts.slice(1) : parts)));
+  // A file the board may not read is not served; the tab's notice names its folder.
+  const inside = await within(dir, join(dir, ...(own ? parts.slice(1) : parts))).catch((e) => (unlessDenied(e), null));
   return inside && { root: inside.base, path: inside.file.slice(inside.base.length + (inside.base.endsWith(sep) ? 0 : 1)) };
 }
