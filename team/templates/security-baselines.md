@@ -9,8 +9,10 @@ of OWASP: only a code, a name and a link. The newest edition or version of each 
 - One line for every item of a list, and for ASVS for every chapter (never per requirement). The lines below are
   examples: add the others. An item you did not look at stays in the list, as "not looked at".
 - An outcome is one of: covered, partly, gap, does not apply (with the reason), not looked at.
-- After it what it hangs on: "Risk <number>" of docs/security.md, a decision, a ticket, or nothing.
-- Every item with "gap" is named under "Gaps".
+- After it only what it hangs on: "Risk <number>" of docs/security.md, a decision, a ticket, or nothing. After "does not
+  apply" the reason.
+- One item is one line, with one outcome.
+- Every item with "gap" is named under "Gaps". There only items that are "gap" or "partly".
 -->
 Compared: 2000-01-01, by the security specialist.
 

@@ -77,6 +77,10 @@ test('each mistake gives a line with its number, and the rest of the file still 
     ['Not compared: the shop has no API.', 'No API here.', /An item is written as/, 'No API here.'],
     ['## [OWASP ASVS](https://asvs.owasp.org/), version 5.0.0', '## OWASP ASVS', /A list starts with/, '## OWASP ASVS'],
     ['Compared: 2026-03-04', 'Compared: March', /Write this line as "Compared/, 'March'],
+    ['Not compared: the shop has no API.', '- no item here', /An item is written as/, 'no item here'],
+    ['## Gaps\n', '## Gaps\nA stray line.\n', /A gap is written as/, 'A stray line.'],
+    ['## [OWASP ASVS](https://asvs.owasp.org/), version 5.0.0', '## [OWASP API Security Top 10](https://asvs.owasp.org/), version 5.0.0', /"OWASP API Security Top 10" is there twice/, 'https://asvs'],
+    ['by the security specialist.', 'by the security specialist.\nCompared: 2026-03-05', /This date is there twice/, '2026-03-05'],
   ];
   for (const [from, to, message, where] of cases) {
     assert.ok(FILE.includes(from), from);
@@ -98,6 +102,65 @@ test('each mistake gives a line with its number, and the rest of the file still 
   named(both, at(FILE, 'API Security'), /not compared and yet has items/);
   named(FILE.replace('Compared:', 'Looked:'), 1, /no line "Compared:/);
   named('# Security baselines\n\nCompared: 2026-03-04, by the security specialist.\n', 1, /There is no list/);
+});
+
+const ITEM = (code, said) => `- ${code} [Name](https://example.test/${code}): ${said}`;
+const HEAD = ['# Security baselines', '', 'Compared: 2026-03-04, by the security specialist.', '', '## [A list](https://example.test/list), edition 2025'];
+const doc = (...lines) => [...HEAD, ...lines, ''].join('\n');
+
+test('a line that can be read in two ways is named, and its item never counts as covered', () => {
+  // Under an item: indented, whatever stands in front of it, or a word on a line of its own.
+  const under = [...['', '+ ', '* ', '1. ', '1) ', 'a) ', '• ', '– ', '> ', '**', '| '].map((mark) => `  ${mark}${ITEM('A05', 'gap').slice(2)}`), '  A05 Injection: gap', '  Not compared: no API.', '  gap', '  but partly', 'gap', '| A05 | gap |'];
+  for (const line of under) {
+    const model = parseBaselines(doc(ITEM('A01', 'covered. Risk 1'), line));
+    assert.ok(model.problems.some((p) => p.line === HEAD.length + 2), `${line}: ${JSON.stringify(model.problems)}`);
+    assert.equal(model.lists[0].items[0].outcome, null, line);
+    assert.equal(model.state, 'not compared', line);
+  }
+  // On the line of the item itself.
+  for (const said of ['covered, gap', 'covered, partly', 'covered, partly or gap', 'covered - not looked at', 'covered. Gap', 'covered: but partly', 'covered. Risk 1, gap', 'covered. Risk 1 (gap)', 'covered. But the till is open', `covered. ${ITEM('A05', 'gap').slice(2)}`, 'covered - [a gap](x)', 'covered. [A05](x)', 'does not apply, partly. No shop.', 'does not apply. Covered elsewhere.', 'covered or partly', 'partly/gap', 'covered (gap)']) {
+    const model = parseBaselines(doc(ITEM('A01', said)));
+    assert.ok(model.problems.some((p) => p.line === HEAD.length + 1), `${said}: ${JSON.stringify(model.problems)}`);
+    assert.equal(model.lists[0].items[0].outcome, null, said);
+  }
+  // A gap that names an item which says nothing is missing.
+  for (const said of ['covered', 'not looked at', 'does not apply. No till.']) {
+    const model = parseBaselines(doc(ITEM('A01', said), '', '## Gaps', '- The till stays open. Items: A01. Follow-up: no risk yet'));
+    assert.match(model.problems.map((p) => p.text).join(), /names it\. It is a gap or partly/, said);
+    assert.equal(model.lists[0].items[0].outcome, null, said);
+  }
+  // Under a gap: what could stand on its own is named, never taken as its rest.
+  const gap = ['', '## Gaps', '- The till stays open. Items: A01. Follow-up: Risk 1'];
+  for (const line of ['  + Another. Items: A01. Follow-up: no risk yet', '  1. Another one', '  • Another one', '  A05 [Name](x): gap', '  A05 Injection: gap', '  Not compared: no API.', '  Another gap. Items: A01. Follow-up: no risk yet', '  and more is missing']) {
+    const model = parseBaselines(doc(ITEM('A01', 'gap'), ...gap, line));
+    assert.ok(model.problems.length, `${line}: ${JSON.stringify(model.gaps)}`);
+  }
+  // Also before the gap is complete.
+  for (const line of ['  + Another', '  A05 [Name](x): gap', '  **Another**']) {
+    const model = parseBaselines(doc(ITEM('A01', 'gap'), '', '## Gaps', '- The till stays open.', line, '  Items: A01. Follow-up: no risk yet'));
+    assert.ok(model.problems.some((p) => p.line === HEAD.length + 5), `${line}: ${JSON.stringify(model.problems)}`);
+  }
+});
+
+test('every risk behind an item or a gap is read and checked', () => {
+  for (const said of ['covered. Risk 1 and 9', 'covered. Risk 1, 9', 'covered. Risks 1, 9', 'covered. Risks 1 and 9', 'covered. Risk #9', 'covered. Risk 1; risk 9', 'covered. Risk 1 & 9', 'covered. [Risk 9](security.md)', 'does not apply. See risks 1 and 9.', 'does not apply. See risk 1, risk 9.']) {
+    assert.deepEqual(parseBaselines(doc(ITEM('A01', said)), { risks: [1] }).problems.map((p) => p.text), ['Risk 9 is not in docs/security.md.'], said);
+  }
+  const gap = parseBaselines(doc(ITEM('A01', 'gap'), '', '## Gaps', '- Open. Items: A01. Follow-up: Risks 1 and 9, tickets #3, #4'), { risks: [1] });
+  assert.deepEqual([gap.problems.map((p) => p.text), gap.gaps[0].risks, gap.gaps[0].tickets], [['Risk 9 is not in docs/security.md.'], [1, 9], [3, 4]]);
+  // What it hangs on: nothing, a ticket, a decision however it is written.
+  for (const said of ['covered', 'covered.', 'covered. Decision 4', 'partly. D171 and ticket #12', 'covered. [decision 4](adr/0004.md)', 'covered. [Sign-in by mail](adr/0004.md), ADR-0004', 'gap. Risk 1.']) {
+    const model = parseBaselines(doc(ITEM('A01', said)));
+    assert.deepEqual(model.problems.filter((p) => !/is a gap, but/.test(p.text)), [], said);
+    assert.ok(model.lists[0].items[0].outcome, said);
+  }
+});
+
+test('a follow-up is a risk, a ticket or "no risk yet", and nothing else', () => {
+  for (const follow of ['', 'decision 4', 'D171', 'Risk 1, decision 4', 'no risk yet, Risk 1', 'the lead']) {
+    const model = parseBaselines(doc(ITEM('A01', 'gap'), '', '## Gaps', `- Open. Items: A01. Follow-up: ${follow}`));
+    assert.ok(model.problems.some((p) => /is no follow-up/.test(p.text)), `${follow}: ${JSON.stringify(model.problems)}`);
+  }
 });
 
 test('no file, or a file in which nothing was looked at, is "not compared"', () => {

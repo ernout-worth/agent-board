@@ -8,7 +8,35 @@ const HEADING = /^\[([^\]]+)\]\((https?:\/\/[^()\s]+)\),\s*(edition|version)\s+(
 const ITEM = /^-\s+([A-Z]+\d+)\s+(?:\[([^\]]+)\]\((https?:\/\/[^()\s]+)\)|([^:]*[^:\s]))\s*:\s*(.*)$/;
 const OUTCOME = new RegExp(`^(${OUTCOMES.join('|')})(?:\\s*[.,:;]\\s*|\\s+[-–—]\\s+|$)(.*)$`, 'i');
 const GAP = /^-\s+(.*?)\s*\bItems:\s*(.*?)\.?\s*\bFollow-up:\s*(.*?)\.?$/;
-const riskNumbers = (text) => [...text.matchAll(/\brisk\s+(\d+)\b/gi)].map((m) => Number(m[1]));
+const OTHER_OUTCOME = new RegExp(`^(?:(?:and|or|but)\\s+)?(?:${OUTCOMES.join('|')})\\b`, 'i');
+const OUTCOME_WORD = new RegExp(`\\b(?:${OUTCOMES.join('|')})\\b`, 'i');
+// A line that says something by itself, so it is never taken as the rest of the gap above it.
+const OWN_MARK = /^(?:[-+*•–—>#|]|\d+[.)]\s|[a-z]\)\s|\[[ x]?\])/i;
+const OWN_WORDS = /^(?:[A-Z]+\d+\s*(?:\[|[^:]*:)|(?:not )?compared\s*:)/i;
+const standsAlone = (line) => OWN_MARK.test(line) || OWN_WORDS.test(line.replace(/[*_`~]/g, ''));
+/** A link reads as its text; one to anything else, such as a decision with its own title, as a decision. */
+const unlinked = (text) => text.replace(/\[([^\]]+)\]\([^()\s]+\)/g, (_, said) => (/^(risk|ticket|decision|adr)/i.test(said) || OUTCOME_WORD.test(said) || /^(?!D\d)[A-Z]+\d+$/.test(said) ? said : 'D0'));
+
+/**
+ * What stands after an outcome or a follow-up: risks, tickets and decisions, such as "Risks 1 and 9, ticket #12".
+ * `unread` is the first part that is none of these, or null.
+ */
+function references(text) {
+  const out = { risks: [], tickets: [], decisions: 0, unread: null };
+  let after = null; // a number on its own goes with the word before it
+  for (const part of unlinked(text).replace(/\.+$/, '').split(/\s*(?:[,;&]|\.\s|\band\b)\s*/i).filter(Boolean)) {
+    const risk = /^risks?\s+#?(\d+)$/i.exec(part) ?? (after === 'risk' ? /^(\d+)$/.exec(part) : null);
+    const ticket = /^tickets?\s+#(\d+)$/i.exec(part) ?? (after === 'ticket' ? /^#(\d+)$/.exec(part) : null);
+    if (risk) [after] = ['risk', out.risks.push(Number(risk[1]))];
+    else if (ticket) [after] = ['ticket', out.tickets.push(Number(ticket[1]))];
+    else if (/^(?:(?:decision|adr)[\s-]+#?[\w.-]*\d[\w.-]*|D\d+[a-z]?)$/i.test(part)) [after] = [null, out.decisions++];
+    else out.unread ??= part;
+  }
+  return out;
+}
+
+/** The risks a reason names, in any way of writing more than one. */
+const riskNumbers = (text) => [...text.matchAll(/\brisks?\s+#?\d+(?:\s*(?:[,;&]|\band\b)\s*(?:risks?\s+)?#?\d+)*/gi)].flatMap((m) => m[0].match(/\d+/g).map(Number));
 
 const NOT_UNDERSTOOD = 'This line is not understood.';
 const ITEM_FORM = `${NOT_UNDERSTOOD} An item is written as "- <code> [<name>](<link>): <outcome>. <what it hangs on>".`;
@@ -62,13 +90,23 @@ export function parseBaselines(text, { risks = null } = {}) {
       else wrong(n, date ? 'This date is there twice. Only the first is read.' : `${NOT_UNDERSTOOD} Above the first list only the title and "Compared:" are read.`);
       return;
     }
-    if (/^\s/.test(raw) && !/^[-*#]/.test(line) && last) return void (last.text = `${last.text} ${line}`);
+    const above = last;
     last = null;
     if (inGaps) {
+      if (above && /^\s/.test(raw) && !standsAlone(line)) {
+        above.text = `${above.text} ${line}`;
+        return void (last = above);
+      }
       if (/^(-\s+)?none\.?$/i.test(line)) return;
       if (!line.startsWith('- ')) return wrong(n, GAP_FORM);
       last = { line: n, text: line, gap: true };
       return void written.push(last);
+    }
+    // An item is one line. What stands right under it could belong to it or not, so it gets no outcome.
+    if (above && !line.startsWith('- ')) {
+      above.doubt = true;
+      last = above;
+      if (/^\s/.test(raw)) return wrong(n, `An item is written on one line. ${ITEM_FORM}`);
     }
     const notCompared = /^Not compared:\s*(.*)$/i.exec(line);
     if (notCompared) {
@@ -90,10 +128,20 @@ export function parseBaselines(text, { risks = null } = {}) {
     }
     const [, code, linked, url = null, bare, said] = m;
     const outcome = OUTCOME.exec(said);
-    const item = { line: entry.line, code, name: linked ?? bare, url, outcome: outcome?.[1].toLowerCase() ?? null, note: (outcome ? outcome[2] : said).trim(), risks: riskNumbers(said) };
+    const word = outcome?.[1].toLowerCase() ?? null;
+    const note = (outcome ? outcome[2] : said).trim();
+    const reason = word === 'does not apply';
+    const hangs = reason ? null : references(note);
+    const item = { line: entry.line, code, name: linked ?? bare, url, outcome: entry.doubt ? null : word, note, risks: reason || !outcome ? riskNumbers(note) : [...hangs.risks] };
     if (!url) wrong(entry.line, `${code} has no link. Write it as "[<name>](<link>)".`);
     if (!outcome) wrong(entry.line, `The outcome of ${code} is one of: ${OUTCOMES.join(', ')}.`);
-    else if (item.outcome === 'does not apply' && !item.note) wrong(entry.line, `${code} "does not apply" has no reason.`);
+    else if (OTHER_OUTCOME.test(note)) {
+      item.outcome = null;
+      wrong(entry.line, `${code} has more than one outcome. Give it one.`);
+    } else if (hangs && hangs.unread !== null) {
+      item.outcome = null;
+      wrong(entry.line, `After the outcome of ${code} stands only what it hangs on: "Risk <number>", "ticket #<number>", a decision or nothing. "${hangs.unread}" is none of these.`);
+    } else if (reason && !note) wrong(entry.line, `${code} "does not apply" has no reason.`);
     if (codes.has(code)) wrong(entry.line, `${code} is there twice.`);
     codes.add(code);
     checkRisks(entry.line, item.risks);
@@ -107,12 +155,11 @@ export function parseBaselines(text, { risks = null } = {}) {
       continue;
     }
     const [, what, asked, follow] = m;
-    const gap = { line: entry.line, text: what, items: asked.split(',').map((c) => c.trim()).filter(Boolean), risks: riskNumbers(follow), tickets: [] };
-    for (const part of follow.split(',').map((p) => p.trim())) {
-      const ticket = /^ticket\s+#(\d+)$/i.exec(part);
-      if (ticket) gap.tickets.push(Number(ticket[1]));
-      else if (!/^(risk\s+\d+|no risk yet)$/i.test(part)) wrong(entry.line, `"${part}" is no follow-up. Use "Risk <number>", "ticket #<number>" or "no risk yet".`);
-    }
+    const none = /^no risk yet$/i.test(follow);
+    const found = references(none ? '' : follow);
+    const gap = { line: entry.line, text: what, items: asked.split(',').map((c) => c.trim()).filter(Boolean), risks: found.risks, tickets: found.tickets };
+    // A decision is no follow-up, and neither is nothing.
+    if (!none && (found.unread !== null || found.decisions || !(found.risks.length + found.tickets.length))) wrong(entry.line, `"${found.unread ?? follow}" is no follow-up. Use "Risk <number>", "ticket #<number>" or "no risk yet".`);
     if (!gap.items.length) wrong(entry.line, 'This gap names no item that asks for it.');
     for (const code of gap.items) if (!codes.has(code)) wrong(entry.line, `"${code}" is not an item in this file.`);
     checkRisks(entry.line, gap.risks);
@@ -123,7 +170,13 @@ export function parseBaselines(text, { risks = null } = {}) {
   for (const l of model.lists) {
     if (!l.items.length && l.reason === null && !written.some((e) => e.list === l)) wrong(l.line, `"${l.name}" has no items. A list that is not compared has a line "Not compared: <reason>".`);
     if (l.items.length && l.reason !== null) wrong(l.line, `"${l.name}" is not compared and yet has items.`);
-    for (const item of l.items) if (item.outcome === 'gap' && !asked.has(item.code)) wrong(item.line, `${item.code} is a gap, but no line under "## Gaps" names it.`);
+    for (const item of l.items) {
+      if (item.outcome === 'gap' && !asked.has(item.code)) wrong(item.line, `${item.code} is a gap, but no line under "## Gaps" names it.`);
+      if (asked.has(item.code) && ['covered', 'does not apply', 'not looked at'].includes(item.outcome)) {
+        wrong(item.line, `${item.code} is "${item.outcome}", but a line under "## Gaps" names it. It is a gap or partly.`);
+        item.outcome = null;
+      }
+    }
   }
   if (!dated) wrong(1, 'There is no line "Compared: <YYYY-MM-DD>, by the security specialist".');
   if (!model.lists.length) wrong(1, 'There is no list.');

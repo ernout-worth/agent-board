@@ -329,6 +329,7 @@ test('the baselines are a job of the security specialist, with the role file, th
   assert.deepEqual(roleOf(made), { role: 'security', job: 'baselines', about: { name: 'Demo' } });
   assert.match(made.then.message, /C:\/board\/team\/roles\/security\.md[\s\S]+"The baselines"[\s\S]+C:\/board\/team\/templates\/security-baselines\.md[\s\S]+node team\.mjs baselines demo [\s\S]+The user said about commit, push and PR/);
   assert.doesNotMatch(made.then.message, /First job|handoff|threat model: "The threat model"/);
+  assert.deepEqual(made.then.message.match(/The user said about commit.*$/gm), ['The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security-baselines.md)']);
   assert.throws(() => go({ securityDoc: false }), /no docs\/security\.md/);
   assert.throws(() => go({ project }), /not on for Demo/);
 });

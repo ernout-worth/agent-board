@@ -206,7 +206,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(`Brief: \`${brief.path}\``, `Write the plan and the tickets in: \`${boardDir}/data/${project.id}/plans/${brief.slug}/\``, `Ticket format: \`${boardDir}/team/templates/ticket.md\``, `Map of the specs: \`${project.repo ? 'docs/map.md' : `${boardDir}/data/${project.id}/map.md`}\`, format \`${boardDir}/team/templates/map.md\``);
     lines.push(ticketLines(project, 'ticket'));
   } else if (role === 'security') {
-    const go = 'The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security.md)';
+    const go = `The user said about commit, push and PR: "<the user's go>" (for a pull request with ${baselines ? 'docs/security-baselines.md' : 'docs/security.md'})`;
     if (threatModel) {
       if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
       title = titleOf('threatModel', project.name);
@@ -223,7 +223,6 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         `Your job now is the baselines: "The baselines" in your role file. Format: \`${boardDir}/team/templates/security-baselines.md\``,
         'Write it in `docs/security-baselines.md` on a branch of its own. A gap that shows an attack nobody thought of becomes a risk in `docs/security.md`, on the same branch.',
         `Check it, in \`${boardDir}\`: \`node team.mjs baselines ${project.id} <the full path of your docs/security-baselines.md>\``,
-        'The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security-baselines.md)',
       );
     } else if (brief) {
       if (brief.status !== 'approved' || !plan) throw new Error(`The brief "${brief.name}" needs to be approved and have a plan before the security specialist can read it.`);
