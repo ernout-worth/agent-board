@@ -2,6 +2,7 @@
 import { answerClick, fileItem, pickFile } from './brief-view.js';
 import { closesTo, designPanelHtml, fit, screenClick, screenKey } from './designs.js';
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
+import { foldKey, startsOpen } from './folds.js';
 import { focusRow, forgetMerged } from './merged.js';
 import { applyDraft, ticketClick, ticketHtml, want } from './ticket.js';
 import { $, href, render, route, state } from './shared.js';
@@ -29,14 +30,14 @@ export function renderPanel(d, r) {
   if (html !== panelHtml) {
     // The same ticket keeps its scroll position and opened findings when its data changes.
     const same = panelItem === r.item;
-    const open = same ? [...panel.querySelectorAll('details[open]')].map((x) => x.dataset.key) : [];
+    const was = new Map(same ? [...panel.querySelectorAll('details')].map((x) => [foldKey(x), x.open]) : []);
     const top = same ? panel.scrollTop : 0;
     const focus = same && panel.contains(document.activeElement) ? document.activeElement : null;
     const caret = focus?.selectionStart;
     panel.innerHTML = html;
     applyDraft(panel);
     panel.classList.toggle('wide', Boolean(design || file));
-    for (const x of panel.querySelectorAll('details')) x.open = open.includes(x.dataset.key);
+    for (const x of panel.querySelectorAll('details')) x.open = startsOpen(was, foldKey(x), x.hasAttribute('open'));
     panel.scrollTop = top;
     const screen = panel.querySelector('.screen');
     if (screen) fit.observe(screen);
@@ -47,6 +48,9 @@ export function renderPanel(d, r) {
       again.focus({ preventScroll: true });
       if (caret != null && again.setSelectionRange) again.setSelectionRange(caret, caret);
     }
+  } else {
+    // The same words can come with other ticks behind them, so those are put on the page again.
+    applyDraft(panel);
   }
   // The sentence about a merge lasts until the next ticket is opened.
   if (card && (!panel.open || openedOn !== r.item)) forgetMerged();
@@ -78,6 +82,12 @@ $('panel').addEventListener('click', async (e) => {
   if (e.target === $('panel') || e.target.closest('[data-close]')) return closePanel();
   if (screenClick(e)) return;
   if (answerClick(e)) return;
+  // A word in the text that points at a fold opens it, and the keyboard goes to its line.
+  const fold = e.target.closest('[data-open-fold]')?.dataset.openFold;
+  if (fold) {
+    $('panel').querySelector(`details[data-key="${fold}"]`).open = true;
+    return $(`${fold}-summary`).focus();
+  }
   const copy = e.target.closest('[data-copy]');
   if (copy) {
     await navigator.clipboard.writeText(copy.dataset.copy);

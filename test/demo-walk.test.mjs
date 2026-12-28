@@ -159,15 +159,15 @@ const CARD_PARTS = {
   movedAt: someCard('movedAt', (c, panel, p) => /<span class="foot">.*?<span>[^<]*(ago|just now)<\/span><\/span>/.test(p.board)),
   pr: someCard('pr', (c, panel) => has(section(panel, 'Pull request'), `#${c.pr.number} `)),
   otherPrs: someCard('otherPrs', (c, panel) => has(section(panel, 'Pull request'), 'Also ', `#${c.otherPrs[0].number} `)),
-  sessions: someCard('sessions', (c, panel) => has(section(panel, 'Agent'), escaped(c.sessions[0].title))),
-  reviewers: someCard('reviewers', (c, panel) => has(section(panel, 'Findings'), escaped(c.reviewers[0].title))),
-  fix: someCard('fix', (c, panel) => has(section(panel, 'Fix asked for'), 'An empty postcode is saved')),
-  fixMessage: someCard('fixMessage', (c, panel) => has(section(panel, 'Fix asked for'), 'data-copy="The user chose on the agent board')),
+  sessions: someCard('sessions', (c, panel) => has(section(panel, 'Agent') || section(panel, 'Sessions'), escaped(c.sessions[0].title))),
+  reviewers: someCard('reviewers', (c, panel) => has(section(panel, 'Sessions') || section(panel, 'Findings'), escaped(c.reviewers[0].title))),
+  fix: someCard('fix', (c, panel) => has(section(panel, 'Your decision'), 'An empty postcode is saved') && has(section(panel, 'Fix asked for'), 'Asked ')),
+  fixMessage: someCard('fixMessage', (c, panel) => has(section(panel, 'The fix message'), 'data-copy="The user chose on the agent board')),
   // The summary by "Your decision", and at the top what the pull request is about.
   report: someCard('report', (c, panel) => has(section(panel, 'Review report'), escaped(c.report.summary)) && Boolean(c.report.about) && has(panel, 'class="about-text"', escaped(c.report.about[0]))),
   reportCurrent: someCard('reportCurrent', (c, panel, p) => /<span class="tag waits">(\d+ findings?|No findings)<\/span>/.test(p.board)),
-  reviewAnswers: someCard('reviewAnswers', (c, panel) => has(section(panel, 'Findings'), '<strong>Your answer</strong>: “Ten”')),
-  outcomes: someCard('outcomes', (c, panel) => has(section(panel, 'Findings'), 'class="outcome ')),
+  reviewAnswers: someCard('reviewAnswers', (c, panel) => has(section(panel, 'Findings') || section(panel, 'Review report'), '<strong>Your answer</strong>: “Ten”')),
+  outcomes: someCard('outcomes', (c, panel) => has(panel, 'class="outcome ')),
   sensitive: someCard('sensitive', (c, panel) => has(panel, 'The security report is still to come.') && !c.securityReport),
   securityReport: someCard('securityReport', (c, panel) => has(section(panel, 'Security report'), escaped(c.securityReport.summary))),
   securityCurrent: someCard('securityCurrent', (c, panel) => has(panel, 'data-pick-security=')),
@@ -176,12 +176,13 @@ const CARD_PARTS = {
   securityFromSpecialist: someCard('securityFromSpecialist', (c, panel) => has(section(panel, 'Security report'), 'came from the security specialist')),
   reportSeen: null, // sent back with a click, never shown
   securitySeen: null,
-  securitySessions: someCard('securitySessions', (c, panel) => has(section(panel, 'Security report'), escaped(c.securitySessions[0].title))),
+  securitySessions: someCard('securitySessions', (c, panel) => has(section(panel, 'Sessions') || section(panel, 'Security report'), escaped(c.securitySessions[0].title))),
   together: someCard('together', (c, panel, p) => has(panel, '<p class="together">Together with ', `href="#/demo/board/${c.together[0].id}"`) && has(p.board, `Together with ${c.together[0].key}`)),
   holdsUp: someCard('holdsUp', (c, panel, p) => has(p.home, `>${c.holdsUp} ticket${c.holdsUp === 1 ? ' waits' : 's wait'} for this<`)),
   unblocks: someCard('unblocks', (c, panel) => has(section(panel, 'Unblocks'), escaped(c.unblocks[0].name))),
   epic: someCard('epic', (c, panel, p, d) => has(p.board, `<h3>${escaped(d.epics.find((e) => e.number === c.epic).name)}</h3>`)),
   brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),
+  turn: someCard('turn', (c, panel, p, d) => d.cards.some((x) => x.turn.who === 'designer') && has(p.board, 'With the designer', 'With the architect')),
   mergeBlocks: someCard('mergeBlocks', (c, panel) => has(panel, `Can't merge from here: ${escaped(c.mergeBlocks.join(' '))}`)),
 };
 
@@ -207,6 +208,12 @@ const BRIEF_PARTS = {
 };
 
 /* ---------- the walk ---------- */
+test('the server works out the turn of a brief from the answers and approvals too', () => {
+  // In the new project the user answered the question and approved: nothing of it is theirs any more.
+  const loans = answers.library.cards.find((c) => c.id === 'brief-loans');
+  assert.deepEqual([loans.turn.who, loans.turn.line], ['lead', 'approved, the architect has not started']);
+});
+
 const keysOf = (list) => [...new Set(list.flatMap((x) => Object.keys(x)))];
 const unknown = (given, list, what) => assert.deepEqual(given.filter((k) => !(k in list)), [], `the server gives ${what} that are not in the list of this test`);
 
@@ -352,7 +359,7 @@ test('no number of a ticket, pull request, report or idea is used twice in the d
 
 test('a ticket of the demo shop explains each finding at its tick box and in the finding itself', () => {
   const panels = Object.values(pages.demo.tickets);
-  for (const text of ['What it means · the reviewer would do it now', 'What it means · the reviewer would leave it', 'What it means · the security specialist would do it now', '<h4>If you leave it</h4>', '<h4>Why it can wait</h4>', '<h4>The reviewer would leave it</h4>', '<h4>Why it matters</h4>']) {
+  for (const text of ['What it means · the reviewer would do it now', 'What it means · the reviewer would leave it', 'What it means · the security specialist would do it now', '<h4>If you leave it</h4>', '<h4>Why it can wait</h4>', '<h4>Why it matters</h4>']) {
     assert.ok(panels.some((panel) => panel.includes(text)), text);
   }
 });

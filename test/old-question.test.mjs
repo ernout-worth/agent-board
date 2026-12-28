@@ -16,7 +16,7 @@ const board = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs,
 const card = board.cards.find((c) => c.pr?.number === 424);
 state.data = { id: 'demo', ...board, briefs: [], securityRole: false };
 const panel = (c) => ticketHtml({ ...c, mergeBlocks: [] }, state.data, { project: 'demo', view: 'board', item: c.id });
-const picks = (html) => [...html.matchAll(/<li><label><input type="checkbox" id="pick-(\d+)" data-pick="\d+"[^>]*> <span class="tag (?:sev sev-)?(\w+)">(\w+)<\/span> <span>([^<]*)<\/span>/g)].map((m) => m.slice(1));
+const picks = (html) => [...html.matchAll(/<li><label><input type="checkbox" id="pick-(\d+)" data-pick="\d+"[^>]*> <span class="tag (?:sev sev-)?(\w+)">(\w+)<\/span>(?: <span class="tag kind">[^<]*<\/span>)? <span>([^<]*)<\/span>/g)].map((m) => m.slice(1));
 
 test('the demo has one question in the old form, with no answers, next to a plain finding', () => {
   const questions = card.report.findings.filter((f) => f.severity === 'question');
@@ -25,8 +25,9 @@ test('the demo has one question in the old form, with no answers, next to a plai
   assert.equal(card.report.findings.length, 2);
 });
 
-test('a question without answers is a tick box with its tag Question, in the place of its finding', () => {
-  assert.deepEqual(picks(panel(card)), [['0', 'minor', 'Minor', 'The file name has no date'], ['1', 'waits', 'Question', 'Should an export keep its old file name?']]);
+test('a question without answers is a tick box with its tag Question, in the box and not with the minor findings', () => {
+  assert.deepEqual(picks(panel(card)), [['1', 'waits', 'Question', 'Should an export keep its old file name?'], ['0', 'minor', 'Minor', 'The file name has no date']]);
+  assert.ok(panel(card).indexOf('Should an export keep') < panel(card).indexOf('minor-fold'));
 });
 
 test('a question with answers is not a tick box: it is asked above them, with its choices', () => {

@@ -15,6 +15,7 @@ export const SETTLED = 30_000;
 export const MAX_REPORT = 1_000_000;
 /** A report dated further ahead than this would hold every later one back. */
 const AHEAD = 86_400_000;
+const COMMIT = /^[0-9a-f]{40}$/i;
 
 /** A report that is not taken, with why. */
 const no = (why) => ({ why });
@@ -128,18 +129,19 @@ async function look({ root, id, s, pr, builders, parts, now }) {
   const refused = refusal(s, pr.branch, builders);
   // Read also when refused, to tell whether anything is left behind. Nothing of a refused session is taken.
   const got = await readFound(s.cwd, ['data', id, 'reviews', name], s.createdAt, now);
-  if (own && got?.report !== undefined && same(got.report, own)) return {};
-  // The board got a report of an earlier commit while this session was there: it is done with that round, and a new one
-  // has to start. Nothing is wrong.
-  if (own && !current && (!got || got.report?.headSha === own.headSha) && (await stat(file)).mtimeMs > s.createdAt) return {};
+  const unchanged = Boolean(own) && got?.report !== undefined && same(got.report, own);
+  if (unchanged && current) return {};
+  // The board got this report, of an earlier commit, after this session was last active: it is done with that round.
+  // Nothing is wrong. Active since, or another file there, and something may have stayed behind.
+  if (own && !current && (!got || unchanged) && s.lastActivityAt <= (await stat(file)).mtimeMs) return { work: { state: 'done' } };
   if (!got) return current ? {} : say(refused);
   if (got.leftover) return current ? {} : say(refused ?? got.why);
   if (refused) return say(refused);
   if (got.why) return say(got.why);
   const { report } = got;
   const bad = wrong(report, pr, { security: s.security, parts, now });
-  // Beside a good report of the newest commit, one of an older commit is just what is left of an earlier round.
-  if (bad) return current && report?.headSha !== pr.headSha ? {} : say(bad);
+  // Beside a good report of the newest commit, one of another full commit is just what is left of an earlier round.
+  if (bad) return current && COMMIT.test(report?.headSha) && report.headSha !== pr.headSha ? {} : say(bad);
 
   return inTurn(file, async () => {
     // Read again: another reader, or the lead, may have saved one meanwhile.
@@ -166,7 +168,7 @@ async function look({ root, id, s, pr, builders, parts, now }) {
  * Takes the reports that are ready, for the open pull requests of one project. `cards` are those of the board as it is
  * now, `partsOf(card)` the names `check-report` accepts for "part". Asks GitHub nothing.
  * Gives { reports, security } that were taken, `fromReviewer` and `fromSpecialist` for those, `atReview` per pull request
- * ({ review, security }, each { state: 'working', since } or { state: 'stopped', why }), and `notices`.
+ * ({ review, security }, each { state: 'working', since }, { state: 'stopped', why } or { state: 'done' }), and `notices`.
  */
 export async function takeReports({ root, id, cards, sessions = [], partsOf, now = Date.now() }) {
   const result = { reports: {}, security: {}, fromReviewer: {}, fromSpecialist: {}, atReview: {}, notices: [] };

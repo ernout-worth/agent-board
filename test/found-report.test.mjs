@@ -12,6 +12,7 @@ import { boardViewHtml } from '../public/board-view.js';
 import { buildBoard } from '../src/board.mjs';
 import { MAX_REPORT, takeReports } from '../src/found-reports.mjs';
 import { atWork, QUIET_AFTER, readReports, readSessions } from '../src/local.mjs';
+import { buildWithReports } from '../src/project.mjs';
 
 // The page files hook their buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
@@ -140,6 +141,7 @@ test('a session that could be the coder’s is not read, and the card says why',
     ['the coder started it', async (w) => { await w.session('coder', 'A-1 · One', { branch: 'a-1' }); await w.session('rev', REVIEW, { spawnedFrom: { sessionId: 'local_coder' } }); }, /started by the one that builds/],
     ['the coder, on another name for its branch, started it', async (w) => { await w.session('coder', 'A-1 · One', { branch: 'claude/other-name' }); await w.session('rev', REVIEW, { spawnedFrom: { sessionId: 'local_coder' } }); }, /started by the one that builds/],
     ['a helper of the coder started it', async (w) => { await w.session('coder', 'A-1 · One', { branch: 'claude/other-name' }); await w.session('helper', 'Helper', { spawnedFrom: { sessionId: 'local_coder' } }); await w.session('rev', REVIEW, { spawnedFrom: { sessionId: 'local_helper' } }); }, /started by the one that builds/],
+    ['a session that was on the branch earlier started it', async (w) => { await w.session('dev', 'Something else', { workedBranches: ['a-1'] }); await w.session('rev', REVIEW, { spawnedFrom: { sessionId: 'local_dev' } }); }, /started by the one that builds/],
     ['a helper of a session on the branch started it', async (w) => { await w.session('dev', 'Something else', { branch: 'a-1' }); await w.session('helper', 'Helper', { spawnedFrom: { sessionId: 'local_dev' } }); await w.session('rev', REVIEW, { spawnedFrom: { sessionId: 'local_helper' } }); }, /started by the one that builds/],
   ];
   for (const [name, arrange, why] of cases) {
@@ -223,6 +225,21 @@ test('a report of a newer commit is taken, whatever date the reviewer typed in i
   }
 });
 
+test('the panel of Your review shows where the reviewers are and whose report it is, also after a fix was asked', () => {
+  const card = buildBoard({ repo: 'x/y', issues: [ISSUE], prs: [PR], sessions: [], reports: { 5: report() }, fromReviewer: { 5: true }, atReview: { 5: { review: { state: 'stopped', why: 'it is about an older commit' }, security: { state: 'working', since: 1 } } } }).cards[0];
+  const data = { id: 'p', repo: 'x/y', cards: [card], epics: [], briefs: [] };
+  const fix = { pr: 5, headSha: HEAD, requestedAt: '2026-06-02T11:00:00Z', status: 'new', findings: [], note: 'x' };
+  data.columns = [{ id: 'review', title: 'Your review' }, { id: 'building', title: 'Building' }];
+  for (const at of [card, { ...card, column: 'building', fix }]) {
+    state.data = { ...data, cards: [at] };
+    const html = ticketHtml(at, state.data, { project: 'p', view: 'board', item: at.id });
+    const decision = html.slice(html.indexOf('Your decision'), html.indexOf('data-key="details"'));
+    assert.match(decision, /Reviewer has stopped, report not taken: it is about an older commit/, at.column);
+    assert.match(decision, /Security specialist at work/, at.column);
+    assert.match(html, /This report came from the reviewer/, at.column);
+  }
+});
+
 test('after new commits, a report the board already took over is no reason for a red line', async (t) => {
   const w = await world(t);
   await w.session('rev', REVIEW);
@@ -244,8 +261,66 @@ test('after new commits, a report the board already took over is no reason for a
   await quiet('the files are gone');
 
   // A new round: a session that started after the board got the report has nothing yet, and that is said.
-  await w.session('rev2', REVIEW, { created: -1000 });
+  await w.session('rev2', REVIEW, { created: -1000, quiet: -2000 });
   assert.deepEqual((await w.read(next)).card.reviewerWork, { state: 'stopped', why: null });
+});
+
+test('a reviewer that was active again, or left something else there, is never silent', async (t) => {
+  const w = await world(t);
+  await w.session('rev', REVIEW);
+  await w.put('rev', report());
+  await w.read();
+  const next = { pr: { ...PR, headSha: 'c'.repeat(40) } };
+  // Done with that round: nothing to say, and nobody is on the new one.
+  assert.equal((await w.read(next)).card.turn.line, 'waiting for the review');
+  // Another report of the old commit in the same folder, without the session having been active since: said.
+  await w.put('rev', report({ summary: 'Again.', createdAt: '2026-06-03T10:00:00Z' }));
+  assert.match((await w.read(next)).card.reviewerWork.why, /about an older commit/);
+  // Asked again in the same session, and it wrote nothing new: said, with the old file and without one.
+  await w.put('rev', report());
+  await w.session('rev', REVIEW, { quiet: -1000 });
+  const again = (await w.read(next)).card;
+  assert.match(again.reviewerWork.why, /about an older commit/);
+  assert.equal(again.turn.line, 'the reviewer has stopped');
+  await rm(w.file('rev'));
+  assert.deepEqual((await w.read(next)).card.reviewerWork, { state: 'stopped', why: null });
+});
+
+test('beside a good report, a file that does not name a full commit is said', async (t) => {
+  const w = await world(t);
+  await w.session('rev', REVIEW);
+  await w.keep(report());
+  for (const value of [report({ headSha: HEAD.slice(0, 7) }), 'null', '{}', '[]']) {
+    await w.put('rev', value);
+    assert.ok((await w.read()).card.reviewerWork?.why, JSON.stringify(value).slice(0, 80));
+  }
+  await w.put('rev', report({ headSha: OLD }));
+  assert.equal((await w.read()).card.reviewerWork, undefined);
+});
+
+test('a pull request of two tickets: the builder of either one is its builder', async (t) => {
+  const w = await world(t);
+  await w.session('coder', 'A-1 · One', { branch: 'claude/other' });
+  await w.session('rev', REVIEW, { spawnedFrom: { sessionId: 'local_coder' } });
+  await w.put('rev', report());
+  process.env.AGENT_BOARD_SESSIONS = w.sessions;
+  const { reviewSessions } = await readSessions(w.project);
+  const cards = [{ pr: PR, sessions: [{ id: 'local_coder' }] }, { pr: PR, sessions: [] }];
+  const taken = await takeReports({ root: w.root, id: 'p', cards, sessions: reviewSessions, partsOf: () => [] });
+  assert.match(taken.atReview[5].review.why, /started by the one that builds/);
+  assert.equal(await exists(w.own()), false);
+});
+
+test('a round that can’t be saved gives a notice with the board’s data too', async (t) => {
+  const w = await world(t);
+  await w.session('rev', REVIEW);
+  await writeFile(join(w.boards, 'rounds'), '');
+  await w.keep(report({ headSha: OLD }));
+  await w.put('rev', report());
+  process.env.AGENT_BOARD_SESSIONS = w.sessions;
+  const local = { ...(await readSessions(w.project)), ...(await readReports(w.boards)), notices: [], briefs: [], plans: [], fixes: {} };
+  await buildWithReports({ project: { id: 'p', repo: 'x/y', dir: w.project }, root: w.root, gh: { issues: [ISSUE], prs: [PR] }, local });
+  assert.match(local.notices.join(' '), /could not keep a copy/);
 });
 
 test('when the earlier round can’t be saved, nothing is taken and the card says so', async (t) => {
@@ -343,7 +418,7 @@ test('the card tells apart: at work, stopped without a report, stopped with a re
   const before = new Date(ago(120 * MINUTE));
   await utimes(w.own('5-security.json'), before, before);
   await w.put('sec', report({ headSha: OLD, summary: 'Another one.', findings: [] }), { leaf: '5-security.json' });
-  assert.match(view((await w.read()).card)[1], /<h3>Security report<\/h3><p class="tags">[^\n]*Security specialist has stopped, report not taken: it is about an older commit/);
+  assert.match(view((await w.read()).card)[1], /Your decision<\/h3><p class="tags">[^\n]*Security specialist has stopped, report not taken: it is about an older commit/);
 });
 
 test('a report of a reviewer that is still at work is not taken yet', async (t) => {
@@ -390,7 +465,7 @@ test('the server and team.mjs take the report over, `check-report --in` checks i
   const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ ...PR, headRefName: PR.branch, headRefOid: HEAD, mergedAt: null, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } }]) } } });
   await mkdir(join(dir, 'bin'));
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');
-  await writeFile(join(dir, 'bin', 'gh'), `#!${process.execPath}\nimport { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(join(dir, 'gh.log'))}, 'x');\nconst q = process.argv.find((x) => x.startsWith('query=')) ?? '';\nif (q.includes('issues(first')) console.log(${JSON.stringify(issues)});\nelse if (q.includes('pullRequests(first')) console.log(${JSON.stringify(prs)});\nelse { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\n`);
+  await writeFile(join(dir, 'bin', 'gh'), `#!${process.execPath}\nimport { appendFileSync, existsSync } from 'node:fs';\nappendFileSync(${JSON.stringify(join(dir, 'gh.log'))}, 'x');\nif (existsSync(${JSON.stringify(join(dir, 'gh.down'))})) { console.error('gh: unreachable'); process.exit(1); }\nconst q = process.argv.find((x) => x.startsWith('query=')) ?? '';\nif (q.includes('issues(first')) console.log(${JSON.stringify(issues)});\nelse if (q.includes('pullRequests(first')) console.log(${JSON.stringify(prs)});\nelse { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\n`);
   await chmod(join(dir, 'bin', 'gh'), 0o755);
   await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'P', code: 'P1AB', repo: 'x/y', dir: w.project }] }));
   const env = { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, AGENT_BOARD_SESSIONS: w.sessions };
@@ -445,5 +520,42 @@ test('the server and team.mjs take the report over, `check-report --in` checks i
   assert.equal(now.report.summary, 'Newer.');
   assert.match((await click('fix', { ...now, securitySeen: 'other' })).text, /security report is not the one/);
   assert.equal(await exists(join(dir, 'data', 'p', 'fixes', '5.json')), false);
-  assert.equal((await click('fix', now)).status, 200);
+  const board = async (query = '') => await (await fetch(`${base}/api/projects/p${query}`)).json();
+  const boardsOwn = join(dir, 'data', 'p', 'reviews', '5.json');
+  const refused = async (shown, why) => {
+    for (const action of ['fix', 'merge']) {
+      const res = await click(action, shown);
+      assert.equal(res.status, 409, `${action}: ${res.text}`);
+      assert.match(res.text, why, action);
+    }
+  };
+
+  // The lead writes another report with the same date in the board's folder: the page's mark no longer fits.
+  await rm(w.file('rev'));
+  await writeFile(boardsOwn, JSON.stringify(report({ createdAt: '2026-06-09T10:00:00Z', summary: 'By hand.' })));
+  await refused(now, /review report is not the one you were looking at/);
+
+  // The reviewer corrects its report but not its date: not taken, and a click on a page without that line is refused.
+  await w.put('rev', report({ createdAt: '2026-06-09T10:00:00Z', summary: 'By hand.' }));
+  const seen = (await board()).cards[0];
+  await w.put('rev', report({ createdAt: '2026-06-09T10:00:00Z', summary: 'Corrected.' }));
+  await refused(seen, /another one was not taken: it differs from the report the board has/);
+  // The same for the security report that is not there: why it was not taken is news too.
+  const noSecurity = (await board()).cards[0];
+  await w.session('sec', 'Security review of PR #5');
+  await w.put('sec', report({ summary: '' }), { leaf: '5-security.json' });
+  await refused(noSecurity, /security report is not the one you were looking at, or another one was not taken: it is not complete/);
+  assert.equal(await exists(join(dir, 'data', 'p', 'fixes', '5.json')), false);
+
+  // GitHub can't be read: what the newest commit is, is not known, so nothing is taken.
+  await writeFile(join(dir, 'gh.down'), '');
+  await w.put('rev', report({ createdAt: '2026-06-10T10:00:00Z', summary: 'Latest.' }));
+  const down = await board('?refresh');
+  assert.ok(down.problems.length);
+  assert.equal((await json(boardsOwn)).summary, 'By hand.');
+  await rm(join(dir, 'gh.down'));
+  const up = (await board('?refresh')).cards[0];
+  assert.equal(up.report.summary, 'Latest.');
+  // A page that shows everything as it is now can click.
+  assert.equal((await click('fix', up)).status, 200);
 });

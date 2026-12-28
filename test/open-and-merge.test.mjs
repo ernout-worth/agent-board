@@ -262,6 +262,33 @@ test('for a bundle that question says both: which tickets go along and why secur
   assert.match(question, /Security: 1 important finding is still open\./);
 });
 
+test('what is sent is what is ticked, also after a report that only has another date', async () => {
+  const data = project();
+  const card = data.cards.find((c) => c.pr?.number === 423);
+  state.data = data;
+  location.hash = `#/demo/board/${card.id}`;
+  card.reportSeen = 'first';
+  draw();
+  const important = card.report.findings.flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : []));
+  const minor = card.report.findings.findIndex((f) => f.severity === 'minor');
+  const boxes = card.report.findings.map((f, i) => ({ dataset: { pick: String(i) }, checked: false }));
+  element('panel').querySelectorAll = (s) => (s === '[data-pick]' ? boxes : []);
+  const tick = { dataset: { pick: String(minor) }, checked: true, closest: () => null };
+  for (const listen of element('panel').listeners.input) listen({ target: tick });
+  boxes[minor].checked = true;
+  // Only the date differs, so the page reads the same. The ticks go back, and the boxes show that.
+  card.report = { ...card.report, createdAt: new Date(Date.parse(card.report.createdAt) + 5000).toISOString() };
+  card.reportSeen = 'second';
+  draw();
+  assert.deepEqual(boxes.flatMap((b, i) => (b.checked ? [i] : [])), important);
+  let sent;
+  globalThis.fetch = async (url, options) => ((sent = JSON.parse(options.body)), { ok: false, text: async () => 'no' });
+  hooks.load = async () => {};
+  await ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'fix' } } : null) } });
+  assert.deepEqual(sent.findings, important);
+  element('panel').querySelectorAll = () => [];
+});
+
 test('another report on the next read sets the ticks again and asks about merging again', () => {
   const data = project();
   const card = data.cards.find((c) => c.pr?.number === 423);

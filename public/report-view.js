@@ -16,13 +16,15 @@ export function severityTagHtml(x, { answered = false, yours = true } = {}) {
   return `<span class="tag sev sev-${esc(x.severity)}">${esc(SEVERITY[x.severity] ?? x.severity)}</span>`;
 }
 
+/** The kind of a finding as a tag, or nothing: the same in the report and next to its tick box. */
+export const kindTagHtml = (x) => { const kind = kindLabel(x.kind); return kind ? ` <span class="tag kind">${esc(kind)}</span>` : ''; };
+
 /** What the writer of a report would do with a finding: `null` for an older report. */
 export const adviceOf = (x) => (['now', 'leave'].includes(x.advice?.do) ? x.advice : null);
 const WHO = { f: 'the reviewer', s: 'the security specialist' };
 /** "the reviewer would leave it". `key` is `f` for the review report and `s` for the security report. */
 export const adviceText = (advice, key) => `${WHO[key]} would ${advice.do === 'now' ? 'do it now' : 'leave it'}`;
 
-/** A finding of one report. `rep` is the report it is in; `key` keeps the open state apart from the other report's. `given` is the user's answer to a question. */
 /** The ticket of a broad outcome: a link when the board knows it, else the words as the architect wrote them. */
 function outcomeTicket(t) {
   if (t == null || t === '') return '';
@@ -39,41 +41,57 @@ export function outcomeHtml(o, x) {
   return `<p class="outcome outcome-${esc(o.outcome)}"><strong>${esc(label)}</strong>: ${esc(o.note)}${o.outcome === 'broad' ? outcomeTicket(o.ticket) : ''}${open ? ' <span class="muted">This point is not fixed.</span>' : ''}</p>`;
 }
 
-export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null, yours = true) {
-  const kind = kindLabel(x.kind);
-  const label = outcomeLabel(outcome?.outcome);
-  const advice = adviceOf(x);
+/** The file and line of a finding, its code and the text for the pull request: what the coder needs. `id` names the Copy button, so it keeps the focus. */
+export function coderPartHtml(x, rep, id = '') {
   const where = x.file ? `${x.file}${x.line ? `:${x.line}` : ''}` : null;
   const blob = where && rep.headSha ? `https://github.com/${state.data.repo}/blob/${rep.headSha}/${x.file.split('/').map(encodeURIComponent).join('/')}${x.line ? `#L${Number(x.line)}` : ''}` : null;
-  return `<details class="finding sev-${esc(x.severity)}" data-key="${key}${i}">
-    <summary>${severityTagHtml(x, { answered: Boolean(given), yours })}${kind ? ` <span class="tag kind">${esc(kind)}</span>` : ''} <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${label ? ` <span class="tag outcome">${esc(label)}</span>` : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
-    <p>${esc(x.plain)}</p>
+  return `${x.code ? `<h4>The code</h4><pre><code>${esc(x.code)}</code></pre>` : ''}
+    ${blob ? `<p class="where">${link(blob, where)}</p>` : ''}
+    ${x.comment ? `<h4>Comment for the PR</h4><div class="comment"><p>${esc(x.comment)}</p><button type="button" class="quiet"${id ? ` id="${esc(id)}"` : ''} data-copy="${esc(x.comment)}">Copy</button></div>` : ''}`;
+}
+
+/** What the user reads of a finding. */
+function readPartHtml(x, key, given, outcome) {
+  const advice = adviceOf(x);
+  return `<p>${esc(x.plain)}</p>
     ${x.ifLeft ? `<h4>If you leave it</h4><p>${esc(x.ifLeft)}</p>` : ''}
     ${advice ? `<h4>${esc(adviceText(advice, key).replace(/^t/, 'T'))}</h4><p>${esc(advice.because)}</p>` : ''}
     ${outcomeHtml(outcome, x)}
     ${given ? `<p class="answered"><strong>Your answer</strong>: “${esc(given.choice ?? given.own)}”</p>` : ''}
-    ${x.why ? `<h4>Why it matters</h4><p>${esc(x.why)}</p>` : ''}
-    ${x.code ? `<h4>The code</h4><pre><code>${esc(x.code)}</code></pre>` : ''}
-    ${blob ? `<p class="where">${link(blob, where)}</p>` : ''}
-    ${x.comment ? `<h4>Comment for the PR</h4><div class="comment"><p>${esc(x.comment)}</p><button type="button" class="quiet" data-copy="${esc(x.comment)}">Copy</button></div>` : ''}
+    ${x.why ? `<h4>Why it matters</h4><p>${esc(x.why)}</p>` : ''}`;
+}
+
+/** A whole finding, or with `apart` only what the user reads: the rest then stands under "Notes for the agent", and its line can keep the focus. */
+export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null, yours = true, apart = false) {
+  const label = outcomeLabel(outcome?.outcome);
+  return `<details class="finding sev-${esc(x.severity)}" data-key="${key}${i}">
+    <summary${apart ? ` id="finding-${key}${i}"` : ''}>${severityTagHtml(x, { answered: Boolean(given), yours })}${kindTagHtml(x)} <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${label ? ` <span class="tag outcome">${esc(label)}</span>` : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
+    ${readPartHtml(x, key, given, outcome)}
+    ${apart ? '' : coderPartHtml(x, rep)}
   </details>`;
 }
 
+/** "3 open findings are under Your decision.", the line in a report for the points that are not listed again. */
+export const underDecisionHtml = (n) => (n ? `<p class="muted">${n === 1 ? 'One open finding is' : `${n} open findings are`} under Your decision.</p>` : '');
+
 /** "Security report" in a ticket's panel: one that has a report, or a sensitive ticket in a project where the security role is on. Else a report never comes, so nothing is said. */
-export function securitySection(card, ago, modelName, agents, roleOn = false) {
-  const work = workLineHtml(card.securityWork, 'Security specialist', ago);
+export function securitySection(card, ago, modelName, agents, roleOn = false, above = null) {
+  // In the panel of a review this line stands under "Your decision", not once more here.
+  const work = above ? '' : workLineHtml(card.securityWork, 'Security specialist', ago);
   const rep = card.securityReport;
   // A report that is there but broken is said as that, on every ticket: it is not one that is still to come.
   if (card.securityUnreadable) return '<section><h3>Security report</h3><p class="notice">The security report is there but can’t be read.</p></section>';
   if (!rep && !(card.sensitive && roleOn) && !work) return '';
   if (!rep) return `<section><h3>Security report</h3>${work || '<p class="muted">The security report is still to come.</p>'}</section>`;
   const stale = !card.securityCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
-  const found = (rep.findings ?? []).map((x, i) => findingHtml(x, i, rep, 's', null, outcomeOf(card.outcomes, 'security', x.title), card.column === 'review' && card.securityCurrent)).join('') || '<p>No findings.</p>';
-  const checked = rep.checked?.length ? `<details class="checked" data-key="s-checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : '';
-  const who = card.securitySessions.length ? `<ul class="plain">${agents(card.securitySessions)}</ul>` : '';
+  // In the panel of a review (`above`: the numbers of the findings "Your decision" shows), the report is under Details: without those points, what the coder needs, and the sessions.
+  const all = rep.findings ?? [];
+  const found = all.map((x, i) => (above?.has(i) ? '' : findingHtml(x, i, rep, 's', null, outcomeOf(card.outcomes, 'security', x.title), card.column === 'review' && card.securityCurrent, Boolean(above)))).join('') || (all.length ? '' : '<p>No findings.</p>');
+  const checked = !above && rep.checked?.length ? `<details class="checked" data-key="s-checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : '';
+  const who = !above && card.securitySessions.length ? `<ul class="plain">${agents(card.securitySessions)}</ul>` : '';
   const from = card.securityFromSpecialist ? `<p class="muted">${esc(fromText('security specialist'))}</p>` : '';
   return `<section><h3>Security report</h3>${work}${stale}<p>${esc(rep.summary)}</p>${from}
-    <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>${found}${checked}${who}</section>`;
+    <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>${underDecisionHtml(above?.size ?? 0)}${found}${checked}${who}</section>`;
 }
 
 /** Where the reviewer or the security specialist is, as a mark in words: `work` is as src/found-reports.mjs gives it. '' when there is nothing to say. */

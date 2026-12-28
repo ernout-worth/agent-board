@@ -29,6 +29,7 @@ import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
+import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { buildWithReports, designPlaces, mapOf, readGitHub, readLocal } from './src/project.mjs';
@@ -120,7 +121,7 @@ async function projectData(project, force, wait) {
   if (recorder && project.repo && gh.data && !gh.error) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {
     // Which report the page shows: a click for another one is refused.
-    if (card.pr) Object.assign(card, { reportSeen: seen(card.report), securitySeen: seen(card.securityReport) });
+    if (card.pr) Object.assign(card, { reportSeen: seen(card.report, card.reviewerWork), securitySeen: seen(card.securityReport, card.securityWork) });
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
@@ -149,7 +150,7 @@ async function projectData(project, force, wait) {
     requests: requestsOnPage(local.requests, prs, project.repo),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
     privateRepo: privateOnly(isPrivate, 'request') === null,
-    securityRole: Boolean(project.roles?.includes('security')),
+    securityRole: roleOn(project, 'security'),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,
@@ -209,8 +210,8 @@ async function changeProjects(action, body) {
   return { message: `${project.name} is on the board.`, id: project.id };
 }
 
-/** A mark of one report as it is now, '' for none. */
-const seen = (report) => (report ? createHash('sha1').update(JSON.stringify(report)).digest('hex') : '');
+/** A mark of one report as it is now, with why another one was not taken. '' for neither. Not the time or "at work". */
+const seen = (report, work) => (report || work?.why ? createHash('sha1').update(JSON.stringify([report ?? null, work?.why ?? null])).digest('hex') : '');
 
 const merging = new Set();
 
@@ -234,7 +235,8 @@ async function act(project, number, action, body) {
   // Reading for this click can bring in a newer report. Choosing fixes and merging count only for the one that was on the page.
   if (action === 'fix' || action === 'merge') {
     const changed = body.report !== card.reportSeen ? 'review' : body.securityReport !== card.securitySeen ? 'security' : null;
-    if (changed) throw new Refused(`The ${changed} report is not the one you were looking at. Look at it again.`);
+    const why = changed && (changed === 'review' ? card.reviewerWork : card.securityWork)?.why;
+    if (changed) throw new Refused(`The ${changed} report is not the one you were looking at${why ? `, or another one was not taken: ${why}` : ''}. Look at it again.`);
   }
   if (action === 'reviewed') {
     let signal;

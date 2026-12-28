@@ -4,13 +4,13 @@ import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } fro
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
-import { bundleOf, keysText, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
+import { briefTurnHtml, bundleOf, keysText, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
 
 function cardHtml(card, r) {
   const agent = card.sessions[0];
   const findings = openFindings(card).length;
   const bits = [];
-  if (card.brief) bits.push(card.brief.status === 'approved' ? markHtml('holds', 'Approved') : markHtml('you', 'Draft, waiting for you'));
+  if (card.brief) bits.push(briefTurnHtml(card));
   if (['prereview', 'review'].includes(card.column)) {
     bits.push(workHtml(card.reviewerWork, 'Reviewer', ago));
     // The specialist looks after the reviewer: before that, what is left of an earlier round says nothing.

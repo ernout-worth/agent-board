@@ -403,9 +403,13 @@ export function demoProject() {
       const left = RETURNS.filter((q) => !gone.some((a) => a.question === q.split('\n')[0].slice(2)));
       const decided = gone.map((a) => `- ${a.choice ?? a.own}`);
       const body = `## What it is\n\n${decided.length ? decided.join('\n') : '- Customers can send something back.'}\n\n## What it is not\n\n- A refund system.\n\n## Open questions\n\n${left.join('\n')}\n\n## For the architect\n\n- Can the warehouse report a return before the customer does?`;
+      // Two more briefs that are with the team: the designer draws for one, the architect plans the other.
+      const other = (slug, name, status, what) => ({ slug, name, status, epic: null, body: `## What it is\n\n- ${what}\n`, path: `data/demo/briefs/${slug}.md`, updatedAt: hours(3) });
       const done = (slug, name, epic, text) => ({ slug, name, status: 'approved', epic, body: `## What it is\n\n- ${text}`, path: `data/demo/briefs/${slug}.md`, updatedAt: hours(40) });
       return [
         { slug: 'returns', name: 'Returns', status: approvedAt && Date.now() - approvedAt > 20_000 ? 'approved' : 'draft', epic: null, body, path: 'data/demo/briefs/returns.md', updatedAt: hours(3) },
+        other('gift-wrapping', 'Gift wrapping', 'draft', 'A customer can have an order wrapped.'),
+        other('stock-alerts', 'Stock alerts', 'approved', 'A customer hears when a product is back.'),
         // Two briefs whose tickets exist, so their designs show them: one under way, one finished.
         done('ordering', 'Ordering', 8, 'A customer pays in the Shop.'),
         done('skeleton', 'Skeleton', 190, 'An empty Shop that runs.'),
@@ -435,6 +439,8 @@ export function demoProject() {
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
+      session('design-gift', 'Design: Gift wrapping', { model: 'claude-opus-5-5' }),
+      session('plan-stock', 'Plan: Stock alerts', { model: 'claude-opus-5-5' }),
     ],
     // Plans: one with a security report, as the architect and the security specialist leave them.
     plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.',
@@ -522,7 +528,10 @@ export function demoProject() {
       },
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
-      426: { pr: 426, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Gift cards work as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
+      426: {
+        pr: 426, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer can now buy a gift card and pay an order with it.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'One important point: a gift card can be used twice.', summary: 'Demo report. Gift cards work, but one can be spent twice.', checked: ['The diff against the ticket'],
+        findings: [{ severity: 'important', kind: 'bug', title: 'A gift card can be used twice', plain: 'A customer can pay two orders with the same card.', ifLeft: 'The shop gives away what was paid for once.', advice: { do: 'now', because: 'It costs money every time.' }, why: 'The balance is read before it is lowered.', file: 'src/gift-cards.ts', line: 31, code: 'if (card.balance >= total) pay(order);', comment: 'Lower the balance in the same step that reads it.', status: 'open' }, { severity: 'minor', kind: 'bug', title: 'The amount shows without cents', plain: 'A card of 25 euros and 50 cents reads as 25.5.', ifLeft: 'Customers may wonder whether it is a mistake.', advice: { do: 'now', because: 'It is one line.' }, why: 'Money is read with two decimals.', file: 'src/gift-cards.ts', line: 12, comment: 'Show two decimals.', status: 'open' }, { severity: 'minor', kind: 'test', title: 'No test for an empty card', plain: 'You notice nothing now.', ifLeft: 'A later change can let an empty card pay.', advice: { do: 'leave', because: 'The check is simple today.' }, why: 'Nothing guards the check.', file: 'test/gift-cards.test.ts', line: 1, comment: 'Add a test for a card with nothing on it.', status: 'open' }, { severity: 'minor', kind: 'docs', title: 'The help page does not name gift cards', plain: 'A customer finds no explanation.', ifLeft: 'Some customers will ask by e-mail.', advice: { do: 'leave', because: 'The page is rewritten next month.' }, why: 'Help should follow the shop.', file: 'docs/help.md', line: 4, comment: 'Add a line about gift cards.', status: 'open' }, { severity: 'minor', kind: 'convention', title: 'Two words for the same card', plain: 'The page said voucher and gift card.', why: 'Two names confuse.', file: 'src/gift-cards.ts', line: 5, comment: 'Say gift card.', status: 'resolved' }],
+      },
     }),
   };
 }

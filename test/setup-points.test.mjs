@@ -25,7 +25,7 @@ after(() => Promise.all(temps.map((d) => rm(d, { recursive: true, force: true })
 /* ---------- where a point stands ---------- */
 
 const point = (id) => POINTS.find((p) => p.id === id);
-const facts = (over = {}) => ({ roles: [], hasRepo: true, isPrivate: true, prototype: undefined, securityDoc: false, designs: false, releases: null, githubUnread: null, ...over });
+const facts = (over = {}) => ({ roles: [], hasRepo: true, isPrivate: true, prototype: undefined, securityDoc: false, testingDoc: false, designs: false, releases: null, githubUnread: null, ...over });
 const at = (id, over, more = {}) => {
   const p = point(id);
   return standing({ point: p, real: p.look(facts(over)), reached: 'finished', ...more });
@@ -57,6 +57,16 @@ test('a public repository can’t have the security specialist, whatever the ans
   assert.equal(found.state, 'impossible');
   assert.match(found.note, /not private/);
   assert.equal(at('security', { hasRepo: false, isPrivate: undefined }, { answer: 'yes' }).state, 'agreed');
+});
+
+test('the tester point follows the role, with and without docs/testing.md', () => {
+  for (const testingDoc of [true, false, null]) {
+    assert.equal(at('tester', { testingDoc }).state, 'not-set-up');
+    assert.equal(at('tester', { testingDoc }, { answer: 'no' }).state, 'not-needed');
+  }
+  assert.deepEqual(at('tester', { roles: ['tester'], testingDoc: true }), { state: 'there' });
+  assert.match(at('tester', { roles: ['tester'] }).note, /starts once docs\/testing\.md is there: the lead writes it with you before the first test/);
+  assert.match(at('tester', { roles: ['tester'], testingDoc: null }).note, /could not be read/);
 });
 
 test('a releases document that says None. is not needed, before the answer', () => {
@@ -91,8 +101,8 @@ test('the moments: an approved brief, a repository (past the start), a finished 
 test('the count leaves out not needed and can’t be here, and says how many are not known', () => {
   assert.deepEqual(countOf(['there', 'agreed', 'later', 'not-needed', 'not-yet', 'not-set-up', 'impossible', 'unknown']), { there: 1, of: 6, unknown: 1 });
   const { points, count } = setupOf({ facts: facts({ isPrivate: false, prototype: 'p', releases: { unread: 'no answer' } }), answers: { designs: { answer: 'no' } }, reached: 'finished' });
-  assert.deepEqual(points.map((p) => p.state), ['impossible', 'not-needed', 'there', 'unknown']);
-  assert.deepEqual(count, { there: 1, of: 2, unknown: 1 });
+  assert.deepEqual(points.map((p) => p.state), ['impossible', 'not-set-up', 'not-needed', 'there', 'unknown']);
+  assert.deepEqual(count, { there: 1, of: 3, unknown: 1 });
 });
 
 /* ---------- GitHub that did not answer ---------- */
@@ -113,6 +123,7 @@ const blob = (text) => ({ oid: 'x', byteSize: s.releasesSize ?? text.length, isB
 const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
 if (s.down) fail('HTTP 502');
 else if (a[1]?.endsWith('/contents/docs/map.md')) fail('HTTP 404');
+else if (query.includes('testing:')) s.testingDown ? fail('HTTP 502') : say({ testing: s.testing ? { oid: 'x' } : null });
 else if (query.includes('releases:')) s.releasesDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, releases: s.releases ? blob(s.releases) : null });
 else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null });
 else if (query.includes('issues(')) say({ isPrivate: s.isPrivate !== false, issues: page(s.issues ?? []) });
@@ -169,11 +180,11 @@ test('looking at a project changes nothing: the same config.json and no new file
   const [{ dir, config }, gh] = [await board(), await standIn()];
   const shop = await cli(dir, gh, 'shop');
   const idea = await cli(dir, gh, 'idea');
-  assert.match(shop, /^Shop: 1 of 4 set up\n/);
+  assert.match(shop, /^Shop: 2 of 5 set up\n/);
   assert.match(shop, /Security specialist \(security\): There\n {2}Someone who looks only at security.*\n {2}The first picture/);
   assert.match(shop, /Designs \(designs\): Not set up/);
   assert.match(shop, /Environments \(environments\): Comes later/);
-  assert.match(idea, /^Idea: 0 of 4 set up\n/);
+  assert.match(idea, /^Idea: 1 of 5 set up\n/);
   assert.match(idea, /Security specialist \(security\): Comes later/);
   assert.equal(await readFile(join(dir, 'config.json'), 'utf8'), config);
   assert.deepEqual(await files(dir), []);
@@ -184,13 +195,13 @@ test('the command reads what is there: a sketch, a finished epic, the releases d
   const epic = epicOf(2);
   await writeFile(join(project, 'sketches', 'a.html'), '<p>invented</p>');
   await gh.set({ issues: [epic, issue(2)], security: true, releases: releases('- `sandbox`: to try') });
-  assert.match(await cli(dir, gh, 'shop'), /^Shop: 3 of 4 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
+  assert.match(await cli(dir, gh, 'shop'), /^Shop: 4 of 5 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
   // The epic is finished, so environments without a document is due.
   await gh.set({ issues: [epic, issue(2)] });
   assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not set up/);
   await gh.set({ releasesDown: true, docsDown: true });
   const some = await cli(dir, gh, 'shop');
-  assert.match(some, /^Shop: 2 of 4 set up, 1 not known\n/);
+  assert.match(some, /^Shop: 3 of 5 set up, 1 not known\n/);
   assert.match(some, /Environments \(environments\): Not known/);
   assert.match(some, /Whether docs\/security\.md is there could not be read/);
   await gh.set({ down: true });
@@ -210,6 +221,19 @@ test('an epic is finished only when it has tickets and every one of them is done
   assert.equal(await environments([epicOf(2, 3), issue(2), issue(3, { state: 'OPEN', stateReason: null, closedAt: null })]), 'Comes later');
   assert.equal(await environments([epicOf()]), 'Comes later');
   assert.equal(await environments([epicOf(2, 3), issue(2), issue(3)]), 'Not set up');
+});
+
+test('the command shows the tester while he is on, with what GitHub says about docs/testing.md', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  const tester = async (id = 'shop') => /Tester \(tester\): .*\n.*(\n {2}.*)?/.exec(await cli(dir, gh, id))[0];
+  assert.match(await tester(), /There\n.*\n {2}He starts once docs\/testing\.md is there/);
+  assert.match(await tester('idea'), /There\n.*\n {2}He starts once/);
+  await gh.set({ testing: true });
+  assert.doesNotMatch(await tester(), /docs\/testing/);
+  await gh.set({ testingDown: true });
+  assert.match(await tester(), /There\n.*\n {2}Whether docs\/testing\.md is there could not be read/);
+  await run(process.execPath, [join(dir, 'team.mjs'), 'role', 'shop', 'tester', 'off'], { env: { ...process.env, PATH: gh.path }, timeout: 30_000 });
+  assert.match(await tester(), /: Comes later|: Not set up/);
 });
 
 test('an approved brief reaches the start without a repository; a draft does not', async () => {
@@ -273,7 +297,7 @@ test('the command saves and takes away an answer, turns nothing on, refuses what
   assert.match(await cli(dir, gh, 'idea', 'security', 'yes'), /Security specialist \(security\): Agreed, not there yet/);
   assert.match(await cli(dir, gh, 'idea', 'designs', 'open'), /taken away\.\nDesigns \(designs\): Comes later/);
   await assert.rejects(readFile(file), { code: 'ENOENT' });
-  await assert.rejects(cli(dir, gh, 'idea', 'tests', 'yes'), /There is no point "tests"\. Choose from security, designs, prototype, environments\./);
+  await assert.rejects(cli(dir, gh, 'idea', 'tests', 'yes'), /There is no point "tests"\. Choose from security, tester, designs, prototype, environments\./);
   await assert.rejects(cli(dir, gh, 'idea', 'designs', 'maybe'), /yes, later, no or open, not "maybe"/);
   await assert.rejects(cli(dir, gh, 'idea', 'designs'), /yes, later, no or open/);
   await writeFile(file, '{ broken');
