@@ -61,7 +61,7 @@ export function parseBrief(text, slug) {
 }
 
 /** The most tickets one coder builds together (a bundle). */
-export const BUNDLE_MAX = 3;
+export const BUNDLE_MAX = 5;
 
 /** The keys a title starts with, before "·" or ":": "PW-1, PW-2 · Two things". */
 const startKeys = (title = '') => keysInTitle(/^[A-Z][A-Z0-9]*-\d+[^·:]*(?=[·:])/.exec(title)?.[0] ?? '');
@@ -369,7 +369,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
 
 /**
  * Tickets that are built together name each other in `together`, so their cards move as one. An open or merged pull request says which
- * they are: its tickets. Before there is one, the coder's session does: its title starts with the keys of two or three tickets.
+ * they are: its tickets. Before there is one, the coder's session does: its title starts with the keys of the tickets.
  * What one of them waits on within the bundle is nothing to wait for; what one waits on outside it, holds them all.
  */
 function holdTogether(cards) {

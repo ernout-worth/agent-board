@@ -11,6 +11,8 @@ export const VIEWS = [['made', 'What is it made of?'], ['when', 'What happens wh
 const BOXES = 9;
 /** From this number on the flows are a list to choose from. */
 const FLOW_LIST = 10;
+/** The kinds of a line between parts, in the order they are listed. A line between two parts outside is rare, and must not get lost. */
+const WAYS = ['Goes out', 'Comes in', 'Inside', 'Outside'];
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** The first sentence of what the map says of a part; the rest is on its page or in its panel. A full stop before a small letter ("bijv. een") ends nothing. */
 export const firstSentence = (text) => /^.*?[.!?][*_”"')\]]*(?=\s+[\p{Lu}\p{N}*_“"'([`]|\s*$)/su.exec(text)?.[0] ?? text;
@@ -47,7 +49,7 @@ function madeHtml(map, c) {
 
   const talks = (p) => {
     const names = [...modules].filter((o) => o !== p && map.links.some((l) => (l.from === p.slug && l.to === o.slug) || (l.to === p.slug && l.from === o.slug))).map((o) => o.name);
-    return names.length ? `Talks to: ${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? ` +${names.length - 3}` : ''}` : 'Talks to no other module';
+    return names.length ? `Talks to: ${esc(names.join(', '))}` : 'Talks to no other module';
   };
   const asks = (parts) => {
     const open = map.questions.filter((q) => parts.some((p) => q.parts.includes(p.slug)));
@@ -80,25 +82,33 @@ function madeHtml(map, c) {
     ${outside(out.filter((p) => p.place !== 'left'), 'Goes out to outside')}</div>`;
 }
 
-/** The second view: one flow as numbered steps, each with its parts and what crosses the edge of the product. */
-function whenHtml(map, c) {
-  if (!map.flows.length) return '<p class="muted">The map has no flows yet.</p>';
-  const at = map.flows[c.flow] ? c.flow : 0;
+/** Lines between parts as text, each with its kind and both ends: who gives what to whom. Sorted by kind, then as the map has them. */
+function streams(map, links, c) {
   const part = (slug) => map.parts.find((p) => p.slug === slug);
+  return links.map((l) => {
+    const [from, to] = [part(l.from), part(l.to)];
+    const way = from.outside ? (to.outside ? 'Outside' : 'Comes in') : to.outside ? 'Goes out' : 'Inside';
+    return { way, html: `${way}: ${esc(from.name)} <span aria-hidden="true">→</span><span class="visually-hidden">to</span> ${esc(to.name)}${l.text ? `: ${c.inl(l.text)}` : ''}` };
+  }).sort((a, b) => WAYS.indexOf(a.way) - WAYS.indexOf(b.way)).map((x) => x.html);
+}
+
+/** The second view: one flow as numbered steps, each with all its parts and lines. Under it the lines that are in no step, whichever flow is chosen. */
+function whenHtml(map, c) {
+  const inStep = new Set(map.flows.flatMap((f) => f.steps.map((s) => s.id)));
+  // A step number that no flow has is a mistake of the map: its line is listed here too, not lost.
+  const loose = streams(map, map.links.filter((l) => !inStep.has(l.step)), c);
+  const rest = loose.length ? `<h3>Not part of a step (${loose.length})</h3><ul class="m-plain">${loose.map((x) => `<li class="m-mini">${x}</li>`).join('')}</ul>` : '';
+  if (!map.flows.length) return `<p class="muted">The map has no flows yet.</p>${rest}`;
+  const at = map.flows[c.flow] ? c.flow : 0;
   const pick = map.flows.length < 2 ? '' : `<div class="v-pick${map.flows.length >= FLOW_LIST ? ' v-long' : ''}"><div class="seg" role="group" aria-label="Flow">${map.flows.map((f, i) => `<button type="button" id="flow-${i}" data-specs-flow="${i}" aria-pressed="${i === at}">${esc(f.title)}</button>`).join('')}</div>
     <p class="part-filter"><label for="specs-flow">Flow</label><select id="specs-flow">${map.flows.map((f, i) => `<option value="${i}"${i === at ? ' selected' : ''}>${esc(f.title)}</option>`).join('')}</select></p></div>`;
   const step = (s) => {
     const lines = map.links.filter((l) => l.step === s.id);
-    const named = map.parts.filter((p) => !p.outside && (p.steps.includes(s.id) || lines.some((l) => l.from === p.slug || l.to === p.slug)));
-    const crosses = lines.flatMap((l) => {
-      const [from, to] = [part(l.from), part(l.to)];
-      if (from.outside === to.outside) return [];
-      return `<span class="m-mini">${to.outside ? `Goes out to ${esc(to.name)}` : `Comes in from ${esc(from.name)}`}: ${c.inl(l.text)}</span>`;
-    });
+    const named = map.parts.filter((p) => p.steps.includes(s.id) || lines.some((l) => l.from === p.slug || l.to === p.slug));
     return `<li>${c.badge(s.id)}<div><strong>${c.inl(s.title)}</strong> <span class="muted">${c.inl(s.text)}</span>
-      ${named.length ? `<span class="v-tags">${named.slice(0, 2).map((p) => `<a class="part-link" href="${c.to(p)}"><span class="tag part">${esc(p.name)}</span></a>`).join('')}${named.length > 2 ? `<span class="muted">+${named.length - 2}</span>` : ''}</span>` : ''}${crosses.join('')}</div></li>`;
+      ${named.length ? `<span class="v-tags">${named.map((p) => `<a class="part-link" href="${c.to(p)}"><span class="tag part">${esc(p.name)}</span></a>`).join('')}</span>` : ''}${streams(map, lines, c).map((x) => `<span class="m-mini">${x}</span>`).join('')}</div></li>`;
   };
-  return `${pick}<h3>${esc(map.flows[at].title)}</h3><ol class="v-steps">${map.flows[at].steps.map(step).join('')}</ol>`;
+  return `${pick}<h3>${esc(map.flows[at].title)}</h3><ol class="v-steps">${map.flows[at].steps.map(step).join('')}</ol>${rest}`;
 }
 
 /** The third view: one row per part outside. Each line names the part the map names on it, never the block around it. */
