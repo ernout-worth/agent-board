@@ -521,7 +521,10 @@ export function demoProject() {
       422: FIX_REPORT(),
       428: {
         pr: 428, headSha: sha('8'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['The list of orders now shows the newest order first, with its date.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'Both tickets do what they ask.', summary: 'Demo report of two tickets built together.', conventions: 'Read docs/conventions.md: nothing in it applied to this change.',
-        checked: ['Every "Done when" line of both tickets'], findings: [],
+        checked: ['Every "Done when" line of both tickets'], findings: [
+          { severity: 'minor', kind: 'bug', title: 'The date has no year', plain: 'An order of last year reads like one of this week.', ifLeft: 'Someone can take an old order for a new one.', advice: { do: 'now', because: 'It is one line.' }, why: 'A date without a year is ambiguous.', file: 'src/orders.ts', line: 31, comment: 'Show the year.', status: 'open' },
+          { severity: 'minor', kind: 'test', title: 'No test for two orders on one day', plain: 'You notice nothing now.', ifLeft: 'A later change can swap them without anyone seeing it.', advice: { do: 'leave', because: 'Either order is fine today.' }, why: 'Nothing guards the order.', file: 'test/orders.test.ts', line: 1, comment: 'Add a test.', status: 'open' },
+        ],
       },
       429: {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',

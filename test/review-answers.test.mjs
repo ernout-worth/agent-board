@@ -195,11 +195,11 @@ test('a question with answers has buttons and a field, with the advice marked, a
 
 test('after the click the line says what you chose and what happens now', () => {
   const said = (a) => questionsHtml(reviewQuestions(report(), [a]), { inline, answer: target([a]) });
-  assert.match(said(given({ choice: '90 days' })), /You chose “90 days”<\/strong>, just now\. It goes to the coder when you click Fix selected\./);
+  assert.match(said(given({ choice: '90 days' })), /You chose “90 days”<\/strong>, just now\. It goes to the coder with Fix selected or Fix recommended\./);
   assert.doesNotMatch(said(given({ choice: '90 days' })), /data-answer-choice/);
   assert.match(afterText(given()), /^Nothing changes in this pull request\. You can merge\. A lead that watches the board hears it now; otherwise at the next \/team\.$/);
   assert.match(afterText(given({ choice: 'A setting' })), /^The lead makes a ticket for later\. You can merge\. A lead that watches/);
-  assert.equal(afterText(given({ choice: undefined, own: 'Mine' })), 'It goes to the coder when you click Fix selected.');
+  assert.equal(afterText(given({ choice: undefined, own: 'Mine' })), 'It goes to the coder with Fix selected or Fix recommended.');
   assert.match(said(given({ choice: undefined, own: 'Mine' })), /You answered<\/strong>: “Mine”/);
   // The line gets the focus, so it has the id the page looks for.
   assert.match(said(given({ choice: '90 days' })), /<p class="signal" id="panel-said-\w+" tabindex="-1">/);
