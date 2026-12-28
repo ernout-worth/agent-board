@@ -186,7 +186,7 @@ For the architect, the reviewer and sometimes the designer, Claude asks you in t
 
 **Better merged later.** Sometimes the lead advises to merge one pull request before another. That other one is then grey and says what it waits for, and does not count as waiting for you; a line under "Waiting for you" opens it. You can still merge it, and it asks for you again when the first one is merged or closed. With an important finding that is still open, or one the board can't tell is solved, it does ask for you right away; the advice stays next to it. In a project with the security specialist on, a security report that is older or can't be read needs a new one first: that ticket waits in **Pre-review** and does not ask for you yet.
 
-**Small tickets together.** The architect may propose to build two or three small tickets of a plan in one go. The lead says which ones when it asks whether the tickets may be placed; say you want them one by one if you prefer. Bundled tickets show as one row on Home. On Board their cards stand together, joined with a dotted line, also when the bundle is only planned. When you merge it, all of them go in.
+**Small tickets together.** The architect may propose to build small tickets of a plan in one go. Their size decides how many go together, with at most five tickets: a few very small ones can, two big ones can't. The lead says which ones when it asks whether the tickets may be placed; say you want them one by one if you prefer. Bundled tickets show as one row on Home. On Board their cards stand together, joined with a dotted line, also when the bundle is only planned. When you merge it, all of them go in.
 
 ## Watch an agent think
 
