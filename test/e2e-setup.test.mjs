@@ -23,7 +23,8 @@ test('the tests start a still demo of their own, on 127.0.0.1, in the installed 
   assert.equal(webServer.url, `http://127.0.0.1:${port}`);
   assert.equal(use.baseURL, webServer.url);
   assert.equal(use.channel, 'chrome');
-  assert.ok(use.launchOptions.args.some((a) => a.startsWith('--host-resolver-rules=MAP * ~NOTFOUND')));
+  // The whole list, written out: the other tests compare with LOCAL_ONLY itself.
+  assert.deepEqual(use.launchOptions.args, ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server']);
   assert.deepEqual(projects.map((p) => [p.name, p.use.viewport.width, p.use.viewport.height]), [['wide', 1280, 800], ['narrow', 390, 844]]);
 });
 
