@@ -42,8 +42,22 @@ export function verdictOf(card) {
 export function verdictHtml(card) {
   const v = verdictOf(card);
   if (!v) return '';
-  const mark = v.merge ? '<span class="tag verdict-yes">Would merge</span>' : '<span class="tag verdict-no">Would not merge yet</span>';
-  return v.why ? `${mark} <span class="muted verdict-why">${esc(v.why)}</span>` : mark;
+  return v.why ? `${verdictTag(v)} <span class="muted verdict-why">${esc(v.why)}</span>` : verdictTag(v);
+}
+const verdictTag = (v) => (v.merge ? '<span class="tag verdict-yes">Would merge</span>' : '<span class="tag verdict-no">Would not merge yet</span>');
+
+/**
+ * The verdict in one line, above the choices: the mark, and the reviewer's one sentence after it. A report from before `verdictLine` has the whole conclusion there.
+ * When security turns a verdict red that the reviewer gave green, the reason stands there instead, and that the reviewer would merge.
+ */
+export function verdictLineHtml(card) {
+  const rep = card.report;
+  const v = verdictOf(card);
+  const line = typeof rep.verdictLine === 'string' ? rep.verdictLine.trim() : '';
+  const words = line ? `<span class="conclusion">${esc(line)}</span>` : `<span>The reviewer’s conclusion: ${esc(rep.summary)}</span>`;
+  const why = v?.why ? `<span class="conclusion">${esc(v.why)}</span>` : '';
+  const parts = why && rep.wouldMerge === true ? [why, '<span>The reviewer would merge it.</span>', line ? '' : words] : [words, why];
+  return `<p class="verdict-line">${v ? `${verdictTag(v)} ` : ''}${parts.filter(Boolean).join(' ')}</p>`;
 }
 
 const ASKS = { nothing: 'Asks nothing of this pull request', fix: 'Asks a change in this pull request', later: 'Work for later, not in this pull request' };
@@ -107,8 +121,21 @@ export const securityPicksHtml = (picks, off = '', outcomes = []) => picks.map((
 /** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
 export const conflictPickHtml = (pr, off = '') => {
   const base = conflictBase(pr);
-  return base ? `<li><label><input type="checkbox" id="pick-conflict" data-pick-conflict${off}> ${markHtml('open', 'Conflict')} <span>${esc(conflictTitle(base))}</span></label></li>` : '';
+  if (!base) return '';
+  // No report has it, so the board explains it itself. No reviewer gave advice about it.
+  const why = { plain: `This pull request conflicts with ${base}, so you can’t merge it.`, ifLeft: 'The pull request keeps waiting until the conflict is fixed.', title: conflictTitle(base) };
+  return `<li><label><input type="checkbox" id="pick-conflict" data-pick-conflict${off}> ${markHtml('open', 'Conflict')} <span>${esc(conflictTitle(base))}</span></label>${explainHtml(why, '', 'conflict')}</li>`;
 };
+
+/** ", 1 ticked" or ", all ticked" behind the line of the minor findings, so no tick is hidden while the fold is closed. */
+export const tickedText = (ticked, of) => (!ticked ? '' : ticked === of && of > 1 ? ', all ticked' : `, ${ticked} ticked`);
+
+/** The minor findings of both reports, one line until it is opened. `now` is how many of them the writers would do now, `reviewers` when security is one of those. */
+export function minorFoldHtml(rows, { of, ticked, now, reviewers }) {
+  if (!of) return '';
+  const would = now ? ` · the ${reviewers ? 'reviewers' : 'reviewer'} would do ${now} now` : '';
+  return `<details class="drop minor-fold" data-key="minor"${ticked ? ' open' : ''}><summary id="minor-summary">${of === 1 ? 'One minor finding' : `${of} minor findings`}<span id="minor-ticked">${tickedText(ticked, of)}</span><span class="muted"> · not needed for a merge${would}</span></summary><ul class="plain picks">${rows}</ul></details>`;
+}
 
 /** GitHub works out a conflict a moment after a push. Until then there is no point, and the panel says why. */
 export const conflictUnknownHtml = (pr) => (pr.state === 'OPEN' && pr.mergeable === 'UNKNOWN' ? `<p class="muted">GitHub hasn’t said yet whether this conflicts with ${esc(pr.baseRefName)}.</p>` : '');

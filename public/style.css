@@ -287,6 +287,19 @@ code { font: .87em/1.5 'Cascadia Mono', Consolas, monospace; }
 button.link-like { display: inline; background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; font-weight: inherit; }
 button.link-like:hover { background: none; }
 .qa .explain { padding-left: 0; }
+/* The verdict in one line, the points to decide on in a box, and two folds: the minor findings and the field for more. */
+.verdict-line { line-height: 1.5; }
+.verdict-line .tag { margin-right: .35rem; }
+.verdict-line .conclusion { font-weight: 600; }
+.picks.choose { border: 1px solid var(--line); border-radius: 8px; padding: .3rem .75rem; }
+.picks.choose li + li { border-top: 1px solid var(--line); }
+.picks.choose label { padding: .45rem 0; }
+.minor-fold > summary, .note-fold > summary { position: relative; list-style: none; padding-left: 1.25rem; color: var(--link); }
+.minor-fold > summary::before, .note-fold > summary::before { left: .25rem; top: .45rem; }
+.minor-fold[open] > summary::before, .note-fold[open] > summary::before { top: .4rem; }
+.minor-fold[open] > summary, .note-fold[open] > summary { margin-bottom: .4rem; }
+.minor-fold .picks, .note-fold textarea { margin-left: 1.25rem; }
+.note-fold textarea { width: calc(100% - 1.25rem); }
 /* The two folds under the choice of a review: everything else, and what an agent needs. */
 .more-fold { border-top: 1px solid var(--line); margin-top: 1.5rem; }
 .more-fold + .more-fold { margin-top: 0; }

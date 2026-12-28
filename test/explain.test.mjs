@@ -31,7 +31,7 @@ test('every tick box has its own explanation and advice beside it, not in its la
   assert.ok(explained.some(([, f]) => f.severity === 'minor' && f.advice.do === 'now'), 'the demo has a minor finding to do now');
   assert.ok(explained.some(([, f]) => f.severity === 'minor' && f.advice.do === 'leave'), 'the demo has a minor finding to leave');
   assert.ok(explained.some(([box]) => box.startsWith('pick-s')), 'the demo explains a finding of security');
-  assert.deepEqual(Object.keys(found), points.map(([box]) => box));
+  assert.deepEqual(Object.keys(found).sort(), points.map(([box]) => box).sort());
   for (const [box, f, who, id] of explained) {
     const { label, after } = found[box];
     assert.doesNotMatch(label, /<details|What it means/);
@@ -56,11 +56,13 @@ test('the advice ticks nothing: a minor finding the reviewer would do now starts
 test('an older report shows what it has, and no advice', () => {
   const card = cardOf('DEMO-4');
   const found = rows(panel(card));
-  assert.deepEqual(Object.keys(found).filter((box) => box !== 'pick-conflict'), ['pick-0', 'pick-1']);
+  assert.deepEqual(Object.keys(found).filter((box) => box !== 'pick-conflict').sort(), ['pick-0', 'pick-1']);
   for (const [i, f] of card.report.findings.entries()) {
     assert.equal(found[`pick-${i}`].after, `<details class="explain" data-key="explain-f${i}"><summary id="explain-f${i}">What it means<span class="visually-hidden">: ${escaped(f.title)}</span></summary><p>${escaped(f.plain)}</p><h4>Why it matters</h4><p>${escaped(f.why)}</p></details>`);
   }
-  assert.doesNotMatch(panel(card), /If you leave it|would (do|leave) it|Why now|Why it can wait/);
+  assert.doesNotMatch(panel(card), /would (do|leave) it|Why now|Why it can wait/);
+  // Only the conflict, which the board explains itself, says what happens if you leave it.
+  assert.equal(panel(card).split('If you leave it').length - 1, 1);
 });
 
 test('the whole finding says what happens if it stays and the advice, after what happens', () => {

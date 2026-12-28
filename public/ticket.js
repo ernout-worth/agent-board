@@ -1,22 +1,22 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { MERGED_HERE, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, verdictHtml, verdictOf, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLineHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
-import { coderPartHtml, findingHtml, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml } from './report-view.js';
+import { adviceOf, coderPartHtml, findingHtml, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
 /** The verdict as a mark and the reviewer's conclusion, with a notice when the report is about an older commit. */
+const staleHtml = (card) => (!card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(card.report.headSha?.slice(0, 7))}.</p>` : '');
 function conclusionHtml(card) {
   const rep = card.report;
-  const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
   const verdict = verdictHtml(card);
-  return `${stale}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>`;
+  return `${staleHtml(card)}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>`;
 }
 const byWhomHtml = (rep) => `<p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;
 const conventionsHtml = (rep) => (conventionsOf(rep) ? `<p class="muted">How we work here: ${esc(conventionsOf(rep))}</p>` : '');
@@ -86,6 +86,8 @@ function decisionHtml(card, r, d) {
   const x = draftFor(card);
   const { pr } = card;
   const answers = card.reviewAnswers ?? [];
+  // "My review is done" is said already: that line, with Withdraw, stands above the buttons.
+  const reviewed = card.fix?.kind === 'reviewed' ? reviewedHtml(card) : '';
   const open = (card.report.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, answers) === 'plain');
   const security = securityPicksOf(card.securityReport, card.securityCurrent);
   const unanswered = reviewQuestions(card.report, answers).filter((q) => !answerOf(answers, { title: q.item })).length;
@@ -101,25 +103,35 @@ function decisionHtml(card, r, d) {
     // What security does to the verdict is said again here: the mark above may be scrolled out of view.
     const why = verdictOf(card)?.why;
     const warning = why ? ` ${esc(why)}` : '';
-    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${goesAlongText(card)}${left}${warning}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
+    return `${reviewed}<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${goesAlongText(card)}${left}${warning}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
-  const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> ${severityTagHtml(f)}${kindTagHtml(f)} <span>${esc(f.title)}</span></label>${explainHtml(f, i, 'f', { outcome: outcomeOfReview(card, f) })}</li>`).join('');
-  const fromSecurity = securityPicksHtml(security, off, card.outcomes);
-  const older = securityOlderHtml(card);
   const to = `${state.data.id}/prs/${pr.number}`;
   const asked = reviewQuestions(card.report, answers, keptOf(card));
   const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha });
   // A question keeps its own form, and gets the kind and the explanation a tick box has.
   const findingAt = (q) => { const i = card.report.findings.findIndex((f) => hasOptions(f) && f.title === q.item); return [card.report.findings[i], i]; };
   const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer', answer, tag: (q) => ` ${severityTagHtml(findingAt(q)[0], { answered: Boolean(answerOf(answers, { title: q.item })) })}${kindTagHtml(findingAt(q)[0])}`, more: (q) => explainHtml(...findingAt(q), 'f', { plain: false, outcome: outcomeOfReview(card, findingAt(q)[0]) }) })}</div>` : '';
-  const conflict = conflictPickHtml(pr, off);
-  const list = (items) => (items ? `<ul class="plain picks">${items}</ul>` : '');
-  // The conflict is the first point: above the questions, and in one list with the findings when there are none.
-  const points = asked.length ? `${list(conflict)}${questions}${list(picks + fromSecurity)}` : list(conflict + picks + fromSecurity) || '<p>Nothing is open.</p>';
-  return `${waitsLineHtml(card, waitsTarget(card, r, d))}${points}${conflictUnknownHtml(pr)}${older}
-    <label class="note" for="fix-note">Something else that should change (optional)</label>
-    <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea>
+  const older = securityOlderHtml(card);
+  // Minor findings of both reports stand together in one fold; everything else that is open stands in the box, the conflict first.
+  const minor = ({ f }) => f.severity === 'minor';
+  const rows = (mine, theirs) => mine.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> ${severityTagHtml(f)}${kindTagHtml(f)} <span>${esc(f.title)}</span></label>${explainHtml(f, i, 'f', { outcome: outcomeOfReview(card, f) })}</li>`).join('') + securityPicksHtml(theirs, off, card.outcomes);
+  const big = conflictPickHtml(pr, off) + rows(open.filter((p) => !minor(p)), security.filter((p) => !minor(p)));
+  const [small, smallSecurity] = [open.filter(minor), security.filter(minor)];
+  const doNow = (list) => list.filter(({ f }) => adviceOf(f)?.do === 'now').length;
+  const securityNow = doNow(smallSecurity);
+  const fold = minorFoldHtml(rows(small, smallSecurity), {
+    of: small.length + smallSecurity.length,
+    ticked: small.filter(({ i }) => x.picked.has(i)).length + smallSecurity.filter(({ i }) => x.pickedSecurity.has(i)).length,
+    now: (card.reportCurrent ? doNow(small) : 0) + securityNow,
+    reviewers: securityNow > 0,
+  });
+  const box = big ? `<ul class="plain picks choose">${big}</ul>` : '';
+  return `${waitsLineHtml(card, waitsTarget(card, r, d))}${questions}${box}${fold}${box || fold || questions ? '' : '<p>Nothing to fix.</p>'}${conflictUnknownHtml(pr)}${older}
+    <details class="drop note-fold" data-key="note"${x.note ? ' open' : ''}><summary id="note-summary">Something else that should change?</summary>
+      <label class="visually-hidden" for="fix-note">Something else that should change (optional)</label>
+      <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea></details>
+    ${reviewed}
     <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button>${approveButton(card, 'panel', 'data-confirm', off)}</p>
     ${reasonHtml(card, 'panel')}${error}`;
 }
@@ -247,11 +259,12 @@ export function ticketHtml(card, d, r) {
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
-  const own = justMerged.has(pr?.url) ? '' : reviewedHtml(card);
+  // In a review, "My review is done" that is said already stands with the buttons, not once more under Details.
+  const own = justMerged.has(pr?.url) || (review && card.fix?.kind === 'reviewed') ? '' : reviewedHtml(card);
   if (review) {
     return `${head}
     ${aboutHtml(card.report)}
-    <section><h3 id="decision" tabindex="-1">Your decision</h3>${conclusionHtml(card)}${justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>
+    <section><h3 id="decision" tabindex="-1">Your decision</h3>${staleHtml(card)}${verdictLineHtml(card)}${justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>
     ${detailsHtml(card, d, r, own)}
     ${notesHtml(card)}`;
   }
@@ -371,4 +384,10 @@ $('panel').addEventListener('input', (e) => {
   if (pick != null) draft.picked[e.target.checked ? 'add' : 'delete'](Number(pick));
   const pickSecurity = e.target.dataset.pickSecurity;
   if (pickSecurity != null) draft.pickedSecurity[e.target.checked ? 'add' : 'delete'](Number(pickSecurity));
+  // The line of the minor findings counts along right away, without drawing the panel again.
+  const fold = e.target.closest?.('.minor-fold');
+  if (fold) {
+    const boxes = [...fold.querySelectorAll('input[type="checkbox"]')];
+    $('minor-ticked').textContent = tickedText(boxes.filter((b) => b.checked).length, boxes.length);
+  }
 });

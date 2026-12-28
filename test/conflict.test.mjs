@@ -85,11 +85,11 @@ test('with nothing else open the conflict stands alone and "Fix selected" sends 
   assert.equal((await fixBody(c)).conflict, true);
 });
 
-test('a question of the report stands below the conflict', () => {
+test('a question of the report stands above the points to choose, and the conflict first among those', () => {
   const question = { severity: 'question', title: 'Which one?', plain: 'P', options: [{ text: 'This', then: 'T', asks: 'nothing' }], status: 'open' };
   const html = draw(card({}, [question, finding('F')]));
-  assert.ok(html.indexOf('Fix the conflict with main') < html.indexOf('Which one?'));
-  assert.ok(html.indexOf('Which one?') < html.indexOf('data-pick="1"'));
+  assert.ok(html.indexOf('Which one?') < html.indexOf('Fix the conflict with main'));
+  assert.ok(html.indexOf('Fix the conflict with main') < html.indexOf('data-pick="1"'));
 });
 
 test('unticked, the conflict does not go along', async () => {

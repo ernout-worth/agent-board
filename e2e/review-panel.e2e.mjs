@@ -33,6 +33,7 @@ test('both folds open and close, and stay as they were with the focus when the p
   // A solved point under Details, and the explanation of a point to choose.
   await press(page, page.locator('#finding-f4'));
   await press(page, page.locator('#explain-f0'));
+  await press(page, page.locator('#minor-summary'));
   const box = page.locator('#pick-1');
   await box.focus();
   await page.keyboard.press('Space');
@@ -61,4 +62,40 @@ test('the word Details in "No summary yet" opens that fold and takes the keyboar
   await press(page, page.getByRole('button', { name: 'Details', exact: true }));
   await expect(page.locator('details[data-key="details"]')).toHaveAttribute('open', '');
   await expect(page.locator('#details-summary')).toBeFocused();
+});
+
+test('a minor finding and a note are reached, ticked and typed, and stay when the panel is drawn again or after Cancel', async ({ page }) => {
+  await page.goto('/#/demo/board/12');
+  const minor = page.locator('details[data-key="minor"]');
+  await expect(minor).not.toHaveAttribute('open', '');
+  await press(page, page.locator('#minor-summary'));
+  await page.locator('#pick-2').focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('#minor-ticked')).toHaveText(', 1 ticked');
+  await press(page, page.locator('#note-summary'));
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('One more thing');
+  const note = page.locator('#fix-note');
+  await expect(note).toBeFocused();
+  await drawAgain(page, '12', 'Gift cards, with a note');
+  await expect(note).toBeFocused();
+  await expect(note).toHaveValue('One more thing');
+  await expect(page.locator('#pick-2')).toBeChecked();
+  await expect(minor).toHaveAttribute('open', '');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#fix')).toBeFocused();
+
+  // The question before a merge and "Cancel" draw the choices anew: the folds with something in them are open.
+  await press(page, page.locator('#approve'));
+  await press(page, page.getByRole('button', { name: 'Cancel' }));
+  await expect(minor).toHaveAttribute('open', '');
+  await expect(page.locator('details[data-key="note"]')).toHaveAttribute('open', '');
+  await expect(page.locator('#pick-2')).toBeChecked();
+  await expect(note).toHaveValue('One more thing');
+});
+
+test('the choice of a review with one important point stands in the first screen', async ({ page }, info) => {
+  test.skip(info.project.name !== 'wide', 'The ticket asks this of a window of 1280 by 800.');
+  await page.goto('/#/demo/board/12');
+  for (const locator of [page.getByRole('heading', { name: 'What it is about' }), page.locator('.verdict-line'), page.locator('.picks.choose'), page.locator('#fix'), page.locator('#approve')]) await expect(locator).toBeInViewport({ ratio: 1 });
 });

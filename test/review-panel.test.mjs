@@ -163,3 +163,102 @@ test('text of a report, an issue and a session is made safe in both folds', () =
   for (const name of ['plain', 'body']) assert.ok(p.details.includes(`onerror=${name}&gt;`), name);
   for (const name of ['title', 'code', 'comment', 'checked', 'securitychecked', 'session']) assert.ok(p.notes.includes(`onerror=${name}&gt;`), name);
 });
+
+/* ---------- AB-84: the choice at a glance ---------- */
+/** "Your decision" only. */
+const choice = (html) => parts(html).head.split('tabindex="-1">Your decision</h3>')[1];
+const boxOf = (html) => /<ul class="plain picks choose">[\s\S]*?<\/ul>(?=<details class="drop minor-fold"|<details class="drop note-fold"|\s|<p)/.exec(choice(html))?.[0] ?? '';
+const foldOf = (html, key) => new RegExp(`<details class="drop ${key}-fold" data-key="${key}"( open)?>([\\s\\S]*?)</details>\\s*(?=<p|<details class="drop|$)`).exec(choice(html));
+const titles = (html) => [...String(html).matchAll(/<span>([\w-]+-title|Fix the conflict with main)[<]/g)].map((m) => m[1]);
+
+/** A card with just these findings, without a conflict unless asked. */
+let cards = 0;
+function simple({ findings = [], security = [], mergeable = 'MERGEABLE', report = {}, over = {} } = {}) {
+  // Its own id each time: what was ticked belongs to a card.
+  const card = full({ id: `s${++cards}`, ...over });
+  card.report = { ...card.report, findings, verdictLine: 'verdict-line-text', wouldMerge: true, ...report };
+  card.securityReport = { ...card.securityReport, findings: security };
+  card.pr = { ...card.pr, mergeable };
+  card.reviewAnswers = [];
+  card.outcomes = [];
+  return card;
+}
+const big = finding('big', { severity: 'important' });
+const small = (name, more) => finding(name, more);
+
+test('one important point and three minor ones give one line in the box and one fold with three', () => {
+  const html = draw(simple({ findings: [small('s1'), big, small('s2')], security: [small('s3')], mergeable: 'CONFLICTING' }));
+  assert.deepEqual(titles(boxOf(html)), ['Fix the conflict with main', 'big-title']);
+  assert.match(choice(html), /<summary id="minor-summary">3 minor findings<span id="minor-ticked"><\/span><span class="muted"> · not needed for a merge<\/span>/);
+  assert.deepEqual(titles(foldOf(html, 'minor')[2]), ['s1-title', 's2-title', 's3-title']);
+  for (const name of ['conflict', 'f1', 'f0', 'f2', 's0']) assert.equal(count(choice(html), `<summary id="explain-${name}">`), 1, name);
+  assert.match(choice(html), /What you notice<\/h4><p>This pull request conflicts with main, so you can’t merge it\.<\/p><h4>If you leave it<\/h4><p>The pull request keeps waiting until the conflict is fixed\.<\/p><\/details>/);
+  assert.match(foldOf(html, 'minor')[2], /<span class="tag security">Security<\/span>/);
+});
+
+test('a question in the old form stands in the box, not in the fold', () => {
+  const html = draw(simple({ findings: [finding('old', { severity: 'question' })] }));
+  assert.deepEqual(titles(boxOf(html)), ['old-title']);
+  assert.equal(foldOf(html, 'minor'), null);
+});
+
+test('the line of the fold says how many the reviewer would do now', () => {
+  const now = { advice: { do: 'now', because: 'b' } };
+  const line = (card) => /<span class="muted"> · not needed for a merge([^<]*)<\/span>/.exec(draw(card))[1];
+  assert.equal(line(simple({ findings: [small('a', now), small('b')] })), ' · the reviewer would do 1 now');
+  assert.equal(line(simple({ findings: [small('a', now)], security: [small('b', now)] })), ' · the reviewers would do 2 now');
+  assert.equal(line(simple({ findings: [small('a')] })), '');
+  assert.equal(line(simple({ findings: [small('a', { advice: undefined })] })), '');
+  // A report about an older commit says nothing about what to do now.
+  assert.equal(line(simple({ findings: [small('a', now)], over: { reportCurrent: false } })), '');
+  assert.match(draw(simple({ findings: [small('a')] })), /<summary id="minor-summary">One minor finding</);
+});
+
+test('the verdict is one line: the sentence of the reviewer, or the conclusion of an older report, or what security says', () => {
+  const lineOf = (card) => /<p class="verdict-line">([\s\S]*?)<\/p>/.exec(choice(draw(card)))[1];
+  const text = (card) => lineOf(card).replace(/<[^>]*>/g, '');
+  assert.equal(text(simple({ security: [] })), 'Would merge verdict-line-text');
+  assert.match(lineOf(simple()), /^<span class="tag verdict-yes">Would merge<\/span> <span class="conclusion">verdict-line-text<\/span>$/);
+  assert.doesNotMatch(choice(draw(simple())), /review-conclusion/);
+  const long = 'A long conclusion. '.repeat(20).trim();
+  assert.equal(text(simple({ report: { verdictLine: undefined, summary: long } })), `Would merge The reviewer’s conclusion: ${long}`);
+  assert.equal(text(simple({ report: { verdictLine: undefined, wouldMerge: undefined, summary: 'c' } })), 'The reviewer’s conclusion: c');
+  const red = [finding('r', { severity: 'important' })];
+  assert.equal(text(simple({ security: red })), 'Would not merge yet Security: 1 important finding is still open. The reviewer would merge it.');
+  assert.equal(text(simple({ security: red, report: { wouldMerge: false } })), 'Would not merge yet verdict-line-text Security: 1 important finding is still open.');
+});
+
+test('only minor, only security and nothing open each give the right block', () => {
+  const only = draw(simple({ findings: [small('a')] }));
+  assert.equal(boxOf(only), '');
+  assert.ok(foldOf(only, 'minor'));
+  assert.doesNotMatch(only, /Nothing to fix/);
+  const secure = draw(simple({ security: [finding('sec', { severity: 'important' })] }));
+  assert.deepEqual(titles(boxOf(secure)), ['sec-title']);
+  assert.equal(foldOf(secure, 'minor'), null);
+  assert.doesNotMatch(secure, /Nothing to fix/);
+  const none = draw(simple());
+  assert.match(choice(none), /<p>Nothing to fix\.<\/p>/);
+  assert.equal(boxOf(none), '');
+  assert.match(choice(none), /id="note-summary">Something else that should change\?<\/summary>[\s\S]*id="fix-note"[\s\S]*id="fix"[\s\S]*id="approve"/);
+});
+
+test('after "My review is done" that line stands above the buttons, and not once more under Details', () => {
+  const card = simple({ over: { fix: { kind: 'reviewed', status: 'new', headSha: sha, requestedAt: at } } });
+  const html = draw(card);
+  const p = parts(html);
+  assert.equal(count(html, 'You said your review is done'), 1);
+  assert.ok(choice(html).indexOf('You said your review is done') < choice(html).indexOf('id="fix"'));
+  assert.match(choice(html), /data-act="withdraw">Withdraw</);
+  assert.doesNotMatch(p.details, /Your own review/);
+});
+
+test('the choice makes the text of a report safe, and no class is "why"', () => {
+  const bad = (name) => `<img src=x onerror=${name}>`;
+  const card = simple({ findings: [finding('a', { title: bad('title'), severity: 'important' }), small('m', { title: bad('minor') })], report: { verdictLine: bad('line'), summary: bad('sum') } });
+  card.pr = { ...card.pr, mergeable: 'CONFLICTING', baseRefName: bad('base') };
+  const html = draw(card);
+  assert.doesNotMatch(html, /<img/);
+  assert.doesNotMatch(draw({ ...card, report: { ...card.report, verdictLine: undefined } }), /<img/);
+  assert.doesNotMatch(html, /class="(?:[^"]* )?why(?: [^"]*)?"/);
+});

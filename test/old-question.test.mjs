@@ -25,8 +25,9 @@ test('the demo has one question in the old form, with no answers, next to a plai
   assert.equal(card.report.findings.length, 2);
 });
 
-test('a question without answers is a tick box with its tag Question, in the place of its finding', () => {
-  assert.deepEqual(picks(panel(card)), [['0', 'minor', 'Minor', 'The file name has no date'], ['1', 'waits', 'Question', 'Should an export keep its old file name?']]);
+test('a question without answers is a tick box with its tag Question, in the box and not with the minor findings', () => {
+  assert.deepEqual(picks(panel(card)), [['1', 'waits', 'Question', 'Should an export keep its old file name?'], ['0', 'minor', 'Minor', 'The file name has no date']]);
+  assert.ok(panel(card).indexOf('Should an export keep') < panel(card).indexOf('minor-fold'));
 });
 
 test('a question with answers is not a tick box: it is asked above them, with its choices', () => {
