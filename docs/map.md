@@ -137,6 +137,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
 - D25 Board: Houdt een rood oordeel van de reviewer het samenvoegen tegen? Nee. Groen "zou samenvoegen" of rood "zou nog niet samenvoegen" is zijn advies; de knop kijkt alleen naar het rapport, de checks en conflicten.
+- D69 Board: Is een conflict een punt dat je kunt laten fixen? Ja, vanzelf, en aangevinkt. Het komt niet in het rapport van de reviewer en telt niet mee bij de open punten, en het bord lost zelf niets op.
 - D26 Server van het bord: Verandert mijn antwoord op een vraag na een review het rapport? Nee. Je antwoord staat apart op deze computer. Het rapport blijft geldig, en er gaat niets naar GitHub.
 - D27 Board: Houdt een vraag zonder antwoord het samenvoegen tegen? Nee. Het bord zegt dat er nog een vraag open staat, maar de knop blijft aan.
 - D28 Team: Moet ik een vraag in een tweede ronde opnieuw beantwoorden? Nee. Je antwoord hoort bij de pull request en de vraag; de nieuwe reviewer krijgt het mee en vraagt het niet opnieuw.

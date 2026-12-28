@@ -215,6 +215,8 @@ A ticket in **Your review** is waiting for you. Click it. At the top, **What it 
 
 Above the summary stands the reviewer's advice on the whole pull request: a green **Would merge** or a red **Would not merge yet**, always with the words. It is advice, not a lock: the merge button doesn't look at it. An older report has no such line.
 
+Does the pull request conflict with the branch it goes into? Then the first point under **Your decision** is **Fix the conflict with main**, already ticked. **Fix selected** sends it to the coder, or untick it; the board solves nothing itself.
+
 Then choose:
 
 - **Fix selected** sends the findings you ticked back to the coder. You can add a note.
