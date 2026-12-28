@@ -286,16 +286,17 @@ const readCompare = compareReader(gh);
 /**
  * The releases document and what was merged under the path of each of its environments, for the tab Releases, or null without the document.
  * Questions only, all reading: the document, the commits that changed the paths (not asked when there is no environment with a path), and the compares between builds.
- * A failed second question leaves the document and an `error`; a failed first one gives no tab, as for the other documents. A compare that fails leaves its build without tickets.
+ * A failed second question leaves the document and an `error`; a failed first one gives `{ doc: null, environments: [], error }`, which is not the same as no document. A compare that fails leaves its build without tickets.
  */
 export async function readReleases(repo, account) {
   const [owner, name] = repo.split('/');
-  let doc;
+  let repository;
   try {
-    doc = releasesDocOf((await graphql(releasesDocQuery(), { owner, name }, account)).repository, repo);
-  } catch {
-    return null;
+    ({ repository } = await graphql(releasesDocQuery(), { owner, name }, account));
+  } catch (e) {
+    return { doc: null, environments: [], error: e.message };
   }
+  const doc = releasesDocOf(repository, repo);
   if (!doc) return null;
   const asked = askedEnvironments(doc.text);
   if (!asked.length) return releasesOf({ doc, repo });

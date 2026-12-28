@@ -139,7 +139,7 @@ export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {})
     ${reasonHtml(card, 'home')}`}</li>`;
 }
 
-/** Where a brief stands for the user: 'approved' (his approval is given, or the lead set it), 'questions' (`n` open questions he has not answered), 'working' (he answered them all, the lead is working it in) or 'ready' (nothing open, waits for his approval). `b` is the brief as the page has it: { status, body, answers, approval }. */
+/** Where a brief stands for the user: 'approved' (his approval is given, or the lead set it), 'questions' (`n` open questions he has not answered), 'working' (he answered them all, the lead is working it in), 'empty' (a draft that says nothing yet, so the lead is next) or 'ready' (nothing open, waits for his approval). `b` is the brief as the page has it: { status, body, answers, approval }. */
 export function briefState(b) {
   if (b.status === 'approved' || b.approval) return { kind: 'approved' };
   const open = readBrief(b.body).open;
@@ -147,7 +147,10 @@ export function briefState(b) {
   // A question with an answer on its way is not waiting for the user any more.
   const n = asked.filter((x) => !(b.answers ?? []).some((a) => a.question === x.item)).length;
   if (n) return { kind: 'questions', n };
-  return { kind: (b.answers ?? []).length ? 'working' : 'ready' };
+  if ((b.answers ?? []).length) return { kind: 'working' };
+  // Without why, what it is or a goal there is nothing to approve yet.
+  const { why, is, goal } = readBrief(b.body);
+  return { kind: why || is || goal ? 'ready' : 'empty' };
 }
 
 /** Is there something for the user to do on this brief? Only a question he has not answered, or the approval. Otherwise the lead is next. */
@@ -157,6 +160,7 @@ export const briefWaitsForUser = (b) => ['questions', 'ready'].includes(briefSta
 export function briefWaitsFor(b) {
   const { kind, n } = briefState(b);
   if (kind === 'approved') return 'approved, the lead takes it from here';
+  if (kind === 'empty') return 'nothing is worked out yet, the lead takes it from here';
   if (kind === 'questions') return `${n} open question${n === 1 ? '' : 's'}`;
   return kind === 'working' ? 'the lead is working in your answers' : 'ready for your approval';
 }
@@ -227,8 +231,8 @@ export function waitingChoiceHtml(choice, when, { inline = esc, to = null, answe
     <span class="actions">${chat}${go}</span>` : ''}</li>`;
 }
 
-/** Notices about files that hold no work for the user: the outcomes of a look-back, and a copy the board only keeps for later. */
-const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /];
+/** Notices about files that hold no work for the user, by how they begin: the outcomes of a look-back, a copy the board only keeps for later, the times of tickets, and the sketches of a design. */
+const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /, /^The times in data\//, /^The board could not write down the times /, /^The sketches in /, /^canvas\.json of the design /];
 
 /**
  * The first thing the board could not read of a project that could hold work for the user, or null. `d` is the project as the server gives it.

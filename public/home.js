@@ -78,12 +78,23 @@ const choiceAnswer = (d) => (c) =>
 const waitingListHtml = (d, waiting, unread) =>
   `${waitingHeadHtml(waiting.length, ic('check'), unread)}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d) }) : ''}`;
 
-/** The same box for a project that is still starting, only when something waits or could be waiting: otherwise the steps say what to do. */
+/** "With the lead": the choices you answered and he has not handled yet, then `more` rows. Empty without any. */
+function withLeadHtml(d, answered, more = []) {
+  const rows = [...answered.map((c) => choiceRowHtml(d, c, { answer: choiceAnswer(d) })), ...more];
+  return rows.length ? `<section class="t half"><h2>With the lead</h2><ul class="rows">${rows.join('')}</ul></section>` : '';
+}
+
+/**
+ * The same box for a project that is still starting, only when something waits, could be waiting or was just answered: otherwise the steps say what to do.
+ * After an answer the box stays, so the keyboard has its heading to go to.
+ */
 function startingWaitsHtml(d) {
   const waiting = waitingOf(d);
   const unread = unreadOf(d) != null;
-  if (!waiting.length && !unread && !refusedChoicesHtml(d)) return '';
-  return `<div class="fits"><section class="t tone you${waiting.length ? ' ask' : ''}">${waitingListHtml(d, waiting, unread)}</section></div>`;
+  const answered = answeredChoices(d);
+  if (!waiting.length && !unread && !answered.length && !refusedChoicesHtml(d)) return '';
+  const lead = withLeadHtml(d, answered);
+  return `<div class="fits"><section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}</section></div>${lead ? `<div class="fits">${lead}</div>` : ''}`;
 }
 
 /** A running project: what it is, what waits for you, and how far each part is. Where each ticket is, is on the Board. */
@@ -106,7 +117,7 @@ function runningHtml(d, r, intro) {
     <section class="t tone why"><h2>What it is</h2>${intro ? `<div class="md lead${intro.length > 260 ? ' long' : ''}">${markdown(intro, d.repo, { base: d.readme?.url })}</div>` : '<p class="none">Nothing says yet what this project is. Ask the lead to write a README: every agent reads it first.</p>'}</section>
     <section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
     ${partsHtml(d, r)}
-    ${withLead.length || answered.length ? `<section class="t half"><h2>With the lead</h2><ul class="rows">${answered.map((c) => choiceRowHtml(d, c, { answer: choiceAnswer(d) })).join('')}${withLead.map((c) => toCard(c, `brief ${briefWaitsFor(leadsBrief(d, c))}`)).join('')}</ul></section>` : ''}
+    ${withLeadHtml(d, answered, withLead.map((c) => toCard(c, `brief ${briefWaitsFor(leadsBrief(d, c))}`)))}
     ${busy.length ? `<section class="t half"><h2>In progress</h2>${list(busy, busyNote, 3)}</section>` : ''}
     ${free.length ? `<section class="t half"><h2>Good to start next</h2>${list(free, (c) => (holds(c) ? `${holds(c)} other ticket${holds(c) > 1 ? 's wait' : ' waits'} for it` : ''), 3)}</section>` : ''}
   </div></div>`;
