@@ -5,6 +5,7 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseMap } from '../public/map.js';
 import { readMap, readRepo } from './github.mjs';
+import { mapFile, mapOf } from './project.mjs';
 import { lookInGit } from './prototype-git.mjs';
 
 export const storiesDir = (root, id) => join(root, 'data', id, 'prototype', 'stories');
@@ -269,10 +270,12 @@ export async function checkStories(root, project, given) {
   }
   let parts = null;
   if (stories.some((s) => filled(s.part))) {
-    // The map as the board shows it: the repository's own, otherwise the draft on this computer.
-    const map = (project.repo && (await readMap(project.repo, project.account))?.text) || (await readFile(join(root, 'data', project.id, 'map.md'), 'utf8').catch(() => null));
-    if (map) parts = parseMap(map).parts.map((p) => p.name);
-    else unchecked.push('the parts: no map could be read');
+    // The map as the board shows it (`mapOf`): when the repository's can't be read, no draft stands in for it.
+    let unread = null;
+    const own = project.repo ? await readMap(project.repo, project.account).catch((e) => ((unread = e.message), null)) : null;
+    const map = mapOf(project, own, await readFile(mapFile(root, project.id), 'utf8').catch(() => null), unread);
+    if (map) parts = parseMap(map.text).parts.map((p) => p.name);
+    else unchecked.push(`the parts: ${unread?.replace(/\.$/, '') ?? 'there is no map'}`);
   }
 
   problems.push(...storiesProblems(data, { name, ports, folder: git.prefix, files, earlier, parts, issues }));
