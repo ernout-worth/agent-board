@@ -9,12 +9,13 @@ import { waitListHtml } from '../public/waiting.js';
 import { overviewOf, usable, waitingPart } from '../src/overview.mjs';
 import { idFor, OVERVIEW_ID } from '../src/setup.mjs';
 
+const WRITTEN = '## Why\n\nBecause.\n';
 const report = { summary: 'Works, one message leaks.', findings: [{ severity: 'minor' }] };
 const review = (id, over = {}) => ({ id, key: `A-${id}`, name: `Ticket ${id}`, column: 'review', report, pr: { number: 5 }, mergeBlocks: [], reviewAnswers: [], ...over });
 const brief = (slug) => ({ id: `brief-${slug}`, key: null, name: `Brief ${slug}`, column: 'brief' });
 const chat = (over = {}) => ({ id: 'local_c1', title: 'A chat', line: 'Which of the two?', link: 'claude://x/local_c1', lastActivityAt: Date.now() - 600e3, ...over });
 // What the server answers for one project: more than the overview keeps.
-const project = (id, over = {}) => ({ id, name: `Project ${id}`, readAt: 1000, readme: { body: 'x'.repeat(50) }, cards: [review(1), { id: '9', column: 'building', name: 'Busy' }, brief('b'), brief('gone')], briefs: [{ slug: 'b', status: 'draft', body: '' }, { slug: 'other', status: 'draft', body: '' }], chats: [chat()], problems: [], ...over });
+const project = (id, over = {}) => ({ id, name: `Project ${id}`, readAt: 1000, readme: { body: 'x'.repeat(50) }, cards: [review(1), { id: '9', column: 'building', name: 'Busy' }, brief('b'), brief('gone')], briefs: [{ slug: 'b', status: 'draft', body: WRITTEN }, { slug: 'other', status: 'draft', body: WRITTEN }], chats: [chat()], problems: [], ...over });
 
 test('the overview has, per project, the same things that wait as the project itself', async () => {
   const a = project('one');
@@ -160,7 +161,7 @@ test('a good read of the overview keeps the error of a project page, and ends it
 
 // A brief the user approved waits for the lead, not for the user.
 test('an approved brief, or one the user just approved, is not waiting for the user; a draft is', () => {
-  const d = { cards: [brief('draft'), brief('done'), brief('just'), brief('nobody')], briefs: [{ slug: 'draft', status: 'draft', body: '' }, { slug: 'done', status: 'approved', body: '' }, { slug: 'just', status: 'draft', approval: { at: 'x' }, body: '' }], chats: [] };
+  const d = { cards: [brief('draft'), brief('done'), brief('just'), brief('nobody')], briefs: [{ slug: 'draft', status: 'draft', body: WRITTEN }, { slug: 'done', status: 'approved', body: '' }, { slug: 'just', status: 'draft', approval: { at: 'x' }, body: '' }], chats: [] };
   assert.deepEqual(waitingOf(d).map((x) => x.card.id), ['brief-draft', 'brief-nobody']);
   // The overview follows without a rule of its own: rows, total and number in the bar.
   const part = waitingPart({ ...d, id: 'p', name: 'P', problems: [] });

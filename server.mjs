@@ -107,6 +107,7 @@ async function projectData(project, force, wait) {
   if (mapUnread) problems.push(mapUnread);
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], releases = null } = gh.data ?? {};
+  const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, unreadableSecurity: local.unreadableSecurity, briefs: local.briefs, fixes: local.fixes, reviewAnswers: local.reviewAnswers, outcomes: outcomesByPr(local.plans) });
   // Only a reading of GitHub that went well is written down.
@@ -126,7 +127,9 @@ async function projectData(project, force, wait) {
     readme,
     docs,
     // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
-    releases: withTickets(releases, { cards: board.cards, epics: board.epics, prs }),
+    // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
+    // The same when only the releases document could not be read.
+    releases: releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withTickets(releases, { cards: board.cards, epics: board.epics, prs }),
     feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
     map: mapOf(project, map, local.mapDraft, mapUnread),
     mapUnread,

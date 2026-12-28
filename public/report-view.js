@@ -84,9 +84,11 @@ export function planSecurityHtml(plan, d) {
 export function planLookbackHtml(plan, d) {
   const list = plan.outcomes ?? [];
   if (!list.length && plan.lookback == null) return '';
+  // A look-back that exists but has nothing in it yet is still to come.
+  const written = Boolean(plan.lookback?.trim());
   const counts = outcomeCounts(list);
   const numbers = list.length ? `<ul class="plain outcomes">${Object.keys(OUTCOMES).map((k) => `<li><strong>${esc(OUTCOMES[k])}</strong>: ${plural(counts[k], 'point')}</li>`).join('')}</ul>` : '';
-  const text = plan.lookback == null ? '<p class="muted">The look-back follows when the plan is done.</p>' : `<div class="md page">${markdown(plan.lookback, d.repo, { levels: true })}</div>`;
+  const text = !written ? '<p class="muted">The look-back follows when the plan is done.</p>' : `<div class="md page">${markdown(plan.lookback, d.repo, { levels: true })}</div>`;
   return `<h3>Look-back</h3>${numbers}${text}`;
 }
 
