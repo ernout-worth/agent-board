@@ -11,6 +11,7 @@
 - <What belongs to another ticket, with its key.>
 
 ## Done when
+- [ ] Unit test: <which test> fails without the change and passes with it.
 - [ ] <Something a reviewer can check. Name the test or the screen.>
 
 ## Click through
