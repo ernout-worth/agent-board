@@ -13,6 +13,15 @@ import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindings
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
+/** What a card in Pre-review with a security review still waits for (D59b): which report is in and which is to come. null otherwise. */
+export function securityWaitOf(card) {
+  if (card.column !== 'prereview' || !card.securityReview) return null;
+  const broken = card.securityUnreadable ? 'the security report can’t be read' : null;
+  if (card.reportCurrent) return `Review is in, ${broken ?? 'waiting for the security report'}`;
+  if (card.securityCurrent) return 'Security report is in, waiting for the review';
+  return broken ? `Waiting for the review, and ${broken}` : 'Waiting for the review and the security report';
+}
+
 /** "1 important, 2 minor" for the findings that are still open. A question the user answered with "nothing" or "later" is not. `security` are the open findings of a security report about the newest commit. */
 export function countsText(report, answers = [], security = []) {
   const open = [...openFindingsOf(report, answers), ...security];

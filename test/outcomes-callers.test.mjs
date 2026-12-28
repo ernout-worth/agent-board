@@ -48,7 +48,7 @@ test('the ticket panel shows the outcome of a review point and of a security poi
 test('the security section shows the outcome of a security point on its own', () => {
   const d = boardOf();
   const card = d.cards.find((c) => c.pr?.number === 5);
-  const html = securitySection({ ...card, securityCurrent: true, securitySessions: [] }, () => 'now', (m) => m, () => '', true);
+  const html = securitySection({ ...card, securityCurrent: true, securitySessions: [] }, () => 'now', (m) => m, () => '');
   assert.match(html, /<strong>Learned from<\/strong>: Invented agreement\./);
   assert.doesNotMatch(html, /Only here/);
 });

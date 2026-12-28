@@ -3,27 +3,26 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { securitySection } from '../public/report-view.js';
 
-const show = (card, roleOn) => securitySection({ securityReport: null, securityCurrent: false, securitySessions: [], sensitive: false, ...card }, () => 'now', (m) => m, () => '', roleOn);
+const show = (card) => securitySection({ securityReport: null, securityCurrent: false, securitySessions: [], ...card }, () => 'now', (m) => m, () => '');
 
-test('a sensitive ticket where the security role is on is told a report is still to come', () => {
-  assert.match(show({ sensitive: true }, true), /still to come/);
+// Whether a security review belongs to the ticket is `securityBelongs` (src/board.mjs); test/security-wait.test.mjs has its table.
+test('a ticket with a security review and no report is told a report is still to come', () => {
+  assert.match(show({ securityReview: true }), /still to come/);
 });
 
-test('no security role, or a ticket that is not sensitive: nothing is said about a report', () => {
-  assert.equal(show({ sensitive: true }, false), '');
-  assert.equal(show({ sensitive: true }), '');
-  assert.equal(show({ sensitive: false }, true), '');
+test('without a security review nothing is said about a report', () => {
+  assert.equal(show({}), '');
 });
 
 test('a report that exists is shown, whatever the role says now', () => {
-  const html = show({ securityReport: { summary: 'Fine.', findings: [], model: 'm', createdAt: 1 }, securityCurrent: true }, false);
+  const html = show({ securityReport: { summary: 'Fine.', findings: [], model: 'm', createdAt: 1 }, securityCurrent: true });
   assert.match(html, /Fine\./);
   assert.doesNotMatch(html, /still to come/);
 });
 
 test('a security report that can’t be read is said as that, and never as still to come', () => {
-  for (const [sensitive, roleOn] of [[true, true], [false, true], [true, false], [false, false]]) {
-    const html = show({ securityUnreadable: true, sensitive }, roleOn);
+  for (const securityReview of [true, false]) {
+    const html = show({ securityUnreadable: true, securityReview });
     assert.match(html, /The security report is there but can’t be read\./);
     assert.doesNotMatch(html, /still to come/);
   }

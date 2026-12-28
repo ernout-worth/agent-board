@@ -180,11 +180,11 @@ Is it only on GitHub and not on your laptop yet? Ask the lead to clone it first.
 
 3. The lead asks one question: may the coder put the work on GitHub by itself? Say yes if you want a pull request. Say no if you want to see it on your laptop first.
 4. The ticket moves to **Building**. The agent is listed under the lead's session in Claude desktop. Open it there, or click the ticket and choose **Open in Claude**. See "Watch an agent think".
-5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer, and the security specialist too when the ticket is sensitive or adds a dependency. The card says whether the reviewer is at work, and within a minute after it is done the board takes over its report by itself and the ticket moves to **Your review**.
+5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer, and the security specialist too when the ticket is sensitive or adds a dependency. The card says whether the reviewer is at work, and within a minute after it is done the board takes over its report by itself and the ticket moves to **Your review**. In a project with the security specialist on, a sensitive ticket, and any ticket whose pull request the specialist is on already, moves only when both reports are about the newest commit; until then the card says which one is still to come. A project without the specialist never waits for this.
 
 For the architect, the reviewer and sometimes the designer, Claude asks you in the lead's session to allow a stronger model or more effort. Click **Allow**. Until then that agent only waits: it shows the lower setting and does nothing.
 
-**Better merged later.** Sometimes the lead advises to merge one pull request before another. That other one is then grey and says what it waits for, and does not count as waiting for you; a line under "Waiting for you" opens it. You can still merge it, and it asks for you again when the first one is merged or closed. With an important finding that is still open, or one the board can't tell is solved, it does ask for you right away; the advice stays next to it.
+**Better merged later.** Sometimes the lead advises to merge one pull request before another. That other one is then grey and says what it waits for, and does not count as waiting for you; a line under "Waiting for you" opens it. You can still merge it, and it asks for you again when the first one is merged or closed. With an important finding that is still open, or one the board can't tell is solved, it does ask for you right away; the advice stays next to it. In a project with the security specialist on, a security report that is older or can't be read needs a new one first: that ticket waits in **Pre-review** and does not ask for you yet.
 
 **Small tickets together.** The architect may propose to build two or three small tickets of a plan in one go. The lead says which ones when it asks whether the tickets may be placed; say you want them one by one if you prefer. Bundled tickets show as one row on Home. On Board their cards stand together, joined with a dotted line, also when the bundle is only planned. When you merge it, all of them go in.
 
@@ -218,7 +218,7 @@ A ticket in **Your review** is waiting for you. Click it. At the top, **What it 
 
 Want to know more? Below the choice are two folds. **Details** has the pull request, the reports, what it waits on and the ticket. **Notes for the agent** has the code, the texts for the pull request, what was checked and the sessions; you don't need it to decide.
 
-The board shows one verdict on the whole pull request: it says **Would not merge yet**, with the reason, when the security report has an important point open, also when the reviewer would merge it. It stays red while that report is about an older commit or can't be read; you can still merge, that choice is yours.
+The board shows one verdict on the whole pull request: it says **Would not merge yet**, with the reason, when the security report has an important point open, also when the reviewer would merge it. It stays red while that report is about an older commit or can't be read. In a project with the security specialist on, such a ticket waits in **Pre-review** for a new report, without the merge button; on GitHub you can still merge. Without the specialist it stays in **Your review**, and you can still merge. That choice is yours.
 
 - **Important:** should be fixed before you say yes.
 - **Minor:** real, but it can wait.

@@ -2,7 +2,7 @@
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
-import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
+import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
 import { cutTitle, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -221,7 +221,8 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     } else if (card) {
       if (!card.pr) throw new Error('The security specialist needs a ticket with a pull request.');
       if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
-      if (!card.reportCurrent) throw new Error(`PR #${card.pr.number} has no review report about its latest commit yet. The security specialist looks after the ordinary reviewer.`);
+      // After a fix it looks again at the same time as the reviewer, so an earlier report of its own is enough.
+      if (!card.reportCurrent && !card.securityReport) throw new Error(`PR #${card.pr.number} has no review report about its latest commit yet. The security specialist looks after the ordinary reviewer.`);
       const n = card.pr.number;
       title = titleOf('securityReview', n);
       lines.push(
@@ -619,6 +620,20 @@ export function documentRows(tabs = [], mapText = '', unread = null) {
   return counts.filter(([n]) => n).map(([n, some, one]) => `${n} of ${docs.length} ADRs and design rules ${n === 1 ? one : some}`);
 }
 
+/** What a row under "Needs a pre-review" adds about a security review (D59b): what is still to come, and where the specialist is. */
+function securityRow(c) {
+  const wait = securityWaitOf(c);
+  if (!wait) return '';
+  if (c.securityCurrent || c.securityUnreadable) return ` ${wait}.`;
+  const work = c.securityWork;
+  let where = c.reportCurrent ? 'is still to be started (no session of it found)' : 'starts after the reviewer';
+  if (work?.state === 'working') where = 'is at work';
+  else if (work?.state === 'stopped') where = work.why ? `has stopped, report not taken: ${work.why}` : 'has stopped, no report yet';
+  else if (c.securityReport) where = 'is to look again';
+  else if (c.securitySessions.some((s) => !s.isArchived)) where = 'has a session, no report yet';
+  return ` ${wait}: the security specialist ${where}.`;
+}
+
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
 export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
@@ -664,7 +679,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   add('The user finished their own review, not picked up yet', rows(active.filter((c) => c.fix?.kind === 'reviewed' && c.fix.status === 'new')).map((c) => `${all(c)}: ${c.pr.url}`));
   const conflictOnly = (f) => f.conflict && !f.note && !f.findings?.length && !f.securityFindings?.length && !f.answers?.length;
   add('Fix asked for by the user, not sent yet', rows(active.filter((c) => c.fix?.status === 'new' && c.fix.kind !== 'reviewed')).map((c) => `${all(c)}: ${conflictOnly(c.fix) ? 'conflict only. ' : ''}${c.pr.url}`));
-  add('Needs a pre-review', rows(active.filter((c) => c.column === 'prereview')).map((c) => `${all(c)}: checks ${c.pr.checksState}${c.pr.mergeable === 'CONFLICTING' ? `, conflicts with ${c.pr.baseRefName}` : ''}. ${c.pr.url}`));
+  add('Needs a pre-review', rows(active.filter((c) => c.column === 'prereview')).map((c) => `${all(c)}: checks ${c.pr.checksState}${c.pr.mergeable === 'CONFLICTING' ? `, conflicts with ${c.pr.baseRefName}` : ''}.${securityRow(c)} ${c.pr.url}`));
   add('GitHub hasn’t said yet whether it conflicts', rows(active.filter((c) => c.pr?.state === 'OPEN' && c.pr.mergeable === 'UNKNOWN')).map((c) => `${all(c)}: with ${c.pr.baseRefName}. ${c.pr.url}`));
   add('Merged, ticket still open', active.filter((c) => c.leftOpen).map((c) => `${label(c)}: PR #${c.pr.number} is merged and the issue is still open. The lead closes the ticket, or writes a new one for what is left. ${c.pr.url}`));
   add('Will not close its ticket', active.filter((c) => c.wontClose).map((c) => `${label(c)}: PR #${c.pr.number} does not say \`Closes #${c.number}\`, so the ticket stays open after the merge. The coder adds it. ${c.pr.url}`));

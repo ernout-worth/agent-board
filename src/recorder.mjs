@@ -68,13 +68,19 @@ export function createRecorder({ root, projects, read, every = EVERY, now = Date
       if (card.id.startsWith('brief-')) continue;
       let reportAt = null;
       if (card.pr) {
-        reportAt = await stat(join(root, 'data', project.id, 'reviews', `${card.pr.number}.json`)).then((s) => Math.round(s.mtimeMs), (e) => {
+        const writtenAt = (name) => stat(join(root, 'data', project.id, 'reviews', name)).then((s) => Math.round(s.mtimeMs), (e) => {
           // No report yet. Anything else is shown.
           if (e.code === 'ENOENT') return null;
           throw e;
         });
+        reportAt = await writtenAt(`${card.pr.number}.json`);
         // A report that is there but could not be read says nothing about the column, so nothing is written for this ticket.
         if (reportAt != null && !card.report) continue;
+        // With a security review (D59b) the ticket reaches Your review with the later of the two reports.
+        if (card.securityReview && reportAt != null) {
+          const security = await writtenAt(`${card.pr.number}-security.json`);
+          reportAt = security == null ? null : Math.max(reportAt, security);
+        }
       }
       await save(card.id, (file) => updateTimes(file, card, { now: at, began, issue: byNumber.get(card.number), prs, reportAt, fix: card.pr ? fixes[card.pr.number] : null }));
     }
