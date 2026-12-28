@@ -118,7 +118,11 @@ function drawOverview() {
   const html = overviewHtml(state.overview);
   if (html !== viewHtml) {
     viewHtml = html;
+    // The keyboard stays on the line it opened or closed.
+    const line = document.activeElement?.tagName === 'SUMMARY' ? document.activeElement.parentElement.dataset.foldProject : null;
     $('view').innerHTML = html;
+    if (line) $('view').querySelector(`details[data-fold-project="${line}"] > summary`)?.focus({ preventScroll: true });
+    for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
   }
   $('panel').open && $('panel').close();
 }
@@ -184,14 +188,17 @@ $('view').addEventListener(
   'toggle',
   (e) => {
     const id = e.target.dataset?.foldId;
-    const folds = id && foldsOf(state.data);
+    // The overview shows more than one project, so a line there says which one it is of.
+    const of = e.target.dataset?.foldProject;
+    const project = of ? { id: of } : state.data;
+    const folds = id && foldsOf(project);
     // Browsers also report a lane that is drawn open; only a real change is worth saving.
     if (!id || (folds[id] ?? e.target.defaultOpen) === e.target.open) return;
     folds[id] = e.target.open;
-    localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify(folds));
+    localStorage.setItem(`lanes:${project.id}`, JSON.stringify(folds));
     // The page already shows this, so the next refresh has nothing to redraw.
     const r = route();
-    viewHtml = drawView(state.data, { project: r.project, view: r.view });
+    viewHtml = r.overview ? overviewHtml(state.overview) : drawView(state.data, { project: r.project, view: r.view });
   },
   true,
 );

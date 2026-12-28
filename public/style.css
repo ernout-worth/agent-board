@@ -179,7 +179,22 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .card { display: flex; flex-direction: column; gap: .3rem; flex: 1; min-width: 0; background: var(--paper); color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: .6rem .7rem; }
 .card:hover { border-color: var(--link); }
 .card .name { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+/* A bundle: a dotted line joins what moves as one, and is used for nothing else (docs/design/). */
+.cards li.bundle { display: block; min-width: 0; }
+.bundle-line { font-size: .8rem; color: var(--soft); margin: 0 0 .2rem; padding: 0 .1rem; }
+.bundle-cards { list-style: none; margin: 0; padding: 0; }
+.bundle-foot { background: var(--paper); color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: .45rem .7rem; }
+.bundle-foot:hover { border-color: var(--link); }
+.bundle-cards > li + li > .card, .bundle-cards + .bundle-foot { border-top: 2px dotted var(--edge); border-top-left-radius: 0; border-top-right-radius: 0; }
+.bundle-cards > li:not(:last-child) > .card, .bundle-cards:has(+ .bundle-foot) > li:last-child > .card { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .is-waiting { border-style: dashed; }
+/* Advised to wait (AB-206): grey, so it does not ask for you. */
+.card.is-later, .bundle-foot.is-later { background: var(--col); color: var(--soft); }
+.is-later .name { font-weight: 400; }
+.is-later .tags .muted, .bundle-foot.is-later .muted { font-size: .8rem; }
+.later summary { color: var(--soft); width: fit-content; }
+.later[open] > summary { margin-bottom: .5rem; }
+.board ~ .later, .none-line + .later { margin-bottom: .75rem; }
 .is-waiting .name { font-weight: 400; }
 .ref { font-size: .82rem; color: var(--soft); }
 .foot { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-top: auto; padding-top: .2rem; font-size: .8rem; color: var(--soft); }

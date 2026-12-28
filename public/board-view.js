@@ -4,35 +4,80 @@ import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } fro
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
-import { briefTurnHtml, bundleOf, keysText, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
+import { advisedMarkHtml, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
+import { laterHtml, laterRowHtml } from './waiting.js';
 
-function cardHtml(card, r) {
-  const agent = card.sessions[0];
+/* What holds for the whole pull request. A card says it itself; a group of one pull request says it once, under its last card. */
+function reviewerBit(card) {
+  if (!['prereview', 'review'].includes(card.column)) return '';
+  // The specialist looks after the reviewer: before that, what is left of an earlier round says nothing.
+  const security = card.reportCurrent || card.securityWork?.state === 'working' ? workHtml(card.securityWork, 'Security specialist', ago) : '';
+  return `${workHtml(card.reviewerWork, 'Reviewer', ago)}${security}`;
+}
+const fixBit = (card) => (card.fix && card.column === 'building' ? markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for') : '');
+const checksBits = (card) => (card.pr && card.column !== 'done' ? `${advisedMarkHtml(card)}${checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');
+function reportBits(card) {
+  if (!card.reportCurrent || card.column !== 'review') return '';
   const findings = openFindings(card).length;
+  const found = findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings';
+  // Advised to wait: it asks nothing of the user yet, so the count is quiet.
+  const from = card.reportFromReviewer ? '<span class="tag">Report from the reviewer</span>' : '';
+  return `${waitsLater(card) ? `<span class="muted">${found}</span>` : markHtml('you', found)}${verdictHtml(card)}${from}`;
+}
+
+/** The other tickets of the card's bundle: those built in one pull request with it, or else those a plan names with it. */
+const matesOf = (card) => (card.together?.length ? card.together : card.plannedWith ?? []);
+
+/** `group` are the cards that stand with this one; `shared` says their pull request is told under the group. */
+function cardHtml(card, r, { group = [card], shared = false } = {}) {
+  const agent = card.sessions[0];
   const bits = [];
+  // A mate that stands elsewhere is named on the card.
+  const elsewhere = matesOf(card).filter((t) => !group.some((c) => c.id === t.id));
+  const together = card.together?.length ? 'Together with' : 'Planned together with';
   if (card.brief) bits.push(briefTurnHtml(card));
-  if (['prereview', 'review'].includes(card.column)) {
-    bits.push(workHtml(card.reviewerWork, 'Reviewer', ago));
-    // The specialist looks after the reviewer: before that, what is left of an earlier round says nothing.
-    if (card.reportCurrent || card.securityWork?.state === 'working') bits.push(workHtml(card.securityWork, 'Security specialist', ago));
-  }
+  if (!shared) bits.push(reviewerBit(card));
   if (card.waitsOn.length) bits.push(markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`));
-  if (card.fix && card.column === 'building') bits.push(markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for'));
+  if (!shared) bits.push(fixBit(card));
   if (card.leftOpen || card.wontClose || card.closedOpenPr) bits.push(openMarksHtml(card));
   if (card.dropped) bits.push('<span class="tag">Not planned</span>');
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
   if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));
-  if (card.pr && card.column !== 'done') bits.push(checksTag(card.pr.checksState), conflictTag(card.pr));
-  if (card.reportCurrent && card.column === 'review') bits.push(markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'), verdictHtml(card));
-  if (card.reportFromReviewer && card.column === 'review') bits.push('<span class="tag">Report from the reviewer</span>');
+  if (!shared) bits.push(checksBits(card), reportBits(card));
+  const tags = bits.join('');
   return `<li style="view-transition-name:card-${esc(card.id)}">
-    <a class="card${card.waitsOn.length ? ' is-waiting' : ''}" href="${esc(href({ ...r, item: card.id }))}">
+    <a class="card${card.waitsOn.length ? ' is-waiting' : ''}${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>
       <span class="name">${esc(card.name)}</span>
-      ${card.together?.length ? `<span class="muted together">Together with ${esc(keysText(card.together))}</span>` : ''}
-      ${bits.some(Boolean) ? `<span class="tags">${bits.join('')}</span>` : ''}
+      ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}
+      ${tags ? `<span class="tags">${tags}</span>` : ''}
       <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
     </a></li>`;
+}
+
+/** The cards of one list, those of a bundle and of the same epic together, at the place of the first. */
+function groupsOf(cards) {
+  const placed = new Set();
+  return cards.flatMap((card) => {
+    if (placed.has(card)) return [];
+    const mates = new Set(matesOf(card).map((t) => t.id));
+    const group = cards.filter((c) => c === card || (mates.has(c.id) && c.epic === card.epic && !placed.has(c)));
+    for (const c of group) placed.add(c);
+    return [group];
+  });
+}
+
+/** A bundle in one place: a line that says so, its cards joined into one strip, and under them what holds for their pull request. */
+function groupHtml(group, r) {
+  const [first] = group;
+  const built = Boolean(first.together?.length);
+  const shared = built && Boolean(first.pr);
+  const id = `bundle-${esc(first.id)}`;
+  const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${checksBits(first)}${reportBits(first)}` : '';
+  return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
+    <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => cardHtml(c, r, { group, shared })).join('')}</ul>${
+      foot ? `<a class="bundle-foot tags${waitsLater(first) ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
+    }</li>`;
 }
 
 /** The tickets that wait for the user: those of the list Home has under "Waiting for you", so the two never differ. A row of a bundle stands for every ticket in it. */
@@ -79,7 +124,7 @@ function lanesOf(d) {
 }
 
 function cellHtml(c, cards, r, folds, laneId, now) {
-  const list = (some) => `<ul class="cards">${some.map((x) => cardHtml(x, r)).join('')}</ul>`;
+  const list = (some) => `<ul class="cards">${groupsOf(some).map((g) => (g.length > 1 ? groupHtml(g, r) : cardHtml(g[0], r))).join('')}</ul>`;
   let body = '';
   if (c.id === 'done') {
     // Finished tickets would make a lane very tall, so only those of the last two days are listed.
@@ -100,14 +145,15 @@ const tickets = (n) => `${n} ticket${n === 1 ? '' : 's'}`;
 const showHtml = (all, needs, on) => `<div class="seg" role="group" aria-label="Show"><button type="button" id="show-all" data-board-show="all" aria-pressed="${!on}">All tickets <span class="count">${all}</span></button><button type="button" id="show-needs" data-board-show="needs" aria-pressed="${on}">Needs you <span class="count">${needs}</span></button></div>`;
 
 /** What "Needs you" says under the bar: nothing needs you, and what waits for you that is no ticket. */
-function needsLinesHtml(d, r, waiting, needs) {
+function needsLinesHtml(d, r, waiting, needs, folds) {
+  const later = laterHtml(laterOf(d).map((c) => laterRowHtml(c, href({ ...r, item: c.id }))), waiting.length, { fold: 'board/later', open: folds['board/later'] });
   const others = waiting.filter((x) => !x.card).length;
   const things = `${others} ${needs.length ? 'more ' : ''}thing${others === 1 ? ' waits' : 's wait'} for you that ${others === 1 ? 'is not a ticket' : 'are not tickets'}.`;
   // "Nothing" is only said when the board knows it (`unreadOf`, as on Home).
   const none = unreadOf(d) == null ? 'Nothing on this board needs you.' : 'Can’t tell if anything on this board needs you.';
   return `${needs.length ? '' : `<p class="none-line">${none}</p>`}${
     others ? `<p class="none-line">${things} <a href="${esc(href({ project: r.project, view: 'home' }))}">See ${others === 1 ? 'it' : 'them'} on Home</a></p>` : ''
-  }${d.mapUnread ? '<p class="none-line">The specs could not be read, so they may have questions for you too.</p>' : ''}`;
+  }${later}${d.mapUnread ? '<p class="none-line">The specs could not be read, so they may have questions for you too.</p>' : ''}`;
 }
 
 /** The tickets that wait for the user and that the chosen column or epic hides: how many, which, and the way to them. */
@@ -160,7 +206,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
     const totals = columns.filter((c) => count(l.cards, c)).map((c) => {
       const text = `${count(l.cards, c)} ${c.title.toLowerCase()}`;
       const pressed = c === only && Boolean(chosen || !d.epics.length);
-      return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
+      return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' && l.cards.some((x) => x.column === 'review' && !waitsLater(x)) ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
     });
     return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details><div class="totals">${totals.join('')}</div>
       <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now)).join('')}</div></div>`;
@@ -174,6 +220,6 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const nothing = !shown.length && (only || chosen) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
   const hidden = needs.filter((c) => !shown.includes(c));
   return `<div class="tools"><div class="bar-left">${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
-    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs) : ''}${only || chosen ? hiddenHtml(d, hidden, ofEpic) : ''}
+    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen ? hiddenHtml(d, hidden, ofEpic) : ''}
     <div class="board${only ? ' one' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
 }

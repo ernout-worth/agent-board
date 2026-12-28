@@ -31,7 +31,7 @@ Small tickets of one plan may be built together: one coder, one pull request, on
 
 - **What fits together:** two or three tickets of the same plan that follow each other or touch the same files, with together at most about twelve files of code.
 - **What stays apart:** a sensitive ticket, a ticket that is large by itself, and a ticket that others wait on when the rest of the bundle would hold it up. A whole plan is never one bundle: the review gets less sharp, and one mistake holds up everything.
-- **Write it down:** `plan.md` has a part `## Bundles`, with which tickets go together and why, or that none do.
+- **Write it down:** `plan.md` has a part `## Bundles`, with which tickets go together and why, or that none do. The board reads it, so it has one fixed form: one line per bundle, `- AB-1, AB-2: why`, with the keys of the tickets, or, when none go together, one line `- none: why`. The board names any other line there as one it does not understand.
 - **The user chooses, per plan:** the bundles, or every ticket on its own.
 - **Building:** the branch and the title of the pull request start with all keys ("AB-1, AB-2 · name"), and the text has a `Closes #<issue>` line for each. The coder builds them in their order, each in at least one commit of its own, and starts the next only when the tests of the one before pass. Does one get stuck? The coder stops and says so; what is done goes on without it.
 - **Reviewing:** one review of the whole. It goes through "Done when" of every ticket, and a finding about one of them names it.
