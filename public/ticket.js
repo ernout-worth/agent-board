@@ -110,7 +110,7 @@ function decisionHtml(card, r, d) {
   if (x.confirm) {
     const count = open.length + security.length;
     const left = count ? ` ${count === 1 ? 'One finding is' : `${count} findings are`} still open.` : '';
-    const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected.` : ''}`;
+    const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected or Fix recommended.` : ''}`;
     const stays = staysOpenText(card);
     const waits = card.waitsOn.length ? ` ${card.together?.length ? 'These tickets still wait' : 'The ticket still waits'} on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
     // What security does to the verdict is said again here: the mark above may be scrolled out of view.
@@ -123,7 +123,7 @@ function decisionHtml(card, r, d) {
   }
   const to = `${state.data.id}/prs/${pr.number}`;
   const asked = reviewQuestions(card.report, answers, keptOf(card));
-  const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha });
+  const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha, off: Boolean(x.busy) });
   // A question keeps its own form, and gets the kind and the explanation a tick box has.
   const findingAt = (q) => { const i = card.report.findings.findIndex((f) => hasOptions(f) && f.title === q.item); return [card.report.findings[i], i]; };
   const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer', answer, tag: (q) => ` ${severityTagHtml(findingAt(q)[0], { answered: Boolean(answerOf(answers, { title: q.item })) })}${kindTagHtml(findingAt(q)[0])}`, more: (q) => explainHtml(...findingAt(q), 'f', { plain: false, outcome: outcomeOfReview(card, findingAt(q)[0]) }) })}</div>` : '';

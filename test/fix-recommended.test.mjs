@@ -198,6 +198,34 @@ test('both fix buttons are off while an answer of this pull request is being sav
   assert.doesNotMatch(draw(card), /fix-wait| disabled/);
 });
 
+test('while a fix request is on its way, no answer can be given: it would miss the request', async () => {
+  const card = cardOf({ findings: [finding('a'), question] });
+  draw(card);
+  location.hash = `#/demo/board/${card.id}`;
+  let sent;
+  globalThis.fetch = () => new Promise((resolve) => (sent = () => resolve({ ok: false, text: async () => 'no' })));
+  hooks.load = async () => {};
+  const click = ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'fix-recommended' } } : null) } });
+  const busy = draw(card);
+  const controls = (html) => [...html.matchAll(/<(?:button type="button"[^>]*data-answer-(?:choice|send)|textarea id="panel-own-)[^>]*>/g)].map((m) => m[0]);
+  assert.equal(controls(busy).length, 4, 'two answers, the own words and Send');
+  for (const c of controls(busy)) assert.match(c, / disabled/);
+  // Nothing is sending an answer, so the button does not say it is.
+  assert.match(busy, /data-answer-send disabled>Send</);
+  sent();
+  await click;
+  for (const c of controls(draw(card))) assert.doesNotMatch(c, / disabled/);
+});
+
+test('the question before a merge names both buttons an answer goes with', async () => {
+  const card = cardOf({ findings: [question], answers: [{ question: QUESTION, choice: '90 days', asks: 'fix', at }] });
+  draw(card);
+  location.hash = `#/demo/board/${card.id}`;
+  hooks.render = () => {};
+  await ticketClick({ target: { closest: (s) => (s === '[data-confirm]' ? {} : null) } });
+  assert.match(draw(card), /It goes with Fix selected or Fix recommended\./);
+});
+
 test('after the click the panel names what was asked, the answers too', () => {
   const card = { ...cardOf({ findings: [finding('a')] }), column: 'building', fixMessage: 'M' };
   card.fix = { pr: 51, headSha: sha, status: 'new', note: '', requestedAt: at, findings: [finding('a')], answers: [{ question: QUESTION, answer: '90 days', own: '' }] };

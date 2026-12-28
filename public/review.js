@@ -90,5 +90,5 @@ export function afterText(a) {
   const hears = ' A lead that watches the board hears it now; otherwise at the next /team.';
   if (asks === 'nothing') return `Nothing changes in this pull request. You can merge.${hears}`;
   if (asks === 'later') return `The lead makes a ticket for later. You can merge.${hears}`;
-  return 'It goes to the coder when you click Fix selected.';
+  return 'It goes to the coder with Fix selected or Fix recommended.';
 }
