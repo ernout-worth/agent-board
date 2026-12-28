@@ -18,3 +18,6 @@ export function markHtml(kind, text) {
   const { cls, sign } = MARKS[kind];
   return `<span class="tag ${cls}">${sign ? `<span aria-hidden="true">${sign}</span> ` : ''}${esc(text)}</span>`;
 }
+
+/** The part of the product is not a status: a neutral tag with an outline, without a status colour. */
+export const partTagHtml = (name) => `<span class="tag part">${esc(name)}</span>`;

@@ -5,6 +5,7 @@ The rules every screen of the board follows. A new screen reads them first; the 
 ## Colour and marks
 - [A colour means one thing](colour.md)
 - [A mark always has words](marks-have-words.md)
+- [The part of the product is a tag, never a status](part-tag.md)
 
 ## Screens
 - [Every screen starts with its title and two sentences on what it is](screen-head.md)

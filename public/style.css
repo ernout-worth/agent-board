@@ -222,7 +222,7 @@ code { font: .87em/1.5 'Cascadia Mono', Consolas, monospace; }
 .tag.security { background: transparent; border: 1px solid currentColor; font-weight: 600; }
 /* What it is about: the part of the solution, then two or three sentences by the reviewer. */
 .part-line { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
-.tag.part { background: var(--blue-bg); color: #17242f; font-weight: 600; }
+.tag.part { background: transparent; border: 1px solid var(--edge); font-weight: 600; }
 .about-text { font-size: 1.07rem; line-height: 1.55; text-wrap: pretty; }
 .about-none { color: var(--soft); }
 .note { display: block; margin-top: .75rem; }

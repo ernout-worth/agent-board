@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openMarksHtml, waitsLineHtml } from '../public/decision.js';
-import { markHtml } from '../public/marks.js';
+import { markHtml, partTagHtml } from '../public/marks.js';
 
 test('every kind gives its class, its words and its sign', () => {
   const sign = (s) => `<span aria-hidden="true">${s}</span> `;
@@ -31,4 +31,8 @@ test('an open mark is amber only where the user is asked', () => {
     assert.match(openMarksHtml({ [mark]: true, column: 'review' }), /tag waits/, mark);
     assert.match(openMarksHtml({ [mark]: true, column: 'prereview' }), /tag later/, mark);
   }
+});
+
+test('the part of the product is a tag of its own, with its name made safe', () => {
+  assert.equal(partTagHtml('Shop & <Till>'), '<span class="tag part">Shop &amp; &lt;Till&gt;</span>');
 });
