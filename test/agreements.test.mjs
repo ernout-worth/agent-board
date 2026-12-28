@@ -13,8 +13,12 @@ test('both lines are read, and one line leaves the other empty', () => {
   assert.deepEqual(agreementsOf(doc('- Modules: the parts in the menu.')), { language: null, modules: 'the parts in the menu.' });
 });
 
+test('a label in bold or italic is read too', () => {
+  assert.deepEqual(agreementsOf(doc('- **Language:** English.\n- _Modules_: the menu.')), { language: 'English.', modules: 'the menu.' });
+});
+
 test('None. is said as None., however it is written', () => {
-  for (const none of ['None.', 'none', '`None.`']) assert.equal(agreementsOf(doc(`- Modules: ${none}`)).modules, 'None.', none);
+  for (const none of ['None.', 'none', '`None.`', '`None`.', '**None.**']) assert.equal(agreementsOf(doc(`- Modules: ${none}`)).modules, 'None.', none);
   assert.equal(agreementsOf(doc('- Modules: none of the folders, only the menu.')).modules, 'none of the folders, only the menu.');
 });
 

@@ -17,10 +17,11 @@ export function agreementsOf(text) {
       if (heading[1].length <= 2) inside = heading[1].length === 2 && /^this project$/i.test(heading[2]);
       continue;
     }
-    const said = inside && line.match(/^\s*(?:[-*+] +)?(Language|Modules):\s*(.*?)\s*$/i);
+    // The label may be in bold or italic, as tickets write theirs.
+    const said = inside && line.match(/^\s*(?:[-*+] +)?[*_]*(Language|Modules)[*_]*\s*:[*_]*\s*(.*?)\s*$/i);
     if (!said || !said[2] || untouched(said[2])) continue;
     const key = said[1].toLowerCase();
-    found[key] = key === 'modules' && /^`?none\.?`?$/i.test(said[2]) ? 'None.' : said[2];
+    found[key] = key === 'modules' && /^none\.?$/i.test(said[2].replace(/[`*_]/g, '')) ? 'None.' : said[2];
   }
   return found;
 }
