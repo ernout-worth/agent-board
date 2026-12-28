@@ -123,6 +123,15 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
     assert.match(prompt, /S-1 · One: \S+\n  - Open the cart\./);
     assert.match(prompt, /tests\/2\.json/);
     assert.match(prompt, /port 4999 or 4317/);
+    // Off means off: no start, and nothing waits for him. On again, it is as before.
+    const before = await readFile(join(dir, 'config.json'), 'utf8');
+    assert.match(await run('role', 'shop', 'tester', 'off'), /The tester is off for Shop\./);
+    assert.doesNotMatch(await run('setup', 'shop'), /Tester \(tester\): There/);
+    assert.doesNotMatch(await run('status', 'shop'), /For the tester/);
+    await assert.rejects(run('start', 'tester', 'shop', 'gifts'), /The tester is not on for Shop\. Turn it on first: node team\.mjs role shop tester on/);
+    assert.match(await run('role', 'shop', 'tester', 'on'), /The tester is on for Shop\./);
+    assert.deepEqual(JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')).projects, JSON.parse(before).projects);
+    assert.match(await run('status', 'shop'), /## For the tester/);
     await writeFile(join(data, 'tests', '2.json'), JSON.stringify({ brief: 'gifts', createdAt: '2027-03-06T10:00:00Z' }));
     assert.doesNotMatch(await run('status', 'shop'), /For the tester/);
     const silent = await fakeGh({ isPrivate: false });

@@ -27,6 +27,7 @@ import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
+import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { designPlaces, mapOf, readGitHub, readLocal } from './src/project.mjs';
@@ -141,7 +142,7 @@ async function projectData(project, force, wait) {
     requests: requestsOnPage(local.requests, prs, project.repo),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
     privateRepo: privateOnly(isPrivate, 'request') === null,
-    securityRole: Boolean(project.roles?.includes('security')),
+    securityRole: roleOn(project, 'security'),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,

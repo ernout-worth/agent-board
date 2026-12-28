@@ -191,7 +191,7 @@ This makes `/team` available in every project. Type it in a new session, with th
 | Coder | Builds one ticket | `team/roles/coder.md` |
 | Reviewer | Does the pre-review and writes the report | `team/roles/reviewer.md` |
 | Security specialist | Looks at plans and changes for security, writes `docs/security.md` and works out the threat model in it. Only for a project with a private repository where you turned him on | `team/roles/security.md` |
-| Tester | Walks through the screens of a finished epic with invented data and writes a test report | `team/roles/tester.md` |
+| Tester | Walks through the screens of a finished epic with invented data and writes a test report. On in every project until you turn him off | `team/roles/tester.md` |
 | Scrum assistant | Says where the work stands | `team/roles/scrum.md` |
 
 Every change to the code has a unit test that fails without it, and the reviewer checks that. A project with screens in a browser tests them with Playwright, unless it already has another tool that works or Playwright can't do it.
@@ -210,6 +210,7 @@ node team.mjs status web-shop
 node team.mjs start reviewer web-shop SHOP-1
 node team.mjs check-report web-shop 27
 node team.mjs role web-shop security on
+node team.mjs role web-shop tester off
 node team.mjs start architect web-shop map
 node team.mjs start architect web-shop lookback   # one look-back over what status lists under "For the architect"
 node team.mjs start architect web-shop prototype-stories   # the stories of the prototype, see "Prototype"
@@ -225,6 +226,8 @@ node team.mjs connect my-project C:/path/to/my-project your-github-account
 **Security specialist.** `node team.mjs role <project> security on|off` puts `"roles": ["security"]` on the project in `config.json`, or takes it off. It refuses a repository that isn't private. Only `config.json` changes. `start security` refuses a project that has the role off. Without a ticket it writes the first `docs/security.md`; with a brief it reads the plan (report in `data/<project>/plans/<brief>/security.md`); with a ticket or PR it reads the change after the reviewer (`data/<project>/reviews/<PR number>-security.json`, checked with `node team.mjs check-report <project> <PR number> security`). He stops nothing: the user decides.
 
 **Threat model.** A fourth job: `node team.mjs start security <project> threat-model`, after your yes. The specialist thinks up the attacks on paper, from the specs, the decisions and the code, and writes each as a risk in `docs/security.md`, with who, what for, the modules it goes through, a chance and an impact (an estimate, with the reason) and what makes it smaller. He attacks nothing and writes no attack that works. It counts when you merge the pull request. `node team.mjs security <project> [file]` checks the file and names the lines that are not right; without a file it reads the default branch. `public/security.js` reads it, also a file with one line per risk. The roles say when it is updated; the lead advises the moment and you decide.
+
+**Tester.** He takes part in every project, also a public one, until you turn him off for it with `node team.mjs role <project> tester off` (`"rolesOff": ["tester"]` in `config.json`; `on` takes it away again): then `start tester` refuses and `status` names nothing under "For the tester".
 
 **Ideas.** `node team.mjs add-idea <project> "<text>"` and `node team.mjs sort-idea <project> <idea number> <epic number | none>` write to GitHub, only in a private repository: the first makes the issue of an idea (the same function as the field under Input), the second puts the label `epic:<number>` on it, or takes the `epic:` labels off for `none`. They send nothing to the board's server. A lead that runs `watch` is woken by an idea typed on the board and sorts it; `status` lists the ideas that wait under "Ideas to sort".
 
@@ -245,6 +248,7 @@ The board keeps one list of what a project can have set up, in `src/setup-points
 | Point | What it gives | Asked | It is there when |
 |---|---|---|---|
 | Security specialist (`security`) | Someone who looks only at security, in plans and in sensitive changes. | at the start | the role is on |
+| Tester (`tester`) | Someone who walks through the screens after each epic and writes down what works. | at the start | the role is on; without `docs/testing.md` it says that he starts once that is there |
 | Designs (`designs`) | Your sketches on the board, next to the work they belong to. | once there is a repository | the board finds a design, as on the screen Designs |
 | Prototype (`prototype`) | What your prototype can do, next to what is built. | once there is a repository | the project names its folder |
 | Environments (`environments`) | Which tickets each build took along, and what waits for the next one. | once an epic is finished | `docs/releases.md` names an environment |
