@@ -12,7 +12,8 @@ import { choiceAnswerRequest, choiceInstructions } from '../src/actions.mjs';
 import { answeredLines, choiceFrom, choiceLines, choicesOnPage, finishChoice, giveChoiceAnswer, readChoiceFiles, readChoices, writeChoice, writeChoiceAnswer } from '../src/choices.mjs';
 import { answeredChoices, waitingOf } from '../public/decision.js';
 
-const element = () => ({ addEventListener() {}, focus() {}, textContent: '' });
+const typing = []; // what the page does when something is typed
+const element = () => ({ addEventListener(type, listener) { if (type === 'input') typing.push(listener); }, focus() {}, textContent: '' });
 globalThis.document = { getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
 globalThis.location = { hash: '' };
 globalThis.window = globalThis;
@@ -80,7 +81,9 @@ test('an answer file is never replaced', () => inFolder(async (root) => {
 test('choice-done sets the choice and the answer that waited to done, and keeps their words', () => inFolder(async (root) => {
   await writeChoice(root, 'demo', choiceFrom(GOOD));
   await click(root, { question: ITEM, own: 'Next week' });
-  await finishChoice(root, 'demo', 1);
+  assert.equal((await finishChoice(root, 'demo', 1)).own, 'Next week');
+  await writeChoice(root, 'demo', choiceFrom(GOOD));
+  assert.equal(await finishChoice(root, 'demo', 2), null, 'no answer, nothing to say');
   const answer = JSON.parse(await readFile(join(answersDir(root), '1.json'), 'utf8'));
   assert.deepEqual([answer.status, answer.own, Boolean(answer.doneAt)], ['done', 'Next week', true]);
   const [choice] = await readChoices(root, 'demo');
@@ -173,6 +176,30 @@ test('a click sends the answer to the route of the choice and reads the overview
   }
 });
 
+test('a refused answer to a choice that left the page is said on Home, with what was typed, in that project only', async () => {
+  const was = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, text: async () => 'The lead took this choice off the board. Reload the page.' });
+  try {
+    const qa = { dataset: { to: 'demo/choices/7', q: ITEM, scope: 'choice-7-', key: 'k' }, querySelector: () => ({ value: 'After <lunch>' }) };
+    const field = { value: 'After <lunch>', dataset: {}, matches: (selector) => selector === 'textarea', closest: (selector) => (selector.startsWith('.qa') ? qa : null) };
+    for (const listener of typing) listener({ target: field });
+    const send = { dataset: { answerSend: '' }, closest: () => qa };
+    answerClick({ target: { closest: (selector) => (selector.includes('data-answer') ? send : null) } });
+    await new Promise((r) => setTimeout(r, 20));
+    const home = (choices, id = 'demo') => homeHtml(project(choices, { id, chats: [] }), { project: id });
+    const html = home([]);
+    assert.match(html, /role="alert">Your answer to “Which tab first\? Both are small\.” was not saved\. The lead took this choice off the board\. Reload the page\. You wrote: “After &lt;lunch&gt;”/);
+    assert.match(html, /Nothing is waiting for you/);
+    assert.doesNotMatch(home([], 'other'), /was not saved/);
+    // While the choice is still on the page, its own row says why.
+    const there = home(choicesOnPage([open({ n: 7 })]));
+    assert.doesNotMatch(there, /was not saved/);
+    assert.match(there, /role="alert">The lead took this choice off the board/);
+  } finally {
+    globalThis.fetch = was;
+  }
+});
+
 // ---- the server and the lead's tool, in a copy of the code with its own data, invented settings and a `gh` that only notes that it was called
 
 const freePort = () => new Promise((resolve) => {
@@ -231,7 +258,11 @@ test('the route takes a click only from the board itself and calls no gh; `watch
   assert.deepEqual([found.kind, found.number, found.own, found.chose, found.after, more.length], ['choice', 1, 'Only after lunch', null, 'node team.mjs choice-done demo 1', 0]);
   for (const command of ['open', 'status']) assert.match((await run([command, 'demo'])).out, /board[^\n]*not handled yet\n- Choice 1: "\*\*Which tab first\?\*\*[^\n]*wrote "Only after lunch"/, command);
 
-  assert.equal((await run(found.after.split(' ').slice(2))).code, 0);
+  const done = await run(found.after.split(' ').slice(2));
+  assert.equal(done.code, 0, done.err);
+  assert.equal(done.out, 'Noted on the board.\nThis choice had an answer from the board: wrote "Only after lunch"\n');
+  await writeChoice(root, 'demo', choiceFrom(GOOD));
+  assert.equal((await run(['choice-done', 'demo', '2'])).out, 'Noted on the board.\n');
   for (const dir of [['choices'], ['choice-answers', '1']]) assert.equal(JSON.parse(await readFile(join(root, 'data', 'demo', ...dir, '1.json'), 'utf8')).status, 'done', dir[0]);
   // Nothing wakes it any more: a `watch` is still waiting after some rounds.
   const waiting = spawn('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });

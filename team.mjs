@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
-import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, readChoices, writeChoice } from './src/choices.mjs';
+import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
@@ -301,8 +301,8 @@ async function main() {
     console.log(`Choice ${made.n} is on the board for ${project.name}. When the user answered in the chat, or it no longer applies: node team.mjs choice-done ${project.id} ${made.n}`);
   } else if (command === 'choice-done') {
     const project = projectOf(rest[0]);
-    await finishChoice(here, project.id, rest[1]);
-    console.log('Noted on the board.');
+    const answer = await finishChoice(here, project.id, rest[1]);
+    console.log(['Noted on the board.', ...(answer ? [`This choice had an answer from the board: ${givenWords(answer)}`] : [])].join('\n'));
   } else {
     throw new Error(USAGE);
   }

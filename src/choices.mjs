@@ -133,6 +133,7 @@ export async function writeChoice(root, id, choice) {
 /**
  * Marks a choice as done: the lead handled the answer from the board, the user answered in the chat, or it no longer applies.
  * Only the status and the time change, of the choice and of the answer that waited. Throws when there is none, or it is done already.
+ * Gives the answer that waited, or null: the lead may never have seen it, so the command says it.
  */
 export async function finishChoice(root, id, n) {
   const choice = (await readFiles(root, id)).choices.find((c) => c.n === Number(n));
@@ -140,10 +141,12 @@ export async function finishChoice(root, id, n) {
   if (choice.status === 'done') throw new Error(`Choice ${choice.n} is done already.`);
   const doneAt = new Date().toISOString();
   // The answers first: when this stops halfway, the choice is still open and the command can be run again.
-  for (const answer of (await readAnswerFiles(root, id, choice.n)).answers.filter((a) => a.status === 'new')) {
+  const waited = (await readAnswerFiles(root, id, choice.n)).answers.filter((a) => a.status === 'new');
+  for (const answer of waited) {
     await saveJson(join(answersOf(root, id, choice.n), `${answer.n}.json`), { ...answer, status: 'done', doneAt });
   }
   await saveJson(join(dirOf(root, id), `${choice.n}.json`), { ...choice, status: 'done', doneAt });
+  return waited.find((a) => a.question === choice.item) ?? null;
 }
 
 /** What the page gets: the open choices, in the order the lead asked them, each with the address of its chat and, when the lead has not handled it, the answer. */
@@ -158,8 +161,10 @@ export function choiceLines(choices, now = Date.now()) {
   });
 }
 
+/** What an answer says, in one line: the option that was chosen, or the user's own words. */
+export const givenWords = (answer) => (answer.choice ? `chose "${answer.choice}"` : `wrote "${String(answer.own).replace(/\s+/g, ' ')}"`);
+
 /** One line per answer to a choice that the lead has not handled yet. */
 export const answeredLines = (choices) => choices.filter((c) => c.status === 'open' && c.answer).map((c) => {
-  const given = c.answer.choice ? `chose "${c.answer.choice}"` : `wrote "${c.answer.own.replace(/\s+/g, ' ')}"`;
-  return `Choice ${c.n}: "${c.item.replace(/\s+/g, ' ').slice(0, 160)}" ${given}`;
+  return `Choice ${c.n}: "${c.item.replace(/\s+/g, ' ').slice(0, 160)}" ${givenWords(c.answer)}`;
 });
