@@ -2,6 +2,7 @@
 // Pure functions only: no network, no disk. The tests cover this file.
 import { isLoneFeedback, isTicket } from './feedback.mjs';
 import { isIdea, isLoneIdea } from './ideas.mjs';
+import { mapWithModules, partsOf } from '../public/parts.js';
 import { roleOf } from './session-titles.mjs';
 import { briefTurn, ticketTurn } from './turns.mjs';
 
@@ -156,15 +157,24 @@ function epicGroups(issue, repo) {
 }
 
 /** Reviewer sessions judge a ticket, they don't build it. */
-const reviewedPr = (s) => (roleOf(s).job === 'review' ? roleOf(s).about.pr : null);
+export const reviewedPr = (s) => (roleOf(s).job === 'review' ? roleOf(s).about.pr : null);
 
 /** The security specialist's review of a pull request: neither builder nor reviewer. */
-const securityPr = (s) => (roleOf(s).job === 'securityReview' ? roleOf(s).about.pr : null);
+export const securityPr = (s) => (roleOf(s).job === 'securityReview' ? roleOf(s).about.pr : null);
 
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now() }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, mapText = null }) {
+  const about = mapWithModules(mapText);
+  // Where the reviewer and the security specialist of a pull request are, and whether their report came out of their own folder. Only there when there is something to say.
+  const reviewOf = (pr) => ({
+    // 'done': that session is finished with an earlier round, so there is nothing to show, and nobody is on the new one.
+    ...(pr && atReview[pr.number]?.review && (atReview[pr.number].review.state === 'done' ? { reviewerDone: true } : { reviewerWork: atReview[pr.number].review })),
+    ...(pr && atReview[pr.number]?.security && atReview[pr.number].security.state !== 'done' && { securityWork: atReview[pr.number].security }),
+    ...(pr && fromReviewer[pr.number] && { reportFromReviewer: true }),
+    ...(pr && fromSpecialist[pr.number] && { securityFromSpecialist: true }),
+  });
   const sessions = all.filter((s) => !reviewedPr(s) && !securityPr(s));
   const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
   const reviewersOf = (pr) => all.filter((s) => pr && reviewedPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
@@ -243,11 +253,14 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         reviewAnswers: pr ? reviewAnswers[pr.number] ?? [] : [],
         outcomes: pr ? outcomes[pr.number] ?? [] : [],
         sensitive: isSensitive(issue),
+        // Only on a project with modules on its map.
+        ...(about && { parts: partsOf(issue.body, about.map) }),
         securityReport: pr ? security[pr.number] ?? null : null,
         securityCurrent: reportIsCurrent(pr ? security[pr.number] : null, pr),
         securitySessions: securityOf(pr),
         // Only there when true: a report that can't be read is never taken for no report.
         ...(unreadableSecurity.includes(String(pr?.number)) && { securityUnreadable: true }),
+        ...reviewOf(pr),
       };
     });
 
@@ -284,6 +297,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       securityCurrent: reportIsCurrent(security[pr.number], pr),
       securitySessions: securityOf(pr),
       ...(unreadableSecurity.includes(String(pr.number)) && { securityUnreadable: true }),
+      ...reviewOf(pr),
     });
   }
 

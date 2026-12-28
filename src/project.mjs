@@ -15,7 +15,8 @@ import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.m
 import { reviewStats } from './review-stats.mjs';
 import { momentReached, setupOf } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
-import { isGitHubTrouble, roleOn, testerWaiting } from './team.mjs';
+import { isGitHubTrouble, partNames, roleOn, testerWaiting } from './team.mjs';
+import { takeReports } from './found-reports.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
 
@@ -64,12 +65,33 @@ export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
   const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices, { waits, notices: waitNotices }] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id), readChoiceFiles(root, project.id), readWaits(root, project.id)]);
   const [tests, found] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs)]);
-  return { ...sessions, tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices, ...found.notices, ...waitNotices], waits, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices, ...found.notices, ...waitNotices], waits, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+}
+
+/**
+ * The board of a project, with the review reports that are ready taken over from the reviewers' folders (and written
+ * into data/, so `local` changes too). `take` false when GitHub did not say what the newest commits are.
+ */
+export async function buildWithReports({ project, root, gh, local, take = true }) {
+  const map = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
+  // `map` of GitHub is not what `buildBoard` takes: it gets the text of the map that is shown, for the modules.
+  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, ...more });
+  const board = build();
+  if (!take || !local.reviewSessions?.length) return board;
+  const taken = await takeReports({ root, id: project.id, cards: board.cards, sessions: local.reviewSessions, partsOf: (card) => partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card) });
+  Object.assign(local, {
+    reports: { ...local.reports, ...taken.reports },
+    security: { ...local.security, ...taken.security },
+    fromReviewer: { ...local.fromReviewer, ...taken.fromReviewer },
+    fromSpecialist: { ...local.fromSpecialist, ...taken.fromSpecialist },
+    notices: [...(local.notices ?? []), ...taken.notices],
+  });
+  return build({ atReview: taken.atReview });
 }
 
 export async function readProject(project, root) {
   const [gh, local] = await Promise.all([readGitHub(project), readLocal(project, root)]);
-  const board = buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans) });
+  const board = await buildWithReports({ project, root, gh, local });
   // The lead gave the advice, so `status` says which of it goes round.
   const adviceRound = holdWaits(board.cards, local.waits).map((circle) => circle.text);
   // What waits for the architect's look-back; what could not be read is said, not left out.

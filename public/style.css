@@ -696,7 +696,7 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 
 /* ADR and Design system */
 .docs { max-width: 52rem; display: grid; gap: .75rem; }
-.docs h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }
+.docs h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; overflow-wrap: anywhere; }
 .docs-find { display: grid; gap: .25rem; margin: 0; }
 .docs-find input { font: inherit; padding: .45rem .6rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--paper); color: var(--ink); }
 .docs.docs-cards { max-width: 72rem; }
@@ -726,6 +726,25 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .docs-group > summary:hover h2 { text-decoration: underline; }
 .docs-group h2 { margin: 0; font-size: 1.15rem; }
 .docs-meta { margin: 0; }
+/* The part of the product: the filter first under the head of a screen, the tags on a card and a ticket (public/parts.js). */
+.part-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+.part-filter select { font: inherit; max-width: 100%; padding: .4rem .5rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.part-on, .part-also { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+.part-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; min-width: 0; }
+.part-link { display: inline-flex; position: relative; z-index: 1; color: inherit; text-decoration: none; }
+.part-link:hover .tag { border-color: var(--link); }
+.part-unknown { font-size: .8rem; }
+.rule-top .part-tags { margin-right: auto; }
+.rule-top .ref:has(+ .part-tags) { margin-right: 0; }
+/* The short version of a document: on its card and at the top of the opened file (public/docs.js). */
+.rule .ask-short, .rule .rule-check a { position: relative; z-index: 1; }
+.ask-short, .rule-check { margin: 0; }
+.short-count { margin: 0; }
+.short-version, .short-match, .doc-rest { display: grid; gap: .4rem; min-width: 0; }
+.short-version h2, .short-match h2, .doc-rest h2 { margin: 0; font-size: 1.15rem; }
+.short-version p, .short-match p { margin: 0; overflow-wrap: anywhere; }
+.short-match .tag { justify-self: start; }
+.doc-part > summary { cursor: pointer; font-weight: 600; padding: .25rem 0; }
 
 /* Feedback */
 .feedback { display: grid; gap: 1rem; }

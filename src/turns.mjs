@@ -30,6 +30,9 @@ export function ticketTurn(card, { read = true } = {}) {
   if (card.column === 'prereview') {
     if (who === 'coder') return turn(who, 'a check fails');
     const reviewer = newest(card.reviewers);
+    // What the board read in the reviewer's own session, where it could (src/found-reports.mjs).
+    if (card.reviewerDone) return turn(who, 'waiting for the review');
+    if (card.reviewerWork?.state === 'stopped') return turn(who, 'the reviewer has stopped', reviewer?.lastActivityAt);
     return turn(who, reviewer ? 'the reviewer is on it' : 'waiting for the review', reviewer?.lastActivityAt);
   }
   if (card.column === 'building') {

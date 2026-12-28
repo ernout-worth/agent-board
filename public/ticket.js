@@ -6,9 +6,11 @@ import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
+import { slugOf } from './map.js';
+import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
-import { adviceOf, coderPartHtml, findingHtml, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml } from './report-view.js';
+import { adviceOf, coderPartHtml, findingHtml, fromText, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml, workHtml } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
 /** The verdict as a mark and the reviewer's conclusion, with a notice when the report is about an older commit. */
@@ -16,7 +18,13 @@ const staleHtml = (card) => (!card.reportCurrent ? `<p class="notice">The PR has
 function conclusionHtml(card) {
   const rep = card.report;
   const verdict = verdictHtml(card);
-  return `${staleHtml(card)}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>`;
+  const from = card.reportFromReviewer ? `<p class="muted">${esc(fromText('reviewer'))}</p>` : '';
+  return `${staleHtml(card)}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>${from}`;
+}
+/** Where the reviewer and the security specialist are, where you decide: a report that was not taken is said there. */
+function atReviewHtml(card) {
+  const lines = workHtml(card.reviewerWork, 'Reviewer', ago) + workHtml(card.securityWork, 'Security specialist', ago);
+  return lines ? `<p class="tags">${lines}</p>` : '';
 }
 const byWhomHtml = (rep) => `<p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;
 const conventionsHtml = (rep) => (conventionsOf(rep) ? `<p class="muted">How we work here: ${esc(conventionsOf(rep))}</p>` : '');
@@ -24,8 +32,9 @@ const conventionsHtml = (rep) => (conventionsOf(rep) ? `<p class="muted">How we 
 /** The verdict in the panels of the other columns. */
 function summaryHtml(card) {
   const rep = card.report;
-  if (!rep) return card.pr ? '<p class="muted">No review report yet.</p>' : '';
-  return `${conclusionHtml(card)}
+  const work = card.reviewerWork && ['prereview', 'review'].includes(card.column) ? `<p class="tags">${workHtml(card.reviewerWork, 'Reviewer', ago)}</p>` : '';
+  if (!rep) return card.pr ? work || '<p class="muted">No review report yet.</p>' : '';
+  return `${work}${conclusionHtml(card)}
     ${conventionsHtml(rep)}
     ${byWhomHtml(rep)}`;
 }
@@ -48,14 +57,18 @@ let draft = { id: null };
 const importantOf = (card) => new Set(securityPicksOf(card.securityReport, card.securityCurrent).flatMap(({ f, i }) => (f.severity === 'important' ? [i] : [])));
 function draftFor(card) {
   const id = `${state.data.id}/${bundleOf(card)[0].id}/${card.pr.headSha}`;
-  const securityId = card.securityCurrent ? `${card.securityReport?.createdAt}` : '';
+  const securityId = card.securityCurrent ? JSON.stringify(card.securityReport) : '';
+  const reportId = JSON.stringify(card.report);
+  const seen = `${card.reportSeen} ${card.securitySeen}`;
   if (draft.id !== id) {
     const picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
     // The security report's findings are ticked by their number in that report, apart from the reviewer's.
-    draft = { id, securityId, picked, pickedSecurity: importantOf(card), conflict: true, note: '', confirm: false, busy: false, error: null };
-  } else if (draft.securityId !== securityId) {
-    draft.securityId = securityId;
-    draft.pickedSecurity = importantOf(card);
+    draft = { id, securityId, reportId, seen, picked, pickedSecurity: importantOf(card), conflict: true, note: '', confirm: false, busy: false, error: null };
+  } else if (draft.reportId !== reportId || draft.securityId !== securityId || draft.seen !== seen) {
+    // Another report: its ticks are set again. That, or a new line about one that was not taken, asks about merging again.
+    if (draft.reportId !== reportId) draft.picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
+    if (draft.securityId !== securityId) draft.pickedSecurity = importantOf(card);
+    Object.assign(draft, { reportId, securityId, seen, confirm: false });
   }
   return draft;
 }
@@ -298,6 +311,7 @@ export function ticketHtml(card, d, r) {
       <p><span class="ref">${esc(refOf(card))}</span> <span class="tag${waitsLater(card) ? '' : ` state-${card.column}`}">${esc(column)}</span> ${advisedMarkHtml(card)}</p>
       <button type="button" class="quiet" data-close>Close</button>
       <h2 id="panel-title">${esc(card.name)}</h2>
+      ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
     ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
@@ -307,7 +321,7 @@ export function ticketHtml(card, d, r) {
   if (review) {
     return `${head}
     ${aboutHtml(card.report)}
-    <section><h3 id="decision" tabindex="-1">Your decision</h3>${staleHtml(card)}${verdictLineHtml(card)}${asked ? askedHtml(card, r, d) : justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>
+    <section><h3 id="decision" tabindex="-1">Your decision</h3>${atReviewHtml(card)}${staleHtml(card)}${verdictLineHtml(card)}${asked ? askedHtml(card, r, d) : justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>
     ${detailsHtml(card, d, r, own)}
     ${notesHtml(card)}`;
   }
@@ -338,7 +352,7 @@ async function act(card, action) {
     const res = await fetch(`/api/projects/${project}/prs/${card.pr.number}/${action}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ headSha: card.pr.headSha, findings: action === 'fix' ? [...draft.picked] : undefined, securityFindings: action === 'fix' ? [...draft.pickedSecurity] : undefined, note: action === 'fix' ? draft.note : undefined, conflict: action === 'fix' && draft.conflict && Boolean(conflictBase(card.pr)) }),
+      body: JSON.stringify({ headSha: card.pr.headSha, report: card.reportSeen, securityReport: card.securitySeen, findings: action === 'fix' ? [...draft.picked] : undefined, securityFindings: action === 'fix' ? [...draft.pickedSecurity] : undefined, note: action === 'fix' ? draft.note : undefined, conflict: action === 'fix' && draft.conflict && Boolean(conflictBase(card.pr)) }),
     });
     if (!res.ok) throw new Error(await res.text());
     const done = (await res.json()).message;

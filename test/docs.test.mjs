@@ -89,10 +89,11 @@ test('the page lists titles and statuses, and opens one document at the address 
   const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}` };
   const tab = d.docs[0];
   const list = docsHtml(d, { project: 'demo' }, tab, null, '', ui);
-  assert.match(list, /ADR-0001/);
+  // A document with a short version shows the rule as its heading.
+  assert.match(list, /A customer signs in with an email address\./);
   assert.match(list, /In force/);
   assert.match(list, /href="#\/demo\/adr\/0001-use-email-for-sign-in\.md"/);
-  assert.doesNotMatch(docsHtml(d, { project: 'demo' }, tab, null, 'deleted', ui), /ADR-0001/);
+  assert.doesNotMatch(docsHtml(d, { project: 'demo' }, tab, null, 'deleted', ui), /0001-use-email/);
   const open = docsHtml(d, { project: 'demo' }, tab, '0001-use-email-for-sign-in.md', '', ui);
   assert.match(open, /A customer signs in/);
   assert.match(open, /blob\/main\/docs\/adr\/0001-use-email-for-sign-in\.md/);
@@ -150,12 +151,13 @@ test('the page shows group names as headings, the line of text, and searches the
   const list = docsHtml(d, { project: 'demo' }, tab, null, '', ui);
   assert.match(list, /<summary><h2>Accounts<\/h2><span class="count">3<\/span><\/summary>/);
   assert.match(list, /<summary><h2>Orders<\/h2><span class="count">2<\/span><\/summary>/);
-  assert.match(list, /<p>A customer signs in with an email address\./);
-  assert.ok(list.indexOf('ADR-0001 ·') < list.indexOf('ADR-0002 ·') && list.indexOf('ADR-0002 ·') < list.indexOf('ADR-0003 ·'));
+  assert.match(list, /<p>There is no separate user name to remember\./);
+  const at = (name) => list.indexOf(`href="#/demo/adr/${name}`);
+  assert.ok(at('0001') < at('0002') && at('0002') < at('0003'));
   assert.equal(list.match(/<h2/g).length, 3);
   const found = docsHtml(d, { project: 'demo' }, tab, null, 'whole number', ui);
-  assert.match(found, /ADR-0003/);
-  assert.doesNotMatch(found, /ADR-0001/);
+  assert.match(found, /0003-prices/);
+  assert.doesNotMatch(found, /0001-use-email/);
 });
 
 const uiOf = (folds) => ({ ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}`, folds });
@@ -249,10 +251,10 @@ const asked = (state) => [{ n: 1, path: 'docs/adr/0007-x.md', state }];
 
 test('a card shows the number from the file name, the title, the first paragraph and the mark', () => {
   const html = oneCard(['0007-x.md', '# The title\n\nStatus: Accepted\n\nThe first paragraph.\n\nThe second.']);
-  assert.match(html, /<span class="ref">0007<\/span><span class="tag holds"><span aria-hidden="true">✓<\/span> In force<\/span>/);
-  assert.match(html, /<strong><a href="#\/demo\/adr\/0007-x\.md">The title<\/a><\/strong><p>The first paragraph\.<\/p><\/li>/);
+  assert.match(html, /<span class="ref">0007<\/span><span class="tag later">No short version yet<\/span><span class="tag holds"><span aria-hidden="true">✓<\/span> In force<\/span>/);
+  assert.match(html, /<strong><a href="#\/demo\/adr\/0007-x\.md">The title<\/a><\/strong><p>The first paragraph\.<\/p><p class="ask-short">/);
   assert.doesNotMatch(html, /second/);
-  assert.doesNotMatch(oneCard(['plain.md', '# T\n\nText.']), /rule-top|class="ref"/);
+  assert.doesNotMatch(oneCard(['plain.md', '# T\n\nText.']), /class="ref"/);
 });
 
 test('a request wins over the status in the file: taken or new is being changed, with a pull request it waits for you', () => {
@@ -269,7 +271,8 @@ test('a request wins over the status in the file: taken or new is being changed,
 test('a withdrawn document has a neutral mark, an unknown status is shown as written, and no status is no mark', () => {
   assert.match(oneCard(['a.md', '# T\n\nStatus: Superseded by 7']), /class="rule gone">[\s\S]*<span class="tag">Withdrawn<\/span>/);
   assert.match(oneCard(['a.md', '# T\n\nStatus: Trial until March']), /<span class="tag">Trial until March<\/span>/);
-  assert.doesNotMatch(oneCard(['a.md', '# T\n\nText.']), /class="tag/);
+  // The one mark it has says nothing about a status.
+  assert.deepEqual(oneCard(['a.md', '# T\n\nText.']).match(/class="tag[^"]*">[^<]*/g), ['class="tag later">No short version yet']);
 });
 
 test('a document too large shows its title and says so', () => {
@@ -288,7 +291,7 @@ test('ADR and Design system give the same markup for the same documents, apart f
   const without = (html) => html.replace(/<header class="screen-head">[\s\S]*?<\/header>/, '');
   const adr = without(cardsOf(docs, [], 'adr', 'ADR'));
   const design = without(cardsOf(docs, [], 'design', 'Design system'));
-  assert.equal(design.replaceAll('/demo/design/', '/demo/adr/').replaceAll('Search in Design system', 'Search in ADR'), adr);
+  assert.equal(design.replaceAll('/demo/design/', '/demo/adr/').replaceAll('Search in Design system', 'Search in ADR').replaceAll('data-tab="design"', 'data-tab="adr"'), adr);
   assert.match(cardsOf(docs, [], 'design', 'Design system'), /<header class="screen-head"><h1>Design system<\/h1>/);
 });
 

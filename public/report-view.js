@@ -76,20 +76,35 @@ export const underDecisionHtml = (n) => (n ? `<p class="muted">${n === 1 ? 'One 
 
 /** "Security report" in a ticket's panel: one that has a report, or a sensitive ticket in a project where the security role is on. Else a report never comes, so nothing is said. */
 export function securitySection(card, ago, modelName, agents, roleOn = false, above = null) {
+  // In the panel of a review this line stands under "Your decision", not once more here.
+  const work = above ? '' : workLineHtml(card.securityWork, 'Security specialist', ago);
   const rep = card.securityReport;
   // A report that is there but broken is said as that, on every ticket: it is not one that is still to come.
   if (card.securityUnreadable) return '<section><h3>Security report</h3><p class="notice">The security report is there but can’t be read.</p></section>';
-  if (!rep && !(card.sensitive && roleOn)) return '';
-  if (!rep) return '<section><h3>Security report</h3><p class="muted">The security report is still to come.</p></section>';
+  if (!rep && !(card.sensitive && roleOn) && !work) return '';
+  if (!rep) return `<section><h3>Security report</h3>${work || '<p class="muted">The security report is still to come.</p>'}</section>`;
   const stale = !card.securityCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
   // In the panel of a review (`above`: the numbers of the findings "Your decision" shows), the report is under Details: without those points, what the coder needs, and the sessions.
   const all = rep.findings ?? [];
   const found = all.map((x, i) => (above?.has(i) ? '' : findingHtml(x, i, rep, 's', null, outcomeOf(card.outcomes, 'security', x.title), card.column === 'review' && card.securityCurrent, Boolean(above)))).join('') || (all.length ? '' : '<p>No findings.</p>');
   const checked = !above && rep.checked?.length ? `<details class="checked" data-key="s-checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : '';
   const who = !above && card.securitySessions.length ? `<ul class="plain">${agents(card.securitySessions)}</ul>` : '';
-  return `<section><h3>Security report</h3>${stale}<p>${esc(rep.summary)}</p>
+  const from = card.securityFromSpecialist ? `<p class="muted">${esc(fromText('security specialist'))}</p>` : '';
+  return `<section><h3>Security report</h3>${work}${stale}<p>${esc(rep.summary)}</p>${from}
     <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>${underDecisionHtml(above?.size ?? 0)}${found}${checked}${who}</section>`;
 }
+
+/** Where the reviewer or the security specialist is, as a mark in words: `work` is as src/found-reports.mjs gives it. '' when there is nothing to say. */
+export function workHtml(work, who, ago) {
+  if (!work) return '';
+  if (work.state === 'working') return markHtml('making', `${who} at work, started ${ago(work.since)}`);
+  return work.why ? markHtml('open', `${who} has stopped, report not taken: ${work.why}`) : markHtml('later', `${who} has stopped, no report yet`);
+}
+
+const workLineHtml = (work, who, ago) => (work ? `<p class="tags">${workHtml(work, who, ago)}</p>` : '');
+
+/** That the board took the report from the reviewer's own folder. */
+export const fromText = (who) => `This report came from the ${who}: the board took it from that session’s folder.`;
 
 /** Under a plan on Home: what the security specialist wrote about it, or that it is still to come. */
 export function planSecurityHtml(plan, d) {

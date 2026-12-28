@@ -11,6 +11,7 @@ import { answerInstructions, approveInstructions, choiceInstructions, fixInstruc
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
+import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
@@ -40,7 +41,7 @@ node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project>
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
 node team.mjs start coder <project> <ticket> <ticket> [<ticket>]   one coder builds a bundle
-node team.mjs check-report <project> <PR number> [security]
+node team.mjs check-report <project> <PR number> [security] [--in <folder of the reviewer>]
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
 node team.mjs check-test-report <project> <n>   checks the report of the tester
 node team.mjs prototype <project> <folder | none>   names the folder of the prototype, or takes it away
@@ -50,6 +51,7 @@ node team.mjs start architect <project> map
 node team.mjs start architect <project> prototype-stories   the architect writes the stories of the prototype
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
+node team.mjs short <project> <file>       writes the line "Short text checked" under "## In short" of an ADR or design rule
 node team.mjs security <project> [file]    checks the threat model in docs/security.md
 node team.mjs start security <project> threat-model
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
@@ -77,6 +79,10 @@ async function main() {
   const at = args.indexOf('--lead');
   const [, model, effort] = at < 0 ? [] : args.splice(at, 3);
   const lead = at < 0 ? undefined : { model, effort };
+  // --in <folder>: check-report reads the report a reviewer has in that folder.
+  const inAt = args.indexOf('--in');
+  const own = inAt < 0 ? null : args.splice(inAt, 2)[1];
+  if (inAt > -1 && !own) throw new Error('Give the folder after --in.');
   const [command, ...rest] = args;
   const { projects, port } = await readConfig(join(here, 'config.json'));
   const projectOf = (id) => {
@@ -129,6 +135,10 @@ async function main() {
     const map = parseMap(text);
     if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- Line ${p.line}: ${p.text}`).join('\n')}`);
     console.log(mapSummary(map));
+  } else if (command === 'short') {
+    projectOf(rest[0]);
+    if (rest.length !== 2) throw new Error('Use: node team.mjs short <project> <file>');
+    console.log(await markShort(rest[1]));
   } else if (command === 'security') {
     const project = projectOf(rest[0]);
     const file = rest[1];
@@ -223,9 +233,11 @@ async function main() {
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
-    if (rest[2] && rest[2] !== 'security') throw new Error('Use: node team.mjs check-report <project> <PR number> [security]');
-    const report = await json(join(here, 'data', project.id, 'reviews', `${number}${rest[2] ? '-security' : ''}.json`));
+    if (rest[2] && rest[2] !== 'security') throw new Error('Use: node team.mjs check-report <project> <PR number> [security] [--in <your own folder>]');
+    // A reviewer checks the report in its own folder, before the board takes it from there.
+    // The board first: reading it can take over a newer report, and that one is then the one to check.
     const board = await readProject(project, here);
+    const report = await json(join(own ?? here, 'data', project.id, 'reviews', `${number}${rest[2] ? '-security' : ''}.json`));
     const card = board.cards.find((c) => c.pr?.number === number);
     const pr = card?.pr;
     if (!pr) throw new Error(`PR #${number} is not on the board of ${project.name}.`);
@@ -234,7 +246,8 @@ async function main() {
     const unchecked = !rest[2] && board.mapUnread ? `"part" could not be checked. ${board.mapUnread}\nRun the command again to check it.` : '';
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}${unchecked && `\n${unchecked}`}`);
     // The next round overwrites this report: its copy is what is left of this one.
-    const notKept = await keepReport(here, project.id, number, report, Boolean(rest[2])).then(() => '', (e) => `\nBut the board could not keep a copy of it: ${e.message}`);
+    // A report in another folder is not the board's yet: nothing of it is kept here.
+    const notKept = own ? '' : await keepReport(here, project.id, number, report, Boolean(rest[2])).then(() => '', (e) => `\nBut the board could not keep a copy of it: ${e.message}`);
     console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}${notKept}`);
   } else if (command === 'check-test-report') {
     const project = projectOf(rest[0]);

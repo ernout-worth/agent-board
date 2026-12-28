@@ -34,14 +34,15 @@ Kijkt op het bord en beslist met de knoppen.
 - place: left, outside
 
 ## Server van het bord
-Leest alles, voegt het samen en schrijft alleen na een klik.
+Leest alles, voegt het samen en doet zonder klik niets op GitHub.
 - place: middle
 - steps: 1 2 A B C D E G H I J
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
+- does: Neemt een reviewrapport dat klaar is zelf over uit de eigen map van de reviewer, en zet op de kaart of die nog werkt of waarom het niet is overgenomen.
 - does: Vindt de ontwerpen van een project zelf: elke map met schetsen onder data/<project>/designs/ is één ontwerp, net als de map uit config.json en elke map daaronder.
 - never: Luistert naar een andere computer.
-- never: Verandert iets zonder klik.
+- never: Verandert iets op GitHub zonder klik, of iets in de map van een sessie.
 - never: Schrijft een melding, een idee of een verzoek naar een openbare repository.
 - from GitHub: issues, pull requests, documenten, wat er onder het pad van een omgeving is samengevoegd, of de repository besloten is [1]
 - from Claude desktop: sessies [2]
@@ -92,7 +93,7 @@ De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In beh
 - stories: AB
 
 ## Documenten
-De tabs ADR, Design system en Security: de besluiten, designregels en het beeld van de beveiliging van het project. Security is één bestand, alleen lezen, en toont dat document meteen. Elk scherm onder Context begint met wat het is en waarvoor de agents het gebruiken. Een besluit of designregel is een kaart met een van vier merktekens (van kracht, ingetrokken, wordt gewijzigd, wacht op jou). De groepen komen uit de README.md van de map; de tekst op een kaart is de eerste alinea van het document. Bij een ADR of designregel kan de gebruiker vragen om een wijziging of intrekking; het bord past zelf niets aan.
+De tabs ADR, Design system en Security: de besluiten, designregels en het beeld van de beveiliging van het project. Security is één bestand, alleen lezen, en toont dat document meteen. Elk scherm onder Context begint met wat het is en waarvoor de agents het gebruiken. Een besluit of designregel is een kaart met een van vier merktekens (van kracht, ingetrokken, wordt gewijzigd, wacht op jou). De groepen komen uit de README.md van de map; een kaart toont de korte versie van het bestand (`## In short`), of zonder die sectie de eerste alinea, en de gebruiker kan dan om een korte versie vragen. Een besluit, designregel of ticket zegt op de regel `Part:` over welke module het gaat; ADR en Design system tonen dat als label en hebben een filter op module, en zonder die regel zegt het bord dat er nog geen onderdeel is. Bij een ADR of designregel kan de gebruiker vragen om een wijziging of intrekking; het bord past zelf niets aan.
 - place: in Pagina van het bord
 - stories: AB
 
@@ -144,6 +145,8 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D20 Feedback: Krijgt de lead een bericht als een idee een ticket wordt? Nee. Het idee staat op Board in Ready, en de lead schrijft het uit zoals een ticket uit een melding.
 - D22 Documenten: Past het bord een besluit zelf aan als ik op wijzigen klik? Nee. Je klik wordt een verzoek; het team maakt een pull request, en het besluit verandert pas als jij samenvoegt.
 - D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
+- D149 Documenten: Bedenkt het bord zelf bij welke module iets hoort? Nee. Een document of ticket zegt het op één regel; zonder die regel zegt het bord dat er nog geen onderdeel is.
+- D150 Documenten: Is de korte versie een kopie die kan achterlopen? Nee. Het is de bovenkant van het bestand dat de agents lezen, en het bord zegt het als de details of de korte tekst na de controle zijn veranderd.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
 - D25 Board: Houdt een rood oordeel van de reviewer het samenvoegen tegen? Nee. Groen "zou samenvoegen" of rood "zou nog niet samenvoegen" is zijn advies; de knop kijkt alleen naar het rapport, de checks en conflicten.
 - D69 Board: Is een conflict een punt dat je kunt laten fixen? Ja, vanzelf, en aangevinkt. Het komt niet in het rapport van de reviewer en telt niet mee bij de open punten, en het bord lost zelf niets op.
@@ -215,6 +218,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D110 Gegevens op deze computer: Komen de stories van een prototype in een repository? Nee. Ze staan in data/, ook bij een besloten repository. Alleen wat een ticket ervan nodig heeft, staat in dat ticket, in de eigen repository van het project.
 - D210 Gegevens op deze computer: Hoe weet het bord wat een project heeft klaargezet? Het kijkt naar wat er echt is; alleen "ja", "later" en "niet nodig" worden bewaard, op deze computer.
 - D124 Server van het bord: Leest het bord GitHub als er geen pagina openstaat? Ja, elke tien minuten, alleen om op deze computer te noteren in welke kolom een ticket staat en of het een conflict heeft. Op GitHub verandert het niets.
+- D204 Server van het bord: Uit welke map neemt het bord een reviewrapport over? Alleen uit die van de nieuwste sessie van de reviewer (of de security specialist) van die pull request, als die klaar is. Bij twijfel neemt het niets over en zegt de kaart waarom.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
 - D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.
 

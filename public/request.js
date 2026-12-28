@@ -13,6 +13,8 @@ export const ASKS = {
   change: { button: 'Change', verb: 'change', label: 'What should be different?', empty: 'Say what should be different first.' },
   withdraw: { button: 'Withdraw', verb: 'withdraw', label: 'Why withdraw it? The ADR stays readable, with the status withdrawn and your reason.', empty: 'Give a reason first.' },
   delete: { button: 'Delete', verb: 'delete', label: 'Why delete it? The whole document goes. To take out one rule, choose Change.', empty: 'Give a reason first.' },
+  // One click, without words of your own: the card of a document without a short version has this button.
+  short: { button: 'Ask for a short version', verb: 'ask for a short version of', label: null, empty: null },
   // An answer to an open question in the specs has no buttons of its own: it is drawn like the questions of a brief (public/questions.js).
   answer: { button: 'Answer', verb: 'answer', label: 'Your own answer', empty: 'Choose an option, or write your own answer first.' },
 };
@@ -67,7 +69,7 @@ const prLink = (r) => (r.pr?.url ? `<a href="${esc(r.pr.url)}" target="_blank" r
 /** The line that says what you asked and where it stands. Your words are text, never markup. */
 export function signalHtml(r, ago, { id = 'req-said', about = 'this' } = {}) {
   const issue = r.issue ? ` ${r.issue.url ? `<a href="${esc(r.issue.url)}" target="_blank" rel="noopener noreferrer">Issue #${r.issue.number}</a>` : `Issue #${r.issue.number}`} holds it on GitHub.` : '';
-  const asked = `<strong>You asked to ${ASKS[r.kind].verb} ${about}</strong>, ${esc(ago(r.at))}: “${esc(r.text)}”.${issue}`;
+  const asked = r.kind === 'short' ? `<strong>You asked for a short version of ${about}</strong>, ${esc(ago(r.at))}.${issue}` : `<strong>You asked to ${ASKS[r.kind].verb} ${about}</strong>, ${esc(ago(r.at))}: “${esc(r.text)}”.${issue}`;
   const rest = {
     new: 'A lead that watches the board hears it now; otherwise at the next /team.',
     taken: 'The team is making a pull request for it.',
@@ -89,6 +91,13 @@ export function answerSays(r) {
 
 /** Is the draft (what is being typed) for this one document or decision? */
 const isDraftFor = (req, target) => Boolean(req) && (target.decision != null ? req.decision === target.decision : req.decision == null && req.path === target.path);
+
+/** The button on a document without a short version: nothing to type. `ui.req` is what is being sent, or why it was refused. */
+export function askShortHtml(doc, tab, ui) {
+  if (requestsOn(ui.requests, doc).running) return '';
+  const mine = ui.req?.kind === 'short' && ui.req.path === doc.path ? ui.req : null;
+  return `<p class="ask-short"><button type="button" class="quiet" data-req="short" data-tab="${esc(tab)}" data-path="${esc(doc.path)}" data-version="${esc(doc.version)}"${ui.req?.busy ? ' disabled' : ''}>${ASKS.short.button}</button></p>${mine?.error ? `<p class="notice" role="alert">${esc(mine.error)}</p>` : ''}`;
+}
 
 /**
  * The buttons and the small form, for one document or one decision of the map. Both use this, so the words are the same.

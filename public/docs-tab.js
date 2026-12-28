@@ -12,11 +12,30 @@ export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say
 /** What the page lends to the tab Releases. */
 export const drawReleases = (d) => releasesHtml(d, d.releases, { ago });
 let docQuery = '';
+// The part that is chosen is kept per project, in this browser, and holds on every screen with the filter.
+const partKey = (project) => `part:${project}`;
+const chosenParts = new Map(); // for a browser that keeps nothing
+const partChosen = (project) => {
+  try {
+    return localStorage.getItem(partKey(project)) ?? chosenParts.get(project) ?? '';
+  } catch {
+    return chosenParts.get(project) ?? '';
+  }
+};
+function choosePart(value) {
+  const { project } = route();
+  chosenParts.set(project, value);
+  try {
+    localStorage.setItem(partKey(project), value);
+  } catch { /* kept until the page is closed */ }
+  render();
+  $('part-filter')?.focus();
+}
 let docQueryFor = '';
 export const drawDocs = (d, r) => {
   // Each tab starts with an empty search.
   if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docQueryFor] = ['', `${r.project}/${r.view}`];
-  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft() });
+  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project) });
 };
 
 $('view').addEventListener('input', (e) => {
@@ -26,6 +45,14 @@ $('view').addEventListener('input', (e) => {
   render();
   $('doc-q')?.focus();
   $('doc-q')?.setSelectionRange(caret, caret);
+});
+
+$('view').addEventListener('change', (e) => {
+  if (e.target.id === 'part-filter') choosePart(e.target.value);
+});
+$('view').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-part-show]');
+  if (button) choosePart(button.dataset.partShow);
 });
 
 // "Collapse all" and "Expand all" above the groups: the toggle events save each group, as for the lanes of Board.

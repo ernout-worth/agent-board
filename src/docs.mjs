@@ -1,4 +1,5 @@
 import { isWithdrawn } from '../public/request.js';
+import { plainText, shortOf } from './short.mjs';
 
 // The documents of a project that get a tab of their own (ADR, Design system), read from the default branch.
 // A kind of document is one line here and one in the table of public/tabs.js, which gives it its screen.
@@ -37,21 +38,6 @@ export function statusKind(status) {
 const isDoc = (name) => /\.md$/i.test(name) && name.toLowerCase() !== 'readme.md';
 
 const SUMMARY_MAX = 200;
-// Markup comes out; the inside of backticks stays as written, `_` and `*` go only as emphasis around words, and only something that looks like an HTML tag goes.
-const plainText = (s) =>
-  s
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\[[^\]]*\]/g, '$1')
-    .split(/(`+[^`]*`+)/)
-    .map((part, i) => (i % 2 ? part.replace(/^`+|`+$/g, '') : part
-      .replace(/<\/?[a-zA-Z][^>]*>/g, '')
-      .replace(/(\*{1,3})(?=\S)(.+?)(?<=\S)\1/g, '$2')
-      .replace(/(^|[^\w])(_{1,3})(?=\S)(.+?)(?<=\S)\2(?![\w])/g, '$1$3')
-      .replace(/~~/g, '')))
-    .join('')
-    .replace(/\s+/g, ' ')
-    .trim();
-
 /** A `Key: value` line of the kind a document has under its title (`Status: Accepted`, `Date: 2026-01-01`): a short key, and a value that is not a sentence (it does not end in `.`, `!` or `?`). */
 const isMeta = (t) => {
   const m = t.match(/^[*_]*[A-Z][\w-]*(?: [\w-]+){0,2}[*_]*\s*:[*_]*(?:\s+(.*\S))?$/);
@@ -118,7 +104,7 @@ export function groupsOf(readme, names) {
 function documentOf({ repo, branch, path, name, blob }) {
   const text = blob.text != null && !blob.isBinary && !blob.isTruncated && blob.byteSize <= MAX_BYTES ? blob.text : null;
   const status = statusOf(text);
-  return { name, path, version: blob.oid, title: titleOf(text, name), status, statusKind: statusKind(status), summary: summaryOf(text), text, url: `https://github.com/${repo}/blob/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}` };
+  return { name, path, version: blob.oid, title: titleOf(text, name), status, statusKind: statusKind(status), summary: summaryOf(text), short: text === null ? null : shortOf(text), text, url: `https://github.com/${repo}/blob/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}` };
 }
 
 /** The tabs that have at least one document: [{ id, name, docs, groups, single }]. `single` is true for a tab that is one file: the page shows that document at once. `groups` is [{ name, docs: [file name] }], or null for one flat list. A folder or file that is not there gives nothing. */

@@ -3,11 +3,17 @@
 import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
+import { workHtml } from './report-view.js';
 import { advisedMarkHtml, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 
 /* What holds for the whole pull request. A card says it itself; a group of one pull request says it once, under its last card. */
-const reviewerBit = (card) => (card.column === 'prereview' && card.reviewers[0] && !card.reviewers[0].isArchived ? '<span class="tag">Reviewer started</span>' : '');
+function reviewerBit(card) {
+  if (!['prereview', 'review'].includes(card.column)) return '';
+  // The specialist looks after the reviewer: before that, what is left of an earlier round says nothing.
+  const security = card.reportCurrent || card.securityWork?.state === 'working' ? workHtml(card.securityWork, 'Security specialist', ago) : '';
+  return `${workHtml(card.reviewerWork, 'Reviewer', ago)}${security}`;
+}
 const fixBit = (card) => (card.fix && card.column === 'building' ? markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for') : '');
 const checksBits = (card) => (card.pr && card.column !== 'done' ? `${advisedMarkHtml(card)}${checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');
 function reportBits(card) {
@@ -15,7 +21,8 @@ function reportBits(card) {
   const findings = openFindings(card).length;
   const found = findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings';
   // Advised to wait: it asks nothing of the user yet, so the count is quiet.
-  return `${waitsLater(card) ? `<span class="muted">${found}</span>` : markHtml('you', found)}${verdictHtml(card)}`;
+  const from = card.reportFromReviewer ? '<span class="tag">Report from the reviewer</span>' : '';
+  return `${waitsLater(card) ? `<span class="muted">${found}</span>` : markHtml('you', found)}${verdictHtml(card)}${from}`;
 }
 
 /** The other tickets of the card's bundle: those built in one pull request with it, or else those a plan names with it. */

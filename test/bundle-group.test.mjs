@@ -134,3 +134,15 @@ test('a card never stands in two groups, also when what it is told about its mat
   two.plannedWith = [mate(three)];
   assert.equal(times(view(d), '<span class="ref">AB-2</span>'), 1);
 });
+
+test('the lines of the reviewer and the specialist, and whose report it is, stand once under a group', () => {
+  const atReview = { 50: { review: { state: 'working', since: NOW - 60_000 }, security: { state: 'working', since: NOW - 60_000 } } };
+  const board = buildBoard({ repo: 'example/demo', issues: [...epics, ...[1, 2].map(ticket)], prs: [bundlePr([1, 2])], sessions: [], reports: { 50: report }, fromReviewer: { 50: true }, atReview });
+  const d = { id: 'demo', ...board, briefs: [], chats: [], choices: [], specQuestions: 0, problems: [], notices: [] };
+  for (const c of d.cards) c.epic = 90;
+  const html = view(d);
+  for (const once of ['Reviewer at work', 'Security specialist at work', 'Report from the reviewer']) {
+    assert.equal(times(html, once), 1, once);
+    assert.ok(html.indexOf('class="bundle-foot') < html.indexOf(once), `${once} is under the group`);
+  }
+});

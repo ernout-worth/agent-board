@@ -97,6 +97,9 @@ function bundleToBuild(cards) {
   return order;
 }
 
+/** A reviewer writes in its own folder: the board takes the report from there (src/found-reports.mjs), and from nowhere else. */
+const ownReport = (project, name) => `Write the report to: \`<your own folder>/data/${project.id}/reviews/${name}\`. Your own folder is the one your session works in, not the board's folder. The board takes it from there once you are done.`;
+
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. */
 export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317 }) {
@@ -126,14 +129,18 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     const reasonRule = (noun) => `Write the reason in the team's own words, not as the user typed it: it stays in the ${noun} for good, and the repository may be public or become so. Name no person and nothing of another project.`;
     // An answer is written into the map as a decision: the map is public in a public repository, so the same rule holds, for the answer.
     const answerRule = `Give the answer in the team's own words, not as the user typed it: the map is in the repository, which may be public or become so, and the line stays for good. Name no person and nothing of another project. An option the user clicked is the team's own text, so you can use it as it is.`;
+    const shortCommand = `\`node team.mjs short ${project.id} <the full path of the file>\``;
+    // A changed file must not keep an old mark under its short text.
+    const shortRule = `Has a document you change a section \`## In short\`? Then read it against the new details, make it agree, and run ${shortCommand} in the board folder.`;
     const answering = request.kind === 'answer';
     const what = answering ? `Answer the open question in \`docs/map.md\` whose line is \`${request.question}\`, with options written under it. Take the question, and its options, out of \`# Open questions\`, and put one line under \`# Decisions\` with the first free number (a number is there once across Decisions, Proposed and Withdrawn): "- <number> <Part>: <the question?> <the answer>." The question comes first, then the answer, in the language of the map. Does the project write an ADR for a decision like this? Then write it and link it as the other decisions do. Other lines in the map that point to this question stay as they are, unless they now say something wrong. ${answerRule}` : decision ? {
-      change: `Change the line of decision ${request.decision} under \`# Decisions\` in \`docs/map.md\` so it says what the user asked, in the language of the map, and change nothing else in the map.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: change that ADR in the same pull request so that the two agree, and nothing else in it.` : ''}`,
-      withdraw: `Withdraw decision ${request.decision}. It is never deleted: move its line from \`# Decisions\` to the heading \`# Withdrawn\` in \`docs/map.md\` (make that heading after \`# Proposed\` if the map has none: \`${boardDir}/team/templates/map.md\` shows it), and end its answer with "Ingetrokken op <date>: <the reason>." in the language of the map, the date as the map writes dates (otherwise YYYY-MM-DD). ${reasonRule('map')} Open questions may still point to it.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: withdraw that ADR in the same pull request, as for a request on an ADR (its status line gets the word the repository uses for withdrawn, and the first paragraph after its title becomes "Withdrawn on <date>: <the reason>.", the same reason).` : ''}`,
+      change: `Change the line of decision ${request.decision} under \`# Decisions\` in \`docs/map.md\` so it says what the user asked, in the language of the map, and change nothing else in the map.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: change that ADR in the same pull request so that the two agree, and nothing else in it. ${shortRule}` : ''}`,
+      withdraw: `Withdraw decision ${request.decision}. It is never deleted: move its line from \`# Decisions\` to the heading \`# Withdrawn\` in \`docs/map.md\` (make that heading after \`# Proposed\` if the map has none: \`${boardDir}/team/templates/map.md\` shows it), and end its answer with "Ingetrokken op <date>: <the reason>." in the language of the map, the date as the map writes dates (otherwise YYYY-MM-DD). ${reasonRule('map')} Open questions may still point to it.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: withdraw that ADR in the same pull request, as for a request on an ADR (its status line gets the word the repository uses for withdrawn, and the first paragraph after its title becomes "Withdrawn on <date>: <the reason>.", the same reason). ${shortRule}` : ''}`,
     }[request.kind] : {
-      change: `Change the document so it says what the user asked, and change nothing else in it.`,
-      withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <the reason>." in the language of the document. ' + reasonRule('document'),
+      change: `Change the document so it says what the user asked, and change nothing else in it. ${shortRule}`,
+      withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <the reason>." in the language of the document. ' + reasonRule('document') + ` ${shortRule}`,
       delete: 'Delete the design rule: the file goes, or only the rule the user named.',
+      short: `Write the section \`## In short\` under the title and the lines \`Status:\` and \`Part:\`: the rule in one sentence and at most two sentences on what it means, from this file and nothing else. It is for someone who reads no code, in the language of the document. The first sentence is the heading of the card, so it makes sense by itself. Then run, in the board folder, ${shortCommand}. Change nothing else in the file.`,
     }[request.kind];
     title = titleOf('request', request);
     lines.push(
@@ -142,8 +149,12 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         ? `Your job now is one request from the board: answer an open question in the specs, "${request.title}" (Specs tab), in \`${request.path}\`. Its line now: \`${request.question}\``
         : decision
         ? `Your job now is one request from the board: ${request.kind} a decision in the specs, "${request.title}" (decision ${request.decision}, Specs tab), in \`${request.path}\`. Its line now: \`${request.line}\``
+        : request.kind === 'short'
+        ? `Your job now is one request from the board: write a short version for the document "${request.title}" (${tabName} tab), file \`${request.path}\`.`
         : `Your job now is one request from the board: ${request.kind} the document "${request.title}" (${tabName} tab), file \`${request.path}\`.`,
-      answering
+      request.kind === 'short'
+        ? 'A short text says nothing the details do not say.'
+        : answering
         ? (request.choice ? `They chose the option "${request.choice}"${request.advised ? ', the one the team advised' : ''}.` : `Their own answer, in the user's words: "${request.own}"`)
         : `${request.kind === 'change' ? 'What should be different' : 'Their reason'}, in the user's words: "${request.text}"`,
       what,
@@ -151,7 +162,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       decision
         ? `Check the map, in the board folder, before you push: \`node team.mjs map <project> <the full path of your docs/map.md>\`. A decision may never be there twice, also not under \`# Withdrawn\`.${answering ? ' The question must be gone from `# Open questions`.' : ''}`
         : 'Does `docs/map.md` link to what changes? Then change the map in the same pull request, and check it, in the board folder: `node team.mjs map <project> <the full path of your docs/map.md>`.',
-      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file (and the decision number, for a decision) and what they asked (change, withdraw, delete or answer) in the description of the pull request: the reviewer checks it against that.${request.issue ? ` The request is also issue #${request.issue} in this private repository: the description says \`Closes #${request.issue}\` and may quote their words.` : ' This request is not an issue, so the repository may be public and everyone can read the pull request: describe in your own words what changes, do not quote their words, and name no person and nothing of another project.'} Never merge: the user merges on GitHub, and only then the board shows the change.`,
+      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file (and the decision number, for a decision) and what they asked (change, withdraw, delete, answer or a short version) in the description of the pull request: the reviewer checks it against that.${request.issue ? ` The request is also issue #${request.issue} in this private repository: the description says \`Closes #${request.issue}\` and may quote their words.` : ' This request is not an issue, so the repository may be public and everyone can read the pull request: describe in your own words what changes, do not quote their words, and name no person and nothing of another project.'} Never merge: the user merges on GitHub, and only then the board shows the change.`,
     );
   } else if (role === 'architect' && mapJob) {
     if (!project.repo) throw new Error('Without a repository the map comes with the plan. Start the architect with the brief.');
@@ -202,11 +213,11 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         `Pull request: ${card.pr.url}`,
         ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
         `Head commit now: \`${card.pr.headSha}\``,
-        `Write the report to: \`${boardDir}/data/${project.id}/reviews/${n}-security.json\``,
+        ownReport(project, `${n}-security.json`),
         `Format: \`${boardDir}/team/templates/review.json\``,
-        `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n} security\``,
+        `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n} security --in "<your own folder>"\``,
       );
-      if (earlierSecurity) lines.push('There is an earlier report in that file. This is the second round: read it before you overwrite it.');
+      if (earlierSecurity) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}-security.json\`. This is the second round: read it before you write yours.`);
     } else {
       if (securityDoc) throw new Error(`${project.name} already has docs/security.md on its default branch. Start the security specialist with a ticket, a pull request or a brief.`);
       title = titleOf('security', project.name);
@@ -216,20 +227,19 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   } else if (role === 'reviewer') {
     if (!card?.pr) throw new Error('The reviewer needs a ticket with a pull request.');
     const n = card.pr.number;
-    const file = `${boardDir}/data/${project.id}/reviews/${n}.json`;
     title = titleOf('review', n);
     lines.push(
       `Pull request: ${card.pr.url}`,
       ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
       ...(card.together?.length ? [`This pull request is a bundle of ${ticketsText(card)}. Go through "Done when" of every ticket, and name the ticket in a finding that is about one of them ("Bundles" in \`${boardDir}/team/roles/architect.md\`).`] : []),
       `Head commit now: \`${card.pr.headSha}\``,
-      `Write the report to: \`${file}\``,
+      ownReport(project, `${n}.json`),
       `Format: \`${boardDir}/team/templates/review.json\``,
-      `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n}\``,
+      `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n} --in "<your own folder>"\``,
       CONVENTIONS_LINE.reviewer,
       parts?.length ? `The "part" of your report is one of: ${parts.map((x) => `"${x}"`).join(', ')}.` : 'There is no map and no epic for this: give "part" your own name for the part of the solution, at most 40 characters.',
     );
-    if (earlierReport) lines.push('There is an earlier report in that file. This is the second round: read it before you overwrite it.');
+    if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours.`);
     // An answer is decided. The reviewer does not ask it again, and keeps the title, which is how the board finds the answer.
     if (earlierReport && reviewAnswers.length) {
       lines.push('', 'The user already answered these questions of the earlier report on the board. They are decided: do not ask them again, and keep each `title` exactly as it was.');
