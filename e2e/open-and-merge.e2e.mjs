@@ -116,6 +116,8 @@ test('on Home: answer two choices after each other, and the next thing that wait
     for (const c of data.choices) if (answered.has(c.n)) c.answer = { n: 1, choice: c.options[0].text, own: '', at: new Date().toISOString(), status: 'new' };
     return route.fulfill({ response, json: data });
   });
+  // Without the cards' fade, which lies over the page for a moment and makes the test scroll on its own before a click.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/#/demo/home');
   const you = page.locator('.tiles .you');
   const open = you.locator('.rows > li.choice');
@@ -131,7 +133,7 @@ test('on Home: answer two choices after each other, and the next thing that wait
     const next = you.locator('.rows > li').first();
     await expect.poll(() => next.evaluate((li) => li.contains(document.activeElement))).toBe(true);
     const at = await next.evaluate((li) => ({ top: li.getBoundingClientRect().top, height: innerHeight }));
-    expect(at.top).toBeGreaterThanOrEqual(0);
+    expect(at.top).toBeGreaterThan(-1); // a fraction of a pixel is what scrolling to it leaves
     expect(at.top).toBeLessThan(at.height);
     // The page has not gone down to where the answer stands now: it is where it was, or higher.
     expect(await page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(before);
