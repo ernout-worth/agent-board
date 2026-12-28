@@ -9,7 +9,7 @@ import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests } from './requests.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
 import { readPlans } from './start.mjs';
-import { outcomeProblems, outcomesByPr } from './outcomes.mjs';
+import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.mjs';
 import { reviewStats } from './review-stats.mjs';
 
 /** A project that has no repository yet works from its own folder in data/. */
@@ -38,5 +38,8 @@ export async function readLocal(project, root, projects = [project]) {
 
 export async function readProject(project, root) {
   const [gh, local] = await Promise.all([readGitHub(project), readLocal(project, root)]);
-  return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, briefs: local.briefs, plans: local.plans, reviewStats: reviewStats(local), map: mapOf(project, gh.map, local.mapDraft), ...buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans) }) };
+  const board = buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans) });
+  // What waits for the architect's look-back; what could not be read is said, not left out.
+  const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: [...local.problems, ...local.notices] });
+  return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, briefs: local.briefs, plans: local.plans, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft), ...board };
 }
