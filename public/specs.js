@@ -146,8 +146,9 @@ export function specsHtml(d, r, item, ui) {
   return `<div class="m-page">${screenHeadHtml('specs', d)}${topHtml(d, specQuestionsOf({ ...d, requests: ui.requests }), ui)}
     <p class="muted">${plural(map.parts.length, 'part')} on the map · ${plural(map.flows.length, 'flow')} · ${plural(map.decisions.length, 'decision')}</p>
     ${mistakes}
+    <div>${views}</div>
     ${chosen ? `<p class="muted part-on">Questions and decisions about ${esc(chosen.name)} only. <button type="button" class="quiet" data-part-show="">Show all parts</button></p>` : ''}
-    <div>${views}</div>${open}${decisions}
+    ${open}${decisions}
     ${technical.length ? fold('specs/code', '', 'For the agents: where each part is in the code', `<ul class="v-code">${technical.map((p) => `<li><strong>${esc(p.name)}</strong> ${p.technical.map(inl).join('; ')}</li>`).join('')}</ul>`) : ''}
     ${draft}${d.map.url ? `<p class="muted m-source">From <a href="${esc(d.map.url)}" target="_blank" rel="noopener noreferrer">docs/map.md</a>${d.map.folder ? ' and the folder docs/map/' : ''} on GitHub.</p>` : ''}</div>`;
 }

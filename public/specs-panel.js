@@ -67,6 +67,10 @@ export function partPanelHtml(map, c, part, kind) {
       '<p><button type="button" class="d-link" id="view-io-panel" data-specs-view="io" data-focus="view-io">Show in “What goes in and out?”</button></p>')
     : '<p class="muted">The map names no line for this part.</p>';
 
+  const holds = map.parts.filter((p) => p.parent === part.slug);
+  const inside = holds.length ? `<div><h3>In this group</h3><ul class="s-talk">${holds.map((p) => `<li>${c.who(p, `part-in-${p.slug}`)}</li>`).join('')}</ul></div>` : '';
+  const around = bySlug.get(part.parent);
+
   const set = setOf(map, part.slug);
   const ids = new Set([...map.parts.filter((p) => set.has(p.slug)).flatMap((p) => p.steps), ...lines.map((l) => l.link.step)]);
   const flows = map.flows.map((flow, i) => {
@@ -75,8 +79,8 @@ export function partPanelHtml(map, c, part, kind) {
   }).join('');
 
   return `<aside class="d-panel s-panel" aria-labelledby="chosen-title">
-    <div><p class="muted s-kind">${esc(kind[0].toUpperCase() + kind.slice(1))}</p><h3 id="chosen-title" tabindex="-1">${esc(part.name)}</h3>${part.about ? `<p>${c.inl(part.about)}</p>` : ''}</div>
-    ${facts ? `<ul class="s-facts">${facts}</ul>` : ''}${talked}
+    <div><p class="muted s-kind">${esc(kind[0].toUpperCase() + kind.slice(1))}${around ? ` in ${esc(around.name)}` : ''}</p><h3 id="chosen-title" tabindex="-1">${esc(part.name)}</h3>${part.about ? `<p>${c.inl(part.about)}</p>` : ''}</div>
+    ${facts ? `<ul class="s-facts">${facts}</ul>` : ''}${inside}${talked}
     <div><h3>It takes part in</h3>${flows ? `<ul class="s-flows">${flows}</ul>` : '<p class="muted">It takes part in no flow.</p>'}</div>
     ${acts(c, `<a class="button quiet" id="chosen-page" href="${c.to(part)}">Open the page of ${esc(part.name)}</a>`)}</aside>`;
 }

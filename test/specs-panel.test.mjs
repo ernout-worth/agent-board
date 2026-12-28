@@ -92,7 +92,7 @@ test('its lines are strong, also those to and from outside, and a neighbour says
 
 test('the panel names every line of the part, both directions, and every flow it takes part in', () => {
   const checkout = words(panel(page({ part: 'checkout' })));
-  assert.match(checkout, /Module Checkout/);
+  assert.match(checkout, /Module in Shop Checkout/);
   assert.match(checkout, /Cart gives the picks/);
   assert.match(checkout, /Store gets the order/);
   assert.match(checkout, /Bank gives paid or not; gets the amount/);
@@ -205,4 +205,19 @@ test('on a busy map what the panel names as talked to, what is marked and what i
   const all = [...busy({}).matchAll(/data-ends="([^" ]+) ([^" ]+)"/g)];
   assert.ok(all.length > 20 && all.every(([, a, b]) => !outside.has(a) && !outside.has(b)));
   assert.equal(strong(busy({})).length, 0);
+});
+
+test('the panel says which parts are in a group, and in which group a part is', () => {
+  const shop = panel(page({ part: 'shop' }));
+  assert.match(words(shop), /In this group Cart Checkout Desk /);
+  assert.match(shop, /id="part-in-cart" data-choose-part="cart"/);
+  assert.match(words(panel(page({ part: 'cart' }))), /Module in Shop Cart/);
+  // In no group, and holding nothing: neither is said.
+  assert.doesNotMatch(words(panel(page({ part: 'store' }))), /In this group| in Shop/);
+});
+
+test('the line about questions and decisions stands under the drawing, so choosing moves no block', () => {
+  const html = page({ part: 'checkout' });
+  assert.ok(html.indexOf('part-on') > html.indexOf('class="d-draw"'));
+  assert.ok(html.indexOf('part-on') < html.indexOf('id="still-open"'));
 });

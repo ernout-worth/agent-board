@@ -174,7 +174,7 @@ $('view').addEventListener('click', (e) => {
   }
   const part = e.target.closest('[data-choose-part]');
   // From the fold under the panel, narrow, the keyboard goes up to what the panel now says.
-  if (part) choose(part.dataset.choosePart, /^part-(more|panel)-/.test(part.id) ? 'chosen-title' : part.id);
+  if (part) choose(part.dataset.choosePart, /^part-(more|panel|in)-/.test(part.id) ? 'chosen-title' : part.id);
   const line = e.target.closest('[data-show-line]');
   if (line) go({ part: undefined, line: line.dataset.showLine === shown.get(route().project)?.line ? undefined : line.dataset.showLine }, line.id);
   const nothing = e.target.closest('[data-choose-nothing]');

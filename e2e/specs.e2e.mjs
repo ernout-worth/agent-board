@@ -61,6 +61,12 @@ test('Escape keeps the keyboard where it was, and in the field of an answer it c
   await page.locator('textarea[id^="specs-own-"]').first().focus();
   await page.keyboard.press('Escape');
   await expect(panel(page)).toBeVisible();
+  // While a panel of the board is open, Escape is for that panel: it closes, and the part stays chosen.
+  await page.evaluate(() => { document.activeElement.blur(); document.getElementById('panel').showModal(); });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#panel')).toBeHidden();
+  await expect(page).toHaveURL(/part=checkout/);
+  await expect(panel(page)).toBeVisible();
   await page.locator('.d-words summary').click();
   // The fold is kept once the browser has said that it opened; a redraw before that would close it again.
   await expect.poll(() => page.evaluate(() => localStorage.getItem('lanes:demo'))).toContain('specs/lines');
@@ -124,6 +130,9 @@ test('choosing a part moves no block and saves no new places, also from the addr
   await expect(page.locator('#part-checkout')).toBeVisible();
   const before = await places();
   expect(before[0]).toBeTruthy();
+  // Where the drawing stands on the page: a choice adds nothing above it.
+  const top = () => page.locator('.d-draw').evaluate((e) => e.getBoundingClientRect().top + scrollY);
+  const stood = await top();
   // Places that are kept stand as they were written: any new save would show.
   await page.evaluate(() => {
     const set = Storage.prototype.setItem;
@@ -133,6 +142,7 @@ test('choosing a part moves no block and saves no new places, also from the addr
   await page.locator('#part-checkout').click();
   await expect(page.locator('#chosen-title')).toBeVisible();
   expect(await places()).toEqual(before);
+  expect(await top()).toBe(stood);
   await page.locator('#view-io').click();
   await page.locator('#view-made').click();
   expect(await places()).toEqual(before);
