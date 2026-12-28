@@ -53,12 +53,33 @@ test('a big product: groups, rows, or a list that says the map has no groups', (
 
   const rows = page(mapOf([part('Shop', 'place: middle'), ...modules(12, () => 'in Shop')]));
   assert.match(viewOf(rows), /<ul class="v-boxes v-rows">/);
-  assert.equal(boxes(rows).length, 12);
+  assert.equal(boxes(rows).length, 13); // twelve modules, and the part that holds them
+  // A group that is opened with ten modules or more is a list too.
+  const twoBig = mapOf([part('North', 'place: middle'), part('South', 'place: middle'), ...modules(20, (i) => `in ${i % 2 ? 'South' : 'North'}`)]);
+  assert.match(viewOf(page(twoBig, { group: 'north' })), /<ul class="v-boxes v-rows">/);
   assert.doesNotMatch(viewOf(rows), /the map has no groups|M1[^<]*decision/i);
 
   const flat = page(mapOf(modules(12)));
   assert.match(viewOf(flat), /The map has no groups\./);
   assert.match(viewOf(flat), /<ul class="v-boxes v-three">/);
+});
+
+test('a part that only holds other parts has a box too, with its open question', () => {
+  const holder = mapOf([part('Shop', 'place: middle'), part('Cart', 'place: in Shop, module'), part('Checkout', 'place: in Shop, module')], '# Open questions\n- Shop: Where does it run?\n  - Here.\n  - There.\n');
+  const html = page(holder);
+  assert.deepEqual(boxes(html), ['Cart', 'Checkout', 'Shop']);
+  assert.match(viewOf(html), /<h4>Technical parts<\/h4>.*Shop/s);
+  assert.match(box(html, 'Shop'), /1 question for you/);
+  assert.deepEqual(boxes(page(mapOf([part('Shop', 'place: middle'), part('Web', 'place: in Shop')]))), ['Shop', 'Web']);
+});
+
+test('the views give the first sentence of a part, the panel all of it', () => {
+  const long = 'Sends mail, e.g. a receipt, from `shop.example`. Then much more. And more.';
+  const text = mapOf([`## Mail\n${long}\n- place: right, outside\n`, `## Shop\n${long}\n- place: middle\n`]);
+  const view = viewOf(page(text));
+  assert.equal(view.match(/Sends mail, e\.g\. a receipt, from <code>shop\.example<\/code>\.<\/span>/g).length, 2);
+  assert.doesNotMatch(view, /Then much more/);
+  assert.match(specsHtml({ id: 'x', name: 'X', epics: [], cards: [], docs: [], map: { text, base: null } }, { project: 'x', view: 'specs' }, 'shop', ui), /<aside class="m-detail".*Then much more\. And more\./s);
 });
 
 test('the second view draws one flow, with the parts of each step and what crosses the edge', () => {
@@ -115,6 +136,9 @@ test('under the views the questions keep their buttons, narrowed by Part, and no
   const narrowed = page(SHOP, { answer, part: 'm:Checkout' });
   assert.doesNotMatch(narrowed, /data-answer-choice|Is it kept\?|Not written yet/);
   assert.match(narrowed, /Nothing is open about Checkout\./);
+  // What the number at the top counts is not hidden without a word.
+  assert.match(narrowed, /<p class="muted">2 open questions are about other parts\. <button type="button" class="quiet" data-part-show="" data-then="still-open">Show all parts</);
+  assert.doesNotMatch(html, /about other parts/);
 });
 
 // The page's side: what a click and a choice do, with a made-up browser.

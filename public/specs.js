@@ -115,7 +115,10 @@ export function specsHtml(d, r, item, ui) {
   const SHOWN = 4;
   const rest = questions.length > SHOWN + 1 ? questions.slice(SHOWN) : [];
   const anyOpen = gaps.length + questions.length + proposals.length;
-  const open = `<section class="m-open${anyOpen ? ' tone' : ' m-none'}"><h2 id="still-open" tabindex="-1">${ui.ic('ask')}Still open</h2>${anyOpen ? '' : `<p>Nothing is open ${picked ? `about ${esc(shownName)}` : 'now'}.</p>`}
+  // The number at the top and the row on Home count every part, so the block says what the filter keeps out of it.
+  const elsewhere = map.questions.length + map.proposed.length - anyOpen;
+  const hidden = elsewhere ? `<p class="muted">${plural(elsewhere, 'open question')} ${elsewhere === 1 ? 'is' : 'are'} about other parts. <button type="button" class="quiet" data-part-show="" data-then="still-open">Show all parts</button></p>` : '';
+  const open = `<section class="m-open${anyOpen ? ' tone' : ' m-none'}"><h2 id="still-open" tabindex="-1">${ui.ic('ask')}Still open</h2>${anyOpen ? '' : `<p>Nothing is open ${picked ? `about ${esc(shownName)}` : 'now'}.</p>`}${hidden}
     ${proposals.map(proposal).join('')}
     ${gaps.map(gap).join('')}
     ${questions.length ? `<ul class="m-asks">${questions.slice(0, questions.length - rest.length).map(question).join('')}</ul>` : ''}
@@ -155,9 +158,15 @@ export function specsHtml(d, r, item, ui) {
       stories: stories.length ? `<div><h3>Stories</h3><ul class="m-plain">${stories.join('')}</ul></div>` : '',
     };
   };
+  const mistakes = map.problems.length
+    ? `<div class="notice m-notice"><p><strong>The map’s text has ${plural(map.problems.length, 'mistake')}.</strong> What could be read is drawn.</p><ul>${map.problems.map((p) => `<li>Line ${p.line}: ${esc(p.text)}</li>`).join('')}</ul></div>`
+    : '';
+  const draft = d.map.draft
+    ? `<div class="m-draft"><p><strong>This map is a draft.</strong> ${d.repo ? 'It is only on this computer. Let the architect check it and put it in the repository.' : 'It goes into the repository once there is one.'}</p>${d.repo ? ui.say(`/team ${d.code ?? d.id} check the specs map and put it in the repository`) : ''}</div>`
+    : '';
   if (chosen?.module && !chosen.outside) {
     const f = factsOf(chosen, ['comes back:', 'goes there:']);
-    const drawn = { about: f.about, facts: f.does + f.never + f.talk + f.inside + f.doing + f.text + f.stories, proposal: (x) => `<li>${proposal(x)}</li>`, question: (q) => (q.ref === 'gap' ? `<li>${gap(q)}</li>` : question(q)), decision: card };
+    const drawn = { notices: mistakes + draft, about: f.about, facts: f.does + f.never + f.talk + f.inside + f.doing + f.text + f.stories, proposal: (x) => `<li>${proposal(x)}</li>`, question: (q) => (q.ref === 'gap' ? `<li>${gap(q)}</li>` : question(q)), decision: card };
     return partPageHtml(d, r, map, chosen, ui, drawn);
   }
 
@@ -174,12 +183,6 @@ export function specsHtml(d, r, item, ui) {
       ${f.text}${f.stories}</aside>`;
   };
 
-  const mistakes = map.problems.length
-    ? `<div class="notice m-notice"><p><strong>The map’s text has ${plural(map.problems.length, 'mistake')}.</strong> What could be read is drawn.</p><ul>${map.problems.map((p) => `<li>Line ${p.line}: ${esc(p.text)}</li>`).join('')}</ul></div>`
-    : '';
-  const draft = d.map.draft
-    ? `<div class="m-draft"><p><strong>This map is a draft.</strong> ${d.repo ? 'It is only on this computer. Let the architect check it and put it in the repository.' : 'It goes into the repository once there is one.'}</p>${d.repo ? ui.say(`/team ${d.code ?? d.id} check the specs map and put it in the repository`) : ''}</div>`
-    : '';
   const technical = map.parts.filter((p) => p.technical.length);
   const views = viewsHtml(map, {
     name: d.name, view: ui.view, flow: ui.flow ?? 0, group: ui.group, chosen, to, plain, inl, badge,

@@ -91,8 +91,8 @@ function render() {
     const typing = /^(fb-reason|idea-text|req-text|(panel-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
-    // So does the keyboard on a filter of the Board.
-    const filterId = /^(show-|column-|total-|all-|epic$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
+    // So does the keyboard on a filter of the Board, and on Specs on a control of the views or a place a link went to.
+    const filterId = /^(show-|column-|total-|all-|epic$|view-|flow-|group-|part-|page-|specs-|detail-title$|still-open$|whole-map$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
     $('view').innerHTML = html;
     if (typing) {
       $(typingId)?.focus();
@@ -104,7 +104,7 @@ function render() {
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }
   renderPanel(d, r);
-  goToSpot($);
+  return goToSpot($);
 }
 
 /** The page of the overview. It is redrawn only when it changed, like the other pages. */
@@ -218,11 +218,18 @@ $('refresh').addEventListener('click', async (e) => {
   e.target.disabled = false;
 });
 let openPart = route().view === 'specs' ? route().item : null;
+/** Back on Specs: the box of that part, or, when the view or the closed group has none, the button of the view (the list, when narrow). */
+const backTo = (slug) => {
+  const box = $(`part-${slug}`);
+  if (box) return box;
+  const button = $('view').querySelector('[data-specs-view][aria-pressed="true"]');
+  return button?.offsetParent ? button : $('specs-view');
+};
 const navigate = () => {
-  render();
-  // The page is drawn again, so the keyboard goes to what was opened, or back to where it was.
+  const landed = render();
+  // The page is drawn again, so the keyboard goes to what was opened, or back to where it was, unless a link asked for another place.
   const part = route().view === 'specs' ? route().item : null;
-  if (part !== openPart) $(part ? 'detail-title' : `part-${openPart}`)?.focus();
+  if (!landed && part !== openPart) (part ? $('detail-title') : backTo(openPart))?.focus();
   openPart = part;
   if (route().overview) {
     if (!state.overview) load();

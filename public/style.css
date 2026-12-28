@@ -660,7 +660,7 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .m-page .m-notice ul { list-style: disc; padding-left: 1.2rem; margin-top: .3rem; }
 .m-empty { max-width: 46rem; display: grid; gap: .8rem; padding: 1.5rem 0; font-size: 1.07rem; }
 @media (max-width: 1180px) {
-  .m-view, .v-main.v-with { grid-template-columns: minmax(0, 1fr); }
+  .m-view { grid-template-columns: minmax(0, 1fr); }
   .m-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Next to a chat: both sides left of the middle. */
@@ -874,6 +874,8 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .v-switch .seg, .v-pick .seg { flex-wrap: wrap; }
 .v-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 .v-main.v-with { grid-template-columns: minmax(0, 1fr) 25rem; }
+/* After the two columns, or the panel stays next to the view in a narrow window. */
+@media (max-width: 1180px) { .v-main.v-with { grid-template-columns: minmax(0, 1fr); } }
 .v-view { display: grid; gap: .8rem; margin-top: .8rem; overflow-wrap: break-word; }
 .v-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .v-product { border: 2px solid var(--edge); border-radius: 12px; padding: .8rem; }

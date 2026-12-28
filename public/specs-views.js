@@ -12,6 +12,8 @@ const BOXES = 9;
 /** From this number on the flows are a list to choose from. */
 const FLOW_LIST = 10;
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** The first sentence of what the map says of a part; the rest is on its page or in its panel. A full stop before a small letter ("bijv. een") ends nothing. */
+export const firstSentence = (text) => /^.*?[.!?][*_”"')\]]*(?=\s+[\p{Lu}\p{N}*_“"'([`]|\s*$)/su.exec(text)?.[0] ?? text;
 
 /** "What it is" with the story folded, as the project wrote them, and next to it what waits for you. */
 export function topHtml(d, waiting, ui) {
@@ -32,15 +34,16 @@ function madeHtml(map, c) {
   const product = map.parts.filter((p) => !p.outside);
   const modules = new Set(modulesOf(map).map((m) => m.part));
   const inside = (p) => product.filter((x) => x.parent === p.slug);
+  // Parts with nothing inside them, and modules: what a group counts. A part that only holds other parts has a box too.
   const leaves = product.filter((p) => modules.has(p) || !inside(p).length);
   const top = product.filter((p) => !p.parent);
   const groups = top.filter((p) => inside(p).length);
-  const group = leaves.length > BOXES ? groups.find((p) => p.slug === c.group) : null;
-  const grouped = !group && leaves.length > BOXES && groups.length > 1 && top.length <= BOXES;
-  const shown = group ? inside(group) : grouped ? top : leaves;
+  const group = product.length > BOXES ? groups.find((p) => p.slug === c.group) : null;
+  const grouped = !group && product.length > BOXES && groups.length > 1 && top.length <= BOXES;
+  const shown = group ? inside(group) : grouped ? top : product;
   const isModule = shown.filter((p) => modules.has(p));
-  const noGroups = leaves.length > BOXES && !groups.length;
-  const rows = !noGroups && (isModule.length > BOXES || (!group && !grouped && leaves.length > BOXES));
+  const noGroups = product.length > BOXES && !groups.length;
+  const rows = !noGroups && (isModule.length > BOXES || (!group && !grouped && product.length > BOXES));
 
   const talks = (p) => {
     const names = [...modules].filter((o) => o !== p && map.links.some((l) => (l.from === p.slug && l.to === o.slug) || (l.to === p.slug && l.from === o.slug))).map((o) => o.name);
@@ -60,7 +63,7 @@ function madeHtml(map, c) {
     const held = module && !rows ? c.held(p) : null;
     const counts = held ? [held.decided ? many(held.decided, 'decision') : '', held.tickets.length ? many(held.tickets.length, 'ticket') : ''].filter(Boolean).join(' · ') : '';
     const of = p.parent && p.parent !== group?.slug ? map.parts.find((x) => x.slug === p.parent) : null;
-    return `<li class="v-box${module ? ' v-module' : ''}${p === c.chosen ? ' m-sel' : ''}">${c.link(p)}<span class="m-mini">${c.plain(p.about)}</span>${asks([p])}${
+    return `<li class="v-box${module ? ' v-module' : ''}${p === c.chosen ? ' m-sel' : ''}">${c.link(p)}<span class="m-mini">${c.plain(firstSentence(p.about))}</span>${asks([p])}${
       counts ? `<span class="m-mini">${counts}</span>` : ''}${module ? `<span class="m-mini">${talks(p)}</span>` : ''}${of && !modules.has(of) ? `<span class="m-mini">Part of ${esc(of.name)}</span>` : ''}</li>`;
   };
   const list = (parts, cls = '') => `<ul class="v-boxes${rows ? ' v-rows' : ''}${cls}">${parts.map(box).join('')}</ul>`;
@@ -69,7 +72,7 @@ function madeHtml(map, c) {
     ? list(shown, noGroups ? ' v-three' : '')
     : `${isModule.length ? list(isModule, noGroups ? ' v-three' : '') : ''}${technical.length ? `<h4>Technical parts</h4>${list(technical, noGroups ? ' v-three' : '')}` : ''}`;
   const sum = grouped ? `${many(leaves.length, 'part')} in ${many(groups.length, 'group')}` : modules.size ? `${many(isModule.length, 'module')} · ${many(technical.length, 'technical part')}` : many(shown.length, 'part');
-  const outside = (parts, title) => `<section class="v-side"><h3>${title}</h3>${parts.length ? `<ul class="v-boxes">${parts.map((p) => `<li class="v-box v-out${p === c.chosen ? ' m-sel' : ''}">${c.link(p)}<span class="m-mini">${c.plain(p.about)}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing on this side.</p>'}</section>`;
+  const outside = (parts, title) => `<section class="v-side"><h3>${title}</h3>${parts.length ? `<ul class="v-boxes">${parts.map((p) => `<li class="v-box v-out${p === c.chosen ? ' m-sel' : ''}">${c.link(p)}<span class="m-mini">${c.plain(firstSentence(p.about))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing on this side.</p>'}</section>`;
   const out = map.parts.filter((p) => p.outside);
   return `${modules.size ? '' : '<p class="muted">The map names no modules yet. The architect can mark them.</p>'}${noGroups ? '<p class="muted">The map has no groups.</p>' : ''}
     <div class="v-cols">${outside(out.filter((p) => p.place === 'left'), 'Comes in from outside')}

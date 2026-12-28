@@ -29,10 +29,10 @@ const keep = (key, value) => {
 };
 const partChosen = (project) => kept(`part:${project}`);
 const keepPart = (value) => keep(`part:${route().project}`, value);
-function choosePart(value) {
+function choosePart(value, then = 'part-filter') {
   keepPart(value);
   render();
-  $('part-filter')?.focus();
+  $(then)?.focus();
 }
 // The flow that is read and the group that is open, per project, as long as the page is.
 const specsAt = new Map();
@@ -70,7 +70,7 @@ $('view').addEventListener('change', (e) => {
 });
 $('view').addEventListener('click', (e) => {
   const button = e.target.closest('[data-part-show]');
-  if (button) choosePart(button.dataset.partShow);
+  if (button) choosePart(button.dataset.partShow, button.dataset.then);
   // On the page of a module: a link to ADR or Design system opens it with this part chosen, a count goes to its block.
   const link = e.target.closest('[data-part-choose]');
   if (link) keepPart(link.dataset.partChoose);

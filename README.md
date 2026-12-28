@@ -74,7 +74,7 @@ A tab is only a group of screens: every screen has its own address, `#/<project>
 
 The screen Specs (Context, Specs) shows `docs/map.md` from the default branch in three views, one at a time, so that none has to draw every line at once. Above them stands "What it is" from the README, with the story folded, and how many open questions wait for you. The board remembers the view per project.
 
-1. **What is it made of?** What comes in from outside, the product, and what goes out to outside, without lines. The modules come first, each with its open questions, decisions, tickets and the modules it has a line with ("Talks to: Cart, My orders +2"); the technical parts follow. With more than nine boxes, parts that have parts inside them are groups you open, more than nine modules in one group are rows, and a big map without groups is a list.
+1. **What is it made of?** What comes in from outside, the product, and what goes out to outside, without lines. Every part has a box with its name and the first sentence of what the map says of it. The modules come first, each with its open questions, decisions, tickets and the modules it has a line with ("Talks to: Cart, My orders +2"); the technical parts follow, and a part that only holds other parts is one of them. With more than nine boxes, parts that have parts inside them are groups you open, more than nine modules in one group are rows, and a big map without groups is a list.
 2. **What happens when?** One flow as numbered steps, each with its parts and what goes out to or comes in from outside.
 3. **What goes in and out?** One row per part outside: what goes out and from which part, what comes in and to which, and what never happens, from the `never` lines of the parts it talks to.
 
@@ -198,8 +198,6 @@ You talk to the lead. The lead writes briefs and starts the other roles, each in
 node team.mjs install
 ```
 
-For a project that was on the board already, the architect makes one proposal for its modules and short versions (`node team.mjs start architect <project> context`): one pull request in that project, which counts when you merge it. `node team.mjs status <project>` says how many ADRs and design rules have no short version yet and how many say no part.
-
 This makes `/team` available in every project. Type it in a new session, with the code of a project, for example `/team K7QF`. It starts only when you type it.
 
 | Role | Does | File |
@@ -212,6 +210,8 @@ This makes `/team` available in every project. Type it in a new session, with th
 | Security specialist | Looks at plans and changes for security, writes `docs/security.md` and works out the threat model in it. Only for a project with a private repository where you turned him on | `team/roles/security.md` |
 | Tester | Walks through the screens of a finished epic with invented data and writes a test report. On in every project until you turn him off | `team/roles/tester.md` |
 | Scrum assistant | Says where the work stands | `team/roles/scrum.md` |
+
+For a project that was on the board already, the architect makes one proposal for its modules and short versions (`node team.mjs start architect <project> context`): one pull request in that project, which counts when you merge it. `node team.mjs status <project>` says how many ADRs and design rules have no short version yet and how many say no part.
 
 Every change to the code has a unit test that fails without it, and the reviewer checks that. A project with screens in a browser tests them with Playwright, unless it already has another tool that works or Playwright can't do it.
 

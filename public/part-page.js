@@ -24,7 +24,7 @@ export function heldBy(d, map, part) {
   return { adr, design: docs('design'), decisions, decided: adr.mine.length + decisions.length, questions: of(map.questions), proposed: of(map.proposed), tickets };
 }
 
-/** `drawn`: { about, facts, question(q), proposal(x), decision(x) }, as the Specs tab draws them. */
+/** `drawn`: { notices, about, facts, question(q), proposal(x), decision(x) }, as the Specs tab draws them. */
 export function partPageHtml(d, r, map, part, ui, drawn) {
   const held = heldBy(d, map, part);
   const { adr, design, decisions, tickets } = held;
@@ -75,7 +75,8 @@ export function partPageHtml(d, r, map, part, ui, drawn) {
   return `<div class="m-page m-part-page"><a class="m-back" href="${at('specs')}">${ui.ic('back')}The map of ${esc(d.name)}</a>
     <header><p class="muted">Part</p><h1 id="detail-title" tabindex="-1">${esc(part.name)}</h1>
       <p>Everything that holds for this part of ${esc(d.name)}, on one page. The same cards as on ADR and Design system, and nothing that is not there too.</p>
-      <p class="muted">The block below is this part in docs/map.md, the file the agents read. <a href="${at('specs')}" data-want-spot="whole-map">Open the whole map</a></p></header>
+      <p class="muted">${d.map.draft ? 'The block below is this part in a draft of docs/map.md.' : 'The block below is this part in docs/map.md, the file the agents read.'} <a href="${at('specs')}" data-want-spot="whole-map">Open the whole map</a></p></header>
+    ${drawn.notices}
     <section class="p-map">${drawn.about}${drawn.facts}</section>
     ${unread ? `<p class="notice">${many(unread, 'document')} could not be read, so more may hold for this part.</p>` : ''}
     ${counts.length ? `<ul class="p-counts">${counts.join('')}</ul>${blocks.join('')}` : `<p class="muted">No ${unread ? 'document that could be read, ' : 'decision, rule '}or ticket names this part yet.</p>`}</div>`;

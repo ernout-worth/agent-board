@@ -115,3 +115,18 @@ test('an open question on the page has the buttons of Specs, and its answer goes
   assert.match(onPage, /<button/);
   assert.equal(onPage, buttons(page(null)));
 });
+
+test('a ticket that waits for you is named in the block Work', () => {
+  const waiting = { ...card(5, 'Cart', 'review', 9), pr: { number: 5, url: 'u', checks: null } };
+  assert.match(block(page('cart', { cards: [waiting] }), 'page-work'), /<h3>Waiting for you here<\/h3>.*S-5/s);
+  assert.doesNotMatch(block(page('cart'), 'page-work'), /Waiting for you here/);
+});
+
+test('a draft map is called a draft, and the page shows the draft notice and the mistakes', () => {
+  const html = page('cart', { map: { text: `${MAP}\n## Loose\nx\n- place: in Nowhere\n`, base: null, draft: true } });
+  assert.match(html, /this part in a draft of docs\/map\.md\./);
+  assert.doesNotMatch(html, /the file the agents read/);
+  assert.match(html, /<strong>This map is a draft\.<\/strong>/);
+  assert.match(html, /The map’s text has \d mistakes?/);
+  assert.match(page('cart'), /the file the agents read/);
+});
