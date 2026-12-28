@@ -157,6 +157,9 @@ test('on Home: approve a brief in its fold, and stay with the line that says so'
     const brief = data.briefs.find((b) => b.slug === 'returns');
     brief.body = brief.body.replace(/## Open questions[\s\S]*?(?=\n## )/, '');
     Object.assign(brief, { answers: [], approval: approvedAt ? { at: approvedAt, status: 'new' } : null });
+    // The server works out whose turn it is from the same data, so the card changes with it.
+    const card = data.cards.find((c) => c.id === 'brief-returns');
+    card.turn = approvedAt ? { who: 'lead', line: 'approved, the architect has not started', since: approvedAt } : { who: 'you', line: 'ready for your approval', since: null };
     return route.fulfill({ response, json: data });
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });

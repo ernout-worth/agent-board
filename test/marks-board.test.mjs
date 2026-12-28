@@ -13,8 +13,9 @@ const mark = (kind, text) => new RegExp(`<span class="tag ${kind}">(<span aria-h
 
 test('a card on Board draws each status as its own kind', () => {
   const cases = [
-    [{ brief: { status: 'approved' }, column: 'brief' }, 'holds', 'Approved'],
-    [{ brief: { status: 'draft' }, column: 'brief' }, 'waits', 'Draft, waiting for you'],
+    [{ brief: { status: 'approved' }, column: 'brief', turn: { who: 'architect', line: 'Writing the plan and the tickets' } }, 'turn', 'With the architect'],
+    [{ brief: { status: 'draft' }, column: 'brief', turn: { who: 'you', line: '2 open questions' } }, 'waits', '2 open questions'],
+    [{ brief: { status: 'draft' }, column: 'brief', turn: { who: null, unknown: true, line: 'x' } }, 'later', 'Not known who is on it'],
     [{ waitsOn: [{ key: 'A-2' }] }, 'later', 'Waits on A-2'],
     [{ fix: { status: 'sent' } }, 'making', 'Fix sent to the agent'],
     [{ fix: { status: 'asked' } }, 'making', 'Fix asked for'],
