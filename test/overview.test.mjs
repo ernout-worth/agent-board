@@ -73,9 +73,9 @@ test('the page has a block per project with something waiting, the total, and on
   assert.match(html, /<a href="#\/three\/home">Project three<\/a> <span class="muted">1 waiting<\/span>/);
   assert.match(html, /Nothing is waiting in <a href="#\/two\/home">Project two<\/a>\./);
   // A row goes to the ticket, the brief or the chat in its own project.
-  assert.match(html, /href="#\/one\/board\/1"/);
-  assert.match(html, /href="#\/one\/board\/brief-b"/);
-  assert.match(html, /href="#\/three\/board\/2"/);
+  assert.match(html, /href="#\/one\/home\/1"/);
+  assert.match(html, /href="#\/one\/home\/brief-b"/);
+  assert.match(html, /href="#\/three\/home\/2"/);
   assert.match(html, /href="claude:\/\/x\/local_c1"/);
   // The same rows as Home: the verdict line and the counts.
   assert.match(html, /Works, one message leaks\./);
@@ -112,7 +112,7 @@ test('a project that cannot be read has its reason in one line, the others are t
   const html = overviewHtml(o(project('one'), { id: 'bad', name: 'Bad <b>', error: 'The folder is gone.' }));
   assert.match(html, /Couldn’t read this project: The folder is gone\./);
   assert.match(html, /Bad &lt;b&gt;/);
-  assert.match(html, /href="#\/one\/board\/1"/);
+  assert.match(html, /href="#\/one\/home\/1"/);
   assert.equal(totalOf(o(project('one'), { id: 'bad', name: 'Bad', error: 'x' })), 4);
 });
 

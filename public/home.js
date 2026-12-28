@@ -134,7 +134,7 @@ $('view').addEventListener('click', (e) => {
     const target = state.data.cards.find((c) => c.id === merge.dataset.homeMerge);
     if (!target?.pr || !target.report) return;
     askMerge(target);
-    location.hash = href({ project: state.data.id, view: 'board', item: target.id });
+    location.hash = href({ project: state.data.id, view: 'home', item: target.id });
   }
   if (e.target.closest('[data-connect]')) openSetup({ connect: { id: state.data.id, name: state.data.name } });
 });
