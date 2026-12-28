@@ -132,7 +132,7 @@ test('the marks, the panel line and the merge question say in words that the tic
   assert.equal(openNoteHtml(card()), '');
   assert.equal(staysOpenText(card()), '');
   const wont = card({ number: 4, wontClose: true, pr: { number: 9 } });
-  assert.match(openMarksHtml(wont), /<span class="tag waits">Won't close the ticket<\/span>/);
+  assert.match(openMarksHtml(wont), /<span class="tag waits">Won&#39;t close the ticket<\/span>/);
   assert.match(openNoteHtml(wont), /doesn't say <code>Closes #4<\/code>.*stays open after the merge/);
   assert.match(staysOpenText(wont), /PR #9 doesn't say Closes #4, so the ticket stays open after the merge\./);
   const left = card({ leftOpen: true });

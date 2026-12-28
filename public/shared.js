@@ -1,5 +1,6 @@
 // What every screen shares: where the page is (the address and the data), and the small pieces they all draw with.
 import { esc, markdown, safeUrl } from './markdown.js';
+import { markHtml } from './marks.js';
 import { allOpenOf, conflictBase } from './review.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -80,9 +81,9 @@ export const modelName = (m) => {
   const x = /claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(m ?? '');
   return x ? `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}${x[3] ? `.${x[3]}` : ''}` : 'Unknown model';
 };
-const CHECKS = { pass: 'Checks pass', fail: 'Checks fail', running: 'Checks running', none: 'No checks' };
-export const checksTag = (s) => `<span class="tag checks-${s}">${CHECKS[s]}</span>`;
-export const conflictTag = (pr) => (conflictBase(pr) ? `<span class="tag checks-fail">Conflicts with ${esc(conflictBase(pr))}</span>` : '');
+const CHECKS = { pass: ['holds', 'Checks pass'], fail: ['open', 'Checks fail'], running: ['making', 'Checks running'], none: ['later', 'No checks'] };
+export const checksTag = (s) => markHtml(...CHECKS[s]);
+export const conflictTag = (pr) => (conflictBase(pr) ? markHtml('open', `Conflicts with ${conflictBase(pr)}`) : '');
 export const openFindings = (card) => allOpenOf(card);
 
 export const refOf = (card) => card.key ?? (card.number ? `#${card.number}` : card.pr ? `PR #${card.pr.number}` : 'Brief');
