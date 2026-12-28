@@ -10,6 +10,7 @@ import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
 import { clickThrough } from './releases.mjs';
 import { switchText } from '../public/shared.js';
+import { arrangeOf } from './setup-points.mjs';
 import { answersAlong, prsOf, requestState } from './requests.mjs';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -646,12 +647,31 @@ function storiesLines({ lines, project, boardDir, job }) {
   );
 }
 
+const named = (p) => `${p.name} (${p.id})`;
+
+/** The part "Set up" of `open`: `{ count, ask, agreed, broken }`. One line when there is nothing to ask and every answer could be read. */
+export function setupLines({ count, ask, agreed, broken = [] }, project) {
+  const code = project.code ?? project.id;
+  const total = `${count.there} of ${count.of} set up${count.unknown ? `, ${count.unknown} not known` : ''}`;
+  const waits = agreed.length ? `Agreed, not there yet: ${agreed.map(named).join(', ')}.` : '';
+  if (!ask.length) return [`Set up: ${total}.${waits ? ` ${waits} How: node team.mjs setup ${code}` : ''}`, ...broken];
+  return [
+    '## Set up',
+    `${total}. Ask now, one question at a time and in this order ("What a project needs" in team/roles/lead.md):`,
+    ...ask.flatMap((p) => [`- ${named(p)}: ${p.ask}`, `  ${p.advise}`, `  Yes: ${arrangeOf(p, project)}`]),
+    `Save every answer: node team.mjs setup ${code} <point> yes|later|no`,
+    ...(waits ? [`${waits} How: node team.mjs setup ${code}`] : []),
+    ...broken,
+  ];
+}
+
 /** What `/team <code>` starts with: where the project is and what the last lead left. */
-export function openText({ answers = [], requests = [], choices = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir }) {
+export function openText({ answers = [], requests = [], choices = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir, setup = null }) {
   const data = `${boardDir}/data/${project.id}`;
   const out = [`# ${project.name}`, `Code ${project.code ?? '-'}, project ${project.id}, ${project.repo ? `repository ${project.repo} in ${project.dir}` : 'no repository yet'}`, `Data: ${data}`];
   const now = steps?.find((s) => s.current);
   if (now) out.push('', '## Stage', `${steps.map((s) => `${s.done ? '[done]' : s.current ? '[now]' : '[later]'} ${s.short}`).join('  ')}`, `Now: ${now.title}. See "A new project" in team/roles/lead.md.`);
+  if (setup) out.push('', ...setupLines(setup, project));
   if (briefs.length) out.push('', '## Briefs', ...briefs.map((b) => `- ${b.name} (${b.status}): ${b.path}`));
   if (answers.length) out.push('', '## Answers and approvals from the board, not handled yet', ...answers.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions.')
   if (choices.length) out.push('', '## Choices on the board, waiting for the user', ...choices.map((c) => `- ${c}`), 'When the user answers in the chat, or it no longer applies: `node team.mjs choice-done <project> <number>`.');
@@ -701,7 +721,7 @@ function securityRow(c) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   // Only shown here: the user sets the switches on the board, and no command does.
@@ -740,6 +760,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   }));
   add('Choices on the board, waiting for the user', choices);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
+  add('Set up: ask the user now, one question at a time ("What a project needs" in team/roles/lead.md)', (setup?.ask ?? []).map((p) => `${named(p)}: ${p.ask}`));
   add('Ideas to sort', ideas);
   add('Requests from the board to change a decision, not handled yet', requests);
   if (before) {

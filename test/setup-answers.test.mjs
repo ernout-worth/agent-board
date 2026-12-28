@@ -28,6 +28,23 @@ test('an answer is saved with its time and moment, replaced, and taken away; the
   assert.deepEqual(Object.keys((await readSetupAnswers(root, 'p')).answers), ['security']);
 });
 
+test('that a point was answered at the start stays when it is answered again, until the answer is taken away', async () => {
+  const root = await temp();
+  const saved = async () => (await readSetupAnswers(root, 'p')).answers.security;
+  await saveSetupAnswer(root, 'p', 'security', 'later', 'start');
+  for (const moment of ['repository', 'finished']) {
+    await saveSetupAnswer(root, 'p', 'security', 'later', moment);
+    assert.deepEqual([(await saved()).moment, (await saved()).start], [moment, true]);
+  }
+  await removeSetupAnswer(root, 'p', 'security');
+  await saveSetupAnswer(root, 'p', 'security', 'later', 'repository');
+  assert.equal((await saved()).start, undefined);
+  // A broken file is replaced, as before.
+  await writeFile(join(root, 'data', 'p', 'setup', 'security.json'), '{ broken');
+  await saveSetupAnswer(root, 'p', 'security', 'no', 'finished');
+  assert.equal((await saved()).answer, 'no');
+});
+
 test('a file that can’t be read is said, and is not "no answer"', async () => {
   const root = await temp();
   const dir = join(root, 'data', 'p', 'setup');
