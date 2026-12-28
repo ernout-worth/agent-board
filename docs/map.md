@@ -65,7 +65,7 @@ Toont het werk in zes tabs (Home, Context, Board, Input, Designs, Tests & releas
 - from Gebruiker: klikken [A]
 
 ## Board
-De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont het oordeel van de reviewer: zou samenvoegen, of zou nog niet samenvoegen. Wacht het op een ander ticket, dan staat dat erbij.
+De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont één oordeel over de pull request: zou samenvoegen, of zou nog niet samenvoegen. Het is dat van de reviewer, tenzij het securityrapport een belangrijk punt open heeft of niet te lezen is; dan is het rood, met de reden. Wacht het op een ander ticket, dan staat dat erbij.
 - place: in Pagina van het bord
 - technical: src/board.mjs
 
@@ -177,6 +177,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D60 Team: Is een klik op een keuze een go voor meer? Nee. Het is het antwoord op die ene vraag, en wat de lead daarna mag staat per soort antwoord in zijn rol.
 - D57 Claude desktop: Staat een chat er nog als zijn keuze al op het bord staat? Nee. Dan staat alleen de keuze er, met een knop naar de chat, zolang de lead haar niet heeft afgehandeld.
 - D58 Board: Wanneer staat een ticket op Done? Als het issue dicht is en er geen pull request meer open staat voor het ticket. Staat er nog wel een open pull request, dan bepaalt die de kolom (Building, Pre-review of Your review, met dezelfde regels als bij een open issue), telt het ticket mee onder "Waiting for you" en zegt de kaart in tekst dat het issue dicht is en de pull request nog open. Het bord sluit of heropent nooit een issue.
+- D62b Board: Zegt het bord "Would merge" als security een belangrijk punt open heeft? Nee, dan is het oordeel rood, met de reden erbij, ook als dat punt uit een rapport over een oudere commit komt. Samenvoegen blijft jouw keuze.
 
 - D53 Gegevens op deze computer: Komt de terugblik in de repository? Nee. De terugblik en de uitkomst per punt staan bij het plan in data/, ook bij een openbare repository. Het ticket toont bij elk punt de uitkomst (alleen hier, in de hele oplossing aangepakt, of ervan geleerd); Home toont het geheel onder het plan.
 

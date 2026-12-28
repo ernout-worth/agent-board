@@ -162,7 +162,7 @@ const securityPr = (s) => Number(/^Security review of PR #(\d+)\b/i.exec(s.title
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {} }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {} }) {
   const sessions = all.filter((s) => !reviewedPr(s) && !securityPr(s));
   const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
   const reviewersOf = (pr) => all.filter((s) => pr && reviewedPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
@@ -244,6 +244,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         securityReport: pr ? security[pr.number] ?? null : null,
         securityCurrent: reportIsCurrent(pr ? security[pr.number] : null, pr),
         securitySessions: securityOf(pr),
+        // Only there when true: a report that can't be read is never taken for no report.
+        ...(unreadableSecurity.includes(String(pr?.number)) && { securityUnreadable: true }),
       };
     });
 
@@ -276,9 +278,10 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       reviewAnswers: reviewAnswers[pr.number] ?? [],
       outcomes: outcomes[pr.number] ?? [],
       sensitive: false,
-      securityReport: null,
-      securityCurrent: false,
-      securitySessions: [],
+      securityReport: security[pr.number] ?? null,
+      securityCurrent: reportIsCurrent(security[pr.number], pr),
+      securitySessions: securityOf(pr),
+      ...(unreadableSecurity.includes(String(pr.number)) && { securityUnreadable: true }),
     });
   }
 
