@@ -2,6 +2,11 @@
 // take each other's port, so no test picks a number itself.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { after } from 'node:test';
+import './no-github.mjs';
+
+// The server's input closes when the test run is gone, also one that was killed, and that ends the server.
+export const END_WITH_US = "data:text/javascript,process.stdin.on('end',()=>process.exit()).resume();process.stdin.unref?.()";
 
 const askComputer = () => new Promise((resolve, reject) => {
   const s = createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
@@ -20,12 +25,15 @@ const RETRIES = 3;
 /**
  * Starts a server on a free port and waits for its "Agent board:" line. Was the port taken after all, then it tries
  * another one, at most three times. A server that stops for any other reason fails at once, with what it said.
- * The caller stops `server`; `stderr()` gives what it wrote there until now.
+ * The server ends with the test that started it, also when that test fails or hangs; `stderr()` gives what it wrote
+ * there until now. A test file that keeps one for all its tests passes `shared` and stops it in its own `after`.
  */
-export async function startServer({ args = ['server.mjs'], cwd, env = process.env, pick = freePort }) {
+export async function startServer({ args = ['server.mjs'], cwd, env = process.env, pick = freePort, shared = false }) {
   for (let retry = 0; ; retry++) {
     const port = await pick();
-    const server = spawn(process.execPath, args, { cwd, env: { ...env, PORT: String(port) } });
+    const server = spawn(process.execPath, ['--import', END_WITH_US, ...args], { cwd, env: { ...env, PORT: String(port) } });
+    // Called inside a test, this runs when that test ends, however it ends. A `shared` server serves a whole file.
+    if (!shared) after(() => server.kill());
     let stdout = '';
     let stderr = '';
     server.stderr.on('data', (c) => (stderr += c));
