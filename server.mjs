@@ -48,7 +48,12 @@ let projects = demo ? demo.projects : usable(config.projects);
 // A project from before there were codes gets one now.
 if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects(join(here, 'config.json'), (list) => list));
 
-const github = new Map(); // project id -> { data, readAt, error, pending }
+// project id -> { data, readAt, error, pending, and for clicks: `seq` counts what happened, `done` is the `seq` the last
+// reading started at, `asked` is what clicks asked GitHub for since then }
+const github = new Map();
+// How long a click that changed something waits for the reading after it, before it answers and lets that one go on.
+// A shorter time is only for the tests.
+const CLICK_WAIT_MS = Number(process.env.AGENT_BOARD_CLICK_WAIT_MS) || 10_000;
 const memory = createMemory();
 const LIMIT = 'GitHub’s limit is used up';
 // With little left of GitHub's limit, a page is read this often.
@@ -73,7 +78,7 @@ const recorder = demo ? null : createRecorder({
  * GitHub data at most `refreshSeconds` old. After a failed read the last good data stays, with the error. With `wait`, a
  * reading that is due or running is waited for, so what comes back is never the data from before it.
  */
-async function fromGitHub(project, force, wait = false) {
+async function fromGitHub(project, force, wait = false, refresh = false) {
   if (demo) {
     // As on the real board: a read that fails stays with the project as its error, and the board goes on.
     try {
@@ -82,31 +87,74 @@ async function fromGitHub(project, force, wait = false) {
       return { data: null, readAt: 0, error: e.message };
     }
   }
-  const entry = github.get(project.id) ?? { data: null, readAt: 0, triedAt: 0, error: null, pending: null };
+  const entry = github.get(project.id) ?? { data: null, readAt: 0, triedAt: 0, error: null, pending: null, seq: 0, done: 0, refresh: false, asked: [] };
   github.set(project.id, entry);
+  // The Refresh button: a reading that starts now or later, and reads everything.
+  if (refresh) {
+    entry.refresh = true;
+    await readSince(entry, project, ++entry.seq);
+    return entry;
+  }
   const every = config.refreshSeconds * 1000;
   const stale = Date.now() - entry.triedAt > (limitLow(project.account) ? Math.max(every, SPARING_MS) : every);
-  if ((stale || force) && !entry.pending) {
-    entry.pending = (async () => {
-      try {
-        Object.assign(entry, { data: await memory.read(project), readAt: Date.now(), error: null });
-      } catch (e) {
-        entry.error = e.message;
-      } finally {
-        entry.triedAt = Date.now();
-        entry.pending = null;
-      }
-    })();
-  }
+  if ((stale || force) && !entry.pending) startReading(entry, project);
   if (!entry.data || force || wait) await entry.pending;
   return entry;
+}
+
+/** A list with this one in it: in its place, or where a new one of its kind goes. */
+const withOne = (list, one, atEnd) => (list.some((x) => x.number === one.number) ? list.map((x) => (x.number === one.number ? one : x)) : atEnd ? [...list, one] : [one, ...list]);
+const withAsked = (data, { isPrivate, pr, issue }) => ({ ...data, isPrivate, ...(pr && { prs: withOne(data.prs, pr) }), ...(issue && { issues: withOne(data.issues, issue, true) }) });
+
+/** Starts the one reading of a project. Only when none is running. */
+function startReading(entry, project) {
+  const from = entry.seq;
+  const { refresh } = entry;
+  entry.refresh = false;
+  entry.pending = (async () => {
+    try {
+      const data = await memory.read(project, { refresh });
+      // What a click asked while this reading ran is newer than what it holds.
+      entry.asked = entry.asked.filter((a) => a.seq > from);
+      Object.assign(entry, { data: entry.asked.reduce(withAsked, data), readAt: Date.now(), error: null });
+    } catch (e) {
+      entry.error = e.message;
+    } finally {
+      entry.triedAt = Date.now();
+      entry.done = from;
+      entry.pending = null;
+    }
+  })();
+  return entry.pending;
+}
+
+/** Waits for a reading that started at `seq` or later: the one that runs may have started before. */
+async function readSince(entry, project, seq) {
+  while (entry.done < seq) await (entry.pending ?? startReading(entry, project));
+}
+
+/**
+ * After a click changed something on GitHub. What it was about is asked again first (`ask`, as for `askFresh`), so the
+ * page is right about it also when the lists are slow or can't be read. Then the lists, in a reading that starts after
+ * the click. Nothing here can undo the click, and it does not wait for ever.
+ */
+async function showWritten(project, ask) {
+  const after = async () => {
+    await askFresh(project, ask).catch(() => {});
+    const entry = github.get(project.id);
+    await readSince(entry, project, ++entry.seq);
+  };
+  let timer;
+  await Promise.race([after(), new Promise((resolve) => (timer = setTimeout(resolve, CLICK_WAIT_MS)))]);
+  clearTimeout(timer);
 }
 
 /** `asked` is what a click just asked GitHub for, in place of a reading; see `askFresh`. */
 async function projectData(project, force, wait, asked = null) {
   const startedAt = Date.now();
   const [gh, local] = await Promise.all([
-    asked ?? fromGitHub(project, force, wait),
+    // Only the page asks a project's data with `force`: its Refresh button.
+    asked ?? fromGitHub(project, force, wait, force),
     demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
@@ -246,9 +294,9 @@ async function askFresh(project, ask) {
   } catch (e) {
     throw new Refused(e.message);
   }
-  const put = (list, one) => (list.some((x) => x.number === one.number) ? list.map((x) => (x.number === one.number ? one : x)) : [one, ...list]);
-  const { data } = entry;
-  entry.data = { ...data, isPrivate: found.isPrivate, ...(found.pr && { prs: put(data.prs, found.pr) }), ...(found.issue && { issues: put(data.issues, found.issue) }) };
+  // Laid over a reading that started before this and ends after it.
+  entry.asked.push({ ...found, seq: ++entry.seq });
+  entry.data = withAsked(entry.data, found);
   return { data: entry.data, readAt: entry.readAt, error: null, stale: Boolean(entry.error) };
 }
 
@@ -338,7 +386,7 @@ async function act(project, number, action, body) {
   } catch (e) {
     throw new Refused(e.message);
   }
-  if (!demo) await fromGitHub(project, true);
+  if (!demo) await showWritten(project, (repo, account) => readPull(repo, account, number));
   return { message: 'Merged.' };
 }
 
@@ -396,7 +444,7 @@ async function decide(project, route, body) {
   } finally {
     deciding.delete(key);
   }
-  if (!demo) await fromGitHub(project, true);
+  if (!demo) await showWritten(project, (repo, account) => readIssue(repo, account, number));
   return { message: { accept: 'Accepted.', reject: 'Rejected. The reason is on the issue.', ticket: `Made a ticket: FB-${number} is on Board now.` }[action] };
 }
 
@@ -422,7 +470,7 @@ async function ideaTicket(project, number) {
   } finally {
     ticketing.delete(key);
   }
-  if (!demo) await fromGitHub(project, true);
+  if (!demo) await showWritten(project, (repo, account) => readIssue(repo, account, number));
   return { message: `Made a ticket: IDEA-${number} is on Board now.` };
 }
 
@@ -460,7 +508,7 @@ async function typeIdea(project, body) {
     } catch {
       told = false;
     }
-    fromGitHub(project, true).catch(() => {});
+    showWritten(project, (repo, account) => readIssue(repo, account, made.number)).catch(() => {});
     return { message: told ? 'Added. The lead sorts it under an epic.' : 'Added on GitHub, but the lead was not told. Tell the lead.' };
   } finally {
     typing.delete(project.id);

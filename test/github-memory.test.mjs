@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createMemory, FULL_EVERY } from '../src/github-memory.mjs';
+import { createMemory, FULL_EVERY, REFRESH_GAP } from '../src/github-memory.mjs';
 import { askedForPull, board, click, later, ready, report, sleep } from './board-on-fake.mjs';
 import { checks, fakeGitHub, issue, pull } from './fake-gh.mjs';
 
@@ -171,4 +171,144 @@ test('typing an idea and making it a ticket ask GitHub at that moment', async (t
   const added = await post('ideas', { text: 'Offer gift wrapping' });
   assert.equal(added.status, 409, added.text);
   assert.equal((await fake.calls()).filter((c) => ['label', 'issue'].includes(c.a[0])).length, 0);
+});
+
+/** The questions that read everything again, after the first `from` calls. */
+const fullReads = async (fake, from = 0) => (await fake.calls()).slice(from).filter((c) => c.a.join(' ').includes('issues(first:100')).length;
+
+test('a file that could not be read is asked again, also when nothing moved', async (t) => {
+  const fake = await github(t, { issues: [issue(1)], failing: '/readme' });
+  const memory = createMemory();
+  assert.equal((await memory.read(project('failed'))).readme, null);
+  await fake.set({ failing: '' });
+  assert.equal((await memory.read(project('failed'))).readme?.body, '# Invented');
+});
+
+test('a releases document of which the history or a comparison could not be read is asked again', async (t) => {
+  const node = (n, built) => ({ oid: String(n).repeat(40), committedDate: later(n), messageHeadline: 'Invented', associatedPullRequests: { nodes: [{ number: n, title: 'Invented', url: 'https://example.test/pull', body: `Built from: ${String(built).repeat(40)}`, state: 'MERGED', mergedAt: later(n), mergeCommit: { oid: String(n).repeat(40) } }] } });
+  // Each case its own commits: an answer to a comparison is kept by its commits.
+  for (const [id, failing, built] of [['history', 'history(path', [4, 3]], ['compare', '/compare/', [6, 5]]]) {
+    const fake = await github(t, { releases: '# Releases\n\n## Environments\n- `test`: invented\n  - path: `env/test/`\n', history: [node(2, built[0]), node(1, built[1])], failing });
+    const memory = createMemory();
+    const documents = async () => (await fake.calls()).filter((c) => c.a.join(' ').includes('releases:object')).length;
+    await memory.read(project(id));
+    await fake.set({ failing: '' });
+    await memory.read(project(id));
+    assert.equal(await documents(), 2, id);
+    await memory.read(project(id));
+    assert.equal(await documents(), 2, `${id}: read right, so kept`);
+  }
+});
+
+test('a used up limit on a file is not taken for a file that could not be read', async (t) => {
+  const until = Math.ceil(Date.now() / 1000) * 1000 + 30_000;
+  const fake = await github(t, { issues: [issue(1)], limitedUntil: until, limitOn: '/readme' });
+  await assert.rejects(createMemory().read({ id: 'file-limit', repo: 'o/r', account: 'invented-file' }), (e) => e.limitUntil === until);
+  assert.ok((await fake.calls()).length > 0);
+});
+
+test('another repository or another account under the same project is read from the start', async (t) => {
+  const fake = await github(t, { issues: [issue(1)] });
+  const memory = createMemory();
+  await memory.read(project('moved'));
+  for (const next of [{ id: 'moved', repo: 'o/other' }, { id: 'moved', repo: 'o/other', account: 'invented-other' }]) {
+    const from = (await fake.calls()).length;
+    await memory.read(next);
+    assert.equal(await fullReads(fake, from), 1, JSON.stringify(next));
+  }
+});
+
+test('an open pull request that is in neither list gives a full reading', async (t) => {
+  const fake = await github(t, many());
+  const memory = createMemory();
+  await memory.read(project('gone'));
+  await fake.set({ prs: fake.state.prs.filter((p) => p.number !== 200) });
+  const next = await memory.read(project('gone'));
+  assert.equal(next.prs.find((p) => p.number === 200), undefined);
+});
+
+test('an issue GitHub lists a moment late, with a time just before the newest seen, still comes in', async (t) => {
+  const fake = await github(t, { issues: [issue(1, { updatedAt: later(10_000) })] });
+  const memory = createMemory();
+  await memory.read(project('late'));
+  await fake.set({ issues: [...fake.state.issues, issue(2, { updatedAt: later(10_000 - 60) })] });
+  assert.deepEqual((await memory.read(project('late'))).issues.map((i) => i.number), [1, 2]);
+});
+
+test('Refresh reads everything, but not twice within a minute', async (t) => {
+  const fake = await github(t, { issues: [issue(1), issue(2), issue(3)] });
+  let time = Date.now();
+  const memory = createMemory({ now: () => time });
+  const numbers = async (refresh) => (await memory.read(project('refresh'), { refresh })).issues.map((i) => i.number);
+  await numbers(false);
+  await fake.set({ issues: fake.state.issues.slice(1) });
+  assert.deepEqual(await numbers(false), [1, 2, 3], 'a deleted issue is in no list of changes');
+  assert.deepEqual(await numbers(true), [2, 3]);
+  await fake.set({ issues: fake.state.issues.slice(1) });
+  time += REFRESH_GAP - 1;
+  assert.deepEqual(await numbers(true), [2, 3]);
+  time += 1;
+  assert.deepEqual(await numbers(true), [3]);
+});
+
+test('the Refresh button gives a full reading, also while another reading runs', async (t) => {
+  const { fake, get } = await board(t, { start: { issues: [issue(1), issue(2)] }, refreshSeconds: 1 });
+  await get();
+  await fake.set({ issues: fake.state.issues.slice(1), slow: 1000 });
+  await sleep(1100);
+  await get(); // starts an ordinary reading and does not wait for it
+  await sleep(300);
+  const numbers = (await get('?refresh')).cards.map((c) => c.number);
+  assert.deepEqual(numbers, [2]);
+});
+
+const second = () => pull(6, { commits: checks('SUCCESS') });
+const card = (data, number) => data.cards.find((c) => c.pr?.number === number);
+/** A board with two pull requests, on which a reading is running that takes three seconds and started before the clicks. */
+async function reading(t) {
+  const start = ready();
+  const b = await board(t, { start: { ...start, prs: [...start.prs, second()] }, clickWait: 500 });
+  await report(b.dir);
+  const shown = await b.get();
+  await b.fake.set({ slow: 3000 });
+  const running = b.get('?refresh');
+  await sleep(1200);
+  return { ...b, shown, running };
+}
+
+test('a reading that started before two clicks and ends after them does not put the old state back', async (t) => {
+  const { fake, get, post, shown, running } = await reading(t);
+  const started = Date.now();
+  // A new commit on one, found by a click; then a merge of the other.
+  await fake.set({ prs: [fake.state.prs[0], { ...fake.state.prs[1], headRefOid: 'f'.repeat(40) }] });
+  const refused = await post('prs/6/reviewed', click(card(shown, 6)));
+  assert.equal(refused.status, 409, refused.text);
+  const merged = await post('prs/5/merge', click(card(shown, 5)));
+  assert.equal(merged.status, 200, merged.text);
+  assert.ok(Date.now() - started < 2500, 'the click does not wait for the reading that runs');
+  const data = await running;
+  assert.deepEqual([card(data, 5).pr.state, card(data, 6).pr.headSha], ['MERGED', 'f'.repeat(40)]);
+  const now = await get();
+  assert.deepEqual([card(now, 5).pr.state, card(now, 6).pr.headSha], ['MERGED', 'f'.repeat(40)]);
+});
+
+test('after a merge the page is right about the ticket too, from a reading that started after the click', async (t) => {
+  const { dir, get, post } = await board(t, { start: ready() });
+  await report(dir);
+  const shown = await get();
+  const merged = await post('prs/5/merge', click(card(shown, 5)));
+  assert.equal(merged.status, 200, merged.text);
+  assert.equal(card(await get(), 5).column, 'done');
+});
+
+test('when the lists cannot be read but the one pull request can, the page still shows the merge', async (t) => {
+  const { fake, dir, get, post } = await board(t, { start: ready() });
+  await report(dir);
+  const shown = await get();
+  await fake.set({ failing: 'orderBy' });
+  const merged = await post('prs/5/merge', click(card(shown, 5)));
+  assert.equal(merged.status, 200, merged.text);
+  const data = await get();
+  assert.equal(card(data, 5).pr.state, 'MERGED');
+  assert.ok(data.problems.some((p) => /HTTP 502/.test(p)), 'and says the rest could not be read');
 });

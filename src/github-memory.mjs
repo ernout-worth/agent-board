@@ -5,6 +5,8 @@ import { readChanged, readExternal, readMark, readRepo } from './github.mjs';
 import { readFiles, readGitHub } from './project.mjs';
 
 export const FULL_EVERY = 24 * 60 * 60_000;
+/** The least time between two full readings that the user asks for. */
+export const REFRESH_GAP = 60_000;
 /** GitHub's own times are compared, with room for what it lists a moment late. */
 const OVERLAP = 5 * 60_000;
 
@@ -31,12 +33,17 @@ export function createMemory({ now = Date.now } = {}) {
     return { isPrivate: all.isPrivate, issues: numbered(all.issues), prs: numbered(all.prs), fullAt };
   }
 
-  /** The same as `readGitHub` gives. A failure is thrown and changes nothing that is kept. */
-  async function read(project) {
+  /**
+   * The same as `readGitHub` gives. A failure is thrown and changes nothing that is kept. `refresh` is the user asking:
+   * everything is read, unless they asked a moment ago.
+   */
+  async function read(project, { refresh = false } = {}) {
     const { id, repo, account } = project;
     if (!repo) return readGitHub(project);
     let old = kept.get(id);
-    if (old && (old.repo !== repo || old.account !== account || now() - old.fullAt >= FULL_EVERY)) old = null;
+    const before = old?.refreshedAt;
+    const again = refresh && !(now() - before < REFRESH_GAP);
+    if (old && (again || old.repo !== repo || old.account !== account || now() - old.fullAt >= FULL_EVERY)) old = null;
     // The mark comes first: a commit that lands while the files are read is then seen next time.
     const mark = await readMark(repo, account, old?.mark?.etag);
     const same = Boolean(old?.mark && mark && (!mark.changed || mark.sha === old.mark.sha));
@@ -45,7 +52,7 @@ export function createMemory({ now = Date.now } = {}) {
     const issues = [...lists.issues.values()].sort(byCreated);
     const prs = [...lists.prs.values()].sort((a, b) => byCreated(b, a));
     const external = await readExternal(externalRefs(issues, repo), account);
-    kept.set(id, { repo, account, ...lists, files, mark: !complete ? null : same ? old.mark : mark });
+    kept.set(id, { repo, account, ...lists, files, mark: !complete ? null : same ? old.mark : mark, refreshedAt: again ? now() : before });
     return { issues, prs, isPrivate: lists.isPrivate, ...files, external };
   }
 

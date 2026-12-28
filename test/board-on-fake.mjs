@@ -10,7 +10,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const later = (s = 0) => new Date(Date.parse('2026-06-01T10:00:00Z') + s * 1000).toISOString();
 
 /** The board's own server on a copy in a temporary folder, with the fake GitHub as the only `gh` it can find first. */
-export async function board(t, { start = {}, refreshSeconds = 60, account } = {}) {
+export async function board(t, { start = {}, refreshSeconds = 60, account, clickWait } = {}) {
   const fake = await fakeGitHub(start);
   const dir = await mkdtemp(join(tmpdir(), 'board-memory-'));
   t.after(async () => {
@@ -23,7 +23,7 @@ export async function board(t, { start = {}, refreshSeconds = 60, account } = {}
   // One chat of another folder: without any, the board says so and takes no click.
   await writeFile(join(dir, 'sessions', 'local_x.json'), JSON.stringify({ sessionId: 'local_x', title: 'Invented', cwd: join(dir, 'elsewhere') }));
   await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds, projects: [{ id: 'p', name: 'Invented', code: 'P1AB', repo: 'o/r', ...(account && { account }) }] }));
-  const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(dir, 'sessions'), AGENT_BOARD_RECORD_MS: '600000' };
+  const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(dir, 'sessions'), AGENT_BOARD_RECORD_MS: '600000', ...(clickWait && { AGENT_BOARD_CLICK_WAIT_MS: String(clickWait) }) };
   const { server, port } = await startServer({ cwd: dir, env });
   const base = `http://127.0.0.1:${port}`;
   const get = async (query = '') => (await fetch(`${base}/api/projects/p${query}`)).json();

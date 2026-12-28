@@ -31,14 +31,15 @@ export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: 
 
 /**
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
- * the newest commit, and a used up limit. `set` changes what "GitHub" holds; `counted()` gives the questions that count
+ * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
+ * `limitOn`, and the lists take `slow` ms, with what "GitHub" held when they were asked. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
 export async function fakeGitHub(start = {}) {
   const bin = await mkdtemp(join(tmpdir(), 'fake-github-'));
   const state = join(bin, 'state.json');
   const log = join(bin, 'calls.log');
-  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, remaining: 5000, down: false, ...start };
+  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', slow: 0, releases: null, history: [], ...start };
   const write = () => writeFile(state, JSON.stringify(now));
   await write();
   await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
@@ -71,8 +72,8 @@ export async function answer(stateFile, logFile) {
     const spent = s.limitedUntil > Date.now() ? 0 : s.remaining;
     return out({ resources: { graphql: { limit: 5000, remaining: spent, reset: Math.ceil(s.limitedUntil / 1000) } } });
   }
-  if (s.down) return note(true), fail('gh: HTTP 502: bad gateway');
-  if (s.limitedUntil > Date.now()) return note(true), fail('gh: API rate limit exceeded for user ID 1. (HTTP 403)');
+  if (s.down || (s.failing && line.includes(s.failing))) return note(true), fail('gh: HTTP 502: bad gateway');
+  if (s.limitedUntil > Date.now() && line.includes(s.limitOn)) return note(true), fail('gh: API rate limit exceeded for user ID 1. (HTTP 403)');
   const sha = `"${s.head}"`;
   if (line.includes('/commits/HEAD')) {
     const same = a.includes(`If-None-Match: ${sha}`);
@@ -84,9 +85,14 @@ export async function answer(stateFile, logFile) {
   if (a[0] === 'api' && a[1]?.endsWith('/readme')) return s.readme == null ? fail('gh: HTTP 404') : out({ path: 'README.md', url: 'https://example.test/readme', content: Buffer.from(s.readme).toString('base64') });
   if (a[0] === 'api' && a[1]?.includes('/contents/docs/')) return fail('gh: HTTP 404');
   if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
+  if (a[0] === 'api' && a[1]?.includes('/compare/')) return out({ status: 'ahead', total: 0, shas: [] });
   if (a[0] === 'label') return out('ok');
   if (a[0] === 'pr' && a[1] === 'merge') {
-    Object.assign(s.prs.find((p) => String(p.number) === a[2]), { state: 'MERGED', mergedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    const when = new Date().toISOString();
+    const merged = s.prs.find((p) => String(p.number) === a[2]);
+    Object.assign(merged, { state: 'MERGED', mergedAt: when, updatedAt: when });
+    // GitHub closes the issues the pull request closes.
+    for (const { number } of merged.closingIssuesReferences.nodes) Object.assign(s.issues.find((i) => i.number === number) ?? {}, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: when, updatedAt: when });
     return save();
   }
   if (a[0] === 'issue' && a[1] === 'edit') {
@@ -110,7 +116,12 @@ export async function answer(stateFile, logFile) {
     out({ data });
     return missing ? fail('gh: Could not resolve to a Repository') : undefined;
   }
-  if (q.includes('object(expression')) return out({ data: { repository: { defaultBranchRef: { name: 'main' } } } });
+  if (q.includes('object(expression')) {
+    const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
+    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(releases && { releases }) } } });
+  }
+  if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
+  if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));
   const repository = { isPrivate: s.isPrivate };
   for (const [, as, field, args] of q.matchAll(/(?:(\w+): )?\b(issues|pullRequests)\(([^)]*)\)/g)) {
     let list = field === 'issues' ? s.issues : s.prs;
