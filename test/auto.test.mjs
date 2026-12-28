@@ -63,7 +63,7 @@ test('a switch that is missing or not written as the board writes it is off', ()
   const cases = [{ fix: { on: true, changedAt: AT } }, { fix: { on: true, changedAt: AT }, merge: { on: 'yes', changedAt: AT } }, { fix: { on: true, changedAt: AT }, merge: { on: true } }, { fix: { on: true, changedAt: AT }, merge: { on: true, changedAt: 'soon' } }];
   for (const [i, value] of cases.entries()) {
     await put(root, value, `p${i}`);
-    assert.deepEqual(onOff(await createSwitches({ root, built: OPEN }).look(`p${i}`)), [true, false], JSON.stringify(value));
+    assert.deepEqual(onOff(await createSwitches({ root, built: OPEN, atStart: [`p${i}`] }).look(`p${i}`)), [true, false], JSON.stringify(value));
   }
 }));
 
@@ -94,7 +94,7 @@ test('"since" is when the switch was turned on, and stays when it is turned on a
 
 test('a new server that reads the same file has the same switches', () => inFolder(async (root) => {
   await createSwitches({ root, built: OPEN, now: clock() }).set('shop', 'merge', true);
-  const view = await createSwitches({ root, built: OPEN }).look('shop');
+  const view = await createSwitches({ root, built: OPEN, atStart: ['shop'] }).look('shop');
   assert.deepEqual(onOff(view), [false, true]);
   assert.equal(view.merge.since, '2030-01-01T12:00:00.000Z');
   assert.deepEqual(await readSwitches(root, 'shop', OPEN), view);
@@ -159,11 +159,11 @@ test('no switch can be turned on before its work is built', () => inFolder(async
 test('a file that says "on" for what is not built is saved as off, so a later release starts nothing', () => inFolder(async (root) => {
   await put(root, BOTH_ON);
   assert.deepEqual(onOff(await readSwitches(root, 'shop')), [false, false]);
-  const view = await createSwitches({ root }).look('shop');
+  const view = await createSwitches({ root, atStart: ['shop'] }).look('shop');
   assert.deepEqual(onOff(view), [false, false]);
   assert.equal(view.notice, CHANGED_OUTSIDE);
   // The later release, where both are built, finds them off.
-  assert.deepEqual(onOff(await createSwitches({ root, built: OPEN }).look('shop')), [false, false]);
+  assert.deepEqual(onOff(await createSwitches({ root, built: OPEN, atStart: ['shop'] }).look('shop')), [false, false]);
 }));
 
 test('only true and false are taken, for the two switches there are', () => inFolder(async (root) => {
@@ -220,6 +220,73 @@ test('a change from outside that can’t be saved over is off all the same, and 
   assert.deepEqual(onOff(await switches.look('shop')), [false, false]);
   const file = await saved(root);
   assert.deepEqual([file.fix.on, file.merge.on], [false, false]);
+}));
+
+test('a project that joins after the start gets no "on" from a file that is there already', () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: OPEN, atStart: ['other'] });
+  await put(root, BOTH_ON);
+  const view = await switches.look('shop');
+  assert.deepEqual(onOff(view), [false, false]);
+  assert.equal(view.notice, CHANGED_OUTSIDE);
+  const file = await saved(root);
+  assert.deepEqual([file.fix.on, file.merge.on], [false, false]);
+  // Also when the first it hears of the project is a click on the other switch.
+  await put(root, BOTH_ON, 'late');
+  await switches.set('late', 'fix', true);
+  assert.deepEqual(onOff(await switches.look('late')), [true, false]);
+}));
+
+test('a project that leaves the board has both off, also when it was never looked at', () => inFolder(async (root) => {
+  await put(root, BOTH_ON, 'unseen');
+  const switches = createSwitches({ root, built: OPEN, atStart: ['shop', 'unseen', 'plain'] });
+  await switches.set('shop', 'merge', true);
+  for (const id of ['shop', 'unseen', 'plain']) await switches.leave(id);
+  for (const id of ['shop', 'unseen']) {
+    const file = await saved(root, id);
+    assert.deepEqual([file.fix.on, file.merge.on], [false, false], id);
+    assert.deepEqual(await switches.look(id), { fix: { on: false, since: null, built: true }, merge: { on: false, since: null, built: true }, notice: null }, id);
+  }
+  // Nothing was on, so nothing is written for it.
+  await assert.rejects(stat(fileOf(root, 'plain')), { code: 'ENOENT' });
+  // A file put there while it is away turns nothing on.
+  await put(root, BOTH_ON, 'plain');
+  assert.deepEqual(onOff(await switches.look('plain')), [false, false]);
+}));
+
+test('an "off" of a project that leaves, and can’t be saved, is saved when it is looked at again', readOnly, () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: OPEN });
+  await switches.set('shop', 'merge', true);
+  await chmod(dirOf(root), 0o500);
+  try {
+    await switches.leave('shop');
+  } finally {
+    await chmod(dirOf(root), 0o700);
+  }
+  assert.deepEqual(onOff(await switches.look('shop')), [false, false]);
+  assert.equal((await saved(root)).merge.on, false);
+}));
+
+test('an "off" that could not be saved is saved at a later look, so a restart keeps it off', readOnly, () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: OPEN });
+  await switches.set('shop', 'fix', true);
+  await switches.set('shop', 'merge', true);
+  await chmod(dirOf(root), 0o500);
+  try {
+    await assert.rejects(switches.set('shop', 'fix', false), /off now, but that could not be saved/);
+    // Still not to be written: it stays off, and the file is as it was.
+    assert.deepEqual(onOff(await switches.look('shop')), [false, true]);
+    assert.equal((await saved(root)).fix.on, true);
+  } finally {
+    await chmod(dirOf(root), 0o700);
+  }
+  const view = await switches.look('shop');
+  assert.deepEqual(onOff(view), [false, true]);
+  assert.equal(view.notice, null, 'no change from outside');
+  // Saved once: the next look writes nothing. (A save puts a new file in place.)
+  const { ino } = await stat(fileOf(root));
+  await switches.look('shop');
+  assert.equal((await stat(fileOf(root))).ino, ino);
+  assert.deepEqual(onOff(await createSwitches({ root, built: OPEN, atStart: ['shop'] }).look('shop')), [false, true]);
 }));
 
 test('the demo keeps the switches in memory only, and can turn both on', () => inFolder(async (root) => {
@@ -343,6 +410,43 @@ test('the board reads the file at the start, so a change before the first page c
   await new Promise((resolve) => setTimeout(resolve, 200));
   await put(copy, BOTH_ON);
   const { auto } = await board.read();
+  assert.deepEqual(onOff(auto), [false, false]);
+  assert.equal(auto.notice, CHANGED_OUTSIDE);
+}));
+
+/** A click in the projects window. */
+const removeShop = async (board) => {
+  const res = await fetch(`http://127.0.0.1:${board.port}/api/setup/remove`, { method: 'POST', headers: { origin: `http://127.0.0.1:${board.port}`, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'shop' }) });
+  assert.equal(res.status, 200, await res.text());
+};
+const listOf = (copy, ...ids) => writeFile(join(copy, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: ids.map((id, i) => ({ id, name: id, code: `P${i}` })) }));
+
+test('a project removed on the board and added again under the same name starts with both off', () => withBoard({}, async ({ copy, start }) => {
+  const board = await start();
+  await board.post('auto-merge', { on: true });
+  await removeShop(board);
+  assert.equal((await saved(copy)).merge.on, false, 'off at once, so a restart finds it off too');
+  await listOf(copy, 'shop');
+  const { auto } = await board.read();
+  assert.deepEqual(onOff(auto), [false, false]);
+  assert.equal(auto.notice, null);
+}));
+
+test('a project taken out of config.json and put back starts with both off', () => withBoard({}, async ({ copy, start }) => {
+  const board = await start();
+  await board.post('auto-merge', { on: true });
+  await listOf(copy);
+  await board.read('/api/overview');
+  await listOf(copy, 'shop');
+  assert.deepEqual(onOff((await board.read()).auto), [false, false]);
+  assert.equal((await saved(copy)).merge.on, false);
+}));
+
+test('a file put there before its project is added to config.json turns nothing on', () => withBoard({}, async ({ copy, start }) => {
+  const board = await start();
+  await put(copy, BOTH_ON, 'later');
+  await listOf(copy, 'shop', 'later');
+  const { auto } = await board.read('/api/projects/later');
   assert.deepEqual(onOff(auto), [false, false]);
   assert.equal(auto.notice, CHANGED_OUTSIDE);
 }));

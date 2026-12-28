@@ -175,7 +175,7 @@ The server only accepts these clicks from its own page.
 
 Two switches in the head of the column **Your review** on Board say what the board may do by itself for that project. Both are off at first, and each goes on and off separately. Turning one on asks first; turning it off doesn't. They do nothing yet: until the work behind a switch is built, it is disabled and says "Coming later" (in the demo you can try both). A project with a switch on says so on Overview, and `node team.mjs status` shows both.
 
-They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the file at the start and keeps the switches itself. When the file changes while the board runs, and not by the board, it turns both off and says so at the switches.
+They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the files at the start and keeps the switches itself. When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
 
 ## What the board reads
 

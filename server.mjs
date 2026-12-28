@@ -52,7 +52,14 @@ let projects = demo ? demo.projects : usable(config.projects);
 if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects(join(here, 'config.json'), (list) => list));
 
 // Read at the start and kept here after that.
-const switches = createSwitches({ root: here, demo: Boolean(demo) });
+const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
+
+// Every change of the list goes through here: a project that is gone has both switches off (src/auto.mjs).
+const setProjects = async (next) => {
+  const gone = projects.filter((p) => !next.some((n) => n.id === p.id));
+  projects = next;
+  await Promise.all(gone.map((p) => switches.leave(p.id)));
+};
 
 // project id -> { data, readAt, error, pending, and for clicks: `seq` counts what happened, `done` is the `seq` the last
 // reading started at, `asked` is what clicks asked GitHub for since then }
@@ -67,7 +74,7 @@ const SPARING_MS = 5 * 60_000;
 
 /** config.json can change while the board runs: the lead adds projects there too. */
 const reload = async () => {
-  if (!demo) projects = await readFile(join(here, 'config.json'), 'utf8').then((t) => usable(JSON.parse(t).projects)).catch(() => projects);
+  if (!demo) await setProjects(await readFile(join(here, 'config.json'), 'utf8').then((t) => usable(JSON.parse(t).projects)).catch(() => projects));
 };
 
 // Writes down when tickets change column, and reads the projects that no page asked for. The demo writes nothing.
@@ -255,7 +262,7 @@ async function changeProjects(action, body) {
   const file = join(here, 'config.json');
   if (action === 'remove') {
     if (!projects.some((p) => p.id === body.id)) throw new Refused('That project is not on the board.');
-    projects = usable(await saveProjects(file, (list) => list.filter((p) => p.id !== body.id)));
+    await setProjects(usable(await saveProjects(file, (list) => list.filter((p) => p.id !== body.id))));
     github.delete(body.id);
     return { message: 'Removed from the board.' };
   }
@@ -266,7 +273,7 @@ async function changeProjects(action, body) {
     } catch (e) {
       throw new Refused(e.message);
     }
-    projects = usable(await saveProjects(file, put(started)));
+    await setProjects(usable(await saveProjects(file, put(started))));
     return { message: `${started.name} is on the board.`, id: started.id };
   }
   let project;
@@ -282,7 +289,7 @@ async function changeProjects(action, body) {
     github.delete(project.id);
     throw new Refused(`${entry.error}${project.account ? ` (as ${project.account})` : ''}`);
   }
-  projects = usable(await saveProjects(file, put(project)));
+  await setProjects(usable(await saveProjects(file, put(project))));
   return { message: `${project.name} is on the board.`, id: project.id };
 }
 

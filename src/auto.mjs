@@ -1,7 +1,8 @@
 // The two switches per project: auto-fix and auto-merge, in data/<project>/auto-merge/switch.json on this computer.
 // Only this module writes there, through src/store.mjs. Only a click of the user on the page sets a switch: there is no
-// command for it. The server reads the file once and keeps the switches itself after that, so whatever changes the file
-// while it runs never turns anything on: it turns both off.
+// command for it. The server reads the files of its projects at the start and keeps the switches itself after that, so
+// whatever changes a file while it runs never turns anything on: it turns both off. The same goes for a project that
+// joins later, and one that leaves the board has both off.
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Refused } from './requests.mjs';
@@ -71,11 +72,13 @@ export async function readSwitches(root, id, built = BUILT) {
 /**
  * The switches as the server keeps them. `look` and `set` of one project go one after the other: two clicks at the same
  * moment both count, and the board never takes its own half-finished save for a change from outside.
+ * `atStart` are the ids of the projects that are on the board when the server starts: only their files are believed.
  * `demo` keeps everything in memory and can turn both on.
  */
-export function createSwitches({ root, demo = false, built = BUILT, now = () => new Date() }) {
+export function createSwitches({ root, atStart = [], demo = false, built = BUILT, now = () => new Date() }) {
   const open = demo ? ALL : built;
-  const projects = new Map(); // id -> { state, seen, notice }
+  const believed = new Set(atStart);
+  const projects = new Map(); // id -> { state, seen, notice, unsaved } (unsaved: an "off" the file doesn't have yet)
   const lines = new Map(); // id -> the last thing in line
 
   function inLine(id, work) {
@@ -84,25 +87,37 @@ export function createSwitches({ root, demo = false, built = BUILT, now = () => 
     return done;
   }
 
-  /** Saves the state and gives what the file holds then. */
-  async function save(id, state) {
-    if (demo) return { text: null };
-    await mkdir(dirOf(root, id), { recursive: true });
-    await saveJson(fileOf(root, id), state);
+  /** Saves the state and remembers what the file holds then, so nothing is owed to it any more. */
+  async function save(id, entry, state) {
+    if (!demo) {
+      await mkdir(dirOf(root, id), { recursive: true });
+      await saveJson(fileOf(root, id), state);
+    }
     // As saveJson writes it. Reading the file back could take over a change that came in between.
-    return { text: JSON.stringify(state, null, 2) };
+    entry.seen = { text: demo ? null : JSON.stringify(state, null, 2) };
+    entry.unsaved = false;
   }
 
   async function turnOff(id, entry) {
     entry.state = off(now().toISOString());
     entry.notice = CHANGED_OUTSIDE;
     try {
-      entry.seen = await save(id, entry.state);
+      await save(id, entry, entry.state);
     } catch (e) {
       if (!e.code) throw e;
       // Not remembered as seen, so the next look tries to save it again.
       entry.seen = null;
       entry.notice = `${CHANGED_OUTSIDE} The board could not save that (${e.code}).`;
+    }
+  }
+
+  /** Saves an "off" that counts already. When that fails, the next look tries again. */
+  async function saveOff(id, entry) {
+    entry.unsaved = true;
+    try {
+      await save(id, entry, entry.state);
+    } catch (e) {
+      if (!e.code) throw e;
     }
   }
 
@@ -114,8 +129,8 @@ export function createSwitches({ root, demo = false, built = BUILT, now = () => 
       const { state, broken } = parse(file.text);
       entry = { state, seen: file, notice: file.unread || broken ? cantRead(id) : null };
       projects.set(id, entry);
-      // The board never saves a switch on that is not built, so this came from outside.
-      if (KEYS.some((key) => state[key].on && !open[key])) {
+      // The board saves a switch on only for a project it has, and only when it is built: any other "on" came from outside.
+      if (KEYS.some((key) => state[key].on && !(believed.has(id) && open[key]))) {
         await turnOff(id, entry);
         return { entry, changed: true };
       }
@@ -123,6 +138,7 @@ export function createSwitches({ root, demo = false, built = BUILT, now = () => 
     }
     const changed = !demo && (!entry.seen || entry.seen.text !== file.text || entry.seen.unread !== file.unread);
     if (changed) await turnOff(id, entry);
+    else if (entry.unsaved) await saveOff(id, entry);
     return { entry, changed };
   }
 
@@ -130,6 +146,16 @@ export function createSwitches({ root, demo = false, built = BUILT, now = () => 
     look: (id) => inLine(id, async () => {
       const { entry } = await check(id);
       return viewOf(entry.state, open, entry.notice);
+    }),
+    /** The project is no longer on the board. One that comes back under this id starts with both off. */
+    leave: (id) => inLine(id, async () => {
+      const { entry } = await check(id);
+      if (KEYS.some((key) => entry.state[key].on)) {
+        entry.state = off(now().toISOString());
+        await saveOff(id, entry);
+      }
+      // What was said about the old project is not for the next one.
+      entry.notice = null;
     }),
     /** A click of the user. Gives the sentence for the page; throws `Refused` with the reason in plain words. */
     set: (id, which, on) => inLine(id, async () => {
@@ -141,11 +167,14 @@ export function createSwitches({ root, demo = false, built = BUILT, now = () => 
       const was = entry.state[which];
       const next = { ...entry.state, [which]: { on, changedAt: was.on === on && was.changedAt ? was.changedAt : now().toISOString() } };
       try {
-        entry.seen = await save(id, next);
+        await save(id, entry, next);
       } catch (e) {
         if (!e.code) throw e;
-        // Off counts at once, also when it can't be saved. On only counts once it is.
-        if (!on) entry.state = next;
+        // Off counts at once, also when it can't be saved, and is saved at a later look. On only counts once it is.
+        if (!on) {
+          entry.state = next;
+          entry.unsaved = true;
+        }
         throw new Refused(on ? `${name} stays off: it could not be saved (${e.code}).` : `${name} is off now, but that could not be saved (${e.code}). It may be on again after a restart.`);
       }
       entry.state = next;
