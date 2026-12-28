@@ -11,7 +11,7 @@ const element = (id) => {
     const at = {
       id, open: false, hidden: true, textContent: '', innerHTML: '', value: '', listeners: {},
       addEventListener: (type, fn) => (at.listeners[type] ??= []).push(fn),
-      classList: { toggle() {} }, contains: () => false, querySelector: () => null, querySelectorAll: () => [], focus: () => focused.push(id),
+      classList: { toggle() {} }, contains: () => false, querySelector: () => null, querySelectorAll: () => [], focus: () => focused.push(id), getBoundingClientRect: () => ({ top: 0, height: 0 }),
     };
     elements.set(id, at);
   }
@@ -20,6 +20,7 @@ const element = (id) => {
 globalThis.document = { getElementById: element, activeElement: null };
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.location = { hash: '' };
+globalThis.innerHeight = 800;
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 const { buildBoard } = await import('../src/board.mjs');

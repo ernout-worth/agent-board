@@ -3,6 +3,7 @@ import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, hooks, href, ic, link, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
+import { bringIntoView } from './merged.js';
 import { answeredChoices, briefWaitsFor, laterOf, leadsBrief, oneRowEach, securityWaitOf, unreadOf, waitingHeadHtml, waitingOf, withRoleText } from './decision.js';
 import { cardRowHtml, choiceRowHtml, laterHtml, toBoardHtml, waitListHtml, waitRowHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
@@ -117,9 +118,15 @@ export function keepPlace(view) {
   const control = li && active !== li ? controlName(active) : null;
   return () => {
     const now = [...view.querySelectorAll('section.t')].find((s) => sectionName(s) === name);
-    const heading = () => focusOn((now ?? view.querySelector('section.you'))?.querySelector('h2'));
+    const headingEl = () => (now ?? view.querySelector('section.you'))?.querySelector('h2');
+    // A heading the keyboard moves to can be far up in a long list, so it is brought into view. One it was on already stays put: a redraw never moves the page.
+    const heading = () => {
+      const to = headingEl();
+      focusOn(to);
+      if (to) bringIntoView(to);
+    };
     if (more) return view.querySelector('#waiting-more') ? focusOn(view.querySelector('#waiting-more')) : heading();
-    if (!li) return heading();
+    if (!li) return focusOn(headingEl());
     const list = now && [...now.querySelectorAll('ul.rows, ul.parts')].find((l) => foldOf(l) === fold);
     const rows = [...(list?.children ?? [])];
     const same = rows.find((r) => rowName(r) === row);
@@ -137,8 +144,11 @@ function toggleWaiting(first) {
   const opening = !openedLists.delete(state.data.id);
   if (opening) openedLists.add(state.data.id);
   hooks.render();
-  if (opening) $('view').querySelector('.you .rows')?.children[first]?.querySelector('a, button')?.focus();
-  else $('waiting-more')?.focus();
+  if (opening) return $('view').querySelector('.you .rows')?.children[first]?.querySelector('a, button')?.focus();
+  const button = $('waiting-more');
+  button?.focus();
+  // The redraw has the focus on it already, so focus() alone no longer brings it into view.
+  if (button) bringIntoView(button);
 }
 
 /** "With the lead": the choices you answered and he has not handled yet, then `more` rows. Empty without any. */

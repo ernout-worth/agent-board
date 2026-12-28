@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import { issue, pull } from './demo.mjs';
 
 /* ---------- just enough of a page: the HTML of #view as a tree, with the few selectors the page asks for ---------- */
+// What stands above the screen, and what the page was scrolled to.
+let above = () => false;
+const scrolled = [];
 const VOID = ['br', 'hr', 'img', 'input', 'meta', 'link', 'source', 'path', 'circle', 'rect', 'line'];
 const unescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
@@ -22,7 +25,8 @@ class Node {
   get textContent() { return this.nodes.map((n) => (n instanceof Node ? n.textContent : n)).join(''); }
   getAttribute(name) { return this.attrs[name] ?? null; }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
-  getBoundingClientRect() { return { left: 0, right: 0, top: 0, height: 0 }; }
+  getBoundingClientRect() { return { left: 0, right: 0, top: above(this) ? -200 : 100, height: 20 }; }
+  scrollIntoView() { scrolled.push(this.id || this.textContent); }
   contains(x) { return x === this || this.all().includes(x); }
   matches(selector) { return selector.split(',').some((s) => matchesChain(this, s.trim().split(/\s+/), null)); }
   closest(selector) { return this.matches(selector) ? this : (this.parentElement?.closest(selector) ?? null); }
@@ -106,6 +110,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.addEventListener = () => {};
+globalThis.innerHeight = 800;
 
 /* ---------- an invented project ---------- */
 const { buildBoard } = await import('../src/board.mjs');
@@ -274,4 +279,35 @@ test('a refused answer goes back to its button: the locked buttons of the send a
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
   globalThis.fetch = real;
   assert.match(where(), /: Blue$/);
+});
+
+/** Runs `act` with everything that `is` picks above the screen, and gives what the page was scrolled to. */
+async function scrolledWith(is, act) {
+  above = is;
+  scrolled.length = 0;
+  await act();
+  above = () => false;
+  return [...scrolled];
+}
+
+test('"Show fewer" brings its button into view, and a redraw does not move the page', async () => {
+  await start(project([1, 2, 3, 4, 5, 6]));
+  toggle();
+  view.querySelector('#waiting-more').focus();
+  const up = (n) => n.id === 'waiting-more';
+  assert.deepEqual(await scrolledWith(up, () => redraw(project([1, 2, 3, 4, 5, 6]))), []);
+  assert.deepEqual(await scrolledWith(up, toggle), ['waiting-more']);
+  assert.equal(where(), 'Show 2 more');
+});
+
+test('a heading the keyboard moves to is brought into view, once', async () => {
+  const up = (n) => n.tag === 'h2';
+  await start(project([1]));
+  titleOf(rows()[0]).focus();
+  assert.deepEqual(await scrolledWith(up, () => redraw(project([]))), ['Nothing is waiting for you']);
+  assert.equal(where(), 'heading Nothing is waiting for you');
+  assert.deepEqual(await scrolledWith(up, () => redraw(project([]))), [], 'it was there already');
+  await start(project([1]));
+  titleOf(rows()[0]).focus();
+  assert.deepEqual(await scrolledWith(() => false, () => redraw(project([]))), [], 'in view already');
 });
