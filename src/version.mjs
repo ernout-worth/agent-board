@@ -38,14 +38,14 @@ export async function markOf(root) {
 export async function boardVersion(root, { now = Date.now, every = 60_000 } = {}) {
   const start = await markOf(root);
   let lookedAt = now();
+  // The look itself is kept, so an answer that comes during a look waits for it and says the same.
   let changed = false;
   return async () => {
     if (!start) return {};
     if (now() - lookedAt >= every) {
       lookedAt = now();
-      const disk = await markOf(root);
-      changed = disk !== null && disk !== start;
+      changed = markOf(root).then((disk) => disk !== null && disk !== start);
     }
-    return { 'x-board-version': start, ...(changed && { 'x-board-restart': '1' }) };
+    return { 'x-board-version': start, ...((await changed) && { 'x-board-restart': '1' }) };
   };
 }

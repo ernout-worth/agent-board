@@ -52,7 +52,9 @@ test('the answers carry the mark of the start, and say restart once the disk dif
   now = 59_999;
   assert.deepEqual(await headers(), { 'x-board-version': start }, 'not looked at again yet');
   now = 60_000;
-  assert.deepEqual(await headers(), { 'x-board-version': start, 'x-board-restart': '1' });
+  const restart = { 'x-board-version': start, 'x-board-restart': '1' };
+  // Two answers at once: the second waits for the look of the first.
+  assert.deepEqual(await Promise.all([headers(), headers()]), [restart, restart]);
   await put(root, 'public/app.js', 'public/app.js 1');
   now = 120_000;
   assert.deepEqual(await headers(), { 'x-board-version': start }, 'the files are back');
@@ -98,7 +100,7 @@ globalThis.document = { getElementById: element };
 globalThis.location = { hash: '#/demo/board' };
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 const { hooks, somethingToLose, state } = await import('../public/shared.js');
-const { watchVersion, versionLine, keepPlaceFor, backToPlace } = await import('../public/version.js');
+const { watchVersion, versionLine, keepPlaceFor, backToPlace, tabStore } = await import('../public/version.js');
 const { askFix, askMerge } = await import('../public/ticket.js');
 const { answerClick } = await import('../public/brief-view.js');
 await import('../public/board.js');
@@ -111,7 +113,7 @@ Object.assign(hooks, { render() {}, load: async () => {} });
 
 /** An answer of the board with these headers. */
 const answer = (mark, restart) => ({ headers: new Headers({ ...(mark && { 'x-board-version': mark }), ...(restart && { 'x-board-restart': '1' }) }) });
-function page({ stored = new Map(), lose } = {}) {
+function page({ stored = new Map(), lose, now } = {}) {
   const seen = { reloads: 0, shown: [], next: null };
   const ask = watchVersion({
     fetch: async () => seen.next,
@@ -119,6 +121,7 @@ function page({ stored = new Map(), lose } = {}) {
     store: { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v) },
     show: (which) => seen.shown.push(which),
     ...(lose && { lose }),
+    ...(now && { now }),
   });
   seen.read = async (next, options) => {
     seen.next = next;
@@ -216,9 +219,10 @@ test('with something to lose the line with "Load it" shows instead of loading', 
 
 test('a request that is on its way holds the loading, and its own answer is not looked at', async () => {
   let done;
+  let time = 0;
   const seen = [];
   let next = answer('a');
-  const ask = watchVersion({ fetch: (url, options) => (options ? new Promise((resolve) => (done = resolve)) : Promise.resolve(next)), reload: () => seen.push('reload'), store: { getItem: () => null, setItem() {} }, show: (w) => seen.push(w), lose: () => false });
+  const ask = watchVersion({ fetch: (url, options) => (options ? new Promise((resolve) => (done = resolve)) : Promise.resolve(next)), reload: () => seen.push('reload'), store: { getItem: () => null, setItem() {} }, show: (w) => seen.push(w), lose: () => false, now: () => time });
   await ask('/api/projects');
   const sent = ask('/api/projects/demo/ideas', { method: 'POST' });
   next = answer('b');
@@ -227,14 +231,21 @@ test('a request that is on its way holds the loading, and its own answer is not 
   done(answer('z'));
   await sent;
   assert.deepEqual(seen, [null, 'new'], 'what was sent says nothing about the version');
+  // The screen reads again right away: what came of the click stays for a minute.
+  time = 59_999;
+  await ask('/api/projects');
+  assert.equal(seen.at(-1), 'new');
+  time = 60_000;
   await ask('/api/projects');
   assert.equal(seen.at(-1), 'reload');
 });
 
 test('a request that fails is no longer on its way', async () => {
-  const p = page({ lose: () => false });
+  let time = 0;
+  const p = page({ lose: () => false, now: () => time });
   await p.read(answer('a'));
   await assert.rejects(p.read(Promise.reject(new TypeError('gone')), { method: 'POST' }));
+  time = 60_000;
   await p.read(answer('b'));
   assert.equal(p.reloads, 1);
 });
@@ -262,11 +273,12 @@ function win({ hash = '#/demo/home', stored = new Map() } = {}) {
   const fold = { dataset: { key: 'minor' }, open: true };
   const field = { id: 'fix-note', focused: false, focus: () => (field.focused = true) };
   const panel = { scrollTop: 120, querySelectorAll: () => [fold] };
+  const list = { scrollTop: 300 };
   const w = {
-    fold, field, panel, scrolled: null, scrollY: 640, scrollTo: (x, y) => (w.scrolled = y),
+    fold, field, panel, list, scrolled: null, scrollY: 640, scrollTo: (x, y) => (w.scrolled = y),
     location: { hash }, history: { scrollRestoration: 'auto' },
     sessionStorage: { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: (k) => stored.delete(k) },
-    document: { activeElement: field, getElementById: (id) => (id === 'panel' ? panel : id === 'fix-note' ? field : null) },
+    document: { activeElement: field, body: { scrollTop: 0 }, querySelector: (s) => (s === '.design-list' ? list : null), getElementById: (id) => (id === 'panel' ? panel : id === 'fix-note' ? field : null) },
   };
   return w;
 }
@@ -277,11 +289,38 @@ test('after loading again you are at the same place: how far down, in the panel,
   const next = win({ stored });
   Object.assign(next.panel, { scrollTop: 0 });
   next.fold.open = false;
+  next.list.scrollTop = 0;
   backToPlace(next);
-  assert.deepEqual([next.scrolled, next.panel.scrollTop, next.fold.open, next.field.focused], [640, 120, true, true]);
+  assert.deepEqual([next.scrolled, next.panel.scrollTop, next.list.scrollTop, next.fold.open, next.field.focused], [640, 120, 300, true, true]);
   const later = win({ stored });
   backToPlace(later);
   assert.equal(later.scrolled, null, 'only once');
+});
+
+test('while the sentence about a merge shows, the place is how far the body is scrolled', () => {
+  const stored = new Map();
+  const merged = win({ stored });
+  merged.scrollY = 0;
+  merged.document.body.scrollTop = 480;
+  keepPlaceFor(merged);
+  const next = win({ stored });
+  backToPlace(next);
+  assert.equal(next.scrolled, 480);
+});
+
+test('a browser that keeps nothing still starts, and only says there is a new version', async () => {
+  const blocked = win();
+  Object.defineProperty(blocked, 'sessionStorage', { get: () => { throw new DOMException('no', 'SecurityError'); } });
+  assert.equal(tabStore(blocked), null);
+  keepPlaceFor(blocked);
+  backToPlace(blocked);
+  const seen = [];
+  let next = answer('a');
+  const ask = watchVersion({ fetch: async () => next, reload: () => seen.push('reload'), store: null, show: (w) => seen.push(w), lose: () => false });
+  await ask('/api/projects');
+  next = answer('b');
+  await ask('/api/projects');
+  assert.deepEqual(seen, [null, 'new']);
 });
 
 test('at another address the kept place is dropped', () => {
