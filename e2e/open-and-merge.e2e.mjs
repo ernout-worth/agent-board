@@ -79,3 +79,26 @@ test('on Home: open a ticket, merge it, and open the next one', async ({ page },
     await expect(page.locator('#merged')).toBeHidden();
   }
 });
+
+test('a merge on a Board that is scrolled down leaves the whole page in view', async ({ page }) => {
+  // The demo is shared, so this merge is answered here: the board's own page runs, and the demo merges nothing.
+  await page.route('**/merge', (route) => route.fulfill({ json: { message: 'Merged.' } }));
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/#/demo/board');
+  const card = page.locator('#view a.card').filter({ hasText: 'Would merge' }).first();
+  await expect(card).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  // With a click, as a user does: going there by the address would put the page back at the top.
+  await card.click();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.locator('#panel').getByRole('button', { name: 'Approve and merge' }).click();
+  await page.locator('#panel').getByRole('button', { name: 'Merge now' }).click();
+  await expect(page.locator('#panel')).toBeHidden();
+  await expect(page.locator('#merged')).toBeVisible();
+
+  const at = await page.evaluate(() => ({ window: window.scrollY, top: document.body.getBoundingClientRect().top, body: document.body.scrollTop }));
+  expect(at.window).toBe(0);
+  expect(at.top).toBe(0);
+  expect(at.body).toBeGreaterThan(0);
+  await expectClear(page);
+});
