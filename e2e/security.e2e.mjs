@@ -33,3 +33,25 @@ test('Make ticket asks the lead, and the measure says so with its issue', async 
   await expect(page.locator('#measure-4-0').getByRole('link', { name: /^Issue #/ })).toBeVisible();
   await expect(page.locator('#measure-4-0')).toBeFocused();
 });
+
+test('the keyboard alone opens a list of the baselines and follows a gap to its attack, also when the filter hides it', async ({ page }) => {
+  await page.goto('/#/demo/security');
+  await expect(page.locator('.facts')).toContainText('3 gaps');
+  await page.locator('.facts [data-goto="security-baselines"]').press('Enter');
+  await expect(page.locator('#security-baselines')).toBeFocused();
+  const list = page.locator('[data-fold-id="security:baseline-0"]');
+  await list.locator('summary').press('Enter');
+  await expect(list.getByRole('link', { name: 'A07 Authentication Failures' })).toHaveAttribute('target', '_blank');
+  await drawAgain(page);
+  await expect(list).toHaveAttribute('open', '');
+  const gap = page.locator('.gaps').getByRole('button', { name: 'Risk 4' });
+  await gap.press('Enter');
+  await expect(page.locator('#risk-4')).toBeFocused();
+  await expect(page.locator('#measure-4-0')).toBeVisible();
+  // An attack that the filter leaves out is brought back.
+  await page.locator('#show-risks-high').press('Enter');
+  await expect(page.locator('#risk-2')).toHaveCount(0);
+  await list.getByRole('button', { name: 'Risk 2' }).press('Enter');
+  await expect(page.locator('#risk-2')).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

@@ -49,6 +49,19 @@ function chooseView(value, focus) {
 }
 /** "All" or "High, not fully covered" on Security, per project, as long as the page is. */
 const securityShown = new Map();
+/** From a gap or an item to its attack: opened and in view. A filter that hides it is taken off; one that does not stays. */
+function openAttack(id) {
+  if (!$(id)) {
+    securityShown.set(route().project, 'all');
+    keepPart('');
+    render();
+  }
+  const at = $(id);
+  if (!at) return;
+  at.closest('details').open = true;
+  at.focus({ preventScroll: true });
+  at.scrollIntoView();
+}
 let docQueryFor = '';
 export const drawDocs = (d, r) => {
   // Each tab starts with an empty search.
@@ -95,6 +108,8 @@ $('view').addEventListener('click', (e) => {
   }
   // "Open the whole map" on the page of a module: the fold is open when Specs is drawn.
   if (e.target.closest('[data-want-spot="whole-map"]')) localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify({ ...foldsOf(state.data), 'specs/whole': true }));
+  const risk = e.target.closest('[data-open-attack]')?.dataset.openAttack;
+  if (risk) openAttack(risk);
   const count = e.target.closest('[data-goto]');
   if (!count) return;
   const block = $(count.dataset.goto);
