@@ -8,6 +8,7 @@ import { decisionRequestHtml, requestsOnQuestion } from './request.js';
 import { questionsHtml } from './questions.js';
 import { partPageHtml } from './part-page.js';
 import { screenHeadHtml } from './screen-head.js';
+import { markHtml } from './marks.js';
 
 const READ = new Map(); // text -> parsed map, so a refresh doesn't read the same text again
 const read = (text) => {
@@ -128,6 +129,12 @@ export function specsHtml(d, r, item, ui) {
     ? `<aside class="m-steps" aria-label="The steps">${map.flows.map((f) => `<h2>${esc(f.title)}</h2><ol>${f.steps.map((s) => `<li>${badge(s.id)}<span><strong>${inl(s.title)}</strong> <span class="muted">${inl(s.text)}</span></span></li>`).join('')}</ol>`).join('')}</aside>`
     : '<aside class="m-steps"><p class="muted">No steps are written down yet.</p></aside>';
 
+  // Where a part runs. The line is only missed when the map says it of other parts.
+  const runsOn = (p) => {
+    if (p.outside || !map.parts.some((x) => x.runs)) return '';
+    return `<p>Runs on: ${p.runs ? esc(p.runs) : markHtml('later', 'Not known')}</p>`;
+  };
+
   // What the map says about one part: the panel next to the drawing and the page of a module show the same.
   const factsOf = (p, words = ['sends', 'receives']) => {
     const facts = (title, items, icon) => (items.length ? `<div><h3>${title}</h3><ul>${items.map((t) => `<li>${ui.ic(icon)}<span>${inl(t)}</span></li>`).join('')}</ul></div>` : '');
@@ -148,7 +155,7 @@ export function specsHtml(d, r, item, ui) {
       return `<li>${e ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.key && !e.name.startsWith(e.key) ? `${e.key} · ${e.name}` : e.name)}</a>` : `${esc(key)} <span class="muted">(not found on GitHub)</span>`}</li>`;
     });
     return {
-      about: `<p>${inl(p.about)}</p>${p.technical.length ? `<p class="muted">Technical name: ${p.technical.map(inl).join('; ')}</p>` : ''}${p.outside ? '<p class="muted">We don’t make this. It is already there.</p>' : ''}${p.parent ? `<p class="muted">Part of <a href="${to(part(p.parent))}">${esc(part(p.parent).name)}</a></p>` : ''}`,
+      about: `<p>${inl(p.about)}</p>${runsOn(p)}${p.technical.length ? `<p class="muted">Technical name: ${p.technical.map(inl).join('; ')}</p>` : ''}${p.outside ? '<p class="muted">We don’t make this. It is already there.</p>' : ''}${p.parent ? `<p class="muted">Part of <a href="${to(part(p.parent))}">${esc(part(p.parent).name)}</a></p>` : ''}`,
       does: facts(p.module ? 'What it does by itself' : 'What it does', p.does, 'check'),
       never: facts('What it will never do', p.never, 'cross'),
       inside: p.inside.length || inParts.length ? `<div><h3>What is in it</h3><ul class="m-plain">${p.inside.map((t) => `<li>${inl(t)}</li>`).join('')}${inParts.map((c) => `<li><a href="${to(c)}">${esc(c.name)}</a></li>`).join('')}</ul></div>` : '',
