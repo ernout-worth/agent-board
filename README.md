@@ -83,6 +83,8 @@ The screen Specs (Context, Specs) draws `docs/map.md` from the default branch. A
 
 A mistake is shown above the map with its line; the rest is still drawn. `node team.mjs map <project> [file]` does the same check.
 
+**A page per module.** A part the map marks as a module has no panel but a page, at the same address (`#/<project>/specs/<part>`, `public/part-page.js`): what the map says about it, a row of counts, and the blocks Open questions (with their buttons), Decisions (the ADR cards with this part and the decisions of the map for it), Design rules and Work (the tickets with this part per epic, and the ones that wait for you). A block shows three cards at most and one line for the rest, "All on ADR →" opens that screen with the module chosen, and a block with nothing in it is left out. What holds for the whole product is counted, not repeated. Whether a module really works alone is not something the board concludes: it shows the texts the map links to.
+
 ## ADR and Design system
 
 The screens ADR and Design system are under the tab Context, after Specs, with the number of documents after their name. A project has them only when it has at least one document for them. They read the default branch on GitHub: `docs/adr/` and `docs/design/`. A folder gives every `.md` file in it except `README.md`, sorted by name; a path to one `.md` file works too. Another kind of document takes two lines: one in `DOC_TABS` in `src/docs.mjs`, which says where it is read, and one in the table in `public/tabs.js`, which gives it its screen. Security is such a screen with one file, `docs/security.md`: it shows that document at once, without a list, and only when the file exists.

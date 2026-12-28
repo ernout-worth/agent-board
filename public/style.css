@@ -858,3 +858,13 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
   .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
   .ticket-states { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
 }
+
+/* The page of a module on Specs. */
+.m-part-page { max-width: 70rem; }
+.p-map { background: var(--paper); border-radius: 12px; padding: 1rem 1.2rem; display: grid; gap: .9rem; overflow-wrap: break-word; }
+.m-page .p-map ul { display: grid; gap: .35rem; }
+.p-map li { display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: center; }
+.m-page .p-counts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.p-block { display: grid; gap: .6rem; }
+.p-block:focus-visible { outline: 3px solid var(--page-link); outline-offset: 4px; }
+.p-block .m-open { list-style: none; }

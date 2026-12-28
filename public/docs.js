@@ -26,18 +26,7 @@ export function docsHtml(d, r, tab, item, query, ui) {
   const found = about ? new Map(tab.docs.map((x) => [x, x.text == null ? null : partsOf(x.text, about.map)])) : null;
   const chosen = about ? choiceFor(ui.part, about.modules) : '';
   const shown = filterDocs(tab.docs, query).filter((x) => !found || inChoice(found.get(x), chosen, about.modules));
-  const card = (x) => {
-    const { cls, mark } = statusOfCard(x, ui);
-    const number = x.name.match(/^(?:adr-?)?(\d+)/i)?.[1];
-    const tags = found ? partTagsHtml(found.get(x), { href: partHref(r, ui) }) : '';
-    const stands = shortMark(x);
-    const top = number || mark || tags || stands ? `<span class="rule-top">${number ? `<span class="ref">${esc(number)}</span>` : ''}${tags}${stands}${mark}</span>` : '';
-    const short = x.short && x.short.state !== 'none' ? x.short : null;
-    const at = esc(ui.href({ project: r.project, view: tab.id, item: x.name }));
-    const text = x.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : short ? (short.meaning ? `<p>${esc(short.meaning)}</p>` : '') : x.summary ? `<p>${esc(x.summary)}</p>` : '';
-    const under = short?.state === 'check' ? `<p class="rule-check">${esc(changedSince(short))} <a href="${at}">Compare</a></p>` : x.short?.state === 'none' ? askShortHtml(x, tab.id, ui) : '';
-    return `<li class="rule${cls}">${top}<strong><a href="${at}">${esc(short ? short.rule : x.title)}</a></strong>${text}${under}</li>`;
-  };
+  const card = (x) => docCardHtml(x, tab, r, ui, found?.get(x));
   const kept = new Set(shown);
   const groups = (tab.groups ?? [{ name: null, docs: tab.docs.map((x) => x.name) }])
     .map((g) => ({ name: g.name, docs: g.docs.map((n) => tab.docs.find((x) => x.name === n)).filter((x) => x && kept.has(x)) }))
@@ -66,6 +55,20 @@ export function docsHtml(d, r, tab, item, query, ui) {
     <p class="muted" role="status">${shown.length === tab.docs.length ? `${tab.docs.length} ${tab.docs.length === 1 ? 'document' : 'documents'}` : `${shown.length} of ${tab.docs.length} match`}</p>
     ${on}${tools}<div id="doc-list" class="docs-groups${named ? ' named' : ''}">${groups.map(block).join('')}</div>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}${also}</div>`;
 }
+
+/** One document as a card. `found` is what `partsOf` read in it; without it the card has no tags. */
+export function docCardHtml(x, tab, r, ui, found) {
+  const { cls, mark } = statusOfCard(x, ui);
+  const number = x.name.match(/^(?:adr-?)?(\d+)/i)?.[1];
+  const tags = found ? partTagsHtml(found, { href: partHref(r, ui) }) : '';
+  const stands = shortMark(x);
+  const top = number || mark || tags || stands ? `<span class="rule-top">${number ? `<span class="ref">${esc(number)}</span>` : ''}${tags}${stands}${mark}</span>` : '';
+  const short = x.short && x.short.state !== 'none' ? x.short : null;
+  const at = esc(ui.href({ project: r.project, view: tab.id, item: x.name }));
+  const text = x.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : short ? (short.meaning ? `<p>${esc(short.meaning)}</p>` : '') : x.summary ? `<p>${esc(x.summary)}</p>` : '';
+  const under = short?.state === 'check' ? `<p class="rule-check">${esc(changedSince(short))} <a href="${at}">Compare</a></p>` : x.short?.state === 'none' ? askShortHtml(x, tab.id, ui) : '';
+  return `<li class="rule${cls}">${top}<strong><a href="${at}">${esc(short ? short.rule : x.title)}</a></strong>${text}${under}</li>`;
+  }
 
 /** The day a short version was checked, as "9 Sep 2026". */
 const day = (iso) => {

@@ -3,6 +3,7 @@ import { layout, parseMap } from './map.js';
 import { esc, markdown } from './markdown.js';
 import { decisionRequestHtml, requestsOnQuestion } from './request.js';
 import { questionsHtml } from './questions.js';
+import { partPageHtml } from './part-page.js';
 import { screenHeadHtml } from './screen-head.js';
 
 const READ = new Map(); // text -> parsed map, so a refresh doesn't read the same text again
@@ -97,12 +98,14 @@ export function specsHtml(d, r, item, ui) {
     return c ? `<p class="notice">${c.pr?.url ? `<a href="${esc(c.pr.url)}" target="_blank" rel="noopener noreferrer">PR #${c.pr.number}</a>` : `PR #${c.pr?.number}`} was closed without merging, so nothing changed.</p>` : '';
   };
   const question = (q) => `<li>${closed(q)}${ask(q)}${under(q.parts, refOf(q.ref))}</li>`;
+  const proposal = (x) => `<div class="m-prop"><strong>Proposed, not accepted yet</strong>${qa(x)}${under(x.parts, decisionLink(x, 'Proposal'))}</div>`;
+  const gap = (q) => `<div class="m-prop"><strong>Not written down yet</strong>${closed(q)}${ask(q)}${under(q.parts, '')}</div>`;
   const SHOWN = 4;
   const rest = questions.length > SHOWN + 1 ? questions.slice(SHOWN) : [];
   const anyOpen = map.questions.length + map.proposed.length;
   const open = `<section class="m-open${anyOpen ? ' tone' : ' m-none'}"><h2 id="still-open" tabindex="-1">${ui.ic('ask')}Still open</h2>${anyOpen ? '' : '<p>Nothing is open now.</p>'}
-    ${map.proposed.map((x) => `<div class="m-prop"><strong>Proposed, not accepted yet</strong>${qa(x)}${under(x.parts, decisionLink(x, 'Proposal'))}</div>`).join('')}
-    ${gaps.map((q) => `<div class="m-prop"><strong>Not written down yet</strong>${closed(q)}${ask(q)}${under(q.parts, '')}</div>`).join('')}
+    ${map.proposed.map(proposal).join('')}
+    ${gaps.map(gap).join('')}
     ${questions.length ? `<ul class="m-asks">${questions.slice(0, questions.length - rest.length).map(question).join('')}</ul>` : ''}
     ${rest.length ? `<details class="rest" data-fold-id="specs/open"${ui.folds['specs/open'] ? ' open' : ''}><summary>${rest.length} more questions</summary><ul class="m-asks">${rest.map(question).join('')}</ul></details>` : ''}</section>`;
 
@@ -110,8 +113,8 @@ export function specsHtml(d, r, item, ui) {
     ? `<aside class="m-steps" aria-label="The steps">${map.flows.map((f) => `<h2>${esc(f.title)}</h2><ol>${f.steps.map((s) => `<li>${badge(s.id)}<span><strong>${inl(s.title)}</strong> <span class="muted">${inl(s.text)}</span></span></li>`).join('')}</ol>`).join('')}</aside>`
     : '<aside class="m-steps"><p class="muted">No steps are written down yet.</p></aside>';
 
-  const detail = () => {
-    const p = chosen;
+  // What the map says about one part: the panel next to the drawing and the page of a module show the same.
+  const factsOf = (p, words = ['sends', 'receives']) => {
     const facts = (title, items, icon) => (items.length ? `<div><h3>${title}</h3><ul>${items.map((t) => `<li>${ui.ic(icon)}<span>${inl(t)}</span></li>`).join('')}</ul></div>` : '');
     const talks = new Map();
     for (const l of map.links) {
@@ -121,25 +124,42 @@ export function specsHtml(d, r, item, ui) {
       t[l.from === p.slug ? 'receives' : 'sends'].push(inl(l.text));
       talks.set(other, t);
     }
-    const talk = [...talks].map(([slug, t]) => `<li><a href="${to(part(slug))}">${esc(part(slug).name)}</a><span>${[t.sends.length ? `sends ${list(t.sends)}` : '', t.receives.length ? `receives ${list(t.receives)}` : ''].filter(Boolean).join('; ')}</span></li>`);
+    const [sends, receives] = words;
+    const talk = [...talks].map(([slug, t]) => `<li><a href="${to(part(slug))}">${esc(part(slug).name)}</a><span>${part(slug).outside ? '(outside) ' : ''}${[t.receives.length ? `${receives} ${list(t.receives)}` : '', t.sends.length ? `${sends} ${list(t.sends)}` : ''].filter(Boolean).join('; ')}</span></li>`);
     const inParts = map.parts.filter((c) => c.parent === p.slug);
-    const why = map.decisions.filter((x) => x.parts.includes(p.slug));
-    const { questions: asked, proposed } = about(p.slug);
     const doing = map.flows.flatMap((f) => f.steps).filter((s) => p.steps.includes(s.id) || map.links.some((l) => l.step === s.id && [l.from, l.to].includes(p.slug)));
     const stories = p.stories.map((key) => {
       const e = d.epics.find((x) => x.key === key || x.name === key || x.name.startsWith(`${key} · `));
       return `<li>${e ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.key && !e.name.startsWith(e.key) ? `${e.key} · ${e.name}` : e.name)}</a>` : `${esc(key)} <span class="muted">(not found on GitHub)</span>`}</li>`;
     });
+    return {
+      about: `<p>${inl(p.about)}</p>${p.technical.length ? `<p class="muted">Technical name: ${p.technical.map(inl).join('; ')}</p>` : ''}${p.outside ? '<p class="muted">We don’t make this. It is already there.</p>' : ''}${p.parent ? `<p class="muted">Part of <a href="${to(part(p.parent))}">${esc(part(p.parent).name)}</a></p>` : ''}`,
+      does: facts(p.module ? 'What it does by itself' : 'What it does', p.does, 'check'),
+      never: facts('What it will never do', p.never, 'cross'),
+      inside: p.inside.length || inParts.length ? `<div><h3>What is in it</h3><ul class="m-plain">${p.inside.map((t) => `<li>${inl(t)}</li>`).join('')}${inParts.map((c) => `<li><a href="${to(c)}">${esc(c.name)}</a></li>`).join('')}</ul></div>` : '',
+      doing: doing.length ? `<div><h3>Steps it takes part in</h3><ul class="m-does">${doing.map((s) => `<li>${badge(s.id)}<span>${inl(s.title)}</span></li>`).join('')}</ul></div>` : '',
+      talk: talk.length ? `<div><h3>What it talks to</h3><ul class="m-talk">${talk.join('')}</ul></div>` : '',
+      text: p.text.length ? `<div><h3>The exact text</h3><ul class="m-plain">${p.text.map((t) => `<li>${inl(t)}</li>`).join('')}</ul></div>` : '',
+      stories: stories.length ? `<div><h3>Stories</h3><ul class="m-plain">${stories.join('')}</ul></div>` : '',
+    };
+  };
+  if (chosen?.module && !chosen.outside) {
+    const f = factsOf(chosen, ['comes back:', 'goes there:']);
+    const drawn = { about: f.about, facts: f.does + f.never + f.talk + f.inside + f.doing + f.text + f.stories, proposal: (x) => `<li>${proposal(x)}</li>`, question: (q) => (q.ref === 'gap' ? `<li>${gap(q)}</li>` : question(q)), decision: card };
+    return partPageHtml(d, r, map, chosen, ui, drawn);
+  }
+
+  const detail = () => {
+    const p = chosen;
+    const f = factsOf(p);
+    const why = map.decisions.filter((x) => x.parts.includes(p.slug));
+    const { questions: asked, proposed } = about(p.slug);
     return `<aside class="m-detail" aria-labelledby="detail-title"><a class="m-back" href="${esc(ui.href({ project: r.project, view: 'specs' }))}">${ui.ic('back')}Back to the steps</a>
-      <div><h2 id="detail-title" tabindex="-1">${esc(p.name)}</h2><p>${inl(p.about)}</p>${p.technical.length ? `<p class="muted">Technical name: ${p.technical.map(inl).join('; ')}</p>` : ''}${p.outside ? '<p class="muted">We don’t make this. It is already there.</p>' : ''}${p.parent ? `<p class="muted">Part of <a href="${to(part(p.parent))}">${esc(part(p.parent).name)}</a></p>` : ''}</div>
-      ${facts('What it does', p.does, 'check')}${facts('What it will never do', p.never, 'cross')}
-      ${p.inside.length || inParts.length ? `<div><h3>What is in it</h3><ul class="m-plain">${p.inside.map((t) => `<li>${inl(t)}</li>`).join('')}${inParts.map((c) => `<li><a href="${to(c)}">${esc(c.name)}</a></li>`).join('')}</ul></div>` : ''}
-      ${doing.length ? `<div><h3>Steps it takes part in</h3><ul class="m-does">${doing.map((s) => `<li>${badge(s.id)}<span>${inl(s.title)}</span></li>`).join('')}</ul></div>` : ''}
-      ${talk.length ? `<div><h3>What it talks to</h3><ul class="m-talk">${talk.join('')}</ul></div>` : ''}
+      <div><h2 id="detail-title" tabindex="-1">${esc(p.name)}</h2>${f.about}</div>
+      ${f.does}${f.never}${f.inside}${f.doing}${f.talk}
       ${why.length ? `<div><h3>Why it is like this</h3><ul class="m-plain">${why.map((x) => `<li>${inl(x.q || x.a)} ${decisionLink(x, 'Decision')}</li>`).join('')}</ul></div>` : ''}
       ${asked.length + proposed.length ? `<p class="m-mark"><strong>${list([asked.length ? plural(asked.length, 'open question') : '', proposed.length ? plural(proposed.length, 'proposal') : ''].filter(Boolean))}</strong> about this part. See “Still open”.</p>` : ''}
-      ${p.text.length ? `<div><h3>The exact text</h3><ul class="m-plain">${p.text.map((t) => `<li>${inl(t)}</li>`).join('')}</ul></div>` : ''}
-      ${stories.length ? `<div><h3>Stories</h3><ul class="m-plain">${stories.join('')}</ul></div>` : ''}</aside>`;
+      ${f.text}${f.stories}</aside>`;
   };
 
   const mistakes = map.problems.length
