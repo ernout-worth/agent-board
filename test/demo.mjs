@@ -363,7 +363,7 @@ export function demoProject() {
         : { labels: [...i.labels.filter((l) => !l.startsWith('status:')), 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: new Date().toISOString(), reason };
     },
     github: () => afterMerges({
-      readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n' },
+      readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n\n## The story\n\nSam orders two loaves on Friday evening. On Saturday morning the box is at the door, with a note that says what is in it.\n' },
       map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: mapText(), version: createHash('sha1').update(mapText()).digest('hex') },
       docs: docsOf(applied()),
       releases: shop().releases,
