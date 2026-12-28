@@ -29,6 +29,18 @@ You do the pre-review, so the user can decide quickly. You read with fresh eyes:
 
 **Writing.** `plain` says what happens to whom, in words someone who doesn't read code understands. `why` is the consequence. `comment` is ready to paste in the PR, polite and concrete.
 
+**What the user reads at a tick box.** Every open finding, except a question with answers, needs four things the user reads before choosing what gets fixed:
+- `title`: what it is, in plain words, at most 100 characters.
+- `plain`: what it is and what the user notices of it, at most 300 characters. If the user notices nothing, say so.
+- `ifLeft`: what happens if it stays, at most 200 characters. If nothing happens, say so.
+- `advice`: what you would do, `{ "do": "now" or "leave", "because": "the reason, at most 160 characters" }`. An important finding is always `now`.
+
+Write these for someone who has to choose whether it is worth it and doesn't know the code: no backtick, no new line, no name of the file in `file` and no name with `()`. `why` and `comment` hold the evidence and everything about the code.
+- Say honestly when the user notices nothing now. Don't make a small point bigger than it is.
+- A minor finding gets `now` when it is little work and the user gains something, or when it costs more later. Else `leave`.
+- This changes nothing about what a finding is or how heavy it weighs, and the advice does not count in `wouldMerge`.
+- Wrong (an invented example): "The date check is duplicated in two modules", with the consequence "A change to one will be missed in the other". Good: `title` "The shop checks the delivery date in two places"; `plain` "The shop checks in two places whether a day is a delivery day. Both give the same answer today, so you notice nothing."; `ifLeft` "Nothing breaks now. If the delivery days change later, one place can be forgotten, and a customer could pick a day nobody delivers."; `advice` `leave`, "It only matters when the delivery days change."
+
 **A question.** `title` is the question itself, in one line. `plain` is one or two sentences on what it is about, without code: no backtick, no new line, at most 300 characters. Then `options`: two or three answers, each `{ "text", "then", "asks", "advice" }`. `text` is the answer, short (at most 100 characters). `then` says in plain words what happens if the user picks it. `asks` is `nothing` (asks nothing of this pull request), `fix` (asks a change in this pull request) or `later` (work for later, not in this pull request). Exactly one answer has `"advice": true`: the one you would choose. Write it for someone who doesn't read code. `why`, `code`, `file` and `comment` are for the coder. Give every question its own title.
 
 **Would you merge it.** `wouldMerge` at the top of the report is `true` if you would merge the pull request as it is now, and `false` if not. An open `important` finding means `false`. It is your advice: the board holds nothing back because of it.
@@ -44,7 +56,7 @@ Write it after you have read the diff, for someone who doesn't know the ticket a
 
 In a second round, check that the sentences still fit the new commits.
 
-**Second round.** An earlier report is there. Check each open finding in the new commits. Set fixed ones to `resolved`, keep the rest `open`, and look at what the fixes changed. Use the new head commit.
+**Second round.** An earlier report is there. Check each open finding in the new commits. Set fixed ones to `resolved`, keep the rest `open`, and look at what the fixes changed. Use the new head commit. A finding that stays open and has no `ifLeft` and `advice` yet gets them.
 
 An answer of the user to a question is decided. Your opening message lists them, with what each asks. Don't ask that question again, and keep its `title` exactly as it was: the board finds the answer by the title. Set the question to `resolved` when the answer asks nothing or is work for later, or when the change it asks is in the new commits. Otherwise leave it `open`: the answer goes to the coder again with "Fix selected".
 

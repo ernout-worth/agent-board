@@ -277,6 +277,33 @@ function questionProblems(f, where) {
   return p;
 }
 
+const NAME_WITH_BRACKETS = /[A-Za-z_$][\w$]*\(\)/;
+
+/** Whether a text names the file of its own finding: the whole name, not a part of a longer one. */
+function namesFile(text, file) {
+  const name = String(file ?? '').split(/[\\/]/).pop();
+  return Boolean(name) && new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text);
+}
+
+/** What is wrong with what the user reads at a tick box before choosing. Only for an open finding that gets one. */
+function explainProblems(f, where) {
+  const p = [];
+  const line = (value, name, max) => {
+    p.push(...lineProblems(value, `${where}${name}`, max));
+    if (typeof value !== 'string') return;
+    if (namesFile(value, f.file)) p.push(`${where}${name} names the file it is about; say it in words for the user`);
+    if (NAME_WITH_BRACKETS.test(value)) p.push(`${where}${name} has a name with (); say it in words for the user`);
+  };
+  // A missing `title` or `plain` is said once, with the other fields of a finding.
+  for (const [k, max] of [['title', 100], ['plain', 300]]) if (typeof f[k] === 'string' && f[k].trim()) line(f[k], `"${k}"`, max);
+  line(f.ifLeft, '"ifLeft"', 200);
+  if (!f.advice || typeof f.advice !== 'object') return [...p, `${where}"advice" is missing: { "do": "now" or "leave", "because": "the reason" }`];
+  if (!['now', 'leave'].includes(f.advice.do)) p.push(`${where}"advice.do" must be now or leave`);
+  else if (f.severity === 'important' && f.advice.do === 'leave') p.push(`${where}"advice.do" of an important finding is always now: it must be fixed before the merge`);
+  line(f.advice.because, '"because"', 160);
+  return p;
+}
+
 /** What is wrong with a review report. `pr` is the PR as GitHub has it now. `security` is for the security specialist's report, which has no verdict and no answers. */
 export function reportProblems(report, pr, { security = false, parts } = {}) {
   const p = [];
@@ -313,6 +340,9 @@ export function reportProblems(report, pr, { security = false, parts } = {}) {
     if (f?.line != null && !Number.isInteger(f.line)) p.push(`${where}"line" must be a whole number`);
     if (f?.file && /^([a-z]:|[\\/])/i.test(f.file)) p.push(`${where}"file" must be a path inside the repository`);
     if (!security && f?.severity === 'question' && f.status === 'open') p.push(...questionProblems(f, where));
+    // Every other open finding gets a tick box. A security report has no answer buttons, so its questions get one too.
+    const asked = !security && f?.severity === 'question';
+    if (f?.status === 'open' && !asked) p.push(...explainProblems(f, where));
   });
   return p;
 }

@@ -2,23 +2,12 @@
 import { esc, markdown, safeUrl } from './markdown.js';
 import { markHtml } from './marks.js';
 import { allOpenOf, conflictBase } from './review.js';
+import { tabsOf } from './tabs.js';
 
 export const $ = (id) => document.getElementById(id);
 
-const VIEWS = [
-  ['home', 'Home'],
-  ['specs', 'Specs'],
-  ['board', 'Board'],
-  ['stories', 'Stories'],
-  ['designs', 'Designs'],
-];
-/** The tabs of the project on screen: after Specs come the ones for its documents, if it has any, then Releases when it has a document about releases. */
-export const viewsOf = (project) => {
-  const docs = state.data && state.data.id === project ? (state.data.docs ?? []) : [];
-  const feedback = state.data && state.data.id === project && state.data.feedback ? [['feedback', 'Feedback']] : [];
-  const releases = state.data && state.data.id === project && state.data.releases ? [['releases', 'Releases']] : [];
-  return [...VIEWS.slice(0, 2), ...docs.map((t) => [t.id, t.name]), ...releases, VIEWS[2], ...feedback, ...VIEWS.slice(3)];
-};
+/** The screens of the project, in the order of the tabs that hold them (the table is in tabs.js). */
+export const viewsOf = (project) => tabsOf(state.data && state.data.id === project ? state.data : null).flatMap((t) => t.screens.map((s) => [s.id, s.name]));
 
 export const state = { projects: [], data: null, seen: '', failed: null, overview: null };
 

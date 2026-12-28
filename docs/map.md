@@ -57,7 +57,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
-Toont het werk in tabs en stuurt de klikken van de gebruiker naar de server.
+Toont het werk in zes tabs (Home, Context, Board, Input, Designs, Tests & releases) met hun schermen, een tweede rij voor een tab met meer dan een scherm, en stuurt de klikken van de gebruiker naar de server.
 - place: middle
 - steps: 3
 - technical: public/
@@ -186,10 +186,12 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D65 Team: Heeft elke wijziging in de code een unit test? Ja. De coder schrijft er een die faalt zonder de wijziging; ontbreekt hij, dan geeft de reviewer een belangrijk punt. Alleen tekst, documenten of opmaak, alleen de tests of de automatische controles op GitHub, of alleen opruimen zonder dat de werking verandert, hebben er geen, met de reden in de pull request.
 - D66 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests niet; het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
 - D68 Team: Hoe weet de tester hoe hij een project start? Uit docs/testing.md in de repository van het project: start met verzonnen gegevens, breedtes, commando's en wat hij nooit opent. Zonder dat document test hij niet.
+- D86 Team: Hoe weet ik of een punt de moeite waard is? Bij elk punt staat wat ik ervan merk en wat er gebeurt als ik het laat, in gewone woorden, en wat de reviewer zou doen, met de reden. Dat geldt ook voor een klein punt en voor een punt van security. Het advies vinkt niets aan: ik kies.
 - D81 Team: Wie schrijft waar een pull request over gaat? De reviewer, in zijn rapport, in twee of drie zinnen voor iemand die het ticket niet kent. Het bord neemt niets over uit het ticket; bij een ouder rapport zegt het dat er nog geen samenvatting is.
 - D110 Gegevens op deze computer: Komen de stories van een prototype in een repository? Nee. Ze staan in data/, ook bij een besloten repository. Alleen wat een ticket ervan nodig heeft, staat in dat ticket, in de eigen repository van het project.
 - D124 Server van het bord: Leest het bord GitHub als er geen pagina openstaat? Ja, elke tien minuten, alleen om op deze computer te noteren in welke kolom een ticket staat en of het een conflict heeft. Op GitHub verandert het niets.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
+- D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]
