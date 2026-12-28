@@ -61,10 +61,10 @@ export const ticketsText = (card) => keysText(bundleOf(card));
 /** The sentences in the question before a merge. */
 export const goesAlongText = (card) => (card.together?.length ? ` It is one pull request for ${ticketsText(card)}: all of them go along.` : '');
 export function staysOpenText(card) {
-  if (!card.wontClose) return '';
-  // Found by the keys in its title only, the pull request closes none of its bundle.
-  const all = bundleOf(card);
-  return ` PR #${card.pr.number} doesn't say ${all.map((c) => `Closes #${c.number}`).join(' or ')}, so ${all.length > 1 ? 'those tickets stay' : 'the ticket stays'} open after the merge.`;
+  // Of a bundle only the tickets the pull request does not close, whichever card is open.
+  const open = bundleOf(card).filter((c) => c.wontClose);
+  if (!open.length) return '';
+  return ` PR #${card.pr.number} doesn't say ${open.map((c) => `Closes #${c.number}`).join(' or ')}, so ${open.length > 1 ? 'those tickets stay' : 'the ticket stays'} open after the merge.`;
 }
 
 /**

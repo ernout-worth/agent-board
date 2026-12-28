@@ -185,12 +185,16 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
     };
   };
 
-  // A PR belongs to the issues it closes. One that closes none goes by the keys its title starts with.
+  // A PR belongs to the issues it closes. One that closes none goes by the keys its title starts with. A title that starts with the
+  // keys of a bundle counts beside what it closes: a forgotten `Closes` line leaves that ticket on the pull request, marked as not closing.
   const numberOf = new Map(issues.filter((i) => !isEpic(i) && !isLoneFeedback(i) && !isLoneIdea(i)).map((i) => [keyOf(i), i.number]));
   const ticketsOf = new Map(
     prs.map((p) => {
       const closes = p.closes.filter((n) => byNumber.has(n));
-      return [p, closes.length ? closes : [...startKeys(p.title)].map((k) => numberOf.get(k)).filter(Boolean)];
+      const keys = startKeys(p.title);
+      const titled = [...keys].map((k) => numberOf.get(k)).filter(Boolean);
+      const bundle = keys.size > 1 && keys.size <= BUNDLE_MAX;
+      return [p, !closes.length ? titled : bundle ? [...new Set([...closes, ...titled])] : closes];
     }),
   );
   const prsFor = (n) =>
@@ -348,7 +352,7 @@ function holdTogether(cards) {
     const inside = new Set(bundle.map((c) => c.number));
     const outside = [...new Map(bundle.flatMap((c) => c.waitsOn).filter((d) => !inside.has(d.number)).map((d) => [d.ref, d])).values()];
     for (const card of bundle) {
-      card.together = bundle.filter((c) => c !== card).sort((a, b) => a.number - b.number).map(({ id, key, name, number, url }) => ({ id, key, name, number, url }));
+      card.together = bundle.filter((c) => c !== card).sort((a, b) => a.number - b.number).map(({ id, key, name, number, url, wontClose }) => ({ id, key, name, number, url, wontClose }));
       card.waitsOn = card.column === 'done' ? [] : outside;
     }
   }

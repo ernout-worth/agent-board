@@ -291,6 +291,33 @@ test('a pull request found by its title only leaves every ticket of the bundle o
   assert.match(draw(d, card), /doesn't say Closes #1 or Closes #2 or Closes #3, so those tickets stay open after the merge\./);
 });
 
+test('a pull request that closes only some of the tickets in its title keeps them all, before and after the merge', () => {
+  const before = build({ prs: [bundlePr({ closes: [1] })], reports: { 50: report(50) } });
+  assert.deepEqual(columns(before), ['review']);
+  assert.deepEqual(together(before), EACH);
+  assert.deepEqual([1, 2, 3].map((n) => of(before, n).wontClose), [false, true, true]);
+  assert.equal(waitingOf(page(before)).length, 1);
+  const d = page(before);
+  for (const n of [1, 2]) {
+    const card = show(d, n);
+    askMerge(card);
+    assert.match(draw(d, card), /all of them go along\. PR #50 doesn't say Closes #2 or Closes #3, so those tickets stay open after the merge\./);
+  }
+  const issues = tickets(ticket(1, '', { state: 'CLOSED' }));
+  const after = build({ issues, prs: [bundlePr({ closes: [1], state: 'MERGED' })] });
+  assert.deepEqual([1, 2, 3].map((n) => of(after, n).column), ['done', 'building', 'building']);
+  assert.deepEqual([1, 2, 3].map((n) => of(after, n).leftOpen), [false, true, true]);
+  assert.deepEqual(together(after), EACH);
+  assert.doesNotMatch(statusText({ name: 'Demo', ...after, now: Date.now() }).split('## Can start now')[1] ?? '', /AB-[123] /);
+});
+
+test('a title with one key, or with more than a bundle holds, adds nothing to what the pull request closes', () => {
+  for (const title of ['AB-2 · Follow-up', 'AB-2, AB-3, AB-4, AB-5 · Sweep']) {
+    const board = build({ prs: [pull(54, title, { closes: [1] })] });
+    assert.deepEqual([1, 2, 3].map((n) => of(board, n).pr?.number ?? null), [54, null, null], title);
+  }
+});
+
 test('the panel links to the other tickets, and what you tick on one card stands on the others', async () => {
   const finding = { severity: 'minor', title: 'A small thing', plain: 'P', why: 'W', comment: 'C', status: 'open' };
   const d = page(build({ prs: [bundlePr()], reports: { 50: report(50, [finding]) } }));
@@ -348,6 +375,7 @@ test('the rule stands in full in the architect role, and the lead, the coder and
   const architect = await role('architect');
   const section = architect.split('\n## Bundles\n')[1]?.split('\n## ')[0] ?? '';
   for (const part of [/two or three tickets of the same plan/, /about twelve files of code/, /a sensitive ticket, a ticket that is large by itself/, /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
+  assert.match(await role('coder'), /each ticket needs a `Closes` line of its own/);
   for (const name of ['lead', 'coder', 'reviewer']) {
     const text = await role(name);
     assert.match(text, /"Bundles" in `team\/roles\/architect\.md`/, name);
