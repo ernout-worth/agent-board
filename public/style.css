@@ -178,6 +178,9 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .designs a { color: inherit; text-decoration: none; display: grid; gap: .4rem; }
 .designs .name { font-weight: 600; }
 .designs a:hover .name { text-decoration: underline; }
+.design-set { display: grid; gap: .75rem; }
+.design-set + .design-set { margin-top: 2rem; }
+.design-set h2 { font-size: 1.25rem; }
 .thumb { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .thumb iframe { border: 0; transform-origin: 0 0; pointer-events: none; display: block; }
 
@@ -619,9 +622,25 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .docs h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }
 .docs-find { display: grid; gap: .25rem; margin: 0; }
 .docs-find input { font: inherit; padding: .45rem .6rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--paper); color: var(--ink); }
-.docs-list { display: grid; gap: .4rem; }
-.docs-list a { display: flex; gap: .6rem; align-items: baseline; justify-content: space-between; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); text-decoration: none; }
-.docs-list a:hover { border-color: var(--link); }
+.docs.docs-cards { max-width: 72rem; }
+/* The head of every screen under Context (public/screen-head.js). */
+.screen-head { display: grid; gap: .35rem; }
+.screen-head h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }
+.screen-head p { margin: 0; max-width: 54rem; }
+.rules { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: .75rem; }
+/* A card is one link: the title's link covers it. */
+.rule { position: relative; display: flex; flex-direction: column; gap: .35rem; min-width: 0; padding: .8rem .95rem; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); line-height: 1.4; overflow-wrap: anywhere; }
+.rule:hover { border-color: var(--link); }
+.rule:focus-within { outline: 3px solid var(--link); outline-offset: 2px; }
+.rule-top { display: flex; flex-wrap: wrap; gap: .3rem .45rem; align-items: center; }
+.rule-top .ref { margin-right: auto; }
+.rule strong a { color: inherit; text-decoration: none; }
+.rule strong a::after { content: ''; position: absolute; inset: 0; }
+.rule strong a:focus-visible { outline: none; }
+.rule:hover strong a { text-decoration: underline; }
+.rule p { margin: 0; font-size: .95rem; }
+.rule.asks { box-shadow: inset 5px 0 0 var(--amber-line); padding-left: 1.2rem; }
+.rule.gone { background: none; border: 1px dashed var(--edge); }
 .docs-groups { display: grid; gap: 1.25rem; }
 .docs-group.rest { border-top: 1px solid var(--line); padding-top: 1.25rem; }
 .docs-group > summary { position: relative; display: flex; gap: .6rem; align-items: baseline; padding: 0 0 .5rem 1.25rem; list-style: none; cursor: pointer; }
@@ -630,7 +649,6 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .docs-group[open] > summary::before { top: .35rem; transform: rotate(45deg); }
 .docs-group > summary:hover h2 { text-decoration: underline; }
 .docs-group h2 { margin: 0; font-size: 1.15rem; }
-.docs-line { margin: .2rem .8rem 0; font-size: .92rem; }
 .docs-meta { margin: 0; }
 
 /* Feedback */
