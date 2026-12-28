@@ -85,7 +85,7 @@ A mistake is shown above the map with its line; the rest is still drawn. `node t
 
 ## ADR and Design system
 
-The screens ADR and Design system are under the tab Context, after Specs, with the number of documents after their name. A project has them only when it has at least one document for them. They read the default branch on GitHub: `docs/adr/` and `docs/design/`. A folder gives every `.md` file in it except `README.md`, sorted by name; a path to one `.md` file works too. One table in `src/docs.mjs` says which tab shows what, so another tab is one line there. Security is such a tab with one file, `docs/security.md`: it shows that document at once, without a list, and only when the file exists.
+The screens ADR and Design system are under the tab Context, after Specs, with the number of documents after their name. A project has them only when it has at least one document for them. They read the default branch on GitHub: `docs/adr/` and `docs/design/`. A folder gives every `.md` file in it except `README.md`, sorted by name; a path to one `.md` file works too. Another kind of document takes two lines: one in `DOC_TABS` in `src/docs.mjs`, which says where it is read, and one in the table in `public/tabs.js`, which gives it its screen. Security is such a screen with one file, `docs/security.md`: it shows that document at once, without a list, and only when the file exists.
 
 - **The head.** Every screen under Context (Specs, ADR, Design system, Security) starts with its title, two sentences on what it is and what the agents use it for, with the name of the project filled in, and one line that says where it reads from. The words are the board's own (`public/screen-head.js`); a project does not write them.
 - **The cards.** ADR and Design system show one card per document: the number from the file name when it has one, the title, the first paragraph and one mark. A click opens the document. The marks: **In force** (the status in the file says accepted, decided or in force, in English or Dutch), **Withdrawn** (withdrawn, superseded or deprecated, also in Dutch), **Being changed** (your request on it is new or taken) and **Waits for you** (its pull request is open). A request wins over the file. A status the board does not know, one that says both in force and withdrawn, and one with not, against or niet in it is shown as written, and a file without one has no mark.
@@ -161,10 +161,11 @@ The server only accepts these clicks from its own page.
 - **Briefs:** `data/<project>/briefs/<name>.md`. A brief leaves the board when its `Epic:` line has a number.
 - **Reviewers:** sessions called "Review of PR #27". They show with the review report, not as the agent that builds the ticket.
 - **Review reports:** `data/<project>/reviews/<PR number>.json`.
-- **Earlier review rounds:** `data/<project>/reviews/rounds/<PR number>-<commit>.json` (and `-security.json`) and `data/<project>/fixes/rounds/<PR number>-<commit>.json`. A new report and a new request to fix overwrite the one before, so the board keeps a copy of each, one per commit: `check-report` and the board's server copy the reports, and every request to fix is copied when it is saved. A request you withdraw before it was sent loses its copy.
+- **Earlier review rounds:** `data/<project>/reviews/rounds/<PR number>-<commit>.json` (and `-security.json`) and `data/<project>/fixes/rounds/<PR number>-<commit>.json`. A new report and a new request to fix overwrite the one before, so the board keeps a copy of each, one per commit: `check-report` and the board's server copy the reports, and every request to fix is copied when it is saved, and the server makes a missing copy again, marked `late`. A request that you withdraw, that is replaced or that goes out of date before it was sent loses its copy.
 - **Answers to open questions:** `data/<project>/answers/<brief>/<n>.json`.
 - **Answers to a question of a review report:** `data/<project>/review-answers/<PR number>/<n>.json`.
 - **Choices of the lead, and your answers to them:** `data/<project>/choices/<n>.json` and `data/<project>/choice-answers/<n>/<answer>.json`.
+- **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 
@@ -220,6 +221,8 @@ node team.mjs connect my-project C:/path/to/my-project your-github-account
 
 **Ideas.** `node team.mjs add-idea <project> "<text>"` and `node team.mjs sort-idea <project> <idea number> <epic number | none>` write to GitHub, only in a private repository: the first makes the issue of an idea (the same function as the field under Input), the second puts the label `epic:<number>` on it, or takes the `epic:` labels off for `none`. They send nothing to the board's server. A lead that runs `watch` is woken by an idea typed on the board and sorts it; `status` lists the ideas that wait under "Ideas to sort".
 
+**Bundles.** Small tickets of one plan can be built together: one coder, one pull request, one review. The architect proposes them in the plan and you choose, per plan. `node team.mjs start coder <project> <ticket> <ticket> [<ticket>]` gives one brief for them. On Home and Overview the pull request is one row with all their names. On Board each ticket keeps its own card, the cards move together, and a choice, a fix or an answer holds for all of them. The rule is "Bundles" in `team/roles/architect.md`.
+
 ## Add or remove a project
 
 Click **+** next to the project tabs. The board lists the GitHub repositories it finds next to your projects, next to this folder and in your user folder. Choose one, check the name, the designs folder and the GitHub account, and add it. For a repository somewhere else, choose "Another folder…". The board reads the project from GitHub first, so one that can't be read is not added. No restart is needed.
@@ -227,6 +230,31 @@ Click **+** next to the project tabs. The board lists the GitHub repositories it
 Removing a project only takes it off the board. Its folder, GitHub, and its briefs and reports in `data/` stay.
 
 The list is in `config.json`. If you change that file by hand, start the board again.
+
+## What a project has set up
+
+The board keeps one list of what a project can have set up, in `src/setup-points.mjs`:
+
+| Point | What it gives | Asked | It is there when |
+|---|---|---|---|
+| Security specialist (`security`) | Someone who looks only at security, in plans and in sensitive changes. | at the start | the role is on |
+| Designs (`designs`) | Your sketches on the board, next to the work they belong to. | once there is a repository | the board finds a design, as on the screen Designs |
+| Prototype (`prototype`) | What your prototype can do, next to what is built. | once there is a repository | the project names its folder |
+| Environments (`environments`) | Which tickets each build took along, and what waits for the next one. | once an epic is finished | `docs/releases.md` names an environment |
+
+```bash
+node team.mjs setup <project>
+```
+
+says how many are set up and where each point stands. What is really there always wins over an answer. Something that could not be read is "Not known", never "Not set up".
+
+```bash
+node team.mjs setup <project> <point> yes|later|no|open
+```
+
+saves your answer, and `open` takes it away. It saves only the answer: it turns no role on and changes no folder. The answers stay on this computer, in `data/<project>/setup/<point>.json`.
+
+A new role, setting of a project, document or folder in `data/` needs a point in the list, or a row in its second table with why it is never asked. `test/setup-points.test.mjs` fails until it has one.
 
 ## Review report
 

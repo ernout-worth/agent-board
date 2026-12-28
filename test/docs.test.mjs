@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { docsHtml, filterDocs } from '../public/docs.js';
+import { tabsOf } from '../public/tabs.js';
 import { DOC_TABS, docsQuery, groupsOf, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 import { demoProject } from './demo.mjs';
 
@@ -214,6 +215,17 @@ test('every design rule of this repository stands in a group of docs/design/READ
   const groups = groupsOf(readFileSync(new URL('README.md', folder), 'utf8'), rules);
   assert.deepEqual(groups.map((g) => g.name), ['Colour and marks', 'Screens', 'For everyone']);
   assert.deepEqual(groups.flatMap((g) => g.docs).sort(), rules);
+});
+
+/** The kinds that the table of public/tabs.js gives no screen: none that comes with the documents of that kind. */
+const withoutScreen = (kinds) => {
+  const screens = (docs) => tabsOf({ docs }).flatMap((t) => t.screens.map((x) => x.id));
+  return kinds.map((k) => k.id).filter((id) => !screens([{ id, docs: [{}] }]).includes(id) || screens([]).includes(id));
+};
+
+test('every kind of document has its screen, and a kind without one is found', () => {
+  assert.deepEqual(withoutScreen(DOC_TABS), []);
+  assert.deepEqual(withoutScreen([...DOC_TABS, { id: 'runbook' }, { id: 'board' }]), ['runbook', 'board']);
 });
 
 test('statusKind knows the words for in force and withdrawn, in English and Dutch, and nothing else', () => {

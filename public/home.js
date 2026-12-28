@@ -3,7 +3,7 @@ import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, href, ic, link, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
-import { answeredChoices, briefWaitsFor, leadsBrief, waitingHeadHtml, waitingOf } from './decision.js';
+import { answeredChoices, briefWaitsFor, leadsBrief, oneRowEach, waitingHeadHtml, waitingOf } from './decision.js';
 import { cardRowHtml, choiceRowHtml, toBoardHtml, waitListHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
@@ -85,7 +85,7 @@ function runningHtml(d, r, intro) {
   // A brief that waits for the lead (approved, or its answers are being worked in), so it is not under "Waiting for you", but it stays on Home.
   const withLead = on('brief').filter((c) => leadsBrief(d, c));
   const answered = answeredChoices(d);
-  const busy = on('building', 'prereview').sort((a, b) => (b.sessions[0]?.lastActivityAt ?? 0) - (a.sessions[0]?.lastActivityAt ?? 0));
+  const busy = oneRowEach(on('building', 'prereview').sort((a, b) => (b.sessions[0]?.lastActivityAt ?? 0) - (a.sessions[0]?.lastActivityAt ?? 0)));
   const busyNote = (c) => (c.column === 'prereview' ? 'needs a pre-review' : c.sessions[0] ? `agent last active ${ago(c.sessions[0].lastActivityAt)}` : 'building');
   const free = on('ready').filter((c) => !c.waitsOn.length).sort((a, b) => holds(b) - holds(a));
   const says = sayHtml(`/team ${refTo(d)}`);

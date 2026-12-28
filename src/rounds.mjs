@@ -69,15 +69,20 @@ const fixFile = (root, id, fix) => join(fixDir(root, id), reportName(fix.pr, com
 /**
  * Keeps a copy of a request to fix. "My review is done" is none. A request that went out of date leaves no copy. The copy
  * of a sent request that sends the ticket back stays when the new one about the same commit is not sent, or sends nothing back.
+ * `late`: the request this one replaces had a `late` copy that is gone now. The mark is about the pull request, so a copy
+ * that has it keeps it, whatever request takes its place.
  */
-export async function keepFix(root, id, fix) {
+export async function keepFix(root, id, fix, late = false) {
   if (fix.kind === 'reviewed' || !commitOf(fix)) return;
   if (fix.status === 'outdated') return dropFix(root, id, fix);
   const file = fixFile(root, id, fix);
   const old = await readJson(file);
-  if (old?.status === 'sent' && isRound(old) && (fix.status !== 'sent' || !isRound(fix))) return;
+  if (old?.status === 'sent' && isRound(old) && (fix.status !== 'sent' || !isRound(fix))) {
+    if (late) await saveJson(file, { ...old, late: true });
+    return;
+  }
   await mkdir(fixDir(root, id), { recursive: true });
-  await saveJson(file, old?.late && old.requestedAt === fix.requestedAt ? { ...fix, late: true } : fix);
+  await saveJson(file, late || old?.late ? { ...fix, late: true } : fix);
 }
 
 /**
@@ -101,13 +106,15 @@ export async function keepFixes(root, id, fixes = {}) {
   return notices;
 }
 
-/** The user withdrew this request: its copy goes too, unless it was sent. */
+/** The user withdrew this request: its copy goes too, unless it was sent. Returns true when the copy that went was `late`. */
 export async function dropFix(root, id, fix) {
   if (!fix || fix.status === 'sent' || !commitOf(fix)) return;
   const file = fixFile(root, id, fix);
   const copy = await readJson(file);
   // The copy can be of an earlier request about the same commit that was sent; that one stays.
-  if (copy && copy.requestedAt === fix.requestedAt && copy.status !== 'sent') await rm(file, { force: true });
+  if (!copy || copy.requestedAt !== fix.requestedAt || copy.status === 'sent') return;
+  await rm(file, { force: true });
+  return Boolean(copy.late);
 }
 
 /**
@@ -184,7 +191,7 @@ function askedChange(finding, sha, answers) {
 export function roundsOf(pr, byPr) {
   const { reports = [], security = [], fixes = [], request = null, answers = [], broken = false } = byPr[pr] ?? {};
   const commits = new Set(fixes.filter(isRound).map((f) => f.headSha));
-  let atLeast = broken || fixes.some((f) => f.late && isRound(f));
+  let atLeast = broken || fixes.some((f) => f.late);
   if (isRound(request)) {
     commits.add(request.headSha);
     atLeast = true;
@@ -236,7 +243,11 @@ export function roundsOf(pr, byPr) {
         }
         if (!commit) unknown = true;
         else (asked ? commits : doubtful).add(commit);
+        // The report before this one did not have it open any more: the repair can have been asked on that one.
+        if (open && open !== previous) doubtful.add(previous.headSha);
       }
+      // Gone without being called resolved: it may have been repaired, unless an answer asks nothing of the pull request.
+      if (gone.some((x) => askedChange(x, previous.headSha, answers) !== 'no')) doubtful.add(previous.headSha);
       earlier.push(report ?? {});
       if (report?.headSha) reviewed.add(report.headSha);
     }

@@ -24,8 +24,8 @@ export async function writeFix(root, id, fix) {
   await saveJson(file, fix);
   // The request stands also when its copy can't be made: the server tries again when it reads it, and says so on the page.
   const said = (e) => console.error(`The board could not keep a copy of the fix request for PR #${fix.pr}: ${e.message}`);
-  if (replaced && replaced.requestedAt !== fix.requestedAt) await dropFix(root, id, replaced).catch(said);
-  await keepFix(root, id, fix).catch(said);
+  const late = replaced && replaced.requestedAt !== fix.requestedAt ? await dropFix(root, id, replaced).catch(said) : false;
+  await keepFix(root, id, fix, late).catch(said);
 }
 
 export async function removeFix(root, id, pr) {
