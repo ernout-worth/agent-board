@@ -45,7 +45,7 @@ export function baselinesOf(d, risks) {
   return { doc, model, items, gaps, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks };
 }
 
-/** The box in the row of counts. It never says "0 gaps" about what was not read or not looked at. */
+/** The box in the row of counts. It never says "0 gaps" about what was not read or not looked at, and what was not looked at stands as large as the gaps. */
 export function baselinesFact(b) {
   if (!b) return '';
   const fact = (cls, head, text) => `<li${cls ? ` class="${cls}"` : ''}><b>${head}</b><span>${text} <button type="button" class="link-like" data-goto="security-baselines">Below the attacks</button></span></li>`;
@@ -56,14 +56,15 @@ export function baselinesFact(b) {
   const unknown = b.items.filter((x) => !x.outcome).length;
   const said = [
     compared ? `against the baselines, compared on ${esc(day(b.model.compared))}.` : 'against the baselines; the file does not say that it was compared.',
-    unlooked ? `${many(unlooked, 'item')} not looked at.` : '',
     unknown ? `${many(unknown, 'item')} without a readable outcome.` : '',
     b.unreadLines ? `${many(b.unreadLines, 'line')} of the comparison could not be read.` : '',
   ];
-  // Without a gap among what was read, a number would sound like there is none.
+  // Without a gap among what was read or looked at, a number would sound like there is none.
   const partRead = b.unreadLines || unknown;
-  const head = partRead && !b.gaps.length ? 'No gap read' : many(b.gaps.length, 'gap');
-  return fact(partRead ? 'unknown' : '', head, said.filter(Boolean).join(' '));
+  const none = partRead ? 'No gap read' : unlooked ? 'No gap found' : '0 gaps';
+  const found = b.gaps.length ? many(b.gaps.length, 'gap') : none;
+  const head = unlooked ? `${found}, ${unlooked} not looked at` : found;
+  return fact(partRead || (unlooked && !b.gaps.length) ? 'unknown' : '', head, said.filter(Boolean).join(' '));
 }
 
 /** A link to an attack of the list above; a number that is not there stays text. */
@@ -141,18 +142,36 @@ function listHtml(d, b, list, i, ui) {
   return `<details class="bl" data-fold-id="${id}"${ui.folds?.[id] ? ' open' : ''}><summary><strong>${esc(list.name)}</strong> <span class="muted">${esc(edition)}</span><span class="tally">${tally || 'No item of this list is in the file'}</span></summary>${items ? `<ul class="items">${items}</ul>` : ''}${more}</details>`;
 }
 
+/** The day of a time where the board runs, as "2026-03-10": the file has a day and no time, and it is written there. */
+const localDay = (time) => {
+  const at = new Date(time);
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+};
+const mergedDays = (card) => [card.pr, ...(card.otherPrs ?? [])].filter((p) => p?.state === 'MERGED' && p.mergedAt).map((p) => localDay(p.mergedAt));
+
 /** The tickets marked sensitive with a pull request merged after the day of the comparison. */
 export function changedSince(cards, compared) {
   if (!compared) return [];
-  return cards.filter((c) => c.sensitive && [c.pr, ...(c.otherPrs ?? [])].some((p) => p?.state === 'MERGED' && p.mergedAt?.slice(0, 10) > compared));
+  return cards.filter((c) => c.sensitive && mergedDays(c).some((d) => d > compared));
+}
+
+/** Those merged on the day itself and not after it: the board cannot know which came first. */
+export function changedThatDay(cards, compared) {
+  if (!compared) return [];
+  return cards.filter((c) => c.sensitive && mergedDays(c).includes(compared) && !mergedDays(c).some((d) => d > compared));
 }
 
 function sinceHtml(d, compared) {
-  const since = changedSince(d.cards, compared);
-  if (!since.length) return '';
-  const keys = since.map((c) => out(c.url, esc(c.key ?? `#${c.number}`)));
-  const listed = keys.length > 1 ? `${keys.slice(0, -1).join(', ')} and ${keys.at(-1)}` : keys[0];
-  return `<p class="since">${markHtml('later', `${many(since.length, 'change')} since`)}<span>${listed} ${since.length === 1 ? 'is' : 'are'} marked sensitive and ${since.length === 1 ? 'was' : 'were'} merged after ${esc(day(compared))}. The comparison does not cover ${since.length === 1 ? 'it' : 'them'}.</span></p>`;
+  const line = (cards, mark, said) => {
+    if (!cards.length) return '';
+    const keys = cards.map((c) => out(c.url, esc(c.key ?? `#${c.number}`)));
+    const listed = keys.length > 1 ? `${keys.slice(0, -1).join(', ')} and ${keys.at(-1)}` : keys[0];
+    const one = cards.length === 1;
+    return `<p class="since">${markHtml('later', `${many(cards.length, 'change')} ${mark}`)}<span>${listed} ${one ? 'is' : 'are'} marked sensitive and ${one ? 'was' : 'were'} merged ${said(one)}</span></p>`;
+  };
+  const after = line(changedSince(d.cards, compared), 'since', (one) => `after ${esc(day(compared))}. The comparison does not cover ${one ? 'it' : 'them'}.`);
+  const same = line(changedThatDay(d.cards, compared), 'that day', (one) => `on ${esc(day(compared))}, the day of the comparison itself. ${one ? 'It' : 'They'} may or may not be in the comparison.`);
+  return after + same;
 }
 
 /** The block under the attacks. */

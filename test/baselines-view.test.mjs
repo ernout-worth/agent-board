@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changedSince } from '../public/baselines-view.js';
+import { changedSince, changedThatDay } from '../public/baselines-view.js';
 import { securityHtml } from '../public/security-view.js';
 import { buildBoard } from '../src/board.mjs';
 import { readFiles } from '../src/project.mjs';
@@ -68,7 +68,7 @@ test('an item that is a gap without a line under "Gaps" is a gap all the same', 
   const d = data(comparison({ gaps: GAPS.slice(0, 2) }));
   assert.equal(gapsOf(block(d)).length, 3);
   assert.match(gapsOf(block(d))[2], /No line under “Gaps” says what is missing\.[\s\S]*A4 Logging/);
-  assert.match(fact(d), /<b>3 gaps<\/b>/);
+  assert.match(fact(d), /<b>3 gaps, 2 not looked at<\/b>/);
 });
 
 test('a ticket of a gap that was dropped or is not on the board is never shown as on its way', () => {
@@ -83,7 +83,7 @@ test('per list the counts per outcome are right, "Not looked at" is counted and 
   assert.match(html, /<span class="tally">1 covered · 1 partly · 3 gaps · 1 does not apply · 2 not looked at<\/span>/);
   assert.equal([...html.matchAll(/<li><span class="tag later">Not looked at<\/span><span><a /g)].length, 2);
   assert.match(html, /class="bl not-used"><strong><a[^>]*>Invented Model List<\/a><\/strong> <span class="tag later">Not used<\/span><span class="muted">the shop works with no model\./);
-  assert.match(fact(d), /<b>3 gaps<\/b><span>against the baselines, compared on 10 Mar 2026\. 2 items not looked at\./);
+  assert.match(fact(d), /<b>3 gaps, 2 not looked at<\/b><span>against the baselines, compared on 10 Mar 2026\./);
   assert.match(html, /Compared on 10 Mar 2026 by the security specialist · <a href="https:\/\/github\.com\/example\/shop\/blob\/main\/docs\/security-baselines\.md"/);
 });
 
@@ -91,7 +91,7 @@ test('"changes since" counts only tickets marked sensitive that were merged afte
   const merged = (mergedAt) => ({ state: 'MERGED', mergedAt, url: 'https://github.com/example/shop/pull/1' });
   const cards = [
     card(1, { sensitive: true, pr: merged('2026-03-11T09:00:00Z') }),
-    card(2, { sensitive: true, pr: merged('2026-03-10T23:00:00Z') }), // the day itself is not after it
+    card(2, { sensitive: true, pr: merged('2026-03-10T12:00:00Z') }), // the day itself is not after it
     card(3, { sensitive: false, pr: merged('2026-03-20T09:00:00Z') }),
     card(4, { sensitive: true, pr: { state: 'OPEN' } }),
     card(5, { sensitive: true, pr: { state: 'OPEN' }, otherPrs: [merged('2026-03-12T09:00:00Z')] }),
@@ -100,7 +100,34 @@ test('"changes since" counts only tickets marked sensitive that were merged afte
   assert.deepEqual(changedSince(cards, '2026-03-10').map((c) => c.number), [1, 5]);
   const html = block(data(comparison({ gaps: GAPS }), { cards }));
   assert.match(html, /2 changes since[\s\S]*>S-1<\/a> and <a[^>]*>S-5<\/a> are marked sensitive and were merged after 10 Mar 2026\. The comparison does not cover them\./);
-  assert.doesNotMatch(block(data(comparison({ gaps: GAPS }), { cards: [cards[1], cards[2]] })), /since/);
+  assert.doesNotMatch(block(data(comparison({ gaps: GAPS }), { cards: [cards[2], cards[5]] })), /class="since"/);
+});
+
+test('a sensitive change merged on the day of the comparison is named apart: it may or may not be in it', () => {
+  const merged = (mergedAt) => ({ state: 'MERGED', mergedAt });
+  const cards = [
+    card(1, { sensitive: true, pr: merged('2026-03-10T12:00:00Z') }),
+    card(2, { sensitive: false, pr: merged('2026-03-10T12:00:00Z') }),
+    // One merge that day and one later: the later one says it, once.
+    card(3, { sensitive: true, pr: merged('2026-03-10T12:00:00Z'), otherPrs: [merged('2026-03-12T12:00:00Z')] }),
+    card(4, { sensitive: true, pr: merged('2026-03-09T12:00:00Z') }),
+  ];
+  assert.deepEqual(changedThatDay(cards, '2026-03-10').map((c) => c.number), [1]);
+  const html = block(data(comparison({ gaps: GAPS }), { cards }));
+  assert.match(html, /1 change that day<\/span><span><a[^>]*>S-1<\/a> is marked sensitive and was merged on 10 Mar 2026, the day of the comparison itself\. It may or may not be in the comparison\./);
+  assert.match(html, /1 change since[\s\S]*>S-3<\/a>/);
+  // With nothing later, that day is still said.
+  assert.match(block(data(comparison({ gaps: GAPS }), { cards: [cards[0]] })), /change that day/);
+});
+
+test('the day of a merge is the day where the board runs, not the one of UTC', (t) => {
+  const before = process.env.TZ;
+  process.env.TZ = 'Europe/Amsterdam';
+  t.after(() => (before === undefined ? delete process.env.TZ : (process.env.TZ = before)));
+  // 23:30 in UTC on the day of the comparison is half past midnight on the next day in the Netherlands.
+  const cards = [card(1, { sensitive: true, pr: { state: 'MERGED', mergedAt: '2026-03-10T23:30:00Z' } })];
+  assert.deepEqual(changedSince(cards, '2026-03-10').map((c) => c.number), [1]);
+  assert.deepEqual(changedThatDay(cards, '2026-03-10'), []);
 });
 
 test('the board keeps the day a second pull request of a ticket was merged', () => {
@@ -217,6 +244,14 @@ test('the row of counts gives no number of gaps when none was read and a part of
   const unknown = data(comparison({ items: [item('A1', 'Access', 'covered'), item('A2', 'Settings', 'maybe')] }));
   assert.match(fact(unknown), /<b>No gap read<\/b>/);
   assert.match(fact(data(comparison({ items: [item('A1', 'Access', 'covered')] }))), /<b>0 gaps<\/b>/);
+});
+
+test('the bold line says what was not looked at, and never "0 gaps" beside it', () => {
+  const unlooked = Array.from({ length: 40 }, (_, i) => item(`B${i}`, 'Later', 'not looked at'));
+  const d = data(comparison({ items: [item('A1', 'Access', 'covered'), ...unlooked] }));
+  assert.match(fact(d), /<li class="unknown"><b>No gap found, 40 not looked at<\/b>/);
+  const part = data(comparison({ items: [item('A1', 'Access', 'covered'), item('A2', 'Settings', 'maybe'), item('B1', 'Later', 'not looked at')] }));
+  assert.match(fact(part), /<b>No gap read, 1 not looked at<\/b>/);
 });
 
 test('a gap is only marked partly covered when every item it names is in the file and is partly covered', () => {
