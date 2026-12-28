@@ -32,7 +32,7 @@ Five words you will see a lot:
 **The easy way:** let Claude do it. Open Claude desktop, go to the Code tab, start a new session in the folder where you keep your projects, and paste this:
 
 ```text
-Set up the agent board on this computer for me. It is here: https://github.com/eelvelt/agent-board
+Set up the agent board on this computer for me. It is here: https://github.com/ernout-worth/agent-board
 Read SETUP.md in that repository and do the steps with me, one at a time. Ask me before you install something or write outside the board's folder, and let me sign in myself. I'm not technical, so keep it simple.
 ```
 
@@ -71,7 +71,7 @@ gh auth status
 **3. Get the board.** Open the folder where you keep your projects in File Explorer. Right-click an empty spot and choose "Open in Terminal". Then paste:
 
 ```powershell
-git clone https://github.com/eelvelt/agent-board.git
+git clone https://github.com/ernout-worth/agent-board.git
 ```
 
 **4. Give the agents their lead.** Go to the new `agent-board` folder in File Explorer. Right-click an empty spot and choose "Open in Terminal". Then paste:

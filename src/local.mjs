@@ -137,7 +137,8 @@ export function sessionsOf(all, projectDir, dirs = [projectDir]) {
     if (!old || s.lastActivityAt > old.lastActivityAt) seen.set(s.id, s);
   }
   const allDirs = dirs.includes(projectDir) ? dirs : [...dirs, projectDir];
-  const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, ...s }) => s);
+  // That a session waits for an answer goes along as yes or no, never the line itself.
+  const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, ...s }) => ({ ...s, waiting: Boolean(waitsFor) }));
   return { sessions, chats: chatsByProject(all, allDirs).get(projectDir) };
 }
 
