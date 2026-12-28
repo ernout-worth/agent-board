@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { chatOf, choiceFrom, choiceLines, choicesOnPage, finishChoice, readChoices, writeChoice } from '../src/choices.mjs';
+import { chatOf, choiceFrom, choiceLines, choicesOnPage, finishChoice, readChoiceFiles, readChoices, writeChoice } from '../src/choices.mjs';
 import { waitingChoiceHtml, waitingOf } from '../public/decision.js';
 import { barCount, countOf, overviewHtml, totalOf } from '../public/overview.js';
 import { waitListHtml } from '../public/waiting.js';
@@ -137,6 +137,12 @@ test('writeChoice never replaces a file, and finishChoice changes only the statu
     await mkdir(join(root, 'data', 'demo', 'choices'), { recursive: true });
     await writeFile(join(root, 'data', 'demo', 'choices', '7.json'), 'not json');
     assert.equal((await readChoices(root, 'demo')).length, 2, 'a broken file is skipped');
+    // ... but not without a word: a line says which file it was, for the board to show.
+    await writeFile(join(root, 'data', 'demo', 'choices', '8.json'), JSON.stringify({ n: 8, q: 'No options here' }));
+    const read = await readChoiceFiles(root, 'demo');
+    assert.equal(read.choices.length, 2);
+    assert.deepEqual(read.problems.map((p) => p.replace(/: Unexpected.*|: .* is not valid JSON.*/, '')), ['Choice 7.json is not valid JSON', 'Choice 8.json has no number, question or options, so it is not shown']);
+    assert.deepEqual((await readChoiceFiles(root, 'none')).problems, [], 'no folder is not a problem');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -258,4 +264,27 @@ test('the lead is told of the choices that wait and how long they have, a done o
   const text = statusText({ name: 'Demo', cards: [], columns: [], choices: lines });
   assert.match(text, /## Choices on the board, waiting for the user\n- 4: /);
   assert.doesNotMatch(statusText({ name: 'Demo', cards: [], columns: [], choices: [] }), /Choices on the board/);
+});
+
+test('a choice file the board cannot read is one of the problems of the project, where readLocal puts what it could not read', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'board-choices-'));
+  const was = process.env.AGENT_BOARD_SESSIONS;
+  process.env.AGENT_BOARD_SESSIONS = join(root, 'no-sessions');
+  try {
+    const { readLocal } = await import('../src/project.mjs');
+    const project = { id: 'demo', name: 'Demo', dir: join(root, 'nowhere') };
+    await writeChoice(root, 'demo', choiceFrom(GOOD));
+    assert.deepEqual((await readLocal(project, root)).problems, []);
+    await writeFile(join(root, 'data', 'demo', 'choices', '5.json'), '{ broken');
+    const local = await readLocal(project, root);
+    assert.deepEqual(local.choices.map((c) => c.n), [1], 'the good one still shows');
+    assert.equal(local.problems.length, 1);
+    assert.match(local.problems[0], /^Choice 5\.json is not valid JSON/);
+    // The overview says it, next to the rows it could read.
+    const part = waitingPart({ id: 'demo', name: 'Demo', cards: [], briefs: [], chats: [], choices: choicesOnPage(local.choices), problems: local.problems });
+    assert.match(overviewHtml({ projects: [part] }), /Not everything could be read: Choice 5\.json/);
+  } finally {
+    if (was === undefined) delete process.env.AGENT_BOARD_SESSIONS; else process.env.AGENT_BOARD_SESSIONS = was;
+    await rm(root, { recursive: true, force: true });
+  }
 });

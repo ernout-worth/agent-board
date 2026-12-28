@@ -1,11 +1,11 @@
 // The choices the lead puts to the user in the chat, on disk: data/<project>/choices/<n>.json
 // A choice has the shape of a question in a brief, and is read with questions(). The board never makes one: only the lead does,
 // with `node team.mjs ask`, at the moment he asks it in the chat. It stays on this computer, and a choice is saved only through src/store.mjs.
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { questions } from '../public/brief.js';
 import { chatHref } from './local.mjs';
-import { readJsonDir, saveJson, saveNext } from './store.mjs';
+import { saveJson, saveNext } from './store.mjs';
 
 const dirOf = (root, id) => join(root, 'data', id, 'choices');
 
@@ -32,12 +32,30 @@ export function choiceFrom(text, { chat = null, now = new Date() } = {}) {
   return { at: now.toISOString(), status: 'open', item: x.item, q: x.q, advice: x.advice, options: x.options.map(({ text: t, detail, advised }) => ({ text: t, detail, advised })), chat };
 }
 
-/** All choices of a project, by number. */
-export async function readChoices(root, id) {
-  const found = [];
-  for (const { value } of await readJsonDir(dirOf(root, id))) if (value?.n && value.q && Array.isArray(value.options)) found.push(value);
-  return found.sort((a, b) => a.n - b.n);
+/**
+ * All choices of a project, by number, and one line for each file that could not be read (not JSON, or without a number, a question or options),
+ * so the board can say it did not see a choice instead of saying nothing waits.
+ */
+export async function readChoiceFiles(root, id) {
+  const dir = dirOf(root, id);
+  const choices = [];
+  const problems = [];
+  for (const name of (await readdir(dir).catch(() => [])).filter((f) => /^\d+\.json$/.test(f))) {
+    let value;
+    try {
+      value = JSON.parse(await readFile(join(dir, name), 'utf8'));
+    } catch (e) {
+      problems.push(`Choice ${name} is not valid JSON: ${e.message}`);
+      continue;
+    }
+    if (value?.n && value.q && Array.isArray(value.options)) choices.push(value);
+    else problems.push(`Choice ${name} has no number, question or options, so it is not shown`);
+  }
+  return { choices: choices.sort((a, b) => a.n - b.n), problems };
 }
+
+/** All choices of a project, by number. */
+export const readChoices = async (root, id) => (await readChoiceFiles(root, id)).choices;
 
 /** Saves the choice under the next free number. A file is never replaced, also when two are saved at the same time. Gives the choice with its number. */
 export async function writeChoice(root, id, choice) {

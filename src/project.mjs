@@ -7,7 +7,7 @@ import { readAnswers, readApprovals } from './answers.mjs';
 import { readFixes } from './fixes.mjs';
 import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests } from './requests.mjs';
-import { readChoices } from './choices.mjs';
+import { readChoiceFiles } from './choices.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
 import { readPlans } from './start.mjs';
 import { outcomeProblems, outcomesByPr } from './outcomes.mjs';
@@ -33,8 +33,8 @@ export async function readGitHub({ repo, account }) {
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
 export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
-  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id), readChoices(root, project.id)]);
-  return { ...sessions, reports: review.reports, security: review.security, problems: review.problems, notices: [...review.notices, ...outcomeProblems(plans)], briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices };
+  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id), readChoiceFiles(root, project.id)]);
+  return { ...sessions, reports: review.reports, security: review.security, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans)], briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 export async function readProject(project, root) {
