@@ -1,8 +1,8 @@
 // Finds repositories on this computer and keeps the list of projects in config.json.
 import { randomInt } from 'node:crypto';
-import { lstat, readdir, readFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { createJson, saveJson } from './store.mjs';
 import { privateOnly } from './private-only.mjs';
 
@@ -102,6 +102,21 @@ export async function newProject(input, projects, accounts) {
   const account = text('account') || accountFor(clone.repo, projects, accounts);
   if (account && !accounts.some((a) => a.login === account)) throw new Error(`The GitHub CLI is not signed in as ${account}.`);
   return { id: to?.id ?? idFor(name, projects.map((p) => p.id)), name, ...(to?.code ? { code: to.code } : {}), repo: clone.repo, dir: clone.dir, ...(designs ? { designs } : {}), ...(account ? { account } : {}) };
+}
+
+/**
+ * Names the folder of the prototype of a project, or takes it away with "none". Returns the project; throws with the reason.
+ * The folder is inside the project's folder, also after following links, and is kept from there with "/".
+ */
+export async function setPrototype(project, folder) {
+  if (!folder) throw new Error('Use: node team.mjs prototype <project> <folder | none>');
+  const { prototype, ...rest } = project;
+  if (folder === 'none') return rest;
+  const root = project.dir && (await realpath(project.dir).catch(() => null));
+  if (!root || !(await stat(root)).isDirectory()) throw new Error(`${project.name} has no folder on this computer, so there is no place for a prototype.`);
+  const real = await realpath(resolve(root, folder)).catch(() => null);
+  if (!real || !real.startsWith(root + sep) || !(await stat(real)).isDirectory()) throw new Error(`There is no folder "${folder}" in ${project.name}. Name a folder inside the project's folder.`);
+  return { ...rest, prototype: relative(root, real).replaceAll('\\', '/') };
 }
 
 /** Adds a project to the list, or replaces the one with the same id. */

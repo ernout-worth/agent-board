@@ -1,12 +1,14 @@
 // The "Approve and merge" button and what is said around it. Used in the ticket's panel and on Home, so both say the same.
 // Only text in, text out: no page needed, so a test can read the markup.
+import { aboutOf } from './about.js';
 import { questions, readBrief } from './brief.js';
 import { parseMap } from './map.js';
+import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
 import { SEVERITY } from './report-view.js';
-import { decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
+import { conflictBase, conflictTitle, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
@@ -33,8 +35,11 @@ export function reviewQuestions(report, answers = [], keep = null) {
     .map(({ finding: f }) => ({ item: f.title, q: String(f.title), about: String(f.plain ?? ''), options: f.options.map((o) => ({ text: String(o.text), detail: String(o.then ?? ''), line: ASKS[o.asks] ?? '', advised: o.advice === true })) }));
 }
 
-/** The marks about a ticket and its pull request that stay open after a merge. Words, not only a colour. */
-export const openMarksHtml = (card) => `${card.closedOpenPr ? '<span class="tag waits">Issue closed, PR still open</span>' : ''}${card.leftOpen ? '<span class="tag waits">PR merged, issue still open</span>' : ''}${card.wontClose ? '<span class="tag waits">Won\'t close the ticket</span>' : ''}`;
+/** The marks about a ticket and its pull request that stay open after a merge. Words, not only a colour. A ticket left open is for the lead, and the other two ask the user only in Your review. */
+export function openMarksHtml(card) {
+  const asks = !card.column || card.column === 'review' ? 'you' : 'later';
+  return `${card.closedOpenPr ? markHtml(asks, 'Issue closed, PR still open') : ''}${card.leftOpen ? markHtml('later', 'PR merged, issue still open') : ''}${card.wontClose ? markHtml(asks, "Won't close the ticket") : ''}`;
+}
 
 /** What the panel says under "Pull request" about those marks. */
 export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is already closed, but this pull request is still open. It is open work, so the ticket is not in Done.</p>' : ''}${card.leftOpen ? '<p>The pull request is merged but the issue is still open. The lead closes the ticket, or writes a new ticket for what is left.</p>' : ''}${card.wontClose ? `<p>This pull request doesn't say <code>Closes #${card.number}</code>, so the ticket stays open after the merge. The coder adds the line.</p>` : ''}`;
@@ -44,6 +49,15 @@ export const staysOpenText = (card) => (card.wontClose ? ` PR #${card.pr.number}
 
 /** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
 export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label></li>`).join('');
+
+/** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
+export const conflictPickHtml = (pr, off = '') => {
+  const base = conflictBase(pr);
+  return base ? `<li><label><input type="checkbox" id="pick-conflict" data-pick-conflict${off}> ${markHtml('open', 'Conflict')} <span>${esc(conflictTitle(base))}</span></label></li>` : '';
+};
+
+/** GitHub works out a conflict a moment after a push. Until then there is no point, and the panel says why. */
+export const conflictUnknownHtml = (pr) => (pr.state === 'OPEN' && pr.mergeable === 'UNKNOWN' ? `<p class="muted">GitHub hasn’t said yet whether this conflicts with ${esc(pr.baseRefName)}.</p>` : '');
 
 /** One line when the security report is about an older commit: its findings have no tick boxes. */
 export const securityOlderHtml = (card) => (card.securityReport && !card.securityCurrent ? '<p class="muted">The security report is about an older commit, so its findings can’t be chosen here.</p>' : '');
@@ -81,16 +95,31 @@ export function waitsOnHtml(card, targetUrl = () => null) {
 export function waitsLineHtml(card, targetUrl) {
   const many = (card.waitsOn ?? []).length > 1;
   const list = waitsOnHtml(card, targetUrl);
-  return list ? `<p class="waits-on"><span class="tag waits">Waits on</span> This pull request waits on ${list}: merge ${many ? 'those tickets' : 'that ticket'} first.</p>` : '';
+  return list ? `<p class="waits-on">${markHtml('later', 'Waits on')} This pull request waits on ${list}: merge ${many ? 'those tickets' : 'that ticket'} first.</p>` : '';
 }
 
-/** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
+/** What the row says a review is about: the part and the first sentence. A report from before them says so, with the reviewer's conclusion. */
+function rowAboutHtml(report) {
+  const { part, about } = aboutOf(report);
+  if (about.length) return `<span class="about-line">${part ? `<span class="tag part">${esc(part)}</span> ` : ''}${esc(about[0])}</span>`;
+  return `<span class="muted">No summary yet.${report?.summary ? ` The reviewer’s conclusion: ${esc(report.summary)}` : ''}</span>`;
+}
+
+/** The counts on the row. A conflict stands in front and counts with no finding: `countsText` is about the reports only. */
+function rowCountsText(card) {
+  const counts = countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent));
+  if (!conflictBase(card.pr)) return counts;
+  return counts === 'No findings' ? '1 conflict' : `1 conflict, ${counts}`;
+}
+
+/** A ticket waiting for the user on Home: what it is about, the verdict with the counts, and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
 export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {}) {
   const waits = waitsOnHtml(card, targetUrl);
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
-  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>${verdictHtml(card.report) ? ` ${verdictHtml(card.report)}` : ''}
-    <span class="muted">${esc(card.report?.summary ?? 'The review is in.')}</span>
-    <span class="muted counts">${esc(countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent)))}</span>${waits ? `
+  const verdict = verdictHtml(card.report);
+  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
+    ${rowAboutHtml(card.report)}
+    <span class="state-line">${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span></span>${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}
     ${!buttons ? '' : justMerged.has(card.pr?.url) ? `<span class="muted">${MERGED_HERE}</span>` : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
     ${reasonHtml(card, 'home')}`}</li>`;

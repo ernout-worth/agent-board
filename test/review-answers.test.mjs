@@ -340,6 +340,12 @@ test('the board takes an answer only from its own page, and Fix selected carries
     const after = await card();
     assert.deepEqual(after.fix.answers.map((a) => [a.question, a.answer]), [[title, '90 days']]);
     assert.match(after.fixMessage, /Question 1: How long should a cancelled order stay in the overview\?/);
+    // The server passes the tick of the conflict on (AB-60): with only that, the request is made.
+    const exportCard = async () => (await board()).cards.find((c) => c.key === 'DEMO-4');
+    const { pr } = await exportCard();
+    const conflict = await post({ headSha: pr.headSha, findings: [], note: '', conflict: true }, {}, `${base}/api/projects/demo/prs/${pr.number}/fix`);
+    assert.equal(conflict.status, 200);
+    assert.deepEqual((await exportCard()).fix.conflict, { base: 'main' });
     assert.equal(await readFile(join(dir, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
     server.kill();

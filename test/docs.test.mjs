@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { docsHtml, filterDocs } from '../public/docs.js';
 import { DOC_TABS, docsQuery, groupsOf, readDocs, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
@@ -205,4 +206,12 @@ test('Key: value lines under the title are skipped, also with a link, commas, a 
   assert.equal(summaryOf('# T\n\nStatus: Accepted\nDate: 2026-01-01\nDeciders: Anna, Ben and Carl\n\nThe text.'), 'The text.');
   assert.equal(summaryOf('# T\n\nStatus: Accepted, supersedes ADR-0002\nDate: 1.1.2026\n\nThe text.'), 'The text.');
   assert.equal(summaryOf('# T\n\nStatus: Accepted\nThe text right under it.'), 'The text right under it.');
+});
+
+test('every design rule of this repository stands in a group of docs/design/README.md', () => {
+  const folder = new URL('../docs/design/', import.meta.url);
+  const rules = readdirSync(folder).filter((n) => n.endsWith('.md') && n !== 'README.md').sort();
+  const groups = groupsOf(readFileSync(new URL('README.md', folder), 'utf8'), rules);
+  assert.deepEqual(groups.map((g) => g.name), ['Colour and marks', 'Screens', 'For everyone']);
+  assert.deepEqual(groups.flatMap((g) => g.docs).sort(), rules);
 });

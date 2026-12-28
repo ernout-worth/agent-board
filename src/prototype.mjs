@@ -1,0 +1,300 @@
+// The stories of a prototype, data/<project>/prototype/stories/<n>.json: their fixed form and the check on them.
+// Each version is a new file, the highest number counts, and an older file never changes. The form, with invented
+// values, is in team/templates/prototype-stories.json. Nothing here writes, and nothing goes to GitHub.
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
+import { parseMap } from '../public/map.js';
+import { readMap, readRepo } from './github.mjs';
+import { mapFile, mapOf } from './project.mjs';
+import { lookInGit } from './prototype-git.mjs';
+
+export const storiesDir = (root, id) => join(root, 'data', id, 'prototype', 'stories');
+const VERSION = /^([1-9]\d*)\.json$/;
+
+// Control, format (also what turns the reading direction around), line breaks, what is drawn as nothing, and every space but the usual one.
+const HIDDEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/u;
+const PRODUCT_STATES = ['none', 'part', 'all'];
+
+const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+const filled = (x) => typeof x === 'string' && x.trim() !== '';
+const oneLine = (x) => filled(x) && !/[\n\r\u2028\u2029]/.test(x);
+const numberOf = (id) => Number(id.slice(1));
+
+/** The ports no prototype can have: the board's and the demo's, which is one higher. */
+export const portsOf = (boardPort = 4317) => [Number(boardPort), Number(boardPort) + 1];
+
+/** Why this is not a path from the root of the repository, or null. `folders` also allows a folder, ending in "/". */
+function pathProblem(path, folders) {
+  if (!filled(path)) return 'must be a path';
+  const parts = (folders && path.endsWith('/') ? path.slice(0, -1) : path).split('/');
+  return path.includes('\\') || parts.some((s) => s === '' || s === '.' || s === '..') ? `"${path}" is not a path from the root of the repository${folders ? '' : ' to a file'}, with "/" and without ".."` : null;
+}
+
+/**
+ * Reads the form of a file of stories: the mistakes, and what is well formed enough to check further.
+ * `name` is the file, which every line about the file as a whole starts with.
+ */
+function readForm(data, { name, ports }) {
+  const problems = [];
+  const stories = []; // [{ where, story }], with an id
+  const paths = []; // [{ where, path, field, gone }]
+  const wrong = (where, text) => problems.push(`${where}: ${text}`);
+  const result = { problems, stories, paths };
+
+  /** An object with these fields and no others. Gives false when it is no object. */
+  const shape = (value, where, fields) => {
+    if (!isObject(value)) return wrong(where, 'must be an object'), false;
+    for (const k of Object.keys(value)) if (!fields.includes(k)) wrong(where, `there is no field "${k}"`);
+    for (const k of fields) if (!Object.hasOwn(value, k)) wrong(where, `"${k}" is missing`);
+    return true;
+  };
+  const check = (o, k, where, ok, what) => {
+    if (Object.hasOwn(o, k) && !ok(o[k])) wrong(where, `"${k}" must be ${what}`);
+  };
+  const line = (o, k, where) => check(o, k, where, oneLine, 'one line of text');
+  const text = (o, k, where) => check(o, k, where, (x) => typeof x === 'string', 'a text');
+  const list = (o, k, where) => {
+    check(o, k, where, Array.isArray, 'a list');
+    return Array.isArray(o[k]) ? o[k] : [];
+  };
+  const pathsOf = (o, k, where, { folders = false, gone = false } = {}) => {
+    list(o, k, where).forEach((path, i) => {
+      const bad = pathProblem(path, folders);
+      if (bad) wrong(where, `"${k}" line ${i + 1}: ${bad}`);
+      else paths.push({ where, path, field: k, gone });
+    });
+  };
+
+  if (!shape(data, name, ['commit', 'createdAt', 'model', 'start', 'epics', 'shared', 'quiet', 'note'])) return result;
+  check(data, 'commit', name, (x) => x === null || /^[0-9a-f]{40}$/.test(x), 'a full commit of 40 characters, or null');
+  check(data, 'createdAt', name, (x) => filled(x) && !Number.isNaN(Date.parse(x)), 'a date and time');
+  line(data, 'model', name);
+  text(data, 'note', name);
+  pathsOf(data, 'shared', name, { folders: true });
+  pathsOf(data, 'quiet', name, { folders: true });
+
+  if (Object.hasOwn(data, 'start') && shape(data.start, `${name}, start`, ['steps', 'port', 'note'])) {
+    const { start } = data;
+    const where = `${name}, start`;
+    const steps = list(start, 'steps', where);
+    if (Array.isArray(start.steps) && (steps.length < 1 || steps.length > 8)) wrong(where, '"steps" must have one to eight steps');
+    steps.forEach((step, i) => {
+      const at = `${name}, start step ${i + 1}`;
+      if (!shape(step, at, ['text', 'command'])) return;
+      line(step, 'text', at);
+      const c = step.command;
+      if (c === null || c === undefined) return;
+      if (!filled(c)) wrong(at, '"command" must be a command or null');
+      else if (HIDDEN.test(c)) wrong(at, '"command" must be one line without hidden characters');
+      else if (c.length > 200) wrong(at, `"command" is ${c.length} characters; use at most 200`);
+    });
+    check(start, 'port', where, (x) => x === null || (Number.isInteger(x) && x >= 1024 && x <= 65535), 'a whole number from 1024 to 65535, or null');
+    if (ports.includes(start.port)) wrong(where, `"port" ${start.port} is the board's or the demo's. A prototype runs on another one`);
+    text(start, 'note', where);
+  }
+
+  const ids = new Set();
+  list(data, 'epics', name).forEach((epic, e) => {
+    const at = `${name}, epic ${e + 1}`;
+    if (!shape(epic, at, ['name', 'about', 'stories'])) return;
+    line(epic, 'name', at);
+    line(epic, 'about', at);
+    list(epic, 'stories', at).forEach((story, s) => {
+      const id = typeof story?.id === 'string' && /^P[1-9]\d*$/.test(story.id) ? story.id : null;
+      const where = id ? `Story ${id}` : `${at}, story ${s + 1}`;
+      if (!shape(story, where, ['id', 'title', 'does', 'where', 'files', 'part', 'product', 'gone'])) return;
+      if (Object.hasOwn(story, 'id') && !id) wrong(where, '"id" must be P1, P2 and so on, without a dash');
+      if (id) {
+        if (ids.has(id)) wrong(where, 'this id is there twice');
+        else stories.push({ where, story });
+        ids.add(id);
+      }
+      line(story, 'title', where);
+      if (story.title?.length > 100) wrong(where, `"title" is ${story.title.length} characters; use at most 100`);
+      const does = list(story, 'does', where);
+      if (Array.isArray(story.does) && (does.length < 1 || does.length > 8)) wrong(where, '"does" must have one to eight lines');
+      does.forEach((d, i) => {
+        if (!oneLine(d) || d.includes('`')) wrong(where, `"does" line ${i + 1} must be one line of text without a backtick`);
+        else if (d.length > 200) wrong(where, `"does" line ${i + 1} is ${d.length} characters; use at most 200`);
+      });
+      line(story, 'where', where);
+      pathsOf(story, 'files', where, { gone: story.gone === true });
+      check(story, 'part', where, (x) => x === null || oneLine(x), 'the name of a part, or null');
+      check(story, 'gone', where, (x) => typeof x === 'boolean', 'true or false');
+      const { product } = story;
+      if (!Object.hasOwn(story, 'product') || !shape(product, `${where}, product`, ['state', 'tickets', 'where', 'note'])) return;
+      check(product, 'state', `${where}, product`, (x) => PRODUCT_STATES.includes(x), PRODUCT_STATES.join(', '));
+      check(product, 'tickets', `${where}, product`, (x) => Array.isArray(x) && x.every((n) => Number.isInteger(n) && n > 0), 'a list of issue numbers');
+      text(product, 'where', `${where}, product`);
+      text(product, 'note', `${where}, product`);
+      if (product.state === 'all' && !product.tickets?.length && !filled(product.where)) wrong(where, 'the product has it all ("all"), so name a ticket or say in "where" where you saw it');
+      if (product.state === 'part' && !filled(product.note)) wrong(where, 'the product has part of it, so "note" says what is missing');
+    });
+  });
+  return result;
+}
+
+/**
+ * What is wrong with a file of stories, one line per mistake. Only the form, unless more is given:
+ * `folder` (the prototype, from the root of the repository), `files` (what Git has in it on the commit),
+ * `earlier` (the ids of the versions before this one), `parts` (of the map) and `issues` (numbers).
+ * What is not given (null) is not checked.
+ */
+export function storiesProblems(data, { name = 'The file', ports = portsOf(), folder = null, files = null, earlier = null, parts = null, issues = null } = {}) {
+  const { problems, stories, paths } = readForm(data, { name, ports });
+
+  if (earlier) {
+    const now = new Set(stories.map(({ story }) => story.id));
+    const before = new Set(earlier);
+    const highest = Math.max(0, ...earlier.map(numberOf));
+    for (const id of before) if (!now.has(id)) problems.push(`Story ${id}: it was in an earlier version and is not in ${name}. Keep it, with "gone": true if the prototype no longer has it`);
+    for (const { where, story } of stories) if (!before.has(story.id) && numberOf(story.id) < highest) problems.push(`${where}: a new id must be higher than P${highest}; a number is never used again`);
+  }
+
+  // A story that is gone names files that may be gone too: they are not looked for, and cover nothing.
+  const live = paths.filter((p) => !p.gone);
+  const onDisk = files && new Set(files.map((f) => f.normalize('NFC')));
+  const covered = new Set();
+  const coveredDirs = [];
+  for (const { where, path } of live) {
+    const p = path.normalize('NFC');
+    if (folder && !p.startsWith(`${folder.normalize('NFC')}/`)) {
+      problems.push(`${where}: "${path}" is not in the folder of the prototype (${folder}/)`);
+      continue;
+    }
+    if (p.endsWith('/')) coveredDirs.push(p);
+    else covered.add(p);
+    if (onDisk && !(p.endsWith('/') ? [...onDisk].some((f) => f.startsWith(p)) : onDisk.has(p))) problems.push(`${where}: "${path}" is not there on the commit`);
+  }
+  // A file under "quiet" says nothing about a story, so it can't also belong to one or to "shared". The whole folder
+  // would hide every file, also one that no story names.
+  const whole = folder && `${folder.normalize('NFC')}/`;
+  const others = [];
+  const quiet = [];
+  for (const { where, path, field } of live) {
+    const p = path.normalize('NFC');
+    if (p === whole && field !== 'files') problems.push(`${where}: "${field}" lists the whole folder of the prototype (${folder}/). Name the files or the folders inside it`);
+    else (field === 'quiet' ? quiet : others).push({ p, path, owner: field === 'shared' ? '"shared"' : where });
+  }
+  const holds = (a, b) => a === b || (a.endsWith('/') && b.startsWith(a));
+  for (const q of quiet) {
+    for (const o of others) {
+      const both = holds(q.p, o.p) ? o.path : holds(o.p, q.p) ? q.path : null;
+      if (both) problems.push(`${name}: "${both}" is under "quiet" and also belongs to ${o.owner}. A quiet file belongs to no story and not to "shared"`);
+    }
+  }
+  if (files) {
+    const loose = files.filter((f) => !covered.has(f.normalize('NFC')) && !coveredDirs.some((d) => f.normalize('NFC').startsWith(d)));
+    if (loose.length) problems.push(`${name}: ${loose.length} file(s) of the prototype belong to no story, "shared" or "quiet"${loose.length > 10 ? '; the first 10' : ''}: ${loose.slice(0, 10).join(', ')}`);
+  }
+
+  for (const { where, story } of stories) {
+    if (parts && filled(story.part) && !parts.includes(story.part)) problems.push(`${where}: there is no part "${story.part}" on the map`);
+    const tickets = Array.isArray(story.product?.tickets) ? story.product.tickets : [];
+    if (issues) for (const n of tickets) if (Number.isInteger(n) && n > 0 && !issues.includes(n)) problems.push(`${where}: there is no ticket #${n}`);
+  }
+  return problems;
+}
+
+/** The port of the board as config.json says it. Reads only: a missing or broken file gives the usual one. */
+const boardPortOf = async (root) => (await readFile(join(root, 'config.json'), 'utf8').then(JSON.parse).catch(() => null))?.port ?? 4317;
+
+/** The numbers of the versions in a folder, lowest first. No folder gives none; one that can't be read throws. */
+async function versionsIn(dir) {
+  const names = await readdir(dir).catch((e) => {
+    if (e.code === 'ENOENT') return [];
+    throw e;
+  });
+  return names.flatMap((n) => VERSION.exec(n)?.[1] ?? []).map(Number).sort((a, b) => a - b);
+}
+
+const readJson = (file) => readFile(file, 'utf8').then(JSON.parse);
+
+/** A version whose form is right, or null. */
+async function goodVersion(dir, n, ports) {
+  const data = await readJson(join(dir, `${n}.json`)).catch(() => null);
+  return data && !readForm(data, { name: `${n}.json`, ports }).problems.length ? data : null;
+}
+
+/**
+ * The newest version whose form is right: { n, stories, note }. `note` is a sentence when that is not the newest
+ * file, or when nothing could be read (then `stories` is null). Null when there are no stories at all.
+ */
+export async function readStories(root, id) {
+  const dir = storiesDir(root, id);
+  let versions;
+  try {
+    versions = await versionsIn(dir);
+  } catch (e) {
+    return { n: null, stories: null, note: `The stories of the prototype can't be read: ${e.message}` };
+  }
+  if (!versions.length) return null;
+  const ports = portsOf(await boardPortOf(root));
+  const newest = versions.at(-1);
+  for (const n of versions.toReversed()) {
+    const stories = await goodVersion(dir, n, ports);
+    if (stories) return { n, stories, note: n === newest ? null : `${newest}.json is not right, so these are the stories of ${n}.json.` };
+  }
+  return { n: null, stories: null, note: `No version of the stories is right: check ${newest}.json with node team.mjs check-prototype.` };
+}
+
+/**
+ * Checks a file of stories, without one the newest version, against the versions before it, the files in Git,
+ * the tickets on GitHub and the parts of the map. Gives { file, problems, unchecked }: `unchecked` says what
+ * could not be looked at. Throws with a message when there is nothing to check.
+ */
+export async function checkStories(root, project, given) {
+  if (!project.prototype) throw new Error(`${project.name} has no folder for a prototype. Name it first: node team.mjs prototype ${project.id} <folder>`);
+  if (!project.dir || !(await stat(project.dir).catch(() => null))?.isDirectory()) throw new Error(`${project.name} has no folder on this computer.`);
+  const dir = storiesDir(root, project.id);
+  const versions = await versionsIn(dir);
+  if (!given && !versions.length) throw new Error(`${project.name} has no stories yet: there is no <n>.json in ${dir.replaceAll('\\', '/')}.`);
+  const file = given ? resolve(given) : join(dir, `${versions.at(-1)}.json`);
+  const name = basename(file);
+  const data = await readJson(file).catch((e) => { throw new Error(`${name} of ${project.name} is not readable: ${e.message}`); });
+  const ports = portsOf(await boardPortOf(root));
+  const unchecked = [];
+  const problems = [];
+
+  // A file that is one of the versions is compared with the ones below it, any other file with all of them.
+  // Both as they really are: the same folder can be named through a link.
+  const real = (path) => realpath(path).catch(() => path);
+  const own = (await real(dirname(file))) === (await real(dir)) ? Number(VERSION.exec(name)?.[1]) || null : null;
+  const earlier = [];
+  for (const n of versions.filter((v) => !own || v < own)) {
+    const old = await goodVersion(dir, n, ports);
+    if (old) earlier.push(...old.epics.flatMap((e) => e.stories.map((s) => s.id)));
+    else unchecked.push(`the ids of ${n}.json: it is not right of form`);
+  }
+
+  const commit = /^[0-9a-f]{40}$/.test(data?.commit) ? data.commit : null;
+  const git = await lookInGit(project.dir, project.prototype, commit);
+  let files = null;
+  if (git.failed) unchecked.push(`which files there are: Git can't be asked (${git.failed})`);
+  else if (commit && git.files?.length) files = git.files;
+  else if (commit) problems.push(`${name}: ${git.files ? `there are no files of the prototype on commit ${commit}` : `commit ${commit} is not in Git in the folder of ${project.name}`}`);
+  else if (data?.commit === null && git.tracked) problems.push(`${name}: "commit" is null, but the folder of the prototype is in Git. Name the full commit`);
+  if (!files && !git.failed) unchecked.push(`whether the paths are there and every file belongs somewhere: ${git.tracked || commit ? 'there is no commit to look at' : 'the folder is not in Git'}`);
+
+  const stories = readForm(data, { name, ports }).stories.map(({ story }) => story);
+  let issues = null;
+  if (stories.some((s) => s.product?.tickets?.length)) {
+    try {
+      issues = project.repo ? (await readRepo(project.repo, project.account)).issues.map((i) => i.number) : [];
+    } catch (e) {
+      unchecked.push(`the tickets: GitHub can't be read (${(e.stderr || e.message).trim().split('\n').pop()})`);
+    }
+  }
+  let parts = null;
+  if (stories.some((s) => filled(s.part))) {
+    // The map as the board shows it (`mapOf`): when the repository's can't be read, no draft stands in for it.
+    let unread = null;
+    const own = project.repo ? await readMap(project.repo, project.account).catch((e) => ((unread = e.message), null)) : null;
+    const map = mapOf(project, own, await readFile(mapFile(root, project.id), 'utf8').catch(() => null), unread);
+    if (map) parts = parseMap(map.text).parts.map((p) => p.name);
+    else unchecked.push(`the parts: ${unread?.replace(/\.$/, '') ?? 'there is no map'}`);
+  }
+
+  problems.push(...storiesProblems(data, { name, ports, folder: git.prefix, files, earlier, parts, issues }));
+  return { file, problems, unchecked };
+}

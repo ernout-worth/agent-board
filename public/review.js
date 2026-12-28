@@ -2,6 +2,12 @@
 // The server, the page and the counts on the card and on Home all use this, so they say the same.
 // An answer belongs to the pull request and the title of the question, from whatever round.
 
+/** The branch an open pull request conflicts with, or null: also when GitHub has not said yet. It is no finding of a report and counts nowhere. */
+export const conflictBase = (pr) => (pr?.state === 'OPEN' && pr.mergeable === 'CONFLICTING' ? pr.baseRefName : null);
+
+/** The words of the conflict as a point to fix: on the board and in the message for the coder. */
+export const conflictTitle = (base) => `Fix the conflict with ${base}`;
+
 /** A question that comes with answers to choose from. An older report has none, and its question keeps its tick box. */
 /** The reviewer's one sentence about the project's agreements. A report from before the field has none: then nothing shows. */
 export const conventionsOf = (report) => (typeof report?.conventions === 'string' ? report.conventions.trim() : '');

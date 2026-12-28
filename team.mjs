@@ -1,8 +1,8 @@
-// The lead's tool. Reads GitHub and local files; writes only in data/ and, for new and
-// connect, the list of projects in config.json.
+// The lead's tool. Reads GitHub and local files; writes only in data/ and, for new,
+// connect and prototype, the list of projects in config.json.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { specQuestionsOf } from './public/decision.js';
@@ -11,6 +11,7 @@ import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWord
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
+import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readRepo, sortIdea } from './src/github.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs, readReports } from './src/local.mjs';
@@ -19,10 +20,11 @@ import { readHandoffs } from './src/handoffs.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readProject } from './src/project.mjs';
-import { findProject, newProject, put, setRole, readConfig, saveProjects } from './src/setup.mjs';
+import { findProject, newProject, put, setPrototype, setRole, readConfig, saveProjects } from './src/setup.mjs';
+import { checkStories } from './src/prototype.mjs';
 import { testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -35,6 +37,8 @@ node team.mjs start <architect|designer> <project> request <number>
 node team.mjs check-report <project> <PR number> [security]
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
 node team.mjs check-test-report <project> <n>   checks the report of the tester
+node team.mjs prototype <project> <folder | none>   names the folder of the prototype, or takes it away
+node team.mjs check-prototype <project> [file]   checks the stories of the prototype, without a file the newest
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
@@ -109,7 +113,7 @@ async function main() {
     if (!text) throw new Error(`${project.name} has no map yet.`);
     const map = parseMap(text);
     if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- Line ${p.line}: ${p.text}`).join('\n')}`);
-    console.log(`The map is right: ${map.parts.length} parts, ${map.decisions.length} decisions, ${map.questions.length} open questions.`);
+    console.log(mapSummary(map));
   } else if (command === 'name') {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));
@@ -162,7 +166,9 @@ async function main() {
     // The report of the security specialist has no part.
     const unchecked = !rest[2] && board.mapUnread ? `"part" could not be checked. ${board.mapUnread}\nRun the command again to check it.` : '';
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}${unchecked && `\n${unchecked}`}`);
-    console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}`);
+    // The next round overwrites this report: its copy is what is left of this one.
+    const notKept = await keepReport(here, project.id, number, report, Boolean(rest[2])).then(() => '', (e) => `\nBut the board could not keep a copy of it: ${e.message}`);
+    console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}${notKept}`);
   } else if (command === 'check-test-report') {
     const project = projectOf(rest[0]);
     if (!/^[1-9]\d*$/.test(rest[1] ?? '')) throw new Error('Use: node team.mjs check-test-report <project> <n>');
@@ -171,6 +177,16 @@ async function main() {
     const wrong = testReportProblems(report, { boardPort: (await readConfig(join(here, 'config.json'))).port, folder });
     if (wrong.length) throw new Error(`The test report is not right yet:\n- ${wrong.join('\n- ')}`);
     console.log('The test report is complete.');
+  } else if (command === 'prototype') {
+    if (rest.length !== 2) throw new Error('Use: node team.mjs prototype <project> <folder | none>');
+    const project = await setPrototype(projectOf(rest[0]), rest[1]);
+    await saveProjects(join(here, 'config.json'), put(project));
+    console.log(project.prototype ? `The prototype of ${project.name} is in "${project.prototype}".` : `${project.name} has no prototype now.`);
+  } else if (command === 'check-prototype') {
+    const { file, problems, unchecked } = await checkStories(here, projectOf(rest[0]), rest[1]);
+    const skipped = unchecked.map((line) => `Not checked: ${line}.`);
+    if (problems.length) throw new Error([`The stories in ${basename(file)} are not right yet:`, ...problems.map((p) => `- ${p}`), ...skipped].join('\n'));
+    console.log([`The stories in ${basename(file)} are right.`, ...skipped].join('\n'));
   } else if (command === 'check-lookback') {
     const project = projectOf(rest[0]);
     if (!rest[1] || /[\\/]/.test(rest[1])) throw new Error('Use: node team.mjs check-lookback <project> <plan>');

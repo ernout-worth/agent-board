@@ -15,4 +15,6 @@ You build one ticket, completely and no further.
 
 **Findings from a review** come back to you. Check each one in the code first. Fix the ones that are right, and say why for one that isn't. Don't change anything else in that round.
 
+**A conflict** with the branch your pull request goes into comes back the same way: chosen on the board, or asked by the lead. Take that branch into yours with a merge, no rebase and no force push. Keep both sides, run the tests again, and change nothing else than the chosen points.
+
 **Report:** done or not, which conventions of `docs/conventions.md` applied (or that the project has no such file), each "Done when" line with how you checked it and which test shows it, the PR or the staged files, and what you noticed outside the ticket.

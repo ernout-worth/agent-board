@@ -1,6 +1,8 @@
 <!--
 The map on the Specs tab, in docs/map.md. Plain words for someone who doesn't read code; technical
 names only after "technical:". Check it with: node team.mjs map <project> <file>
+The word "module" on a place line marks a part of its own that is a module of the product, as the
+project's own agreement counts them. Without the word a part is never a module, also inside another.
 -->
 # When something happens
 1. **Something comes in.** Who or what starts it, in one sentence.
@@ -26,8 +28,24 @@ What it does, in one sentence.
 - text: [Spec 1, the name of the section](spec.md)
 - stories: KEY
 
-## A piece of it
-What it does, in one sentence.
+## Orders
+What a customer can order, in one sentence.
+- place: in Our part, module
+- technical: orders/
+- does: Takes an order and keeps it.
+- never: Changes what Payments keeps.
+- to Payments: what has to be paid
+
+## Payments
+How an order gets paid, in one sentence.
+- place: in Our part, module
+- technical: payments/
+- does: Takes the payment for an order.
+- never: Changes an order.
+- to Orders: that an order is paid
+
+## Who may do what
+A technical piece that checks each request, in one sentence.
 - place: in Our part
 
 # Decisions
