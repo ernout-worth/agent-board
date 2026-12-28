@@ -148,7 +148,7 @@ const CARD_PARTS = {
   fixMessage: someCard('fixMessage', (c, panel) => has(section(panel, 'Fix asked for'), 'data-copy="The user chose on the agent board')),
   // The summary by "Your decision", and at the top what the pull request is about.
   report: someCard('report', (c, panel) => has(section(panel, 'Review report'), escaped(c.report.summary)) && Boolean(c.report.about) && has(panel, 'class="about-text"', escaped(c.report.about[0]))),
-  reportCurrent: someCard('reportCurrent', (c, panel, p) => has(p.board, '<span class="tag report">')),
+  reportCurrent: someCard('reportCurrent', (c, panel, p) => /<span class="tag waits">(\d+ findings?|No findings)<\/span>/.test(p.board)),
   reviewAnswers: someCard('reviewAnswers', (c, panel) => has(section(panel, 'Findings'), '<strong>Your answer</strong>: “Ten”')),
   outcomes: someCard('outcomes', (c, panel) => has(section(panel, 'Findings'), 'class="outcome ')),
   sensitive: someCard('sensitive', (c, panel) => has(panel, 'The security report is still to come.') && !c.securityReport),
