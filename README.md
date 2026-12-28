@@ -245,7 +245,7 @@ Every change to the code has a unit test that fails without it, and the reviewer
 - **Rules for everyone** are in `team/rules.md`: local by default, no AI as co-author, the repository's own rules first. Put your own in `team/my-rules.md`; they win.
 - **Formats** for briefs, tickets and reports are in `team/templates/`.
 - **Two lines in every ticket.** `**Sensitive:** yes` means in every project that the board doesn't merge the ticket by itself; a security review follows only with a security specialist. `**Touches:**` names the files and folders the ticket changes or creates.
-- **How we work here** is `docs/conventions.md` in a project's repository: at most fifteen one-line agreements from what reviews taught. The coder and the reviewer read it and say so in their report; an agreement counts once you merge the pull request that adds it.
+- **How we work here** is `docs/conventions.md` in a project's repository: at most fifteen one-line agreements from what reviews taught. Above them, under `## This project`, stand two agreements that do not count in the fifteen: `Language:`, the language of code, documents and tickets, which every role is told to work in, and `Modules:`, what counts as a module (`None.` when there are none). The coder and the reviewer read it and say so in their report; an agreement counts once you merge the pull request that adds it.
 
 The lead uses these commands, and you can too:
 
@@ -298,8 +298,10 @@ The board keeps one list of what a project can have set up, in `src/setup-points
 |---|---|---|---|
 | Security specialist (`security`) | Someone who looks only at security, in plans and in sensitive changes. | at the start | the role is on |
 | Tester (`tester`) | Someone who walks through the screens after each epic and writes down what works. | at the start | the role is on; without `docs/testing.md` it says that he starts once that is there |
+| Language (`language`) | Code, documents and tickets in the language you choose. | at the start | the line `Language:` of `docs/conventions.md` is filled in |
 | Designs (`designs`) | Your sketches on the board, next to the work they belong to. | once there is a repository | the board finds a design, as on the screen Designs |
 | Prototype (`prototype`) | What your prototype can do, next to what is built. | once there is a repository | the project names its folder |
+| Modules (`modules`) | The specs show each part of your product by itself. | once there is a repository | the line `Modules:` of `docs/conventions.md` is filled in; `None.` means not needed |
 | Environments (`environments`) | Which tickets each build took along, and what waits for the next one. | once an epic is finished | `docs/releases.md` names an environment |
 
 ```bash
