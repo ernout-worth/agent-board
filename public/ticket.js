@@ -1,6 +1,6 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
-import { answerParams, briefHtml, justAnswered } from './brief-view.js';
+import { answerParams, answerSaving, briefHtml, justAnswered } from './brief-view.js';
 import { MERGED_HERE, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
@@ -9,7 +9,7 @@ import { outcomeOf } from './outcomes.js';
 import { slugOf } from './map.js';
 import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
-import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
+import { advisedPicks, afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { adviceOf, coderPartHtml, findingHtml, fromText, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml, workHtml } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
@@ -112,7 +112,7 @@ function decisionHtml(card, r, d) {
   if (x.confirm) {
     const count = open.length + security.length;
     const left = count ? ` ${count === 1 ? 'One finding is' : `${count} findings are`} still open.` : '';
-    const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected.` : ''}`;
+    const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected or Fix recommended.` : ''}`;
     const stays = staysOpenText(card);
     const waits = card.waitsOn.length ? ` ${card.together?.length ? 'These tickets still wait' : 'The ticket still waits'} on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
     // What security does to the verdict is said again here: the mark above may be scrolled out of view.
@@ -125,7 +125,7 @@ function decisionHtml(card, r, d) {
   }
   const to = `${state.data.id}/prs/${pr.number}`;
   const asked = reviewQuestions(card.report, answers, keptOf(card));
-  const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha });
+  const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha, off: Boolean(x.busy) });
   // A question keeps its own form, and gets the kind and the explanation a tick box has.
   const findingAt = (q) => { const i = card.report.findings.findIndex((f) => hasOptions(f) && f.title === q.item); return [card.report.findings[i], i]; };
   const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer', answer, tag: (q) => ` ${severityTagHtml(findingAt(q)[0], { answered: Boolean(answerOf(answers, { title: q.item })) })}${kindTagHtml(findingAt(q)[0])}`, more: (q) => explainHtml(...findingAt(q), 'f', { plain: false, outcome: outcomeOfReview(card, findingAt(q)[0]) }) })}</div>` : '';
@@ -144,14 +144,28 @@ function decisionHtml(card, r, d) {
     reviewers: securityNow > 0,
   });
   const box = big ? `<ul class="plain picks choose">${big}</ul>` : '';
+  const advised = advisedPicks(card);
+  // With an important finding or a conflict the advice is the thing to do, so its button stands out instead of the merge.
+  const stands = advised.count > 0 && (advised.important || advised.conflict);
+  const saving = answerSaving(to);
+  const fixOff = saving ? ' disabled aria-describedby="fix-wait"' : off;
+  const recommended = advised.count ? `<button type="button" id="fix-recommended"${stands ? '' : ' class="quiet"'} data-act="fix-recommended"${fixOff}>${x.busy === 'fix-recommended' ? 'Asking…' : `Fix recommended (${advised.count})`}</button>` : '';
   return `${waitsLineHtml(card, waitsTarget(card, r, d))}${questions}${box}${fold}${box || fold || questions ? '' : '<p>Nothing to fix.</p>'}${conflictUnknownHtml(pr)}${older}
     <details class="drop note-fold" data-key="note"${x.note ? ' open' : ''}><summary id="note-summary">Something else that should change?</summary>
       <label class="visually-hidden" for="fix-note">Something else that should change (optional)</label>
       <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea></details>
     ${reviewed}
-    <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button>${approveButton(card, 'panel', 'data-confirm', off)}</p>
+    ${recommended ? openQuestionsHtml(card) : ''}${saving ? '<p class="muted" id="fix-wait">Your answer is being saved. You can ask for a fix when it is.</p>' : ''}
+    <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${fixOff}>${x.busy === 'fix' ? 'Asking…' : 'Fix selected'}</button>${recommended}${approveButton(card, 'panel', stands ? 'data-confirm class="quiet"' : 'data-confirm', off)}</p>
     ${reasonHtml(card, 'panel')}${error}`;
 }
+
+/** A line per question without an answer, above the buttons: "Fix recommended" leaves it to you. */
+const openQuestionsHtml = (card) => (card.report.findings ?? []).filter((f) => placeOf(f, card.reviewAnswers ?? []) === 'open')
+  .map((f) => {
+    const advised = f.options.find((o) => o.advice === true);
+    return `<p class="muted fix-open">No answer yet: “${esc(f.title)}”.${advised ? ` The reviewer’s advice: “${esc(advised.text)}”.` : ''} Fix recommended does not answer it for you.</p>`;
+  }).join('');
 
 /** For a PR you looked at yourself on GitHub. The lead hears it and reads your comments there. */
 function reviewedHtml(card) {
@@ -345,16 +359,20 @@ export function ticketHtml(card, d, r) {
 /** Merge, fix, reviewed or withdraw. The server checks everything again before it does anything. */
 async function act(card, action) {
   if (draft.busy) return;
-  draft.busy = true;
+  draft.busy = action;
   draft.error = null;
   draft.fixError = null;
   render();
   const project = state.data.id;
+  // "Fix recommended" is a fix request with the advised points in place of your ticks. Your note goes along.
+  const advised = action === 'fix-recommended' ? advisedPicks(card) : null;
+  const verb = advised ? 'fix' : action;
+  const picks = advised ?? (action === 'fix' ? { findings: [...draft.picked], securityFindings: [...draft.pickedSecurity], conflict: draft.conflict && Boolean(conflictBase(card.pr)) } : null);
   try {
-    const res = await fetch(`/api/projects/${project}/prs/${card.pr.number}/${action}`, {
+    const res = await fetch(`/api/projects/${project}/prs/${card.pr.number}/${verb}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ headSha: card.pr.headSha, report: card.reportSeen, securityReport: card.securitySeen, findings: action === 'fix' ? [...draft.picked] : undefined, securityFindings: action === 'fix' ? [...draft.pickedSecurity] : undefined, note: action === 'fix' ? draft.note : undefined, conflict: action === 'fix' && draft.conflict && Boolean(conflictBase(card.pr)) }),
+      body: JSON.stringify({ headSha: card.pr.headSha, report: card.reportSeen, securityReport: card.securitySeen, findings: picks?.findings, securityFindings: picks?.securityFindings, note: verb === 'fix' ? draft.note : undefined, conflict: Boolean(picks?.conflict) }),
     });
     if (!res.ok) throw new Error(await res.text());
     const done = (await res.json()).message;
