@@ -12,8 +12,8 @@ import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
-import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, route, state, wantSpot } from './shared.js';
-import { tabRows, tabsOf } from './tabs.js';
+import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, projectTabs, route, state, wantSpot } from './shared.js';
+import { tabRows } from './tabs.js';
 
 const POLL_MS = 15_000;
 // While a brief is being worked out, Home follows every decision.
@@ -29,6 +29,14 @@ function renderSync() {
 let viewHtml = '';
 const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, board: boardHtml, stories: storiesHtml, designs: designsHtml })[r.view]?.(d, r) ?? drawDocs(d, r);
 
+/** Scrolls the row, never the page, until the whole link is in view: a redraw while you read further down leaves you there. */
+function keepInView(row, link) {
+  if (!link) return;
+  const [box, tab] = [row.getBoundingClientRect(), link.getBoundingClientRect()];
+  if (tab.left < box.left) row.scrollLeft -= box.left - tab.left + 16;
+  else if (tab.right > box.right) row.scrollLeft += tab.right - box.right + 16;
+}
+
 /** A row of tabs is written only when it changed, so the keyboard stays on the tab it was on. The current one is kept in sight when the row scrolls. */
 const rowHtmls = {};
 function drawRow(id, html) {
@@ -40,16 +48,20 @@ function drawRow(id, html) {
   const at = active && row.contains(active) ? active.getAttribute('href') : null;
   row.innerHTML = html;
   if (at) [...row.querySelectorAll('a')].find((a) => a.getAttribute('href') === at)?.focus({ preventScroll: true });
-  const current = row.querySelector('[aria-current]');
-  if (!current) return;
-  // Only the row scrolls, never the page: a redraw while you read further down leaves you there.
-  const [box, tab] = [row.getBoundingClientRect(), current.getBoundingClientRect()];
-  if (tab.left < box.left) row.scrollLeft -= box.left - tab.left + 16;
-  else if (tab.right > box.right) row.scrollLeft += tab.right - box.right + 16;
+  keepInView(row, row.querySelector('[aria-current]'));
 }
 
+// The browser leaves a link that is partly in view where it is. Only for the keyboard: a row that moves under the mouse loses the click.
+for (const id of ['tabs', 'subtabs']) {
+  $(id).addEventListener('focusin', (e) => e.target.matches(':focus-visible') && keepInView($(id), e.target));
+}
+// Another window size can cut off the current tab while the row itself is unchanged.
+addEventListener('resize', () => {
+  for (const id of ['tabs', 'subtabs']) keepInView($(id), $(id).querySelector('[aria-current]'));
+});
+
 function drawTabs(r) {
-  const tabs = r.overview ? [] : tabsOf(state.data?.id === r.project ? state.data : null);
+  const tabs = r.overview ? [] : projectTabs(r.project);
   const rows = tabRows(tabs, r.view, (view) => href({ project: r.project, view }));
   drawRow('tabs', rows.first);
   if (rows.label) $('subtabs').ariaLabel = rows.label;
