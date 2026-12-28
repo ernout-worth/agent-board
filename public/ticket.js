@@ -2,6 +2,7 @@
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
 import { MERGED_HERE, approveButton, conflictPickHtml, conflictUnknownHtml, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, waitsLineHtml } from './decision.js';
+import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
@@ -120,7 +121,7 @@ export function ticketHtml(card, d, r) {
   const dep = (x) => {
     const target = x.number != null && d.cards.find((c) => c.number === x.number);
     const text = x.name ? (x.key ? `${x.key} · ${x.name}` : x.name) : x.ref;
-    return `<li><span class="tag ${x.state === 'CLOSED' ? 'state-done' : 'waits'}">${x.state === 'CLOSED' ? 'Done' : x.state === 'OPEN' ? 'Open' : 'Unknown'}</span> ${target ? `<a href="${esc(href({ ...r, item: target.id }))}">${esc(text)}</a>` : link(x.url, text)}</li>`;
+    return `<li>${markHtml(x.state === 'CLOSED' ? 'holds' : 'later', x.state === 'CLOSED' ? 'Done' : x.state === 'OPEN' ? 'Open' : 'Unknown')} ${target ? `<a href="${esc(href({ ...r, item: target.id }))}">${esc(text)}</a>` : link(x.url, text)}</li>`;
   };
   const agents = (list) => list
     .map(

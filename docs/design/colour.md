@@ -4,7 +4,7 @@ Amber is always "this waits for you", and every other status has its own colour,
 
 ## Details
 
-Draw a status with `markHtml(kind, text)` from `public/marks.js`: it knows which class and which sign a kind has. A few older tags carry their own class (`.checks-*`, `.state-*`) and take the same colours.
+Draw a status with `markHtml(kind, text)` from `public/marks.js`: it knows which class and which sign a kind has. A few older tags carry their own class (`.state-*`) and take the same colours.
 
 | Kind | It means | Class | Look | Tokens |
 |---|---|---|---|---|

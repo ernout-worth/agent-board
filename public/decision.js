@@ -52,7 +52,7 @@ export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<
 /** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
 export const conflictPickHtml = (pr, off = '') => {
   const base = conflictBase(pr);
-  return base ? `<li><label><input type="checkbox" id="pick-conflict" data-pick-conflict${off}> <span class="tag checks-fail">Conflict</span> <span>${esc(conflictTitle(base))}</span></label></li>` : '';
+  return base ? `<li><label><input type="checkbox" id="pick-conflict" data-pick-conflict${off}> ${markHtml('open', 'Conflict')} <span>${esc(conflictTitle(base))}</span></label></li>` : '';
 };
 
 /** GitHub works out a conflict a moment after a push. Until then there is no point, and the panel says why. */
