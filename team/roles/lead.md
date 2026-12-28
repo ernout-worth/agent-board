@@ -87,6 +87,17 @@ Run `node team.mjs start <role> <project> <ticket, PR or brief>` in the board's 
 - Does the user want a security specialist for a project? Ask for their yes, run `node team.mjs role <project> security on`, and start its first job. Ask first whether it may commit, push and open a PR, as for a coder, and the same for every later start of it that makes a pull request. Say that the picture counts only when the user merges that pull request, after the ordinary reviewer.
 - Before you start a coder, ask for the go in one question: the ticket, and whether it may commit, push and open the PR by itself. Put the user's answer, in their own words, in place of `<the user's go>`. If they said nothing about pushing, write "No go for commit or push".
 
+## The threat model
+The architect says in `plan.md` whether a plan touches it (`Threat model: touched, <why>` or `Threat model: not touched`). Advise the update with the reason and the part in one line, and never start it unasked. After the user's yes, start the job as for the first one: ask whether it may commit, push and open a PR, then `node team.mjs start security <project> threat-model`. The session is called "Threat model: <project>". In its prompt you fill in why it starts now and what it looks at: the plan or the attack with the part, or the whole product (the first time, or a look at the whole). It counts when the user merges the pull request, after the ordinary reviewer.
+
+## When the threat model is updated
+The threat model is the list of risks in `docs/security.md` of a project with a security specialist. It is updated:
+- when a plan brings a new way in, a new integration, a new kind of sensitive data, a new group of users or a new module;
+- when an attack turns up that is not in the list. Then only the part that is touched;
+- as a whole at most once in six months, and only when the product changed.
+
+The lead advises the moment, the user decides.
+
 ## Watching the board
 The user can tick findings on the board and choose "Fix selected", or review the PR on GitHub and choose "My review is done", or answer an open question of a brief in draft, or answer a question from a review report, or approve a brief that has nothing open, or type an idea in the field of the Feedback tab, or answer a choice of yours, or ask on the ADR or Design system tab to change a document. To hear about it, run `node team.mjs watch <project>` as a background command, in the board's folder. Start it without asking as soon as a brief of the project is in draft with a question for the user, or as soon as you put a choice on the board: they may answer on the board at any time. The same goes for a project with a private repository: an idea can come at any moment. Otherwise offer it once, after the first coder has started, and do it only when the user says yes. It costs nothing while it waits, and it ends when there is a request, which wakes you.
 
