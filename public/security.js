@@ -4,7 +4,7 @@
 
 const SECTIONS = { 'how security works': 'how', 'risks and what we do about them': 'risks', 'sensitive data': 'data', open: 'open' };
 const FIELDS = { who: 'Who', wants: 'Wants', part: 'Part', chance: 'Chance', impact: 'Impact', estimated: 'Estimated' };
-const isDate = (s) => {
+export const isDate = (s) => {
   const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(s) : NaN;
   return !Number.isNaN(t) && new Date(t).toISOString().startsWith(s);
 };
@@ -20,7 +20,7 @@ const NO_HEADING = 'This belongs under a "### Risk <number>:" heading.';
 const HEADER = 'This line stands above the first part, where only the title, "Updated:" and the two dates are read.';
 
 /** Comments that have their lines to themselves go; the line numbers stay. Any other "<!--" is text like the rest. */
-const withoutComments = (text) => text.replace(/<!--(?:(?!<!--)[\s\S])*?-->/g, (c, at) => {
+export const withoutComments = (text) => text.replace(/<!--(?:(?!<!--)[\s\S])*?-->/g, (c, at) => {
   const alone = !text.slice(text.lastIndexOf('\n', at) + 1, at).trim() && /^[ \t\r]*(\n|$)/.test(text.slice(at + c.length));
   return alone ? c.replace(/[^\n]/g, '') : c;
 });

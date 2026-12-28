@@ -15,6 +15,7 @@ const NAMED = {
   securityPlan: ['security', 'Security plan: '],
   security: ['security', 'Security: '],
   threatModel: ['security', 'Threat model: '],
+  baselines: ['security', 'Baselines: '],
   test: ['tester', 'Test: '],
   status: [null, 'Status: '],
 };
