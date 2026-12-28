@@ -384,6 +384,9 @@ export function demoProject() {
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
         ...(moved() ? [pull(30, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
         pull(430, 'Board request 3 · Delivery days come from one calendar', { branch: 'docs/request-3' }),
+        // Two more in Pre-review, so each line about a reviewer is there: at work, stopped without a report, and with one that is not right.
+        pull(431, 'Shorter subjects for the mail', { branch: 'feature/mail-subjects' }),
+        pull(432, 'Round prices the same way everywhere', { branch: 'feature/round-prices' }),
         ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(700 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
         pull(423, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
         pull(424, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }], mergeable: 'CONFLICTING' }), // its checks still run and main moved on: it can't be merged, and the conflict is a point to fix
@@ -445,6 +448,7 @@ export function demoProject() {
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
+      ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
       session('design-gift', 'Design: Gift wrapping', { model: 'claude-opus-5-5' }),
       session('plan-stock', 'Plan: Stock alerts', { model: 'claude-opus-5-5' }),
@@ -458,6 +462,14 @@ export function demoProject() {
         { pr: 429, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
       ],
       lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }],
+    // Where the reviewers are, and which reports the board took from their folders: as src/found-reports.mjs finds them.
+    atReview: () => ({
+      430: { review: { state: 'working', since: now - 4 * 60e3 } },
+      431: { review: { state: 'stopped', why: null } },
+      432: { review: { state: 'stopped', why: 'it is about an older commit' } },
+    }),
+    fromReviewer: () => ({ 429: true }),
+    fromSpecialist: () => ({ 429: true }),
     security: () => ({
       ...olderReports().security,
       // The reviewer would merge this one; security still has an important point open.

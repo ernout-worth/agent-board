@@ -97,6 +97,9 @@ function bundleToBuild(cards) {
   return order;
 }
 
+/** A reviewer writes in its own folder: the board takes the report from there (src/found-reports.mjs), and from nowhere else. */
+const ownReport = (project, name) => `Write the report to: \`<your own folder>/data/${project.id}/reviews/${name}\`. Your own folder is the one your session works in, not the board's folder. The board takes it from there once you are done.`;
+
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. */
 export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317 }) {
@@ -210,11 +213,11 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         `Pull request: ${card.pr.url}`,
         ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
         `Head commit now: \`${card.pr.headSha}\``,
-        `Write the report to: \`${boardDir}/data/${project.id}/reviews/${n}-security.json\``,
+        ownReport(project, `${n}-security.json`),
         `Format: \`${boardDir}/team/templates/review.json\``,
-        `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n} security\``,
+        `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n} security --in "<your own folder>"\``,
       );
-      if (earlierSecurity) lines.push('There is an earlier report in that file. This is the second round: read it before you overwrite it.');
+      if (earlierSecurity) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}-security.json\`. This is the second round: read it before you write yours.`);
     } else {
       if (securityDoc) throw new Error(`${project.name} already has docs/security.md on its default branch. Start the security specialist with a ticket, a pull request or a brief.`);
       title = titleOf('security', project.name);
@@ -224,20 +227,19 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   } else if (role === 'reviewer') {
     if (!card?.pr) throw new Error('The reviewer needs a ticket with a pull request.');
     const n = card.pr.number;
-    const file = `${boardDir}/data/${project.id}/reviews/${n}.json`;
     title = titleOf('review', n);
     lines.push(
       `Pull request: ${card.pr.url}`,
       ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
       ...(card.together?.length ? [`This pull request is a bundle of ${ticketsText(card)}. Go through "Done when" of every ticket, and name the ticket in a finding that is about one of them ("Bundles" in \`${boardDir}/team/roles/architect.md\`).`] : []),
       `Head commit now: \`${card.pr.headSha}\``,
-      `Write the report to: \`${file}\``,
+      ownReport(project, `${n}.json`),
       `Format: \`${boardDir}/team/templates/review.json\``,
-      `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n}\``,
+      `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n} --in "<your own folder>"\``,
       CONVENTIONS_LINE.reviewer,
       parts?.length ? `The "part" of your report is one of: ${parts.map((x) => `"${x}"`).join(', ')}.` : 'There is no map and no epic for this: give "part" your own name for the part of the solution, at most 40 characters.',
     );
-    if (earlierReport) lines.push('There is an earlier report in that file. This is the second round: read it before you overwrite it.');
+    if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours.`);
     // An answer is decided. The reviewer does not ask it again, and keeps the title, which is how the board finds the answer.
     if (earlierReport && reviewAnswers.length) {
       lines.push('', 'The user already answered these questions of the earlier report on the board. They are decided: do not ask them again, and keep each `title` exactly as it was.');

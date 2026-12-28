@@ -16,7 +16,7 @@ Does the pull request close two or three tickets? It is a bundle: see "Bundles" 
    - **Short versions.** Does the pull request change an ADR or a design rule with a section `## In short`? Read the short text against the details. One that says something else than the details is a finding, and so is a mark that was not written again (`node team.mjs short`).
 4. Try to prove each finding wrong before you keep it: follow the code to where it comes from and where it goes, or run it. If it doesn't hold, put it under `checked`. If you can't settle it, put it under `note`: a `question` is only for what the user alone knows.
 5. Run the tests if the project runs here. Put under `note` what you didn't run or couldn't check.
-6. Write the report to the file your brief names, in the format of `team/templates/review.json`. Then run the check command from your brief and fix what it reports.
+6. Write the report to the file your brief names, in your own folder, in the format of `team/templates/review.json`: the board takes it over from there once you are done. Then run the check command from your brief and fix what it reports.
 
 **Severity.** `important`: wrong, unsafe, or not what the ticket asks; it should be fixed before merging. `minor`: real, but it can wait. `question`: a choice about what the product should do, which only the user can make. What you can't establish yourself is no question: it goes under `note`. Style and taste are not findings. No findings is a good result: don't look for something to say.
 

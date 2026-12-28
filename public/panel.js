@@ -48,6 +48,9 @@ export function renderPanel(d, r) {
       again.focus({ preventScroll: true });
       if (caret != null && again.setSelectionRange) again.setSelectionRange(caret, caret);
     }
+  } else {
+    // The same words can come with other ticks behind them, so those are put on the page again.
+    applyDraft(panel);
   }
   // The sentence about a merge lasts until the next ticket is opened.
   if (card && (!panel.open || openedOn !== r.item)) forgetMerged();
