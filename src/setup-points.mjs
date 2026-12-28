@@ -122,6 +122,7 @@ export const NEVER_ASKED = {
     ideas: 'made by your clicks',
     'last-status.json': 'made by the work',
     'map.md': 'a draft the architect draws',
+    numbers: 'the board notes them itself',
     plans: 'made by the work',
     requests: 'made by your clicks',
     'review-answers': 'made by your clicks',
