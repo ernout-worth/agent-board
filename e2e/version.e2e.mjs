@@ -9,8 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { END_WITH_US, freePort } from '../test/ports.mjs';
 import { LOCAL_ONLY } from './setup.mjs';
 
+/** The pages of this test whose answers go through `boardWith`. */
+const passingOn = [];
 /** Gives every answer of the board the headers in `board`, as if the board got another version. */
 async function boardWith(page, board) {
+  passingOn.push(page);
   await page.route('**/api/**', async (route) => {
     const res = await route.fetch();
     const headers = { ...res.headers() };
@@ -20,7 +23,8 @@ async function boardWith(page, board) {
   });
 }
 // The page asks on by itself, so on a busy computer one of the answers above is still being passed on when the test ends.
-test.afterEach(({ page }) => page.unrouteAll({ behavior: 'wait' }));
+// No fixture here: it would open a browser for the test that opens its own.
+test.afterEach(() => Promise.all(passingOn.splice(0).map((page) => page.unrouteAll({ behavior: 'wait' }))));
 /** A mark on the window: it is gone when the page was loaded again. */
 const markPage = (page) => page.evaluate(() => (window.stillThere = true));
 const loadedAgain = (page) => page.waitForFunction(() => !window.stillThere);

@@ -26,18 +26,31 @@ async function github(t, start) {
   return fake;
 }
 
-/** Another program that writes new files in `dir` for a second, or until the folder is gone. Resolves once it writes. */
+/**
+ * Another program that writes new files in `dir`, until half a second after the removal of the folder has begun: it sees
+ * that on its first file, which it writes only once. So it is still writing then, however long the test takes to get there.
+ * The folder holds many files by then, so a removal takes long enough for a new one to land in it. It stops by itself after
+ * half a minute at the latest. Resolves once it writes.
+ */
 async function writing(dir) {
-  const script = `const { writeFileSync } = require('node:fs');
-    const end = Date.now() + 1000;
-    for (let i = 0; Date.now() < end; i++) {
-      try { writeFileSync(\`\${process.argv[1]}/late-\${i}\`, ''); } catch (e) { if (e.code !== 'ENOENT') throw e; break; }
-      if (i === 0) process.stdout.write('writing');
-    }`;
+  const script = `const { existsSync, writeFileSync } = require('node:fs');
+    const [dir] = process.argv.slice(1);
+    const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+    let end = Date.now() + 30_000, seen = false;
+    try {
+      writeFileSync(dir + '/first', '');
+      for (let i = 0; i < 2000; i++) writeFileSync(dir + '/early-' + i, '');
+      process.stdout.write('writing');
+      for (let i = 0; Date.now() < end; i++) {
+        if (!seen && !existsSync(dir + '/first')) [seen, end] = [true, Date.now() + 500];
+        writeFileSync(dir + '/late-' + i, '');
+        pause();
+      }
+    } catch (e) { if (e.code !== 'ENOENT') throw e; }`;
   const writer = spawn(process.execPath, ['-e', script, dir]);
   await new Promise((resolve, reject) => {
     writer.stdout.once('data', resolve);
-    writer.once('exit', (code) => reject(new Error(`The writer stopped with ${code}`)));
+    writer.once('close', (code) => reject(new Error(`The writer stopped with ${code}`)));
   });
 }
 
