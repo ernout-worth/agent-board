@@ -572,6 +572,16 @@ dialog .brief section { padding-top: 1.1rem; }
 /* A phone: the mark above the name, how long ago under it. */
 @container (max-width: 34rem) { .turns li { grid-template-columns: minmax(0, 1fr); } .turn-when { grid-column: 1; } }
 
+/* An opened brief starts with what happens with it now (AB-145). Amber when it is your turn, as everywhere. */
+.brief-now { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: .6rem; align-items: baseline; margin: 0; border-radius: 8px; padding: .5rem .8rem; line-height: 1.45; overflow-wrap: anywhere; }
+.brief-now .lbl { font-size: .82rem; font-weight: 600; }
+.brief-now.is-you { background: var(--amber-bg); color: var(--amber); box-shadow: inset 4px 0 0 var(--amber-line); }
+.brief-now.is-you a, .brief-now.is-you .muted, .brief-now.is-you .linklike { color: inherit; }
+.brief-now.is-team { background: var(--tag); }
+.brief-now.is-none { border: 1px dashed var(--edge); color: var(--soft); }
+.linklike, .linklike:hover { font: inherit; font-weight: 400; color: var(--link); background: none; border: 0; padding: 0; text-decoration: underline; white-space: normal; }
+.brief-row-now { font-weight: 400; }
+
 /* ---------- specs: the map ---------- */
 .m-page { max-width: 100rem; display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); --wire: var(--soft); }
 .m-page h1, .m-empty h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }

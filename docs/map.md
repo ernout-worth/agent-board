@@ -149,6 +149,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D150 Documenten: Is de korte versie een kopie die kan achterlopen? Nee. Het is de bovenkant van het bestand dat de agents lezen, en het bord zegt het als de details of de korte tekst na de controle zijn veranderd.
 - D155 Home en Specs: Toont Specs nog de hele kaart in één keer? Nee. Het toont drie weergaven, één tegelijk; de hele tekening staat ingeklapt eronder.
 - D144 Home en Specs: Waar lees ik wat het project is? Op Specs, boven de kaart, met het verhaal ingeklapt eronder; Home toont wat wacht, hoe ver elke epic is en wie aan zet is.
+- D145 Home en Specs: Betekent "geen open vragen" bij een brief dat er niets op me wacht? Nee. Die regel gaat alleen over de tekst van de brief; wat over het plan of de tickets wacht, staat bovenaan de brief met wie aan zet is.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
 - D25 Board: Houdt een rood oordeel van de reviewer het samenvoegen tegen? Nee. Groen "zou samenvoegen" of rood "zou nog niet samenvoegen" is zijn advies; de knop kijkt alleen naar het rapport, de checks en conflicten.
 - D69 Board: Is een conflict een punt dat je kunt laten fixen? Ja, vanzelf, en aangevinkt. Het komt niet in het rapport van de reviewer en telt niet mee bij de open punten, en het bord lost zelf niets op.

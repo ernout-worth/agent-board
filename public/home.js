@@ -2,6 +2,7 @@
 import { questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, hooks, href, ic, link, refTo, sayHtml, state } from './shared.js';
+import { nowRowHtml } from './brief-now.js';
 import { openSetup } from './setup.js';
 import { answeredChoices, laterOf, unreadOf, waitingHeadHtml, waitingOf } from './decision.js';
 import { choiceRowHtml, laterHtml, waitListHtml, waitRowHtml } from './waiting.js';
@@ -86,10 +87,11 @@ export function homeHtml(d, r) {
   const folds = foldsOf(d);
   const fold = (id, title, html, open = false) => `<details class="doc" data-fold-id="home/${esc(id)}"${(folds[`home/${id}`] ?? open) ? ' open' : ''}><summary>${title}</summary>${html}</details>`;
   const briefs = d.briefs.filter((b) => !(starting && b === main));
+  const planBrief = (p) => d.briefs.find((b) => b.slug === p.slug);
   const draftsFirst = [...briefs].sort((a, b) => (a.status === 'approved') - (b.status === 'approved'));
   const docs = [
-    ...draftsFirst.map((b) => fold(`brief-${b.slug}`, `Brief: ${esc(b.name)} ${briefTag(b)}`, briefHtml(b, d), b.status !== 'approved')),
-    ...d.plans.map((p) => fold(`plan-${p.slug}`, `Plan: ${esc(d.briefs.find((b) => b.slug === p.slug)?.name ?? p.slug)} <span class="muted">${p.tickets} ticket${p.tickets === 1 ? '' : 's'}</span>`, `<div class="md page">${markdown(p.body, d.repo, { levels: true })}</div>${planSecurityHtml(p, d)}${planLookbackHtml(p, d)}`, starting)),
+    ...draftsFirst.map((b) => fold(`brief-${b.slug}`, `Brief: ${esc(b.name)} ${briefTag(b)} ${nowRowHtml(b, d)}`, briefHtml(b, d), b.status !== 'approved')),
+    ...d.plans.map((p) => fold(`plan-${p.slug}`, `Plan: ${esc(planBrief(p)?.name ?? p.slug)} <span class="muted">${p.tickets} ticket${p.tickets === 1 ? '' : 's'}</span>${planBrief(p) ? ` ${nowRowHtml(planBrief(p), d)}` : ''}`, `<div class="md page">${markdown(p.body, d.repo, { levels: true })}</div>${planSecurityHtml(p, d)}${planLookbackHtml(p, d)}`, starting)),
     starting ? '' : fold('reviews', `Reviews <span class="muted">${d.reviewStats?.prs.length ? plural(d.reviewStats.prs.length, 'pull request') : 'none yet'}</span>`, reviewsHtml(d), Boolean(d.reviewStats?.prs.length)),
     d.readme ? fold('readme', 'The whole README', `<div class="md page">${markdown(d.readme.body.replace(/^\s*#\s+.+\r?\n/, ''), d.repo, { base: d.readme.url, levels: true })}</div><p class="muted">From ${link(d.readme.url, d.readme.path)} on GitHub.</p>`) : '',
   ].join('');

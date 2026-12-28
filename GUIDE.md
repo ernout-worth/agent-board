@@ -136,6 +136,8 @@ Below the tiles is **The story**: what it will be like, told as a short story. R
 
 At the top you see which stage you are in, and the one thing to do now.
 
+An opened brief starts with a line **Now**: who has the turn on it, and whether something about it or its tickets waits for you. There the questions stand under **Questions about this brief**, and the folded row of a brief or a plan on Home says the same in a few words.
+
 Is something in the brief that you never decided? Tell the lead. It belongs under "Still open".
 
 **Got a drawing or a document? (optional)** Drop it in the chat with the lead, who saves it with the project. Or click **Add a file** under "Diagrams and notes" on Home. Click its name there to look at it. Click in a drawing to zoom in.
