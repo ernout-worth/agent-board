@@ -268,7 +268,7 @@ function filterHtml(map, c) {
   return `<p class="part-filter s-part"><label for="part-filter">Part</label><select id="part-filter">${options.map(([value, name, on]) => `<option value="${esc(value)}"${on ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></p>`;
 }
 
-/** The switch and the chosen view. `c`: { name, view, flow, chosen, line, folds, to(p), who(p, id, cls), plain, inl, badge } and, for the
+/** The switch and the chosen view. `c`: { name, view, flow, chosen, line, folds, to(p), who(p, id, cls), plain, inl, badge, runsOn(p) } and, for the
  * places of the drawing, `memory` (what was kept) and remember(memory). */
 export function viewsHtml(map, c) {
   return `<div class="v-switch"><div class="seg" role="group" aria-label="View">${VIEWS.map(([id, name]) => `<button type="button" id="view-${id}" data-specs-view="${id}" aria-pressed="${id === c.view}">${name}</button>`).join('')}</div>

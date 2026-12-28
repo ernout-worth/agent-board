@@ -64,6 +64,7 @@ export function parseMap(source) {
   const stepLists = new Map(); // part -> file -> the step numbers on its `steps:` line
   const placed = new Map(); // part -> file -> { at, words } of its `place:` lines
   const entryAt = new Map(); // decision -> where it stands
+  const running = new Map(); // part -> file -> { at, runs }: its `runs:` lines
   let flow = null;
   let file = null;
   let section = null;
@@ -124,7 +125,7 @@ export function parseMap(source) {
           partFiles.get(known).add(file);
           return;
         }
-        part = { name, slug, line: lines[n - 1].n, about: '', place: null, outside: false, module: false, parent: null, steps: [], technical: [], does: [], never: [], inside: [], text: [], stories: [] };
+        part = { name, slug, line: lines[n - 1].n, about: '', place: null, runs: null, outside: false, module: false, parent: null, steps: [], technical: [], does: [], never: [], inside: [], text: [], stories: [] };
         partAt.set(part, n);
         partFiles.set(part, new Set([file]));
         if (known) wrong(n, `There are two parts called "${name}".`);
@@ -168,6 +169,10 @@ export function parseMap(source) {
           else wrong(n, `"${word}" is not a place. Use left, middle, right, outside, module or "in <part>".`);
         }
         if (part.outside && part.module) wrong(n, `"${part.name}" is outside, so it is no module of the product.`);
+      } else if (key === 'runs') {
+        const byFile = running.get(part) ?? running.set(part, new Map()).get(part);
+        if (byFile.has(file)) wrong(n, `"${part.name}" already says where it runs.`);
+        else byFile.set(file, { at: n, runs: fact[2] });
       } else if (key === 'steps') {
         const mine = fact[2].split(/[\s,]+/).filter(Boolean);
         const byFile = (stepLists.get(part) ?? stepLists.set(part, new Map()).get(part)).set(file, mine);
@@ -175,7 +180,7 @@ export function parseMap(source) {
         for (const s of mine) later.push(() => stepExists(s, n));
       } else if (key === 'stories') part.stories.push(...fact[2].split(/[\s,]+/).filter(Boolean));
       else if (FACTS.includes(key)) part[key].push(fact[2]);
-      else wrong(n, 'This line is not understood. Use place, steps, technical, does, never, inside, text, stories, "from <part>:" or "to <part>:".');
+      else wrong(n, 'This line is not understood. Use place, runs, steps, technical, does, never, inside, text, stories, "from <part>:" or "to <part>:".');
       return;
     }
 
@@ -261,8 +266,45 @@ export function parseMap(source) {
     const key = ([, said]) => [...said.words].sort().join();
     for (const other of others.filter((o) => key(o) !== key(first))) wrong(other[1].at, `"${p.name}" has a different place in ${first[0]} and in ${other[0]}.`);
   }
+  setRuns(map.parts, running, wrong);
   map.problems = found.sort((a, b) => a.at - b.at).map(({ at, ...problem }) => ({ line: lines[at - 1].n, ...problem, ...(many && { file: fileOf(at) }) }));
   return map;
+}
+
+/**
+ * The one place that says where a part runs: fills in `part.runs` from the `runs:` lines, or leaves it null when the
+ * map does not say. A part without a line of its own takes that of the nearest part that holds it. A part that is
+ * outside has none. The same text with other capitals is one place, written as the map wrote it first.
+ */
+function setRuns(parts, running, wrong) {
+  const own = new Map();
+  for (const [part, byFile] of running) {
+    if (!parts.includes(part)) continue; // a second heading with the same name: already a mistake
+    if (part.outside) {
+      for (const { at } of byFile.values()) wrong(at, `"${part.name}" is outside: the map only says where your own parts run.`);
+      continue;
+    }
+    const [[firstFile, first], ...others] = byFile;
+    for (const [file, other] of others) {
+      if (!same(other.runs, first.runs)) wrong(other.at, `"${part.name}" runs somewhere else in ${firstFile} than in ${file}.`);
+    }
+    own.set(part.slug, first);
+  }
+  const spelled = new Map();
+  for (const { runs } of [...own.values()].sort((a, b) => a.at - b.at)) {
+    if (!spelled.has(runs.toLowerCase())) spelled.set(runs.toLowerCase(), runs);
+  }
+  const bySlug = new Map(parts.map((p) => [p.slug, p]));
+  for (const part of parts) {
+    const seen = new Set();
+    for (let at = part; !part.outside && at && !seen.has(at); at = bySlug.get(at.parent)) {
+      seen.add(at);
+      const said = own.get(at.slug);
+      if (!said) continue;
+      part.runs = spelled.get(said.runs.toLowerCase());
+      break;
+    }
+  }
 }
 
 /** The one place that says what a module is: the parts marked `module`, in the order of the map,

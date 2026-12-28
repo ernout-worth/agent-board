@@ -180,3 +180,14 @@ test('a draft map is called a draft, and the page shows the draft notice and the
   assert.match(html, /The map’s text has \d mistakes?/);
   assert.match(page('cart'), /the file the agents read/);
 });
+
+test('where a part opens, it says where it runs, "Not known" when only other parts have a place, and nothing when none has', () => {
+  const some = MAP.replace('Holds what was picked.\n- place: in Shop, module', 'Holds what was picked.\n- place: in Shop, module\n- runs: Web <b>server</b>');
+  const at = (slug, text) => page(slug, { map: { text, base: null } });
+  // Cart and Checkout are modules with a page; Store is none and has its panel.
+  assert.match(at('cart', some), /<p>Runs on: Web &lt;b&gt;server&lt;\/b&gt;<\/p>/);
+  for (const slug of ['checkout', 'store']) assert.match(at(slug, some), /<p>Runs on: <span class="tag later">Not known<\/span><\/p>/);
+  for (const slug of ['cart', 'checkout', 'store']) assert.doesNotMatch(at(slug, MAP), /Runs on/);
+  // A part outside is not one of ours, so it is not missed there.
+  assert.doesNotMatch(at('buyer', some), /Runs on/);
+});

@@ -79,7 +79,7 @@ export function partPanelHtml(map, c, part, kind) {
   }).join('');
 
   return `<aside class="d-panel s-panel" aria-labelledby="chosen-title">
-    <div><p class="muted s-kind">${esc(kind[0].toUpperCase() + kind.slice(1))}${around ? ` in ${esc(around.name)}` : ''}</p><h3 id="chosen-title" tabindex="-1">${esc(part.name)}</h3>${part.about ? `<p>${c.inl(part.about)}</p>` : ''}</div>
+    <div><p class="muted s-kind">${esc(kind[0].toUpperCase() + kind.slice(1))}${around ? ` in ${esc(around.name)}` : ''}</p><h3 id="chosen-title" tabindex="-1">${esc(part.name)}</h3>${part.about ? `<p>${c.inl(part.about)}</p>` : ''}${c.runsOn(part)}</div>
     ${facts ? `<ul class="s-facts">${facts}</ul>` : ''}${inside}${talked}
     <div><h3>It takes part in</h3>${flows ? `<ul class="s-flows">${flows}</ul>` : '<p class="muted">It takes part in no flow.</p>'}</div>
     ${acts(c, `<a class="button quiet" id="chosen-page" href="${c.to(part)}">Open the page of ${esc(part.name)}</a>`)}</aside>`;

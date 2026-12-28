@@ -221,3 +221,15 @@ test('the line about questions and decisions stands under the drawing, so choosi
   assert.ok(html.indexOf('part-on') > html.indexOf('class="d-draw"'));
   assert.ok(html.indexOf('part-on') < html.indexOf('id="still-open"'));
 });
+
+test('the panel and the page of a part say where it runs, and "Not known" when only other parts have a place', () => {
+  const some = TEXT.replace('- place: in Shop, module\n- does: Keeps the pick', '- place: in Shop, module\n- runs: Web server\n- does: Keeps the pick');
+  assert.notEqual(some, TEXT);
+  const at = (text, chosen) => panel(specsHtml({ ...d, map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: { part: chosen } }));
+  assert.match(at(some, 'cart'), /<p>Runs on: Web server<\/p>/);
+  assert.match(at(some, 'checkout'), /<p>Runs on: <span class="tag later">Not known<\/span><\/p>/);
+  assert.doesNotMatch(at(some, 'buyer'), /Runs on/);
+  assert.doesNotMatch(at(TEXT, 'cart'), /Runs on/);
+  const own = specsHtml({ ...d, map: { text: some, base: null } }, { project: 'x', view: 'specs' }, 'cart', { ...ui, at: {} });
+  assert.match(own, /<p>Runs on: Web server<\/p>/);
+});
