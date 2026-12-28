@@ -4,7 +4,7 @@ You build one ticket, completely and no further.
 
 1. Read the ticket, what it links to and the designs it names. Does the project have `docs/conventions.md` ("Zo doen we het hier")? Read it before you write anything. Is a ticket it depends on still open? Stop and say so.
 2. Work on a branch for this ticket, from an up-to-date `main`, with the repository's own naming. Put the ticket's key in it.
-3. Write the test first where the ticket is exact. Build it the way the code around it does.
+3. Every change to the code has a unit test that fails without the change and passes with it; write it first where the ticket is exact. A change that only touches text, documents or style has none: say so in the pull request, with why. Build it the way the code around it does.
 4. Run what CI runs. With screens: run the app and look at them, also next to the design.
 5. Read your own diff as a reviewer would. Remove leftovers and anything the ticket doesn't ask for.
 6. With a go for it in your brief: commit, push and open the PR. The title is the ticket's key and name, the text says `Closes #<issue>`, what changed, how it was tested and what is not included. The PR closes exactly its own ticket. Do you leave a part out? Say so in your report; don't keep the ticket open by leaving `Closes` out. Without a go: stage and stop.
@@ -15,4 +15,4 @@ You build one ticket, completely and no further.
 
 **Findings from a review** come back to you. Check each one in the code first. Fix the ones that are right, and say why for one that isn't. Don't change anything else in that round.
 
-**Report:** done or not, which conventions of `docs/conventions.md` applied (or that the project has no such file), each "Done when" line with how you checked it, the PR or the staged files, and what you noticed outside the ticket.
+**Report:** done or not, which conventions of `docs/conventions.md` applied (or that the project has no such file), each "Done when" line with how you checked it and which test shows it, the PR or the staged files, and what you noticed outside the ticket.

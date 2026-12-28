@@ -103,7 +103,7 @@ Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rap
 - never: Komt in git: git negeert deze bestanden.
 
 ## Team
-De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij zoekt ook naar dubbel werk. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken. Wat het team van reviews leert, staat per project in `docs/conventions.md`, "Zo doen we het hier": de coder en de reviewer lezen het en melden dat. De architect kijkt terug na elk plan, en meteen bij een belangrijk punt of een punt dat terugkomt: hij geeft elk punt een uitkomst, stelt tickets en afspraken voor en houdt `docs/conventions.md` bij; `node team.mjs status` zegt wanneer hij aan de beurt is.
+De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij zoekt ook naar dubbel werk. De coder schrijft bij elke wijziging in de code een unit test die zonder die wijziging faalt; de reviewer kijkt daarop. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken. Wat het team van reviews leert, staat per project in `docs/conventions.md`, "Zo doen we het hier": de coder en de reviewer lezen het en melden dat. De architect kijkt terug na elk plan, en meteen bij een belangrijk punt of een punt dat terugkomt: hij geeft elk punt een uitkomst, stelt tickets en afspraken voor en houdt `docs/conventions.md` bij; `node team.mjs status` zegt wanneer hij aan de beurt is.
 - place: right
 - technical: team/, team.mjs
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review, terugblikken en uitkomsten [I]
@@ -172,6 +172,8 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 
 - D61 Team: Wanneer kijkt de architect terug? Na elk plan waarvan alle tickets dicht zijn, en meteen bij een punt dat belangrijk is of terugkomt (dezelfde soort in hetzelfde bestand als in een eerdere pull request) en nog geen uitkomst heeft. `node team.mjs status` zegt het onder "For the architect"; de lead start dan één terugblik over alles wat wacht, nooit meer dan één tegelijk. Weet het bord iets niet te lezen, dan zegt het dat, en telt dat niet als "niets".
 - D62 Team: Wie kijkt of een punt uit het securityrapport ook elders speelt? Dezelfde terugblik: de architect, met dezelfde uitkomsten. Heeft het project een security specialist, dan leest die een breed ticket met `**Sensitive:** yes` voor het geplaatst wordt, en zet hij het risico in `docs/security.md`.
+
+- D63 Team: Heeft elke wijziging in de code een unit test? Ja. De coder schrijft er een die faalt zonder de wijziging; ontbreekt hij, dan geeft de reviewer een belangrijk punt. Alleen tekst, documenten of opmaak hebben er geen, met de reden in de pull request.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]
