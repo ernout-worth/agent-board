@@ -25,5 +25,12 @@ test('Start gives a still demo on a port of its own, and names no address but 12
   const [, port] = start.match(/^PORT=(\d+) AGENT_BOARD_DEMO_STILL=1 node server\.mjs --demo$/m) ?? [];
   assert.ok(port && !['4317', '4318'].includes(port), 'the command under Start needs a port that is not one of a board');
   assert.ok(start.includes(`http://127.0.0.1:${port}`));
+  const [, powershell] = start.match(/^\$env:PORT=(\d+); \$env:AGENT_BOARD_DEMO_STILL=1; node server\.mjs --demo$/m) ?? [];
+  assert.equal(powershell, port, 'the PowerShell command under Start needs the same still demo on the same port');
   for (const [, host] of text.matchAll(/https?:\/\/([^/:\s)]+)/g)) assert.equal(host, '127.0.0.1');
+});
+
+// Windows PowerShell 5.1 does not know `&&`.
+test('no command in docs/testing.md joins two commands with &&', async () => {
+  assert.doesNotMatch(await read('docs/testing.md'), /&&/);
 });

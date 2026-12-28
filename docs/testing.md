@@ -28,7 +28,7 @@ Op 1280 en op 390 breed.
 
 ## Tests
 - Unit tests: `npm test`. Ze hebben alleen Node nodig.
-- End-to-end tests: `npm ci && npm run e2e`. Ze hebben de pakketten uit `package-lock.json` nodig en Google Chrome zoals het op deze computer staat, en starten zelf een demo op poort 4390. Zie de README.
+- End-to-end tests: eerst `npm ci`, daarna `npm run e2e`. Deze tests hebben de pakketten uit `package-lock.json` nodig en Google Chrome zoals het op deze computer staat, en starten zelf een demo op poort 4390. Zie de README.
 
 ## Never
 - 127.0.0.1:4317: het echte bord van de gebruiker, met echte projecten.
