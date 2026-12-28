@@ -4,13 +4,14 @@ import { designFor, designsViewHtml, listHtml, proposalUrl, srcOf } from './desi
 import { fileViewHtml } from './file-panel.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
-import { $, foldsOf, href, render, route, state } from './shared.js';
+import { $, foldsOf, href, keeps, render, route, state } from './shared.js';
 
 /** The sketch an address on this tab names, in whichever design it is, or undefined. */
 export const screenOf = (d, key) => d.designs.flatMap((x) => x.screens).find((x) => x.key === key);
 
 /* What is typed under "Find a design", kept outside the page so a redraw keeps it. */
 const found = { project: null, query: '' };
+keeps(() => Boolean(found.query.trim()));
 const options = (d) => ({ query: found.project === d.id ? found.query : '', folds: foldsOf(d) });
 /** The page hands a screen its address without the item, so the design that is asked for is read from the address. */
 export const designsHtml = (d, r) => designsViewHtml(d, { ...r, item: r.item ?? (globalThis.location ? route().item : null) }, options(d));

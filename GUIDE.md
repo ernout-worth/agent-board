@@ -92,6 +92,8 @@ You should see "Installed". From now on you can type `/team` in Claude desktop.
 
 Leave the black window open: it is the board. Closing it stops the board. Nothing is lost, you just start it again.
 
+After an update of the board you don't have to reload the page: it does that itself once the board is restarted. If you were typing or ticking something, a line at the top says "The board has a new version" with the button "Load it". A line that asks for a restart means the board was updated but not restarted yet: ask the lead.
+
 ## Talk to the lead
 
 1. Open Claude desktop and go to the Code tab.
@@ -152,7 +154,7 @@ Is something in the brief that you never decided? Tell the lead. It belongs unde
 
 You can also ask the lead to make one: "Draw this as a process". It stays under "Still open" until you say it is right.
 
-**3. Get a plan.** Say yes to the brief, by clicking **Approve the brief** under "Still open" (the button is off while something is open) or by telling the lead. The lead starts the architect. That can take a while. You get a plan of at most two pages. Read it on Home, under "Plan". **Context, Specs** shows the same in three views: the parts, what happens when and what goes in and out, with the choices as questions with an answer under them. Click a part to see more. Too big? Say "make it smaller". That is always allowed.
+**3. Get a plan.** Say yes to the brief, by clicking **Approve the brief** under "Still open" (the button is off while something is open) or by telling the lead. The lead starts the architect. That can take a while. You get a plan of at most two pages. Read it on Home, under "Plan". **Context, Specs** shows the same in three views: the whole product as one drawing, what happens when and what goes in and out, with the choices as questions with an answer under them. Click a part to see more. Too big? Say "make it smaller". That is always allowed.
 
 **4. Make the repository.** The lead proposes a name and asks for your yes. After that your project is on GitHub, with a README that says what it is. From now on, Home shows that README.
 
@@ -250,7 +252,7 @@ Watch the board
 
 ## See how it works
 
-**Context, Specs** shows how the project works, in three views: what it is made of, what happens when, and what goes in and out. You choose one at a time. “What happens when” names every part of a step and who gives what to whom. The whole map as one drawing is folded at the bottom. Click a part to see what it does, what it never does, and where the exact text is. A module of the product has a page of its own, with its open questions, decisions, design rules and tickets. Yellow is what is still open.
+**Context, Specs** shows how the project works, in three views: what it is made of, what happens when, and what goes in and out. You choose one at a time. “What is it made of” is one drawing that the board makes from the map: every part is a block, what is outside stands at the sides, and a line means that something goes from one to the other. Under it every line stands in words. On a phone you read the parts as a list. “What happens when” names every part of a step and who gives what to whom. The whole map as one drawing is folded at the bottom. Click a part to see what it does, what it never does, and where the exact text is. A module of the product has a page of its own, with its open questions, decisions, design rules and tickets. Yellow is what is still open.
 
 Under **Still open** you can answer an open question. When the lead or the architect wrote options under it, you see them as buttons, with their advice marked “The lead’s advice”. Click an option, or type your own answer and click **Send**. A question with no options, also one that is “Not written down yet”, only has the field. Your answer usually gets no pull request of its own: it goes along with the next ticket that changes the specs, and you say yes to it by merging that pull request. Until then the question says that your answer is noted, or which ticket it goes with; an answer only gets a pull request of its own when no ticket is waiting or you ask for it. A private repository also gets an issue (write no names); a public one does not, and your own words are then put in the team’s words. While the pull request is open the question says which one waits for you; after the merge it stands under “Why it is built this way”. A proposal under “Proposed” has no buttons.
 

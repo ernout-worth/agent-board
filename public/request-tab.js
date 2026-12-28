@@ -1,9 +1,10 @@
 // Asking for a change to an ADR, a design rule or a decision in the specs: the buttons, the small form and the click on Send. What it draws is in request.js.
-import { $, load, render, state } from './shared.js';
+import { $, keeps, load, render, state } from './shared.js';
 
 // What is being typed: { kind, path | decision, text, error, busy }, or null.
 let draft = null;
 export const requestDraft = () => draft;
+keeps(() => Boolean(draft && (draft.busy || draft.text.trim())));
 
 // The button of one document or decision, so that the keyboard goes back to the right card.
 const buttonOf = (d, kind) => (d.decision != null ? [...$('view').querySelectorAll(`[data-req="${kind}"]`)].find((b) => b.dataset.decision === d.decision) : [...$('view').querySelectorAll(`[data-req="${kind}"]`)].find((b) => b.dataset.decision == null));

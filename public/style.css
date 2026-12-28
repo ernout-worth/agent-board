@@ -106,6 +106,7 @@ button:disabled { opacity: .6; cursor: default; }
 .subtabs .count { margin-left: .15rem; font-size: .87rem; }
 main { padding: 1rem 1.25rem 2rem; outline: none; }
 #problems { padding: 0 1.25rem; }
+.version:not(:empty) { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; padding: .35rem 1.25rem; border-bottom: 1px solid var(--line); background: var(--paper); }
 .notice { background: var(--amber-bg); color: var(--amber); border-radius: 6px; padding: .5rem .75rem; margin-top: .75rem; }
 /* What a merge did. It stays in view wherever the page is scrolled to, in a strip of its own: while it is shown the page scrolls
    in the body, above the strip. So it lies over nothing, and the control with the keyboard is never under it. The body is positioned,
@@ -1029,9 +1030,9 @@ button.small { padding: .05rem .5rem; font-size: .87rem; }
 }
 
 /* Specs: what it is, and the three views. */
-.v-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
-.v-is, .v-calm, .v-waits { background: var(--paper); border-radius: 12px; padding: 1rem 1.2rem; overflow-wrap: break-word; }
-.v-waits { background: var(--amber-bg); --link: #6a3d00; }
+.v-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; background: var(--paper); border-radius: 12px; padding: .7rem 1.1rem; overflow-wrap: break-word; }
+.v-is { flex: 1 1 22rem; min-width: 0; }
+button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .v-switch > .part-filter, .v-pick > .part-filter { display: none; }
 .v-switch .seg, .v-pick .seg { flex-wrap: wrap; }
 .v-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
@@ -1039,16 +1040,6 @@ button.small { padding: .05rem .5rem; font-size: .87rem; }
 /* After the two columns, or the panel stays next to the view in a narrow window. */
 @media (max-width: 1180px) { .v-main.v-with { grid-template-columns: minmax(0, 1fr); } }
 .v-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; margin-top: .8rem; overflow-wrap: break-word; }
-.v-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
-.v-product { border: 2px solid var(--edge); border-radius: 12px; padding: .8rem; }
-.v-product h4 { margin: .9rem 0 .4rem; }
-.m-page .v-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .6rem; }
-.v-box { background: var(--paper); border: 1px solid var(--edge); border-radius: 10px; padding: .6rem .8rem; display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
-.v-out { background: none; border: 1.5px dashed var(--edge); }
-.v-name { font-weight: 700; }
-.m-page .v-rows { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
-.m-page .v-three { display: block; columns: 3 14rem; }
-.v-three > li { break-inside: avoid; margin-bottom: .6rem; }
 .m-page .v-steps, .m-page .v-io, .m-page .v-code { display: grid; gap: .6rem; }
 .v-steps > li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); gap: .65rem; }
 .v-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
@@ -1057,7 +1048,7 @@ button.small { padding: .05rem .5rem; font-size: .87rem; }
 @media (max-width: 760px) {
   .v-switch .seg, .v-pick .seg { display: none; }
   .v-switch > .part-filter, .v-pick > .part-filter { display: flex; }
-  .v-cols, .v-row { grid-template-columns: minmax(0, 1fr); }
+  .v-row { grid-template-columns: minmax(0, 1fr); }
 }
 .v-pick.v-long .seg { display: none; }
 .v-pick.v-long > .part-filter { display: flex; }
