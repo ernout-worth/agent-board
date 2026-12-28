@@ -20,7 +20,7 @@ globalThis.window = globalThis;
 const { homeHtml } = await import('../public/home.js');
 const { overviewHtml, countOf } = await import('../public/overview.js');
 const { answerClick } = await import('../public/brief-view.js');
-const { hooks } = await import('../public/shared.js');
+const { hooks, state } = await import('../public/shared.js');
 const { waitingPart } = await import('../src/overview.mjs');
 
 const GOOD = '- **Which tab first?** Both are small.\n  - Advies: Specs\n    - It is the busier one.\n  - Board';
@@ -197,6 +197,40 @@ test('a refused answer to a choice that left the page is said on Home, with what
     assert.match(there, /role="alert">The lead took this choice off the board/);
   } finally {
     globalThis.fetch = was;
+  }
+});
+
+test('a refusal is only said on Home when the choice was gone right after it, never when the choice leaves later', async () => {
+  const was = { fetch: globalThis.fetch, load: hooks.load, data: state.data };
+  const home = (choices) => homeHtml(project(choices, { id: 'demo', chats: [] }), { project: 'demo' });
+  let read = [];
+  hooks.load = async () => { state.data = project(read, { id: 'demo', chats: [] }); };
+  const refuse = async (fetch) => {
+    globalThis.fetch = fetch;
+    const qa = { dataset: { to: 'demo/choices/8', q: ITEM, scope: 'choice-8-', key: 'k' } };
+    const reply = { dataset: { answerChoice: 'Board' }, closest: () => qa };
+    answerClick({ target: { closest: (selector) => (selector.includes('data-answer') ? reply : null) } });
+    await new Promise((r) => setTimeout(r, 20));
+  };
+  const says = (text) => async () => ({ ok: false, text: async () => text });
+  try {
+    // Refused while the choice is still there, or the reply of a saved answer was lost: its row says it, and later nothing does.
+    for (const fetch of [says('Choose an option, or write your own answer first.'), says('You answered this choice already.'), async () => { throw new TypeError('lost'); }]) {
+      read = choicesOnPage([open({ n: 8 })]);
+      await refuse(fetch);
+      assert.match(home(read), /role="alert">(Choose|You answered|The board’s server did not answer)/);
+      assert.doesNotMatch(home([]), /was not saved/);
+    }
+    // Gone right after the refusal, or asking something else by then: Home says it.
+    for (const now of [[], choicesOnPage([open({ n: 8, item: 'Something else?' })])]) {
+      read = now;
+      await refuse(says('The lead took this choice off the board.'));
+      assert.match(home(now), /was not saved\. The lead took this choice off the board\./);
+    }
+  } finally {
+    globalThis.fetch = was.fetch;
+    hooks.load = was.load;
+    state.data = was.data;
   }
 });
 
