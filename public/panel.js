@@ -1,6 +1,6 @@
 // The panel on top of the page: which screen's panel is open, and what a click in it does.
 import { answerClick, fileItem, pickFile } from './brief-view.js';
-import { designHtml, fit } from './designs.js';
+import { designHtml, fit, screenOf } from './designs.js';
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
 import { focusRow, forgetMerged } from './merged.js';
 import { applyDraft, ticketClick, ticketHtml, want } from './ticket.js';
@@ -13,7 +13,7 @@ let openedOn = null;
 export function renderPanel(d, r) {
   const panel = $('panel');
   const card = r.item && !['designs', 'specs'].includes(r.view) && d.cards.find((c) => c.id === r.item);
-  const design = r.item && r.view === 'designs' && d.designs.find((x) => x.file === r.item);
+  const design = r.item && r.view === 'designs' && screenOf(d, r.item);
   const owner = r.item && r.view === 'home' && d.briefs.find((b) => b.files.some((f) => fileItem(b, f) === r.item));
   const file = owner && owner.files.find((f) => fileItem(owner, f) === r.item);
   const html = file ? fileHtml(owner, file, d) : card ? ticketHtml(card, d, r) : design ? designHtml(design, d) : '';

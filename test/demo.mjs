@@ -5,7 +5,7 @@ import { fixRequest, reviewAnswerRequest } from '../src/actions.mjs';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
-import { groupsOf, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
+import { groupsOf, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
 
@@ -41,18 +41,27 @@ const ASKED_BEFORE = { n: 1, kind: 'answer', tab: 'specs', path: 'docs/map.md', 
 // An invented security document for the demo shop.
 const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
 
+// Two requests on documents of the demo that stay as they are: one the team has taken, and one whose pull request waits.
+const ON_DOCS = [
+  { n: 2, kind: 'change', tab: 'design', path: 'docs/design/colour.md', title: 'Colour', text: 'Also say what a chart does.', issue: 198, status: 'taken' },
+  { n: 3, kind: 'change', tab: 'adr', path: 'docs/adr/0005-one-delivery-calendar.md', title: 'Delivery days come from one calendar', text: 'Count Saturday as a working day.', issue: 197, pr: 430, status: 'pr' },
+];
+
 // The invented releases of the demo shop, in test/demo-releases.mjs: its tickets and pull requests are part of the demo's issues and pull requests below.
 const shop = () => (shopReleases ??= demoReleasesData({ repo: REPO, hours, issue, pull }));
 let shopReleases;
 
 const RAW_DOCS = [
-  { id: 'adr', name: 'ADR', readme: '# Decisions\n\n## Accounts\n- [Use the email address to sign in](0001-use-email-for-sign-in.md)\n\n## Orders\n| Decision | Status |\n|---|---|\n| [Orders are never deleted](0002-orders-are-never-deleted.md) | Proposed |\n| [Gone](0099-missing.md) | - |\n', docs: [
+  { id: 'adr', name: 'ADR', readme: '# Decisions\n\n## Accounts\n- [Use the email address to sign in](0001-use-email-for-sign-in.md)\n- [Customers sign in with a password](0004-password-sign-in.md)\n- [Mail goes out through one service](0006-one-mail-service.md)\n\n## Orders\n| Decision | Status |\n|---|---|\n| [Orders are never deleted](0002-orders-are-never-deleted.md) | Proposed |\n| [Delivery days come from one calendar](0005-one-delivery-calendar.md) | - |\n| [Gone](0099-missing.md) | - |\n', docs: [
     ['0001-use-email-for-sign-in.md', '# ADR-0001 · Use the email address to sign in\n\nStatus: Accepted\n\n## Decision\nA customer signs in with an email address. No separate user name.\n\n## Why\nPeople forget user names. See [the shop docs](../api.md).', 'Accepted'],
     ['0002-orders-are-never-deleted.md', '# ADR-0002 · Orders are never deleted\n\n**Status:** Proposed\n\n## Decision\nAn order is marked cancelled; its row stays.', 'Proposed'],
     ['0003-prices-in-cents.md', '# ADR-0003 · Prices are whole cents\n\nStatus: Accepted\n\nA price is stored as a whole number of cents, so that a total never has a rounding error.', 'Accepted'],
+    ['0004-password-sign-in.md', '# ADR-0004 · Customers sign in with a password\n\nStatus: Superseded by ADR-0001\n\nA customer chooses a password when they first order.', 'Superseded by ADR-0001'],
+    ['0005-one-delivery-calendar.md', '# ADR-0005 · Delivery days come from one calendar\n\nStatus: Accepted\n\nThe shop offers the next five working days, minus the holidays the shop staff keep.', 'Accepted'],
+    ['0006-one-mail-service.md', '# ADR-0006 · Mail goes out through one service\n\nEvery mail to a customer is sent by the mail service, never by the shop itself.', null],
   ] },
   { id: 'design', name: 'Design system', readme: '# Design\n\n## Actions\n- [Buttons](buttons.md)\n\n## Look\n- [Colour](colour.md)\n', docs: [
-    ['buttons.md', '# Buttons\n\nOne main button per screen. Its text says what happens next.\n\n- Never grey out a button without saying why.', null],
+    ['buttons.md', '# Buttons\n\nStatus: Accepted\n\nOne main button per screen. Its text says what happens next.\n\n- Never grey out a button without saying why.', null],
     ['colour.md', '# Colour\n\nColour is never the only way to tell things apart.', null],
     ['spacing.md', '# Spacing\n\nSpace comes in steps of **eight pixels**, so that a screen has a rhythm.', null],
   ] },
@@ -68,7 +77,7 @@ function docsOf(changes = {}) {
     const docs = t.docs.flatMap(([name, text]) => {
       const path = file ?? `${dir}${name}`;
       const now = path in changes ? changes[path] : text;
-      return now == null ? [] : [{ name, path, version: createHash('sha1').update(now).digest('hex'), title: titleOf(now, name), status: statusOf(now), summary: summaryOf(now), text: now, url: `https://github.com/${REPO}/blob/main/${path}` }];
+      return now == null ? [] : [{ name, path, version: createHash('sha1').update(now).digest('hex'), title: titleOf(now, name), status: statusOf(now), statusKind: statusKind(statusOf(now)), summary: summaryOf(now), text: now, url: `https://github.com/${REPO}/blob/main/${path}` }];
     });
     return { single: false, ...t, docs, groups: groupsOf(readme, docs.map((x) => x.name)) };
   });
@@ -118,9 +127,29 @@ const givenBefore = () => {
   return reviewAnswerRequest({ pr: addressPull(), report, headSha: report.headSha, question: report.findings[0].title, choice: 'Ten', answers: [] });
 };
 
-// An invented design of the demo shop, held here: the demo writes and reads no design folder.
-const DESIGNS = [{ file: 'checkout.html', title: 'Checkout on a phone', w: 390, h: 760, x: 0, y: 0 }];
-const DESIGN_FILES = { 'checkout.html': '<!doctype html><meta charset="utf-8"><title>Checkout on a phone</title><body style="margin:0;padding:24px;font:16px system-ui;background:#fff;color:#222"><h1>Checkout</h1><p>Invented screen of the demo shop.</p><p>Total: 24.00</p><p style="padding:14px;background:#222;color:#fff;text-align:center">Pay now</p></body>' };
+// Invented designs, held here: the demo writes and reads no design folder. The shop has three, one of them for a brief;
+// the small project has one flat folder, so its sketches have no design in their address.
+const page = (title, ...lines) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="margin:0;padding:24px;font:16px system-ui;background:#fff;color:#222"><h1>${title}</h1>${lines.map((l) => `<p>${l}</p>`).join('')}</body>`;
+const sketch = (folder, file, title, x, w = 390, h = 760) => ({ key: folder ? `${folder}/${file}` : file, file, title, w, h, x, y: 0 });
+const design = (id, title, screens, brief = null) => ({ id, title, brief, replaces: null, screens });
+const DESIGNS = [
+  design('account', 'Account', [sketch('account', 'sign-in.html', 'Sign in on a phone', 0)]),
+  design('checkout', 'Checkout', [sketch('checkout', 'checkout.html', 'Checkout on a phone', 0), sketch('checkout', 'paid.html', 'Paid', 1)]),
+  design('returns', 'Returns', [sketch('returns', 'form.html', 'The return form', 0)], 'returns'),
+];
+const SMALL_DESIGNS = [design('sketches', 'sketches', [sketch(null, 'beds.html', 'The beds', 0, 1100, 800), sketch(null, 'watering.html', 'Watering', 1, 1100, 800)])];
+const DESIGN_FILES = {
+  demo: {
+    'account/sign-in.html': page('Sign in', 'Invented screen of the demo shop.', 'Your e-mail address'),
+    'checkout/checkout.html': page('Checkout on a phone', 'Invented screen of the demo shop.', 'Total: 24.00', 'Pay now'),
+    'checkout/paid.html': page('Paid', 'Invented screen of the demo shop.', 'Thank you. Your order is on its way.'),
+    'returns/form.html': page('Return an order', 'Invented screen of the demo shop.', 'What do you send back?'),
+  },
+  greenhouse: {
+    'beds.html': page('The beds', 'Invented screen of the demo greenhouse.', 'Tomatoes, basil, lettuce'),
+    'watering.html': page('Watering', 'Invented screen of the demo greenhouse.', 'Water the plants at eight.'),
+  },
+};
 
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
@@ -258,15 +287,15 @@ export function demoProject() {
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project],
     fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
-    designs: (id) => (id === SHOP.id ? DESIGNS : []),
-    designFile: (id, name) => (id === SHOP.id && Object.hasOwn(DESIGN_FILES, name) ? DESIGN_FILES[name] : null),
+    designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
+    designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
     reviewAnswers: () => reviewGiven,
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
     requestIssue: () => ({ number: 600 + asked.length }),
-    requests: () => [{ ...ASKED_BEFORE, at: new Date(started - 2 * 3600e3).toISOString() }, ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 700 + r.n } : {}) }))],
+    requests: () => [...[ASKED_BEFORE, ...ON_DOCS].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 700 + r.n } : {}) }))],
     merge: (number) => mergedPrs.add(number),
     order: [],
     // A typed idea lives in memory and starts under No epic. After 20 seconds the demo plays the lead and sorts it under the epic of the demo.
@@ -332,6 +361,7 @@ export function demoProject() {
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
         ...(moved() ? [pull(30, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
+        pull(430, 'Board request 3 · Delivery days come from one calendar', { branch: 'docs/request-3' }),
         ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(700 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
         pull(423, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
         pull(424, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }], mergeable: 'CONFLICTING' }), // its checks still run and main moved on: it can't be merged, and the conflict is a point to fix
