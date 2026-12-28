@@ -470,7 +470,7 @@ test('the ticket panel shows the conventions sentence only when the report has o
 
 test('the map check names the number of modules, and says when the map names none', () => {
   const summary = (places) => mapSummary(parseMap(`# Parts\n${places.map((p, i) => `## Part ${i}\n- place: ${p}`).join('\n')}`));
-  assert.equal(summary(['middle', 'middle, module', 'in Part 0, module']), 'The map is right: 3 parts, 0 decisions, 0 open questions. 2 of the parts are modules.');
+  assert.equal(summary(['middle', 'middle, module', 'in Part 0, module']), 'The map is right: 3 parts, 0 decisions, 0 open questions. It does not say where the parts run. 2 of the parts are modules.');
   assert.match(summary(['middle', 'middle, module']), / 1 of the parts is a module\.$/);
   assert.match(summary(['middle']), / It names no modules\.$/);
 });
@@ -484,7 +484,7 @@ test('node team.mjs map prints that sentence', async () => {
     await writeFile(join(dir, 'map.md'), '# Parts\n## Lemon Shop\n- place: middle\n## Till\n- place: in Lemon Shop, module');
     const run = spawnSync('node', ['team.mjs', 'map', 'demo', 'map.md'], { cwd: dir, encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
-    assert.match(run.stdout, /2 parts, 0 decisions, 0 open questions\. 1 of the parts is a module\./);
+    assert.match(run.stdout, /2 parts, 0 decisions, 0 open questions\. It does not say where the parts run\. 1 of the parts is a module\./);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
