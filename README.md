@@ -181,7 +181,7 @@ This makes `/team` available in every project. Type it in a new session, with th
 | Security specialist | Looks at plans and changes for security, and writes `docs/security.md`. Only for a project with a private repository where you turned him on | `team/roles/security.md` |
 | Scrum assistant | Says where the work stands | `team/roles/scrum.md` |
 
-Every change to the code has a unit test that fails without it, and the reviewer checks that.
+Every change to the code has a unit test that fails without it, and the reviewer checks that. A project with screens in a browser tests them with Playwright, unless it already has another tool that works or Playwright can't do it.
 
 - **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `mute` lists the roles that don't write down their reasoning, or `all`. A change counts from the next session that starts.
 - **Rules for everyone** are in `team/rules.md`: local by default, no AI as co-author, the repository's own rules first. Put your own in `team/my-rules.md`; they win.
