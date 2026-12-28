@@ -61,7 +61,7 @@ test('the row names the number and links to the Specs tab of its project, also w
   assert.match(row(2), />Specs: 2 open questions</);
   const card = (i) => ({ card: { id: `${i}`, name: `T${i}`, column: 'review' } });
   const cut = waitListHtml({ id: 'demo', briefs: [], cards: [] }, [card(1), card(2), { specs: 2 }], { max: 1 });
-  assert.match(cut, /T1.*Specs: 2 open questions.*and 1 more/s);
+  assert.match(cut, /T1.*Specs: 2 open questions.*Show 1 more/s);
 });
 
 test('the link lands on "Still open": the heading takes the keyboard once the tab is drawn', () => {

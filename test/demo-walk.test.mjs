@@ -2,7 +2,6 @@
 // project, tab, ticket and the overview without a browser, and the list below holds every part the server gives: where its example is in
 // the demo and what shows it on the page. A part the server gives and the list does not have fails too. Everything here is invented.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { verdictHtml } from '../public/decision.js';
 import { WINDOW } from '../src/review-stats.mjs';
 import { demoProject } from './demo.mjs';
+import { startServer } from './free-port.mjs';
 
 /* ---------- just enough of a page ---------- */
 const elements = new Map();
@@ -44,16 +44,14 @@ let copy; // the demo runs from a copy of the board, so what it writes shows, an
 let said = '';
 
 before(async () => {
-  const port = 20000 + Math.floor(Math.random() * 30000);
   copy = await mkdtemp(join(tmpdir(), 'agent-board-walk-'));
   const here = fileURLToPath(new URL('..', import.meta.url));
   for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs')]) await cp(join(here, f), join(copy, f), { recursive: true });
-  server = spawn(process.execPath, ['server.mjs', '--demo'], { cwd: copy, env: { ...process.env, PORT: String(port), AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const started = await startServer({ args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' } });
+  server = started.server;
+  const { port } = started;
+  said += started.stderr();
   server.stderr.on('data', (chunk) => (said += chunk));
-  await new Promise((resolve, reject) => {
-    server.stdout.once('data', resolve);
-    server.once('exit', (code) => reject(new Error(`The demo server stopped with ${code}: ${said}`)));
-  });
   const base = `http://127.0.0.1:${port}`;
   const real = globalThis.fetch;
   globalThis.fetch = (url, options) => real(`${base}${url}`, options);
@@ -134,7 +132,7 @@ const PARTS = {
   steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
   problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
   notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],
-  designs: ['demo', (d, p) => has(p.designs, `<h2>${escaped(d.designs[0].title)}</h2>`, `/designs/demo/${d.designs[0].screens[0].key}`)],
+  designs: ['demo', (d, p) => d.designs.every((x) => has(p.designs, `<strong>${escaped(x.title)}</strong>`)) && has(p.designs, '/designs/demo/returns/form.html')],
   choices: ['demo', (d, p) => has(p.home, 'Which payment provider should the shop start with?', 'class="verdict choice"')],
   chats: ['demo', (d, p) => has(p.home, escaped(d.chats[1].title), 'class="verdict chat"')],
   columns: ['demo', (d, p) => d.columns.every((c) => has(p.board, `data-board-column="${c.id}" aria-pressed="false">${c.title} `))],
@@ -175,6 +173,7 @@ const CARD_PARTS = {
   securityCurrent: someCard('securityCurrent', (c, panel) => has(panel, 'data-pick-security=')),
   securitySessions: someCard('securitySessions', (c, panel) => has(section(panel, 'Sessions') || section(panel, 'Security report'), escaped(c.securitySessions[0].title))),
   together: someCard('together', (c, panel, p) => has(panel, '<p class="together">Together with ', `href="#/demo/board/${c.together[0].id}"`) && has(p.board, `Together with ${c.together[0].key}`)),
+  holdsUp: someCard('holdsUp', (c, panel, p) => has(p.home, `>${c.holdsUp} ticket${c.holdsUp === 1 ? ' waits' : 's wait'} for this<`)),
   unblocks: someCard('unblocks', (c, panel) => has(section(panel, 'Unblocks'), escaped(c.unblocks[0].name))),
   epic: someCard('epic', (c, panel, p, d) => has(p.board, `<h3>${escaped(d.epics.find((e) => e.number === c.epic).name)}</h3>`)),
   brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),

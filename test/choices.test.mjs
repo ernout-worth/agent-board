@@ -220,11 +220,11 @@ test('Home never cuts a choice off: the maximum counts the other rows', () => {
   const html = waitListHtml(many, waitingOf(many), { max: 4 });
   assert.equal(html.match(/class="verdict choice"/g).length, 6);
   assert.equal(html.match(/Brief \d/g).length, 3);
-  assert.doesNotMatch(html, /more on the/);
+  assert.doesNotMatch(html, /data-waiting-more/);
   const cut = waitListHtml(many, waitingOf(many), { max: 2 });
   assert.equal(cut.match(/class="verdict choice"/g).length, 6);
   assert.equal(cut.match(/Brief \d/g).length, 2);
-  assert.match(cut, /and 1 more on the/);
+  assert.match(cut, />Show 1 more</);
 });
 
 test('without buttons (the overview) a choice has a way to its project, and with them it has none', () => {

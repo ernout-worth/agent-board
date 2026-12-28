@@ -1,6 +1,5 @@
 // Home, the overview and the Releases tab say the same: what waits, and what could not be read. Everything here is invented.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +12,7 @@ import { readDesigns } from '../src/designs.mjs';
 import { readReports } from '../src/local.mjs';
 import { outcomeProblems } from '../src/outcomes.mjs';
 import { waitingPart } from '../src/overview.mjs';
+import { startServer } from './free-port.mjs';
 import { createRecorder } from '../src/recorder.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { keepReports } from '../src/rounds.mjs';
@@ -207,13 +207,10 @@ async function serve(t, fails, { none = false } = {}) {
   await writeFile(join(dir, 'bin', 'gh'), `#!${process.execPath}\nconst q = process.argv.slice(2).find((x) => x.startsWith('query=')) ?? '';\nconst hit = ${JSON.stringify(answers)}.find(([part]) => q.includes(part));\nif (hit && ${JSON.stringify(fails)} !== 'all') console.log(JSON.stringify(hit[1]));\nelse { console.error('gh: timeout'); process.exit(1); }\n`);
   await chmod(join(dir, 'bin', 'gh'), 0o755);
   await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'P', code: 'P1AB', repo: 'x/y', dir: `${dir}/code` }] }));
-  const port = 5600 + Math.floor(Math.random() * 300);
-  const env = { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, AGENT_BOARD_SESSIONS: join(dir, 'sessions'), PORT: String(port) };
-  server = spawn(process.execPath, ['server.mjs'], { cwd: dir, env });
-  await new Promise((resolve, reject) => {
-    server.stdout.once('data', resolve);
-    server.once('exit', (code) => reject(new Error(`The server stopped with ${code}`)));
-  });
+  const env = { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, AGENT_BOARD_SESSIONS: join(dir, 'sessions') };
+  const started = await startServer({ cwd: dir, env });
+  server = started.server;
+  const { port } = started;
   return (await fetch(`http://127.0.0.1:${port}/api/projects/p`)).json();
 }
 
