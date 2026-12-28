@@ -324,7 +324,9 @@ export function demoProject() {
         issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
         issue(51, 'DEMO-51 · Address book', { body: 'A customer keeps the addresses they send to.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
-        issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7' }),
+        // Finished some days ago, so Done has tickets to fold under "older".
+        ...['Price list', 'Stock count', 'Shop opening hours', 'Contact page'].map((name, i) => issue(31 + i, `DEMO-${31 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (3 + i * 2)) })),
+        issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n\n## Finished\n\n- [ ] #31\n- [ ] #32\n- [ ] #33\n- [ ] #34' }),
       ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),

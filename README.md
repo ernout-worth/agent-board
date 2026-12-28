@@ -125,6 +125,10 @@ The screen Feedback is under the tab Input, which comes after Board. A project h
 
 Every epic has its own lane across the columns. Lanes with work under way come first. A lane where everything is done starts collapsed, unless all lanes are done. Click a lane's name to collapse or expand it; your browser remembers it. A ticket that several epics list goes to its parent on GitHub, otherwise to the first epic that lists it.
 
+Above the board, **All tickets** and **Needs you** show all cards or only those under "Waiting for you" on Home; a line says when something else waits there. A column heading is a button that shows only that column, and a total in the head of an epic ("2 ready") does the same for that epic. A second click, **All columns** or the cross brings the columns back. Both are off again when you leave the screen; the list of epics is remembered per project. When a filter hides a ticket that waits for you, a line names it.
+
+**Done** lists the tickets that came there in the last two days. Older ones are folded per epic under "older", and your browser remembers what you opened. A link with `data-want-spot="column-<id>"` opens the board with that one column.
+
 New commits on a PR make its report out of date, so the ticket goes back to Pre-review.
 
 ## The buttons

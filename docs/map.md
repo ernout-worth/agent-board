@@ -63,7 +63,7 @@ Toont het werk in zes tabs (Home, Context, Board, Input, Designs, Tests & releas
 - from Gebruiker: klikken [A]
 
 ## Board
-De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont het oordeel van de reviewer: zou samenvoegen, of zou nog niet samenvoegen. Wacht het op een ander ticket, dan staat dat erbij.
+De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont het oordeel van de reviewer: zou samenvoegen, of zou nog niet samenvoegen. Wacht het op een ander ticket, dan staat dat erbij. "Needs you" toont alleen de tickets die op de gebruiker wachten, een kolomkop alleen die kolom, en Done noemt de tickets van de laatste twee dagen; oudere staan opgevouwen.
 - place: in Pagina van het bord
 - technical: src/board.mjs
 
@@ -173,6 +173,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D56 Gegevens op deze computer: Gaan de keuzes van de lead naar GitHub? Nee. Ze staan in data/, en git negeert die.
 - D60 Team: Is een klik op een keuze een go voor meer? Nee. Het is het antwoord op die ene vraag, en wat de lead daarna mag staat per soort antwoord in zijn rol.
 - D57 Claude desktop: Staat een chat er nog als zijn keuze al op het bord staat? Nee. Dan staat alleen de keuze er, met een knop naar de chat, zolang de lead haar niet heeft afgehandeld.
+- D146 Board: Staan onder "Needs you" dezelfde tickets als op Home? Ja: beide lezen dezelfde lijst, dus een ticket kan niet op de een wachten en op de ander niet.
 - D58 Board: Wanneer staat een ticket op Done? Als het issue dicht is en er geen pull request meer open staat voor het ticket. Staat er nog wel een open pull request, dan bepaalt die de kolom (Building, Pre-review of Your review, met dezelfde regels als bij een open issue), telt het ticket mee onder "Waiting for you" en zegt de kaart in tekst dat het issue dicht is en de pull request nog open. Het bord sluit of heropent nooit een issue.
 
 - D53 Gegevens op deze computer: Komt de terugblik in de repository? Nee. De terugblik en de uitkomst per punt staan bij het plan in data/, ook bij een openbare repository. Het ticket toont bij elk punt de uitkomst (alleen hier, in de hele oplossing aangepakt, of ervan geleerd); Home toont het geheel onder het plan.

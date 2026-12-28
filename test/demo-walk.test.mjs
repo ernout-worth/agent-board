@@ -136,7 +136,7 @@ const PARTS = {
   designs: ['demo', (d, p) => has(p.designs, d.designs[0].title, `/designs/demo/${d.designs[0].file}`)],
   choices: ['demo', (d, p) => has(p.home, 'Which payment provider should the shop start with?', 'class="verdict choice"')],
   chats: ['demo', (d, p) => has(p.home, escaped(d.chats[1].title), 'class="verdict chat"')],
-  columns: ['demo', (d, p) => d.columns.every((c) => has(p.board, `<h2>${c.title} `))],
+  columns: ['demo', (d, p) => d.columns.every((c) => has(p.board, `data-board-column="${c.id}" aria-pressed="false">${c.title} `))],
   cards: ['demo', (d, p) => d.cards.some((c) => has(p.board, `<span class="name">${escaped(c.name)}</span>`))],
   epics: ['demo', (d, p) => has(p.stories, `<section class="epic">`, escaped(d.epics[0].name))],
 };

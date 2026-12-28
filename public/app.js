@@ -78,11 +78,13 @@ function render() {
     const typing = /^(fb-reason|idea-text|req-text|(panel-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
+    // So does the keyboard on a filter of the Board.
+    const filterId = /^(show-|column-|total-|all-|epic$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
     $('view').innerHTML = html;
     if (typing) {
       $(typingId)?.focus();
       $(typingId)?.setSelectionRange(...caret);
-    }
+    } else if (filterId) $(filterId)?.focus({ preventScroll: true });
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
     fit.disconnect();
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
