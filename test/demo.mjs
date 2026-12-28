@@ -346,6 +346,9 @@ export function demoProject() {
         issue(12, 'DEMO-12 · Gift cards', { body: '**Depends on:** #3, #5\n\n## Done when\n\n- [ ] A customer can buy a gift card.' }),
         issue(50, 'DEMO-13 · Order receipts', { ...CLOSED, body: 'Closed by hand, before its pull request was merged.' }), // issue closed, pull request still open
         issue(7, 'DEMO-7 · Audit log', { body: '**Depends on:** #2, #3' }),
+        // Two small tickets built together: one pull request closes both.
+        issue(23, 'DEMO-14 · Sort the orders by date', { body: '**Depends on:** #1\n**Sensitive:** no\n\n## Done when\n\n- [ ] The newest order is at the top.' }),
+        issue(24, 'DEMO-15 · Show the order date', { body: '**Depends on:** #23\n**Sensitive:** no\n\n## Done when\n\n- [ ] Every order shows its date.' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),
         issue(10, 'Search should remember my last query', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web'], body: 'I search for the same thing every day. Could it remember it?\n\nReported by user u-1177.', createdAt: hours(28) }),
         issue(13, 'Order list is slow after 100 orders', { labels: ['feedback', 'kind:bug', 'level:medium', 'env:api', 'status:accepted'], body: 'The list takes several seconds.\n\nReported by user u-3050.', createdAt: hours(40) }),
@@ -362,7 +365,7 @@ export function demoProject() {
         issue(51, 'DEMO-51 · Address book', { body: 'A customer keeps the addresses they send to.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
-        issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7' }),
+        issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24' }),
       ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
@@ -375,6 +378,7 @@ export function demoProject() {
         pull(426, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
         pull(427, 'DEMO-13 · Order receipts', { closes: [50], branch: 'feature/demo-13-receipts', headSha: sha('f') }),
         addressPull(),
+        pull(428, 'DEMO-14, DEMO-15 · Orders by date', { closes: [23, 24], branch: 'feature/demo-14-demo-15-order-dates', headSha: sha('8') }),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
         pull(28, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
@@ -449,6 +453,10 @@ export function demoProject() {
     reports: () => ({
       ...olderReports().reviews,
       422: FIX_REPORT(),
+      428: {
+        pr: 428, headSha: sha('8'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['The list of orders now shows the newest order first, with its date.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'Both tickets do what they ask.', summary: 'Demo report of two tickets built together.', conventions: 'Read docs/conventions.md: nothing in it applied to this change.',
+        checked: ['Every "Done when" line of both tickets'], findings: [],
+      },
       429: {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
         checked: ['The diff against the ticket'],
