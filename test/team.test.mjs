@@ -10,57 +10,81 @@ import { issue, pull, session } from './demo.mjs';
 
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
 const settings = JSON.parse(await read('team/settings.json'));
+// Made up, for the tests about raising a role: the lead is lighter than every role that is raised.
+const invented = {
+  roles: {
+    lead: { model: 'made-up-sonnet', effort: 'medium' },
+    coder: { model: 'made-up-sonnet', effort: 'medium', hard: { model: 'made-up-opus', effort: 'high' } },
+    reviewer: { model: 'made-up-opus', effort: 'high' },
+    security: { model: 'made-up-opus', effort: 'high', perProject: true },
+  },
+};
 const project = { id: 'demo', name: 'Demo', repo: 'example/demo', dir: 'C:/demo', designs: 'ux' };
 const board = (over) => buildBoard({ repo: 'example/demo', issues: [], prs: [], sessions: [], reports: {}, ...over });
 const start = (over) => startInstructions({ project, settings, boardDir: 'C:/board', target: {}, ...over });
+const message = (r) => r.then?.message ?? r.prompt;
 const brief = (status) => ({ slug: 'x', name: 'X', status, path: 'C:/board/data/demo/briefs/x.md' });
 
-test('every role in the settings has a role file', () => {
+test('the real settings are valid, and every role in them has a model, an effort and a role file', () => {
   assert.deepEqual(settingsProblems(settings), []);
-  for (const role of Object.keys(settings.roles)) assert.ok(existsSync(new URL(`../team/roles/${role}.md`, import.meta.url)), role);
+  for (const [role, s] of Object.entries(settings.roles)) {
+    assert.ok(s.model && s.effort, role);
+    assert.ok(existsSync(new URL(`../team/roles/${role}.md`, import.meta.url)), role);
+  }
+  assert.equal(settings.roles.security.perProject, true);
   assert.equal(settingsProblems({ roles: { coder: { model: 'gpt', effort: 'huge' } } }).length, 2);
 });
 
 test('the architect only starts from an approved brief', () => {
   assert.throws(() => start({ role: 'architect', target: { brief: brief('draft') } }), /not approved/);
-  assert.match(start({ role: 'architect', target: { brief: brief('approved') } }).then.message, /briefs\/x\.md/);
+  assert.match(message(start({ role: 'architect', target: { brief: brief('approved') } })), /briefs\/x\.md/);
 });
 
 test('non-negotiables and diagrams go to every role that works from the brief', () => {
   const from = { ...brief('approved'), epic: 9, dir: 'C:/board/data/demo/briefs/x', files: [{ name: 'flow.bpmn' }], body: '## Non-negotiables\n- No accounts\n\n## Why\nBecause' };
   const { cards } = board({ issues: [issue(1, 'A-1 · One')] });
-  const texts = [start({ role: 'architect', target: { brief: from } }).then.message, start({ role: 'coder', target: { card: cards[0] }, parent: from }).prompt];
+  const texts = [message(start({ role: 'architect', target: { brief: from } })), message(start({ role: 'coder', target: { card: cards[0] }, parent: from }))];
   for (const text of texts) assert.match(text, /briefs\/x\/flow\.bpmn[\s\S]+always hold[\s\S]+- No accounts$/);
-  assert.doesNotMatch(start({ role: 'coder', target: { card: cards[0] } }).prompt, /non-negotiable/);
+  assert.doesNotMatch(message(start({ role: 'coder', target: { card: cards[0] } })), /non-negotiable/);
 });
 
 test('a role above the lead is raised after it starts, others start directly', () => {
   const { cards } = board({ issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two', { body: 'Depends on: #1' })], prs: [] });
-  const coder = start({ role: 'coder', target: { card: cards[0] } });
-  assert.deepEqual([coder.raise, coder.model, coder.title, 'then' in coder], [false, settings.roles.coder.model, 'A-1 · One', false]);
-  const hard = start({ role: 'coder', hard: true, target: { card: cards[0] } });
-  assert.deepEqual([hard.raise, hard.model, hard.then.model], [true, settings.roles.lead.model, settings.roles.coder.hard.model]);
+  const { lead, coder: set } = invented.roles;
+  const go = (over) => start({ role: 'coder', target: { card: cards[0] }, settings: invented, ...over });
+  const coder = go({});
+  assert.deepEqual([coder.raise, coder.model, coder.title, 'then' in coder], [false, set.model, 'A-1 · One', false]);
+  const hard = go({ hard: true });
+  assert.deepEqual([hard.raise, hard.model, hard.then.model], [true, lead.model, set.hard.model]);
   // With a stronger lead, only what is really above it needs a click.
-  const strong = start({ role: 'coder', hard: true, target: { card: cards[0] }, lead: { model: 'claude-opus-5-5', effort: 'medium' } });
-  assert.deepEqual([strong.raise, strong.model, strong.effort, strong.then.model, strong.then.effort], [true, 'claude-opus-5-5', 'medium', undefined, 'high']);
+  const strongLead = { model: set.hard.model, effort: lead.effort };
+  const strong = go({ hard: true, lead: strongLead });
+  assert.deepEqual([strong.raise, strong.model, strong.effort, strong.then.model, strong.then.effort], [true, set.hard.model, strongLead.effort, undefined, set.hard.effort]);
   assert.match(strong.tell, /not started[\s\S]+Allow once/);
   assert.match(hard.tell, /Allow twice/);
-  assert.equal(start({ role: 'coder', hard: true, target: { card: cards[0] }, lead: { model: 'claude-opus-5-5', effort: 'high' } }).raise, false);
-  assert.throws(() => start({ role: 'coder', target: { card: cards[0] }, lead: { model: 'x' } }), /--lead/);
+  assert.throws(() => go({ lead: { model: 'x' } }), /--lead/);
   assert.equal(coder.cwd, 'C:\\demo');
-  assert.throws(() => start({ role: 'coder', target: { card: cards[1] } }), /waits on A-1/);
-  assert.throws(() => start({ role: 'reviewer', target: { card: cards[0] } }), /pull request/);
+  assert.throws(() => go({ target: { card: cards[1] } }), /waits on A-1/);
+  assert.throws(() => go({ role: 'reviewer' }), /pull request/);
+});
+
+test('a lead as heavy as the hard coder starts that role directly', () => {
+  const { cards } = board({ issues: [issue(1, 'A-1 · One')] });
+  const { hard } = invented.roles.coder;
+  const even = start({ role: 'coder', hard: true, target: { card: cards[0] }, settings: invented, lead: { ...hard } });
+  assert.deepEqual([even.raise, even.model, even.effort, 'then' in even], [false, hard.model, hard.effort, false]);
+  assert.match(even.prompt, /You are the coder/);
 });
 
 test('muted roles skip the reasoning, others do not', () => {
   const { cards } = board({ issues: [issue(1, 'A-1 · One')] });
-  const coder = (over, mute) => start({ role: 'coder', target: { card: cards[0] }, settings: { ...settings, mute }, ...over }).prompt;
+  const coder = (over, mute) => start({ role: 'coder', target: { card: cards[0] }, settings: { ...invented, mute }, ...over }).prompt;
   assert.doesNotMatch(coder({}, []), /muted/);
-  assert.doesNotMatch(coder({}, ['scrum']), /muted/);
+  assert.doesNotMatch(coder({}, ['security']), /muted/);
   for (const text of [coder({}, ['coder']), coder({}, ['all']), coder({ mute: true }, [])]) assert.match(text, /You are muted/);
   // Also for a role whose brief comes after the click.
-  assert.match(start({ role: 'coder', hard: true, mute: true, target: { card: cards[0] } }).then.message, /You are muted/);
-  assert.match(settingsProblems({ ...settings, mute: ['codr'] })[0], /mute/);
+  assert.match(start({ role: 'coder', hard: true, mute: true, settings: invented, target: { card: cards[0] } }).then.message, /You are muted/);
+  assert.match(settingsProblems({ ...invented, mute: ['codr'] })[0], /mute/);
 });
 
 test('a reviewer session is shown with the PR but is not the builder', () => {
@@ -198,16 +222,14 @@ test('the status counts the open findings of a security report about the newest 
 
 test('the security specialist starts only where the role is on, with the right job', () => {
   const on = { ...project, roles: ['security'] };
-  const go = (over) => start({ role: 'security', project: on, ...over });
+  const go = (over) => start({ role: 'security', project: on, settings: invented, ...over });
   const said = (r) => r.then.message;
   const approved = { ...brief('approved'), body: '## Non-negotiables\n- No leaks\n\n## Why\nBecause' };
   const { cards } = board({ issues: [issue(1, 'A-1 · One')], prs: [pull(5, 'A-1 · One', { closes: [1] })], reports: { 5: { headSha: 'a'.repeat(40), findings: [] } } });
   const card = { ...cards[0], reportCurrent: true };
-  assert.match(settings.roles.security.model + settings.roles.security.effort, /opus.*high/);
-  assert.equal(settings.roles.security.perProject, true);
   // Off for the project: refused, with the command to turn it on.
-  assert.throws(() => start({ role: 'security' }), /not on for Demo[\s\S]+role demo security on/);
-  assert.throws(() => start({ role: 'security', project: { ...project, roles: [] } }), /not on/);
+  assert.throws(() => go({ project }), /not on for Demo[\s\S]+role demo security on/);
+  assert.throws(() => go({ project: { ...project, roles: [] } }), /not on/);
   // The first docs/security.md: no ticket, no brief.
   const first = go({});
   assert.equal(first.title, 'Security: Demo');
@@ -234,7 +256,7 @@ test('the security specialist starts only where the role is on, with the right j
 
 test('the architect hears about Sensitive only when the security role is on', () => {
   const line = /\*\*Sensitive:\*\* yes, <reason>/;
-  const plan = (p) => start({ role: 'architect', project: p, target: { brief: brief('approved') } }).then.message;
+  const plan = (p) => message(start({ role: 'architect', project: p, target: { brief: brief('approved') } }));
   assert.match(plan({ ...project, roles: ['security'] }), line);
   assert.doesNotMatch(plan(project), /Sensitive/);
   assert.doesNotMatch(plan({ ...project, roles: [] }), /Sensitive/);

@@ -71,7 +71,7 @@ The project's Home screen on the board shows these steps and which one is next. 
 An existing project without a README: offer to write one the same way. One without a story: write it from what the repository says, show it, and after the user's go for a commit put it in the README under `## The story`. It is the first thing on the project's Home screen, and the first thing every agent reads.
 
 ## Starting a role
-Run `node team.mjs start <role> <project> <ticket, PR or brief>` in the board's folder. Add `--hard` for a hard ticket, and always `--lead <model> <effort>` with what this session runs on now (`get_session` with "self" tells you), for example `--lead claude-opus-5-5 medium`. It prints the settings and the brief.
+Run `node team.mjs start <role> <project> <ticket, PR or brief>` in the board's folder. Add `--hard` for a hard ticket, and always `--lead <model> <effort>` with what this session runs on now (`get_session` with "self" tells you), for example `--lead claude-opus-5-6 high`. It prints the settings and the brief.
 
 - **Every worker is visible under you.** Every role, from the scrum assistant to the architect, runs in a session of its own that you start with `start_session`, so it is listed under your session and the user can open it and read along. Never use the `Agent` tool or a cloud session for a role, never do a role's work yourself because that is quicker, and never detach a worker. If a session can't be started, say so and stop.
 - After a start, give the user a link to the session, `[<title>](#<session id>)`, and call `mcp__ccd_view__set_transcript_view` with `"view": "thinking"` for it. If that says the session isn't open on the screen, leave it.
