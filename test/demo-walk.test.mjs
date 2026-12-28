@@ -47,7 +47,7 @@ before(async () => {
   copy = await mkdtemp(join(tmpdir(), 'agent-board-walk-'));
   const here = fileURLToPath(new URL('..', import.meta.url));
   for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs')]) await cp(join(here, f), join(copy, f), { recursive: true });
-  const started = await startServer({ args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' } });
+  const started = await startServer({ shared: true, args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' } });
   server = started.server;
   const { port } = started;
   said += started.stderr();

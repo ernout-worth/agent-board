@@ -18,7 +18,8 @@ import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/an
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
-import { addIdea, addRequestIssue, commitMessages, decideFeedback, ideaToTicket, mergePr, readAccounts } from './src/github.mjs';
+import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readIssue, readPrivate, readPull } from './src/github.mjs';
+import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
 import { readBriefs } from './src/local.mjs';
@@ -32,7 +33,7 @@ import { withTickets } from './src/releases.mjs';
 import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
-import { buildWithReports, designPlaces, mapOf, readGitHub, readLocal } from './src/project.mjs';
+import { buildWithReports, designPlaces, mapOf, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
@@ -46,6 +47,9 @@ let projects = demo ? demo.projects : usable(config.projects);
 if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects(join(here, 'config.json'), (list) => list));
 
 const github = new Map(); // project id -> { data, readAt, error, pending }
+const memory = createMemory();
+// With little left of GitHub's limit, a page is read this often.
+const SPARING_MS = 5 * 60_000;
 
 /** config.json can change while the board runs: the lead adds projects there too. */
 const reload = async () => {
@@ -77,11 +81,12 @@ async function fromGitHub(project, force, wait = false) {
   }
   const entry = github.get(project.id) ?? { data: null, readAt: 0, triedAt: 0, error: null, pending: null };
   github.set(project.id, entry);
-  const stale = Date.now() - entry.triedAt > config.refreshSeconds * 1000;
+  const every = config.refreshSeconds * 1000;
+  const stale = Date.now() - entry.triedAt > (limitLow(project.account) ? Math.max(every, SPARING_MS) : every);
   if ((stale || force) && !entry.pending) {
     entry.pending = (async () => {
       try {
-        Object.assign(entry, { data: await readGitHub(project), readAt: Date.now(), error: null });
+        Object.assign(entry, { data: await memory.read(project), readAt: Date.now(), error: null });
       } catch (e) {
         entry.error = e.message;
       } finally {
@@ -94,10 +99,11 @@ async function fromGitHub(project, force, wait = false) {
   return entry;
 }
 
-async function projectData(project, force, wait) {
+/** `asked` is what a click just asked GitHub for, in place of a reading; see `askFresh`. */
+async function projectData(project, force, wait, asked = null) {
   const startedAt = Date.now();
   const [gh, local] = await Promise.all([
-    fromGitHub(project, force, wait),
+    asked ?? fromGitHub(project, force, wait),
     demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
@@ -106,7 +112,10 @@ async function projectData(project, force, wait) {
   // A second review overwrites the report, and a second request the first, so each one that is read gets a copy of its own.
   if (!demo) notices.push(...(await keepReports(here, project.id, local)), ...(await keepFixes(here, project.id, local.fixes)));
   notices.unshift(...(local.notices ?? []));
-  if (gh.error) problems.push(gh.error);
+  const until = !demo && project.repo ? limitUntil(project.account) : null;
+  // The used up limit is said once, with how old the page is, and not again in GitHub's own words.
+  if (until) problems.push(`GitHub’s limit is used up: the board asks again at ${clock(until)}. ${gh.readAt ? `What you see of GitHub was read at ${clock(gh.readAt)}.` : 'Nothing of this project has been read from GitHub yet.'}`);
+  else if (gh.error) problems.push(gh.error);
   const mapUnread = gh.data?.mapUnread ?? null;
   if (mapUnread) problems.push(mapUnread);
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
@@ -117,9 +126,9 @@ async function projectData(project, force, wait) {
   // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
   const board = demo
     ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans) })
-    : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !gh.error) });
+    : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !(gh.stale ?? gh.error)) });
   // Only a reading of GitHub that went well is written down.
-  if (recorder && project.repo && gh.data && !gh.error) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
+  if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {
     // Which report the page shows: a click for another one is refused.
     if (card.pr) Object.assign(card, { reportSeen: seen(card.report, card.reviewerWork), securitySeen: seen(card.securityReport, card.securityWork) });
@@ -182,6 +191,7 @@ async function changeProjects(action, body) {
     if (!projects.some((p) => p.id === body.id)) throw new Refused('That project is not on the board.');
     projects = usable(await saveProjects(file, (list) => list.filter((p) => p.id !== body.id)));
     github.delete(body.id);
+    memory.forget(body.id);
     return { message: 'Removed from the board.' };
   }
   if (action === 'new') {
@@ -201,6 +211,7 @@ async function changeProjects(action, body) {
     throw new Refused(e.message);
   }
   github.delete(project.id);
+  memory.forget(project.id);
   // Read it once before it is saved, so a project that can't be read never gets on the board.
   const entry = await fromGitHub(project, true);
   if (entry.error) {
@@ -214,13 +225,40 @@ async function changeProjects(action, body) {
 /** A mark of one report as it is now, with why another one was not taken. '' for neither. Not the time or "at work". */
 const seen = (report, work) => (report || work?.why ? createHash('sha1').update(JSON.stringify([report ?? null, work?.why ?? null])).digest('hex') : '');
 
+/**
+ * Asks GitHub for one thing at this moment and puts it in the last reading, for a click that must not go on what was read
+ * before. `ask(repo, account)` gives { isPrivate } and `pr` or `issue`. Gives what `projectData` takes: the last reading
+ * with that in it, and `stale` when the rest of it could not be read again.
+ */
+async function askFresh(project, ask) {
+  const entry = await fromGitHub(project, false);
+  if (!entry.data) throw new Refused(entry.error ?? 'GitHub has not been read yet. Try again in a moment.');
+  let found;
+  try {
+    found = await ask(project.repo, project.account);
+  } catch (e) {
+    throw new Refused(e.message);
+  }
+  const put = (list, one) => (list.some((x) => x.number === one.number) ? list.map((x) => (x.number === one.number ? one : x)) : [one, ...list]);
+  const { data } = entry;
+  entry.data = { ...data, isPrivate: found.isPrivate, ...(found.pr && { prs: put(data.prs, found.pr) }), ...(found.issue && { issues: put(data.issues, found.issue) }) };
+  return { data: entry.data, readAt: entry.readAt, error: null, stale: Boolean(entry.error) };
+}
+
 const merging = new Set();
 
 /** One click on the page. Everything is checked again here, on fresh GitHub data. */
 async function act(project, number, action, body) {
-  const data = await projectData(project, true);
+  let asked = null;
+  if (!demo && project.repo) {
+    // Taking a request back is about a file here. So is answering a question while nothing can be asked.
+    if (action === 'withdraw' || (action === 'answer' && limitUntil(project.account))) asked = { ...(await fromGitHub(project, false)), error: null, stale: true };
+    else asked = await askFresh(project, (repo, account) => readPull(repo, account, number));
+  }
+  const data = await projectData(project, false, false, asked);
   // A map that could not be read changes nothing about a pull request, so it stops no click.
-  const stops = data.problems.find((p) => p !== data.mapUnread);
+  const local = action === 'withdraw' || action === 'answer';
+  const stops = data.problems.find((p) => p !== data.mapUnread && !(local && limitUntil(project.account)));
   if (stops && !demo) throw new Refused(stops);
   const card = data.cards.find((x) => x.pr?.number === number);
   if (!card) throw new Refused(`PR #${number} is not on this board.`);
@@ -298,7 +336,7 @@ const deciding = new Set();
 /** Accept or reject a report, or save the order of the accepted ones. Checked again here, on fresh GitHub data. */
 async function decide(project, route, body) {
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
-  const entry = await fromGitHub(project, true);
+  const entry = route.order || demo ? await fromGitHub(project, true) : await askFresh(project, (repo, account) => readIssue(repo, account, route.number));
   if (entry.error) throw new Refused(entry.error);
   const { issues = [], isPrivate = false } = entry.data ?? {};
   const reports = issues.filter((i) => i.labels.includes('feedback'));
@@ -356,7 +394,7 @@ const ticketing = new Set();
 /** Make a ticket of an idea: the same issue, in the same private repository. Checked again on fresh GitHub data. */
 async function ideaTicket(project, number) {
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
-  const entry = await fromGitHub(project, true);
+  const entry = demo ? await fromGitHub(project, true) : await askFresh(project, (repo, account) => readIssue(repo, account, number));
   if (entry.error) throw new Refused(entry.error);
   const { issues = [], isPrivate = false } = entry.data ?? {};
   const issue = issues.find((i) => i.number === number);
@@ -382,7 +420,7 @@ const typing = new Set();
 /** A new idea, typed on the page: an issue with the label `idea` on GitHub, and a request file for the lead. Checked again on fresh GitHub data. */
 async function typeIdea(project, body) {
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
-  const entry = await fromGitHub(project, true);
+  const entry = demo ? await fromGitHub(project, true) : await askFresh(project, async (repo, account) => ({ isPrivate: await readPrivate(repo, account) }));
   if (entry.error) throw new Refused(entry.error);
   const isPrivate = entry.data?.isPrivate;
   const blocked = ideaBlocks(isPrivate);

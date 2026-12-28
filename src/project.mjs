@@ -36,27 +36,33 @@ export function mapOf({ repo }, map, draft, unread = null) {
   return draft ? { text: draft, url: null, base: repo ? `https://github.com/${repo}/blob/HEAD/docs/map.md` : null, draft: true } : null;
 }
 
+/** What a project has as files on its default branch. `complete` is false when a part could not be read. */
+export async function readFiles({ repo, account }) {
+  let complete = true;
+  // What could not be read does not stop the rest, and `…Unread` says why. A used up limit does stop: it is no answer at all.
+  const orElse = (value, say) => (e) => {
+    if (e.limitUntil) throw e;
+    complete = false;
+    say?.(e.message);
+    return value;
+  };
+  let mapUnread = null;
+  let docsUnread = null;
+  let releasesUnread = null;
+  const [readme, map, docs, releases] = await Promise.all([
+    readReadme(repo, account).catch(orElse(null)),
+    readMap(repo, account).catch(orElse(null, (m) => (mapUnread = m))),
+    readDocs(repo, account).catch(orElse([], (m) => (docsUnread = m))),
+    readReleases(repo, account).catch(orElse(null, (m) => (releasesUnread = m))),
+  ]);
+  if (releases?.error || releases?.incomplete) complete = false;
+  return { readme, map, mapUnread, docs, docsUnread, releases, releasesUnread, complete };
+}
+
 export async function readGitHub({ repo, account }) {
   if (!repo) return { issues: [], prs: [], isPrivate: false, external: {}, readme: null, map: null, docs: [], releases: null };
-  // A map that could not be read does not stop the rest: `mapUnread` says why.
-  let mapUnread = null;
-  const askMap = readMap(repo, account).catch((e) => {
-    mapUnread = e.message;
-    return null;
-  });
-  // The same for the documents and the releases document: the tabs stay away, and `docsUnread` and `releasesUnread` say why.
-  let docsUnread = null;
-  const askDocs = readDocs(repo, account).catch((e) => {
-    docsUnread = e.message;
-    return [];
-  });
-  let releasesUnread = null;
-  const askReleases = readReleases(repo, account).catch((e) => {
-    releasesUnread = e.message;
-    return null;
-  });
-  const [{ issues, prs, isPrivate }, readme, map, docs, releases] = await Promise.all([readRepo(repo, account), readReadme(repo, account), askMap, askDocs, askReleases]);
-  return { issues, prs, isPrivate, readme, map, mapUnread, docs, docsUnread, releases, releasesUnread, external: await readExternal(externalRefs(issues, repo), account) };
+  const [{ issues, prs, isPrivate }, { complete, ...files }] = await Promise.all([readRepo(repo, account), readFiles({ repo, account })]);
+  return { issues, prs, isPrivate, ...files, external: await readExternal(externalRefs(issues, repo), account) };
 }
 
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
