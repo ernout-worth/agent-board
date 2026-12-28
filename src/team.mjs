@@ -581,7 +581,8 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     ...rows(active.filter((c) => c.column === 'review' && !waitsLater(c))).map((c) => {
       // What security does to the verdict, in the words the board shows.
       const why = verdictOf(c)?.why;
-      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${why ? ` Would not merge yet. ${why}` : ''} ${c.pr.url}`;
+      const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${c.advisedWait.reason}` : '';
+      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${why ? ` Would not merge yet. ${why}` : ''}${advised} ${c.pr.url}`;
     }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),

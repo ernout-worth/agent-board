@@ -8,7 +8,7 @@ import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
 import { adviceOf, adviceText, severityTagHtml } from './report-view.js';
-import { conflictBase, conflictTitle, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
+import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
@@ -40,8 +40,10 @@ export function verdictOf(card) {
 /**
  * Whether a pull request stays quiet: it is in no list of "Waiting for you" and its marks don't ask. The one place that decides this
  * (AB-206); `advisedWait` itself only says what the advice is, and that is shown either way.
+ * With an open important finding, of the reviewer or of security, it asks all the same: choosing the fix can start now. Only in
+ * "Your review" can that be chosen; once a fix is asked for, the card is the agent's again and stays quiet.
  */
-export const waitsLater = (card) => Boolean(card.advisedWait);
+export const waitsLater = (card) => Boolean(card.advisedWait) && !(card.column === 'review' && allOpenOf(card).some((f) => f.severity === 'important'));
 
 /** `verdictOf` as a small mark, always with words, and the reason after it when security turns it red. Advised to wait: in quiet text (AB-206). */
 export function verdictHtml(card) {
@@ -69,7 +71,7 @@ export function openMarksHtml(card) {
 /** What the panel says under "Pull request" about those marks. */
 export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is already closed, but this pull request is still open. It is open work, so the ticket is not in Done.</p>' : ''}${card.leftOpen ? '<p>The pull request is merged but the issue is still open. The lead closes the ticket, or writes a new ticket for what is left.</p>' : ''}${card.wontClose ? `<p>This pull request doesn't say <code>Closes #${card.number}</code>, so the ticket stays open after the merge. The coder adds the line.</p>` : ''}`;
 
-/** The mark that stands where the one that asks for the user would, on a pull request that is advised to wait (AB-206). Empty without the advice. */
+/** The advice to wait, as a grey mark (AB-206). Empty without the advice. */
 export const advisedMarkHtml = (card) => (card.advisedWait ? markHtml('later', `Advised to wait for ${card.advisedWait.ref}`) : '');
 
 /** The reviews that would wait for the user, but are better merged later: one per pull request. */

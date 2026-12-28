@@ -31,8 +31,8 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 const { buildBoard } = await import('../src/board.mjs');
 const { holdWaits, readWaits, waitFor, writeWait, removeWait } = await import('../src/waits.mjs');
 const { statusText } = await import('../src/team.mjs');
-const { overviewOf } = await import('../src/overview.mjs');
-const { laterOf, unreadOf, waitingOf } = await import('../public/decision.js');
+const { overviewOf, waitingPart } = await import('../src/overview.mjs');
+const { laterOf, unreadOf, waitingOf, waitsLater } = await import('../public/decision.js');
 const { homeHtml } = await import('../public/home.js');
 const { boardViewHtml } = await import('../public/board-view.js');
 const { countOf, overviewHtml } = await import('../public/overview.js');
@@ -261,4 +261,56 @@ test('advice that goes round hides nothing: every pull request in the circle ask
   assert.deepEqual(board.cards.filter((c) => c.advisedWait).map((c) => c.pr.number), [51]);
   // The line says nothing was hidden, so it doesn't stand in the way of "Nothing is waiting for you".
   assert.equal(unreadOf({ notices: ['The advice to wait goes round: PR #51 waits for itself, so it asks for you as usual.'] }), null);
+});
+
+// The user's choice: with an open important finding it asks for them all the same, because the fix can be chosen now.
+const finding = (severity, over = {}) => ({ severity, kind: 'bug', title: `A ${severity} point`, plain: 'P', why: 'W', comment: 'C', status: 'open', ...over });
+
+function asked({ review = [], security, prs = PRS(), fixes } = {}) {
+  const reports = { 51: report(51), 52: { ...report(52), findings: review } };
+  const board = buildBoard({ repo: 'example/demo', issues: [1, 2, 3].map((n) => ticket(n)), prs, sessions: [], reports, security: security ? { 52: { ...report(52), findings: security } } : {}, fixes });
+  holdWaits(board.cards, { 52: advice(52, 51) });
+  return { id: 'demo', name: 'Demo', repo: 'example/demo', ...board, briefs: [], chats: [], choices: [], requests: [], plans: [], problems: [], notices: [], docs: [], releases: null, steps: null, specQuestions: 0 };
+}
+const asksFor52 = (d) => waitingOf(d).some((x) => x.card.pr.number === 52);
+
+test('an important finding makes an advised pull request ask, and every number counts it', () => {
+  for (const [from, d] of [['review', asked({ review: [finding('important')] })], ['security only', asked({ security: [finding('important')] })]]) {
+    assert.ok(asksFor52(d), from);
+    assert.equal(waitingOf(d).length, 2, `${from}: PR 51 and the bundle of PR 52, once`);
+    assert.deepEqual(laterOf(d), [], from);
+    assert.equal(countOf(d), 2, from);
+    assert.equal(countOf(waitingPart(d)), 2, `${from}: Overview`);
+    // The advice stays on the row, the card, the panel and in the question before merging.
+    assert.match(home(d), /Advised to wait for AB-1[\s\S]*Both change the same list\./, from);
+    assert.doesNotMatch(home(d), /better merged later/, from);
+    assert.match(board(d), /Advised to wait for AB-1/, from);
+    assert.doesNotMatch(board(d), /is-later|verdict-quiet|better merged later/, from);
+    assert.match(panel(d, 2), /class="advised">Both change the same list\./, from);
+    for (const c of d.cards) c.mergeBlocks = [];
+    state.data = d;
+    askMerge(of(d, 2));
+    assert.match(panel(d, 2), /<p id="confirm-text"><strong>The advice is to wait for AB-1: Both change the same list\./, from);
+    const status = statusText({ name: 'Demo', cards: d.cards, columns: d.columns });
+    assert.match(status, /## Waiting for the user\n(- .*\n)*- AB-2 · Thing 2, AB-3 · Thing 3: review report is in, 1 open findings\..*Advised to wait for AB-1\. Both change the same list\./, from);
+    assert.doesNotMatch(status, /## Advised to wait/, from);
+  }
+});
+
+test('with only minor findings, a solved important one or a fix that is asked for, the advised pull request stays quiet', () => {
+  const asksNow = asked({ review: [finding('important')] });
+  assert.ok(asksFor52(asksNow));
+  for (const [why, d] of [
+    ['minor only', asked({ review: [finding('minor')], security: [finding('minor')] })],
+    ['solved', asked({ review: [finding('important', { status: 'resolved' })], security: [finding('important', { status: 'resolved' })] })],
+  ]) {
+    assert.ok(!asksFor52(d), why);
+    assert.equal(laterOf(d).length, 1, why);
+    assert.equal(countOf(d), 1, why);
+  }
+  const sent = asked({ review: [finding('important')], fixes: { 52: { pr: 52, headSha: sha, kind: 'fix' } } });
+  assert.equal(of(sent, 2).column, 'building');
+  assert.ok(waitsLater(of(sent, 2)));
+  assert.ok(!asksFor52(sent));
+  assert.match(board(sent), /class="card is-later" href="#\/demo\/board\/2"/);
 });

@@ -60,7 +60,7 @@ node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
 node team.mjs watch [project]            waits until the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board
 node team.mjs fix-sent <project> <PR number>
-node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board does not ask the user yet
+node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
 node team.mjs wait <project> <PR number> off
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>

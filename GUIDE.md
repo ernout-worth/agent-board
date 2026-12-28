@@ -184,7 +184,7 @@ Is it only on GitHub and not on your laptop yet? Ask the lead to clone it first.
 
 For the architect, the reviewer and sometimes the designer, Claude asks you in the lead's session to allow a stronger model or more effort. Click **Allow**. Until then that agent only waits: it shows the lower setting and does nothing.
 
-**Better merged later.** Sometimes the lead advises to merge one pull request before another. That other one is then grey and says what it waits for, and does not count as waiting for you; a line under "Waiting for you" opens it. You can still merge it, and it asks for you again when the first one is merged or closed.
+**Better merged later.** Sometimes the lead advises to merge one pull request before another. That other one is then grey and says what it waits for, and does not count as waiting for you; a line under "Waiting for you" opens it. You can still merge it, and it asks for you again when the first one is merged or closed. With an important finding that is still open it does ask for you right away, because you can already choose the fix; the advice stays next to it.
 
 **Small tickets together.** The architect may propose to build two or three small tickets of a plan in one go. The lead says which ones when it asks whether the tickets may be placed; say you want them one by one if you prefer. Bundled tickets show as one row on Home. On Board their cards stand together, joined with a dotted line, also when the bundle is only planned. When you merge it, all of them go in.
 
