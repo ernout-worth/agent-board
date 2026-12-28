@@ -1,7 +1,7 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { MERGED_HERE, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -116,7 +116,9 @@ function decisionHtml(card, r, d) {
     // What security does to the verdict is said again here: the mark above may be scrolled out of view.
     const why = verdictOf(card)?.why;
     const warning = why ? ` ${esc(why)}` : '';
-    return `${reviewed}<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${goesAlongText(card)}${left}${warning}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
+    // The advice comes first: it is why the board did not ask for this merge.
+    const advised = card.advisedWait ? `<strong>The advice is to wait for ${esc(card.advisedWait.ref)}: ${esc(card.advisedWait.reason)}</strong><br>` : '';
+    return `${reviewed}<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text">${advised}<strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${goesAlongText(card)}${left}${warning}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
   const to = `${state.data.id}/prs/${pr.number}`;
@@ -306,12 +308,13 @@ export function ticketHtml(card, d, r) {
   const { pr } = card;
   const others = (card.together ?? []).map((t) => `<a href="${esc(href({ ...r, item: t.id }))}">${esc(t.key ? `${t.key} · ${t.name}` : t.name)}</a>`).join(', ');
   const head = `<header class="panel-head">
-      <p><span class="ref">${esc(refOf(card))}</span> <span class="tag state-${card.column}">${esc(column)}</span></p>
+      <p><span class="ref">${esc(refOf(card))}</span> <span class="tag${waitsLater(card) ? '' : ` state-${card.column}`}">${esc(column)}</span> ${advisedMarkHtml(card)}</p>
       <button type="button" class="quiet" data-close>Close</button>
       <h2 id="panel-title">${esc(card.name)}</h2>
       ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
+    ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
   // In a review, "My review is done" that is said already stands with the buttons, not once more under Details.
   const own = justMerged.has(pr?.url) || (review && card.fix?.kind === 'reviewed') ? '' : reviewedHtml(card);

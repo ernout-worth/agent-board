@@ -3,8 +3,8 @@ import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, hooks, href, ic, link, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
-import { answeredChoices, briefWaitsFor, leadsBrief, oneRowEach, unreadOf, waitingHeadHtml, waitingOf, withRoleText } from './decision.js';
-import { cardRowHtml, choiceRowHtml, toBoardHtml, waitListHtml } from './waiting.js';
+import { answeredChoices, briefWaitsFor, laterOf, leadsBrief, oneRowEach, unreadOf, waitingHeadHtml, waitingOf, withRoleText } from './decision.js';
+import { cardRowHtml, choiceRowHtml, laterHtml, toBoardHtml, waitListHtml, waitRowHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
 import { latestHtml } from './releases.js';
@@ -79,7 +79,7 @@ const openedLists = new Set();
 
 /** What Home lists under "Waiting for you": the heading, a refused answer and the rows. The overview counts the same rows. */
 const waitingListHtml = (d, waiting, unread) =>
-  `${waitingHeadHtml(waiting.length, ic('check'), unread)}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d), opened: openedLists.has(d.id) }) : ''}`;
+  `${waitingHeadHtml(waiting.length, ic('check'), unread)}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d), opened: openedLists.has(d.id) }) : ''}${laterHtml(laterOf(d).map((c) => waitRowHtml(d, c)), waiting.length, { fold: 'home/later', open: foldsOf(d)['home/later'] })}`;
 
 /** "Show n more" and "Show fewer". The keyboard goes to the first row that was opened, and stays on the button when the list closes. */
 function toggleWaiting(first) {
@@ -104,7 +104,7 @@ function startingWaitsHtml(d) {
   const waiting = waitingOf(d);
   const unread = unreadOf(d) != null;
   const answered = answeredChoices(d);
-  if (!waiting.length && !unread && !answered.length && !refusedChoicesHtml(d)) return '';
+  if (!waiting.length && !laterOf(d).length && !unread && !answered.length && !refusedChoicesHtml(d)) return '';
   const lead = withLeadHtml(d, answered);
   return `<div class="fits"><section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}</section></div>${lead ? `<div class="fits">${lead}</div>` : ''}`;
 }

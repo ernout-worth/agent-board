@@ -310,6 +310,8 @@ export function demoProject() {
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
     reviewAnswers: () => reviewGiven,
+    // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
+    waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
@@ -360,6 +362,11 @@ export function demoProject() {
         // Two small tickets built together: one pull request closes both.
         issue(23, 'DEMO-14 · Sort the orders by date', { body: '**Depends on:** #1\n**Sensitive:** no\n\n## Done when\n\n- [ ] The newest order is at the top.' }),
         issue(24, 'DEMO-15 · Show the order date', { body: '**Depends on:** #23\n**Sensitive:** no\n\n## Done when\n\n- [ ] Every order shows its date.' }),
+        // A bundle that is only planned (the plan says so), and one a coder is building now.
+        issue(71, 'DEMO-16 · Sort the products by name', { body: '**Sensitive:** no' }),
+        issue(72, 'DEMO-17 · Filter the products', { body: '**Sensitive:** no' }),
+        issue(73, 'DEMO-18 · Keep the stock per product', { body: '**Sensitive:** no' }),
+        issue(74, 'DEMO-19 · Say when a product is sold out', { body: '**Sensitive:** no' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),
         issue(10, 'Search should remember my last query', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web'], body: 'I search for the same thing every day. Could it remember it?\n\nReported by user u-1177.', createdAt: hours(28) }),
         issue(13, 'Order list is slow after 100 orders', { labels: ['feedback', 'kind:bug', 'level:medium', 'env:api', 'status:accepted'], body: 'The list takes several seconds.\n\nReported by user u-3050.', createdAt: hours(40) }),
@@ -450,11 +457,12 @@ export function demoProject() {
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
+      session('demo18', 'DEMO-18, DEMO-19 · Stock of products', { branch: 'feature/demo-18-demo-19-stock' }),
       session('design-gift', 'Design: Gift wrapping', { model: 'claude-opus-5-5' }),
       session('plan-stock', 'Plan: Stock alerts', { model: 'claude-opus-5-5' }),
     ],
     // Plans: one with a security report, as the architect and the security specialist leave them.
-    plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.',
+    plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.\n\n## Bundles\n\n- DEMO-16, DEMO-17: both change the list of products.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.',
       outcomes: [
         { pr: 429, report: 'review', title: 'The error message tells whether an email address exists', outcome: 'here', note: 'Left as it is in this pull request; the message is the same on every page.', ticket: null },
         { pr: 429, report: 'review', title: 'The e-mail check is written twice', outcome: 'broad', note: 'One check for every page that asks for an e-mail address.', ticket: 'DEMO-5' },

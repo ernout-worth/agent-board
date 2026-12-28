@@ -70,7 +70,7 @@ Toont het werk in zes tabs (Home, Context, Board, Input, Designs, Tests & releas
 - from Gebruiker: klikken [A]
 
 ## Board
-De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont één oordeel over de pull request: zou samenvoegen, of zou nog niet samenvoegen. Het is dat van de reviewer, tenzij het securityrapport een belangrijk punt open heeft of niet te lezen is; dan is het rood, met de reden. Wacht het op een ander ticket, dan staat dat erbij. "Needs you" toont alleen de tickets die op de gebruiker wachten, een kolomkop alleen die kolom, en Done noemt de tickets van de laatste twee dagen; oudere staan opgevouwen.
+De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont één oordeel over de pull request: zou samenvoegen, of zou nog niet samenvoegen. Het is dat van de reviewer, tenzij het securityrapport een belangrijk punt open heeft of niet te lezen is; dan is het rood, met de reden. Wacht het op een ander ticket, dan staat dat erbij. "Needs you" toont alleen de tickets die op de gebruiker wachten, een kolomkop alleen die kolom, en Done noemt de tickets van de laatste twee dagen; oudere staan opgevouwen. Tickets die samen gebouwd worden, of volgens een plan samen gebouwd gaan worden, staan als één groep onder elkaar, met een stippellijn ertussen.
 - place: in Pagina van het bord
 - technical: src/board.mjs
 
@@ -213,6 +213,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D169 Team: Valt de security specialist mijn product aan? Nee. Hij bedenkt aanvallen op papier, uit de specs, de besluiten en de code, en schrijft geen aanval op die werkt.
 - D199 Team: Kan het team meerdere tickets in één keer bouwen? Ja, twee of drie kleine van hetzelfde plan, met één coder, één pull request en één review; je kiest het per plan. Elk ticket houdt een eigen kaart, en de kaarten gaan samen door de kolommen.
 - D111 Team: Wie schrijft de stories van een prototype? De architect. Hij leest het prototype op één vaste commit en schrijft per story wat het doet, waar je het vindt en wat er al in het product zit. Jij leest ze na; klopt er iets niet, dan zeg je het de lead.
+- D206 Board: Kan de lead een merge tegenhouden? Nee. Hij kan adviseren te wachten, en dan vraagt het bord je nog niet, behalve als er een belangrijk punt openstaat. Samenvoegen kan altijd.
 - D212 Team: Doet de tester bij elk project mee? Ja, tot je hem voor dat project uitzet. Zonder docs/testing.md test hij niets.
 - D110 Gegevens op deze computer: Komen de stories van een prototype in een repository? Nee. Ze staan in data/, ook bij een besloten repository. Alleen wat een ticket ervan nodig heeft, staat in dat ticket, in de eigen repository van het project.
 - D210 Gegevens op deze computer: Hoe weet het bord wat een project heeft klaargezet? Het kijkt naar wat er echt is; alleen "ja", "later" en "niet nodig" worden bewaard, op deze computer.

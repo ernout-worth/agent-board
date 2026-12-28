@@ -239,7 +239,8 @@ test('three tickets move as one: with one session, then one open pull request, t
     assert.deepEqual(together(board), EACH, column);
   }
   const html = boardHtml({ ...page(stages[0][0]), id: 'demo' }, { project: 'demo', view: 'board' });
-  assert.match(html, /Together with AB-2 and AB-3/);
+  // In one column they stand in one group (AB-202).
+  assert.match(html, />Built together · 3 tickets</);
 });
 
 test('a ticket built alone names none', () => {

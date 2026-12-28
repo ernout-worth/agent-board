@@ -1,7 +1,7 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
-import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText, verdictOf, withRoleText } from '../public/decision.js';
+import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
 import { cutTitle, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -590,7 +590,7 @@ const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   const add = (head, rows, max = 12) => {
@@ -606,14 +606,17 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     return b ? !briefWaitsForUser(b, c.turn) : c.column === 'brief' && c.brief?.status === 'approved';
   };
   add('Waiting for the user', [
-    ...rows(active.filter((c) => c.column === 'review')).map((c) => {
+    ...rows(active.filter((c) => c.column === 'review' && !waitsLater(c))).map((c) => {
       // What security does to the verdict, in the words the board shows.
       const why = verdictOf(c)?.why;
-      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${why ? ` Would not merge yet. ${why}` : ''} ${c.pr.url}`;
+      const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${c.advisedWait.reason}` : '';
+      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${why ? ` Would not merge yet. ${why}` : ''}${advised} ${c.pr.url}`;
     }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);
+  add('Advice to wait that goes round, so it counts for none of them. End one: node team.mjs wait <project> <PR number> off', adviceRound);
+  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => waitsLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason} ${c.pr.url}`));
   add('Brief with the lead, not waiting for the user', active.filter(leads).map((c) => {
     const b = briefs.find((x) => `brief-${x.slug}` === c.id);
     const approved = !b || briefState(b).kind === 'approved';

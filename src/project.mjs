@@ -18,6 +18,7 @@ import { readSetupAnswers } from './setup-answers.mjs';
 import { isGitHubTrouble, partNames, roleOn, testerWaiting } from './team.mjs';
 import { takeReports } from './found-reports.mjs';
 import { readTests } from './test-reports.mjs';
+import { holdWaits, readWaits } from './waits.mjs';
 
 const readSettings = async (root) => JSON.parse(await readFile(join(root, 'team', 'settings.json'), 'utf8'));
 
@@ -68,9 +69,9 @@ export async function readGitHub({ repo, account }) {
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
 export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
-  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id), readChoiceFiles(root, project.id)]);
+  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices, { waits, notices: waitNotices }] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id), readChoiceFiles(root, project.id), readWaits(root, project.id)]);
   const [tests, found] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs)]);
-  return { ...sessions, tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices, ...found.notices], briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices, ...found.notices, ...waitNotices], waits, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 /**
@@ -97,12 +98,14 @@ export async function buildWithReports({ project, root, gh, local, take = true }
 export async function readProject(project, root) {
   const [gh, local] = await Promise.all([readGitHub(project), readLocal(project, root)]);
   const board = await buildWithReports({ project, root, gh, local });
+  // The lead gave the advice, so `status` says which of it goes round.
+  const adviceRound = holdWaits(board.cards, local.waits).map((circle) => circle.text);
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: [...local.problems, ...local.notices] });
   let tester = testerWaiting({ project: project.id, cards: board.cards, briefs: local.briefs, plans: local.plans, tests: local.tests });
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];
-  return { tester, securityRole: roleOn(project, 'security'), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft, gh.mapUnread), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  return { tester, adviceRound, securityRole: roleOn(project, 'security'), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft, gh.mapUnread), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */

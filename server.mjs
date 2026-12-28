@@ -29,6 +29,8 @@ import { readOrder, writeOrder } from './src/order.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
+import { planBundles } from './src/bundles.mjs';
+import { holdWaits } from './src/waits.mjs';
 import { withTickets } from './src/releases.mjs';
 import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
@@ -104,7 +106,7 @@ async function projectData(project, force, wait, asked = null) {
   const startedAt = Date.now();
   const [gh, local] = await Promise.all([
     asked ?? fromGitHub(project, force, wait),
-    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   const problems = [...local.problems];
@@ -127,6 +129,10 @@ async function projectData(project, force, wait, asked = null) {
   const board = demo
     ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans) })
     : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !(gh.stale ?? gh.error)) });
+  // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
+  notices.push(...planBundles(board.cards, local.plans));
+  // Which pull requests the lead advised to merge later (AB-206).
+  notices.push(...holdWaits(board.cards, local.waits).map((circle) => circle.notice));
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {

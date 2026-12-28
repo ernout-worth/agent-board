@@ -140,6 +140,7 @@ export const NEVER_ASKED = {
     reviews: 'made by the work',
     setup: 'the answers to this list itself',
     tests: 'made by the work',
+    waits: 'made by the work',
   },
 };
 

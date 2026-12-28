@@ -54,7 +54,8 @@ test('"Needs you" shows every ticket of a bundle, and counts no ticket of it as 
   assert.deepEqual(keys(html), ['A-1', 'A-2', 'A-3']);
   assert.match(html, /Needs you <span class="count">3</);
   assert.match(html, /1 more thing waits for you that is not a ticket/);
-  assert.match(html, /Together with A-2 and A-3/);
+  // The three stand in one group, with one line above them.
+  assert.match(html, />Built together · 3 tickets</);
 });
 
 test('a card shows the verdict about its pull request, red for an important security finding', () => {
