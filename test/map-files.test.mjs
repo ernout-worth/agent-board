@@ -38,7 +38,7 @@ const joined = (pieces = PIECES) => joinMap(MAIN, pieces);
 
 test('a map in one file is read as before, value for value', () => {
   const text = lines('<!-- a comment -->', '# When someone buys', '1. **Buy.** They buy.', '', '# Parts', '', '## Customer', 'Buys.', '- place: left, outside', '', '## Shop', 'Sells things.', 'All day.', '- place: middle', '- steps: 1', '- does: Sells.', '- from Customer: an order [1]', '', '# Decisions', '- [0001](adr/0001-name.md) Shop: Why sell? To live.', '', '# Open questions', '- Shop: Which colour? [0001]', '  - Recommendation: Blue.', '  - Green.');
-  const part = (name, slug, line, more) => ({ name, slug, line, about: '', place: null, outside: false, module: false, parent: null, steps: [], technical: [], does: [], never: [], inside: [], text: [], stories: [], ...more });
+  const part = (name, slug, line, more) => ({ name, slug, line, about: '', place: null, runs: null, outside: false, module: false, parent: null, steps: [], technical: [], does: [], never: [], inside: [], text: [], stories: [], ...more });
   assert.deepStrictEqual(parseMap(text), {
     flows: [{ title: 'When someone buys', steps: [{ id: '1', title: 'Buy.', text: 'They buy.' }] }],
     parts: [part('Customer', 'customer', 7, { about: 'Buys.', place: 'left', outside: true }), part('Shop', 'shop', 11, { about: 'Sells things. All day.', place: 'middle', steps: ['1'], does: ['Sells.'] })],
@@ -354,4 +354,13 @@ test('`status` and `open` name a mistake of a piece once', async (t) => {
     assert.equal(got.out.match(/## Mistakes in the specs map\n- docs\/map\/AB-2\.md line 1:/g)?.length, 1, `${name}: ${got.err}${got.out}`);
     assert.equal(got.out.match(/## Mistakes/g).length, 1, name);
   }
+});
+
+test('two files that say something different about where one part runs are a mistake that names both, and the same place twice is fine', () => {
+  const main = lines('# Parts', '## Team', '- place: middle', '- runs: Web server');
+  const same = parseMap(joinMap(main, [{ name: 'AB-2.md', text: lines('# Parts', '## Team', '- runs: web server') }]));
+  assert.deepEqual([same.problems, same.parts[0].runs], [[], 'Web server']);
+  const other = parseMap(joinMap(main, [{ name: 'AB-2.md', text: lines('# Parts', '## Team', '- does: x', '- runs: A laptop') }]));
+  assert.deepEqual(other.problems, [{ file: 'docs/map/AB-2.md', line: 4, text: '"Team" runs somewhere else in docs/map.md than in docs/map/AB-2.md.' }]);
+  assert.equal(other.parts[0].runs, 'Web server');
 });
