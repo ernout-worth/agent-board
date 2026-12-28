@@ -84,16 +84,17 @@ const RETURNS = [
 /**
  * Older reviews of invented pull requests, so Home can show a kind that comes back (test, duplicate, bug)
  * and one that stayed away (convention). One entry: pull request -> the kinds of its findings, and which of them are in the security report.
- * Their numbers belong to them alone: no ticket, pull request, report or idea of the demo has one of them.
+ * Their numbers belong to them alone: no ticket, pull request, report or idea of the demo has one of them. They are higher than those of the demo's
+ * own pull requests, and the list on Home shows 20, so there are few enough that the reviews of the demo's tickets stay in it.
  */
 const OLDER = {
-  401: ['convention', 'test'], 402: ['convention'], 403: ['convention', 'convention'], 404: ['convention', 'security'], 405: ['docs'], 406: [], 407: ['bug', 'docs'], 408: ['docs'],
-  409: ['docs'], 410: ['bug'], 411: ['duplicate'], 412: ['test', 'duplicate'], 413: ['bug', null], 414: ['duplicate', 'security'], 415: ['test'], 416: ['test', 'duplicate'],
+  401: ['convention', 'test'], 402: ['convention'], 403: ['convention', 'convention'], 404: ['convention', 'security'], 405: ['bug', 'docs'], 406: ['docs'], 407: ['docs'],
+  408: ['bug'], 409: ['duplicate'], 410: ['test', 'duplicate'], 411: ['bug', null], 412: ['duplicate', 'security'], 413: ['test'], 414: ['test', 'duplicate'],
 };
-const SECURITY_OF = { 404: ['security'], 414: ['security'] };
+const SECURITY_OF = { 404: ['security'], 412: ['security'] };
 function olderReports() {
   const report = (pr, kinds) => ({
-    pr, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours((417 - pr) * 20), wouldMerge: true, summary: `Demo report of an invented pull request ${pr}.`, checked: ['The diff against the ticket'],
+    pr, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours((415 - pr) * 20), wouldMerge: true, summary: `Demo report of an invented pull request ${pr}.`, checked: ['The diff against the ticket'],
     findings: kinds.map((kind, i) => ({ severity: 'minor', ...(kind ? { kind } : {}), title: `Invented finding ${i + 1}`, plain: 'Invented for the demo.', why: 'Only for the demo.', file: 'src/demo.ts', line: i + 1, comment: 'Invented.', status: i ? 'open' : 'fixed' })),
   });
   const reviews = Object.fromEntries(Object.entries(OLDER).map(([pr, kinds]) => [pr, report(Number(pr), kinds.filter((k) => k !== 'security'))]));

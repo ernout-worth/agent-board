@@ -262,6 +262,14 @@ test('the project that cannot be read opens with what could not be read, and no 
   assert.equal(said, '');
 });
 
+test('the reviews of the demo tickets are in the list on Home, and every invented older one is older than they are', () => {
+  const { reviewStats, cards } = answers.demo;
+  const own = cards.filter((c) => c.report || c.securityReport).map((c) => c.pr.number);
+  for (const pr of own) assert.match(pages.demo.home, new RegExp(`PR #${pr}</a><span class="bar"`));
+  const at = (mine) => reviewStats.prs.filter((p) => own.includes(p.pr) === mine).map((p) => Date.parse(p.at));
+  assert.ok(Math.max(...at(false)) < Math.min(...at(true)));
+});
+
 /* ---------- the numbers ---------- */
 test('no number of a ticket, pull request, report or idea is used twice in the demo', (t) => {
   let now = Date.now();
