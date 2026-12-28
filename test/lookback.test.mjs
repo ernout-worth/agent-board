@@ -118,8 +118,11 @@ test('a security point is named by its security file, and a project with a secur
   const w = wait({ plans: [], security: { 5: report([finding('Secure point', { severity: 'important' })]) } });
   const text = textOf(start({ waiting: w, project: { id: 'demo', name: 'Demo', repo: 'example/demo', roles: ['security'] } }));
   assert.match(text, /security report `C:\/board\/data\/demo\/reviews\/5-security\.json`, "Secure point"/);
-  assert.match(text, /\*\*Sensitive:\*\* yes/);
-  assert.doesNotMatch(textOf(start()), /Sensitive/);
+  // The sentence itself: the general lines about every draft hold `**Sensitive:** yes` too.
+  assert.match(text, /a draft for a point of a security report gets `\*\*Sensitive:\*\* yes/);
+  // AB-80: a draft of a look-back gets both lines in every project.
+  assert.match(textOf(start()), /every ticket draft[\s\S]+\*\*Sensitive:\*\*[\s\S]+never merges by itself[\s\S]+\*\*Touches:\*\*/);
+  assert.doesNotMatch(textOf(start()), /security specialist/);
 });
 
 test('a look-back refuses without a repository, and when nothing waits, with the reason', () => {
