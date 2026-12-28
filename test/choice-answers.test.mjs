@@ -13,13 +13,14 @@ import { answeredLines, choiceFrom, choiceLines, choicesOnPage, finishChoice, gi
 import { answeredChoices, waitingOf } from '../public/decision.js';
 
 const typing = []; // what the page does when something is typed
-const element = () => ({ addEventListener(type, listener) { if (type === 'input') typing.push(listener); }, focus() {}, textContent: '' });
+const element = () => ({ addEventListener(type, listener) { if (type === 'input') typing.push(listener); }, focus() {}, textContent: '', querySelectorAll: () => [] });
 globalThis.document = { getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
 globalThis.location = { hash: '' };
 globalThis.window = globalThis;
 const { homeHtml } = await import('../public/home.js');
 const { overviewHtml, countOf } = await import('../public/overview.js');
 const { answerClick } = await import('../public/brief-view.js');
+const { focusRow } = await import('../public/merged.js');
 const { hooks, state } = await import('../public/shared.js');
 const { waitingPart } = await import('../src/overview.mjs');
 
@@ -232,6 +233,168 @@ test('a refusal is only said on Home when the choice was gone right after it, ne
     hooks.load = was.load;
     state.data = was.data;
   }
+});
+
+// ---- where the keyboard goes after an answer or an approval (AB-192)
+
+/**
+ * Home as far as the keyboard and the scrolling see it: the rows of "Waiting for you" (`rows()` is read again at every redraw, as the page
+ * is), its heading, the line that says what was answered, and the panel. `log` gets what was focused and scrolled to.
+ */
+async function onPage(rows, run, { hash = '#/demo/home', tops = {} } = {}) {
+  const log = [];
+  const was = { get: document.getElementById, all: document.querySelectorAll, hash: location.hash, projects: state.projects, data: state.data, load: hooks.load, fetch: globalThis.fetch, height: globalThis.innerHeight };
+  const at = (name, over = {}) => ({
+    focus: (options) => log.push(`focus ${name}${options?.preventScroll ? '' : ' and scroll'}`),
+    getBoundingClientRect: () => ({ top: tops[name] ?? 100, height: 300 }),
+    scrollIntoView: (options) => log.push(`scroll ${name} ${options.block}`),
+    matches: () => false,
+    ...over,
+  });
+  const row = ({ choice, ticket }) => {
+    if (choice) return at(`row ${choice}`, { matches: (s) => s === '.choice', querySelector: (s) => (s === `.qa[data-to="demo/choices/${choice}"]` ? {} : null) });
+    const link = at(`link ${ticket}`, { matches: () => true });
+    return at(`row ${ticket}`, { querySelector: (s) => (s === `:scope > a[href="#/demo/home/${ticket}"]` || s === 'a[href]' ? link : null) });
+  };
+  const view = { addEventListener() {}, contains: () => false, querySelectorAll: (s) => (s === '.you .rows > li' ? rows().map(row) : []), querySelector: (s) => (s === '.you h2' ? at('heading') : null) };
+  document.getElementById = (id) => (id === 'view' ? view : id.includes('said-') || id.includes('approve-') ? at(id) : { ...element(), hidden: true });
+  Object.assign(globalThis, { innerHeight: 700 });
+  location.hash = hash;
+  state.projects = [{ id: 'demo', name: 'Demo' }];
+  hooks.load = async () => {};
+  try {
+    await run(log, at);
+  } finally {
+    Object.assign(document, { getElementById: was.get, querySelectorAll: was.all, activeElement: undefined, body: undefined });
+    location.hash = was.hash;
+    Object.assign(state, { projects: was.projects, data: was.data });
+    Object.assign(hooks, { load: was.load });
+    Object.assign(globalThis, { fetch: was.fetch, innerHeight: was.height });
+  }
+}
+const pause = () => new Promise((r) => setTimeout(r, 20));
+/** A click on an option of the question of choice `n`. */
+async function pick(n, scope = `choice-${n}-`, to = `demo/choices/${n}`) {
+  const qa = { dataset: { to, q: ITEM, scope, key: 'k' } };
+  const reply = { dataset: { answerChoice: 'Board' }, closest: () => qa };
+  answerClick({ target: { closest: (s) => (s.includes('data-answer') ? reply : null) } });
+  await pause();
+}
+/** "Yes, approve it" of the brief `returns`, on Home (no scope) or in a panel. */
+async function approve(scope = '') {
+  const box = { dataset: { to: 'demo/briefs/returns', scope } };
+  const yes = { dataset: { approveYes: '' }, closest: () => box };
+  answerClick({ target: { closest: (s) => (s.includes('approve') ? yes : null) } });
+  await pause();
+}
+const accept = (after) => async () => { after(); return { ok: true, json: async () => ({ message: 'ok' }) }; };
+
+test('after an answer on Home the keyboard is on the row that took its place, and the page stays', async () => {
+  let rows = [{ choice: 1 }, { choice: 2 }, { choice: 3 }];
+  await onPage(() => rows, async (log) => {
+    globalThis.fetch = accept(() => { rows = rows.slice(1); });
+    await pick(1);
+    assert.deepEqual(log, ['focus row 2']);
+    // The last one of the list: the first row, and the page moves to it only when its start is out of view.
+    rows = [{ choice: 2 }, { choice: 3 }];
+    log.length = 0;
+    globalThis.fetch = accept(() => { rows = rows.slice(0, 1); });
+    await pick(3);
+    assert.deepEqual(log, ['focus row 2']);
+  });
+});
+
+test('a next row that starts above or below the screen is brought into view, no further than needed', async () => {
+  for (const top of [-20, 600]) {
+    let rows = [{ choice: 1 }, { choice: 2 }];
+    await onPage(() => rows, async (log) => {
+      globalThis.fetch = accept(() => { rows = rows.slice(1); });
+      await pick(1);
+      assert.deepEqual(log, ['focus row 2', 'scroll row 2 nearest'], `top ${top}`);
+    }, { tops: { 'row 2': top } });
+  }
+});
+
+test('after the last thing that waited is answered, the keyboard is on the heading of "Waiting for you"', async () => {
+  let rows = [{ choice: 1 }];
+  await onPage(() => rows, async (log) => {
+    globalThis.fetch = accept(() => { rows = []; });
+    await pick(1);
+    assert.deepEqual(log, ['focus heading']);
+  });
+});
+
+test('a refused answer keeps the keyboard and the text with its question, and the page does not move', async () => {
+  const rows = [{ choice: 1 }, { choice: 2 }];
+  await onPage(() => rows, async (log, at) => {
+    globalThis.fetch = async () => ({ ok: false, text: async () => 'Try again later.' });
+    const option = (text) => ({ ...at(`option ${text}`), dataset: { answerChoice: text } });
+    const qa = (n) => ({ dataset: { to: `demo/choices/${n}`, q: ITEM, scope: `choice-${n}-` }, querySelectorAll: () => [option('Specs'), option('Board')], querySelector: () => at(`field ${n}`) });
+    document.querySelectorAll = () => [qa(2), qa(1)];
+    document.body = {};
+    document.activeElement = document.body;
+    await pick(1);
+    assert.deepEqual(log, ['focus option Board']);
+    log.length = 0;
+    const sent = { dataset: { to: 'demo/choices/1', q: ITEM, scope: 'choice-1-' }, querySelector: () => ({ value: 'Neither, for now' }) };
+    const field = { value: 'Neither, for now', dataset: {}, matches: (s) => s === 'textarea', closest: (s) => (s.startsWith('.qa') ? sent : null) };
+    for (const listener of typing) listener({ target: field });
+    const send = { dataset: { answerSend: '' }, closest: () => sent };
+    answerClick({ target: { closest: (s) => (s.includes('data-answer') ? send : null) } });
+    await pause();
+    assert.deepEqual(log, ['focus field 1']);
+    // What was typed and why it was refused are drawn with the question again.
+    assert.match(homeHtml(project(choicesOnPage([open()]), { id: 'demo', chats: [] }), { project: 'demo' }), /role="alert">Try again later\./);
+    assert.match(homeHtml(project(choicesOnPage([open()]), { id: 'demo', chats: [] }), { project: 'demo' }), />Neither, for now<\/textarea>/);
+  });
+});
+
+test('approving a brief on Home keeps you with the brief, on the line that says you approved it', async () => {
+  let rows = [{ ticket: 'brief-returns' }, { ticket: 'demo-2' }];
+  await onPage(() => rows, async (log) => {
+    globalThis.fetch = accept(() => { rows = rows.slice(1); });
+    await approve();
+    // Not to the row that took the brief's place: the button was lower on Home, and the line is where it was.
+    assert.deepEqual(log, ['focus approve-returns-said and scroll']);
+    // And nothing is remembered for a window that is closed later.
+    log.length = 0;
+    focusRow('#/demo/home/brief-returns');
+    assert.deepEqual(log, []);
+  });
+});
+
+test('an answer that stays in its place keeps the keyboard: in a window on top of Home, and on a Home without that row', async () => {
+  // A question in a brief's own window: the rows under the window have nothing to do with it.
+  let rows = [{ choice: 1 }];
+  await onPage(() => rows, async (log) => {
+    globalThis.fetch = accept(() => {});
+    await pick(1, 'panel-', 'demo/briefs/returns');
+    assert.deepEqual(log, ['focus panel-said-k and scroll']);
+    log.length = 0;
+    // Approved in the window: the row behind it is gone, but the keyboard stays in the window.
+    rows = [{ ticket: 'brief-returns' }];
+    globalThis.fetch = accept(() => { rows = []; });
+    await approve('panel-');
+    assert.deepEqual(log, ['focus panel-approve-returns-said and scroll']);
+  }, { hash: '#/demo/home/brief-returns' });
+  // A new project's Home has no "Waiting for you": the line stays where the button was.
+  await onPage(() => [], async (log) => {
+    globalThis.fetch = accept(() => {});
+    await approve();
+    assert.deepEqual(log, ['focus approve-returns-said and scroll']);
+  });
+});
+
+test('closing the window after approving in it goes to the row that took the brief’s place, not down to "With the lead"', async () => {
+  let rows = [{ ticket: 'demo-2' }, { ticket: 'brief-returns' }, { ticket: 'demo-3' }];
+  await onPage(() => rows, async (log) => {
+    globalThis.fetch = accept(() => { rows = [rows[0], rows[2]]; });
+    await approve('panel-');
+    log.length = 0;
+    location.hash = '#/demo/home';
+    focusRow('#/demo/home/brief-returns');
+    assert.deepEqual(log, ['focus link demo-3']);
+  }, { hash: '#/demo/home/brief-returns' });
 });
 
 // ---- the server and the lead's tool, in a copy of the code with its own data, invented settings and a `gh` that only notes that it was called
