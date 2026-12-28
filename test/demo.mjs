@@ -381,6 +381,8 @@ export function demoProject() {
         issue(21, 'Show delivery times per country', { labels: ['idea', 'epic:3'], body: 'Not an epic, so no epic.', createdAt: hours(23) }),
         issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
         issue(51, 'DEMO-51 · Address book', { body: 'A customer keeps the addresses they send to.' }),
+        // Sensitive, and only the reviewer has reported: it waits in Pre-review for the security report (D59b).
+        issue(53, 'DEMO-53 · Change your email address', { body: '**Sensitive:** yes, sign-in and customer data\n**Part:** Accounts\n\n## Done when\n\n- [ ] A customer can change their email address.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
         // Finished some days ago, so Done has tickets to fold under "older".
@@ -401,6 +403,7 @@ export function demoProject() {
         pull(426, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
         pull(427, 'DEMO-13 · Order receipts', { closes: [50], branch: 'feature/demo-13-receipts', headSha: sha('f') }),
         addressPull(),
+        pull(433, 'DEMO-53 · Change your email address', { closes: [53], branch: 'feature/demo-53-email', headSha: sha('e') }),
         pull(428, 'DEMO-14, DEMO-15 · Orders by date', { closes: [23, 24], branch: 'feature/demo-14-demo-15-order-dates', headSha: sha('8') }),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
@@ -486,6 +489,7 @@ export function demoProject() {
         checked: ['Who can open a receipt'],
         findings: [{ severity: 'important', kind: 'security', title: 'A receipt can be opened without signing in', plain: 'The link in the e-mail shows the receipt to anyone who has it.', ifLeft: 'A forwarded e-mail shows a stranger what a customer bought.', advice: { do: 'now', because: 'It shows customer data to strangers.' }, why: 'Receipts hold personal data.', file: 'src/receipts.ts', line: 21, comment: 'Ask the customer to sign in.', status: 'open' }],
       },
+      423: { pr: 423, headSha: sha('b'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. A customer only sees their own orders.', checked: ['Who can open an order'], findings: [] },
       429: {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],
@@ -545,6 +549,7 @@ export function demoProject() {
         checked: ['The diff against the ticket'],
         findings: [{ severity: 'minor', title: 'The file name has no date', plain: 'Every export is called orders.csv, so a new one replaces the old.', why: 'People lose an earlier export.', file: 'src/export.ts', line: 8, comment: 'Add the date to the file name.', status: 'open' }, { severity: 'question', kind: 'choice', title: 'Should an export keep its old file name?', plain: 'The ticket does not say. A question in the old form has no answers to choose from, so it keeps its tick box.', why: 'Only for the demo.', file: 'src/export.ts', line: 3, comment: 'Invented.', status: 'open' }],
       },
+      433: { pr: 433, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now change the email address they sign in with.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The change works as the ticket says.', summary: 'Demo report. The address changes after a confirmation.', checked: ['The diff against the ticket'], findings: [] },
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
       426: {

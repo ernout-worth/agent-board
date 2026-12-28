@@ -180,7 +180,7 @@ Is it only on GitHub and not on your laptop yet? Ask the lead to clone it first.
 
 3. The lead asks one question: may the coder put the work on GitHub by itself? Say yes if you want a pull request. Say no if you want to see it on your laptop first.
 4. The ticket moves to **Building**. The agent is listed under the lead's session in Claude desktop. Open it there, or click the ticket and choose **Open in Claude**. See "Watch an agent think".
-5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer, and the security specialist too when the ticket is sensitive or adds a dependency. The card says whether the reviewer is at work, and within a minute after it is done the board takes over its report by itself and the ticket moves to **Your review**.
+5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer, and the security specialist too when the ticket is sensitive or adds a dependency. The card says whether the reviewer is at work, and within a minute after it is done the board takes over its report by itself and the ticket moves to **Your review**. With a security review (a sensitive ticket in a project with the security specialist on, or a specialist already on the pull request) it moves only when both reports are about the newest commit; until then the card says which one is still to come.
 
 For the architect, the reviewer and sometimes the designer, Claude asks you in the lead's session to allow a stronger model or more effort. Click **Allow**. Until then that agent only waits: it shows the lower setting and does nothing.
 
@@ -218,7 +218,7 @@ A ticket in **Your review** is waiting for you. Click it. At the top, **What it 
 
 Want to know more? Below the choice are two folds. **Details** has the pull request, the reports, what it waits on and the ticket. **Notes for the agent** has the code, the texts for the pull request, what was checked and the sessions; you don't need it to decide.
 
-The board shows one verdict on the whole pull request: it says **Would not merge yet**, with the reason, when the security report has an important point open, also when the reviewer would merge it. It stays red while that report is about an older commit or can't be read; you can still merge, that choice is yours.
+The board shows one verdict on the whole pull request: it says **Would not merge yet**, with the reason, when the security report has an important point open, also when the reviewer would merge it. It stays red while that report is about an older commit or can't be read. Such a ticket waits in **Pre-review** for a new report, without the merge button; on GitHub you can still merge, that choice is yours.
 
 - **Important:** should be fixed before you say yes.
 - **Minor:** real, but it can wait.

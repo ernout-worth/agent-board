@@ -128,7 +128,7 @@ const PARTS = {
   reviewStats: ['demo', (d, p) => has(p.home, '<ol class="stats">', 'comes back')],
   requests: ['demo', (d, p) => has(p.specs, 'May someone order without giving a phone number?', 'You chose “Yes, the number is optional.”')],
   privateRepo: ['demo', (d, p) => has(p.specs, 'private repository on GitHub')],
-  securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'The security report is still to come.'))],
+  securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
   steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
   problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
   notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],
@@ -142,6 +142,7 @@ const PARTS = {
 
 /** Every part of a card, as CARD_PARTS[name] = what shows it for a ticket of the demo shop. `null`: the page does not draw it, the board only works with it. */
 const CARD_PARTS = {
+  securityReview: someCard('securityReview', (c, panel) => has(panel, '<h3>Security report</h3>')),
   id: someCard('id', (c, panel, p) => has(p.board, `href="#/demo/board/${c.id}"`)),
   number: someCard('number', (c, panel) => has(panel, `Issue #${c.number} on GitHub`)),
   key: someCard('key', (c, panel) => has(panel, `<span class="ref">${c.key}</span>`)),

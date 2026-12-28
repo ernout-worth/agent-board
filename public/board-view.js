@@ -4,7 +4,7 @@ import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } fro
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
-import { advisedMarkHtml, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
+import { advisedMarkHtml, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, securityWaitOf, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 
 /* What holds for the whole pull request. A card says it itself; a group of one pull request says it once, under its last card. */
@@ -12,7 +12,8 @@ function reviewerBit(card) {
   if (!['prereview', 'review'].includes(card.column)) return '';
   // The specialist looks after the reviewer: before that, what is left of an earlier round says nothing.
   const security = card.reportCurrent || card.securityWork?.state === 'working' ? workHtml(card.securityWork, 'Security specialist', ago) : '';
-  return `${workHtml(card.reviewerWork, 'Reviewer', ago)}${security}`;
+  const wait = securityWaitOf(card);
+  return `${wait ? markHtml('later', wait) : ''}${workHtml(card.reviewerWork, 'Reviewer', ago)}${security}`;
 }
 const fixBit = (card) => (card.fix && card.column === 'building' ? markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for') : '');
 const checksBits = (card) => (card.pr && card.column !== 'done' ? `${advisedMarkHtml(card)}${checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');

@@ -320,8 +320,8 @@ test('with only minor findings, a solved important one or a fix that is asked fo
   assert.match(board(sent), /class="card is-later" href="#\/demo\/board\/2"/);
 });
 
-// In doubt the board asks: it can't tell whether what security found is solved.
-test('a security report that can’t be read, or an older one with an important finding, makes an advised pull request ask', () => {
+// With a security report that is not about the newest commit, the ticket is not the user's yet: it waits for a new one (D59b).
+test('a security report that can’t be read, or an older one, keeps an advised pull request in Pre-review and quiet', () => {
   const older = (findings) => {
     const board = buildBoard({ repo: 'example/demo', issues: [1, 2, 3].map((n) => ticket(n)), prs: PRS(), sessions: [], reports: { 51: report(51), 52: report(52) }, security: { 52: { ...report(52), headSha: 'b'.repeat(40), findings } } });
     holdWaits(board.cards, { 52: advice(52, 51) });
@@ -329,10 +329,10 @@ test('a security report that can’t be read, or an older one with an important 
   };
   const unreadable = buildBoard({ repo: 'example/demo', issues: [1, 2, 3].map((n) => ticket(n)), prs: PRS(), sessions: [], reports: { 51: report(51), 52: report(52) }, unreadableSecurity: ['52'] });
   holdWaits(unreadable.cards, { 52: advice(52, 51) });
-  assert.ok(asksFor52(older([finding('important')])), 'older report');
-  assert.ok(asksFor52({ ...unreadable, briefs: [], chats: [], choices: [], specQuestions: 0, problems: [] }), 'unreadable report');
-  // Nothing important in it, or solved: it stays quiet.
-  for (const d of [older([finding('minor')]), older([finding('important', { status: 'resolved' })])]) assert.ok(!asksFor52(d));
+  for (const d of [older([finding('important')]), { ...unreadable, briefs: [], chats: [], choices: [], specQuestions: 0, problems: [] }]) {
+    assert.equal(of(d, 2).column, 'prereview');
+    assert.ok(!asksFor52(d));
+  }
 });
 
 test('who has the turn: not the user while it is better merged later, the user when it asks', () => {

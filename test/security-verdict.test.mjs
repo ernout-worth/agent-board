@@ -68,7 +68,8 @@ test('a security report that can’t be read is never green, also on a pull requ
 test('`status` names the open important security finding at the ticket in review', () => {
   const of = (security) => statusText({ name: 'P', ...board({ security }) });
   assert.match(of({ 5: { headSha: sha, findings: [finding('important')] } }), /A-1.*review report is in, 1 open findings\. Would not merge yet\. Security: 1 important finding is still open\. https:/);
-  assert.match(of({ 5: { headSha: 'old', findings: [finding('important')] } }), /A-1.*0 open findings\. Would not merge yet\. The security report is about an older commit/);
+  // A report about an older commit: the ticket is not in review yet (D59b).
+  assert.match(of({ 5: { headSha: 'old', findings: [finding('important')] } }), /Needs a pre-review\n- A-1.*waiting for the security report/);
   assert.match(of({ 5: { headSha: sha, findings: [finding('minor')] } }), /A-1.*1 open findings\. https:/);
 });
 
@@ -86,7 +87,9 @@ test('every card of a bundle gives the same verdict and reason, and `status` say
       assert.deepEqual(verdictOf(c), red(expected));
     }
     const status = statusText({ name: 'P', ...b });
-    assert.equal(status.split(expected).length, 2);
-    assert.match(status, /A-1.*A-2.*review report is in.*Would not merge yet/);
+    // A report that can't be read is not one about the newest commit, so that bundle waits in Pre-review.
+    const unreadable = Boolean(over.unreadableSecurity);
+    assert.equal(status.split(unreadable ? 'the security report can’t be read' : expected).length, 2);
+    assert.match(status, unreadable ? /A-1.*A-2.*Review is in, the security report/ : /A-1.*A-2.*review report is in.*Would not merge yet/);
   }
 });

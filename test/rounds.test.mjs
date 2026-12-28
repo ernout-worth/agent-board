@@ -382,14 +382,14 @@ test('the server makes a copy of a report it reads, and says on the page when it
   assert.ok((await page()).notices.some((n) => /keep a copy/.test(n)));
 });
 
-test('the server and `status` turn the verdict red for a security report on disk, also one that can’t be read', async (t) => {
+test('the server turns the verdict red for a security report on disk that can’t be read, and `status` says the ticket waits for it', async (t) => {
   const { dir, env, sha, write } = await board(t);
   await write('5.json', right(sha));
   await writeFile(join(dir, 'data', 'p', 'reviews', '5-security.json'), '{nope');
   const read = await serve(t, dir, env);
   assert.equal(verdictOf((await read()).cards[0]).merge, false);
   const status = () => new Promise((resolve, reject) => execFile(process.execPath, ['team.mjs', 'status', 'p'], { cwd: dir, env }, (e, out) => (e ? reject(e) : resolve(out))));
-  assert.match(await status(), /Would not merge yet\. The security report can’t be read/);
+  assert.match(await status(), /Needs a pre-review\n- A thing: [^\n]*Review is in, the security report can’t be read\./);
 });
 
 test('a finding that a later report no longer names makes the count “at least”, unless the board says what happened', () => {

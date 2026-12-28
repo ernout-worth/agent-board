@@ -1,7 +1,7 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { MERGED_HERE, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -33,8 +33,10 @@ const conventionsHtml = (rep) => (conventionsOf(rep) ? `<p class="muted">How we 
 function summaryHtml(card) {
   const rep = card.report;
   const work = card.reviewerWork && ['prereview', 'review'].includes(card.column) ? `<p class="tags">${workHtml(card.reviewerWork, 'Reviewer', ago)}</p>` : '';
-  if (!rep) return card.pr ? work || '<p class="muted">No review report yet.</p>' : '';
-  return `${work}${conclusionHtml(card)}
+  const wait = securityWaitOf(card);
+  const waiting = wait ? `<p class="tags">${markHtml('later', wait)}</p>` : '';
+  if (!rep) return card.pr ? waiting + (work || '<p class="muted">No review report yet.</p>') : '';
+  return `${waiting}${work}${conclusionHtml(card)}
     ${conventionsHtml(rep)}
     ${byWhomHtml(rep)}`;
 }
@@ -274,7 +276,7 @@ function detailsHtml(card, d, r, own) {
     ['the pull request', section('Pull request', `${pullHtml(card)}<p>${issueHtml(card)}</p>`)],
     ['your own review', section('Your own review', own)],
     ['the review report', section('Review report', `${conclusionHtml(card)}${byWhomHtml(rep)}${underDecisionHtml(open)}${rest}`)],
-    ['the security report', securitySection(card, ago, modelName, agentRows, d.securityRole, above.security)],
+    ['the security report', securitySection(card, ago, modelName, agentRows, above.security)],
     ['the fix you asked for', fixAsked(card) ? section('Fix asked for', fixLineHtml(card.fix)) : ''],
     ['what it waits on', waits],
     ['what it unblocks', unblocks],
@@ -331,7 +333,7 @@ export function ticketHtml(card, d, r) {
     ${section('Agent', card.brief ? '' : sessions ? `<ul class="plain">${sessions}</ul>` : `<p class="muted">${noSessionText(card)}</p>`)}
     ${section('Pull request', pullHtml(card))}
     ${section('Review report', summaryHtml(card))}
-    ${securitySection(card, ago, modelName, agentRows, d.securityRole)}
+    ${securitySection(card, ago, modelName, agentRows)}
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agentRows(card.reviewers)}</ul>` : ''))}
     ${section('Your own review', own)}
     ${section('Fix asked for', card.fix && card.fix.kind !== 'reviewed' && fixHtml(card))}
