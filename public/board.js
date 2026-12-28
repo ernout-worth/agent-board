@@ -1,6 +1,7 @@
 // The tab Board: the lanes, the columns and the cards.
 import { $, ago, checksTag, conflictTag, foldsOf, href, modelName, openFindings, refOf, render, state } from './shared.js';
 import { esc } from './markdown.js';
+import { markHtml } from './marks.js';
 import { openMarksHtml, verdictHtml } from './decision.js';
 
 /* ---------- board ---------- */
@@ -8,16 +9,16 @@ function cardHtml(card, r) {
   const agent = card.sessions[0];
   const findings = openFindings(card).length;
   const bits = [];
-  if (card.brief) bits.push(card.brief.status === 'approved' ? '<span class="tag state-done">Approved</span>' : '<span class="tag waits">Draft, waiting for you</span>');
+  if (card.brief) bits.push(card.brief.status === 'approved' ? markHtml('holds', 'Approved') : markHtml('you', 'Draft, waiting for you'));
   if (card.column === 'prereview' && card.reviewers[0] && !card.reviewers[0].isArchived) bits.push('<span class="tag">Reviewer started</span>');
-  if (card.waitsOn.length) bits.push(`<span class="tag waits">Waits on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}</span>`);
-  if (card.fix && card.column === 'building') bits.push(`<span class="tag waits">${card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for'}</span>`);
+  if (card.waitsOn.length) bits.push(markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`));
+  if (card.fix && card.column === 'building') bits.push(markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for'));
   if (card.leftOpen || card.wontClose || card.closedOpenPr) bits.push(openMarksHtml(card));
   if (card.dropped) bits.push('<span class="tag">Not planned</span>');
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
-  if (quiet > 86_400_000) bits.push(`<span class="tag waits">Agent last active ${esc(ago(agent.lastActivityAt))}</span>`);
+  if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));
   if (card.pr && card.column !== 'done') bits.push(checksTag(card.pr.checksState), conflictTag(card.pr));
-  if (card.reportCurrent && card.column === 'review') bits.push(`<span class="tag report">${findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'}</span>`, verdictHtml(card.report));
+  if (card.reportCurrent && card.column === 'review') bits.push(markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'), verdictHtml(card.report));
   return `<li style="view-transition-name:card-${esc(card.id)}">
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>
@@ -86,7 +87,10 @@ export function boardHtml(d, r) {
   const rows = lanes.map((l) => {
     const title = l.epic ? `${l.epic.key ? `${l.epic.key} · ` : ''}${l.epic.name}` : 'Not in an epic';
     const open = only ? true : (folds[l.id] ?? (l.rank < 2 || !someWork));
-    const totals = d.columns.filter((c) => count(l.cards, c)).map((c) => `<span class="${c.id === 'review' ? 'tag waits' : ''}">${count(l.cards, c)} ${esc(c.title.toLowerCase())}</span>`);
+    const totals = d.columns.filter((c) => count(l.cards, c)).map((c) => {
+      const text = `${count(l.cards, c)} ${c.title.toLowerCase()}`;
+      return c.id === 'review' ? markHtml('you', text) : `<span>${esc(text)}</span>`;
+    });
     return `<details class="lane"${only ? '' : ` data-fold-id="${esc(l.id)}"`}${open ? ' open' : ''}>
       <summary><h3>${esc(title)}</h3><span class="totals">${totals.join('')}</span></summary>
       <div class="row">${d.columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id)).join('')}</div></details>`;

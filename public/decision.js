@@ -2,6 +2,7 @@
 // Only text in, text out: no page needed, so a test can read the markup.
 import { questions, readBrief } from './brief.js';
 import { parseMap } from './map.js';
+import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
@@ -33,8 +34,11 @@ export function reviewQuestions(report, answers = [], keep = null) {
     .map(({ finding: f }) => ({ item: f.title, q: String(f.title), about: String(f.plain ?? ''), options: f.options.map((o) => ({ text: String(o.text), detail: String(o.then ?? ''), line: ASKS[o.asks] ?? '', advised: o.advice === true })) }));
 }
 
-/** The marks about a ticket and its pull request that stay open after a merge. Words, not only a colour. */
-export const openMarksHtml = (card) => `${card.closedOpenPr ? '<span class="tag waits">Issue closed, PR still open</span>' : ''}${card.leftOpen ? '<span class="tag waits">PR merged, issue still open</span>' : ''}${card.wontClose ? '<span class="tag waits">Won\'t close the ticket</span>' : ''}`;
+/** The marks about a ticket and its pull request that stay open after a merge. Words, not only a colour. A ticket left open is for the lead, and the other two ask the user only in Your review. */
+export function openMarksHtml(card) {
+  const asks = !card.column || card.column === 'review' ? 'you' : 'later';
+  return `${card.closedOpenPr ? markHtml(asks, 'Issue closed, PR still open') : ''}${card.leftOpen ? markHtml('later', 'PR merged, issue still open') : ''}${card.wontClose ? markHtml(asks, "Won't close the ticket") : ''}`;
+}
 
 /** What the panel says under "Pull request" about those marks. */
 export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is already closed, but this pull request is still open. It is open work, so the ticket is not in Done.</p>' : ''}${card.leftOpen ? '<p>The pull request is merged but the issue is still open. The lead closes the ticket, or writes a new ticket for what is left.</p>' : ''}${card.wontClose ? `<p>This pull request doesn't say <code>Closes #${card.number}</code>, so the ticket stays open after the merge. The coder adds the line.</p>` : ''}`;
@@ -90,7 +94,7 @@ export function waitsOnHtml(card, targetUrl = () => null) {
 export function waitsLineHtml(card, targetUrl) {
   const many = (card.waitsOn ?? []).length > 1;
   const list = waitsOnHtml(card, targetUrl);
-  return list ? `<p class="waits-on"><span class="tag waits">Waits on</span> This pull request waits on ${list}: merge ${many ? 'those tickets' : 'that ticket'} first.</p>` : '';
+  return list ? `<p class="waits-on">${markHtml('later', 'Waits on')} This pull request waits on ${list}: merge ${many ? 'those tickets' : 'that ticket'} first.</p>` : '';
 }
 
 /** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */

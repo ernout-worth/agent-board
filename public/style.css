@@ -21,6 +21,7 @@
   --red: #9c2b23;
   --red-bg: #fbe0dc;
   --blue-bg: #d3e5f4;
+  --blue-ink: #17242f;
   --blue-mark: #17588f;
   --firm: #f39b3d;
   --on-mark: #ffffff;
@@ -139,12 +140,15 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .foot { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-top: auto; padding-top: .2rem; font-size: .8rem; color: var(--soft); }
 .tags { display: flex; flex-wrap: wrap; gap: .3rem; }
 .tag { display: inline-block; background: var(--tag); border-radius: 4px; padding: .05rem .4rem; font-size: .8rem; font-weight: 400; white-space: normal; }
-.waits, .report, .checks-running, .state-review, .state-prereview { background: var(--amber-bg); color: var(--amber); }
-.checks-pass, .state-done { background: var(--green-bg); color: var(--green); }
-.checks-fail { background: var(--red-bg); color: var(--red); }
+/* The kinds of a mark (public/marks.js, docs/design/). Amber is only for what waits for the user; .tag.partly keeps the neutral tag. */
+.waits, .state-review { background: var(--amber-bg); color: var(--amber); }
+.checks-pass, .state-done, .tag.holds { background: var(--green-bg); color: var(--green); }
+.checks-fail, .tag.open { background: var(--red-bg); color: var(--red); }
+.tag.later { background: transparent; border: 1px dashed var(--edge); }
+.tag.turn { background: transparent; border: 1px solid var(--edge); }
 .verdict-yes { background: var(--green-bg); color: var(--green); font-weight: 600; }
 .verdict-no { background: var(--red-bg); color: var(--red); font-weight: 600; }
-.state-building { background: var(--blue-bg); color: #17242f; }
+.checks-running, .state-prereview, .state-building, .tag.making { background: var(--blue-bg); color: var(--blue-ink); }
 
 /* stories */
 .epic { max-width: 62rem; margin-bottom: 2rem; }

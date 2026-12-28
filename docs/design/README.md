@@ -1,0 +1,17 @@
+# Design rules
+
+The rules every screen of the board follows. A new screen reads them first; the board shows them under Design system.
+
+## Colour and marks
+- [A colour means one thing](colour.md)
+- [A mark always has words](marks-have-words.md)
+
+## Screens
+- [Every screen starts with its title and two sentences on what it is](screen-head.md)
+- [One card per decision or rule, one row per ticket](cards-and-rows.md)
+- [The second row of tabs never looks like the first](second-tabs.md)
+- [Every screen works narrow and dark](narrow-and-dark.md)
+
+## For everyone
+- [Everything works with the keyboard, and you see where you are](keyboard.md)
+- [When the board does not know something, it says so](not-known.md)
