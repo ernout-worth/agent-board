@@ -1,7 +1,7 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { MERGED_HERE, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, verdictHtml, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, verdictHtml, verdictOf, waitsLineHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -16,7 +16,7 @@ function summaryHtml(card) {
   const rep = card.report;
   if (!rep) return card.pr ? '<p class="muted">No review report yet.</p>' : '';
   const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
-  const verdict = verdictHtml(rep);
+  const verdict = verdictHtml(card);
   return `${stale}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>
     ${conventionsOf(rep) ? `<p class="muted">How we work here: ${esc(conventionsOf(rep))}</p>` : ''}
     <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;
@@ -68,7 +68,10 @@ function decisionHtml(card, r, d) {
     const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected.` : ''}`;
     const stays = staysOpenText(card);
     const waits = card.waitsOn.length ? ` ${card.together?.length ? 'These tickets still wait' : 'The ticket still waits'} on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
-    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${goesAlongText(card)}${left}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
+    // What security does to the verdict is said again here: the mark above may be scrolled out of view.
+    const why = verdictOf(card)?.why;
+    const warning = why ? ` ${esc(why)}` : '';
+    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${goesAlongText(card)}${left}${warning}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
   const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> ${severityTagHtml(f)} <span>${esc(f.title)}</span></label>${explainHtml(f, i)}</li>`).join('');

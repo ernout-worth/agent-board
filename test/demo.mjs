@@ -365,7 +365,9 @@ export function demoProject() {
         issue(51, 'DEMO-51 · Address book', { body: 'A customer keeps the addresses they send to.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
-        issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24' }),
+        // Finished some days ago, so Done has tickets to fold under "older".
+        ...['Price list', 'Stock count', 'Shop opening hours', 'Contact page'].map((name, i) => issue(31 + i, `DEMO-${31 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (3 + i * 2)) })),
+        issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24\n\n## Finished\n\n- [ ] #31\n- [ ] #32\n- [ ] #33\n- [ ] #34' }),
       ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
@@ -441,6 +443,12 @@ export function demoProject() {
       lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }],
     security: () => ({
       ...olderReports().security,
+      // The reviewer would merge this one; security still has an important point open.
+      427: {
+        pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. A receipt can be opened by someone else.',
+        checked: ['Who can open a receipt'],
+        findings: [{ severity: 'important', kind: 'security', title: 'A receipt can be opened without signing in', plain: 'The link in the e-mail shows the receipt to anyone who has it.', ifLeft: 'A forwarded e-mail shows a stranger what a customer bought.', advice: { do: 'now', because: 'It shows customer data to strangers.' }, why: 'Receipts hold personal data.', file: 'src/receipts.ts', line: 21, comment: 'Ask the customer to sign in.', status: 'open' }],
+      },
       429: {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],

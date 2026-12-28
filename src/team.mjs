@@ -1,11 +1,12 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
-import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText } from '../public/decision.js';
+import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText, verdictOf } from '../public/decision.js';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
+import { clickThrough } from './releases.mjs';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -81,7 +82,7 @@ function bundleToBuild(cards) {
 
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [] }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317 }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -209,6 +210,8 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       }
       lines.push('Set a question to `resolved` when its answer asks nothing or is work for later, or when the change it asks is in the new commits. Otherwise leave it open: the answer goes to the coder again with "Fix selected".');
     }
+  } else if (role === 'tester') {
+    title = testerLines({ lines, project, boardDir, card, brief, cards, commit, testNumber, boardPort });
   } else if (role === 'coder' || role === 'designer') {
     if (!card?.number && !(role === 'designer' && brief)) throw new Error(`The ${role} needs a ticket.`);
     const waits = role === 'coder' && !bundle ? openOutside(card) : [];
@@ -236,7 +239,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(`Run in \`${boardDir}\`: \`node team.mjs status ${project.id}\``);
   }
 
-  const own = bundle ? bundle.map(ticketName).join('-') : handoffName({ role, card, brief, mapJob, lookbackJob, request });
+  const own = bundle ? bundle.map(ticketName).join('-') : handoffName({ role, card, brief, mapJob, lookbackJob, request, testNumber });
   if (own) {
     const tickets = card ? (bundle ?? [card]).flatMap((c) => [c, ...c.dependsOn]) : [];
     const wanted = [own, ...tickets.flatMap((c) => [ticketName(c), `${ticketName(c)}-design`]), ...(parent ? [`plan-${parent.slug}`] : [])];
@@ -281,6 +284,62 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     tell: `The ${role} is waiting, and has not started. It should run on ${model} with effort ${effort}. Click Allow ${clicks === 1 ? 'once' : 'twice'} here.`,
     then: { ...up, message: prompt },
   };
+}
+
+/** The instructions for the tester, added to `lines`. Returns the title of the session. */
+function testerLines({ lines, project, boardDir, card, brief, cards, commit, testNumber, boardPort }) {
+  if (!project.repo) throw new Error(`${project.name} has no repository yet. The tester tests what is on its default branch.`);
+  if (card) throw new Error(`The tester starts with a brief, or with nothing when the user asked: node team.mjs start tester ${project.id} [<brief>]`);
+  if (brief && brief.status !== 'approved') throw new Error(`The brief "${brief.name}" is not approved yet.`);
+  const tests = `${boardDir}/data/${project.id}/tests`;
+  const forbidden = [...new Set([Number(boardPort), 4317])];
+  lines.push(`Commit to test, the default branch now: \`${commit}\``);
+  if (brief) {
+    const tickets = cards.filter((c) => brief.epic && c.epic === brief.epic && c.number != null && !c.dropped).sort((a, b) => a.number - b.number);
+    lines.push(
+      `Brief: \`${brief.path}\`. After the tickets, walk through its "The story" and "Done when".`,
+      '',
+      tickets.length ? 'The tickets of its epic, each with its lines under "## Click through":' : 'Its epic has no tickets on the board.',
+      ...tickets.flatMap((c) => [
+        `- ${label(c)}${c.column === 'done' ? '' : ' (not merged yet)'}: ${c.url}`,
+        ...(clickThrough(c.body)?.split('\n').map((l) => `  ${l}`.trimEnd()) ?? []),
+      ]),
+      '',
+      `In the report: "brief" is "${brief.slug}" and "asked" is null.`,
+    );
+  } else {
+    lines.push('There is no brief: the user asked for this test, in the user\'s words: "<the user\'s words>"', 'In the report: "asked" holds those words and "brief" is null.');
+  }
+  lines.push(
+    `Write the report to: \`${tests}/${testNumber}.json\``,
+    `Put the screenshots in: \`${tests}/${testNumber}/\``,
+    `Format: \`${boardDir}/team/templates/test-report.json\``,
+    `Then check it, in \`${boardDir}\`: \`node team.mjs check-test-report ${project.id} ${testNumber}\``,
+    `Test on this computer only, with invented data, on a port of your own: ${Number(boardPort) === 4400 ? 4401 : 4400}, or another free one. Never open port ${forbidden.join(' or ')} (the user's real board), a test environment or production.`,
+  );
+  return brief ? `Test: ${brief.name}` : `Test ${testNumber}: ${project.name}`;
+}
+
+/** Only plans that finish from now on wait for the tester; one that was finished before he existed is tested when the user asks. */
+const TESTER_SINCE = Date.parse('2026-12-28T13:36:00Z');
+
+/**
+ * What waits for the tester: every plan whose tickets are all closed, the last of them after `TESTER_SINCE`, and that has no test report from after its last merge.
+ * `tests` is what `readTests` gives. A dropped ticket was not built, and a plan without a merge has nothing to walk through.
+ */
+export function testerWaiting({ project, cards = [], briefs = [], plans = [], tests = { reports: [], problems: [] } }) {
+  const rows = plans.flatMap((plan) => {
+    const brief = briefs.find((b) => b.slug === plan.slug && b.epic);
+    const tickets = brief ? cards.filter((c) => c.epic === brief.epic && c.number != null) : [];
+    if (!tickets.length || tickets.some((c) => c.column !== 'done')) return [];
+    // `movedAt` of a closed ticket is when it was closed.
+    if (!(Math.max(...tickets.map((c) => Date.parse(c.movedAt))) > TESTER_SINCE)) return [];
+    const merged = tickets.filter((c) => !c.dropped && c.pr?.state === 'MERGED').map((c) => Date.parse(c.pr.mergedAt));
+    const last = Math.max(...merged);
+    if (!merged.length || tests.reports.some((r) => r.brief === plan.slug && Date.parse(r.createdAt) > last)) return [];
+    return [`Plan ${brief.name} (${plan.slug}): all ${tickets.length} tickets are closed and it has no test report from after the last merge. Start: node team.mjs start tester ${project} ${plan.slug}`];
+  });
+  return [...rows, ...tests.problems.map((p) => `Cannot tell for sure what was tested: ${p}`)];
 }
 
 const ASKS = ['nothing', 'fix', 'later'];
@@ -416,11 +475,12 @@ export function reportProblems(report, pr, { security = false, parts } = {}) {
 
 const ticketName = (c) => String(c.key ?? c.number ?? c.ref ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /** The file an agent leaves for the next one. The reviewer and the scrum assistant have none. */
-export function handoffName({ role, card, brief, mapJob, lookbackJob, request }) {
+export function handoffName({ role, card, brief, mapJob, lookbackJob, request, testNumber }) {
   if (request) return `request-${request.n}`;
   if (mapJob) return 'map';
   if (lookbackJob) return 'lookback';
   if (role === 'architect') return `plan-${brief.slug}`;
+  if (role === 'tester') return `test-${brief ? brief.slug : testNumber}`;
   if (role === 'designer') return card ? `${ticketName(card)}-design` : `design-${brief.slug}`;
   return role === 'coder' ? ticketName(card) : null;
 }
@@ -452,7 +512,7 @@ const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   const add = (head, rows, max = 12) => {
@@ -468,7 +528,11 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     return b ? !briefWaitsForUser(b) : c.column === 'brief' && c.brief?.status === 'approved';
   };
   add('Waiting for the user', [
-    ...rows(active.filter((c) => c.column === 'review')).map((c) => `${all(c)}: review report is in, ${allOpenOf(c).length} open findings. ${c.pr.url}`),
+    ...rows(active.filter((c) => c.column === 'review')).map((c) => {
+      // What security does to the verdict, in the words the board shows.
+      const why = verdictOf(c)?.why;
+      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${why ? ` Would not merge yet. ${why}` : ''} ${c.pr.url}`;
+    }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);
@@ -500,6 +564,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     return why.length ? [`${all(c)}: ${why.join('; ')}`] : [];
   }));
   add('For the architect', architectRows(architect));
+  add('For the tester', tester);
   const free = active.filter((c) => c.column === 'ready' && !c.waitsOn.length);
   // Of the open tickets only: finished ones are no longer held up.
   const holds = (c) => c.unblocks.filter((u) => active.some((x) => x.id === u.id)).length;

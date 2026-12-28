@@ -63,7 +63,8 @@ test('a run needs its command and two counts, a checked line needs words', () =>
 
 test('the commit is the full commit, the date is a date', () => {
   for (const commit of ['0123456', 'g'.repeat(40), 'a'.repeat(41)]) one((r) => { r.commit = commit; }, /"commit" must be a full commit/);
-  one((r) => { r.createdAt = 'yesterday'; }, /"createdAt" must be a date/);
+  for (const at of ['yesterday', '2026-03-05', '2026-03-05T10:00:00', 20260305]) one((r) => { r.createdAt = at; }, /"createdAt" must be a date and time with a time zone/);
+  one((r) => { r.createdAt = new Date(Date.now() + 3_600_000).toISOString(); }, /"createdAt" is in the future/);
 });
 
 test('a report is about a brief or about what the user asked, not both and not neither', () => {

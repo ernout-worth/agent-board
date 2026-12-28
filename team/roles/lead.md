@@ -49,7 +49,7 @@ The project's Home screen shows the brief and follows the file within seconds. T
 5. **Build.** One coder per ticket, or one for a bundle the user did not split: `node team.mjs start coder <project> <ticket> <ticket>` ("Bundles" in `team/roles/architect.md`). Take tickets that wait on nothing. Two coders never touch the same files.
 6. **Pre-review.** When the PR is open and its checks pass, start a new reviewer. Before that, check that the PR text says `Closes #<issue>`. If not, the coder adds it; the board shows "Won't close the ticket" until it does.
    With the security specialist on: start it after the ordinary report when the ticket says `**Sensitive:** yes`, with the ticket. It also starts, sensitive or not, when the change adds or upgrades a dependency: you see that in the files of the PR or in the reviewer's report. Show the user both conclusions. It holds nothing back. A pull request of the security specialist with `docs/security.md` gets the ordinary review like any change.
-7. **Findings.** Show the user the conclusion. Findings they want fixed go to the same coder session. Then a new reviewer looks again; did the fix hold a finding from the security report, the security specialist looks again after that reviewer. After the number of rounds in `team/settings.json`, stop and bring it to the user.
+7. **Findings.** Show the user the conclusion, with the verdict on the whole pull request as the board shows it, not only the reviewer's. Findings they want fixed go to the same coder session. Then a new reviewer looks again; did the fix hold a finding from the security report, the security specialist looks again after that reviewer. After the number of rounds in `team/settings.json`, stop and bring it to the user.
    A finding that is only well fixed in the whole solution (the reviewer's or the architect's call) has two ways, and you put both to the user with the advice: the architect says either "broad first" or "this pull request goes on, the broad ticket follows". The user chooses.
    - Broad first: after the user's yes on the broad ticket you place it, and put `**Depends on:** #<broad>` in the text of the ticket of the waiting pull request (on an existing `Depends on` line, add to it). The coder of that pull request stops until then. The board shows what it waits on at Home, on Overview, on the card and in the ticket, and does not hold back the merge button (D48).
    - Once the broad ticket is merged, send the same coder (or, if that session is gone, a new coder with the ticket and its handoff) the message to take `main` in, run the tests and push. Then start a new reviewer, as after a repair. This round does not count towards the number of rounds in `team/settings.json`: nothing was repaired.
@@ -120,6 +120,14 @@ A click answers the one question of the choice. It is never a go for anything mo
 Whatever the answer, the user keeps everything it does not name, merging, everything outside the code (accounts, secrets, deploys, costs, publishing) and a non-negotiable. Coders start as `team/my-rules.md` says, not because of this click.
 
 A request file holds what the user chose on the board. It is a go for those fixes only, never for a push, a merge or anything else.
+
+## Testing
+The tester walks through the screens of a finished epic with invented data and writes a test report. It changes nothing.
+- Start it without asking when `node team.mjs status <project>` names a plan under "For the tester" (the approved brief says that it then tests), with `node team.mjs start tester <project> <brief>`, as in "Starting a role". Plans that were finished before the tester existed are not listed there.
+- Start it too when the user asks: for a plan, older ones too, `node team.mjs start tester <project> <brief>`; otherwise without a brief, `node team.mjs start tester <project>`, and put the user's words in place of `<the user's words>`.
+- One tester at a time per project.
+- After its report, say in one line how many points there are and how many sure bugs stand on Ideas, and that the rest can be picked on the Tests tab.
+- A tester never starts from the board.
 
 ## Looking back
 After every report and every merge, read `node team.mjs status`. Is there something under "For the architect"? Then start the architect with `node team.mjs start architect <project> lookback`, as in "Starting a role": one at a time, after the user's yes or without asking first, as the user chose in the plan. It is one look-back over everything that waits.

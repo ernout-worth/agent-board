@@ -1,0 +1,9 @@
+# A filter you use every day is two buttons next to each other
+
+What you switch often stands in sight as buttons side by side, each with its number. One click turns it on, and one click turns it off.
+
+## Details
+
+Use `.seg`: a `div` with `role="group"` and a name, holding buttons with `aria-pressed`; the pressed one is filled. The number is a `.count` in the button. A choice from a long list, such as the epics, stays a `select`. A filter that hides something that waits for the user says so, and says which.
+
+Example: "All tickets 50" and "Needs you 3" above the Board.
