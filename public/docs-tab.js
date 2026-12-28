@@ -8,7 +8,7 @@ import { answerSays } from './request.js';
 import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from './shared.js';
 
 /** What the page lends to the Specs tab. */
-export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, part: partChosen(r.project), view: kept(`specs-view:${r.project}`), ...specsAt.get(r.project), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
+export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, part: partChosen(r.project), view: kept(`specs-view:${r.project}`), ...placesOf(r.project), ...specsAt.get(r.project), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
 /** What the page lends to the tab Releases. */
 export const drawReleases = (d) => releasesHtml(d, d.releases, { ago });
 let docQuery = '';
@@ -35,6 +35,11 @@ function choosePart(value, then = 'part-filter') {
   render();
   $(then)?.focus();
 }
+// Where the blocks of the drawing stood, so a small change of the map leaves them there. Saved when it changed.
+const placesOf = (project) => {
+  const key = `specs-places:${project}`;
+  return { memory: kept(key), remember: (memory) => memory !== kept(key) && keep(key, memory) };
+};
 // The flow that is read and the group that is open, per project, as long as the page is.
 const specsAt = new Map();
 const lookAt = (more, focus) => {

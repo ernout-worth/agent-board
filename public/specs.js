@@ -185,7 +185,7 @@ export function specsHtml(d, r, item, ui) {
 
   const technical = map.parts.filter((p) => p.technical.length);
   const views = viewsHtml(map, {
-    name: d.name, view: ui.view, flow: ui.flow ?? 0, chosen, folds: ui.folds, to, plain, inl, badge,
+    name: d.name, view: ui.view, flow: ui.flow ?? 0, chosen, folds: ui.folds, to, plain, inl, badge, memory: ui.memory ?? '', remember: ui.remember,
     link: (p) => `<a id="part-${esc(p.slug)}" href="${to(p)}"${p === chosen ? ' aria-current="true"' : ''}>${esc(p.name)}</a>`,
   });
   return `<div class="m-page">${screenHeadHtml('specs', d)}${topHtml(d, specQuestionsOf({ ...d, requests: ui.requests }), ui)}

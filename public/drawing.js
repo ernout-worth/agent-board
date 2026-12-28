@@ -4,6 +4,8 @@
 // Parts stand on a grid. What is outside has a column left or right; the rest stands between them, and a part that
 // holds others is a rectangle of cells around them. A line runs over the channels between the cells, so never through
 // a block. Lines that share a channel get a lane each, and a channel is as wide as its lanes need.
+//
+// A map changes a little at a time, so draw() takes where the parts stood last time and gives where they stand now.
 
 /** The search for a better order stops after this many tries, not after a time: a large map gives the same drawing. */
 const TRIES = 6000;
@@ -18,6 +20,10 @@ const GAP = { x: 30, y: 28, frame: 9, lane: 6, air: 14 };
 /** The price of a bend and of using a stretch another line uses already, next to 1 for a step on the grid. */
 const COST = { turn: 4, used: 2 };
 const SIDES = ['left', 'right', 'top', 'bottom'];
+/** A part that was there moves only when that makes the price this much lower, and never more than this many of them. */
+const CLEAR = { gain: 2, moved: 4 };
+/** The remembered places of another version are not used. The limit keeps a broken text from making a huge grid. */
+const MEMORY = { version: 1, most: 500 };
 
 /** How many lines a text takes with `perLine` letters on a line, broken between words where it can. */
 export function textLines(text, perLine) {
@@ -118,16 +124,21 @@ function placeSide(cells, parts, column, roads, rows) {
   });
 }
 
+/** The whole grid for the places the frames have now. `outside` puts the columns beside the product in it. */
+function standing(root, sides, rows, outside) {
+  const first = sides.left.length ? 1 : 0;
+  const cells = cellsIn(root, first, 0);
+  const columns = first + root.w + (sides.right.length ? 1 : 0);
+  outside(cells, sides.left, 0);
+  outside(cells, sides.right, columns - 1);
+  return { cells, columns, rows, first, width: root.w };
+}
+
 /** The whole grid for the order the frames have now. */
 function gridOf(root, sides, roads) {
   for (const node of containersOf(root).reverse()) if (node.order) pack(node);
-  const first = sides.left.length ? 1 : 0;
   const rows = Math.max(root.h ?? 1, sides.left.length, sides.right.length);
-  const cells = cellsIn(root, first, 0);
-  const columns = first + root.w + (sides.right.length ? 1 : 0);
-  placeSide(cells, sides.left, 0, roads, rows);
-  placeSide(cells, sides.right, columns - 1, roads, rows);
-  return { cells, columns, rows, first, width: root.w };
+  return standing(root, sides, rows, (cells, parts, column) => placeSide(cells, parts, column, roads, rows));
 }
 
 /** Lower is better: lines that are short and straight, in a drawing that is not higher than it needs to be. */
@@ -163,6 +174,169 @@ function arrange(root, sides, roads) {
     }
   }
   return gridOf(root, sides, roads);
+}
+
+/* ---- the places of last time ---- */
+
+/** The lines as one number: which parts have a line with each other, not what goes over it. */
+const signOf = (roads) => [...roads.map((r) => `${r.a}|${r.b}`).sort().join(' ')].reduce((sum, c) => (Math.imul(sum, 31) + c.codePointAt(0)) | 0, 0);
+
+/** What to remember of a drawing: the width and height of every frame, where each part stands in it, the rows outside. */
+function remember(root, grid, sides, roads) {
+  return JSON.stringify({
+    v: MEMORY.version,
+    lines: signOf(roads),
+    frames: containersOf(root).map((n) => [n.slug ?? '', n.w, n.h ?? 1, n.kids.map((k) => [k.slug, k.at.col, k.at.row])]),
+    out: [...sides.left, ...sides.right].map((p) => [p.slug, grid.cells.get(p.slug).r]),
+  });
+}
+
+/**
+ * The places of last time, or null when they can't be used: none, another version, a broken text, or a map of which
+ * more than a third of the parts is new or gone.
+ */
+function recall(memory, map) {
+  const count = (n, least) => {
+    if (!Number.isInteger(n) || n < least || n > MEMORY.most) throw new RangeError('not a place');
+    return n;
+  };
+  let old;
+  try {
+    const { v, lines, frames, out } = JSON.parse(memory);
+    if (v !== MEMORY.version) return null;
+    old = {
+      lines,
+      frames: new Map(frames.map(([slug, w, h, at]) => [slug, { w: count(w, 1), h: count(h, 1), at: new Map(at.map(([kid, col, row]) => [kid, { col: count(col, 0), row: count(row, 0) }])) }])),
+      out: new Map(out.map(([slug, row]) => [slug, count(row, 0)])),
+    };
+  } catch {
+    return null; // no text, not ours, or damaged: draw as the first time
+  }
+  old.parts = new Set([...old.out.keys(), ...[...old.frames.values()].flatMap((f) => [...f.at.keys()])]);
+  const now = new Set(map.parts.map((p) => p.slug));
+  const changed = [...now].filter((s) => !old.parts.has(s)).length + [...old.parts].filter((s) => !now.has(s)).length;
+  return changed * 3 > Math.max(now.size, old.parts.size) ? null : old;
+}
+
+/**
+ * Puts what a frame holds where it stood. A part that is gone leaves its place empty, and a frame never gets smaller.
+ * A new part takes the first empty place that fits it, else a new row at the end. A frame that grew pushes what stood
+ * below it down, in the same order. `most` is the width there is, `block` says that this frame was a block until now.
+ */
+function settle(node, old, most, block) {
+  if (!node.kids.length) return Object.assign(node, { w: 1, h: 1 });
+  const was = old.frames.get(node.slug ?? '');
+  const room = was ? Math.min(was.w, most) : most;
+  for (const kid of node.kids) settle(kid, old, room, was?.at.has(kid.slug) && !old.frames.has(kid.slug));
+  if (was) node.w = room;
+  else {
+    const widest = Math.max(...node.kids.map((k) => k.w));
+    const area = node.kids.reduce((sum, k) => sum + k.w * k.h, 0);
+    node.w = block ? widest : Math.min(most, Math.max(widest, Math.min(4, Math.ceil(Math.sqrt(area)))));
+  }
+
+  const known = node.kids.filter((k) => was?.at.has(k.slug)).map((kid) => ({ kid, ...was.at.get(kid.slug) }));
+  known.sort((a, b) => a.row - b.row || a.col - b.col);
+  // The rows a frame got go in under the line where it ended.
+  const grown = new Map();
+  for (const { kid, row } of known) {
+    const before = old.frames.get(kid.slug)?.h ?? 1;
+    if (kid.h > before) grown.set(row + before, Math.max(grown.get(row + before) ?? 0, kid.h - before));
+  }
+  const pushed = (row) => row + [...grown].reduce((sum, [line, by]) => sum + (line <= row ? by : 0), 0);
+
+  const taken = new Set();
+  const free = (kid, col, row) => {
+    if (col + kid.w > node.w) return false;
+    for (let c = col; c < col + kid.w; c++) for (let r = row; r < row + kid.h; r++) if (taken.has(`${c},${r}`)) return false;
+    return true;
+  };
+  node.h = was ? pushed(was.h) : 0;
+  const put = (kid, col, row) => {
+    for (let c = col; c < col + kid.w; c++) for (let r = row; r < row + kid.h; r++) taken.add(`${c},${r}`);
+    kid.at = { col, row };
+    node.h = Math.max(node.h, row + kid.h);
+  };
+  for (const { kid, col, row } of known) if (free(kid, col, pushed(row))) put(kid, col, pushed(row));
+  for (const kid of node.kids.filter((k) => !k.at)) {
+    let at = null;
+    for (let row = 0; !at && row + kid.h <= node.h; row++) for (let col = 0; !at && col < node.w; col++) if (free(kid, col, row)) at = [col, row];
+    put(kid, ...(at ?? [0, node.h]));
+  }
+  return node;
+}
+
+/** The rows of the parts outside: where they stood, and a new one on the free row closest to what it talks to. */
+function settleOutside(root, sides, roads, old) {
+  const rows = new Map();
+  let high = root.h ?? 1;
+  const cells = cellsIn(root, 0, 0);
+  for (const side of [sides.left, sides.right]) {
+    const taken = new Set();
+    const put = (part, row) => {
+      taken.add(row);
+      rows.set(part.slug, row);
+      high = Math.max(high, row + 1);
+    };
+    for (const part of side) if (old.out.has(part.slug) && !taken.has(old.out.get(part.slug))) put(part, old.out.get(part.slug));
+    for (const part of side.filter((p) => !rows.has(p.slug))) {
+      const near = roads.flatMap((road) => (road.a === part.slug ? [cells.get(road.b)] : road.b === part.slug ? [cells.get(road.a)] : [])).filter(Boolean);
+      const wanted = near.length ? Math.round(near.reduce((sum, c) => sum + middle(c).y, 0) / near.length) : 0;
+      const open = [...Array(high).keys()].filter((row) => !taken.has(row));
+      put(part, open.sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0] ?? high);
+    }
+  }
+  return { rows, high };
+}
+
+/**
+ * Swaps a block with another block or an empty place of its frame where that makes the drawing clearly better: the best
+ * swap first, and no more than a few blocks in all.
+ */
+function mend(root, grid, roads) {
+  const frames = containersOf(root).filter((n) => n.kids.length);
+  let moved = 0;
+  let best = priceOf(grid(), roads);
+  for (;;) {
+    let found = null;
+    for (const { kids, w, h } of frames) {
+      const blocks = kids.filter((k) => !k.kids.length);
+      const used = new Set();
+      for (const { at, w: wide, h: high } of kids) for (let c = 0; c < wide; c++) for (let r = 0; r < high; r++) used.add(`${at.col + c},${at.row + r}`);
+      const empty = [...Array(w * h).keys()].map((i) => ({ col: i % w, row: Math.floor(i / w) })).filter((at) => !used.has(`${at.col},${at.row}`));
+      for (const [i, a] of blocks.entries()) {
+        for (const b of [...blocks.slice(i + 1), ...empty.map((at) => ({ at }))]) {
+          const count = b.slug ? 2 : 1;
+          if (moved + count > CLEAR.moved) continue;
+          const [from, to] = [a.at, b.at];
+          [a.at, b.at] = [to, from];
+          const price = priceOf(grid(), roads);
+          [a.at, b.at] = [from, to];
+          if (price < best - CLEAR.gain && (!found || price < found.price)) found = { a, b, price, count };
+        }
+      }
+    }
+    if (!found) return;
+    const { a, b } = found;
+    [a.at, b.at] = [b.at, a.at];
+    moved += found.count;
+    best = found.price;
+  }
+}
+
+/** The grid that starts from where the parts stood. */
+function keptGrid(root, sides, roads, old) {
+  settle(root, old, old.frames.get('')?.w ?? 1, false);
+  root.w ??= 1;
+  root.h ??= 1;
+  const { rows, high } = settleOutside(root, sides, roads, old);
+  const grid = () => standing(root, sides, high, (cells, parts, column) => {
+    for (const part of parts) cells.set(part.slug, { c: column, r: rows.get(part.slug), w: 1, h: 1, frame: false });
+  });
+  // A new part moves nothing that was there. And on the lines of last time, the places of last time are final.
+  const newParts = [...leavesOf(root), ...containersOf(root), ...sides.left, ...sides.right].some((p) => p.slug && !old.parts.has(p.slug));
+  if (!newParts && old.lines !== signOf(roads)) mend(root, grid, roads);
+  return grid();
 }
 
 /* ---- the lines ---- */
@@ -447,16 +621,21 @@ function pointsOf(road, lanes, rects, boxes, x, y, sizes) {
  * The drawing of a parsed map. `boxes` are the blocks and `frames` the parts that hold others, by the slug of the
  * part; `holds` says what each frame holds (null is the product) and `outside` what stands left and right, both in
  * the order they are read. `product` is the frame of the product, `sides` the columns outside, and `roads` the lines,
- * one per pair of parts.
+ * one per pair of parts. `memory` is what draw() said of the places last time; the one it gives back is what to keep.
  */
-export function draw(map, { width = 880, name = '' } = {}) {
+export function draw(map, { width = 880, name = '', memory = '' } = {}) {
   const sides = { left: map.parts.filter((p) => p.outside && p.place === 'left'), right: map.parts.filter((p) => p.outside && p.place !== 'left') };
   const roads = roadsOf(map);
   const root = treeOf(map);
-  const inner = leavesOf(root).length;
-  size(root, inner <= 2 ? 1 : inner <= 6 ? 2 : inner <= 12 ? 3 : 4);
-  root.w ??= 1;
-  const grid = arrange(root, sides, roads);
+  const old = recall(memory, map);
+  let grid;
+  if (old) grid = keptGrid(root, sides, roads, old);
+  else {
+    const inner = leavesOf(root).length;
+    size(root, inner <= 2 ? 1 : inner <= 6 ? 2 : inner <= 12 ? 3 : 4);
+    root.w ??= 1;
+    grid = arrange(root, sides, roads);
+  }
   routeAll(grid, roads);
   const lanes = laneAll(roads);
   const names = new Map([[null, name], ...map.parts.map((p) => [p.slug, p.name])]);
@@ -485,5 +664,6 @@ export function draw(map, { width = 880, name = '' } = {}) {
     holds,
     outside: { left: inReading(sides.left.map((p) => p.slug)), right: inReading(sides.right.map((p) => p.slug)) },
     roads,
+    memory: remember(root, grid, sides, roads),
   };
 }
