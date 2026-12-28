@@ -34,10 +34,20 @@ const linkTo = (url) => `a[href="${url}"]`;
 const ownLink = (url) => `:scope > ${linkTo(url)}`;
 const waitingRows = () => [...$('view').querySelectorAll('.you .rows > li')];
 
-/** After the panel closes the keyboard is on the row that opened it. The browser does that itself, unless the page was drawn again meanwhile. */
+// A row that left "Waiting for you" while its window was on top of Home, with the place it had.
+let gone = null;
+export const rowLeft = (url, place) => (gone = { url, place });
+
+/**
+ * After the panel closes the keyboard is on the row that opened it. The browser does that itself, unless the page was drawn again meanwhile.
+ * A row that left while the panel was open counts as one that leaves now.
+ */
 export function focusRow(url) {
+  const left = gone?.url === url ? gone : null;
+  gone = null;
   if ($('view').contains(document.activeElement)) return;
   const row = waitingRows().find((li) => li.querySelector(ownLink(url)));
+  if (!row && left) return focusNextRow(left.place, url);
   (row?.querySelector(ownLink(url)) ?? $('view').querySelector(`${linkTo(url)}:not(.waits-on a)`))?.focus();
 }
 

@@ -20,6 +20,7 @@ globalThis.window = globalThis;
 const { homeHtml } = await import('../public/home.js');
 const { overviewHtml, countOf } = await import('../public/overview.js');
 const { answerClick } = await import('../public/brief-view.js');
+const { focusRow } = await import('../public/merged.js');
 const { hooks, state } = await import('../public/shared.js');
 const { waitingPart } = await import('../src/overview.mjs');
 
@@ -255,7 +256,7 @@ async function onPage(rows, run, { hash = '#/demo/home', tops = {} } = {}) {
     const link = at(`link ${ticket}`, { matches: () => true });
     return at(`row ${ticket}`, { querySelector: (s) => (s === `:scope > a[href="#/demo/home/${ticket}"]` || s === 'a[href]' ? link : null) });
   };
-  const view = { addEventListener() {}, querySelectorAll: (s) => (s === '.you .rows > li' ? rows().map(row) : []), querySelector: (s) => (s === '.you h2' ? at('heading') : null) };
+  const view = { addEventListener() {}, contains: () => false, querySelectorAll: (s) => (s === '.you .rows > li' ? rows().map(row) : []), querySelector: (s) => (s === '.you h2' ? at('heading') : null) };
   document.getElementById = (id) => (id === 'view' ? view : id.includes('said-') || id.includes('approve-') ? at(id) : { ...element(), hidden: true });
   Object.assign(globalThis, { innerHeight: 700 });
   location.hash = hash;
@@ -377,6 +378,18 @@ test('an answer that stays in its place keeps the keyboard: in a window on top o
     await approve();
     assert.deepEqual(log, ['focus approve-returns-said and scroll']);
   });
+});
+
+test('closing the window after approving in it goes to the row that took the brief’s place, not down to "With the lead"', async () => {
+  let rows = [{ ticket: 'demo-2' }, { ticket: 'brief-returns' }, { ticket: 'demo-3' }];
+  await onPage(() => rows, async (log) => {
+    globalThis.fetch = accept(() => { rows = [rows[0], rows[2]]; });
+    await approve('panel-');
+    log.length = 0;
+    location.hash = '#/demo/home';
+    focusRow('#/demo/home/brief-returns');
+    assert.deepEqual(log, ['focus link demo-3']);
+  }, { hash: '#/demo/home/brief-returns' });
 });
 
 // ---- the server and the lead's tool, in a copy of the code with its own data, invented settings and a `gh` that only notes that it was called

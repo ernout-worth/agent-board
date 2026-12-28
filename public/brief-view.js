@@ -4,7 +4,7 @@ import { kindOf } from './diagrams.js';
 import { approveHtml } from './approve.js';
 import { questionsHtml, strayHtml } from './questions.js';
 import { esc, markdown } from './markdown.js';
-import { choicePlace, focusNextRow, rowPlace } from './merged.js';
+import { choicePlace, focusNextRow, rowLeft, rowPlace } from './merged.js';
 import { $, ago, foldsOf, href, ic, inlineMd, load, loadOverview, refTo, render, route, sayHtml, state, textOfFile } from './shared.js';
 
 export const fileItem = (b, f) => `file/${b.slug}/${f.name}`;
@@ -238,7 +238,10 @@ async function approveAct(box, step) {
   render();
   // The brief's row left "Waiting for you": the keyboard goes on. Otherwise it goes to the line that says you approved it, or back to the button.
   if (!sent) return $(id)?.focus();
-  if (!movedOn(to, place, () => rowPlace(url))) $(`${id}-said`)?.focus();
+  if (movedOn(to, place, () => rowPlace(url))) return;
+  // In the brief's own window the answer stays in its place. Its row left all the same, which counts when the window closes.
+  if (place >= 0 && rowPlace(url) < 0) rowLeft(url, place);
+  $(`${id}-said`)?.focus();
 }
 
 // Answers are given on Home and in a brief's own window, so both listen.
