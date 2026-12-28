@@ -37,13 +37,14 @@ function lineSvg(road, look) {
   const { points } = road;
   // A road goes from `a` to `b`: its first point is at `a`.
   const tips = [road.atA && tipOf(points[0], points[1]), road.atB && tipOf(points.at(-1), points.at(-2))].filter(Boolean);
-  return `<path class="d-road ${look.cls ?? ''}" d="${pathOf(points)}"/>${tips.map((d) => `<path class="d-tip ${look.cls ?? ''}" d="${d}"/>`).join('')}`;
+  return `<path class="d-road ${look.cls ?? ''}" data-ends="${esc(`${road.a} ${road.b}`)}" d="${pathOf(points)}"/>${tips.map((d) => `<path class="d-tip ${look.cls ?? ''}" d="${d}"/>`).join('')}`;
 }
 
 const rectSvg = (cls, { x, y, w, h }) => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>`;
 
 function svgHtml(places, lines) {
-  const drawn = places.roads.map((road) => [road, lines(road)]).filter(([, look]) => look);
+  // The strong lines are drawn last, so no calm one runs over them.
+  const drawn = places.roads.map((road) => [road, lines(road)]).filter(([, look]) => look).sort((a, b) => Number(a[1].cls === 'd-strong') - Number(b[1].cls === 'd-strong'));
   return `<svg class="d-svg" width="${places.width}" height="${places.height}" aria-hidden="true">${rectSvg('d-product', places.product)}${
     [...places.frames.values()].map((r) => rectSvg('d-frame', r)).join('')}${drawn.map(([road, look]) => lineSvg(road, look)).join('')}</svg>`;
 }
@@ -51,24 +52,37 @@ function svgHtml(places, lines) {
 /** Whether the first sentence still fits under the name in a block. */
 const fits = (part, { w, h }) => 18 * textLines(part.name, (w - 18) / 8) + 16.4 * textLines(part.aboutText, (w - 18) / 6.6) + 14 <= h;
 
-/** What every part says, in the drawing and in the narrow list: its first sentence and what it talks to. */
-const saysHtml = (part, shown) => `<span class="visually-hidden">, ${esc(part.kindWords)}. </span><span class="d-about${shown ? '' : ' d-cut'}">${part.about}</span><span class="d-talks">${esc(part.talks)}</span>`;
+/** What every part says, in the drawing and in the narrow list: its first sentence and what it talks to. A `note` takes the place of the sentence. */
+const saysHtml = (part, shown) => `<span class="visually-hidden">, ${esc(part.kindWords)}. </span>${part.note ? `<span class="d-about d-note">${part.note}</span>` : `<span class="d-about${shown ? '' : ' d-cut'}">${part.about}</span>`}<span class="d-talks">${esc(part.talks)}</span>`;
 
-const linkAttrs = (part) => `href="${part.href}" id="${esc(part.id)}"${part.current ? ' aria-current="true"' : ''}`;
+const buttonAttrs = (part, slug) => `type="button" id="${esc(part.id)}" data-choose-part="${esc(slug)}" aria-pressed="${Boolean(part.pressed)}"`;
 
 /** A part: a block, or a frame with its name on the top edge and what it holds in it. */
 function partHtml(places, slug, part) {
   const me = part(slug);
+  const cls = me.mark ? ` d-${me.mark}` : '';
   const box = places.boxes.get(slug);
-  if (box) return `<li><a class="d-box d-${me.kind}" ${linkAttrs(me)}${spot(box)}><strong>${esc(me.name)}</strong>${saysHtml(me, fits(me, box))}</a></li>`;
+  if (box) {
+    // A note that does not fit is only read out; the lines still show who talks.
+    const note = me.note && fits({ name: me.name, aboutText: me.note }, box) ? me.note : '';
+    return `<li><button class="d-box d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot(box)}><strong>${esc(me.name)}</strong>${
+      saysHtml({ ...me, note, about: me.note ? '' : me.about }, fits(me, box))}${me.note && !note ? `<span class="visually-hidden">${me.note}</span>` : ''}</button></li>`;
+  }
   const frame = places.frames.get(slug);
-  return `<li class="d-holder"><a class="d-name d-${me.kind}" ${linkAttrs(me)}${spot({ x: frame.x + 8, y: frame.y + 3, w: frame.w - 16 })}><strong>${esc(me.name)}</strong>${saysHtml(me, false)}</a><ul>${
+  return `<li class="d-holder"><button class="d-name d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot({ x: frame.x + 8, y: frame.y + 3, w: frame.w - 16 })}><strong>${esc(me.name)}</strong>${saysHtml({ ...me, note: '', about: me.note ? '' : me.about }, false)}${me.note ? `<span class="visually-hidden">${me.note}</span>` : ''}</button><ul>${
     places.holds.get(slug).map((s) => partHtml(places, s, part)).join('')}</ul></li>`;
 }
 
+/** The slugs of everything in the drawing, in the order it is read: outside left, the product row by row, outside right. */
+export function inReading(places) {
+  const within = (slugs) => slugs.flatMap((slug) => [slug, ...within(places.holds.get(slug) ?? [])]);
+  return [...places.outside.left, ...within(places.holds.get(null)), ...places.outside.right];
+}
+
 /**
- * `places`: what draw() gave. `looks`: { name, part(slug) -> { kind, kindWords, name, id, href, current, about (HTML),
- * aboutText, talks }, line(road) -> { cls } or null when this road is not drawn }.
+ * `places`: what draw() gave. `looks`: { name, part(slug) -> { kind, kindWords, name, id, pressed, mark ('chosen',
+ * 'near', 'calm' or ''), note (HTML, instead of the sentence), about (HTML), aboutText, talks },
+ * line(road) -> { cls } or null when this road is not drawn }.
  */
 export function drawingHtml(places, { name, part, line }) {
   const parts = (slugs) => slugs.map((slug) => partHtml(places, slug, part)).join('');

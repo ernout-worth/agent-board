@@ -312,34 +312,3 @@ function setRuns(parts, running, wrong) {
 export function modulesOf(map) {
   return map.parts.filter((p) => p.module && !p.outside).map((part) => ({ part, parent: map.parts.find((p) => p.slug === part.parent) ?? null }));
 }
-
-/** Where everything goes: one band per part in the middle, with the parts beside it that it talks to most.
- * A link that can't be an arrow, because its ends are not next to each other, is in `other`. */
-export function layout(map) {
-  const part = (slug) => map.parts.find((p) => p.slug === slug);
-  const top = (slug) => part(slug).parent ?? slug;
-  const bands = map.parts.filter((p) => p.place === 'middle' && !p.parent).map((p) => ({ part: p, children: map.parts.filter((c) => c.parent === p.slug), left: [], right: [], down: [] }));
-  const other = [];
-  const links = map.links.map((l) => ({ ...l, a: top(l.from), b: top(l.to) }));
-  const drawn = new Set();
-
-  for (const p of map.parts.filter((x) => x.place !== 'middle' && !x.parent)) {
-    const score = (band) => links.filter((l) => (l.a === p.slug && l.b === band.part.slug) || (l.b === p.slug && l.a === band.part.slug));
-    const home = bands.reduce((best, b) => (score(b).length > score(best).length ? b : best), bands[0]);
-    const wires = score(home);
-    wires.forEach((l) => drawn.add(l));
-    home[p.place].push({ part: p, wires: wires.map((l) => ({ ...l, toPart: l.b === p.slug })) });
-  }
-  bands.forEach((band, i) => {
-    const next = bands[i + 1];
-    if (!next) return;
-    for (const l of links) {
-      const down = l.a === band.part.slug && l.b === next.part.slug;
-      if (!down && !(l.b === band.part.slug && l.a === next.part.slug)) continue;
-      drawn.add(l);
-      band.down.push({ ...l, isDown: down });
-    }
-  });
-  for (const l of links) if (!drawn.has(l)) other.push(l);
-  return { bands, other };
-}
