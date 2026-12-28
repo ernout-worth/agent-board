@@ -67,7 +67,7 @@ export const POINTS = [
     gives: 'Someone who walks through the screens after each epic and writes down what works.',
     ask: 'Should a tester walk through the screens after each epic?',
     advise: 'Advise yes when the product has screens; no for a command or a library.',
-    arrange: 'On already, so a yes needs nothing now: before the first test, write docs/testing.md with the user from team/templates/testing.md. For a no: `node team.mjs role <project> tester off`.',
+    arrange: '`node team.mjs role <project> tester on`. Before the first test, write docs/testing.md with the user from team/templates/testing.md.',
     moment: 'start',
     covers: { roles: ['tester'], settings: ['rolesOff'], documents: ['docs/testing.md'], data: [] },
     look({ roles, testingDoc }) {
@@ -227,12 +227,12 @@ export const ASK_AT_MOST = 5;
 /**
  * The points to ask about now, with the standing of `setupOf` and the saved `answers`. A project without tickets gets every point
  * without an answer whose moment has come. A project with tickets only when it got the questions at its start (an answer given at the
- * moment `start`), and then only the points of `finished`. In both, a point on "later" comes back at each moment later than the one it
+ * moment `start`, also when that point was answered again later), and then only the points of `finished`. In both, a point on "later" comes back at each moment later than the one it
  * was answered at. Any other project: nothing.
  */
 export function toAsk({ points, answers = {}, reached, hasTickets }) {
   const at = MOMENTS.indexOf(reached);
-  if (hasTickets && !Object.values(answers).some((a) => a.moment === 'start')) return [];
+  if (hasTickets && !Object.values(answers).some((a) => a.moment === 'start' || a.start)) return [];
   return points.filter((p) => {
     if (MOMENTS.indexOf(p.moment) > at) return false;
     if (p.state === 'later') return at > MOMENTS.indexOf(answers[p.id]?.moment);

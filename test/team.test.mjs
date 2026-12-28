@@ -362,7 +362,7 @@ test('Playwright is the standard for end-to-end tests: the architect has the rul
 test('the lead has a part on what a project needs: every moment, the command, and never a password, key or code', async () => {
   const lead = await read('team/roles/lead.md');
   const part = lead.split('## What a project needs')[1]?.split('\n## ')[0] ?? '';
-  assert.match(part, /\*\*At the start\*\*, after the yes on the brief and before the architect: who is in the team, and the language/);
+  assert.match(part, /\*\*At the start\*\*, after the yes on the brief \(in the chat or on the board\) and before the architect: who is in the team, and the language/);
   assert.match(part, /\*\*With the repository\*\*[^\n]+module[^\n]+designs and a prototype/);
   assert.match(part, /\*\*After the first finished epic\*\*[^\n]+environments/);
   assert.match(part, /node team\.mjs setup <project> <point> yes\|later\|no/);

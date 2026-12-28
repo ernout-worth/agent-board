@@ -163,9 +163,9 @@ export async function readSetup(project, root) {
 /** `open` and `status`: the count, what to ask now and what was agreed but is not there. docs/testing.md only adds a note, so it is not read. */
 async function askingOf({ project, root, gh, briefs, board }) {
   const designs = await findsDesigns(project, root);
-  const { points, count, answers, reached } = await setupFrom({ project, root, gh, githubUnread: null, briefs, designs, testingDoc: null, board });
+  const { points, count, answers, broken, reached } = await setupFrom({ project, root, gh, githubUnread: null, briefs, designs, testingDoc: null, board });
   const hasTickets = board.cards.some((c) => c.number != null);
-  return { count, ask: toAsk({ points, answers, reached, hasTickets }), agreed: points.filter((p) => p.state === 'agreed') };
+  return { count, ask: toAsk({ points, answers, reached, hasTickets }), agreed: points.filter((p) => p.state === 'agreed'), broken: Object.values(broken) };
 }
 
 /** The setup of a project from what was read. `board` is null when GitHub did not say. */

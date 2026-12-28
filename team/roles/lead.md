@@ -80,7 +80,7 @@ You ask a new project what it needs, at the moment it matters. `node team.mjs op
 - **One question at a time**, in the user's language, with your advice and why, from the brief. "Later" and "not needed" are always answers. Skip what the brief already answers, and say what you filled in.
 - **Arrange a yes at once and save every answer:** `node team.mjs setup <project> <point> yes|later|no`. `open` says how each point is arranged, `node team.mjs setup <project>` for what was agreed. What can't be done yet, such as a role before there is a repository, you save as `yes`, and you do it right after `connect`.
 - **When you ask:**
-  - **At the start**, after the yes on the brief and before the architect: who is in the team, and the language.
+  - **At the start**, after the yes on the brief (in the chat or on the board) and before the architect: who is in the team, and the language.
   - **With the repository**, right after `connect` and before the tickets go up: public or private as you ask already, what a module is, designs and a prototype with their folder.
   - **After the first finished epic**, or as soon as the user talks about showing it to others or rolling out: the environments, with address and when it rolls out.
 - **One place for each fact.** Language and modules go in `docs/conventions.md`, environments in `docs/releases.md`, starting and testing in `docs/testing.md`. For a new project the first two come along with the first commit.

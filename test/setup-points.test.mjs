@@ -170,6 +170,8 @@ test('a project that exists is asked nothing without an answer at its start, and
   assert.deepEqual(at({ tester: saved('no', 'start') }), ['environments']);
   assert.deepEqual(at({ tester: saved('no', 'start') }, 'repository'), []);
   assert.deepEqual(at({ language: saved('later', 'start') }), ['language', 'environments']);
+  // Answered at its start and again later on: it still got the questions.
+  assert.deepEqual(at({ security: { ...saved('no', 'repository'), start: true } }), ['environments']);
 });
 
 /** The points without a question, advice or way to arrange it. */
@@ -443,6 +445,18 @@ test('open and status name what to ask a new project now, and open says what was
   assert.match(after, /^Set up: 1 of 6 set up\. Agreed, not there yet: Security specialist \(security\)\. How: node team\.mjs setup I1$/m);
   assert.doesNotMatch(await team(dir, gh, 'status', 'idea'), /Set up/);
   assert.match(await team(dir, gh, 'setup', 'idea'), /Security specialist \(security\): Agreed, not there yet\n.*\n {2}Yes: `node team\.mjs role I1 security on`/);
+});
+
+test('the tester that is off is turned on by a yes, and open names an answer it can’t read', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  await team(dir, gh, 'role', 'shop', 'tester', 'off');
+  await answer(dir, 'shop', 'tester', 'start', 'yes');
+  assert.match(await team(dir, gh, 'setup', 'shop'), /Tester \(tester\): Agreed, not there yet\n.*\n {2}Yes: `node team\.mjs role S1 tester on`/);
+  await writeFile(join(dir, 'data', 'shop', 'setup', 'language.json'), '{ broken');
+  assert.match(await team(dir, gh, 'open', 'shop'), /^Your answer in data\/shop\/setup\/language\.json could not be read/m);
+  // With a question to ask it is named too.
+  await gh.set({ issues: [epicOf(2), issue(2)] });
+  assert.match(await team(dir, gh, 'open', 'shop'), /## Set up\n[\s\S]*Environments[\s\S]*\nYour answer in data\/shop\/setup\/language\.json could not be read/);
 });
 
 test('open and status say nothing to ask of a project that exists, and ask it about the end only after questions at its start', async () => {
