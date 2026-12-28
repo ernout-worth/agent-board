@@ -428,7 +428,7 @@ export function mapSummary(map) {
   const named = modules ? `${modules} of the parts ${modules === 1 ? 'is a module' : 'are modules'}.` : 'It names no modules.';
   const ours = map.parts.filter((p) => !p.outside);
   const placed = ours.filter((p) => p.runs).length;
-  const runs = placed ? `${placed} of ${ours.length} parts ${placed === 1 ? 'says where it runs' : 'say where they run'}.` : 'It does not say where the parts run.';
+  const runs = placed ? `${placed} of ${ours.length} ${ours.length === 1 ? 'part' : 'parts'} ${placed === 1 ? 'says where it runs' : 'say where they run'}.` : 'It does not say where the parts run.';
   return `The map is right: ${map.parts.length} parts, ${map.decisions.length} decisions, ${map.questions.length} open questions. ${runs} ${named}`;
 }
 

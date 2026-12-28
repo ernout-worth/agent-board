@@ -279,6 +279,7 @@ export function parseMap(source) {
 function setRuns(parts, running, wrong) {
   const own = new Map();
   for (const [part, byFile] of running) {
+    if (!parts.includes(part)) continue; // a second heading with the same name: already a mistake
     if (part.outside) {
       for (const { at } of byFile.values()) wrong(at, `"${part.name}" is outside: the map only says where your own parts run.`);
       continue;

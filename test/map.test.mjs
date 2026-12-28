@@ -270,4 +270,13 @@ test('the map check says how many of its own parts have a place', () => {
   assert.match(summary(['Shop', '- place: middle', '- runs: A'], ['Till', '- place: in Shop'], ['Stock', '- place: middle'], outside), / 2 of 3 parts say where they run\. It names no modules\.$/);
   assert.match(summary(['Shop', '- place: middle', '- runs: A'], ['Stock', '- place: middle'], outside), / 1 of 2 parts says where it runs\. /);
   assert.match(summary(['Shop', '- place: middle'], outside), / It does not say where the parts run\. /);
+  assert.match(summary(['Shop', '- place: middle', '- runs: A'], outside), / 1 of 1 part says where it runs\. /);
+});
+
+test('a second heading with the same name gives the part no place of its own', () => {
+  for (const first of [['- runs: A'], []]) {
+    const map = parts(['Till', '- place: middle', ...first], ['Till', '- runs: B']);
+    assert.equal(map.problems.length, 1);
+    assert.deepEqual(runsOf(map), [['Till', first.length ? 'A' : null]]);
+  }
 });
