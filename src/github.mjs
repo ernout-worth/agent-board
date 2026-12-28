@@ -2,7 +2,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
-import { docsQuery, readDocs as docsFrom } from './docs.mjs';
+import { DOC_TABS, docsQuery, readDocs as docsFrom } from './docs.mjs';
+import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { privateOnly } from './private-only.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks, ideaTitle, ticketTitle } from './ideas.mjs';
@@ -299,10 +300,19 @@ export async function readReadme(repo, account) {
 }
 
 /**
- * docs/map.md on the default branch, for the Specs tab, or null when there is none (GitHub says 404). `version` is its blob id, so a click can say which map it was about.
- * Any other failure is thrown, with a sentence for the user: then nothing is known about the map.
+ * The map on the default branch, for the Specs tab: docs/map.md with the pieces in docs/map/, or null when there is no docs/map.md.
+ * Any failure is thrown, with a sentence for the user: then nothing is known about the map.
  */
 export async function readMap(repo, account) {
+  const map = await readMapFile(repo, account);
+  return map && withPieces(map, piecesOf(await readMapFolder(repo, account)));
+}
+
+/**
+ * docs/map.md alone, or null when there is none (GitHub says 404). `version` is its blob id, so a click can say which map it was about.
+ * Any other failure is thrown.
+ */
+export async function readMapFile(repo, account) {
   try {
     const { url, content, version } = JSON.parse(await gh(['api', `repos/${repo}/contents/docs/map.md`, '--jq', '{url: .html_url, content, version: .sha}'], account));
     return { url, text: Buffer.from(content, 'base64').toString('utf8'), version };
@@ -324,11 +334,25 @@ export async function readSecurityDoc(repo, account, path = 'docs/security.md') 
   }
 }
 
-/** The documents for the tabs ADR and Design system, in one question. Nothing found gives no tabs; no answer is thrown, so it is never read as "not there". */
-export async function readDocs(repo, account) {
+/** The folder docs/map/ by itself, for when it was not asked along with the documents. */
+export async function readMapFolder(repo, account) {
   const [owner, name] = repo.split('/');
-  return docsFrom((await graphql(docsQuery(), { owner, name }, account)).repository, repo);
+  try {
+    return (await graphql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${FOLDER_QUERY}}}`, { owner, name }, account)).repository.mapFolder;
+  } catch (e) {
+    if (e.limitUntil) throw e;
+    throw new Error(`Couldn’t read docs/map/ on GitHub: ${e.message}`);
+  }
 }
+
+/** The documents for the tabs ADR and Design system, and the folder of the map, in one question. Nothing found gives no tabs; no answer is thrown, so it is never read as "not there". */
+export async function readDocsAndFolder(repo, account) {
+  const [owner, name] = repo.split('/');
+  const { repository } = await graphql(docsQuery(DOC_TABS, FOLDER_QUERY), { owner, name }, account);
+  return { docs: docsFrom(repository, repo), mapFolder: repository.mapFolder };
+}
+
+export const readDocs = async (repo, account) => (await readDocsAndFolder(repo, account)).docs;
 
 /** Whether docs/testing.md is on the default branch. Throws when GitHub does not answer. */
 export async function readTestingDoc(repo, account) {

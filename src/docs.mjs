@@ -16,9 +16,9 @@ const MAX_BYTES = 200_000;
 const BLOB = 'oid byteSize isBinary isTruncated text';
 const objectOf = (path) => `object(expression:${JSON.stringify(`HEAD:${path.replace(/\/$/, '')}`)}){... on Blob{${BLOB}} ... on Tree{entries{name path type object{... on Blob{${BLOB}}}}}}`;
 
-/** One GraphQL question for every tab in the table. */
-export const docsQuery = (tabs = DOC_TABS) =>
-  `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} ${tabs.map((t) => `${t.id}:${objectOf(t.path)}`).join(' ')}}}`;
+/** One GraphQL question for every tab in the table, with `more` asked along in the same repository. */
+export const docsQuery = (tabs = DOC_TABS, more = '') =>
+  `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} ${tabs.map((t) => `${t.id}:${objectOf(t.path)}`).join(' ')} ${more}}}`;
 
 /** The first `# ` heading, otherwise the file's name. */
 export const titleOf = (text, name) => text?.match(/^# +(.+?) *#*\s*$/m)?.[1].trim() || name;

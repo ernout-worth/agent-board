@@ -159,7 +159,7 @@ export function specsHtml(d, r, item, ui) {
     };
   };
   const mistakes = map.problems.length
-    ? `<div class="notice m-notice"><p><strong>The map’s text has ${plural(map.problems.length, 'mistake')}.</strong> What could be read is drawn.</p><ul>${map.problems.map((p) => `<li>Line ${p.line}: ${esc(p.text)}</li>`).join('')}</ul></div>`
+    ? `<div class="notice m-notice"><p><strong>The map’s text has ${plural(map.problems.length, 'mistake')}.</strong> What could be read is drawn.</p><ul>${map.problems.map((p) => `<li>${p.file ? `${esc(p.file)} line` : 'Line'} ${p.line}: ${esc(p.text)}</li>`).join('')}</ul></div>`
     : '';
   const draft = d.map.draft
     ? `<div class="m-draft"><p><strong>This map is a draft.</strong> ${d.repo ? 'It is only on this computer. Let the architect check it and put it in the repository.' : 'It goes into the repository once there is one.'}</p>${d.repo ? ui.say(`/team ${d.code ?? d.id} check the specs map and put it in the repository`) : ''}</div>`
@@ -197,13 +197,13 @@ export function specsHtml(d, r, item, ui) {
     <div class="v-main${chosen ? ' v-with' : ''}"><div>${views}</div>${chosen ? detail() : ''}</div>${open}${decisions}
     ${technical.length ? fold('specs/code', '', 'For the agents: where each part is in the code', `<ul class="v-code">${technical.map((p) => `<li><strong>${esc(p.name)}</strong> ${p.technical.map(inl).join('; ')}</li>`).join('')}</ul>`) : ''}
     ${fold('specs/whole', 'm-whole', 'The whole map, as the agents read it', `<header class="m-intro"><div><h2>How ${esc(d.name)} works</h2><p class="muted">Follow the numbers. Choose a part to see more.</p></div><p class="m-key muted"><span><i class="m-ours"></i>We make this</span><span><i class="m-theirs"></i>Already there, outside</span></p></header><div class="m-view">${drawing}${steps}</div>`, ' id="whole-map"')}
-    ${draft}${d.map.url ? `<p class="muted m-source">From <a href="${esc(d.map.url)}" target="_blank" rel="noopener noreferrer">docs/map.md</a> on GitHub.</p>` : ''}</div>`;
+    ${draft}${d.map.url ? `<p class="muted m-source">From <a href="${esc(d.map.url)}" target="_blank" rel="noopener noreferrer">docs/map.md</a>${d.map.folder ? ' and the folder docs/map/' : ''} on GitHub.</p>` : ''}</div>`;
 }
 
 function emptyHtml(d, r, ui) {
   // The reason is at the top of the page. "No map yet" would claim something nobody knows.
   const head = `${screenHeadHtml('specs', d)}${topHtml(d, null, ui)}`;
-  if (d.mapUnread) return `<div class="m-empty">${head}<h2>Can’t show the map</h2><p>docs/map.md could not be read on GitHub just now. Use Refresh to try again.</p></div>`;
+  if (d.mapUnread) return `<div class="m-empty">${head}<h2>Can’t show the map</h2><p>${d.mapUnread.includes('docs/map/') ? 'The map' : 'docs/map.md'} could not be read on GitHub just now. Use Refresh to try again.</p></div>`;
   const step = d.steps?.find((s) => s.current);
   const before = step && ['describe', 'brief', 'plan'].includes(step.id);
   return `<div class="m-empty">${head}<h2>No map yet</h2><p>Here you will see how ${esc(d.name)} works: the parts, what goes between them, the steps, and why it is built that way.</p>${
