@@ -2,14 +2,14 @@
 import { $, ago, checksTag, conflictTag, foldsOf, href, modelName, openFindings, refOf, render, state } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
-import { keysText, openMarksHtml, verdictHtml } from './decision.js';
+import { briefTurnHtml, keysText, openMarksHtml, verdictHtml } from './decision.js';
 
 /* ---------- board ---------- */
 function cardHtml(card, r) {
   const agent = card.sessions[0];
   const findings = openFindings(card).length;
   const bits = [];
-  if (card.brief) bits.push(card.brief.status === 'approved' ? markHtml('holds', 'Approved') : markHtml('you', 'Draft, waiting for you'));
+  if (card.brief) bits.push(briefTurnHtml(card));
   if (card.column === 'prereview' && card.reviewers[0] && !card.reviewers[0].isArchived) bits.push('<span class="tag">Reviewer started</span>');
   if (card.waitsOn.length) bits.push(markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`));
   if (card.fix && card.column === 'building') bits.push(markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for'));

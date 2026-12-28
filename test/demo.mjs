@@ -389,7 +389,13 @@ export function demoProject() {
       const left = RETURNS.filter((q) => !gone.some((a) => a.question === q.split('\n')[0].slice(2)));
       const decided = gone.map((a) => `- ${a.choice ?? a.own}`);
       const body = `## What it is\n\n${decided.length ? decided.join('\n') : '- Customers can send something back.'}\n\n## What it is not\n\n- A refund system.\n\n## Open questions\n\n${left.join('\n')}\n\n## For the architect\n\n- Can the warehouse report a return before the customer does?`;
-      return [{ slug: 'returns', name: 'Returns', status: approvedAt && Date.now() - approvedAt > 20_000 ? 'approved' : 'draft', epic: null, body, path: 'data/demo/briefs/returns.md', updatedAt: hours(3) }];
+      // Two more briefs that are with the team: the designer draws for one, the architect plans the other.
+      const other = (slug, name, status, what) => ({ slug, name, status, epic: null, body: `## What it is\n\n- ${what}\n`, path: `data/demo/briefs/${slug}.md`, updatedAt: hours(3) });
+      return [
+        { slug: 'returns', name: 'Returns', status: approvedAt && Date.now() - approvedAt > 20_000 ? 'approved' : 'draft', epic: null, body, path: 'data/demo/briefs/returns.md', updatedAt: hours(3) },
+        other('gift-wrapping', 'Gift wrapping', 'draft', 'A customer can have an order wrapped.'),
+        other('stock-alerts', 'Stock alerts', 'approved', 'A customer hears when a product is back.'),
+      ];
     },
     // Invented chats that wait for the user. AGENT_BOARD_DEMO_CHATS says how many (default 1), to look at Home with none or many.
     chats: () => Array.from({ length: Number(process.env.AGENT_BOARD_DEMO_CHATS ?? 1) || 0 }, (_, i) => ({
@@ -414,6 +420,8 @@ export function demoProject() {
       session('review11', 'Review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
+      session('design-gift', 'Design: Gift wrapping', { model: 'claude-opus-5-5' }),
+      session('plan-stock', 'Plan: Stock alerts', { model: 'claude-opus-5-5' }),
     ],
     // Plans: one with a security report, as the architect and the security specialist leave them.
     plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.',

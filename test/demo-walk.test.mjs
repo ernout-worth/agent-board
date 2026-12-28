@@ -178,6 +178,7 @@ const CARD_PARTS = {
   unblocks: someCard('unblocks', (c, panel) => has(section(panel, 'Unblocks'), escaped(c.unblocks[0].name))),
   epic: someCard('epic', (c, panel, p, d) => has(p.board, `<h3>${escaped(d.epics.find((e) => e.number === c.epic).name)}</h3>`)),
   brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),
+  turn: someCard('turn', (c, panel, p, d) => d.cards.some((x) => x.turn.who === 'designer') && has(p.board, 'With the designer', 'With the architect')),
   mergeBlocks: someCard('mergeBlocks', (c, panel) => has(panel, `Can't merge from here: ${escaped(c.mergeBlocks.join(' '))}`)),
 };
 
@@ -203,6 +204,12 @@ const BRIEF_PARTS = {
 };
 
 /* ---------- the walk ---------- */
+test('the server works out the turn of a brief from the answers and approvals too', () => {
+  // In the new project the user answered the question and approved: nothing of it is theirs any more.
+  const loans = answers.library.cards.find((c) => c.id === 'brief-loans');
+  assert.deepEqual([loans.turn.who, loans.turn.line], ['lead', 'approved, the architect has not started']);
+});
+
 const keysOf = (list) => [...new Set(list.flatMap((x) => Object.keys(x)))];
 const unknown = (given, list, what) => assert.deepEqual(given.filter((k) => !(k in list)), [], `the server gives ${what} that are not in the list of this test`);
 

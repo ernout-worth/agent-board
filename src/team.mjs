@@ -1,7 +1,8 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
-import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText, verdictOf } from '../public/decision.js';
+import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText, verdictOf, withRoleText } from '../public/decision.js';
+import { titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
@@ -116,7 +117,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <the reason>." in the language of the document. ' + reasonRule('document'),
       delete: 'Delete the design rule: the file goes, or only the rule the user named.',
     }[request.kind];
-    title = `Request ${request.n}: ${request.title}`;
+    title = titleOf('request', request);
     lines.push(
       'Of your role file, only "A request from the board" applies now: the steps for a brief and a plan do not.',
       answering
@@ -136,7 +137,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     );
   } else if (role === 'architect' && mapJob) {
     if (!project.repo) throw new Error('Without a repository the map comes with the plan. Start the architect with the brief.');
-    title = `Specs map: ${project.name}`;
+    title = titleOf('map', project.name);
     lines.push(
       'Your job now is only the map of the specs: "The map" in your role file. No plan, no tickets.',
       `Format: \`${boardDir}/team/templates/map.md\``,
@@ -147,11 +148,11 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     );
   } else if (role === 'architect' && lookbackJob) {
     lookbackLines({ lines, project, boardDir, waiting, stats, briefs });
-    title = `Look-back: ${project.name}`;
+    title = titleOf('lookback', project.name);
   } else if (role === 'architect') {
     if (!brief) throw new Error('The architect starts from a brief: give the name of a file in the briefs folder.');
     if (brief.status !== 'approved') throw new Error(`The brief "${brief.name}" is not approved yet.`);
-    title = `Plan: ${brief.name}`;
+    title = titleOf('plan', brief.name);
     lines.push(`Brief: \`${brief.path}\``, `Write the plan and the tickets in: \`${boardDir}/data/${project.id}/plans/${brief.slug}/\``, `Ticket format: \`${boardDir}/team/templates/ticket.md\``, `Map of the specs: \`${project.repo ? 'docs/map.md' : `${boardDir}/data/${project.id}/map.md`}\`, format \`${boardDir}/team/templates/map.md\``);
     lines.push(ticketLines(project, 'ticket'));
   } else if (role === 'security') {
@@ -159,14 +160,14 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     if (brief) {
       if (brief.status !== 'approved' || !plan) throw new Error(`The brief "${brief.name}" needs to be approved and have a plan before the security specialist can read it.`);
       if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
-      title = `Security plan: ${brief.name}`;
+      title = titleOf('securityPlan', brief.name);
       lines.push(`Brief: \`${brief.path}\``, `Plan: \`${boardDir}/data/${project.id}/plans/${brief.slug}/plan.md\` and the tickets next to it`, `Write the report to: \`${boardDir}/data/${project.id}/plans/${brief.slug}/security.md\``, `Format: \`${boardDir}/team/templates/security-plan.md\``);
     } else if (card) {
       if (!card.pr) throw new Error('The security specialist needs a ticket with a pull request.');
       if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
       if (!card.reportCurrent) throw new Error(`PR #${card.pr.number} has no review report about its latest commit yet. The security specialist looks after the ordinary reviewer.`);
       const n = card.pr.number;
-      title = `Security review of PR #${n}`;
+      title = titleOf('securityReview', n);
       lines.push(
         `Pull request: ${card.pr.url}`,
         ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
@@ -178,7 +179,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       if (earlierSecurity) lines.push('There is an earlier report in that file. This is the second round: read it before you overwrite it.');
     } else {
       if (securityDoc) throw new Error(`${project.name} already has docs/security.md on its default branch. Start the security specialist with a ticket, a pull request or a brief.`);
-      title = `Security: ${project.name}`;
+      title = titleOf('security', project.name);
       lines.push(`Your job now is the first docs/security.md: "First job" in your role file. Format: \`${boardDir}/team/templates/security.md\``, 'Write it as `docs/security.md` on a branch of its own.');
     }
     lines.push(go);
@@ -186,7 +187,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     if (!card?.pr) throw new Error('The reviewer needs a ticket with a pull request.');
     const n = card.pr.number;
     const file = `${boardDir}/data/${project.id}/reviews/${n}.json`;
-    title = `Review of PR #${n}`;
+    title = titleOf('review', n);
     lines.push(
       `Pull request: ${card.pr.url}`,
       ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
@@ -215,7 +216,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     if (waits.length) throw new Error(`${name} still waits on ${waits.map((d) => d.key ?? d.ref).join(', ')}.`);
     const keys = bundle?.map((c) => c.key).join(', ');
     // The keys come first: the board finds the tickets of a bundle by the start of the session's title.
-    title = bundle ? `${keys} · ${card.name}` : card ? `${role === 'designer' ? 'Design: ' : ''}${name}` : `Design: ${brief.name}`;
+    title = bundle ? titleOf('ticket', `${keys} · ${card.name}`) : role === 'designer' ? titleOf('design', card ? name : brief.name) : titleOf('ticket', name);
     lines.push(...(bundle ? bundle.map((c) => `Ticket: ${c.url} (${keyed(c)})`) : [card ? `Ticket: ${card.url}` : `Brief: \`${brief.path}\``]));
     if (bundle) {
       lines.push(
@@ -232,7 +233,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     if (role === 'coder') lines.push(CONVENTIONS_LINE.coder);
     lines.push('The user said about commit, push and PR: "<the user\'s go>"');
   } else {
-    title = `Status: ${project.name}`;
+    title = titleOf('status', project.name);
     lines.push(`Run in \`${boardDir}\`: \`node team.mjs status ${project.id}\``);
   }
 
@@ -265,7 +266,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   const clicks = Object.keys(up).length;
   const prompt = lines.join('\n');
   const base = {
-    title: title.slice(0, 59),
+    title,
     // Claude desktop refuses a Windows folder that is written with forward slashes.
     cwd: (project.dir ?? `${boardDir}/data/${project.id}`).replace(/^[a-z]:.*/i, (d) => d.replaceAll('/', '\\')),
     use_worktree: Boolean(project.repo) && role !== 'scrum',
@@ -465,7 +466,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   // A brief waits for the user only when there is something for him to do; `briefs` are as the page has them. Without one, the status says.
   const leads = (c) => {
     const b = c.column === 'brief' && briefs.find((x) => `brief-${x.slug}` === c.id);
-    return b ? !briefWaitsForUser(b) : c.column === 'brief' && c.brief?.status === 'approved';
+    return b ? !briefWaitsForUser(b, c.turn) : c.column === 'brief' && c.brief?.status === 'approved';
   };
   add('Waiting for the user', [
     ...rows(active.filter((c) => c.column === 'review')).map((c) => {
@@ -479,7 +480,9 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   add('Brief with the lead, not waiting for the user', active.filter(leads).map((c) => {
     const b = briefs.find((x) => `brief-${x.slug}` === c.id);
     const approved = !b || briefState(b).kind === 'approved';
-    return `${label(c)}: ${approved ? 'approved by the user, it has no tickets yet: the architect can start' : briefWaitsFor(b)}`;
+    // A session that is on it comes first: then nobody starts a second one.
+    const onIt = withRoleText(c);
+    return `${label(c)}: ${onIt ?? (approved ? 'approved by the user, it has no tickets yet: the architect can start' : briefWaitsFor(b))}`;
   }));
   add('Choices on the board, waiting for the user', choices);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);

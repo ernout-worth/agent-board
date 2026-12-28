@@ -193,8 +193,27 @@ export function briefState(b) {
   return { kind: why || is || goal ? 'ready' : 'empty' };
 }
 
-/** Is there something for the user to do on this brief? Only a question he has not answered, or the approval. Otherwise the lead is next. */
-export const briefWaitsForUser = (b) => ['questions', 'ready'].includes(briefState(b).kind);
+/**
+ * Is there something for the user to do on this brief? `turn` is its card's (src/turns.mjs): only when it is theirs.
+ * Without one, or when the board does not know who is on it, the brief itself says: an open question, or the approval.
+ */
+export const briefWaitsForUser = (b, turn = null) => (turn && !turn.unknown ? turn.who === 'you' : ['questions', 'ready'].includes(briefState(b).kind));
+
+/** "with the architect: writing the plan and the tickets" when a session of a designer or architect is on a brief, else null. */
+export function withRoleText(card) {
+  const { who, line } = card.turn ?? {};
+  return who === 'designer' || who === 'architect' ? `with the ${who}: ${line[0].toLowerCase()}${line.slice(1)}` : null;
+}
+
+/** The mark of a brief's card on Board: whose turn it is. */
+export function briefTurnHtml(card) {
+  const t = card.turn;
+  if (!t) return '';
+  if (t.unknown) return markHtml('later', 'Not known who is on it');
+  if (t.who === 'you') return markHtml('you', `${t.line[0].toUpperCase()}${t.line.slice(1)}`);
+  // A session that has been quiet keeps its role, and says for how long.
+  return `${markHtml('turn', `With the ${t.who}`)}${t.quiet ? ` <span class="muted">${esc(t.line)}</span>` : ''}`;
+}
 
 /** What a brief on Home waits for, in plain words. */
 export function briefWaitsFor(b) {
@@ -239,10 +258,10 @@ export function specQuestionsOf(d) {
   return parseMap(d.map.text).questions.filter((q) => q.options.length && !requestsOnQuestion(d.requests, q).running).length;
 }
 
-/** The brief of a card in the column Brief when the lead is next, not the user: it is approved, or all its questions have an answer on their way. A card for which the page has no brief is not one. */
+/** The brief of a card in the column Brief when someone of the team is next, not the user (`card.turn`). A card for which the page has no brief is not one. */
 export function leadsBrief(d, card) {
   const b = card.column === 'brief' && d.briefs?.find((x) => `brief-${x.slug}` === card.id);
-  return b && !briefWaitsForUser(b) ? b : null;
+  return b && !briefWaitsForUser(b, card.turn) ? b : null;
 }
 
 /** A chat in Claude desktop that waits for the user: its title, the line that says what is needed, and the button that opens it. `when` is how long ago, in words. The line is plain text from a chat, so it is escaped and never made into markup. */
