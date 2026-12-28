@@ -44,7 +44,7 @@ function partHtml(d, b, text, { icon, empty, id }) {
 }
 
 // What is typed in the answer fields, and what is being sent, outside the page so a redraw keeps it.
-let answerDraft = { texts: {}, busy: false, errors: {} };
+let answerDraft = { texts: {}, busy: false, errors: {}, inRow: null };
 /** The question that was answered last, and where: a review question that asks nothing stays on the screen as the line that says what you chose. */
 export const justAnswered = { to: null, item: null };
 // The same for "Approve the brief": which brief is being asked about, and what went wrong.
@@ -136,6 +136,7 @@ async function answerAct(qa, choice, own) {
   const key = `${qa.dataset.to}|${qa.dataset.q}`;
   answerDraft.busy = true;
   answerDraft.errors = {};
+  answerDraft.inRow = null;
   render();
   let sent = false;
   try {
@@ -152,11 +153,19 @@ async function answerAct(qa, choice, own) {
   }
   answerDraft.busy = false;
   await load();
+  // Decided once, now: a refusal whose choice is still on the page is said in its row, and Home never brings it up later.
+  if (!sent && choiceOnPage(state.data, qa.dataset.to, qa.dataset.q)) answerDraft.inRow = key;
   render();
   // A choice that is answered no longer counts, so the number at "Overview" is read again.
   if (sent) loadOverview();
   // The line that says what you chose gets the focus, so a keyboard user hears it.
   if (sent) $(`${qa.dataset.scope}said-${qa.dataset.key}`)?.focus();
+}
+
+/** Is the choice at `to` (`project/choices/n`), with this question, among what was read of project `d`? */
+function choiceOnPage(d, to, item) {
+  const [project, kind, n] = to.split('/');
+  return kind === 'choices' && d?.id === project && (d.choices ?? []).some((c) => c.n === Number(n) && c.item === item);
 }
 
 /**
@@ -168,8 +177,8 @@ export function refusedChoicesHtml(d) {
     .map(([key, error]) => {
       const [to, ...rest] = key.split('|');
       const item = rest.join('|');
-      const [project, kind, n] = to.split('/');
-      if (project !== d.id || kind !== 'choices' || (d.choices ?? []).some((c) => c.n === Number(n) && c.item === item)) return '';
+      const [project, kind] = to.split('/');
+      if (project !== d.id || kind !== 'choices' || key === answerDraft.inRow || choiceOnPage(d, to, item)) return '';
       const own = answerDraft.texts[key];
       return `<p class="notice" role="alert">Your answer to “${esc(item.replace(/\*\*|`/g, ''))}” was not saved. ${esc(error)}${own ? ` You wrote: “${esc(own)}”` : ''}</p>`;
     })
