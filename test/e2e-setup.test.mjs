@@ -1,5 +1,7 @@
 // What `npm run e2e` relies on, checked without Playwright installed.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { register } from 'node:module';
 import { test } from 'node:test';
 import config from '../playwright.config.mjs';
 import { checkChrome, e2ePort, LOCAL_ONLY, NO_CHROME } from '../e2e/setup.mjs';
@@ -50,4 +52,23 @@ test('a still demo moves no card after 20 seconds; the ordinary demo does', (t) 
   assert.equal(moved(), true);
   process.env.AGENT_BOARD_DEMO_STILL = '1';
   assert.equal(moved(), false);
+});
+
+test('npm run e2e runs Playwright, and npm installs exact versions, runs no install scripts and looks for no update', async () => {
+  const read = (name) => readFile(new URL(`../${name}`, import.meta.url), 'utf8');
+  const { scripts } = JSON.parse(await read('package.json'));
+  assert.equal(scripts.e2e, 'playwright test');
+  assert.deepEqual((await read('.npmrc')).trim().split(/\r?\n/), ['save-exact=true', 'ignore-scripts=true', 'update-notifier=false']);
+});
+
+test('the check before the tests starts Chrome with the settings that keep it on this computer', async (t) => {
+  assert.equal(config.globalSetup, './e2e/chrome.mjs');
+  // Playwright is not installed for `npm test`, so an invented one stands in and writes down how it was started.
+  const stub = 'export const chromium = { launch: async (options) => (globalThis.launched.push(options), { close: async () => {} }) };';
+  const hook = `export const resolve = (name, context, next) => (name === '@playwright/test' ? { url: ${JSON.stringify(`data:text/javascript,${encodeURIComponent(stub)}`)}, shortCircuit: true } : next(name, context));`;
+  register(`data:text/javascript,${encodeURIComponent(hook)}`);
+  globalThis.launched = [];
+  t.after(() => delete globalThis.launched);
+  await (await import('../e2e/chrome.mjs')).default();
+  assert.deepEqual(globalThis.launched, [{ channel: 'chrome', args: LOCAL_ONLY }]);
 });
