@@ -213,7 +213,9 @@ export async function askAbout({ project, body, load, list, save, create }) {
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
   const entry = await load();
   if (entry.error) throw new Refused(entry.error);
-  const { docs = [], prs = [], isPrivate, map = null } = entry.data ?? {};
+  const { docs = [], prs = [], isPrivate, map = null, mapUnread = null } = entry.data ?? {};
+  // Both kinds of click on the Specs tab are checked against the map: unread is not the same as not there.
+  if (body.tab === 'specs' && mapUnread) throw new Refused(mapUnread);
   // A decision and the ADR it links to hold each other, so a click on either waits for the other one that is being saved.
   const key = `${project.id}/${body.tab === 'specs' ? 'adr' : body.tab}/${body.tab === 'adr' || body.tab === 'specs' ? '' : body.path}`;
   if (asking.has(key)) throw new Refused('Your other request is still being saved. Try again in a moment.');

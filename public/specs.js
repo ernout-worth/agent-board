@@ -152,6 +152,8 @@ export function specsHtml(d, r, item, ui) {
 }
 
 function emptyHtml(d, r, ui) {
+  // The reason is at the top of the page. "No map yet" would claim something nobody knows.
+  if (d.mapUnread) return `<div class="m-empty"><h1>Can’t show the map</h1><p>docs/map.md could not be read on GitHub just now. Use Refresh to try again.</p></div>`;
   const step = d.steps?.find((s) => s.current);
   const before = step && ['describe', 'brief', 'plan'].includes(step.id);
   return `<div class="m-empty"><h1>No map yet</h1><p>Here you will see how ${esc(d.name)} works: the parts, what goes between them, the steps, and why it is built that way.</p>${

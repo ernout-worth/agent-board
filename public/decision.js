@@ -180,4 +180,4 @@ export function waitingChoiceHtml(choice, when, { inline = esc, to = null, answe
 }
 
 /** The heading of the box on Home: "Waiting for you", or the line that says nothing is. `check` is the tick icon. */
-export const waitingHeadHtml = (n, check = '') => `<h2>${n ? 'Waiting for you' : `${check}Nothing is waiting for you`}</h2>`;
+export const waitingHeadHtml = (n, check = '', unread = false) => `<h2>${n ? 'Waiting for you' : unread ? 'Can’t tell if anything is waiting for you' : `${check}Nothing is waiting for you`}</h2>`;
