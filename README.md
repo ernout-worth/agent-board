@@ -263,6 +263,26 @@ A bug is `sure` only when something does not work, or the layout is broken. The 
 
 `node team.mjs check-test-report <project> <n>` says one line per mistake, or that the report is complete. It checks the form, not whether the tester saw it right.
 
+## Prototype
+
+A project can start with a prototype: an app you start, or loose screens. The board will show what it can do, as short stories. A project has one prototype, a folder inside its own folder:
+
+```powershell
+node team.mjs prototype web-shop prototype        # this folder holds the prototype
+node team.mjs prototype web-shop none             # it has none
+node team.mjs check-prototype web-shop            # checks the newest stories, or a file you name after the project
+```
+
+The stories are in `data/<project>/prototype/stories/<n>.json`. Every version is a new file, the highest number counts and an older file never changes. Git ignores `data/`: the stories never go into a repository, also not a private one. The form, with invented values, is in `team/templates/prototype-stories.json`:
+
+- `commit` is the full commit of the prototype the stories were written on, or `null` when the folder is not in Git. Then `createdAt` and `model`.
+- `start` is how you start it: one to eight `steps`, each with a sentence (`text`) and the `command` you paste in the project's folder, or `null`. A command is one line of at most 200 characters without hidden characters. `port` is the port it runs on on this computer (1024 to 65535, not the board's or the demo's), or `null`. The file holds no address. `note` may be empty.
+- `epics` each have a `name`, one sentence `about` and `stories`.
+- A story has an `id` (`P1`, `P2`, without a dash, never used again), a `title` (at most 100 characters), one to eight lines `does` (at most 200 characters, no backtick), `where` you find it in the prototype, its `files` from the root of the repository, the `part` of `docs/map.md` or `null`, what the real `product` has (`state` `none`, `part` or `all`, `tickets`, `where` it was seen, `note`) and `gone` when the prototype no longer has it.
+- `shared` are files many stories use, `quiet` files whose change means nothing for a story. A folder there ends in `/`. `note` says what could not be seen.
+
+`check-prototype` says one line per mistake. Besides the form: every id of an earlier version is still there (with `gone` if need be) and a new one is higher; every path is in the folder of the prototype and there on that commit; every file of the prototype on that commit belongs to a story, `shared` or `quiet`; `all` has a ticket or a `where`, `part` has a `note`, the tickets exist and the `part` is on the map. What it could not look at (GitHub or the map can't be read, the folder is not in Git), it says.
+
 ## The code of the page
 
 `public/app.js` holds only the route, loading the data, choosing the screen and what all screens share (the pieces in `public/shared.js`). Each screen has its own file with what it draws and what a click on it does: `home.js` (Home), `overview.js` (the overview above the projects, with the rows `waiting.js` shares with Home), `brief-view.js` (a brief with its open questions and files, on Home and in a ticket's panel), `board.js` (Board), `stories.js`, `designs.js`, `docs-tab.js` (Specs, ADR, Design system and Security), `releases.js` (the tab Releases), `request-tab.js` (the buttons and form to ask for a change to an ADR or design rule, drawn by `request.js`), `feedback-tab.js` (Feedback, drawn by `feedback.js`), `ticket.js` (the panel of a ticket), `decision.js` (the merge button, its reason and the waiting ticket or brief on Home, as text only; the overview leaves the buttons out), `approve.js` (the button that approves a brief, as text only), `file-panel.js` (the panel of a file), `panel.js` (which panel is open) and `setup.js` (the projects window). A new screen gets its own file, and `app.js` only learns that it exists.
