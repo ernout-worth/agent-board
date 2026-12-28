@@ -148,10 +148,10 @@ test('without a security review the card and the panel say nothing extra', () =>
   }
 });
 
-test('Home says what the ticket waits for, not that it needs a pre-review', () => {
+test('Home says what the ticket waits for, and who has the turn', () => {
   const home = (over) => homeHtml({ ...board(over), chats: [], briefs: [], plans: [], name: 'P', id: 'demo' }, { project: 'demo', view: 'home' });
-  assert.match(home({ sensitive: true, roleOn: true }), /review is in, waiting for the security report/);
-  assert.match(home({ review: 'missing' }), /needs a pre-review/);
+  assert.match(home({ sensitive: true, roleOn: true }), /With the security specialist<\/span>.*Review is in, waiting for the security report\./);
+  assert.match(home({ review: 'missing' }), /With the reviewer<\/span>.*Waiting for the review\./);
 });
 
 test('what comes from an issue or a report stays text', () => {

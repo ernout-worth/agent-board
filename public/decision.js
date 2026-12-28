@@ -286,12 +286,28 @@ export function briefWaitsFor(b) {
   return kind === 'working' ? 'the lead is working in your answers' : 'ready for your approval';
 }
 
-/** A brief waiting for the user on Home, in the same form as a ticket in review. `url` opens the brief; the button goes to "Still open". With `buttons: false` there is no button. */
+/**
+ * The tickets an epic lists, each with its card when there is one and its state: 'done', 'busy' (being made or in review) or
+ * 'todo'. One reading for "How far each epic is" and the line "Now" of a brief, so both give the same numbers. Empty for an
+ * epic that mostly lists other epics: that is a map, not a part.
+ */
+export function epicTickets(d, epic) {
+  const all = [...new Map(epic.groups.flatMap((g) => g.items).map((i) => [i.ref ?? i.number, i])).values()];
+  const own = all.filter((i) => !d.epics.some((x) => x.number === i.number));
+  if (own.length * 2 <= all.length) return [];
+  return own.map((i) => {
+    const card = (i.number != null && d.cards.find((c) => c.number === i.number)) || null;
+    const state = (card ? card.column === 'done' : i.state === 'CLOSED') ? 'done' : card && ['building', 'prereview', 'review'].includes(card.column) ? 'busy' : 'todo';
+    return { card, state };
+  });
+}
+
+/** A brief waiting for the user on Home, in the same form as a ticket in review. `url` opens the brief; the button goes to its questions and "Approve the brief". With `buttons: false` there is no button. */
 export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
   return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
     <span class="muted">Brief, ${esc(briefWaitsFor(brief))}</span>
-    ${!buttons ? '' : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want-brief data-item="${esc(card.id)}">Go to “Still open”</a></span>`}</li>`;
+    ${!buttons ? '' : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want-brief data-item="${esc(card.id)}">Go to the brief</a></span>`}</li>`;
 }
 
 /** "3 tickets wait for this", for a ticket that others wait for. Empty when none do. */

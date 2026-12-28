@@ -311,3 +311,21 @@ test('a heading the keyboard moves to is brought into view, once', async () => {
   titleOf(rows()[0]).focus();
   assert.deepEqual(await scrolledWith(() => false, () => redraw(project([]))), [], 'in view already');
 });
+
+test('the focus stays in "With the team" while the number behind its heading changes', async () => {
+  const drafts = (...numbers) => {
+    const board = buildBoard({ repo: 'example/demo', issues: numbers.map((n) => ticket(n)), prs: numbers.map((n) => pull(200 + n, `Pull ${n}`, { closes: [n], isDraft: true })), sessions: [], reports: {} });
+    return { ...project([]), ...board };
+  };
+  const team = () => view.querySelector('section.team');
+  await start(drafts(1, 2));
+  const link = () => team().querySelector('ul.rows').querySelector('a[href]');
+  link().focus();
+  const name = link().textContent;
+  await redraw(drafts(1, 2, 3));
+  assert.equal(focused()?.textContent, name);
+  team().querySelector('h2').tabIndex = -1;
+  team().querySelector('h2').focus();
+  await redraw(drafts(1, 2));
+  assert.equal(focused(), team().querySelector('h2'));
+});

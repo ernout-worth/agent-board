@@ -450,7 +450,7 @@ export function askMerge(card) {
   Object.assign(want, { item: card.id, id: 'merge-now' });
 }
 
-/** "Go to Still open" on Home: the brief's window opens on that heading. */
+/** "Go to the brief" on Home: the brief's window opens on that heading. */
 export function askBrief(card) {
   Object.assign(want, { item: card.id, id: `panel-open-${card.id.replace(/^brief-/, '')}` });
 }

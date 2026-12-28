@@ -567,6 +567,92 @@ dialog .brief section { padding-top: 1.1rem; }
 @media (max-width: 60rem) { .stage { flex-basis: 100%; } }
 @media (max-width: 45rem) { .below { grid-template-columns: minmax(0, 1fr); } }
 
+/* Home: the blocks of a project with tickets. "With the team" says on each row who has the turn (AB-144). */
+.t.seven { grid-column: span 7; }
+.t.eight { grid-column: span 8; }
+.t.four { grid-column: span 4; }
+@container (max-width: 56rem) { .t.seven, .t.eight, .t.four { grid-column: 1 / -1; } }
+.rows.turns { gap: 0; }
+.turns li { display: grid; grid-template-columns: 9.8rem minmax(0, 1fr) auto; gap: .2rem .8rem; align-items: baseline; padding: .5rem 0; }
+.turns li + li { border-top: 1px solid var(--line); }
+.turns .tag { justify-self: start; }
+.turn-what { display: grid; gap: .15rem; justify-items: start; min-width: 0; }
+.turn-when { white-space: nowrap; grid-column: 3; }
+/* A phone: the mark above the name, how long ago under it. */
+@container (max-width: 34rem) { .turns li { grid-template-columns: minmax(0, 1fr); } .turn-when { grid-column: 1; } }
+
+/* An opened brief starts with what happens with it now (AB-145). Amber when it is your turn, as everywhere. */
+.brief-now { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: .6rem; align-items: baseline; margin: 0; border-radius: 8px; padding: .5rem .8rem; line-height: 1.45; overflow-wrap: anywhere; }
+.brief-now .lbl { font-size: .82rem; font-weight: 600; }
+.brief-now.is-you { background: var(--amber-bg); color: var(--amber); box-shadow: inset 4px 0 0 var(--amber-line); }
+.brief-now.is-you a, .brief-now.is-you .muted, .brief-now.is-you .linklike { color: inherit; }
+.brief-now.is-team { background: var(--tag); }
+.brief-now.is-none { border: 1px dashed var(--edge); color: var(--soft); }
+.linklike, .linklike:hover { font: inherit; font-weight: 400; color: var(--link); background: none; border: 0; padding: 0; text-decoration: underline; white-space: normal; }
+.brief-row-now { font-weight: 400; }
+
+/* "How the work flows" at the foot of Home (AB-189): a numbered list, drawn as a cycle when there is room. */
+.cy-fold { background: var(--paper); border-radius: 12px; padding: .85rem 1.1rem; min-width: 0; container: cy / inline-size; }
+.cy-fold > summary { cursor: pointer; }
+.cy-fold > summary h2 { display: inline; font-size: 1.15rem; margin-right: .8rem; }
+.cy-fold[open] > summary { margin-bottom: 1rem; }
+.cy, .cy-feeds { list-style: none; padding: 0; margin: 0; }
+.cy { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr) minmax(0, 1fr); grid-template-areas: "input go board" "back feed board" "back feed down" "tried tried tried"; gap: .7rem 1rem; }
+.cy.cy-small { grid-template-areas: "input go board" "input feed board" "ret ret ret"; }
+.cy.cy-no-input { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); grid-template-areas: "board feed" "down feed" "tried tried" "back back"; }
+.cy-a-input { grid-area: input; } .cy-a-go { grid-area: go; } .cy-a-board { grid-area: board; } .cy-a-down { grid-area: down; }
+.cy-a-tried { grid-area: tried; } .cy-a-back { grid-area: back; } .cy-a-feed { grid-area: feed; } .cy-a-ret { grid-area: ret; }
+.cy-st { position: relative; background: var(--ground); border: 1px solid var(--edge); border-radius: 12px; padding: .7rem .85rem; display: grid; gap: .3rem; align-content: start; line-height: 1.4; }
+.cy-st h3, .cy-grp h3 { font-size: 1.15rem; }
+.cy-st h4 { font-size: 1rem; }
+.cy-st h4 .muted { font-weight: 400; font-size: .87rem; }
+.cy-no { position: absolute; top: -.6rem; left: -.6rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: .85rem; font-weight: 700; display: grid; place-items: center; }
+.cy-you { display: flex; flex-wrap: wrap; gap: .3rem; }
+.cy-grp { position: relative; border: 1.5px dashed var(--edge); border-radius: 12px; padding: .7rem .85rem .85rem; display: grid; gap: .5rem; }
+.cy-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.cy-two.is-one { grid-template-columns: minmax(0, 1fr); }
+.cy-feed { display: grid; gap: .5rem; align-content: center; }
+.cy-feed > h3 { font-size: .87rem; color: var(--soft); }
+.cy-feeds { display: grid; gap: .45rem; }
+.cy-feeds > li:not(.cy-arw) { display: grid; grid-template-columns: minmax(0, 1fr) 9.5rem; gap: .6rem; align-items: center; }
+.cy-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cy-arw { font-size: .9rem; line-height: 1.3; margin: 0; }
+.cy-line { display: block; position: relative; background: var(--soft); }
+.cy-line::after { content: ""; position: absolute; border: 6px solid transparent; }
+.cy-right { display: grid; gap: .3rem; align-content: center; justify-items: start; }
+.cy-right .cy-line { height: 2px; width: 100%; }
+.cy-right .cy-line::after { right: -2px; top: -5px; border-left-color: var(--soft); border-right: 0; }
+.cy-down, .cy-up { display: grid; grid-template-columns: 2px minmax(0, 1fr); gap: .8rem; align-items: center; padding-left: 2rem; }
+.cy-down .cy-line, .cy-up .cy-line { width: 2px; align-self: stretch; min-height: 2.6rem; }
+.cy-down .cy-line::after { bottom: -2px; left: -5px; border-top-color: var(--soft); border-bottom: 0; }
+.cy-up .cy-line::after { top: -2px; left: -5px; border-bottom-color: var(--soft); border-top: 0; }
+.cy-lesson { padding-left: 2.2rem; }
+.cy-lesson .cy-line { min-height: 1.5rem; }
+.cy-ret { display: grid; gap: .3rem; justify-items: center; font-size: .9rem; }
+.cy-bend { display: block; position: relative; width: 82%; height: 1.3rem; border: 2px solid var(--soft); border-top: 0; border-radius: 0 0 14px 14px; }
+.cy-bend::after { content: ""; position: absolute; left: -7px; top: -3px; border: 6px solid transparent; border-bottom-color: var(--soft); border-top: 0; }
+.cy-legend { margin-top: 1rem; color: var(--soft); font-size: .93rem; }
+/* Without Input the Board stands left, so an arrow to the right would point the wrong way: the words say it. */
+.cy-no-input .cy-to .cy-line { display: none; }
+.cy-no-input .cy-to .cy-words { position: static; width: auto; height: auto; clip-path: none; }
+@container cy (max-width: 46rem) {
+  .cy, .cy.cy-small, .cy.cy-no-input { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; gap: .5rem; }
+  .cy > li { grid-area: auto; }
+  .cy-words { position: static; width: auto; height: auto; clip-path: none; white-space: normal; font-weight: 600; }
+  .cy-go, .cy-a-go, .cy-a-down, .cy-lesson { display: grid; grid-template-columns: 2px minmax(0, 1fr); gap: .3rem .8rem; align-items: center; justify-items: start; padding-left: 1.2rem; }
+  .cy-a-go .cy-line, .cy-a-down .cy-line, .cy-lesson .cy-line { grid-row: 1 / span 2; grid-column: 1; width: 2px; height: auto; align-self: stretch; min-height: 2rem; }
+  .cy-a-go .cy-say, .cy-a-go .tag, .cy-a-down .cy-say, .cy-lesson .cy-say { grid-column: 2; }
+  .cy-a-go .cy-line::after { top: auto; right: auto; bottom: -2px; left: -5px; border: 6px solid transparent; border-top-color: var(--soft); border-bottom: 0; }
+  .cy-two { grid-template-columns: minmax(0, 1fr); }
+  .cy-feed { margin-top: .6rem; }
+  .cy-feeds > li:not(.cy-arw) { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+  .cy-to, .cy-a-back, .cy-ret { display: block; padding-left: 1.2rem; }
+  .cy-to .cy-line, .cy-a-back .cy-line, .cy-ret .cy-bend { display: none; }
+  .cy-to .cy-say::before { content: "→ "; }
+  .cy-a-back .cy-say::before, .cy-ret .cy-say::before { content: "↩ "; }
+  .cy-no { left: -.5rem; }
+}
+
 /* ---------- specs: the map ---------- */
 .m-page { max-width: 100rem; display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); --wire: var(--soft); }
 .m-page h1, .m-empty h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }

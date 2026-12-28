@@ -92,7 +92,7 @@ test('nothing on the overview merges or approves, or asks for a fix', () => {
   const home = waitListHtml(d, waitingOf(d), { max: 4 });
   assert.match(home, /data-home-merge="1"/);
   assert.match(home, /Choose what to fix/);
-  assert.match(home, /Go to “Still open”/);
+  assert.match(home, /Go to the brief/);
 });
 
 test('nothing waiting anywhere says so and has no number', () => {
