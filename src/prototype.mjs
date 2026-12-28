@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseMap } from '../public/map.js';
 import { readMap, readRepo } from './github.mjs';
 import { mapFile, mapOf } from './project.mjs';
-import { lookInGit } from './prototype-git.mjs';
+import { lastCommitOf, lookInGit } from './prototype-git.mjs';
 
 export const storiesDir = (root, id) => join(root, 'data', id, 'prototype', 'stories');
 const VERSION = /^([1-9]\d*)\.json$/;
@@ -236,6 +236,23 @@ export async function readStories(root, id) {
     if (stories) return { n, stories, note: n === newest ? null : `${newest}.json is not right, so these are the stories of ${n}.json.` };
   }
   return { n: null, stories: null, note: `No version of the stories is right: check ${newest}.json with node team.mjs check-prototype.` };
+}
+
+/**
+ * What the architect is told before writing the stories: where the prototype is, its last commit, the number of the
+ * next file and the version that is there already. Only reads. Throws with the reason when there is nothing to read.
+ */
+export async function storiesJob(root, project) {
+  const folder = project.dir && join(project.dir, project.prototype);
+  if (!folder || !(await stat(folder).catch(() => null))?.isDirectory()) throw new Error(`${project.name} has no folder "${project.prototype}" on this computer. Name it again: node team.mjs prototype ${project.id} <folder>`);
+  const git = await lastCommitOf(project.dir, project.prototype);
+  if (git.failed) throw new Error(`Git can't be asked about the prototype of ${project.name}: ${git.failed}`);
+  if (git.nested) throw new Error(`The prototype of ${project.name}, "${project.prototype}", is a Git repository of its own inside the project (a submodule or gitlink). On the project's commits that folder is empty, so no stories can be checked against them. That kind of prototype can't be read yet.`);
+  const versions = await versionsIn(storiesDir(root, project.id));
+  // The next number comes after the highest file, also one that is not right: a file is never written over.
+  const highest = versions.at(-1) ?? 0;
+  const { n, note } = highest ? await readStories(root, project.id) : {};
+  return { folder, ...git, next: highest + 1, previous: highest ? { n: n ?? highest, note } : null };
 }
 
 /**

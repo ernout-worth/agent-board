@@ -9,7 +9,7 @@ import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests, requestsOnPage } from './requests.mjs';
 import { readChoiceFiles } from './choices.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
-import { readDesigns } from './designs.mjs';
+import { readDesigns, withDesigner } from './designs.mjs';
 import { readPlans } from './start.mjs';
 import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.mjs';
 import { reviewStats } from './review-stats.mjs';
@@ -63,7 +63,7 @@ export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
   const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id), readChoiceFiles(root, project.id)]);
   const [tests, found] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs)]);
-  return { ...sessions, tests, designs: found.designs, reports: review.reports, security: review.security, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices, ...found.notices], briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices, ...found.notices], briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 export async function readProject(project, root) {

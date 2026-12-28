@@ -6,6 +6,7 @@
 // the folder of its design.
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, join, resolve, sep } from 'node:path';
+import { keysInTitle } from './board.mjs';
 
 /** What a path that is not there looks like. Every other error is a real one. */
 const GONE = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP']);
@@ -41,11 +42,11 @@ const entries = (dir) => readdir(dir, { withFileTypes: true }).catch(unlessGone(
 /** The folders directly in `dir`. A link is not one: it can point anywhere. */
 const foldersIn = async (dir) => (await entries(dir)).filter((e) => e.isDirectory() && !e.name.startsWith('.') && addressable(e.name)).map((e) => join(dir, e.name)).sort();
 
-/** The sketches directly in `dir`. A link counts only when the file it points at lies in `dir` too. */
-async function sketchesIn(dir) {
+/** The sketches directly in `dir`, or the files of another kind. A link counts only when the file it points at lies in `dir` too. */
+async function sketchesIn(dir, kind = /\.html$/) {
   const found = await Promise.all(
     (await entries(dir))
-      .filter((e) => e.name.endsWith('.html') && addressable(e.name))
+      .filter((e) => kind.test(e.name) && !e.name.startsWith('._') && addressable(e.name))
       .map(async (e) => {
         if (e.isFile()) return e.name;
         if (!e.isSymbolicLink()) return null;
@@ -112,8 +113,37 @@ function screensOf({ id, flat, sketches }, canvas) {
     .sort((a, b) => a.y - b.y || a.x - b.x || a.file.localeCompare(b.file));
 }
 
+/** The names a proposal usually has; with several text files one of these is it, otherwise the first by name. */
+const PROPOSAL = /^(proposal|voorstel)\./i;
+
 /**
- * The designs of a project: `{ designs: [{ id, title, brief, replaces, screens }], notices }`. The folder in config.json
+ * The text file of a design, or null. It is asked for apart from the sketches, so one that can't be read never hides the design.
+ */
+async function proposalIn(dir, notices) {
+  const found = await allowed(sketchesIn(dir, /\.(md|txt)$/i), dir, [], notices);
+  return found.sort((a, b) => PROPOSAL.test(b) - PROPOSAL.test(a) || a.localeCompare(b))[0] ?? null;
+}
+
+/** When one of these files of the design was changed last, or null. A file whose time can't be read is passed over. */
+async function changedAt({ dir, sketches }) {
+  const times = await Promise.all(sketches.map((file) => stat(join(dir, file)).then((s) => s.mtimeMs, (e) => (GONE.has(e.code) || unlessDenied(e), 0))));
+  const last = Math.max(0, ...times);
+  return last ? new Date(last).toISOString() : null;
+}
+
+/**
+ * Says which designs a designer works on: a session of the team that is not archived is called "Design: <the brief, the design or the ticket>".
+ */
+export function withDesigner(designs, briefs, sessions) {
+  const at = sessions.filter((s) => !s.isArchived).flatMap((s) => /^design:\s*(.+)$/i.exec(s.title)?.[1].trim() ?? []);
+  return designs.map((d) => {
+    const names = [d.id, d.title, briefs.find((b) => b.slug === d.brief?.toLowerCase())?.name].filter(Boolean).map((n) => n.toLowerCase());
+    return { ...d, designer: at.some((t) => names.includes(t.toLowerCase()) || keysInTitle(t).has(d.id.toUpperCase())) };
+  });
+}
+
+/**
+ * The designs of a project: `{ designs: [{ id, title, brief, replaces, screens, proposal, proposalChangedAt, changedAt }], notices }`. The folder in config.json
  * comes first, then the others by name. `briefs` are the project's briefs: a folder with the name of one belongs to it,
  * unless its canvas.json names another.
  */
@@ -125,12 +155,16 @@ export async function readDesigns(places, briefs = []) {
       const canvas = await readCanvas(folder, notices);
       const about = record(canvas.design);
       const name = basename(resolve(folder.dir));
+      const proposal = await proposalIn(folder.dir, notices);
       return {
         id: folder.id,
         title: words(about.title) ?? name,
         brief: words(about.brief) ?? briefs.find((b) => b.slug === name.toLowerCase())?.slug ?? null,
         replaces: words(about.replaces),
         screens: screensOf(folder, canvas),
+        proposal,
+        proposalChangedAt: proposal && (await changedAt({ dir: folder.dir, sketches: [proposal] })),
+        changedAt: await changedAt(folder),
       };
     }),
   );

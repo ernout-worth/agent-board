@@ -1,6 +1,6 @@
 // Chats in Claude desktop that wait for the user: reading the session file, which chat belongs to a project, and how Home shows it.
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { WAIT_LINE, chatsByProject, projectOf, readSessions, sessionsOf, waitsForOf } from '../src/local.mjs';
 import { waitingChatHtml, waitingHeadHtml, waitingOf } from '../public/decision.js';
+import { startServer } from './free-port.mjs';
 
 // An invented session file, as Claude desktop writes it. `over` changes a field; undefined removes it.
 const file = (id, over = {}) => {
@@ -226,20 +227,15 @@ test('the server hands over the chats of each project, weighed against the folde
   try {
     for (const n of ['server.mjs', 'src', 'public', 'team']) await cp(join(here, n), join(root, n), { recursive: true });
     await writeFile(join(root, 'package.json'), '{"type":"module"}');
-    const port = 5200 + Math.floor(Math.random() * 700);
-    await writeFile(join(root, 'config.json'), JSON.stringify({ port, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', dir: folders.shop }, { id: 'blog', name: 'Blog', dir: folders.blog }] }));
+    await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', dir: folders.shop }, { id: 'blog', name: 'Blog', dir: folders.blog }] }));
     // The projects have no repository, so nothing asks GitHub. A gh that fails and writes down every call would show it.
     await mkdir(join(root, 'bin'));
     await writeFile(join(root, 'bin', 'gh'), `#!/bin/sh\necho "$@" >> "${join(root, 'gh-calls.txt')}"\nexit 1\n`);
     await chmod(join(root, 'bin', 'gh'), 0o755);
-    const env = { ...process.env, PORT: String(port), AGENT_BOARD_SESSIONS: sessions, PATH: `${join(root, 'bin')}:${process.env.PATH}` };
-    server = spawn('node', ['server.mjs'], { cwd: root, env });
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
+    const env = { ...process.env, AGENT_BOARD_SESSIONS: sessions, PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+    const started = await startServer({ cwd: root, env });
+    server = started.server;
+    const { port } = started;
     const get = async (id) => (await fetch(`http://localhost:${port}/api/projects/${id}`)).json();
     const [shop, blog] = [await get('shop'), await get('blog')];
     assert.deepEqual(shop.chats.map((c) => c.id), ['local_plain']);
