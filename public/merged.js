@@ -1,4 +1,4 @@
-// After a merge from the board: the one sentence on the page, and where the keyboard goes.
+// The one sentence on the page after a merge from the board, and where the keyboard goes when a row of "Waiting for you" leaves.
 import { $ } from './shared.js';
 
 let said = null;
@@ -44,12 +44,29 @@ export function focusRow(url) {
 /** The place of a ticket in "Waiting for you" on Home, -1 when it is not there. */
 export const rowPlace = (url) => waitingRows().findIndex((li) => li.querySelector(ownLink(url)));
 
-/** The row that took the place of the merged one, else the first one; the heading when nothing waits any more. */
+/** The same for the row of a choice, which has no link of its own: `to` is where its answer goes. */
+export const choicePlace = (to) => waitingRows().findIndex((li) => li.querySelector(`.qa[data-to="${to}"]`));
+
+/**
+ * The row that took the place of the one that left (`url` is its ticket, when it had one), else the first one; the heading when nothing
+ * waits any more. A choice gets the keyboard on its row and not on a control in it, so a second Enter answers nothing.
+ */
 export function focusNextRow(place, url) {
-  const rows = waitingRows().filter((li) => !li.querySelector(ownLink(url)));
+  const rows = waitingRows().filter((li) => !url || !li.querySelector(ownLink(url)));
   const row = rows[Math.max(place, 0)] ?? rows[0];
-  const to = row?.querySelector('a[href]') ?? row ?? $('view').querySelector('.you h2');
+  const link = row && !row.matches?.('.choice') ? row.querySelector('a[href]') : null;
+  const to = link ?? row ?? $('view').querySelector('.you h2');
   if (!to) return;
   if (!to.matches('a[href]')) to.tabIndex = -1;
-  to.focus();
+  to.focus({ preventScroll: true });
+  bringIntoView(row ?? to);
+}
+
+/** How much of the start of a row has to be on the screen for it to count as in view. */
+const START = 150;
+/** The page moves only when the start of the row is not in view, and then no further than needed. */
+function bringIntoView(el) {
+  const { top, height } = el.getBoundingClientRect();
+  const end = $('merged').hidden ? innerHeight : $('merged').getBoundingClientRect().top;
+  if (top < 0 || top + Math.min(height, START) > end) el.scrollIntoView({ block: 'nearest' });
 }
