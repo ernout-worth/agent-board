@@ -187,7 +187,7 @@ test('a row above that waits on the merged ticket is not taken for its row: the 
 
 test('after a redraw, closing a ticket puts the focus on its own row and not on a "waits on" link', () => {
   state.data = project();
-  const card = ticket();
+  const card = state.data.cards.find((c) => c.key === 'DEMO-3');
   const url = `#/demo/home/${card.id}`;
   location.hash = url;
   draw();
