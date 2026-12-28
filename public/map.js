@@ -26,9 +26,13 @@ export function asQuestion(text) {
 /** A relative link as written in `file`, as docs/map.md would write it, so a link means the same in a piece. */
 function fromMain(url, file) {
   if (/^[a-z][a-z0-9+.-]*:|^[/#?]/i.test(url)) return url;
-  const { pathname, search, hash } = new URL(url, `https://map.invalid/${file}`);
-  const path = pathname.slice(1);
-  return `${path.startsWith('docs/') ? path.slice(5) : `../${path}`}${search}${hash}`;
+  try {
+    const { pathname, search, hash } = new URL(url, `https://map.invalid/${file}`);
+    const path = pathname.slice(1);
+    return `${path.startsWith('docs/') ? path.slice(5) : `../${path}`}${search}${hash}`;
+  } catch {
+    return url; // a link that can't be read (only backslashes, say) stays as written and takes nothing else with it
+  }
 }
 
 /** The lines of every file in the text, one after the other: `written` as the file has it, `line` with its links read from docs/map.md. */

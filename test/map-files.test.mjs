@@ -114,6 +114,37 @@ test('a link in a piece leads where the same link in docs/map.md leads, and the 
   assert.deepEqual(other.parts[1].text, ['[a](../README.md#x), [b](map/AB-3.md), [c](https://example.test/) and [d](#here)']);
 });
 
+test('a link in a piece that can’t be read stays as written, and the rest of the map is there', () => {
+  const odd = ['\\\\', '\\\\?\\C:\\x'];
+  const map = parseMap(joinMap(MAIN, [{ name: 'AB-2.md', text: lines('# Parts', '## Team', ...odd.map((url) => `- text: [x](${url})`), '- does: Ships.') }]));
+  assert.deepEqual(map.problems, []);
+  assert.deepEqual(map.parts[1].text, odd.map((url) => `[x](${url})`));
+  assert.deepEqual(map.parts[1].does, ['Builds.', 'Ships.']);
+});
+
+test('the `steps:` lines of two files are added up', () => {
+  const map = parseMap(joinMap(MAIN, [{ name: 'AB-2.md', text: lines('# When someone buys', '2. **Pay.** They pay.', '# Parts', '## Team', '- steps: 2') }]));
+  assert.deepEqual(map.problems, []);
+  assert.deepEqual(map.parts[1].steps, ['1', '2']);
+});
+
+test('two charts with the same title in one file stay two charts', () => {
+  const text = lines('# When someone buys', '1. **Buy.**', '# When someone buys', '2. **Pay.**');
+  assert.deepEqual(parseMap(text).flows.map((f) => f.steps.map((s) => s.id)), [['1'], ['2']]);
+});
+
+test('two names with the same number, as AB-9 and AB-09, have one order whatever the disk says', () => {
+  const both = [{ name: 'AB-9.md', text: 'nine' }, { name: 'AB-09.md', text: 'oh nine' }];
+  assert.deepEqual(joinMap(MAIN, both).match(/AB-\d+\.md/g), ['AB-09.md', 'AB-9.md']);
+  assert.equal(joinMap(MAIN, [...both].reverse()), joinMap(MAIN, both));
+});
+
+test('a question with a link in a piece is named as the file has it', () => {
+  const [, question] = parseMap(joinMap(MAIN, [{ name: 'AB-2.md', text: lines('# Open questions', '- Team: Is [this](../adr/0002-shop.md) right?') }])).questions;
+  assert.equal(question.text, 'Is [this](adr/0002-shop.md) right?');
+  assert.equal(question.item, 'Team: Is [this](../adr/0002-shop.md) right?');
+});
+
 /* ---------- requests from the board ---------- */
 
 const docs = [{ id: 'adr', docs: [{ path: 'docs/adr/0002-shop.md' }] }];
@@ -285,6 +316,15 @@ test('from disk the folder map/ next to docs/map.md comes along; another file na
   const other = join(dir, 'work', 'docs', 'other.md');
   await writeFile(other, MAIN);
   assert.equal(await readMapFiles(other), MAIN);
+});
+
+test('a folder map/ that can’t be opened is reported, never left out', async (t) => {
+  const dir = await copy(t);
+  const folder = join(dir, 'work', 'docs', 'map');
+  await rm(folder, { recursive: true });
+  // A link to itself: opening it fails with ELOOP, also for someone who may read everything.
+  await symlink('map', folder);
+  await assert.rejects(readMapFiles(join(dir, 'work', 'docs', 'map.md')), { code: 'ELOOP' });
 });
 
 test('`map` finds a mistake that is only in map/, and `security` knows a part that is only there', async (t) => {
