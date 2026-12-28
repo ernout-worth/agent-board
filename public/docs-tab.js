@@ -5,7 +5,7 @@ import { specsHtml } from './specs.js';
 import { requestDraft } from './request-tab.js';
 import { answerParams } from './brief-view.js';
 import { answerSays } from './request.js';
-import { $, ago, foldsOf, href, ic, render, route, sayHtml } from './shared.js';
+import { $, ago, foldsOf, href, ic, render, route, sayHtml, state } from './shared.js';
 
 /** What the page lends to the Specs tab. */
 export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, part: partChosen(r.project), view: kept(`specs-view:${r.project}`), ...specsAt.get(r.project), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
@@ -84,6 +84,8 @@ $('view').addEventListener('click', (e) => {
     const from = specsAt.get(route().project)?.group;
     lookAt({ group: group.dataset.specsGroup }, group.dataset.specsGroup ? 'specs-group' : `group-${from}`);
   }
+  // "Open the whole map" on the page of a module: the fold is open when Specs is drawn.
+  if (e.target.closest('[data-want-spot="whole-map"]')) localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify({ ...foldsOf(state.data), 'specs/whole': true }));
   const count = e.target.closest('[data-goto]');
   if (!count) return;
   const block = $(count.dataset.goto);

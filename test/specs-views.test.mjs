@@ -155,6 +155,8 @@ test('the view is kept per project; the flow, the group and the part chosen on a
   assert.match(draw(), /aria-label="What goes in and out\?"/);
   click('[data-part-choose]', { partChoose: 'm:M1' });
   assert.match(draw(), /<option value="m:M1" selected>/);
+  click('[data-want-spot="whole-map"]', {});
+  assert.match(draw(), /data-fold-id="specs\/whole" open>/);
   click('[data-goto]', { goto: 'page-work' });
   assert.equal(focused.at(-1), 'page-work');
 });
