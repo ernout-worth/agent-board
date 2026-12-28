@@ -14,6 +14,8 @@ const noStop = (s) => s.replace(/\.$/, '');
 const FIELD_LINE = /^(who|wants|part|chance|impact|estimated|measure|proof)\s*:/i;
 const DATE_LINE = /^(threat model|looked at as a whole)\s*:/i;
 const NOT_UNDERSTOOD = 'This line is not understood. A risk starts with "### Risk <number>:" and has lines like "- Who: ..." and "- Measure: ..."; a line that runs on starts with more spaces than the line it belongs to.';
+/** A line without its list mark ("+", "1.", "a)", a bullet) and without bold, so a field name behind them is seen. */
+const unmarked = (line) => line.replace(/[*_`~]/g, '').replace(/^(?:\P{L}|(?<!\p{L})\p{L}(?!\p{L}))+/u, '');
 const NO_HEADING = 'This belongs under a "### Risk <number>:" heading.';
 const HEADER = 'This line stands above the first part, where only the title, "Updated:" and the two dates are read.';
 
@@ -107,7 +109,7 @@ export function parseSecurity(text, { parts = null } = {}) {
 
     if (item === undefined) {
       // A line that runs on: further in than what it belongs to, and nothing that could stand on its own.
-      const own = FIELD_LINE.test(line) || DATE_LINE.test(line) || (last?.old && /\bAgainst it:/.test(line) && /\bAgainst it:/.test(last.value));
+      const own = FIELD_LINE.test(unmarked(line)) || DATE_LINE.test(unmarked(line)) || (last?.old && /\bAgainst it:/.test(line) && /\bAgainst it:/.test(last.value));
       if (last && indent > last.indent && !own) last.value = `${last.value} ${line}`.trim();
       else {
         last = null;

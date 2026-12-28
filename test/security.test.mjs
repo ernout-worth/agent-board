@@ -192,7 +192,7 @@ function nothingLost(lines, name) {
   // A measure and a risk stand on their own, or are named: never inside another.
   const measures = model.risks.flatMap((r) => r.measures);
   lines.forEach((l, i) => {
-    if (/^\s*[-*] Measure:/.test(l)) assert.ok(measures.some((m) => m.line === i + 1) || named.has(i + 1), `${name}: the measure on line ${i + 1}\n${text}`);
+    if (/^[^\p{L}]*Measure\**:/u.test(l)) assert.ok(measures.some((m) => m.line === i + 1) || named.has(i + 1), `${name}: the measure on line ${i + 1}\n${text}`);
     if (/^\s*### Risk/.test(l)) assert.ok(model.risks.some((r) => r.line === i + 1) || named.has(i + 1), `${name}: the risk on line ${i + 1}\n${text}`);
   });
   return model;
@@ -215,7 +215,7 @@ test('no line of an odd file is skipped or joined without a word', () => {
   ];
   const frame = (own) => ['# Security', '', '## Risks and what we do about them', ...own, '', '## Open', '- q99q'];
   // Each line indented, without its "- ", with another mark, doubled, or moved above the first heading.
-  const changes = [(l) => ` ${l}`, (l) => `   ${l}`, (l) => `\t${l}`, (l) => l.replace(/^- /, ''), (l) => l.replace(/^- /, '+ '), (l) => l.replace(/^- /, '1. '), (l) => `<!-- ${l}`, (l) => `${l} <!-- x -->`];
+  const changes = [(l) => ` ${l}`, (l) => `   ${l}`, (l) => `\t${l}`, (l) => l.replace(/^- /, ''), (l) => l.replace(/^- /, '+ '), (l) => l.replace(/^- /, '1. '), (l) => `<!-- ${l}`, ...['+ ', '1. ', '1) ', 'a) ', '• ', '– ', '-', '**', '> ', '[x] '].map((mark) => (l) => `  ${l.replace(/^- /, mark)}`), (l) => `${l} <!-- x -->`];
   for (const change of changes) {
     for (let i = 0; i < list.length; i++) nothingLost(frame(list.map((l, j) => (j === i ? change(l) : l))), `${change} on ${list[i]}`);
     nothingLost(frame(list.map(change)), `${change} on all`);
@@ -298,3 +298,23 @@ test('only a real continuation is joined, and only a comment on its own lines is
   assert.equal(open.risks.length, 3);
   assert.equal(parseSecurity(file('<!--', '- Not yet.', '-->', '- B.')).risks.length, 1);
 });
+
+test('a measure under a measure is named, whatever stands in front of it', () => {
+  const head = ['### Risk 1: A till stays open.', '- Who: a visitor', '- Wants: money', '- Part: Whole product', '- Chance: low. Rare.', '- Impact: low. Small.', '- Estimated: 2026-03-04'];
+  const built = '[built, seen 2026-03-05] Proof: p';
+  for (const mark of ['+ ', '1. ', '1) ', 'a) ', '• ', '– ', '-', '', '**', '> ', '[x] ']) {
+    for (const name of ['Measure:', '**Measure:**', '**Measure**:']) {
+      for (const [first, second] of [['', built], [built, '']]) {
+        const under = `  ${mark}${name} a bell ${second}`;
+        const text = file(...head, `- Measure: a lock ${first}`, under);
+        const model = parseSecurity(text);
+        assert.deepEqual(model.problems.map((p) => p.line), [at(text, 'a bell')], under);
+        assert.deepEqual(model.risks[0].measures.map((m) => m.state), [first ? 'built' : null], under);
+      }
+    }
+  }
+  // A line that only runs on is still joined.
+  const wrapped = parseSecurity(file(...head, '- Measure: a lock that', `  2 people hold ${built}`));
+  assert.deepEqual([wrapped.problems, wrapped.risks[0].measures[0].text], [[], 'a lock that 2 people hold']);
+});
+
