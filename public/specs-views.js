@@ -25,7 +25,7 @@ export function topHtml(d, waiting, ui) {
   const waits = waiting == null ? '' : waiting
     ? `<section class="v-waits tone"><h2>${many(waiting, 'open question')} ${waiting === 1 ? 'waits' : 'wait'} for you</h2><p><button type="button" class="quiet" data-goto="still-open">Answer below</button></p></section>`
     : '<section class="v-calm"><p>Nothing waits for you here.</p></section>';
-  return `<div class="v-top"><section class="v-is"><h2>What it is</h2>${intro ? md(intro) : '<p class="muted">The README of this project does not say what it is yet.</p>'}${
+  return `<div class="v-top"><section class="v-is"><h2>What it is</h2>${intro ? md(intro) : '<p class="muted">Nothing says yet what this project is. Ask the lead to write a README: every agent reads it first.</p>'}${
     story ? `<details class="rest" data-fold-id="specs/story"${ui.folds?.['specs/story'] ? ' open' : ''}><summary>The story</summary>${md(story)}</details>` : ''}</section>${waits}</div>`;
 }
 

@@ -166,7 +166,7 @@ test('Board marks a brief with its turn', () => {
   assert.equal(briefTurnHtml(built(brief(), { sessions: [designer] })), '<span class="tag turn">With the designer</span>');
 });
 
-test('Home says who a brief under "With the lead" is with', async () => {
+test('Home says who a brief under "With the team" is with', async () => {
   globalThis.document = { getElementById: () => ({ addEventListener() {} }), addEventListener() {}, querySelector: () => null };
   globalThis.localStorage = { getItem: () => null };
   globalThis.location = { hash: '' };
@@ -174,7 +174,7 @@ test('Home says who a brief under "With the lead" is with', async () => {
   const { homeHtml } = await import('../public/home.js');
   const b = brief({ status: 'approved' });
   const d = { id: 'demo', name: 'Demo', repo: 'example/demo', cards: [built(b, { sessions: [architect] })], briefs: [{ ...b, files: [] }], epics: [], plans: [], chats: [], choices: [], requests: [], problems: [], notices: [], docs: [], columns: [] };
-  assert.match(homeHtml(d, { project: 'demo', view: 'home' }), /brief with the architect: writing the plan and the tickets/);
+  assert.match(homeHtml(d, { project: 'demo', view: 'home' }), /With the architect<\/span><div class="turn-what"><a href="#\/demo\/home\/brief-returns"><span class="key">Brief<\/span> Returns<\/a><span class="muted">Writing the plan and the tickets\.</);
 });
 
 test('the demo has a brief with the designer, one with the architect and one that waits for you', () => {

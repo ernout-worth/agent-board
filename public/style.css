@@ -558,6 +558,20 @@ dialog .brief section { padding-top: 1.1rem; }
 @media (max-width: 60rem) { .stage { flex-basis: 100%; } }
 @media (max-width: 45rem) { .below { grid-template-columns: minmax(0, 1fr); } }
 
+/* Home: the blocks of a project with tickets. "With the team" says on each row who has the turn (AB-144). */
+.t.seven { grid-column: span 7; }
+.t.eight { grid-column: span 8; }
+.t.four { grid-column: span 4; }
+@container (max-width: 56rem) { .t.seven, .t.eight, .t.four { grid-column: 1 / -1; } }
+.rows.turns { gap: 0; }
+.turns li { display: grid; grid-template-columns: 9.8rem minmax(0, 1fr) auto; gap: .2rem .8rem; align-items: baseline; padding: .5rem 0; }
+.turns li + li { border-top: 1px solid var(--line); }
+.turns .tag { justify-self: start; }
+.turn-what { display: grid; gap: .15rem; justify-items: start; min-width: 0; }
+.turn-when { white-space: nowrap; grid-column: 3; }
+/* A phone: the mark above the name, how long ago under it. */
+@container (max-width: 34rem) { .turns li { grid-template-columns: minmax(0, 1fr); } .turn-when { grid-column: 1; } }
+
 /* ---------- specs: the map ---------- */
 .m-page { max-width: 100rem; display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); --wire: var(--soft); }
 .m-page h1, .m-empty h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }

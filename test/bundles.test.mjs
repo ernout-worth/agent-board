@@ -198,10 +198,10 @@ test('two pull requests with a ticket each stay two rows', () => {
   assert.equal(rows(waitListHtml(d, waitingOf(d))), 2);
 });
 
-test('under "In progress" a bundle is one row too', () => {
+test('under "With the team" a bundle is one row too', () => {
   const d = page(build({ prs: [bundlePr()] }));
   const html = homeHtml(d, { project: 'demo', view: 'home' });
-  const busy = html.split('<h2>In progress</h2>')[1].split('</section>')[0];
+  const busy = html.split('<h2>With the team')[1].split('</section>')[0];
   assert.equal([...busy.matchAll(/<li>/g)].length, 1);
   assert.match(busy, /AB-1<\/span> Thing 1, <span class="key">AB-2/);
 });
