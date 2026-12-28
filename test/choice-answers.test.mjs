@@ -412,7 +412,7 @@ const post = (port, path, body, headers = {}) => new Promise((resolve, reject) =
 
 test('the route takes a click only from the board itself and calls no gh; `watch` wakes until `choice-done`', { timeout: 30_000 }, () => inFolder(async (root) => {
   const here = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-  for (const name of ['server.mjs', 'team.mjs', 'src', 'public']) await cp(join(here, name), join(root, name), { recursive: true });
+  for (const name of ['server.mjs', 'team.mjs', 'src', 'public', 'team/settings.json']) await cp(join(here, name), join(root, name), { recursive: true });
   await writeFile(join(root, 'package.json'), '{"type":"module"}');
   await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'o/r', dir: join(root, 'nowhere') }] }));
   const bin = join(root, 'bin');

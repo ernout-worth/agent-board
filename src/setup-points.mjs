@@ -36,6 +36,7 @@ export function saysNone(text) {
 
 /**
  * One entry per point. `covers` names what in the code belongs to it (roles, settings of a project, documents, names in data/<project>/).
+ * `ask` is the question in plain words, `advise` when to advise yes and `arrange` how a yes is arranged, filled in by `arrangeOf`.
  * `look(facts)` gives what is really there: { there, note? }, { unknown: why }, { impossible: why }, { none } or {} when there is nothing.
  * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, testingDoc: true|false|null, conventions: text|null|{ unread }, designs: true|false|{ unread }, releases: text|null|{ unread }, githubUnread }.
  */
@@ -44,6 +45,9 @@ export const POINTS = [
     id: 'security',
     name: 'Security specialist',
     gives: 'Someone who looks only at security, in plans and in sensitive changes.',
+    ask: 'Does someone have to look only at security, in plans and in sensitive changes?',
+    advise: 'Advise yes when people sign in, pay or leave personal data.',
+    arrange: '`node team.mjs role <project> security on`, then start its first job ("Starting a role" in team/roles/lead.md). Private repository only: without a repository save `yes` and do it right after `connect`.',
     moment: 'start',
     covers: { roles: ['security'], settings: ['roles', 'rolesOff'], documents: ['docs/security.md', 'docs/security-baselines.md'], data: [] },
     look({ roles, hasRepo, isPrivate, securityDoc, githubUnread }) {
@@ -61,6 +65,9 @@ export const POINTS = [
     id: 'tester',
     name: 'Tester',
     gives: 'Someone who walks through the screens after each epic and writes down what works.',
+    ask: 'Should a tester walk through the screens after each epic?',
+    advise: 'Advise yes when the product has screens; no for a command or a library.',
+    arrange: '`node team.mjs role <project> tester on`. Before the first test, write docs/testing.md with the user from team/templates/testing.md.',
     moment: 'start',
     covers: { roles: ['tester'], settings: ['rolesOff'], documents: ['docs/testing.md'], data: [] },
     look({ roles, testingDoc }) {
@@ -73,6 +80,9 @@ export const POINTS = [
     id: 'language',
     name: 'Language',
     gives: 'Code, documents and tickets in the language you choose.',
+    ask: 'In which language should code, documents and tickets be written?',
+    advise: 'Advise English when others may read the code or the repository may be public, otherwise the language the user speaks.',
+    arrange: 'Write `- Language: <the language>` under `## This project` in docs/conventions.md (team/templates/conventions.md). Without a repository, note it in the brief and put it in with the first commit.',
     moment: 'start',
     covers: { roles: [], settings: [], documents: ['docs/conventions.md'], data: [] },
     look({ conventions }) {
@@ -84,6 +94,9 @@ export const POINTS = [
     id: 'designs',
     name: 'Designs',
     gives: 'Your sketches on the board, next to the work they belong to.',
+    ask: 'Do you want sketches of the screens before they are built?',
+    advise: 'Advise yes when the product has screens people see.',
+    arrange: 'The designer puts each design in data/<id>/designs/ and the board finds it. A folder of sketches in the repository goes in `designs` of the project in config.json.',
     moment: 'repository',
     covers: { roles: [], settings: ['designs'], documents: ['docs/ux', 'docs/designs'], data: ['designs'] },
     look: ({ designs }) => (designs?.unread ? { unknown: designs.unread } : designs ? { there: true } : {}),
@@ -92,6 +105,9 @@ export const POINTS = [
     id: 'prototype',
     name: 'Prototype',
     gives: 'What your prototype can do, next to what is built.',
+    ask: 'Is there a prototype that shows what the product should do?',
+    advise: 'Advise yes when you have one in a folder; otherwise no.',
+    arrange: '`node team.mjs prototype <project> <folder>`, then `node team.mjs start architect <project> prototype-stories`.',
     moment: 'repository',
     covers: { roles: [], settings: ['prototype'], documents: [], data: ['prototype'] },
     look: ({ prototype }) => (prototype ? { there: true } : {}),
@@ -100,6 +116,9 @@ export const POINTS = [
     id: 'modules',
     name: 'Modules',
     gives: 'The specs show each part of your product by itself.',
+    ask: 'What counts as a module of your product?',
+    advise: 'Advise naming them when the product has parts that stand by themselves; a small product has none.',
+    arrange: 'Write `- Modules: <what counts, and where the list is>` under `## This project` in docs/conventions.md, or `- Modules: None.` when there are none.',
     moment: 'repository',
     covers: { roles: [], settings: [], documents: ['docs/conventions.md'], data: [] },
     look({ conventions }) {
@@ -113,6 +132,9 @@ export const POINTS = [
     id: 'environments',
     name: 'Environments',
     gives: 'Which tickets each build took along, and what waits for the next one.',
+    ask: 'Where does the product run for others, and when does it roll out?',
+    advise: 'Advise yes as soon as someone else uses it or you want to show it.',
+    arrange: 'Write docs/releases.md with the user from team/templates/releases.md, with each address and when it rolls out, as a pull request in the project.',
     moment: 'finished',
     covers: { roles: [], settings: [], documents: ['docs/releases.md'], data: [] },
     look({ releases }) {
@@ -197,6 +219,28 @@ export function standing({ point, real, answer = null, broken = null, reached })
 export function countOf(states) {
   const counted = states.filter((s) => s !== 'not-needed' && s !== 'impossible');
   return { there: counted.filter((s) => s === 'there').length, of: counted.length, unknown: counted.filter((s) => s === 'unknown').length };
+}
+
+/** How a yes to this point is arranged: a command takes the code of the project, the folder in data/ has its id. */
+export const arrangeOf = ({ arrange }, { code, id }) => arrange.replaceAll('<project>', code ?? id).replaceAll('<id>', id);
+
+/** At most this many questions in a row. */
+export const ASK_AT_MOST = 5;
+
+/**
+ * The points to ask about now, with the standing of `setupOf` and the saved `answers`. A project without tickets gets every point
+ * without an answer whose moment has come. A project with tickets only when it got the questions at its start (an answer given at the
+ * moment `start`, also when that point was answered again later), and then only the points of `finished`. In both, a point on "later" comes back at each moment later than the one it
+ * was answered at. Any other project: nothing.
+ */
+export function toAsk({ points, answers = {}, reached, hasTickets }) {
+  const at = MOMENTS.indexOf(reached);
+  if (hasTickets && !Object.values(answers).some((a) => a.moment === 'start' || a.start)) return [];
+  return points.filter((p) => {
+    if (MOMENTS.indexOf(p.moment) > at) return false;
+    if (p.state === 'later') return at > MOMENTS.indexOf(answers[p.id]?.moment);
+    return p.state === 'not-set-up' && (!hasTickets || p.moment === 'finished');
+  }).slice(0, ASK_AT_MOST);
 }
 
 /** Every point with where it stands, and the count. `answers` and `broken` are by point id. */
