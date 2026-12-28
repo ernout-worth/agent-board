@@ -15,6 +15,10 @@ H. **Een besluit laten wijzigen of een open vraag beantwoorden.** De gebruiker v
 I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected.
 J. **Een keuze van de lead beantwoorden.** De gebruiker klikt op Home een antwoord van een keuze aan of typt er een; de server bewaart het op deze computer en de lead hoort het. Tot de lead het heeft verwerkt, staat de keuze onder "With the lead". De klik is het antwoord op die ene vraag, geen go voor meer.
 
+# Wanneer de tester test
+4. **Starten.** Na de laatste merge van een epic, of als de gebruiker het vraagt, start de lead de tester.
+5. **Doorlopen.** De tester start de demo of de app op deze computer, draait de tests, loopt de schermen door en schrijft zijn rapport in data/.
+
 # Parts
 
 ## GitHub
@@ -65,7 +69,7 @@ Toont het werk in zes tabs (Home, Context, Board, Input, Designs, Tests & releas
 - from Gebruiker: klikken [A]
 
 ## Board
-De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont één oordeel over de pull request: zou samenvoegen, of zou nog niet samenvoegen. Het is dat van de reviewer, tenzij het securityrapport een belangrijk punt open heeft of niet te lezen is; dan is het rood, met de reden. Wacht het op een ander ticket, dan staat dat erbij.
+De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont één oordeel over de pull request: zou samenvoegen, of zou nog niet samenvoegen. Het is dat van de reviewer, tenzij het securityrapport een belangrijk punt open heeft of niet te lezen is; dan is het rood, met de reden. Wacht het op een ander ticket, dan staat dat erbij. "Needs you" toont alleen de tickets die op de gebruiker wachten, een kolomkop alleen die kolom, en Done noemt de tickets van de laatste twee dagen; oudere staan opgevouwen.
 - place: in Pagina van het bord
 - technical: src/board.mjs
 
@@ -107,9 +111,11 @@ Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rap
 - never: Komt in git: git negeert deze bestanden.
 
 ## Team
-De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij schrijft ook waar de pull request over gaat, in twee of drie zinnen voor iemand die het ticket niet kent. Hij zoekt ook naar dubbel werk. De coder schrijft bij elke wijziging in de code een unit test die zonder die wijziging faalt; de reviewer kijkt daarop. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken. De architect markeert op de kaart elke module van het product. Wat het team van reviews leert, staat per project in `docs/conventions.md`, "Zo doen we het hier": de coder en de reviewer lezen het en melden dat. De architect kijkt terug na elk plan, en meteen bij een belangrijk punt of een punt dat terugkomt: hij geeft elk punt een uitkomst, stelt tickets en afspraken voor en houdt `docs/conventions.md` bij; `node team.mjs status` zegt wanneer hij aan de beurt is. Tests via de schermen (`npm run e2e`) laten een browser de demo nalopen. Hoe de tester een project op deze computer start, staat per project in `docs/testing.md`.
+De lead en de andere rollen, met hun regels en het commando team.mjs. De tester loopt na een epic de schermen door met verzonnen gegevens en schrijft een testrapport; hij lost niets op. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij schrijft ook waar de pull request over gaat, in twee of drie zinnen voor iemand die het ticket niet kent. Hij zoekt ook naar dubbel werk. De coder schrijft bij elke wijziging in de code een unit test die zonder die wijziging faalt; de reviewer kijkt daarop. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken. De architect markeert op de kaart elke module van het product. Wat het team van reviews leert, staat per project in `docs/conventions.md`, "Zo doen we het hier": de coder en de reviewer lezen het en melden dat. De architect kijkt terug na elk plan, en meteen bij een belangrijk punt of een punt dat terugkomt: hij geeft elk punt een uitkomst, stelt tickets en afspraken voor en houdt `docs/conventions.md` bij; `node team.mjs status` zegt wanneer hij aan de beurt is. Tests via de schermen (`npm run e2e`) laten een browser de demo nalopen. Hoe de tester een project op deze computer start, staat per project in `docs/testing.md`.
 - place: right
 - technical: team/, team.mjs, e2e/
+- steps: 4 5
+- never: Test op een testomgeving, op productie of met echte gegevens.
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review, terugblikken en uitkomsten [I]
 - from Gegevens op deze computer: antwoorden op een keuze [J]
 - to Gegevens op deze computer: keuzes van de lead
@@ -176,6 +182,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D56 Gegevens op deze computer: Gaan de keuzes van de lead naar GitHub? Nee. Ze staan in data/, en git negeert die.
 - D60 Team: Is een klik op een keuze een go voor meer? Nee. Het is het antwoord op die ene vraag, en wat de lead daarna mag staat per soort antwoord in zijn rol.
 - D57 Claude desktop: Staat een chat er nog als zijn keuze al op het bord staat? Nee. Dan staat alleen de keuze er, met een knop naar de chat, zolang de lead haar niet heeft afgehandeld.
+- D146 Board: Staan onder "Needs you" dezelfde tickets als op Home? Ja: beide lezen dezelfde lijst, dus een ticket kan niet op de een wachten en op de ander niet.
 - D58 Board: Wanneer staat een ticket op Done? Als het issue dicht is en er geen pull request meer open staat voor het ticket. Staat er nog wel een open pull request, dan bepaalt die de kolom (Building, Pre-review of Your review, met dezelfde regels als bij een open issue), telt het ticket mee onder "Waiting for you" en zegt de kaart in tekst dat het issue dicht is en de pull request nog open. Het bord sluit of heropent nooit een issue.
 - D62b Board: Zegt het bord "Would merge" als security een belangrijk punt open heeft? Nee, dan is het oordeel rood, met de reden erbij, ook als dat punt uit een rapport over een oudere commit komt. Samenvoegen blijft jouw keuze.
 - D83 Board: Verdwijnt er iets uit het paneel van een review? Nee. Onder de keuze staan twee vouwen: Details, met de pull request, de rapporten met de punten waarover niets te kiezen is, waar het op wacht en het ticket, en Notes for the agent, met de code, de teksten voor de pull request, wat is nagekeken en de sessies.
@@ -190,6 +197,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D65 Team: Heeft elke wijziging in de code een unit test? Ja. De coder schrijft er een die faalt zonder de wijziging; ontbreekt hij, dan geeft de reviewer een belangrijk punt. Alleen tekst, documenten of opmaak, alleen de tests of de automatische controles op GitHub, of alleen opruimen zonder dat de werking verandert, hebben er geen, met de reden in de pull request.
 - D66 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests niet; het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
 - D68 Team: Hoe weet de tester hoe hij een project start? Uit docs/testing.md in de repository van het project: start met verzonnen gegevens, breedtes, commando's en wat hij nooit opent. Zonder dat document test hij niet.
+- D67b Team: Start het bord een test? Nee. De lead start de tester, na de laatste merge van een epic en als jij het vraagt. Hij test alleen op deze computer, met verzonnen gegevens, en lost niets op.
 - D86 Team: Hoe weet ik of een punt de moeite waard is? Bij elk punt staat wat ik ervan merk en wat er gebeurt als ik het laat, in gewone woorden, en wat de reviewer zou doen, met de reden. Dat geldt ook voor een klein punt en voor een punt van security. Het advies vinkt niets aan: ik kies.
 - D81 Team: Wie schrijft waar een pull request over gaat? De reviewer, in zijn rapport, in twee of drie zinnen voor iemand die het ticket niet kent. Het bord neemt niets over uit het ticket; bij een ouder rapport zegt het dat er nog geen samenvatting is.
 - D80 Team: Welke tickets gaan nooit vanzelf door? De gevoelige: ze raken inloggen, rechten, gegevens, koppelingen of de regels voor samenvoegen, of heel veel bestanden. De architect markeert ze in elk project.

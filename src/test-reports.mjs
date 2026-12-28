@@ -1,13 +1,46 @@
 // The report of the tester, data/<project>/tests/<n>.json, with its screenshots in data/<project>/tests/<n>/.
-// Reads the disk only to see that a screenshot is there.
+// Reads the disk to see which reports there are, and that a screenshot is there.
 import { realpathSync, statSync } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { TEST_KINDS } from '../public/kinds.js';
 
 const WIDTHS = [1280, 390];
 const PROOF = ['error', 'test', 'screenshot'];
+// A date alone counts as midnight, so the board would take the report as older than a merge of that day.
+const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/;
+const CLOCK_SLACK = 5 * 60_000;
 const filled = (x) => typeof x === 'string' && x.trim() !== '';
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+
+/**
+ * The test reports in data/<project>/tests/: `next` is the first number without a report or a screenshot folder,
+ * `reports` are [{ n, brief, createdAt }] and `problems` says what could not be read.
+ */
+export async function readTests(dir) {
+  const problems = [];
+  const names = await readdir(dir).catch((e) => {
+    if (e.code !== 'ENOENT') problems.push(`The test reports are not readable: ${e.message}`);
+    return [];
+  });
+  const used = new Set();
+  const reports = [];
+  for (const name of names) {
+    const m = /^([1-9]\d*)(\.json)?$/.exec(name);
+    if (!m) continue;
+    used.add(Number(m[1]));
+    if (!m[2]) continue;
+    try {
+      const report = JSON.parse(await readFile(join(dir, name), 'utf8'));
+      reports.push({ n: Number(m[1]), brief: report?.brief ?? null, createdAt: report?.createdAt ?? null });
+    } catch (e) {
+      problems.push(`Test report ${name} is not readable: ${e.message}`);
+    }
+  }
+  let next = 1;
+  while (used.has(next)) next++;
+  return { next, reports, problems };
+}
 
 /** Why the address is not one the tester may test, or null. */
 function urlProblem(text, boardPort) {
@@ -59,7 +92,9 @@ export function testReportProblems(report, { boardPort = 4317, folder }) {
   for (const k of ['model', 'summary', 'note']) text(report, k);
   if (!noScreens) text(report, 'browser');
   if (!/^[0-9a-f]{40}$/i.test(report.commit)) p.push('"commit" must be a full commit: 40 characters');
-  if (Number.isNaN(Date.parse(report.createdAt))) p.push('"createdAt" must be a date and time');
+  const at = MOMENT.test(report.createdAt) ? Date.parse(report.createdAt) : NaN;
+  if (Number.isNaN(at)) p.push('"createdAt" must be a date and time with a time zone, such as 2026-12-16T10:00:00Z');
+  else if (at > Date.now() + CLOCK_SLACK) p.push('"createdAt" is in the future: take it from the clock of this computer');
   const url = noScreens ? null : urlProblem(report.url, boardPort);
   if (url) p.push(url);
 

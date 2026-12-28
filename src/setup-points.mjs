@@ -94,6 +94,7 @@ export const NEVER_ASKED = {
     designer: 'always in the team',
     coder: 'always in the team',
     reviewer: 'always in the team',
+    tester: 'always in the team',
     scrum: 'always in the team',
   },
   settings: {
