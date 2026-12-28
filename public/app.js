@@ -6,7 +6,7 @@ import { boardHtml } from './board.js';
 import { designsHtml, fit, keepFocus } from './designs.js';
 import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
 import { drawFeedback } from './feedback-tab.js';
-import { homeHtml } from './home.js';
+import { homeHtml, keepPlace } from './home.js';
 import { drawMerged } from './merged.js';
 import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';
@@ -87,6 +87,7 @@ function render() {
   if (html !== viewHtml) {
     viewHtml = html;
     const keepOnDesigns = keepFocus();
+    const keepOnHome = r.view === 'home' ? keepPlace($('view')) : null;
     // A redraw while the reason is being typed keeps the cursor where it was.
     const typing = /^(fb-reason|idea-text|req-text|(panel-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
@@ -99,6 +100,7 @@ function render() {
       $(typingId)?.setSelectionRange(...caret);
     } else if (filterId) $(filterId)?.focus({ preventScroll: true });
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
+    keepOnHome?.();
     keepOnDesigns();
     fit.disconnect();
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);

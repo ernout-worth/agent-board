@@ -149,3 +149,57 @@ test('"Good to start next" counts the same way', () => {
   const next = /<h2>Good to start next<\/h2>[\s\S]*?<\/section>/.exec(home(d))[0];
   assert.match(next, /Thing 2<\/a><span class="muted">2 other tickets wait for it<\/span>[\s\S]*Thing 1/);
 });
+
+/* ---------- the number of a row, in the ticket (AB-207) ---------- */
+
+const { renderPanel } = await import('../public/panel.js');
+
+/** The "Unblocks" part of the panel of ticket `n`, or ''. */
+function unblocks(board, n) {
+  const d = page(board);
+  const panel = element('panel');
+  panel.querySelector = () => null;
+  panel.querySelectorAll = () => [];
+  panel.showModal = () => (panel.open = true);
+  panel.close = () => (panel.open = false);
+  state.data = d;
+  location.hash = `#/demo/home/${of(board, n).id}`;
+  renderPanel(d, { project: 'demo', view: 'home', item: of(board, n).id });
+  const at = panel.innerHTML.indexOf('>Unblocks<');
+  return at < 0 ? '' : panel.innerHTML.slice(at, panel.innerHTML.indexOf('</section>', at));
+}
+const named = (html) => [...html.matchAll(/AB-(\d+) · Thing/g)].map((m) => Number(m[1]));
+const more = (html) => Number(/and (\d+) more through these/.exec(html)?.[1] ?? 0);
+
+test('the direct tickets and the "more through these" together are the number of the row', () => {
+  // #2 and #3 wait for #1, #4 for #2, and #2 for #4: a circle. #5 is finished and waited for #1, and #6 for #5.
+  const board = build([ticket(1), ticket(2, [1, 4]), ticket(3, [1]), ticket(4, [2]), ticket(5, [1], closed), ticket(6, [5])], { 101: [1] });
+  const html = unblocks(board, 1);
+  assert.deepEqual(named(html), [2, 3], 'not the finished one');
+  assert.equal(more(html), 1);
+  assert.equal(named(html).length + more(html), of(board, 1).holdsUp);
+  const row = waitingReviewHtml(of(board, 1), '#');
+  assert.match(row, />3 tickets wait for this</);
+});
+
+test('for a bundle they count what waits for any of its tickets, and not its own', () => {
+  const board = build([ticket(1), ticket(2, [1]), ticket(3, [1]), ticket(4, [2]), ticket(5, [4])], { 101: [1, 2] });
+  for (const n of [1, 2]) {
+    const html = unblocks(board, n);
+    assert.deepEqual(named(html).sort(), [3, 4]);
+    assert.equal(more(html), 1);
+    assert.equal(named(html).length + more(html), of(board, n).holdsUp);
+  }
+});
+
+test('with nothing more there is no line', () => {
+  const board = build([ticket(1), ticket(2, [1])], { 101: [1] });
+  const html = unblocks(board, 1);
+  assert.deepEqual(named(html), [2]);
+  assert.doesNotMatch(html, /through these/);
+});
+
+test('a finished ticket still says what it unblocked', () => {
+  const board = build([ticket(1, [], closed), ticket(2, [1], closed)], {});
+  assert.deepEqual(named(unblocks(board, 1)), [2]);
+});

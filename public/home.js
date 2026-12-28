@@ -81,6 +81,57 @@ const openedLists = new Set();
 const waitingListHtml = (d, waiting, unread) =>
   `${waitingHeadHtml(waiting.length, ic('check'), unread)}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d), opened: openedLists.has(d.id) }) : ''}${laterHtml(laterOf(d).map((c) => waitRowHtml(d, c)), waiting.length, { fold: 'home/later', open: foldsOf(d)['home/later'] })}`;
 
+// The keyboard keeps its place in the lists of Home when the page is drawn again (docs/design/keyboard.md).
+const CONTROLS = 'a[href], button';
+/** "Waiting for you" changes its heading with what it lists, so it is known by its class. */
+const sectionName = (section) => (section.classList.contains('you') ? 'you' : section.querySelector('h2')?.textContent);
+/** A section can hold a second list under a closed line, which is known by the class of that line. */
+const foldOf = (list) => list.closest('details')?.className ?? '';
+/** What a row is about: its choice, the name of its part, or else where its first link goes. */
+const rowName = (li) => li.querySelector('.qa[data-to]')?.dataset.to ?? li.querySelector(':scope > a > strong')?.textContent ?? li.querySelector('a[href]')?.getAttribute('href');
+/** A control within its row: the buttons of a row go where its name goes, so their look tells them apart. */
+const controlName = (el) => el.id || [el.tagName, el.getAttribute('href'), el.className, el.getAttribute('data-answer-choice')].join(' ');
+
+function focusOn(el) {
+  if (!el) return;
+  if (!el.matches(CONTROLS)) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
+/** A choice gets the keyboard on its row and not on a control in it, so a second Enter answers nothing. */
+const focusRow = (li) => focusOn((li.classList.contains('choice') ? null : li.querySelector('a[href]')) ?? li);
+
+/**
+ * Call it before Home is drawn again, and what it gives back after. A row that is gone leaves its place to the row that took it,
+ * and without one the keyboard goes to the heading of the list. A field you type in is not its business (app.js keeps the caret).
+ */
+export function keepPlace(view) {
+  const active = document.activeElement;
+  const section = active && view.querySelector('.home')?.contains(active) ? active.closest('section.t') : null;
+  const li = section && active.closest('.rows > li, .parts > li');
+  const more = active?.id === 'waiting-more';
+  if (!section || active.tagName === 'TEXTAREA' || !(li || more || active.matches('h2'))) return () => {};
+  const name = sectionName(section);
+  const fold = li ? foldOf(li.parentElement) : '';
+  const at = li ? [...li.parentElement.children].indexOf(li) : -1;
+  const row = li && rowName(li);
+  const control = li && active !== li ? controlName(active) : null;
+  return () => {
+    const now = [...view.querySelectorAll('section.t')].find((s) => sectionName(s) === name);
+    const heading = () => focusOn((now ?? view.querySelector('section.you'))?.querySelector('h2'));
+    if (more) return view.querySelector('#waiting-more') ? focusOn(view.querySelector('#waiting-more')) : heading();
+    if (!li) return heading();
+    const list = now && [...now.querySelectorAll('ul.rows, ul.parts')].find((l) => foldOf(l) === fold);
+    const rows = [...(list?.children ?? [])];
+    const same = rows.find((r) => rowName(r) === row);
+    if (!same) return rows[at] ? focusRow(rows[at]) : heading();
+    if (control === null) return focusOn(same);
+    const again = [...same.querySelectorAll(CONTROLS)].find((el) => controlName(el) === control);
+    if (again && !again.disabled) return focusOn(again);
+    // An answer that is being sent locks its buttons. brief-view.js says where the keyboard goes after that.
+    if (!again?.closest('.qa')) focusRow(same);
+  };
+}
+
 /** "Show n more" and "Show fewer". The keyboard goes to the first row that was opened, and stays on the button when the list closes. */
 function toggleWaiting(first) {
   const opening = !openedLists.delete(state.data.id);
