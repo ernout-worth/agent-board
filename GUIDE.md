@@ -180,7 +180,7 @@ Is it only on GitHub and not on your laptop yet? Ask the lead to clone it first.
 
 3. The lead asks one question: may the coder put the work on GitHub by itself? Say yes if you want a pull request. Say no if you want to see it on your laptop first.
 4. The ticket moves to **Building**. The agent is listed under the lead's session in Claude desktop. Open it there, or click the ticket and choose **Open in Claude**. See "Watch an agent think".
-5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer, and the security specialist too when the ticket is sensitive or adds a dependency.
+5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer, and the security specialist too when the ticket is sensitive or adds a dependency. The card says whether the reviewer is at work, and within a minute after it is done the board takes over its report by itself and the ticket moves to **Your review**.
 
 For the architect, the reviewer and sometimes the designer, Claude asks you in the lead's session to allow a stronger model or more effort. Click **Allow**. Until then that agent only waits: it shows the lower setting and does nothing.
 

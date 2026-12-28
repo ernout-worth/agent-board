@@ -15,7 +15,8 @@ import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.m
 import { reviewStats } from './review-stats.mjs';
 import { momentReached, setupOf } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
-import { isGitHubTrouble, testerWaiting } from './team.mjs';
+import { isGitHubTrouble, partNames, testerWaiting } from './team.mjs';
+import { takeReports } from './found-reports.mjs';
 import { readTests } from './test-reports.mjs';
 
 /** A project that has no repository yet works from its own folder in data/. */
@@ -61,12 +62,32 @@ export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
   const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id), readChoiceFiles(root, project.id)]);
   const [tests, found] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs)]);
-  return { ...sessions, tests, designs: found.designs, reports: review.reports, security: review.security, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices, ...found.notices], briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, tests, designs: found.designs, reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices, ...found.notices], briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+}
+
+/**
+ * The board of a project, with the review reports that are ready taken over from the reviewers' folders (and written
+ * into data/, so `local` changes too). `take` false when GitHub did not say what the newest commits are.
+ */
+export async function buildWithReports({ project, root, gh, local, take = true }) {
+  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), ...more });
+  const board = build();
+  if (!take || !local.reviewSessions?.length) return board;
+  const map = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
+  const taken = await takeReports({ root, id: project.id, cards: board.cards, sessions: local.reviewSessions, partsOf: (card) => partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card) });
+  Object.assign(local, {
+    reports: { ...local.reports, ...taken.reports },
+    security: { ...local.security, ...taken.security },
+    fromReviewer: { ...local.fromReviewer, ...taken.fromReviewer },
+    fromSpecialist: { ...local.fromSpecialist, ...taken.fromSpecialist },
+    notices: [...(local.notices ?? []), ...taken.notices],
+  });
+  return build({ atReview: taken.atReview });
 }
 
 export async function readProject(project, root) {
   const [gh, local] = await Promise.all([readGitHub(project), readLocal(project, root)]);
-  const board = buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans) });
+  const board = await buildWithReports({ project, root, gh, local });
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: [...local.problems, ...local.notices] });
   const tester = testerWaiting({ project: project.id, cards: board.cards, briefs: local.briefs, plans: local.plans, tests: local.tests });

@@ -3,7 +3,8 @@
 // from the app (accept, or reject with a reason; the order of the accepted ones is saved here) and adding
 // an idea (an issue with the label idea, in a private repository only).
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
-// Without a click the board only writes down, in data/, when a ticket changed column (src/recorder.mjs).
+// Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
+// requests (src/rounds.mjs), and a review report it takes over from the reviewer's folder (src/found-reports.mjs).
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
@@ -29,7 +30,7 @@ import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
-import { designPlaces, mapOf, readGitHub, readLocal } from './src/project.mjs';
+import { buildWithReports, designPlaces, mapOf, readGitHub, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
@@ -95,13 +96,14 @@ async function projectData(project, force, wait) {
   const startedAt = Date.now();
   const [gh, local] = await Promise.all([
     fromGitHub(project, force, wait),
-    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices() } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   const problems = [...local.problems];
-  const notices = [...(local.notices ?? [])];
+  const notices = [];
   // A second review overwrites the report, and a second request the first, so each one that is read gets a copy of its own.
   if (!demo) notices.push(...(await keepReports(here, project.id, local)), ...(await keepFixes(here, project.id, local.fixes)));
+  notices.unshift(...(local.notices ?? []));
   if (gh.error) problems.push(gh.error);
   const mapUnread = gh.data?.mapUnread ?? null;
   if (mapUnread) problems.push(mapUnread);
@@ -109,7 +111,10 @@ async function projectData(project, force, wait) {
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
-  const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, unreadableSecurity: local.unreadableSecurity, briefs: local.briefs, fixes: local.fixes, reviewAnswers: local.reviewAnswers, outcomes: outcomesByPr(local.plans) });
+  // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
+  const board = demo
+    ? buildBoard({ repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans) })
+    : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !gh.error) });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !gh.error) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {

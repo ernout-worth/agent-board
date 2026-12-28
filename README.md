@@ -1,6 +1,6 @@
 # Agent board
 
-A local board that shows what the agents are working on, per project, and the team that does the work. The board only changes something when you click.
+A local board that shows what the agents are working on, per project, and the team that does the work. On GitHub the board only changes something when you click.
 
 ![The board, with invented tickets](docs/board.png)
 
@@ -164,7 +164,7 @@ The server only accepts these clicks from its own page.
 - **Designs:** one folder with HTML files is one design. The board reads every folder under `data/<project>/designs/` by itself, and, when the project names a `designs` folder in `config.json`, the HTML files directly in it (one design) and every folder under it (one design each). A design without a sketch is left out. Titles, sizes and order of the sketches come from `boards` in the folder's `canvas.json` if it is there. Next to `boards` it may hold `"design": { "title": "…", "brief": "<name of a brief>", "replaces": "<name of a design's folder>" }`; all three may be left out: the title is then the name of the folder, and a folder with the name of a brief belongs to that brief. A sketch is served to this computer only, without running its scripts, and only from inside its own folder; a link to a folder elsewhere is not followed.
 - **Briefs:** `data/<project>/briefs/<name>.md`. A brief leaves the board when its `Epic:` line has a number.
 - **Reviewers:** sessions called "Review of PR #27". They show with the review report, not as the agent that builds the ticket.
-- **Review reports:** `data/<project>/reviews/<PR number>.json`.
+- **Review reports:** `data/<project>/reviews/<PR number>.json`. The board takes a report by itself from the folder of the newest session "Review of PR #<PR number>" (the security specialist's from "Security review of PR #<PR number>"), once that session has stopped, when `check-report` finds nothing wrong, it is about the newest commit and it is newer than the board's own. Otherwise the card says why.
 - **Earlier review rounds:** `data/<project>/reviews/rounds/<PR number>-<commit>.json` (and `-security.json`) and `data/<project>/fixes/rounds/<PR number>-<commit>.json`. A new report and a new request to fix overwrite the one before, so the board keeps a copy of each, one per commit: `check-report` and the board's server copy the reports, and every request to fix is copied when it is saved, and the server makes a missing copy again, marked `late`. A request that you withdraw, that is replaced or that goes out of date before it was sent loses its copy.
 - **Answers to open questions:** `data/<project>/answers/<brief>/<n>.json`.
 - **Answers to a question of a review report:** `data/<project>/review-answers/<PR number>/<n>.json`.

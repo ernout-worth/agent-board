@@ -34,14 +34,15 @@ Kijkt op het bord en beslist met de knoppen.
 - place: left, outside
 
 ## Server van het bord
-Leest alles, voegt het samen en schrijft alleen na een klik.
+Leest alles, voegt het samen en doet zonder klik niets op GitHub.
 - place: middle
 - steps: 1 2 A B C D E G H I J
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
+- does: Neemt een reviewrapport dat klaar is zelf over uit de eigen map van de reviewer, en zet op de kaart of die nog werkt of waarom het niet is overgenomen.
 - does: Vindt de ontwerpen van een project zelf: elke map met schetsen onder data/<project>/designs/ is één ontwerp, net als de map uit config.json en elke map daaronder.
 - never: Luistert naar een andere computer.
-- never: Verandert iets zonder klik.
+- never: Verandert iets op GitHub zonder klik, of iets in de map van een sessie.
 - never: Schrijft een melding, een idee of een verzoek naar een openbare repository.
 - from GitHub: issues, pull requests, documenten, wat er onder het pad van een omgeving is samengevoegd, of de repository besloten is [1]
 - from Claude desktop: sessies [2]
@@ -205,6 +206,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D110 Gegevens op deze computer: Komen de stories van een prototype in een repository? Nee. Ze staan in data/, ook bij een besloten repository. Alleen wat een ticket ervan nodig heeft, staat in dat ticket, in de eigen repository van het project.
 - D210 Gegevens op deze computer: Hoe weet het bord wat een project heeft klaargezet? Het kijkt naar wat er echt is; alleen "ja", "later" en "niet nodig" worden bewaard, op deze computer.
 - D124 Server van het bord: Leest het bord GitHub als er geen pagina openstaat? Ja, elke tien minuten, alleen om op deze computer te noteren in welke kolom een ticket staat en of het een conflict heeft. Op GitHub verandert het niets.
+- D204 Server van het bord: Uit welke map neemt het bord een reviewrapport over? Alleen uit die van de nieuwste sessie van de reviewer (of de security specialist) van die pull request, als die klaar is. Bij twijfel neemt het niets over en zegt de kaart waarom.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
 - D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.
 

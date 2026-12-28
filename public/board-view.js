@@ -3,6 +3,7 @@
 import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
+import { workHtml } from './report-view.js';
 import { bundleOf, keysText, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
 
 function cardHtml(card, r) {
@@ -10,7 +11,11 @@ function cardHtml(card, r) {
   const findings = openFindings(card).length;
   const bits = [];
   if (card.brief) bits.push(card.brief.status === 'approved' ? markHtml('holds', 'Approved') : markHtml('you', 'Draft, waiting for you'));
-  if (card.column === 'prereview' && card.reviewers[0] && !card.reviewers[0].isArchived) bits.push('<span class="tag">Reviewer started</span>');
+  if (['prereview', 'review'].includes(card.column)) {
+    bits.push(workHtml(card.reviewerWork, 'Reviewer', ago));
+    // The specialist looks after the reviewer: before that, what is left of an earlier round says nothing.
+    if (card.reportCurrent || card.securityWork?.state === 'working') bits.push(workHtml(card.securityWork, 'Security specialist', ago));
+  }
   if (card.waitsOn.length) bits.push(markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`));
   if (card.fix && card.column === 'building') bits.push(markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for'));
   if (card.leftOpen || card.wontClose || card.closedOpenPr) bits.push(openMarksHtml(card));
@@ -19,12 +24,13 @@ function cardHtml(card, r) {
   if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));
   if (card.pr && card.column !== 'done') bits.push(checksTag(card.pr.checksState), conflictTag(card.pr));
   if (card.reportCurrent && card.column === 'review') bits.push(markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'), verdictHtml(card));
+  if (card.reportFromReviewer && card.column === 'review') bits.push('<span class="tag">Report from the reviewer</span>');
   return `<li style="view-transition-name:card-${esc(card.id)}">
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>
       <span class="name">${esc(card.name)}</span>
       ${card.together?.length ? `<span class="muted together">Together with ${esc(keysText(card.together))}</span>` : ''}
-      ${bits.length ? `<span class="tags">${bits.join('')}</span>` : ''}
+      ${bits.some(Boolean) ? `<span class="tags">${bits.join('')}</span>` : ''}
       <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
     </a></li>`;
 }

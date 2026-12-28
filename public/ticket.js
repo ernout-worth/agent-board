@@ -8,16 +8,18 @@ import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
-import { findingHtml, securitySection, severityTagHtml } from './report-view.js';
+import { findingHtml, fromText, securitySection, severityTagHtml, workHtml } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
 /** The verdict: it stays right above "Your decision". */
 function summaryHtml(card) {
   const rep = card.report;
-  if (!rep) return card.pr ? '<p class="muted">No review report yet.</p>' : '';
+  const work = card.reviewerWork && ['prereview', 'review'].includes(card.column) ? `<p class="tags">${workHtml(card.reviewerWork, 'Reviewer', ago)}</p>` : '';
+  if (!rep) return card.pr ? work || '<p class="muted">No review report yet.</p>' : '';
   const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
   const verdict = verdictHtml(card);
-  return `${stale}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>
+  const from = card.reportFromReviewer ? `<p class="muted">${esc(fromText('reviewer'))}</p>` : '';
+  return `${work}${stale}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>${from}
     ${conventionsOf(rep) ? `<p class="muted">How we work here: ${esc(conventionsOf(rep))}</p>` : ''}
     <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;
 }

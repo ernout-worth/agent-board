@@ -2,7 +2,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
-import { parseBrief } from './board.mjs';
+import { parseBrief, reviewedPr, securityPr } from './board.mjs';
 import { listFiles } from './files.mjs';
 
 // Claude desktop's own session files. This is not a documented format: if an update moves or
@@ -74,6 +74,15 @@ async function readSession(file) {
     link: chatHref(j.sessionId),
     spawnedBy: spawnedByOf(j),
     waitsFor: waitsForOf(j),
+    // Only for finding a review report (src/found-reports.mjs). It never goes to the page.
+    work: {
+      cwd: text(j.cwd),
+      originCwd: text(j.originCwd),
+      // Every branch the session is known to have worked on. An entry of `writtenBranches` is "<folder>\0<branch>".
+      branches: [j.branch, ...[].concat(j.writtenBranches ?? []).map((b) => text(b).split('\0').pop()), ...[].concat(j.workedBranches ?? [])].filter((b) => typeof b === 'string' && b),
+      turnEdgeAt: Number(j.lastTurnEdgeAt) || 0,
+      userAt: Number(j.latestUserFrameAt) || 0,
+    },
   };
   cache.set(file, { mtimeMs, session });
   return session;
@@ -128,17 +137,77 @@ export function chatsByProject(all, dirs) {
   return result;
 }
 
-/** The sessions of one project and its chats that wait. `dirs` are the folders of all projects; without them the project is alone. */
-export function sessionsOf(all, projectDir, dirs = [projectDir]) {
+/** A session that says nothing for this long is not at work any more, whatever its file says. */
+export const QUIET_AFTER = 30 * 60_000;
+
+/**
+ * Whether a session is busy with a turn. Claude desktop writes `lastTurnEdgeAt` when a turn starts and when it ends: it is
+ * over when that was the last thing that happened, after the last message to the session. Not a documented format, so
+ * anything else counts as at work, until the session has been quiet for QUIET_AFTER.
+ */
+export function atWork(s, now) {
+  const { turnEdgeAt = 0, userAt = 0 } = s.work ?? {};
+  if (s.isArchived || now - s.lastActivityAt > QUIET_AFTER) return false;
+  return !(turnEdgeAt > userAt && s.lastActivityAt - turnEdgeAt < 1000);
+}
+
+/** One file per session: the newest, when the app keeps more than one for the same id. */
+function byId(all) {
   const seen = new Map();
   for (const s of all) {
     if (!s?.id) continue;
     const old = seen.get(s.id);
     if (!old || s.lastActivityAt > old.lastActivityAt) seen.set(s.id, s);
   }
+  return seen;
+}
+
+/**
+ * The newest "Review of PR #n" and "Security review of PR #n" session of each pull request of one project: the only
+ * sessions whose folder a report is taken from. `shares`: another session that is not archived works in the same folder
+ * (Claude desktop gives the folder of an archived session to a new one). `ownFolder`: it has a folder apart from the
+ * project's. `branches` and `spawnerBranches`: what it, and the session that started it, worked on.
+ */
+export function reviewSessionsOf(all, projectDir) {
+  const seen = byId(all);
+  const folders = new Map(); // folder -> ids of the sessions that are not archived and work there
+  for (const s of seen.values()) {
+    if (s.isArchived || !s.work?.cwd) continue;
+    folders.set(norm(s.work.cwd), [...(folders.get(norm(s.work.cwd)) ?? []), s.id]);
+  }
+  const newest = new Map();
+  for (const s of seen.values()) {
+    const security = securityPr(s);
+    const pr = security ?? reviewedPr(s);
+    const { cwd = '', originCwd = '' } = s.work ?? {};
+    if (!pr || !(inside(originCwd || cwd || '.', projectDir) || inside(cwd || '.', projectDir))) continue;
+    const key = `${pr}${security ? '-security' : ''}`;
+    if (!newest.has(key) || s.createdAt > newest.get(key).session.createdAt) newest.set(key, { pr, security: Boolean(security), session: s });
+  }
+  return [...newest.values()].map(({ pr, security, session: s }) => {
+    const { cwd, originCwd, branches } = s.work ?? {};
+    return {
+      pr,
+      security,
+      cwd: cwd ?? '',
+      createdAt: s.createdAt,
+      lastActivityAt: s.lastActivityAt,
+      isArchived: s.isArchived,
+      work: s.work,
+      ownFolder: Boolean(cwd) && norm(cwd) !== norm(originCwd || projectDir) && norm(cwd) !== norm(projectDir),
+      shares: Boolean(cwd) && (folders.get(norm(cwd)) ?? []).some((id) => id !== s.id),
+      branches: branches ?? [],
+      spawnerBranches: seen.get(s.spawnedBy)?.work?.branches ?? [],
+    };
+  });
+}
+
+/** The sessions of one project and its chats that wait. `dirs` are the folders of all projects; without them the project is alone. */
+export function sessionsOf(all, projectDir, dirs = [projectDir]) {
+  const seen = byId(all);
   const allDirs = dirs.includes(projectDir) ? dirs : [...dirs, projectDir];
   // That a session waits for an answer goes along as yes or no, never the line itself.
-  const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, ...s }) => ({ ...s, waiting: Boolean(waitsFor) }));
+  const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, work, ...s }) => ({ ...s, waiting: Boolean(waitsFor) }));
   return { sessions, chats: chatsByProject(all, allDirs).get(projectDir) };
 }
 
@@ -147,7 +216,7 @@ export async function readSessions(projectDir, dirs) {
   const lists = await Promise.all(roots.map(async (root) => (await readdir(root, { recursive: true }).catch(() => [])).map((n) => join(root, n))));
   const files = lists.flat().filter((n) => /[\\/]local_[\w-]+\.json$/.test(n));
   const all = await Promise.all(files.map((n) => readSession(n).catch(() => null)));
-  return { ...sessionsOf(all, projectDir, dirs), found: files.length > 0 };
+  return { ...sessionsOf(all, projectDir, dirs), reviewSessions: reviewSessionsOf(all, projectDir), found: files.length > 0 };
 }
 
 /** data/<project>/reviews/<pr>.json -> { [pr]: report }, and <pr>-security.json -> { [pr]: report } */
@@ -168,7 +237,18 @@ export async function readReports(dir) {
       (m[2] ? notices : problems).push(`${m[2] ? 'Security report' : 'Review report'} ${name} is not valid JSON: ${e.message}`);
     }
   }
-  return { reports, security, unreadableSecurity, problems, notices };
+  // Which of them the board took from the reviewer's own folder: the note of that says which report it was about.
+  const fromReviewer = {};
+  const fromSpecialist = {};
+  for (const name of await readdir(join(dir, 'found')).catch(() => [])) {
+    const m = /^(\d+)(-security)?\.json$/.exec(name);
+    const report = m && (m[2] ? security : reports)[m[1]];
+    if (!report) continue;
+    // A note that is broken marks nothing.
+    const note = await readFile(join(dir, 'found', name), 'utf8').then(JSON.parse).catch(() => null);
+    if (note && note.headSha === report.headSha && note.createdAt === report.createdAt) (m[2] ? fromSpecialist : fromReviewer)[m[1]] = true;
+  }
+  return { reports, security, fromReviewer, fromSpecialist, unreadableSecurity, problems, notices };
 }
 
 /** data/<project>/briefs/<slug>.md -> [{ slug, name, status, epic, body, path, dir, files, updatedAt }] */

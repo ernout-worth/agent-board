@@ -154,15 +154,22 @@ function epicGroups(issue, repo) {
 }
 
 /** Reviewer sessions are called "Review of PR #27". They judge a ticket, they don't build it. */
-const reviewedPr = (s) => Number(/^Review of PR #(\d+)\b/i.exec(s.title)?.[1]) || null;
+export const reviewedPr = (s) => Number(/^Review of PR #(\d+)\b/i.exec(s.title)?.[1]) || null;
 
 /** The security specialist's sessions are called "Security review of PR #27". They are neither builder nor reviewer. */
-const securityPr = (s) => Number(/^Security review of PR #(\d+)\b/i.exec(s.title)?.[1]) || null;
+export const securityPr = (s) => Number(/^Security review of PR #(\d+)\b/i.exec(s.title)?.[1]) || null;
 
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {} }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, fromReviewer = {}, fromSpecialist = {}, atReview = {} }) {
+  // Where the reviewer and the security specialist of a pull request are, and whether their report came out of their own folder. Only there when there is something to say.
+  const reviewOf = (pr) => ({
+    ...(pr && atReview[pr.number]?.review && { reviewerWork: atReview[pr.number].review }),
+    ...(pr && atReview[pr.number]?.security && { securityWork: atReview[pr.number].security }),
+    ...(pr && fromReviewer[pr.number] && { reportFromReviewer: true }),
+    ...(pr && fromSpecialist[pr.number] && { securityFromSpecialist: true }),
+  });
   const sessions = all.filter((s) => !reviewedPr(s) && !securityPr(s));
   const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
   const reviewersOf = (pr) => all.filter((s) => pr && reviewedPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
@@ -246,6 +253,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         securitySessions: securityOf(pr),
         // Only there when true: a report that can't be read is never taken for no report.
         ...(unreadableSecurity.includes(String(pr?.number)) && { securityUnreadable: true }),
+        ...reviewOf(pr),
       };
     });
 
@@ -282,6 +290,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       securityCurrent: reportIsCurrent(security[pr.number], pr),
       securitySessions: securityOf(pr),
       ...(unreadableSecurity.includes(String(pr.number)) && { securityUnreadable: true }),
+      ...reviewOf(pr),
     });
   }
 
