@@ -158,11 +158,12 @@ test('a map without flows still lists its lines', () => {
 });
 
 test('names and texts of the map are escaped in the second view', () => {
-  const sharp = mapOf([part('A<b', 'place: middle', 'to Store: <i>one</i> [1]', 'to Store: <u>two</u>'), part('Store', 'place: middle')]);
+  const sharp = mapOf([part('A<b', 'place: middle', 'to Sto<re: <i>one</i> [1]', 'to Sto<re: <u>two</u>'), part('Sto<re', 'place: middle')]);
   const when = whenOf(sharp);
   assert.match(when, /tag part">A&lt;b</);
   assert.equal(when.match(/Inside: A&lt;b /g).length, 2);
-  assert.doesNotMatch(when, /A<b|<i>one|<u>two/);
+  assert.equal(when.match(/<\/span> Sto&lt;re: /g).length, 2);
+  assert.doesNotMatch(when, /A<b|Sto<re|<i>one|<u>two/);
   assert.match(when, /&lt;i&gt;one.*&lt;u&gt;two/s);
 });
 

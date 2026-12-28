@@ -876,7 +876,7 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .v-main.v-with { grid-template-columns: minmax(0, 1fr) 25rem; }
 /* After the two columns, or the panel stays next to the view in a narrow window. */
 @media (max-width: 1180px) { .v-main.v-with { grid-template-columns: minmax(0, 1fr); } }
-.v-view { display: grid; gap: .8rem; margin-top: .8rem; overflow-wrap: break-word; }
+.v-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; margin-top: .8rem; overflow-wrap: break-word; }
 .v-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .v-product { border: 2px solid var(--edge); border-radius: 12px; padding: .8rem; }
 .v-product h4 { margin: .9rem 0 .4rem; }

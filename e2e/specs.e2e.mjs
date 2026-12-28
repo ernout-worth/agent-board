@@ -76,3 +76,19 @@ test('an answer in your own words stays in order when the page is drawn again, o
     await expect(field, address).toHaveValue('Thirty days, and free returns');
   }
 });
+
+test('a long word in a line that is in no step does not push the page sideways', async ({ page }) => {
+  // An invented address of 60 characters with nothing to break it on.
+  const word = 'https://example.com/'.padEnd(60, 'a');
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const text = data.map.text.replace(/^## Cart$[\s\S]*?(?=^- )/m, (head) => `${head}- to Shop: ${word}\n`);
+    await route.fulfill({ response, json: { ...data, map: { ...data.map, text } } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/demo/specs');
+  await choose(page, 'when', 'What happens when?');
+  await expect(page.locator('.v-view .m-plain')).toContainText(word);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
