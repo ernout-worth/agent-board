@@ -2,7 +2,8 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildBoard, externalRefs } from './board.mjs';
-import { readExternal, readDocs, readMap, readReadme, readReleases, readRepo, readTestingDoc } from './github.mjs';
+import { readExternal, readDocsAndFolder, readMapFile, readMapFolder, readReadme, readReleases, readRepo, readTestingDoc } from './github.mjs';
+import { piecesOf, withPieces } from './map-files.mjs';
 import { readAnswers, readApprovals } from './answers.mjs';
 import { readFixes } from './fixes.mjs';
 import { readReviewAnswers } from './review-answers.mjs';
@@ -34,7 +35,7 @@ export const mapFile = (root, id) => join(root, 'data', id, 'map.md');
 /** The map the Specs tab shows: the repository's own, otherwise the draft on this computer. Not the draft when the repository's could not be read (`unread`). */
 export function mapOf({ repo }, map, draft, unread = null) {
   if (unread) return null;
-  if (map) return { text: map.text, url: map.url, base: map.url, draft: false };
+  if (map) return { text: map.text, url: map.url, base: map.url, draft: false, ...(map.folder && { folder: true }) };
   return draft ? { text: draft, url: null, base: repo ? `https://github.com/${repo}/blob/HEAD/docs/map.md` : null, draft: true } : null;
 }
 
@@ -51,12 +52,22 @@ export async function readFiles({ repo, account }) {
   let mapUnread = null;
   let docsUnread = null;
   let releasesUnread = null;
-  const [readme, map, docs, releases] = await Promise.all([
+  const [readme, file, asked, releases] = await Promise.all([
     readReadme(repo, account).catch(orElse(null)),
-    readMap(repo, account).catch(orElse(null, (m) => (mapUnread = m))),
-    readDocs(repo, account).catch(orElse([], (m) => (docsUnread = m))),
+    readMapFile(repo, account).catch(orElse(null, (m) => (mapUnread = m))),
+    readDocsAndFolder(repo, account).catch(orElse(null, (m) => (docsUnread = m))),
     readReleases(repo, account).catch(orElse(null, (m) => (releasesUnread = m))),
   ]);
+  const docs = asked?.docs ?? [];
+  let map = file;
+  if (file) {
+    // The pieces of the map come with the documents. That question failed? Then the folder is asked alone: never half a map.
+    try {
+      map = withPieces(file, piecesOf(asked ? asked.mapFolder : await readMapFolder(repo, account)));
+    } catch (e) {
+      map = orElse(null, (m) => (mapUnread = m))(e);
+    }
+  }
   if (releases?.error || releases?.incomplete) complete = false;
   return { readme, map, mapUnread, docs, docsUnread, releases, releasesUnread, complete };
 }

@@ -77,7 +77,7 @@ function decisionClick({ docs, map, body, kind }) {
   // Does it link to an ADR that is there? Then the request is about both.
   const adr = linkedAdr(found.url);
   const linked = adr && docs.find((t) => t.id === 'adr')?.docs.some((x) => x.path === adr) ? adr : null;
-  return { id, linked, title: (found.q || found.a).slice(0, 200), line: found.raw, version: map.version ?? null };
+  return { id, file: found.file ?? MAP_FILE, linked, title: (found.q || found.a).slice(0, 200), line: found.raw, version: map.version ?? null };
 }
 
 /** A click on an open question of the map: it is still there as written, the choice is one of its options (or the words are the user's own), and nobody is answering it already. */
@@ -94,7 +94,7 @@ function answerFrom({ map, requests, running, body, now }) {
   if (!picked && !own) throw new Error(ASKS.answer.empty);
   if (own.length > MAX_REQUEST) throw new Error(`Your answer is longer than ${MAX_REQUEST} characters. Make it shorter.`);
   const title = asked.text.slice(0, 200);
-  return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'answer', tab: 'specs', path: MAP_FILE, version: map.version ?? null, question: asked.item, title, choice: picked?.text ?? null, advised: Boolean(picked?.advised), own, text: picked?.text ?? own, at: now.toISOString(), issue: null, pr: null, status: 'new' };
+  return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'answer', tab: 'specs', path: asked.file ?? MAP_FILE, ...(map.folder && { folder: true }), version: map.version ?? null, question: asked.item, title, choice: picked?.text ?? null, advised: Boolean(picked?.advised), own, text: picked?.text ?? own, at: now.toISOString(), issue: null, pr: null, status: 'new' };
 }
 
 /** A click on "Ask for a short version": the document is as the page showed it, has none, and nobody is at it already. */
@@ -148,7 +148,7 @@ export function requestFrom({ docs = [], map = null, requests = [], prs = [], bo
   }
   const base = { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind, tab };
   const rest = { text, at: now.toISOString(), issue: null, pr: null, status: 'new' };
-  if (tab === 'specs') return { ...base, path: MAP_FILE, version: target.version, decision: target.id, line: target.line, linked: target.linked, title: target.title, ...rest };
+  if (tab === 'specs') return { ...base, path: target.file, version: target.version, decision: target.id, line: target.line, linked: target.linked, title: target.title, ...rest };
   return { ...base, path, version, title: target.title, ...rest };
 }
 
@@ -167,6 +167,7 @@ export function requestInstructions({ project, request, boardDir }) {
       message: [
         `The user answered an open question in the specs on the agent board: "${request.title}" (the line in the map: \`${request.question}\`).`,
         `File: \`${request.path}\`${link(request.path)}.`,
+        ...(request.folder ? ['The map is in more than one file: the new decision goes in a new file in `docs/map/`, named after its number.'] : []),
         request.choice ? `They chose "${request.choice}"${request.advised ? ' (the option the team advised)' : ' (not the option the team advised)'}.` : `They wrote their own answer, in their words: ${request.own}`,
         ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
         `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that moves this question to the decisions, and for nothing else.`,

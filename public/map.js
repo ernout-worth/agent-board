@@ -1,11 +1,16 @@
 // Reads docs/map.md: the steps, the parts and what goes between them, the decisions and the open
-// questions. The format is in team/templates/map.md. A mistake never hides the rest of the map:
+// questions. The format is in team/templates/map.md, also for the pieces in docs/map/. A mistake never hides the rest of the map:
 // it is reported with its line, and everything that can be drawn is drawn.
 import { questions as optionsOf } from './brief.js';
 
 const RESERVED = { parts: 'parts', decisions: 'decisions', proposed: 'proposed', withdrawn: 'withdrawn', 'open questions': 'questions' };
 const PLACES = ['left', 'middle', 'right'];
 const FACTS = ['technical', 'does', 'never', 'inside', 'text', 'stories'];
+/** The map's own file, and the folder with its pieces (src/map-files.mjs joins them into one text). */
+export const MAIN_FILE = 'docs/map.md';
+export const PIECE_FOLDER = 'docs/map';
+/** Starts the line that stands before each piece in a joined text, with the piece's path after it. */
+export const PIECE_MARK = '\u001e';
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const names = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
@@ -18,18 +23,61 @@ export function asQuestion(text) {
   return m ? { q: m[1], a: m[2] } : { q: '', a: text };
 }
 
+/** A relative link as written in `file`, as docs/map.md would write it, so a link means the same in a piece. */
+function fromMain(url, file) {
+  if (/^[a-z][a-z0-9+.-]*:|^[/#?]/i.test(url)) return url;
+  try {
+    const { pathname, search, hash } = new URL(url, `https://map.invalid/${file}`);
+    const path = pathname.slice(1);
+    return `${path.startsWith('docs/') ? path.slice(5) : `../${path}`}${search}${hash}`;
+  } catch {
+    return url; // a link that can't be read (only backslashes, say) stays as written and takes nothing else with it
+  }
+}
+
+/** The lines of every file in the text, one after the other: `written` as the file has it, `line` with its links read from docs/map.md. */
+function linesOf(source) {
+  const files = [{ file: MAIN_FILE, text: [] }];
+  for (const line of String(source ?? '').split('\n')) {
+    if (line.startsWith(PIECE_MARK)) files.push({ file: line.slice(1).trim(), text: [] });
+    else files.at(-1).text.push(line);
+  }
+  const lines = files.flatMap(({ file, text }) => {
+    const bare = text.join('\n').replace(/^\uFEFF/, '').replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ''));
+    return bare.split(/\r?\n/).map((written, i) => ({ file, n: i + 1, written, line: file === MAIN_FILE ? written : written.replace(/(\]\(\s*)([^)\s]+)/g, (m, open, url) => open + fromMain(url, file)) }));
+  });
+  return { lines, many: files.length > 1 };
+}
+
 export function parseMap(source) {
   const map = { flows: [], parts: [], links: [], decisions: [], proposed: [], withdrawn: [], questions: [], problems: [] };
-  const wrong = (line, text) => map.problems.push({ line, text });
+  // `at` counts through all files; a mistake is told with the file and the line in it.
+  const { lines, many } = linesOf(source);
+  const found = [];
+  const wrong = (at, text) => found.push({ at, text });
+  const fileOf = (at) => lines[at - 1].file;
   const later = []; // checks that need every part and step
+  const flowFile = new Map(); // flow -> the file that started it
+  const stepAt = new Map(); // step -> where it stands
+  const partAt = new Map(); // part -> where it was first described
+  const partFiles = new Map(); // part -> the files that describe it
+  const stepLists = new Map(); // part -> file -> the step numbers on its `steps:` line
+  const placed = new Map(); // part -> file -> { at, words } of its `place:` lines
+  const entryAt = new Map(); // decision -> where it stands
+  let flow = null;
+  let file = null;
   let section = null;
   let part = null;
   let block = null; // the open question that is being read: its line and the indented lines under it (its options)
   const blocks = [];
-  const lines = String(source ?? '').replace(/^﻿/, '').replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, '')).split(/\r?\n/);
-
-  lines.forEach((raw, i) => {
+  lines.forEach(({ file: own, written, line: raw }, i) => {
     const n = i + 1;
+    if (own !== file) {
+      file = own;
+      section = null;
+      part = null;
+      block = null;
+    }
     const line = raw.trim();
     if (!line) return;
     const h1 = /^#\s+(.+)$/.exec(line);
@@ -37,7 +85,14 @@ export function parseMap(source) {
       part = null;
       block = null;
       section = RESERVED[h1[1].toLowerCase()] ?? 'flow';
-      if (section === 'flow') map.flows.push({ title: h1[1], steps: [] });
+      if (section !== 'flow') return;
+      // A chart with the title of one in another file adds its steps to that chart.
+      flow = map.flows.find((f) => same(f.title, h1[1]) && flowFile.get(f) !== file);
+      if (!flow) {
+        flow = { title: h1[1], steps: [] };
+        map.flows.push(flow);
+        flowFile.set(flow, file);
+      }
       return;
     }
     if (!section) return wrong(n, 'This line stands before the first heading.');
@@ -46,8 +101,14 @@ export function parseMap(source) {
       const step = /^(\d{1,2}|[A-Z])[.)]\s+(?:\*\*(.+?)\*\*\s*)?(.*)$/.exec(line);
       if (!step) return wrong(n, 'A step looks like "1. **Title.** What happens."');
       const [, id, title, text] = step;
-      if (map.flows.some((f) => f.steps.some((s) => s.id === id))) return wrong(n, `Step ${id} is there twice.`);
-      map.flows.at(-1).steps.push({ id, title: title ?? text, text: title ? text : '' });
+      const first = map.flows.flatMap((f) => f.steps).find((s) => s.id === id);
+      if (first) {
+        const other = fileOf(stepAt.get(first));
+        return wrong(n, other === file ? `Step ${id} is there twice.` : `Step ${id} is in two files: ${other} and ${file}.`);
+      }
+      const entry = { id, title: title ?? text, text: title ? text : '' };
+      flow.steps.push(entry);
+      stepAt.set(entry, n);
       return;
     }
 
@@ -55,8 +116,18 @@ export function parseMap(source) {
       const h2 = /^##\s+(.+)$/.exec(line);
       if (h2) {
         const name = h2[1].trim();
-        part = { name, slug: slugOf(name), line: n, about: '', place: null, outside: false, module: false, parent: null, steps: [], technical: [], does: [], never: [], inside: [], text: [], stories: [] };
-        if (map.parts.some((p) => p.slug === part.slug)) wrong(n, `There are two parts called "${name}".`);
+        const slug = slugOf(name);
+        const known = map.parts.find((p) => p.slug === slug);
+        // A part that another file describes gets more; two headings in one file are a mistake.
+        if (known && !partFiles.get(known).has(file)) {
+          part = known;
+          partFiles.get(known).add(file);
+          return;
+        }
+        part = { name, slug, line: lines[n - 1].n, about: '', place: null, outside: false, module: false, parent: null, steps: [], technical: [], does: [], never: [], inside: [], text: [], stories: [] };
+        partAt.set(part, n);
+        partFiles.set(part, new Set([file]));
+        if (known) wrong(n, `There are two parts called "${name}".`);
         else map.parts.push(part);
         return;
       }
@@ -82,18 +153,25 @@ export function parseMap(source) {
       const fact = /^(\w+):\s*(.+)$/.exec(item);
       const key = fact?.[1].toLowerCase();
       if (key === 'place') {
+        const byFile = placed.get(part) ?? placed.set(part, new Map()).get(part);
+        const said = byFile.get(file) ?? byFile.set(file, { at: n, words: new Set() }).get(file);
+        // The first file that says where a part is, is what is drawn. Another file may only say the same.
+        const to = byFile.keys().next().value === file ? part : {};
         for (const word of names(fact[2])) {
           const inside = /^in\s+(.+)$/i.exec(word);
-          if (PLACES.includes(word.toLowerCase())) part.place = word.toLowerCase();
-          else if (same(word, 'outside')) part.outside = true;
-          else if (same(word, 'module')) part.module = true;
-          else if (inside) part.parent = inside[1];
+          said.words.add(word.toLowerCase());
+          if (PLACES.includes(word.toLowerCase())) to.place = word.toLowerCase();
+          else if (same(word, 'outside')) to.outside = true;
+          else if (same(word, 'module')) to.module = true;
+          else if (inside) to.parent = inside[1];
           else wrong(n, `"${word}" is not a place. Use left, middle, right, outside, module or "in <part>".`);
         }
         if (part.outside && part.module) wrong(n, `"${part.name}" is outside, so it is no module of the product.`);
       } else if (key === 'steps') {
-        part.steps = fact[2].split(/[\s,]+/).filter(Boolean);
-        for (const s of part.steps) later.push(() => stepExists(s, n));
+        const mine = fact[2].split(/[\s,]+/).filter(Boolean);
+        const byFile = (stepLists.get(part) ?? stepLists.set(part, new Map()).get(part)).set(file, mine);
+        part.steps = byFile.size === 1 ? mine : [...new Set([...byFile.values()].flat())];
+        for (const s of mine) later.push(() => stepExists(s, n));
       } else if (key === 'stories') part.stories.push(...fact[2].split(/[\s,]+/).filter(Boolean));
       else if (FACTS.includes(key)) part[key].push(fact[2]);
       else wrong(n, 'This line is not understood. Use place, steps, technical, does, never, inside, text, stories, "from <part>:" or "to <part>:".');
@@ -105,20 +183,26 @@ export function parseMap(source) {
       // A list marker the board does not read (a letter, as in "a)") would be taken for more words of the question: say so.
       if (/^\s+[A-Za-z][.)]\s/.test(raw)) wrong(n, 'This option is not understood. Write an option as "  - text" or "  1. text".');
       block.lines.push(raw.trimEnd());
+      block.written.push(written.trimEnd());
       return;
     }
     if (!/^[-*]\s/.test(line)) return wrong(n, 'Every line here starts with "- ".');
     const item = line.slice(1).trim();
     if (section === 'questions') {
-      block = { n, lines: [raw.trimEnd()] };
+      block = { n, lines: [raw.trimEnd()], written: [written.trimEnd()] };
       blocks.push(block);
       return;
     }
     const d = /^(?:\[(\w+)\]\(([^)\s]+)\)|(\w+))\s+(.+?):\s+(.+)$/.exec(item);
     if (!d) return wrong(n, 'A decision looks like "- [0001](adr/0001-name.md) Part: The question? The answer."');
     // `raw` is the line as written: a request on a decision names it, and the server checks it is still the same line.
-    const entry = { id: (d[1] ?? d[3]).toLowerCase(), url: d[2] ?? null, parts: d[4], ...asQuestion(d[5]), raw: line };
-    if ([...map.decisions, ...map.proposed, ...map.withdrawn].some((x) => x.id === entry.id)) wrong(n, `Decision ${entry.id} is there twice.`);
+    const entry = { id: (d[1] ?? d[3]).toLowerCase(), url: d[2] ?? null, parts: d[4], ...asQuestion(d[5]), raw: written.trim(), ...(many && { file }) };
+    const first = [...map.decisions, ...map.proposed, ...map.withdrawn].find((x) => x.id === entry.id);
+    if (first) {
+      const other = fileOf(entryAt.get(first));
+      wrong(n, other === file ? `Decision ${entry.id} is there twice.` : `Decision ${entry.id} is in two files: ${other} and ${file}.`);
+    }
+    entryAt.set(entry, n);
     map[section].push(entry);
     later.push(() => (entry.parts = partsOf(entry.parts, n)));
   });
@@ -135,15 +219,17 @@ export function parseMap(source) {
   }
 
   // The open questions, now that each has all its lines. `item` is the question as written (a request names it, and the server checks it is still the same).
-  for (const { n, lines: own } of blocks) {
+  for (const { n, lines: own, written } of blocks) {
     const read = optionsOf(own.join('\n'))?.[0];
     const q = /^(.+?):\s+(.+?)\s*(?:\[([\w-]+)\])?$/.exec(read?.item ?? own[0].trim().slice(1).trim());
+    // The question as the file has it: that is how a request names it.
+    const asWritten = optionsOf(written.join('\n'))?.[0]?.item ?? written[0].trim().slice(1).trim();
     if (!q) {
       wrong(n, 'An open question looks like "- Part: The question? [0014]".');
       continue;
     }
     const ref = q[3]?.toLowerCase() ?? null;
-    const entry = { parts: q[1], text: q[2], ref, item: read?.item ?? own[0].trim().slice(1).trim(), options: read?.options ?? [] };
+    const entry = { parts: q[1], text: q[2], ref, item: asWritten, options: read?.options ?? [], ...(many && { file: fileOf(n) }) };
     map.questions.push(entry);
     later.push(() => {
       entry.parts = partsOf(entry.parts, n);
@@ -155,21 +241,26 @@ export function parseMap(source) {
     if (!p.parent) continue;
     const parent = map.parts.find((x) => same(x.name, p.parent) && x !== p);
     p.parent = null;
-    if (!parent) wrong(p.line, `"${p.name}" is in a part that does not exist.`);
-    else if (parent.place !== 'middle') wrong(p.line, `"${p.name}" can only be in a part with the place middle.`);
+    if (!parent) wrong(partAt.get(p), `"${p.name}" is in a part that does not exist.`);
+    else if (parent.place !== 'middle') wrong(partAt.get(p), `"${p.name}" can only be in a part with the place middle.`);
     else p.parent = parent.slug;
   }
   for (const p of map.parts) {
     if (p.place || p.parent) continue;
-    wrong(p.line, `"${p.name}" has no place. It is drawn in the middle.`);
+    wrong(partAt.get(p), `"${p.name}" has no place. It is drawn in the middle.`);
     p.place = 'middle';
   }
   if (map.parts.length && !map.parts.some((p) => p.place === 'middle')) {
-    wrong(map.parts[0].line, `No part has the place middle. "${map.parts[0].name}" is drawn there.`);
+    wrong(partAt.get(map.parts[0]), `No part has the place middle. "${map.parts[0].name}" is drawn there.`);
     map.parts[0].place = 'middle';
   }
   for (const check of later) check();
-  map.problems.sort((a, b) => a.line - b.line);
+  for (const [p, byFile] of placed) {
+    const [first, ...others] = byFile;
+    const key = ([, said]) => [...said.words].sort().join();
+    for (const other of others.filter((o) => key(o) !== key(first))) wrong(other[1].at, `"${p.name}" has a different place in ${first[0]} and in ${other[0]}.`);
+  }
+  map.problems = found.sort((a, b) => a.at - b.at).map(({ at, text }) => ({ line: lines[at - 1].n, text, ...(many && { file: fileOf(at) }) }));
   return map;
 }
 

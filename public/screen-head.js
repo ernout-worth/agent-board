@@ -34,5 +34,7 @@ const HEADS = {
 export function screenHeadHtml(screen, d) {
   if (!Object.hasOwn(HEADS, screen)) return '';
   const { title, text, source } = HEADS[screen];
-  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name))}</p><p class="muted">${esc(source)}</p></header>`;
+  // A map with pieces comes from the folder too.
+  const from = screen === 'specs' && d.map?.folder ? source.replace('docs/map.md', 'docs/map.md and docs/map/') : source;
+  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name))}</p><p class="muted">${esc(from)}</p></header>`;
 }

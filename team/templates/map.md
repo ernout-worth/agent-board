@@ -8,6 +8,8 @@ of the ticket: AB-76 gives D76. Is that taken, or has the ticket more than one d
 letter follows: D76b. A project that writes ADRs keeps the number of the ADR. A decision from an
 answer on the board has no ticket and keeps the next free number. Where an older ticket says "the
 next free number", this rule applies. Old decisions stay where they are.
+A project may also have the folder docs/map/, with a file per ticket in this same format (AB-212.md):
+what a ticket adds goes there, and the board reads all of them with this file as one map.
 -->
 # When something happens
 1. **Something comes in.** Who or what starts it, in one sentence.
