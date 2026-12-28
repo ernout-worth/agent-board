@@ -5,13 +5,14 @@ import { specsHtml } from './specs.js';
 import { requestDraft } from './request-tab.js';
 import { answerParams } from './brief-view.js';
 import { answerSays } from './request.js';
-import { $, ago, foldsOf, href, ic, render, route, sayHtml, state } from './shared.js';
+import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from './shared.js';
 
 /** What the page lends to the Specs tab. */
 export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, part: partChosen(r.project), view: kept(`specs-view:${r.project}`), ...specsAt.get(r.project), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
 /** What the page lends to the tab Releases. */
 export const drawReleases = (d) => releasesHtml(d, d.releases, { ago });
 let docQuery = '';
+keeps(() => Boolean(docQuery.trim()));
 // What is chosen is kept per project, in this browser: the part (on every screen with the filter) and the view of Specs.
 const chosenHere = new Map(); // for a browser that keeps nothing
 const kept = (key) => {

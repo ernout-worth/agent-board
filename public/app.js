@@ -14,6 +14,14 @@ import { storiesHtml } from './stories.js';
 import './setup.js';
 import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
 import { tabRows } from './tabs.js';
+import { backToPlace, keepPlaceFor, versionLine, watchVersion } from './version.js';
+
+// The page goes along with a new version of the board: every request of the page is watched, so this comes before the first.
+const loadAgain = () => {
+  keepPlaceFor(globalThis);
+  location.reload();
+};
+globalThis.fetch = watchVersion({ fetch: globalThis.fetch.bind(globalThis), reload: loadAgain, store: globalThis.sessionStorage, show: versionLine($('version'), loadAgain) });
 
 const POLL_MS = 15_000;
 // While a brief is being worked out, Home follows every decision.
@@ -260,6 +268,7 @@ state.projects = await fetch('/api/projects').then((r) => r.json());
 $('manage').hidden = state.projects[0]?.id === 'demo';
 render();
 await load();
+backToPlace(globalThis);
 // The number at "Overview" is there on every page, so the overview is read once the page of the project is.
 if (!route().overview) loadOverview();
 let loadedAt = Date.now();
