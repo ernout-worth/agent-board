@@ -15,5 +15,12 @@ export const KINDS = {
 
 export const KIND_KEYS = Object.keys(KINDS);
 
+/** The kinds of a finding in the report of the tester (`src/test-reports.mjs`). */
+export const TEST_KINDS = {
+  bug: 'Bug',
+  improvement: 'Improvement',
+  question: 'Question',
+};
+
 /** The name of a kind on the board, or null for an older finding without one (or with one we don't know). */
 export const kindLabel = (kind) => (Object.hasOwn(KINDS, kind) ? KINDS[kind] : null);
