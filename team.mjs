@@ -1,6 +1,6 @@
 // The lead's tool. Reads GitHub and local files; writes only in data/ and, for new,
 // connect and prototype, the list of projects in config.json.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -156,8 +156,9 @@ async function main() {
     // The map next to the file goes first: a branch may change both.
     let unread = '';
     const mapText = async () => {
-      const beside = file ? await readMapFiles(join(dirname(file), 'map.md')).catch((e) => { if (e.code !== 'ENOENT') throw e; return null; }) : null;
-      if (beside !== null) return beside;
+      const next = file && join(dirname(file), 'map.md');
+      // Only a map.md that is not there may be skipped: a piece next to it that can't be read is said.
+      if (next && await stat(next).then(() => true, (e) => { if (e.code !== 'ENOENT') throw e; return false; })) return readMapFiles(next);
       const onGitHub = project.repo ? await readMap(project.repo, project.account) : null;
       return onGitHub?.text ?? await readFile(mapFile(here, project.id), 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return null; });
     };

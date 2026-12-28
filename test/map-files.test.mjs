@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -162,6 +162,8 @@ test('Specs names the file of a mistake, and says when the map comes from the fo
   const broken = { text: joinMap(MAIN, [{ name: 'AB-2.md', text: lines('# Decisions', '- nonsense') }]), url: 'https://example.test/map', base: null, folder: true };
   assert.match(page(broken), /<li>docs\/map\/AB-2\.md line 2: A decision looks like/);
   assert.match(page(broken), /docs\/map\.md<\/a> and the folder docs\/map\/ on GitHub/);
+  assert.match(page(broken), /every view is drawn from docs\/map\.md and docs\/map\/;/);
+  assert.match(page({ text: MAIN, base: null }), /every view is drawn from docs\/map\.md;/);
   assert.match(page({ text: MAIN, url: 'https://example.test/map', base: null }), /docs\/map\.md<\/a> on GitHub/);
   assert.match(page(null, { mapUnread: 'Couldn’t read docs/map/AB-2.md on GitHub: it is too large.' }), /The map could not be read/);
 });
@@ -297,6 +299,10 @@ test('`map` finds a mistake that is only in map/, and `security` knows a part th
   await writeFile(security, template);
   const checked = await command(dir, process.env.PATH, 'security', 'p', security);
   assert.doesNotMatch(checked.err, /is not a part on the map/);
+  // A piece that can't be read is said, and the map is not swapped for another one in silence.
+  await symlink(join(dir, 'gone.md'), join(dir, 'work', 'docs', 'map', 'AB-3.md'));
+  const broken = await command(dir, process.env.PATH, 'security', 'p', security);
+  assert.match(broken.out + broken.err, /could not be checked\. ENOENT.*AB-3\.md/);
 });
 
 test('`status` and `open` name a mistake of a piece once', async (t) => {
