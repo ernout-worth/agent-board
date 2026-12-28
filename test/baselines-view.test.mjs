@@ -174,7 +174,7 @@ test('names and links from the file are made safe: no HTML, and only an https ad
   assert.match(html, /&lt;img/);
 });
 
-test('GitHub: the comparison is read with the documents, in the same question, and gives no tab', async (t) => {
+test('GitHub: the comparison and docs/conventions.md are read with the documents, in one question, and give no tab', async (t) => {
   const fake = await fakeGitHub();
   const old = process.env.PATH;
   process.env.PATH = fake.path;
@@ -185,8 +185,12 @@ test('GitHub: the comparison is read with the documents, in the same question, a
   const repo = { repo: 'o/r', account: 'invented' };
   assert.equal((await readFiles(repo)).baselines, null);
   const calls = (await fake.counted()).length;
-  await fake.set({ baselines: comparison() });
+  await fake.set({ baselines: comparison(), conventions: '# How we work' });
   const got = await readFiles(repo);
+  assert.equal(got.conventions, '# How we work');
+  const asked = (await fake.counted()).map((c) => c.a.join(' ')).filter((c) => c.includes('security-baselines.md') || c.includes('conventions.md'));
+  assert.equal(asked.length, 2); // one for each of the two readings
+  assert.ok(asked.every((q) => q.includes('HEAD:docs/security-baselines.md') && q.includes('HEAD:docs/conventions.md') && q.includes('HEAD:docs/adr')));
   assert.equal((await fake.counted()).length, calls * 2);
   assert.equal(got.baselines.text, comparison());
   assert.equal(got.baselines.url, 'https://github.com/o/r/blob/main/docs/security-baselines.md');

@@ -408,14 +408,39 @@ test('the coder and the reviewer are told to read docs/conventions.md and to say
   const reviewer = text(start({ role: 'reviewer', target: { card } }));
   assert.match(coder, /docs\/conventions\.md.*before you begin.*in your report/s);
   assert.match(reviewer, /docs\/conventions\.md.*before you begin.*`conventions` field/s);
-  assert.doesNotMatch(text(start({ role: 'scrum', target: {} })), /conventions/);
+  assert.doesNotMatch(text(start({ role: 'scrum', target: {} })), /Zo doen we het hier/);
+});
+
+test('every role that is started is told in which language it works', () => {
+  const pr = { number: 5, url: 'p', headSha: 'a'.repeat(40) };
+  const card = { number: 3, key: 'A-3', name: 'Three', url: 'u', waitsOn: [], dependsOn: [], pr, reportCurrent: true };
+  const brief = { slug: 'till', name: 'Till', status: 'approved', path: '/b/till.md', body: '' };
+  const on = { ...project, roles: ['security'] };
+  const jobs = {
+    architect: { target: { brief } },
+    designer: { target: { card } },
+    coder: { target: { card } },
+    reviewer: { target: { card } },
+    security: { project: on },
+    tester: { commit: 'a'.repeat(40), testNumber: 1 },
+    scrum: {},
+  };
+  // The lead is not started with this command.
+  assert.deepEqual(Object.keys(jobs).sort(), Object.keys(settings.roles).filter((r) => r !== 'lead').sort());
+  for (const [role, over] of Object.entries(jobs)) {
+    // A role on a stronger model than the lead's gets its instructions in a second message.
+    const started = start({ role, ...over });
+    assert.match(started.then?.message ?? started.prompt, /\nWork in the language on the line `Language:` of `docs\/conventions\.md`; without that line, in the language the repository already uses for that kind of text; a document keeps its language until a ticket translates it as a whole\.\n/, role);
+  }
 });
 
 test('the template and the roles agree: the conventions file has a title, a line per agreement and at most fifteen', async () => {
   for (const file of ['docs/conventions.md', 'team/templates/conventions.md']) {
     const text = await read(file);
     assert.match(text, /^# Zo doen we het hier/);
-    assert.ok(text.split('\n').filter((l) => l.startsWith('- ')).length <= 15, file);
+    // The two lines under `## This project` do not count towards the fifteen.
+    const learned = text.replace(/^## This project[\s\S]*?(?=^## |(?![\s\S]))/m, '');
+    assert.ok(learned.split('\n').filter((l) => l.startsWith('- ')).length <= 15, file);
   }
   for (const role of ['coder', 'reviewer', 'architect']) assert.match(await read(`team/roles/${role}.md`), /docs\/conventions\.md/);
 });

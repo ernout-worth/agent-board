@@ -23,6 +23,15 @@ export const docsQuery = (tabs = DOC_TABS, more = '') =>
 /** The comparison with the baselines: no tab of its own, Security shows it (public/baselines-view.js). */
 const BASELINES = 'docs/security-baselines.md';
 export const baselinesQuery = () => `baselines:${objectOf(BASELINES)}`;
+const CONVENTIONS = 'docs/conventions.md';
+/** docs/conventions.md, asked along with the tabs. It gets no tab: the board reads the project's agreements from it. */
+export const CONVENTIONS_QUERY = `conventions:${objectOf(CONVENTIONS)}`;
+/** The text of docs/conventions.md in the answer, null when there is no such file, or { unread: why } when it is there and can't be read. */
+export function conventionsText(found) {
+  if (!found?.oid) return null;
+  if (found.text == null || found.isBinary || found.isTruncated || found.byteSize > MAX_BYTES) return { unread: `${CONVENTIONS} is too large, or is not text, to read.` };
+  return found.text;
+}
 
 /** The first `# ` heading, otherwise the file's name. */
 export const titleOf = (text, name) => text?.match(/^# +(.+?) *#*\s*$/m)?.[1].trim() || name;

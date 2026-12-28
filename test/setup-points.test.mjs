@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { readDocs, readReleases } from '../src/github.mjs';
+import { readDocs, readDocsAndFolder, readReleases } from '../src/github.mjs';
 import { countOf, momentReached, NEVER_ASKED, POINTS, saysNone, setupOf, standing } from '../src/setup-points.mjs';
 
 const run = promisify(execFile);
@@ -25,7 +25,7 @@ after(() => Promise.all(temps.map((d) => rm(d, { recursive: true, force: true })
 /* ---------- where a point stands ---------- */
 
 const point = (id) => POINTS.find((p) => p.id === id);
-const facts = (over = {}) => ({ roles: [], hasRepo: true, isPrivate: true, prototype: undefined, securityDoc: false, testingDoc: false, designs: false, releases: null, githubUnread: null, ...over });
+const facts = (over = {}) => ({ roles: [], hasRepo: true, isPrivate: true, prototype: undefined, securityDoc: false, testingDoc: false, conventions: null, designs: false, releases: null, githubUnread: null, ...over });
 const at = (id, over, more = {}) => {
   const p = point(id);
   return standing({ point: p, real: p.look(facts(over)), reached: 'finished', ...more });
@@ -77,6 +77,22 @@ test('a releases document that says None. is not needed, before the answer', () 
   assert.equal(at('environments', { releases: releases('') }).state, 'not-set-up');
 });
 
+const conventions = (...lines) => `# How we work\n\n## This project\n\n${lines.join('\n')}\n`;
+
+test('language and modules follow docs/conventions.md, and None. is not needed', () => {
+  assert.equal(point('language').moment, 'start');
+  assert.equal(point('modules').moment, 'repository');
+  assert.equal(at('language', {}).state, 'not-set-up');
+  assert.equal(at('modules', {}).state, 'not-set-up');
+  const both = { conventions: conventions('- Language: English.', '- Modules: the menu.') };
+  assert.equal(at('language', both, { answer: 'no' }).state, 'there');
+  assert.equal(at('modules', both, { answer: 'no' }).state, 'there');
+  assert.equal(at('modules', { conventions: conventions('- Language: English.') }).state, 'not-set-up');
+  assert.equal(at('language', { conventions: conventions('- Modules: None.') }).state, 'not-set-up');
+  assert.equal(at('modules', { conventions: conventions('- Modules: None.') }, { answer: 'yes' }).state, 'not-needed');
+  for (const id of ['language', 'modules']) assert.deepEqual(at(id, { conventions: { unread: 'no answer' } }, { answer: 'no' }), { state: 'unknown', note: 'no answer' });
+});
+
 test('the answer: yes is agreed, later is later, no is not needed; a broken answer is not "no answer"', () => {
   assert.deepEqual(['yes', 'later', 'no'].map((answer) => at('designs', {}, { answer }).state), ['agreed', 'later', 'not-needed']);
   assert.deepEqual(at('designs', {}, { broken: 'the file is broken' }), { state: 'unknown', note: 'the file is broken' });
@@ -101,8 +117,8 @@ test('the moments: an approved brief, a repository (past the start), a finished 
 test('the count leaves out not needed and can’t be here, and says how many are not known', () => {
   assert.deepEqual(countOf(['there', 'agreed', 'later', 'not-needed', 'not-yet', 'not-set-up', 'impossible', 'unknown']), { there: 1, of: 6, unknown: 1 });
   const { points, count } = setupOf({ facts: facts({ isPrivate: false, prototype: 'p', releases: { unread: 'no answer' } }), answers: { designs: { answer: 'no' } }, reached: 'finished' });
-  assert.deepEqual(points.map((p) => p.state), ['impossible', 'not-set-up', 'not-needed', 'there', 'unknown']);
-  assert.deepEqual(count, { there: 1, of: 3, unknown: 1 });
+  assert.deepEqual(points.map((p) => p.state), ['impossible', 'not-set-up', 'not-set-up', 'not-needed', 'there', 'not-set-up', 'unknown']);
+  assert.deepEqual(count, { there: 1, of: 5, unknown: 1 });
 });
 
 /* ---------- GitHub that did not answer ---------- */
@@ -119,19 +135,22 @@ const a = process.argv.slice(2);
 const fail = (why) => { console.error('gh: invented ' + why); process.exit(1); };
 const say = (repository) => console.log(JSON.stringify({ data: { repository } }));
 const query = a.find((x) => x.startsWith('query=')) ?? '';
+require('node:fs').appendFileSync(${JSON.stringify(join(bin, 'asked'))}, JSON.stringify(query) + '\\n');
 const blob = (text) => ({ oid: 'x', byteSize: s.releasesSize ?? text.length, isBinary: false, isTruncated: false, text });
 const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
 if (s.down) fail('HTTP 502');
 else if (a[1]?.endsWith('/contents/docs/map.md')) fail('HTTP 404');
 else if (query.includes('testing:')) s.testingDown ? fail('HTTP 502') : say({ testing: s.testing ? { oid: 'x' } : null });
 else if (query.includes('releases:')) s.releasesDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, releases: s.releases ? blob(s.releases) : null });
-else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null });
+else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null, conventions: s.conventions ? { ...blob(s.conventions), byteSize: s.conventionsSize ?? s.conventions.length } : null });
 else if (query.includes('issues(')) say({ isPrivate: s.isPrivate !== false, issues: page(s.issues ?? []) });
 else if (query.includes('pullRequests(')) say({ pullRequests: page([]) });
 else fail('nothing');
 `);
   await chmod(join(bin, 'gh'), 0o755);
-  return { path: `${bin}:${process.env.PATH}`, set };
+  /** Every question asked so far. */
+  const asked = async () => (await readFile(join(bin, 'asked'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  return { path: `${bin}:${process.env.PATH}`, set, asked };
 }
 
 async function withPath(path, fn) {
@@ -152,6 +171,22 @@ test('GitHub that does not answer for docs/releases.md is thrown; a document tha
     await gh.set({});
     assert.equal(await readReleases('o/r'), null);
     assert.deepEqual(await readDocs('o/r'), []);
+  });
+});
+
+test('docs/conventions.md comes in the one question for the documents, and it gets no tab', async () => {
+  const gh = await standIn({ security: true, conventions: conventions('- Language: English.') });
+  await withPath(gh.path, async () => {
+    const got = await readDocsAndFolder('o/r');
+    assert.equal(got.conventions, conventions('- Language: English.'));
+    assert.deepEqual(got.docs.map((t) => t.id), ['security']);
+    const asked = await gh.asked();
+    assert.equal(asked.length, 1);
+    assert.match(asked[0], /adr:object.*security:object.*conventions:object\(expression:"HEAD:docs\/conventions\.md"\)/);
+    await gh.set({});
+    assert.equal((await readDocsAndFolder('o/r')).conventions, null);
+    await gh.set({ conventions: 'x', conventionsSize: 200_001 });
+    assert.match((await readDocsAndFolder('o/r')).conventions.unread, /docs\/conventions\.md is too large/);
   });
 });
 
@@ -180,11 +215,11 @@ test('looking at a project changes nothing: the same config.json and no new file
   const [{ dir, config }, gh] = [await board(), await standIn()];
   const shop = await cli(dir, gh, 'shop');
   const idea = await cli(dir, gh, 'idea');
-  assert.match(shop, /^Shop: 2 of 5 set up\n/);
+  assert.match(shop, /^Shop: 2 of 7 set up\n/);
   assert.match(shop, /Security specialist \(security\): There\n {2}Someone who looks only at security.*\n {2}The first picture/);
   assert.match(shop, /Designs \(designs\): Not set up/);
   assert.match(shop, /Environments \(environments\): Comes later/);
-  assert.match(idea, /^Idea: 1 of 5 set up\n/);
+  assert.match(idea, /^Idea: 1 of 7 set up\n/);
   assert.match(idea, /Security specialist \(security\): Comes later/);
   assert.equal(await readFile(join(dir, 'config.json'), 'utf8'), config);
   assert.deepEqual(await files(dir), []);
@@ -195,13 +230,13 @@ test('the command reads what is there: a sketch, a finished epic, the releases d
   const epic = epicOf(2);
   await writeFile(join(project, 'sketches', 'a.html'), '<p>invented</p>');
   await gh.set({ issues: [epic, issue(2)], security: true, releases: releases('- `sandbox`: to try') });
-  assert.match(await cli(dir, gh, 'shop'), /^Shop: 4 of 5 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
+  assert.match(await cli(dir, gh, 'shop'), /^Shop: 4 of 7 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
   // The epic is finished, so environments without a document is due.
   await gh.set({ issues: [epic, issue(2)] });
   assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not set up/);
   await gh.set({ releasesDown: true, docsDown: true });
   const some = await cli(dir, gh, 'shop');
-  assert.match(some, /^Shop: 3 of 5 set up, 1 not known\n/);
+  assert.match(some, /^Shop: 3 of 7 set up, 3 not known\n/);
   assert.match(some, /Environments \(environments\): Not known/);
   assert.match(some, /Whether docs\/security\.md is there could not be read/);
   await gh.set({ down: true });
@@ -221,6 +256,24 @@ test('an epic is finished only when it has tickets and every one of them is done
   assert.equal(await environments([epicOf(2, 3), issue(2), issue(3, { state: 'OPEN', stateReason: null, closedAt: null })]), 'Comes later');
   assert.equal(await environments([epicOf()]), 'Comes later');
   assert.equal(await environments([epicOf(2, 3), issue(2), issue(3)]), 'Not set up');
+});
+
+test('the command shows language and modules as the default branch has them, and not known without an answer', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  const both = async () => {
+    const out = await cli(dir, gh, 'shop');
+    return ['language', 'modules'].map((id) => new RegExp(`\\(${id}\\): (.*)`).exec(out)[1]);
+  };
+  await gh.set({ conventions: conventions('- Language: English.', '- Modules: the menu.') });
+  assert.deepEqual(await both(), ['There', 'There']);
+  await gh.set({ conventions: conventions('- Modules: None.') });
+  assert.deepEqual(await both(), ['Not set up', 'Not needed']);
+  await gh.set({ docsDown: true });
+  assert.deepEqual(await both(), ['Not known', 'Not known']);
+  await gh.set({ down: true });
+  assert.deepEqual(await both(), ['Not known', 'Not known']);
+  await gh.set({ conventions: 'x', conventionsSize: 200_001 });
+  assert.deepEqual(await both(), ['Not known', 'Not known']);
 });
 
 test('the command shows the tester while he is on, with what GitHub says about docs/testing.md', async () => {
@@ -297,7 +350,7 @@ test('the command saves and takes away an answer, turns nothing on, refuses what
   assert.match(await cli(dir, gh, 'idea', 'security', 'yes'), /Security specialist \(security\): Agreed, not there yet/);
   assert.match(await cli(dir, gh, 'idea', 'designs', 'open'), /taken away\.\nDesigns \(designs\): Comes later/);
   await assert.rejects(readFile(file), { code: 'ENOENT' });
-  await assert.rejects(cli(dir, gh, 'idea', 'tests', 'yes'), /There is no point "tests"\. Choose from security, tester, designs, prototype, environments\./);
+  await assert.rejects(cli(dir, gh, 'idea', 'tests', 'yes'), /There is no point "tests"\. Choose from security, tester, language, designs, prototype, modules, environments\./);
   await assert.rejects(cli(dir, gh, 'idea', 'designs', 'maybe'), /yes, later, no or open, not "maybe"/);
   await assert.rejects(cli(dir, gh, 'idea', 'designs'), /yes, later, no or open/);
   await writeFile(file, '{ broken');
