@@ -2,11 +2,14 @@
 import { answerClick, fileItem, pickFile } from './brief-view.js';
 import { designHtml, fit } from './designs.js';
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
+import { focusRow, forgetMerged } from './merged.js';
 import { applyDraft, ticketClick, ticketHtml, want } from './ticket.js';
 import { $, href, render, route } from './shared.js';
 
 let panelHtml = '';
 let panelItem = null;
+/** What the panel was opened on: closing it goes back to that row. */
+let openedOn = null;
 export function renderPanel(d, r) {
   const panel = $('panel');
   const card = r.item && !['designs', 'specs'].includes(r.view) && d.cards.find((c) => c.id === r.item);
@@ -17,7 +20,10 @@ export function renderPanel(d, r) {
   if (!html) {
     panelItem = null;
     panelHtml = '';
-    if (panel.open) panel.close();
+    if (panel.open) {
+      panel.close();
+      focusRow(href({ project: r.project, view: r.view, item: openedOn }));
+    }
     return;
   }
   if (html !== panelHtml) {
@@ -42,7 +48,12 @@ export function renderPanel(d, r) {
       if (caret != null && again.setSelectionRange) again.setSelectionRange(caret, caret);
     }
   }
-  if (!panel.open) panel.showModal();
+  // The sentence about a merge lasts until the next ticket is opened.
+  if (card && (!panel.open || openedOn !== r.item)) forgetMerged();
+  if (!panel.open) {
+    panel.showModal();
+    openedOn = r.item;
+  }
   if (want.item === r.item) {
     $(want.id)?.focus();
     want.item = null;
