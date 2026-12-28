@@ -34,7 +34,7 @@ test('the job names the folder, the commit, the next file, the form and the chec
   assert.match(r.prompt, /handoff: `\/invented\/board\/data\/demo\/handoffs\/prototype-stories\.md`/);
   assert.equal(handoffName({ role: 'architect', storiesJob: job }), 'prototype-stories');
   assert.match(r.prompt, /For what the product already has, look at the tickets, the map and the newest code of the default branch, not at the code as it was on that commit\./);
-  assert.match(r.prompt, /pastes the start commands of the stories in the project's folder, `\/invented\/demo`, where the prototype is `proto\/`\. Write each command from there\./);
+  assert.match(r.prompt, /one after another in one terminal that starts in the project's folder, `\/invented\/demo`, where the prototype is `proto\/`\. So only the first command goes to the folder of the prototype, and the ones after it carry on there\./);
   assert.doesNotMatch(r.prompt, /earlier version|not committed|not in Git|git worktree|copy outside/);
 });
 
@@ -223,6 +223,11 @@ test('the roles and the README say how the stories are made', async () => {
   const lead = (await read('team/roles/lead.md')).split('## A prototype')[1].split('\n## ')[0];
   for (const said of [/in which folder/, /node team\.mjs prototype /, /start architect <project> prototype-stories/, /Never put them in a repository/, /in a new version/, /is no ticket: it has no brief, plan, test or review/, /only with the user's go/]) assert.match(lead, said);
   assert.match(architect, /a working folder or a copy of your own outside the project's folder/);
-  assert.match(architect, /the user pastes it in the project's folder, so write it from there/);
+  const pasted = /one after another in one terminal that starts in the project's folder, so only the first command goes to the folder of the prototype/;
+  assert.match(architect, pasted);
+  assert.match(await read('README.md'), pasted);
+  // The example in the form is written that way: the first step goes to the folder, the next one carries on there.
+  const { start: example } = JSON.parse(await read('team/templates/prototype-stories.json'));
+  assert.deepEqual(example.steps.map((s) => s.command?.startsWith('cd ') ?? null), [true, false, null]);
   assert.equal((await read('README.md')).split('start architect web-shop prototype-stories').length, 3);
 });

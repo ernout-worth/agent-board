@@ -512,7 +512,7 @@ function storiesLines({ lines, project, boardDir, job }) {
     lines.push('Do you start the prototype? Then only in a copy outside the project\'s folder, never in the folder itself, and remove that copy afterwards.');
   }
   lines.push(
-    `The user pastes the start commands of the stories in the project's folder, \`${project.dir.replaceAll('\\', '/')}\`, where the prototype is \`${project.prototype}/\`. Write each command from there.`,
+    `The user pastes the start commands of the stories one after another in one terminal that starts in the project's folder, \`${project.dir.replaceAll('\\', '/')}\`, where the prototype is \`${project.prototype}/\`. So only the first command goes to the folder of the prototype, and the ones after it carry on there.`,
     `Form: \`${boardDir}/team/templates/prototype-stories.json\``,
     `Write the stories to: \`${stories}/${next}.json\`. That is a new file: an older one never changes.`,
   );
