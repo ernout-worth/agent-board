@@ -3,6 +3,7 @@ import { layout, parseMap } from './map.js';
 import { esc, markdown } from './markdown.js';
 import { decisionRequestHtml, requestsOnQuestion } from './request.js';
 import { questionsHtml } from './questions.js';
+import { screenHeadHtml } from './screen-head.js';
 
 const READ = new Map(); // text -> parsed map, so a refresh doesn't read the same text again
 const read = (text) => {
@@ -147,16 +148,16 @@ export function specsHtml(d, r, item, ui) {
   const draft = d.map.draft
     ? `<div class="m-draft"><p><strong>This map is a draft.</strong> ${d.repo ? 'It is only on this computer. Let the architect check it and put it in the repository.' : 'It goes into the repository once there is one.'}</p>${d.repo ? ui.say(`/team ${d.code ?? d.id} check the specs map and put it in the repository`) : ''}</div>`
     : '';
-  return `<div class="m-page"><header class="m-intro"><div><h1>How ${esc(d.name)} works</h1><p class="muted">Follow the numbers. Choose a part to see more.</p></div><p class="m-key muted"><span><i class="m-ours"></i>We make this</span><span><i class="m-theirs"></i>Already there, outside</span></p></header>
+  return `<div class="m-page">${screenHeadHtml('specs', d)}<header class="m-intro"><div><h2>How ${esc(d.name)} works</h2><p class="muted">Follow the numbers. Choose a part to see more.</p></div><p class="m-key muted"><span><i class="m-ours"></i>We make this</span><span><i class="m-theirs"></i>Already there, outside</span></p></header>
     ${mistakes}<div class="m-view">${drawing}${chosen ? detail() : steps}${open}${decisions}</div>${draft}${d.map.url ? `<p class="muted m-source">From <a href="${esc(d.map.url)}" target="_blank" rel="noopener noreferrer">docs/map.md</a> on GitHub.</p>` : ''}</div>`;
 }
 
 function emptyHtml(d, r, ui) {
   // The reason is at the top of the page. "No map yet" would claim something nobody knows.
-  if (d.mapUnread) return `<div class="m-empty"><h1>Can’t show the map</h1><p>docs/map.md could not be read on GitHub just now. Use Refresh to try again.</p></div>`;
+  if (d.mapUnread) return `<div class="m-empty">${screenHeadHtml('specs', d)}<h2>Can’t show the map</h2><p>docs/map.md could not be read on GitHub just now. Use Refresh to try again.</p></div>`;
   const step = d.steps?.find((s) => s.current);
   const before = step && ['describe', 'brief', 'plan'].includes(step.id);
-  return `<div class="m-empty"><h1>No map yet</h1><p>Here you will see how ${esc(d.name)} works: the parts, what goes between them, the steps, and why it is built that way.</p>${
+  return `<div class="m-empty">${screenHeadHtml('specs', d)}<h2>No map yet</h2><p>Here you will see how ${esc(d.name)} works: the parts, what goes between them, the steps, and why it is built that way.</p>${
     before
       ? `<p>The architect draws it together with the plan, after you approve the brief. <strong>Now: ${esc(step.now)}.</strong> Paste this line in a new session in Claude desktop.</p>${ui.say(step.say)}<p><a href="${esc(ui.href({ project: r.project, view: 'home' }))}">Read the brief on Home</a></p>`
       : `<p>The architect can make it from the specs and decisions in the repository. Paste this line in a new session in Claude desktop.</p>${ui.say(`/team ${d.code ?? d.id} make the specs map`)}`

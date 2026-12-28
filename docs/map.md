@@ -87,7 +87,7 @@ De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In beh
 - stories: AB
 
 ## Documenten
-De tabs ADR, Design system en Security: de besluiten, designregels en het beeld van de beveiliging van het project. Security is één bestand, alleen lezen, en toont dat document meteen. De groepen komen uit de README.md van de map; de regel tekst onder een titel is de eerste alinea van het document. Bij een ADR of designregel kan de gebruiker vragen om een wijziging of intrekking; het bord past zelf niets aan.
+De tabs ADR, Design system en Security: de besluiten, designregels en het beeld van de beveiliging van het project. Security is één bestand, alleen lezen, en toont dat document meteen. Elk scherm onder Context begint met wat het is en waarvoor de agents het gebruiken. Een besluit of designregel is een kaart met een van vier merktekens (van kracht, ingetrokken, wordt gewijzigd, wacht op jou). De groepen komen uit de README.md van de map; de tekst op een kaart is de eerste alinea van het document. Bij een ADR of designregel kan de gebruiker vragen om een wijziging of intrekking; het bord past zelf niets aan.
 - place: in Pagina van het bord
 - stories: AB
 
