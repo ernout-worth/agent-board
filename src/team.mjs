@@ -50,7 +50,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   if (s.perProject && !project.roles?.includes(role)) throw new Error(`The ${role} is not on for ${project.name}. Turn it on first: node team.mjs role ${project.id} ${role} on`);
   if (hard && !s.hard) throw new Error(`"${role}" has no "hard" setting in team/settings.json.`);
   const { model, effort } = hard ? s.hard : s;
-  const { card, brief } = target;
+  const { card, brief, threatModel } = target;
   const name = card && (card.key ? `${card.key} · ${card.name}` : card.name);
   const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, ''];
   let title;
@@ -113,7 +113,15 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(ticketLines(project, 'ticket'));
   } else if (role === 'security') {
     const go = 'The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security.md)';
-    if (brief) {
+    if (threatModel) {
+      if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
+      title = `Threat model: ${project.name}`;
+      lines.push(
+        `Your job now is the threat model: "The threat model" in your role file. Format: \`${boardDir}/team/templates/security.md\``,
+        'Write it in `docs/security.md` on a branch of its own.',
+        `Check it, in \`${boardDir}\`: \`node team.mjs security ${project.id} <the full path of your docs/security.md>\``,
+      );
+    } else if (brief) {
       if (brief.status !== 'approved' || !plan) throw new Error(`The brief "${brief.name}" needs to be approved and have a plan before the security specialist can read it.`);
       if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
       title = `Security plan: ${brief.name}`;

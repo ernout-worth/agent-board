@@ -182,7 +182,7 @@ This makes `/team` available in every project. Type it in a new session, with th
 | Designer | Designs the screens of a ticket | `team/roles/designer.md` |
 | Coder | Builds one ticket | `team/roles/coder.md` |
 | Reviewer | Does the pre-review and writes the report | `team/roles/reviewer.md` |
-| Security specialist | Looks at plans and changes for security, and writes `docs/security.md`. Only for a project with a private repository where you turned him on | `team/roles/security.md` |
+| Security specialist | Looks at plans and changes for security, writes `docs/security.md` and works out the threat model in it. Only for a project with a private repository where you turned him on | `team/roles/security.md` |
 | Scrum assistant | Says where the work stands | `team/roles/scrum.md` |
 
 Every change to the code has a unit test that fails without it, and the reviewer checks that. A project with screens in a browser tests them with Playwright, unless it already has another tool that works or Playwright can't do it.
@@ -213,6 +213,8 @@ node team.mjs connect my-project C:/path/to/my-project your-github-account
 `start` only prints the settings and the brief for a session. It starts nothing.
 
 **Security specialist.** `node team.mjs role <project> security on|off` puts `"roles": ["security"]` on the project in `config.json`, or takes it off. It refuses a repository that isn't private. Only `config.json` changes. `start security` refuses a project that has the role off. Without a ticket it writes the first `docs/security.md`; with a brief it reads the plan (report in `data/<project>/plans/<brief>/security.md`); with a ticket or PR it reads the change after the reviewer (`data/<project>/reviews/<PR number>-security.json`, checked with `node team.mjs check-report <project> <PR number> security`). He stops nothing: the user decides.
+
+**Threat model.** A fourth job: `node team.mjs start security <project> threat-model`, after your yes. The specialist thinks up the attacks on paper, from the specs, the decisions and the code, and writes each as a risk in `docs/security.md`, with who, what for, the modules it goes through, a chance and an impact (an estimate, with the reason) and what makes it smaller. He attacks nothing and writes no attack that works. It counts when you merge the pull request. `node team.mjs security <project> [file]` checks the file and names the lines that are not right; without a file it reads the default branch. `public/security.js` reads it, also a file with one line per risk. The roles say when it is updated; the lead advises the moment and you decide.
 
 **Ideas.** `node team.mjs add-idea <project> "<text>"` and `node team.mjs sort-idea <project> <idea number> <epic number | none>` write to GitHub, only in a private repository: the first makes the issue of an idea (the same function as the field under Input), the second puts the label `epic:<number>` on it, or takes the `epic:` labels off for `none`. They send nothing to the board's server. A lead that runs `watch` is woken by an idea typed on the board and sorts it; `status` lists the ideas that wait under "Ideas to sort".
 

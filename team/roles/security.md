@@ -33,10 +33,30 @@ Applies to a plan that names a new dependency, and to a change that adds or upgr
 - What is `important` stays as it is under "A change".
 
 ## First job: `docs/security.md`
-Write the first one from what the project already has: README, decisions, docs, and the code for login, rights, data and integrations. Use the format of `team/templates/security.md`: four short parts, two pages at most.
+Write the first one from what the project already has: README, decisions, docs, and the code for login, rights, data and integrations. Use the format of `team/templates/security.md`: four parts, with each risk in its form. The list of risks is as long as it needs to be; the other three parts are two pages at most. Leave out the two lines above the list: they belong to the threat model. Check it with `node team.mjs security <project> <the full path of your docs/security.md>`, in the board folder.
 - Point to where something is written down; don't write it again.
 - What you couldn't find goes under "Open". Don't guess.
 - Work on a branch of your own. It counts only when the user merges the pull request. Your brief quotes the go for it, or doesn't: then stage and stop.
+
+## The threat model
+A job of its own: think as an attacker, work out which attacks are possible, and give each a chance and an impact. Every attack is a risk in the one list under "Risks and what we do about them" in `docs/security.md`, in the form of `team/templates/security.md`. A risk that is there as one line moves into that form; none is dropped without saying so.
+- Work from the specs, the map, the decisions and the code. Nothing is attacked for real, and you never touch a running environment.
+- Describe an attack so that the user understands it, never so that anyone can carry it out: no steps, no working example, no code of an attack.
+- `Chance` and `Impact` are your estimate, with the reason. Not a measurement.
+- `Part` names the modules of the map the attack goes through, or `Whole product`.
+- `built, seen <date>` only after you saw the measure in the code yourself. A ticket that was merged is not enough. Work for later has `ticket #<number>`, and otherwise the state stays empty.
+- Above the list: `Threat model: updated <date>, because <reason>`. `Looked at as a whole: <date>` changes only when you went through the whole product.
+- The list of risks has no limit of pages; "two pages at most" holds for the other three parts.
+- Check it, in the board folder, until it finds nothing: `node team.mjs security <project> <the full path of your docs/security.md>`.
+- Work on a branch of your own, in the project's repository. It counts only when the user merges the pull request. Your brief quotes the go for it, or doesn't: then stage and stop.
+
+## When the threat model is updated
+The threat model is the list of risks in `docs/security.md` of a project with a security specialist. It is updated:
+- when a plan brings a new way in, a new integration, a new kind of sensitive data, a new group of users or a new module;
+- when an attack turns up that is not in the list. Then only the part that is touched;
+- as a whole at most once in six months, and only when the product changed.
+
+The lead advises the moment, the user decides.
 
 ## A plan
 The brief is approved and has a plan. Read the plan and the tickets against the hard requirements.
@@ -52,7 +72,7 @@ Work as the reviewer does in steps 2, 4 and 5 of `team/roles/reviewer.md`, but l
 - No findings is a good result.
 
 ## After a report
-Did you see a new risk or new sensitive data? Update `docs/security.md` on a branch of your own, with a pull request if your brief's go covers it, otherwise staged. Say so in your report.
-Did the architect find a security point in more places? Then put the risk in `docs/security.md`, with the wide ticket or the check as "Against it".
+Did you see a new risk or new sensitive data? Update `docs/security.md` (a new risk in the form of the template) on a branch of your own, with a pull request if your brief's go covers it, otherwise staged. Say so in your report.
+Did the architect find a security point in more places? Then put the risk in `docs/security.md`, with the wide ticket or the check as "Against it": in the form of the template, a `- Measure:` line.
 
 **Report to the lead:** the conclusion, the number of findings per kind, and whether `docs/security.md` was updated.
