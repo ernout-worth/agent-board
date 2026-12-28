@@ -116,6 +116,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       change: `Change the document so it says what the user asked, and change nothing else in it.`,
       withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <the reason>." in the language of the document. ' + reasonRule('document'),
       delete: 'Delete the design rule: the file goes, or only the rule the user named.',
+      short: `Write the section \`## In short\` under the title and the lines \`Status:\` and \`Part:\`: the rule in one sentence and at most two sentences on what it means, from this file and nothing else. Then run, in the board folder, \`node team.mjs short ${project.id} <the full path of the file>\`. Change nothing else in the file.`,
     }[request.kind];
     title = `Request ${request.n}: ${request.title}`;
     lines.push(
@@ -124,8 +125,12 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         ? `Your job now is one request from the board: answer an open question in the specs, "${request.title}" (Specs tab), in \`${request.path}\`. Its line now: \`${request.question}\``
         : decision
         ? `Your job now is one request from the board: ${request.kind} a decision in the specs, "${request.title}" (decision ${request.decision}, Specs tab), in \`${request.path}\`. Its line now: \`${request.line}\``
+        : request.kind === 'short'
+        ? `Your job now is one request from the board: write a short version for the document "${request.title}" (${tabName} tab), file \`${request.path}\`.`
         : `Your job now is one request from the board: ${request.kind} the document "${request.title}" (${tabName} tab), file \`${request.path}\`.`,
-      answering
+      request.kind === 'short'
+        ? 'A short text says nothing the details do not say.'
+        : answering
         ? (request.choice ? `They chose the option "${request.choice}"${request.advised ? ', the one the team advised' : ''}.` : `Their own answer, in the user's words: "${request.own}"`)
         : `${request.kind === 'change' ? 'What should be different' : 'Their reason'}, in the user's words: "${request.text}"`,
       what,
@@ -133,7 +138,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       decision
         ? `Check the map, in the board folder, before you push: \`node team.mjs map <project> <the full path of your docs/map.md>\`. A decision may never be there twice, also not under \`# Withdrawn\`.${answering ? ' The question must be gone from `# Open questions`.' : ''}`
         : 'Does `docs/map.md` link to what changes? Then change the map in the same pull request, and check it, in the board folder: `node team.mjs map <project> <the full path of your docs/map.md>`.',
-      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file (and the decision number, for a decision) and what they asked (change, withdraw, delete or answer) in the description of the pull request: the reviewer checks it against that.${request.issue ? ` The request is also issue #${request.issue} in this private repository: the description says \`Closes #${request.issue}\` and may quote their words.` : ' This request is not an issue, so the repository may be public and everyone can read the pull request: describe in your own words what changes, do not quote their words, and name no person and nothing of another project.'} Never merge: the user merges on GitHub, and only then the board shows the change.`,
+      `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file (and the decision number, for a decision) and what they asked (change, withdraw, delete, answer or a short version) in the description of the pull request: the reviewer checks it against that.${request.issue ? ` The request is also issue #${request.issue} in this private repository: the description says \`Closes #${request.issue}\` and may quote their words.` : ' This request is not an issue, so the repository may be public and everyone can read the pull request: describe in your own words what changes, do not quote their words, and name no person and nothing of another project.'} Never merge: the user merges on GitHub, and only then the board shows the change.`,
     );
   } else if (role === 'architect' && mapJob) {
     if (!project.repo) throw new Error('Without a repository the map comes with the plan. Start the architect with the brief.');

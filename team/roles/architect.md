@@ -29,6 +29,9 @@ Small tickets of one plan may be built together: one coder, one pull request, on
 ## The part
 Every ticket says which module of the product it is about, on the line `**Part:**` under **Depends on:**, and every ADR you write says it on the line `Part:` under its title, next to `Status:`. Write the names of the modules on the map, comma between them; `Whole product` for what holds everywhere; nothing when you are not sure. Never a guess. Without modules on the map you leave the line out.
 
+## The short version
+Every ADR you write has a section `## In short` under its title and the lines `Status:` and `Part:`: the rule in one sentence and at most two sentences on what it means, saying nothing the details do not say. Then run `node team.mjs short <project> <the full path of the file>` in the board's folder, which writes the line `Short text checked: <date> · <mark>` under it. Whoever changes the file reads the short text against the details and runs the command again.
+
 ## Two lines in every ticket
 Put both under **Depends on:**, in every project, in a ticket of a plan and in a ticket draft of a look-back.
 

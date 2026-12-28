@@ -1,9 +1,10 @@
 // The tabs with documents (ADR, Design system, Security): a list with a search field, and one document open. A tab that is one file shows that document at once.
 import { esc, markdown } from './markdown.js';
-import { requestHtml, requestsOn } from './request.js';
+import { askShortHtml, requestHtml, requestsOn } from './request.js';
 import { markHtml } from './marks.js';
 import { screenHeadHtml } from './screen-head.js';
 import { slugOf } from './map.js';
+import { withoutShort } from './short-text.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, partsOf, partTagsHtml } from './parts.js';
 
 /** The documents whose title or text holds every word of `query`. */
@@ -29,9 +30,13 @@ export function docsHtml(d, r, tab, item, query, ui) {
     const { cls, mark } = statusOfCard(x, ui);
     const number = x.name.match(/^(?:adr-?)?(\d+)/i)?.[1];
     const tags = found ? partTagsHtml(found.get(x), { href: partHref(r, ui) }) : '';
-    const top = number || mark || tags ? `<span class="rule-top">${number ? `<span class="ref">${esc(number)}</span>` : ''}${tags}${mark}</span>` : '';
-    const text = x.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : x.summary ? `<p>${esc(x.summary)}</p>` : '';
-    return `<li class="rule${cls}">${top}<strong><a href="${esc(ui.href({ project: r.project, view: tab.id, item: x.name }))}">${esc(x.title)}</a></strong>${text}</li>`;
+    const stands = shortMark(x);
+    const top = number || mark || tags || stands ? `<span class="rule-top">${number ? `<span class="ref">${esc(number)}</span>` : ''}${tags}${stands}${mark}</span>` : '';
+    const short = x.short && x.short.state !== 'none' ? x.short : null;
+    const at = esc(ui.href({ project: r.project, view: tab.id, item: x.name }));
+    const text = x.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : short ? (short.meaning ? `<p>${esc(short.meaning)}</p>` : '') : x.summary ? `<p>${esc(x.summary)}</p>` : '';
+    const under = short?.state === 'check' ? `<p class="rule-check">${esc(changedSince(short))} <a href="${at}">Compare</a></p>` : x.short?.state === 'none' ? askShortHtml(x, tab.id, ui) : '';
+    return `<li class="rule${cls}">${top}<strong><a href="${at}">${esc(short ? short.rule : x.title)}</a></strong>${text}${under}</li>`;
   };
   const kept = new Set(shown);
   const groups = (tab.groups ?? [{ name: null, docs: tab.docs.map((x) => x.name) }])
@@ -56,9 +61,27 @@ export function docsHtml(d, r, tab, item, query, ui) {
   const whole = chosen.startsWith('m:') ? tab.docs.filter((x) => found.get(x)?.whole && !kept.has(x)).length : null;
   const also = whole == null ? '' : `<p class="muted part-also">${whole ? `${whole} more ${whole === 1 ? 'holds' : 'hold'} for the whole product. ${showPart('whole', 'Show')}` : 'No others hold for the whole product.'}</p>`;
   return `<div class="docs docs-cards">${screenHeadHtml(tab.id, d) || `<h1>${esc(tab.name)}</h1>`}
+    ${countHtml(tab.docs)}
     ${bar}<p class="docs-find"><label for="doc-q">Search in ${esc(tab.name)}</label><input id="doc-q" type="search" value="${esc(query)}" autocomplete="off" aria-controls="doc-list"></p>
     <p class="muted" role="status">${shown.length === tab.docs.length ? `${tab.docs.length} ${tab.docs.length === 1 ? 'document' : 'documents'}` : `${shown.length} of ${tab.docs.length} match`}</p>
     ${on}${tools}<div id="doc-list" class="docs-groups${named ? ' named' : ''}">${groups.map(block).join('')}</div>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}${also}</div>`;
+}
+
+/** The day a short version was checked, as "9 Sep 2026". */
+const day = (iso) => {
+  const at = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(at.getTime()) ? iso : at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+};
+const changedSince = (short) => (short.checked ? `The details changed after the short text was checked on ${day(short.checked)}.` : 'The short text was never checked against the details.');
+const shortMark = (x) => (x.short?.state === 'check' ? markHtml('later', 'Check the short text') : x.short?.state === 'none' ? markHtml('later', 'No short version yet') : '');
+
+/** One line under the head: how the short versions of all documents of this screen stand. */
+function countHtml(docs) {
+  const of = (state) => docs.filter((x) => x.short?.state === state).length;
+  const [step, check, none] = [of('step'), of('check'), of('none')];
+  const unread = docs.length - step - check - none;
+  const said = [`${step} short ${step === 1 ? 'version is' : 'versions are'} in step with ${step === 1 ? 'its' : 'their'} file`, `${check} to check`, `${none} ${none === 1 ? 'file has' : 'files have'} none yet`, ...(unread ? [`${unread} could not be read`] : [])];
+  return `<p class="muted short-count">${said.join(' · ')}</p>`;
 }
 
 /** The page of a part on Specs. */
@@ -78,9 +101,43 @@ function openHtml(d, r, tab, x, ui) {
   const back = tab.single ? '' : `<a class="m-back" href="${esc(ui.href({ project: r.project, view: tab.id }))}">${ui.ic('back')}Back to ${esc(tab.name)}</a>`;
   const about = tab.single ? null : mapWithModules(d.map?.text);
   const tags = about && x.text != null ? `${partTagsHtml(partsOf(x.text, about.map), { href: partHref(r, ui), all: true })} ` : '';
-  const body = x.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : `<div class="md page">${markdown(x.text, d.repo, { levels: true, base: x.url })}</div>`;
+  const short = !tab.single && x.short && x.short.state !== 'none' ? x.short : null;
+  const md = (text) => `<div class="md page">${markdown(text, d.repo, { levels: true, base: x.url })}</div>`;
+  const body = x.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : short ? shortHtml(x, short, md, ui) : md(x.text);
+  const none = !tab.single && x.short?.state === 'none';
   return `<div class="docs">${tab.single ? screenHeadHtml(tab.id, d) : ''}${back}
-    <p class="docs-meta">${tags}${x.status ? `<span class="tag">${esc(x.status)}</span> ` : ''}<span class="muted">${esc(x.path)}</span> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Open on GitHub</a></p>
+    <p class="docs-meta">${none ? `${shortMark(x)} ` : ''}${tags}${x.status ? `<span class="tag">${esc(x.status)}</span> ` : ''}<span class="muted">${esc(x.path)}</span> · <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Open on GitHub</a></p>
     ${requestHtml(x, tab.id, ui)}
+    ${none ? askShortHtml(x, tab.id, ui) : ''}
     ${body}</div>`;
+}
+
+/** The file in two: the text before its first `## ` heading (without the title and the `Key: value` lines) and one part per heading. */
+function partsOfFile(text) {
+  const parts = [{ name: null, lines: [] }];
+  let fence = false;
+  for (const line of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    const heading = fence ? null : /^##[ \t]+(.+?)[ \t#]*$/.exec(line);
+    if (heading) parts.push({ name: heading[1], lines: [] });
+    else parts.at(-1).lines.push(line);
+  }
+  parts[0].lines = parts[0].lines.filter((l) => !/^#[ \t]|^[*_]*(Status|Part|Date)[*_]*[ \t]*:/i.test(l));
+  return parts.map((p) => ({ name: p.name, text: p.lines.join('\n').trim() }));
+}
+
+/** An opened document with a short version: that first, whether it still matches, and the rest of the file folded per heading. */
+function shortHtml(x, short, md, ui) {
+  const [intro, ...parts] = partsOfFile(withoutShort(x.text));
+  const fold = (name, i) => `doc:${x.path}:${i}`;
+  const folds = parts.map((p, i) => `<details class="doc-part" data-fold-id="${esc(fold(p.name, i))}"${ui.folds?.[fold(p.name, i)] ? ' open' : ''}><summary>${esc(p.name)}</summary>${md(p.text)}</details>`).join('');
+  const whole = `doc:${x.path}:whole`;
+  const same = short.state === 'step' ? markHtml('holds', 'In step') : markHtml('later', 'Check the short text');
+  return `<h1>${esc(x.title)}</h1>
+    <section class="short-version"><h2>The short version, as on the card</h2><p><strong>${esc(short.rule)}</strong></p>${short.meaning ? `<p>${esc(short.meaning)}</p>` : ''}</section>
+    <section class="short-match"><h2>Does it still match the file the agents build on?</h2>${same}
+      <p>It is the top of <code>${esc(x.path)}</code>, the file the agents read. Not a copy.</p>
+      <p>${short.state === 'step' ? `The short text was checked against the details on ${esc(day(short.checked))}. The details are the same since.` : esc(changedSince(short))}</p></section>
+    <section class="doc-rest"><h2>The rest of the file, for the agents</h2>${intro.text ? md(intro.text) : ''}${folds}
+      <details class="doc-part" data-fold-id="${esc(whole)}"${ui.folds?.[whole] ? ' open' : ''}><summary>Read the whole file</summary>${md(x.text)}</details></section>`;
 }

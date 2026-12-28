@@ -37,6 +37,12 @@ export function requestBody({ repo, request }) {
       ...(request.linked ? [`It links to this ADR, which changes with it: [\`${request.linked}\`](${blob(repo, request.linked)})`] : []),
     ].join('\n\n');
   }
+  if (request.kind === 'short') {
+    return [
+      `A request from the agent board: a short version for a document on the ${TAB_NAMES[request.tab]} tab.`,
+      `Document: [\`${request.path}\`](${blob(repo, request.path)})`,
+    ].join('\n\n');
+  }
   return [
     `A request from the agent board: ${ASKS[request.kind].verb} a document on the ${TAB_NAMES[request.tab]} tab.`,
     `${WHAT[request.kind]}:\n\n${request.text}`,

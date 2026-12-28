@@ -10,6 +10,7 @@ import { answerInstructions, approveInstructions, choiceInstructions, fixInstruc
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
+import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readHead, readRepo, sortIdea } from './src/github.mjs';
@@ -47,6 +48,7 @@ node team.mjs start architect <project> lookback   one look-back over what waits
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
+node team.mjs short <project> <file>       writes the line "Short text checked" under "## In short" of an ADR or design rule
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs setup <project>              what the project has set up, and where each point stands
 node team.mjs setup <project> <point> yes|later|no|open   saves your answer; open takes it away. It turns nothing on
@@ -122,6 +124,10 @@ async function main() {
     const map = parseMap(text);
     if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- Line ${p.line}: ${p.text}`).join('\n')}`);
     console.log(mapSummary(map));
+  } else if (command === 'short') {
+    projectOf(rest[0]);
+    if (rest.length !== 2) throw new Error('Use: node team.mjs short <project> <file>');
+    console.log(await markShort(rest[1]));
   } else if (command === 'name') {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));

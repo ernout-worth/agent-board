@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { fixRequest, reviewAnswerRequest } from '../src/actions.mjs';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
+import { markedText, shortOf } from '../src/short.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
@@ -53,15 +54,15 @@ let shopReleases;
 
 const RAW_DOCS = [
   { id: 'adr', name: 'ADR', readme: '# Decisions\n\n## Accounts\n- [Use the email address to sign in](0001-use-email-for-sign-in.md)\n- [Customers sign in with a password](0004-password-sign-in.md)\n- [Mail goes out through one service](0006-one-mail-service.md)\n\n## Orders\n| Decision | Status |\n|---|---|\n| [Orders are never deleted](0002-orders-are-never-deleted.md) | Proposed |\n| [Delivery days come from one calendar](0005-one-delivery-calendar.md) | - |\n| [Gone](0099-missing.md) | - |\n', docs: [
-    ['0001-use-email-for-sign-in.md', '# ADR-0001 · Use the email address to sign in\n\nStatus: Accepted\nPart: Accounts\n\n## Decision\nA customer signs in with an email address. No separate user name.\n\n## Why\nPeople forget user names. See [the shop docs](../api.md).', 'Accepted'],
-    ['0002-orders-are-never-deleted.md', '# ADR-0002 · Orders are never deleted\n\n**Status:** Proposed\n**Part:** Checkout, Cart\n\n## Decision\nAn order is marked cancelled; its row stays.', 'Proposed'],
-    ['0003-prices-in-cents.md', '# ADR-0003 · Prices are whole cents\n\nStatus: Accepted\nPart: Whole product\n\nA price is stored as a whole number of cents, so that a total never has a rounding error.', 'Accepted'],
+    ['0001-use-email-for-sign-in.md', '# ADR-0001 · Use the email address to sign in\n\nStatus: Accepted\nPart: Accounts\n\n## In short\nA customer signs in with an email address. There is no separate user name to remember.\n\n## Decision\nA customer signs in with an email address. No separate user name.\n\n## Why\nPeople forget user names. See [the shop docs](../api.md).', 'Accepted'],
+    ['0002-orders-are-never-deleted.md', '# ADR-0002 · Orders are never deleted\n\n**Status:** Proposed\n**Part:** Checkout, Cart\n\n## In short\nAn order is never deleted. A cancelled order stays visible, marked as cancelled.\n\n## Decision\nAn order is marked cancelled; its row stays.', 'Proposed'],
+    ['0003-prices-in-cents.md', '# ADR-0003 · Prices are whole cents\n\nStatus: Accepted\nPart: Whole product\n\n## In short\nEvery amount is in whole cents. Only the screen shows euros with a comma.\n\n## Details\nA price is stored as a whole number of cents, so that a total never has a rounding error.', 'Accepted'],
     ['0004-password-sign-in.md', '# ADR-0004 · Customers sign in with a password\n\nStatus: Superseded by ADR-0001\n\nA customer chooses a password when they first order.', 'Superseded by ADR-0001'],
     ['0005-one-delivery-calendar.md', '# ADR-0005 · Delivery days come from one calendar\n\nStatus: Accepted\nPart: Checkout\n\nThe shop offers the next five working days, minus the holidays the shop staff keep.', 'Accepted'],
     ['0006-one-mail-service.md', '# ADR-0006 · Mail goes out through one service\n\nPart: Post office\n\nEvery mail to a customer is sent by the mail service, never by the shop itself.', null],
   ] },
   { id: 'design', name: 'Design system', readme: '# Design\n\n## Actions\n- [Buttons](buttons.md)\n\n## Look\n- [Colour](colour.md)\n', docs: [
-    ['buttons.md', '# Buttons\n\nStatus: Accepted\nPart: Checkout, Cart\n\nOne main button per screen. Its text says what happens next.\n\n- Never grey out a button without saying why.', null],
+    ['buttons.md', '# Buttons\n\nStatus: Accepted\nPart: Checkout, Cart\n\n## In short\nOne main button per screen. Its text says what happens next.\n\n## Details\nOne main button per screen. Its text says what happens next.\n\n- Never grey out a button without saying why.', null],
     ['colour.md', '# Colour\n\nPart: Whole product\n\nColour is never the only way to tell things apart.', null],
     ['spacing.md', '# Spacing\n\nSpace comes in steps of **eight pixels**, so that a screen has a rhythm.', null],
   ] },
@@ -70,14 +71,22 @@ const RAW_DOCS = [
   ] },
 ];
 
+/** Which documents of the demo had their short version checked: 'step' against what they say now, 'check' against something older. */
+const CHECKED_SHORT = { 'docs/adr/0001-use-email-for-sign-in.md': 'step', 'docs/adr/0002-orders-are-never-deleted.md': 'check', 'docs/adr/0003-prices-in-cents.md': 'step', 'docs/design/buttons.md': 'step' };
+const stamped = (path, text) => {
+  if (!CHECKED_SHORT[path]) return text;
+  const marked = markedText(text, '2026-12-14');
+  return CHECKED_SHORT[path] === 'step' ? marked : marked.replace(/· [0-9a-f]+/, '· 000000000000');
+};
+
 /** The documents of the demo shop. `changes` maps a path to new text, or to null for a document that is gone. */
 function docsOf(changes = {}) {
   return RAW_DOCS.map(({ readme, file, ...t }) => {
     const dir = t.id === 'adr' ? 'docs/adr/' : 'docs/design/';
     const docs = t.docs.flatMap(([name, text]) => {
       const path = file ?? `${dir}${name}`;
-      const now = path in changes ? changes[path] : text;
-      return now == null ? [] : [{ name, path, version: createHash('sha1').update(now).digest('hex'), title: titleOf(now, name), status: statusOf(now), statusKind: statusKind(statusOf(now)), summary: summaryOf(now), text: now, url: `https://github.com/${REPO}/blob/main/${path}` }];
+      const now = path in changes ? changes[path] : stamped(path, text);
+      return now == null ? [] : [{ name, path, version: createHash('sha1').update(now).digest('hex'), title: titleOf(now, name), status: statusOf(now), statusKind: statusKind(statusOf(now)), summary: summaryOf(now), short: shortOf(now), text: now, url: `https://github.com/${REPO}/blob/main/${path}` }];
     });
     return { single: false, ...t, docs, groups: groupsOf(readme, docs.map((x) => x.name)) };
   });
@@ -240,6 +249,8 @@ export function demoProject() {
   const DATE = () => new Date().toISOString().slice(0, 10);
   const edit = (r, text) => {
     if (r.kind === 'delete') return null;
+    // The team writes the short version above the first heading, and runs `node team.mjs short`.
+    if (r.kind === 'short') return markedText(text.replace(/\n## |$/, (at) => `\n## In short\n${titleOf(text).replace(/^.*· /, '')}.\n${at}`), DATE());
     if (r.kind === 'withdraw') return text.replace(/^(\*{0,2}Status\*{0,2}:\*{0,2}\s*).*$/im, '$1Withdrawn').replace(/^(# .+\n)/m, `$1\nWithdrawn on ${DATE()}: ${r.text}\n`);
     return `${text}\n\n## Changed\n${r.text}`;
   };
@@ -250,7 +261,7 @@ export function demoProject() {
       const [tab, path] = r.tab === 'specs' ? ['adr', r.linked] : [r.tab, r.path];
       if (!path) continue;
       const was = RAW_DOCS.find((t) => t.id === tab).docs.map(([name, text]) => [`${tab === 'adr' ? 'docs/adr/' : 'docs/design/'}${name}`, text]).find(([p]) => p === path);
-      changes[path] = edit(r, changes[path] ?? was[1]);
+      changes[path] = edit(r, changes[path] ?? stamped(path, was[1]));
     }
     return changes;
   };

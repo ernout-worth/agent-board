@@ -120,7 +120,7 @@ const PARTS = {
   readAt: ['demo', (d, p) => has(p.sync, 'GitHub read')],
   projects: ['demo', (d, p) => d.projects.every((x) => has(p.bar, `>${x.name}</a>`))],
   readme: ['demo', (d, p) => has(p.home, 'The whole README', 'An invented web shop')],
-  docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], escaped(t.docs[0].title)))],
+  docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], escaped(t.docs[0].short?.state === 'step' && t.id !== 'security' ? t.docs[0].short.rule : t.docs[0].title)))],
   releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="release-env"')],
   feedback: ['demo', (d, p) => has(p.tabs, '>Input</a>') && has(p.feedback, escaped(d.feedback.items[0].name), escaped(d.feedback.ideas[0].items[0].name))],
   map: ['demo', (d, p) => has(p.specs, 'How Demo works', 'Why it is built this way')],
