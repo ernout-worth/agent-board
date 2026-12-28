@@ -355,6 +355,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .field select { justify-self: start; padding: .4rem .6rem; }
 #setup-title { outline: none; }
 #setup .panel-head h2 { grid-column: auto; }
+#setup section p { overflow-wrap: anywhere; }
 
 /* ---------- home and guide ---------- */
 .sync a { color: inherit; }

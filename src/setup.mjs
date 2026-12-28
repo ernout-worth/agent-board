@@ -66,9 +66,12 @@ export async function readClone(dir) {
   return repo ? { dir: resolve(dir).replaceAll('\\', '/'), repo, designs: await designsIn(dir) } : null;
 }
 
-/** Clones next to the projects the board knows, next to the board, and in the user's own folder. */
-export async function findClones(projects, here) {
-  const roots = new Map([homedir(), dirname(here), ...projects.filter((p) => p.dir).map((p) => dirname(p.dir))].map((d) => [resolve(d).toLowerCase(), resolve(d)]));
+/**
+ * Clones next to the projects the board knows, next to the board, in the user's own folder (`home`) and in
+ * its Documents/GitHub, where GitHub Desktop puts them. A folder that is not there or can't be read gives none.
+ */
+export async function findClones(projects, here, home = homedir()) {
+  const roots = new Map([home, join(home, 'Documents', 'GitHub'), dirname(here), ...projects.filter((p) => p.dir).map((p) => dirname(p.dir))].map((d) => [resolve(d).toLowerCase(), resolve(d)]));
   const found = new Map();
   for (const root of roots.values()) {
     const folders = (await readdir(root, { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory() && !e.name.startsWith('.'));

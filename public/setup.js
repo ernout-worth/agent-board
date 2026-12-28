@@ -2,11 +2,40 @@
 import { esc } from './markdown.js';
 import { $, href, keeps, load, navigate, state, textOfFile } from './shared.js';
 
-const setup = { data: null, chosen: null, connect: null, fresh: null, busy: false, error: null, removing: null };
+const setup = { data: null, chosen: null, connect: null, fresh: null, busy: false, error: null, removing: null, find: '' };
 // The window of the projects, while you are in it: what you fill in there is only in its fields.
 keeps(() => Boolean($('setup')?.open));
 
 const folderName = (dir) => dir.split('/').at(-1);
+
+/** With more repositories found than this, a field above the list filters them. */
+const FILTER_ABOVE = 15;
+/** The found clones with what is typed in the name of the folder or of the repository, each with its place in the whole list. */
+function matching() {
+  const typed = setup.find.trim().toLowerCase();
+  return setup.data.clones.map((c, i) => [c, i]).filter(([c]) => [folderName(c.dir), c.repo].some((name) => name.toLowerCase().includes(typed)));
+}
+function leftText() {
+  const [left, all] = [matching().length, setup.data.clones.length];
+  if (!setup.find.trim()) return `${all} repositories found.`;
+  return `${left} of ${all} left.${left ? '' : ' Try another part of the name, or choose “Another folder…”.'}`;
+}
+function foundRows() {
+  const count = {};
+  for (const c of setup.data.clones) count[c.repo] = (count[c.repo] ?? 0) + 1;
+  const off = setup.busy ? ' disabled' : '';
+  return matching()
+    .map(([c, i]) => `<li><div><strong>${esc(folderName(c.dir))}</strong><span class="muted">${esc(c.repo)}${count[c.repo] > 1 ? `, in ${esc(c.dir)}` : ''}</span></div><button type="button" data-choose="${i}" aria-label="Add ${esc(c.repo)}${count[c.repo] > 1 ? ` in ${esc(c.dir)}` : ''}"${off}>Add</button></li>`)
+    .join('');
+}
+function foundHtml() {
+  const where = '<p class="muted">Looked in your user folder and its Documents/GitHub, and next to the board and your projects, one level deep. For any other place, choose “Another folder…”.</p>';
+  if (!setup.data.clones.length) return `${where}<p class="muted">No other GitHub repositories found.</p>`;
+  const field = setup.data.clones.length > FILTER_ABOVE
+    ? `<div class="field"><label for="find-clone">Find by folder or repository name</label><input id="find-clone" type="search" value="${esc(setup.find)}" autocomplete="off" spellcheck="false" aria-controls="found-list"></div><p class="muted" id="find-left" role="status">${esc(leftText())}</p>`
+    : '';
+  return `${where}${field}<ul class="plain list" id="found-list">${foundRows()}</ul>`;
+}
 function setupHtml() {
   const { data, chosen, connect, fresh, busy, error, removing } = setup;
   const off = busy ? ' disabled' : '';
@@ -34,8 +63,6 @@ function setupHtml() {
       ${data.accounts.length ? field('add-account', 'GitHub account', 'Reads the project, and merges when you approve a PR.', `<select id="add-account" aria-describedby="add-account-hint"${off}>${c.repo ? '' : '<option value="">Choose for me</option>'}${data.accounts.map((a) => `<option${a === c.account ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>`) : ''}
       ${alert}<p class="actions"><button type="submit" id="add-now"${off}>${busy ? 'Reading GitHub…' : connect ? 'Connect' : 'Add project'}</button><button type="button" class="quiet" data-back${off}>Back</button></p></section></form>`;
   }
-  const count = {};
-  for (const c of data.clones) count[c.repo] = (count[c.repo] ?? 0) + 1;
   return `${head}${alert}
     ${connect ? '' : `<section><h3>New</h3><p><button type="button" data-new${off}>Start a new project</button></p></section>
     <section><h3>On the board</h3><ul class="plain list">${data.projects
@@ -45,11 +72,7 @@ function setupHtml() {
           : `<button type="button" class="quiet" id="ask-${esc(p.id)}" data-ask="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"${off}>Remove</button>`
       }</li>`)
       .join('')}</ul>${removing ? '<p class="muted">Only the board changes. The folder, GitHub, and the project’s briefs and reports stay.</p>' : ''}</section>`}
-    <section><h3>Found on this computer</h3>${
-      data.clones.length
-        ? `<ul class="plain list">${data.clones.map((c, i) => `<li><div><strong>${esc(folderName(c.dir))}</strong><span class="muted">${esc(c.repo)}${count[c.repo] > 1 ? `, in ${esc(c.dir)}` : ''}</span></div><button type="button" data-choose="${i}" aria-label="Add ${esc(c.repo)}${count[c.repo] > 1 ? ` in ${esc(c.dir)}` : ''}"${off}>Add</button></li>`).join('')}</ul>`
-        : '<p class="muted">No other GitHub repositories found next to your projects.</p>'
-    }
+    <section><h3>Found on this computer</h3>${foundHtml()}
     <p><button type="button" class="quiet" data-choose="other"${off}>Another folder…</button></p></section>`;
 }
 
@@ -59,7 +82,7 @@ function renderSetup(focus) {
 }
 
 export async function openSetup({ connect = null } = {}) {
-  Object.assign(setup, { data: null, chosen: null, connect, fresh: null, busy: false, error: null, removing: null });
+  Object.assign(setup, { data: null, chosen: null, connect, fresh: null, busy: false, error: null, removing: null, find: '' });
   if (!$('setup').open) $('setup').showModal();
   renderSetup();
   try {
@@ -123,6 +146,13 @@ $('setup').addEventListener('click', (e) => {
     setup.removing = null;
     renderSetup(`ask-${id}`);
   }
+});
+// Only the list and its count are drawn again, so the field keeps the focus and what you typed.
+$('setup').addEventListener('input', (e) => {
+  if (e.target.id !== 'find-clone') return;
+  setup.find = e.target.value;
+  $('found-list').innerHTML = foundRows();
+  $('find-left').textContent = leftText();
 });
 $('setup').addEventListener('submit', async (e) => {
   e.preventDefault();
