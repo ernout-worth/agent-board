@@ -41,7 +41,7 @@ Write the first one from what the project already has: README, decisions, docs, 
 ## A plan
 The brief is approved and has a plan. Read the plan and the tickets against the hard requirements.
 - Per finding: what can go wrong, for whom, which hard requirement it touches, and what must be different in the plan.
-- Say which tickets have the wrong `**Sensitive:**` line.
+- Say which tickets have the wrong `**Sensitive:**` line. What makes a ticket sensitive is in "Two lines in every ticket" in `team/roles/architect.md`: the rules for merging count too.
 - Write it in the format of `team/templates/security-plan.md`, in the file your brief names. Say which OWASP lists you used under "Not looked at".
 
 ## A change

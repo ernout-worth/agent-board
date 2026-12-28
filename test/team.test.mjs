@@ -262,6 +262,7 @@ test('the architect puts Sensitive and Touches in every ticket, with or without 
   const plan = (p) => message(start({ role: 'architect', project: p, target: { brief: brief('approved') } }));
   for (const p of [project, { ...project, roles: [] }]) {
     assert.match(plan(p), /\*\*Sensitive:\*\* yes, <reason>[\s\S]+rules for merging[\s\S]+\*\*Sensitive:\*\* no[\s\S]+A sensitive ticket never merges by itself\.[\s\S]+\*\*Touches:\*\*[\s\S]+ends in `\/`/);
+    assert.match(plan(p), /or very many files \("Two lines in every ticket" in your role file\), otherwise/);
     assert.doesNotMatch(plan(p), /security specialist/);
   }
   const on = plan({ ...project, roles: ['security'] });

@@ -19,6 +19,7 @@ You turn an approved brief into the smallest plan that meets it. You decide stru
 Put both under **Depends on:**, in every project, in a ticket of a plan and in a ticket draft of a look-back.
 
 - `**Sensitive:** yes, <reason>` when it touches login, rights, data, integrations or the rules for merging, otherwise `**Sensitive:** no`. "The rules for merging" are for example the functions that decide whether the board merges, and the role files that say who merges. A sensitive ticket never merges by itself. With a security specialist on, the specialist also looks along.
+  - **Very many files** make a ticket sensitive too: when `**Touches:**` names more than about twelve files of code (tests and documents not counted), write `yes` with the reason, such as `**Sensitive:** yes, touches many files`. It is a guide, not a hard limit. Split the ticket first when that is possible. Does a pull request end up far above it while the ticket says `no`? The coder tells the lead, who asks for the line to be changed.
 - `**Touches:**` with the files the ticket changes or creates, each between backticks, from the root of the repository. A whole folder ends in `/`. Paths only, no names of functions. It is there because with auto-merge on, two tickets that touch the same code are not worked on at the same time.
 
 ## The map

@@ -36,7 +36,7 @@ const CONVENTIONS_LINE = {
 /** The two lines the architect puts in every ticket, or in every ticket draft of a look-back. */
 function ticketLines(project, what) {
   const who = project.roles?.includes('security') ? 'This project has a security specialist, who looks along at a sensitive ticket.' : 'A sensitive ticket never merges by itself.';
-  return `Put under **Depends on:** in every ${what} two lines. First \`**Sensitive:** yes, <reason>\` when it touches login, rights, data, integrations or the rules for merging, otherwise \`**Sensitive:** no\`. ${who} Then \`**Touches:**\` with the files it changes or creates, each between backticks, from the root of the repository. A whole folder ends in \`/\`. Paths only, no names of functions.`;
+  return `Put under **Depends on:** in every ${what} two lines. First \`**Sensitive:** yes, <reason>\` when it touches login, rights, data, integrations or the rules for merging, or very many files ("Two lines in every ticket" in your role file), otherwise \`**Sensitive:** no\`. ${who} Then \`**Touches:**\` with the files it changes or creates, each between backticks, from the root of the repository. A whole folder ends in \`/\`. Paths only, no names of functions.`;
 }
 
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect.
