@@ -430,4 +430,16 @@ test('a `late` mark goes to the sent copy that stays in place of the new one, an
   await writeFile(join(root, 'data', 'p', 'fixes', 'rounds', '5-cc3.json'), JSON.stringify({ ...fix('cc3', { requestedAt: 'third' }), late: true }));
   await writeFix(root, 'p', fix('aa1', { requestedAt: 'fourth' }));
   assert.deepEqual(await read(root, 'fixes/rounds/5-aa1.json'), { ...fix('aa1', { status: 'sent' }), late: true });
+  // The fourth request is sent and takes that copy's place: the mark stays.
+  const fourth = fix('aa1', { requestedAt: 'fourth', status: 'sent' });
+  await writeFix(root, 'p', fourth);
+  assert.deepEqual(await read(root, 'fixes/rounds/5-aa1.json'), { ...fourth, late: true });
+});
+
+test('a finding that one report forgets and a later one calls solved makes the count “at least”', () => {
+  const reports = [report('a', open('X'), open('Y')), report('b', done('Y')), report('c', done('Y'), done('X'))];
+  assert.deepEqual(of({ reports }), { rounds: 1, atLeast: true });
+  assert.deepEqual(of({ security: reports }), { rounds: 1, atLeast: true });
+  // A request on the board for the report in between is counted, so nothing is in doubt.
+  assert.deepEqual(of({ reports, fixes: [fix('b')] }), { rounds: 2, atLeast: false });
 });

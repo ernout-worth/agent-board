@@ -69,7 +69,8 @@ const fixFile = (root, id, fix) => join(fixDir(root, id), reportName(fix.pr, com
 /**
  * Keeps a copy of a request to fix. "My review is done" is none. A request that went out of date leaves no copy. The copy
  * of a sent request that sends the ticket back stays when the new one about the same commit is not sent, or sends nothing back.
- * `late`: the request this one replaces had a `late` copy that is gone now.
+ * `late`: the request this one replaces had a `late` copy that is gone now. The mark is about the pull request, so a copy
+ * that has it keeps it, whatever request takes its place.
  */
 export async function keepFix(root, id, fix, late = false) {
   if (fix.kind === 'reviewed' || !commitOf(fix)) return;
@@ -81,7 +82,7 @@ export async function keepFix(root, id, fix, late = false) {
     return;
   }
   await mkdir(fixDir(root, id), { recursive: true });
-  await saveJson(file, late || (old?.late && old.requestedAt === fix.requestedAt) ? { ...fix, late: true } : fix);
+  await saveJson(file, late || old?.late ? { ...fix, late: true } : fix);
 }
 
 /**
@@ -242,6 +243,8 @@ export function roundsOf(pr, byPr) {
         }
         if (!commit) unknown = true;
         else (asked ? commits : doubtful).add(commit);
+        // The report before this one did not have it open any more: the repair can have been asked on that one.
+        if (open && open !== previous) doubtful.add(previous.headSha);
       }
       // Gone without being called resolved: it may have been repaired, unless an answer asks nothing of the pull request.
       if (gone.some((x) => askedChange(x, previous.headSha, answers) !== 'no')) doubtful.add(previous.headSha);
