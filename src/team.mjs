@@ -10,6 +10,7 @@ import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
 import { clickThrough } from './releases.mjs';
 import { switchText } from '../public/shared.js';
+import { arrangeOf } from './setup-points.mjs';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -604,14 +605,13 @@ const named = (p) => `${p.name} (${p.id})`;
 /** The part "Set up" of `open`: `{ count, ask, agreed, broken }`. One line when there is nothing to ask and every answer could be read. */
 export function setupLines({ count, ask, agreed, broken = [] }, project) {
   const code = project.code ?? project.id;
-  const fill = (text) => text.replaceAll('<project>', code);
   const total = `${count.there} of ${count.of} set up${count.unknown ? `, ${count.unknown} not known` : ''}`;
   const waits = agreed.length ? `Agreed, not there yet: ${agreed.map(named).join(', ')}.` : '';
   if (!ask.length) return [`Set up: ${total}.${waits ? ` ${waits} How: node team.mjs setup ${code}` : ''}`, ...broken];
   return [
     '## Set up',
     `${total}. Ask now, one question at a time and in this order ("What a project needs" in team/roles/lead.md):`,
-    ...ask.flatMap((p) => [`- ${named(p)}: ${p.ask}`, `  ${p.advise}`, `  Yes: ${fill(p.arrange)}`]),
+    ...ask.flatMap((p) => [`- ${named(p)}: ${p.ask}`, `  ${p.advise}`, `  Yes: ${arrangeOf(p, project)}`]),
     `Save every answer: node team.mjs setup ${code} <point> yes|later|no`,
     ...(waits ? [`${waits} How: node team.mjs setup ${code}`] : []),
     ...broken,

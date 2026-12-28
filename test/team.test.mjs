@@ -369,6 +369,8 @@ test('the lead has a part on what a project needs: every moment, the command, an
   assert.match(part, /\*\*Never ask for a password, key or code\.\*\*[^\n]+Don't save or repeat it/);
   assert.match(part, /a public repository[^\n]+only what may be public/i);
   assert.match(part, /Bring it up yourself only when they ask/);
+  assert.match(part, /language goes in with the first commit\. Modules follow in a second commit and push[^\n]+the one yes of step 4 covers it/);
+  assert.match(lead, /one yes for all of it, including the first commit and push, and a second one for what a module is/);
   assert.match(lead, /line `Language:` of `docs\/conventions\.md`; without that line, in the language the repository already uses/);
 });
 

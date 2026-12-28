@@ -459,6 +459,17 @@ test('the tester that is off is turned on by a yes, and open names an answer it 
   assert.match(await team(dir, gh, 'open', 'shop'), /## Set up\n[\s\S]*Environments[\s\S]*\nYour answer in data\/shop\/setup\/language\.json could not be read/);
 });
 
+test('a design put in the folder that open and setup name is found: a command takes the code, data/ the id', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  const named = async (...args) => /each design in (data\/\S+\/designs\/)/.exec(await team(dir, gh, ...args))[1];
+  const asked = await named('open', 'plain');
+  await answer(dir, 'plain', 'designs', 'repository', 'yes');
+  assert.equal(await named('setup', 'plain'), asked);
+  await mkdir(join(dir, asked, 'checkout'), { recursive: true });
+  await writeFile(join(dir, asked, 'checkout', 'a.html'), '<p>invented</p>');
+  assert.match(await team(dir, gh, 'setup', 'plain'), /Designs \(designs\): There/);
+});
+
 test('open and status say nothing to ask of a project that exists, and ask it about the end only after questions at its start', async () => {
   const [{ dir }, gh] = [await board(), await standIn()];
   await gh.set({ issues: [epicOf(2), issue(2)] });

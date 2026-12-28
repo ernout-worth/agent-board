@@ -36,7 +36,7 @@ export function saysNone(text) {
 
 /**
  * One entry per point. `covers` names what in the code belongs to it (roles, settings of a project, documents, names in data/<project>/).
- * `ask` is the question in plain words, `advise` when to advise yes and `arrange` how a yes is arranged (`<project>`: its code).
+ * `ask` is the question in plain words, `advise` when to advise yes and `arrange` how a yes is arranged, filled in by `arrangeOf`.
  * `look(facts)` gives what is really there: { there, note? }, { unknown: why }, { impossible: why }, { none } or {} when there is nothing.
  * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, testingDoc: true|false|null, conventions: text|null|{ unread }, designs: true|false|{ unread }, releases: text|null|{ unread }, githubUnread }.
  */
@@ -96,7 +96,7 @@ export const POINTS = [
     gives: 'Your sketches on the board, next to the work they belong to.',
     ask: 'Do you want sketches of the screens before they are built?',
     advise: 'Advise yes when the product has screens people see.',
-    arrange: 'The designer puts each design in data/<project>/designs/ and the board finds it. A folder of sketches in the repository goes in `designs` of the project in config.json.',
+    arrange: 'The designer puts each design in data/<id>/designs/ and the board finds it. A folder of sketches in the repository goes in `designs` of the project in config.json.',
     moment: 'repository',
     covers: { roles: [], settings: ['designs'], documents: ['docs/ux', 'docs/designs'], data: ['designs'] },
     look: ({ designs }) => (designs?.unread ? { unknown: designs.unread } : designs ? { there: true } : {}),
@@ -220,6 +220,9 @@ export function countOf(states) {
   const counted = states.filter((s) => s !== 'not-needed' && s !== 'impossible');
   return { there: counted.filter((s) => s === 'there').length, of: counted.length, unknown: counted.filter((s) => s === 'unknown').length };
 }
+
+/** How a yes to this point is arranged: a command takes the code of the project, the folder in data/ has its id. */
+export const arrangeOf = ({ arrange }, { code, id }) => arrange.replaceAll('<project>', code ?? id).replaceAll('<id>', id);
 
 /** At most this many questions in a row. */
 export const ASK_AT_MOST = 5;

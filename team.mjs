@@ -27,7 +27,7 @@ import { readMapFiles } from './src/map-files.mjs';
 import { mapFile, readProject, readSetup } from './src/project.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
-import { STANDINGS, setupOf } from './src/setup-points.mjs';
+import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
@@ -97,7 +97,7 @@ async function main() {
     return p;
   };
 
-  const pointLines = (p, project) => [`${p.name} (${p.id}): ${STANDINGS[p.state]}`, `  ${p.gives}`, ...(p.note ? [`  ${p.note}`] : []), ...(p.state === 'agreed' ? [`  Yes: ${p.arrange.replaceAll('<project>', project.code ?? project.id)}`] : [])];
+  const pointLines = (p, project) => [`${p.name} (${p.id}): ${STANDINGS[p.state]}`, `  ${p.gives}`, ...(p.note ? [`  ${p.note}`] : []), ...(p.state === 'agreed' ? [`  Yes: ${arrangeOf(p, project)}`] : [])];
 
   // Waiting answers of the board: to a brief, an approval, to a question of a review report and to a choice.
   const waitingForLead = async (project, board) => [...waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ...waitingReviewLines(waitingReviewAnswers(await readReviewAnswers(here, project.id))), ...answeredLines(await readChoices(here, project.id))];
