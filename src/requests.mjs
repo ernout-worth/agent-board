@@ -211,10 +211,10 @@ export function requestInstructions({ project, request, boardDir }) {
       message: [
         `The user answered an open question in the specs on the agent board: "${request.title}" (the line in the map: \`${request.question}\`).`,
         `File: \`${request.path}\`${link(request.path)}.`,
-        ...(request.folder ? ['The map is in more than one file: the new decision goes in a new file in `docs/map/`, named after its number.'] : []),
         request.choice ? `They chose "${request.choice}"${request.advised ? ' (the option the team advised)' : ' (not the option the team advised)'}.` : `They wrote their own answer, in their words: ${request.own}`,
         ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
-        `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that moves this question to the decisions, and for nothing else.`,
+        `It gets no pull request of its own: it goes along with the next ticket that changes the map and is still to be started (\`node team.mjs answer-ticket ${project.id} ${request.n} <ticket>\`, after \`request-taken\`). Start the architect only without such a ticket, or when the user asks for it.`,
+        `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. The click is the go for that one line in the map, the question moved to the decisions, and for nothing else.`,
       ].join('\n'),
       after: `node team.mjs request-taken ${project.id} ${request.n}`,
     };
@@ -274,18 +274,20 @@ export function takenPatch(request, now = new Date()) {
  * The patch for `answer-ticket`: a taken answer goes along with one ticket that is not started yet. `card` is that ticket on the board,
  * or `none` to take the answer off its ticket. `prs` and `cards` are what the board reads now.
  */
-export function ticketPatch(request, card, cards = []) {
+export function ticketPatch(request, card, cards = [], map = null) {
   if (!request) throw new Error('There is no such request.');
   if (request.kind !== 'answer') throw new Error(`Request ${request.n} is not an answer to an open question, so it goes along with no ticket.`);
   const state = requestState(request, prsOf(cards));
-  if (state !== 'taken') throw new Error(`Only an answer that is taken can go along with a ticket. Request ${request.n} is ${state}.`);
+  // A merged pull request that left the question open carried nothing: the answer can go along again.
+  if (state !== 'taken' && !(state === 'merged' && isForgotten(request, cards, map))) throw new Error(`Only an answer that is taken can go along with a ticket. Request ${request.n} is ${state}.`);
   const off = { status: 'taken', ticket: null, pr: null };
   if (card === 'none') {
     if (!request.ticket) throw new Error(`Request ${request.n} goes along with no ticket.`);
     return off;
   }
   const held = carrierOf(request, cards);
-  if (held) throw new Error(`Request ${request.n} goes along with ${held.key ?? `#${held.number}`} already. An answer goes along with one ticket. To move it, first: node team.mjs answer-ticket <project> ${request.n} none`);
+  // A ticket whose merged pull request left the question open carried nothing, also while it is still open.
+  if (held && !isForgotten(request, cards, map)) throw new Error(`Request ${request.n} goes along with ${held.key ?? `#${held.number}`} already. An answer goes along with one ticket. To move it, first: node team.mjs answer-ticket <project> ${request.n} none`);
   if (card?.number == null) throw new Error('That is not a ticket.');
   if (card.column !== 'ready') throw new Error(`${card.key ?? `#${card.number}`} is started or done already. An answer goes along with a ticket that is still to be started.`);
   return { ...off, ticket: card.number };
@@ -308,14 +310,24 @@ export function prPatch(request, arg, now = new Date()) {
 /** Every pull request the cards of the board name. */
 export const prsOf = (cards) => cards.flatMap((c) => [c.pr, ...(c.otherPrs ?? [])]).filter(Boolean);
 
+/** Is the pull request that carried this answer merged, while its question is still open in the map? Then nobody wrote it down. */
+function isForgotten(r, cards, map) {
+  if (r.kind !== 'answer' || !map?.text) return false;
+  const merged = requestState(r, prsOf(cards)) === 'merged' || carrierOf(r, cards)?.pr?.state === 'MERGED';
+  return merged && parseMap(map.text).questions.some((q) => q.item === r.question);
+}
+
 /** Where a waiting request stands, in the words of `status`, or null when there is nothing for the lead to do. */
-function waitingFor(r, cards) {
+function waitingFor(r, cards, map) {
   // A pull request that carried an answer is on the card of its ticket.
   const state = requestState(r, prsOf(cards));
   if (state === 'new') return 'not picked up yet';
+  const forgotten = isForgotten(r, cards, map);
+  if (forgotten && state === 'merged') return `PR #${r.pr} is merged, but the question is still under Open questions: node team.mjs answer-ticket <project> ${r.n} <ticket>`;
   if (state !== 'taken') return null;
   if (r.kind !== 'answer') return 'taken, no pull request yet';
   const card = carrierOf(r, cards);
+  if (card && forgotten) return `PR #${card.pr.number} of ${card.key ?? `#${card.number}`} is merged, but the question is still under Open questions: node team.mjs answer-ticket <project> ${r.n} <another ticket>`;
   if (card) return card.pr?.state === 'OPEN' ? `${card.key ?? `#${card.number}`} has PR #${card.pr.number} open: node team.mjs request-pr <project> ${r.n} ${card.pr.number}` : null;
   return r.ticket
     ? `its ticket #${r.ticket} is closed or gone, so it goes along with no ticket: look whether the map has it. If not: node team.mjs answer-ticket <project> ${r.n} <ticket>`
@@ -323,8 +335,10 @@ function waitingFor(r, cards) {
 }
 
 /** One line per request that waits for the lead, for `open` and `status`. `cards` and `prs` are what the board reads. */
-export const waitingRequests = (requests, cards = []) => requests.flatMap((r) => {
-  const waits = waitingFor(r, cards);
+export const waitingRequests = (requests, cards = [], map = null) => requests.flatMap((r) => {
+  // Answered again since: that answer is the one to look after.
+  if (r.kind === 'answer' && requests.some((x) => x.kind === 'answer' && x.question === r.question && x.n > r.n && x.status !== 'dropped')) return [];
+  const waits = waitingFor(r, cards, map);
   return waits ? [`#${r.n} ${ASKS[r.kind].button} "${r.title}" (${r.kind === 'answer' ? `open question in ${r.path}` : r.tab === 'specs' ? `decision ${r.decision} in ${r.path}` : r.path}): ${waits}`] : [];
 });
 

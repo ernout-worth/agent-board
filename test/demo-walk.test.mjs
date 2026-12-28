@@ -126,7 +126,7 @@ const PARTS = {
   briefs: ['demo', (d, p) => has(p.home, 'Brief: Returns')],
   plans: ['demo', (d, p) => has(p.home, 'Plan: Returns', 'the form, the label, the refund')],
   reviewStats: ['demo', (d, p) => has(p.home, '<ol class="stats">', 'comes back')],
-  requests: ['demo', (d, p) => has(p.specs, 'May someone order without giving a phone number?', 'You chose “Yes, the number is optional.”')],
+  requests: ['demo', (d, p) => has(p.specs, 'May someone order without giving a phone number?', 'You chose “Yes, the number is optional.”', 'It goes along with the next pull request that changes the specs.', 'It goes along with ticket <a href="#/demo/board/7">DEMO-7 · Audit log</a>.')],
   privateRepo: ['demo', (d, p) => has(p.specs, 'private repository on GitHub')],
   securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
   auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `>Auto-merge: off</button>`)],

@@ -326,6 +326,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
     });
   }
 
+  dropRequestCards(cards);
   holdTogether(cards);
   // A brief has its turn already. A card of an issue with the label `brief` and no brief file gets none named.
   for (const card of cards) card.turn ??= ticketTurn(card, { read: found });
@@ -368,14 +369,22 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
 }
 
 /**
+ * The issue of a request is no ticket. A pull request that closes it too, for an answer that went along with a ticket, is on the card
+ * of that ticket already: the request's card would show the same pull request a second time, so it is taken out.
+ */
+function dropRequestCards(cards) {
+  const isRequest = (card) => card.labels?.includes('board-request');
+  const ticketPrs = new Set(cards.filter((c) => !isRequest(c) && c.pr).map((c) => c.pr.number));
+  for (let i = cards.length - 1; i >= 0; i--) if (isRequest(cards[i]) && ticketPrs.has(cards[i].pr?.number)) cards.splice(i, 1);
+}
+
+/**
  * Tickets that are built together name each other in `together`, so their cards move as one. An open or merged pull request says which
  * they are: its tickets. Before there is one, the coder's session does: its title starts with the keys of the tickets.
  * What one of them waits on within the bundle is nothing to wait for; what one waits on outside it, holds them all.
  */
 function holdTogether(cards) {
   const builtBy = (card) => {
-    // The issue of a request is no ticket: a pull request that closes it too, for an answer that went along, makes no bundle of it.
-    if (card.labels?.includes('board-request')) return null;
     if (card.pr && card.pr.state !== 'CLOSED') return `pr-${card.pr.number}`;
     // The newest session that is named after this ticket: one started for it alone takes it out of the bundle.
     const session = card.key && card.sessions.find((s) => !s.isArchived && startKeys(s.title).has(card.key.toUpperCase()));

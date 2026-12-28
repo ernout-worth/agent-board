@@ -113,7 +113,7 @@ async function main() {
   const status = async (project, board, { mistakes = true } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -133,7 +133,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here);
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false }) : '', boardDir: here.replaceAll('\\', '/') }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false }) : '', boardDir: here.replaceAll('\\', '/') }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const board = rest[1] ? null : await readProject(project, here);
@@ -435,11 +435,11 @@ async function main() {
     const project = projectOf(rest[0]);
     const request = (await readRequests(here, project.id)).find((r) => r.n === Number(rest[1]));
     // The board says whether the ticket is still to be started, and whether the one it goes with now is closed.
-    const { cards, problems } = await readProject(project, here);
+    const { cards, problems, map } = await readProject(project, here);
     const off = rest[2] === 'none';
     const card = off ? 'none' : findCard(cards, rest[2]);
     if (!card) throw new Error([`Nothing called "${rest[2]}" in ${project.name}.`, ...problems].join('\n'));
-    const patch = ticketPatch(request, card, cards);
+    const patch = ticketPatch(request, card, cards, map);
     await markRequest(here, project.id, request.n, patch);
     console.log(off ? 'Noted on the board. The answer waits again.' : `Noted on the board. The answer goes along with ${card.key ?? `#${card.number}`}.`);
   } else if (command === 'brief-done') {

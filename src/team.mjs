@@ -270,7 +270,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       CONVENTIONS_LINE.reviewer,
       parts?.length ? `The "part" of your report is one of: ${parts.map((x) => `"${x}"`).join(', ')}.` : 'There is no map and no epic for this: give "part" your own name for the part of the solution, at most 40 characters.',
     );
-    lines.push(...reviewerAnswerLines(answersAlong(answers, [card, ...(card.together ?? []), ...cards.filter((c) => c.pr?.number === n)].map((c) => c.number).filter((x) => x != null), n)));
+    lines.push(...reviewerAnswerLines(answersAlong(answers, [card, ...(card.together ?? [])].map((c) => c.number).filter((x) => x != null), n)));
     if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours.`);
     // An answer is decided. The reviewer does not ask it again, and keeps the title, which is how the board finds the answer.
     if (earlierReport && reviewAnswers.length) {
@@ -586,6 +586,7 @@ function coderAnswerLines({ answers, tickets, map, mapUnread }) {
       from
         ? `  Take the question, and its options, out of \`# Open questions\` in ${from}, and put the decision under \`# Decisions\` in ${to}.`
         : `  That line is not under \`# Open questions\` any more. Only reworded? Move the question as it is now, the decision under \`# Decisions\` in ${to}. Otherwise tell the lead.`,
+      `  Its number is that of ${ticket.key ?? `#${ticket.number}`}, as your role file numbers the decision of a ticket, with a letter when that number is taken (AB-76 gives D76, then D76b). Never the next free number: another coder takes that one too.`,
       ...(r.issue ? [`  It is also issue #${r.issue} in the project's private repository: the pull request says \`Closes #${r.issue}\`, on a line of its own.`] : []),
     ].join('\n');
   });
@@ -593,7 +594,8 @@ function coderAnswerLines({ answers, tickets, map, mapUnread }) {
     '',
     `The user answered ${along.length === 1 ? 'an open question' : 'open questions'} of the specs on the board. ${along.length === 1 ? 'That answer goes' : 'Those answers go'} along with your pull request:`,
     ...each,
-    `One line per answer, with the first free number (a number is there once across Decisions, Proposed and Withdrawn): "- <number> <Part>: <the question?> <the answer>." The question first, then the answer, in the language of the map. Does the project write an ADR for a decision like this? Then write it and link it. ${answerRule}`,
+    `One line per answer (a number is there once across Decisions, Proposed and Withdrawn), written as the map writes its numbers: "- <number> <Part>: <the question?> <the answer>." The question first, then the answer, in the language of the map. Does the project write an ADR for a decision like this? Then write it and link it. ${answerRule}`,
+    `The repository may be public or become so, and what was public once can not be taken back. So never quote the user's own words in the text of the pull request, a commit, code or a test either: describe in your own words what changes, and name no person and nothing of another project there.`,
     `Put \`Request <n>\` in the text of the pull request, for each. The user's click is the go for that one line in the map, and for nothing else.`,
     '',
   ];
@@ -604,7 +606,7 @@ function reviewerAnswerLines(along) {
   if (!along.length) return [];
   return [
     '',
-    'The user answered on the board, and the answer goes along with this pull request. Moving that question to the decisions belongs in it and is no finding. Check that the decision says what the user chose, names no person and nothing of another project, and that the text of the pull request has the `Request <n>`.',
+    'The user answered on the board, and the answer goes along with this pull request. Moving that question to the decisions belongs in it and is no finding. Check that the decision says what the user chose, names no person and nothing of another project, and that the text of the pull request has the `Request <n>`. Check too that the text of the pull request, the commits, the code and the tests do not quote the user\'s own words, and name no person and nothing of another project.',
     ...along.map((r) => `- Request ${r.n}: \`${r.question}\`. ${answerGiven(r)}`),
   ];
 }
