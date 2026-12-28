@@ -29,7 +29,7 @@ function foundRows() {
     .join('');
 }
 function foundHtml() {
-  const where = '<p class="muted">Looked in your user folder and its Documents/GitHub, and next to the board and your projects, one level deep. For any other place, choose “Another folder…”.</p>';
+  const where = '<p class="muted">Looked in your user folder and its Documents/GitHub, and next to the board and your projects, one level deep. A folder that can’t be read is skipped. For any other place, choose “Another folder…”.</p>';
   if (!setup.data.clones.length) return `${where}<p class="muted">No other GitHub repositories found.</p>`;
   const field = setup.data.clones.length > FILTER_ABOVE
     ? `<div class="field"><label for="find-clone">Find by folder or repository name</label><input id="find-clone" type="search" value="${esc(setup.find)}" autocomplete="off" spellcheck="false" aria-controls="found-list"></div><p class="muted" id="find-left" role="status">${esc(leftText())}</p>`

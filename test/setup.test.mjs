@@ -71,6 +71,21 @@ test('clones in Documents/GitHub of the user are found, and one found two ways i
   }
 });
 
+test('a Documents/GitHub that is a link to a folder with projects lists a clone once', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-board-home-'));
+  try {
+    const [home, code] = [join(dir, 'home'), join(dir, 'code')];
+    await mkdir(join(code, 'kite', '.git'), { recursive: true });
+    await writeFile(join(code, 'kite', '.git', 'config'), gitConfig('https://github.com/Example/kite.git'));
+    await mkdir(join(home, 'Documents'), { recursive: true });
+    await symlink(code, join(home, 'Documents', 'GitHub'), 'junction');
+    const found = await findClones([{ id: 'other', repo: 'Example/other', dir: join(code, 'other') }], join(dir, 'elsewhere', 'board'), home);
+    assert.deepEqual(found.map((c) => c.repo), ['Example/kite']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('a missing or unreadable Documents/GitHub gives no error and hides nothing else', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'agent-board-home-'));
   try {
