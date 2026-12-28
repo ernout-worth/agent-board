@@ -1,8 +1,8 @@
-// The lead's tool. Reads GitHub and local files; writes only in data/ and, for new and
-// connect, the list of projects in config.json.
+// The lead's tool. Reads GitHub and local files; writes only in data/ and, for new,
+// connect and prototype, the list of projects in config.json.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { specQuestionsOf } from './public/decision.js';
@@ -19,7 +19,8 @@ import { readHandoffs } from './src/handoffs.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readProject } from './src/project.mjs';
-import { findProject, newProject, put, setRole, readConfig, saveProjects } from './src/setup.mjs';
+import { findProject, newProject, put, setPrototype, setRole, readConfig, saveProjects } from './src/setup.mjs';
+import { checkStories } from './src/prototype.mjs';
 import { testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, isGitHubTrouble, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
@@ -35,6 +36,8 @@ node team.mjs start <architect|designer> <project> request <number>
 node team.mjs check-report <project> <PR number> [security]
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
 node team.mjs check-test-report <project> <n>   checks the report of the tester
+node team.mjs prototype <project> <folder | none>   names the folder of the prototype, or takes it away
+node team.mjs check-prototype <project> [file]   checks the stories of the prototype, without a file the newest
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
@@ -171,6 +174,16 @@ async function main() {
     const wrong = testReportProblems(report, { boardPort: (await readConfig(join(here, 'config.json'))).port, folder });
     if (wrong.length) throw new Error(`The test report is not right yet:\n- ${wrong.join('\n- ')}`);
     console.log('The test report is complete.');
+  } else if (command === 'prototype') {
+    if (rest.length !== 2) throw new Error('Use: node team.mjs prototype <project> <folder | none>');
+    const project = await setPrototype(projectOf(rest[0]), rest[1]);
+    await saveProjects(join(here, 'config.json'), put(project));
+    console.log(project.prototype ? `The prototype of ${project.name} is in "${project.prototype}".` : `${project.name} has no prototype now.`);
+  } else if (command === 'check-prototype') {
+    const { file, problems, unchecked } = await checkStories(here, projectOf(rest[0]), rest[1]);
+    const skipped = unchecked.map((line) => `Not checked: ${line}.`);
+    if (problems.length) throw new Error([`The stories in ${basename(file)} are not right yet:`, ...problems.map((p) => `- ${p}`), ...skipped].join('\n'));
+    console.log([`The stories in ${basename(file)} are right.`, ...skipped].join('\n'));
   } else if (command === 'check-lookback') {
     const project = projectOf(rest[0]);
     if (!rest[1] || /[\\/]/.test(rest[1])) throw new Error('Use: node team.mjs check-lookback <project> <plan>');

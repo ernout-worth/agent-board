@@ -3,13 +3,13 @@ import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** Makes a folder with a `gh` in it. Put `bin` first on PATH. `isPrivate` is what the repository "says". `calls()` gives the arguments of every call. */
-export async function fakeGh({ isPrivate }) {
+/** Makes a folder with a `gh` in it. Put `bin` first on PATH. `isPrivate` is what the repository "says", `map` the error on the question for docs/map.md (a 404: there is none). `calls()` gives the arguments of every call. */
+export async function fakeGh({ isPrivate, map = 'HTTP 404' }) {
   const bin = await mkdtemp(join(tmpdir(), 'fake-gh-'));
   const log = join(bin, 'calls.log');
   const page = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
   const answer = JSON.stringify({ data: { repository: { isPrivate, issues: page, pullRequests: page } } });
-  await writeFile(join(bin, 'gh'), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');\nconst a = process.argv.slice(2);\nif (a[0] === 'issue' && a[1] === 'create') console.log('https://example.test/o/r/issues/7');\nelse if (a[0] === 'label') console.log('ok');\nelse if (a[0] === 'api') console.log(${JSON.stringify(answer)});\nelse process.exit(1);\n`);
+  await writeFile(join(bin, 'gh'), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');\nconst a = process.argv.slice(2);\nif (a[0] === 'issue' && a[1] === 'create') console.log('https://example.test/o/r/issues/7');\nelse if (a[0] === 'label') console.log('ok');\nelse if (a[1]?.endsWith('/contents/docs/map.md')) { console.error(${JSON.stringify(`gh: invented (${map})`)}); process.exit(1); }\nelse if (a[0] === 'api') console.log(${JSON.stringify(answer)});\nelse process.exit(1);\n`);
   await chmod(join(bin, 'gh'), 0o755);
   return {
     bin,

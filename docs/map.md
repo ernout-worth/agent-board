@@ -99,7 +99,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, en de stories van een prototype.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -184,6 +184,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D66 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests niet; het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
 - D68 Team: Hoe weet de tester hoe hij een project start? Uit docs/testing.md in de repository van het project: start met verzonnen gegevens, breedtes, commando's en wat hij nooit opent. Zonder dat document test hij niet.
 - D81 Team: Wie schrijft waar een pull request over gaat? De reviewer, in zijn rapport, in twee of drie zinnen voor iemand die het ticket niet kent. Het bord neemt niets over uit het ticket; bij een ouder rapport zegt het dat er nog geen samenvatting is.
+- D110 Gegevens op deze computer: Komen de stories van een prototype in een repository? Nee. Ze staan in data/, ook bij een besloten repository. Alleen wat een ticket ervan nodig heeft, staat in dat ticket, in de eigen repository van het project.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

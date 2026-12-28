@@ -1,0 +1,45 @@
+{
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "createdAt": "2026-12-16T10:00:00Z",
+  "model": "claude-sonnet-5-6",
+  "start": {
+    "steps": [
+      { "text": "Go to the folder of the prototype and install what it needs.", "command": "cd prototype && npm install" },
+      { "text": "Start it.", "command": "npm start" },
+      { "text": "Sign in as the invented shopkeeper that the first screen offers.", "command": null }
+    ],
+    "port": 4400,
+    "note": ""
+  },
+  "epics": [
+    {
+      "name": "Orders",
+      "about": "Taking an order and following it until it is sent.",
+      "stories": [
+        {
+          "id": "P1",
+          "title": "Make a new order for a customer",
+          "does": ["You pick a customer and add products.", "The total is counted while you type."],
+          "where": "Orders → New order",
+          "files": ["prototype/orders/new.html", "prototype/orders/new.js"],
+          "part": "Shop",
+          "product": { "state": "part", "tickets": [12], "where": "src/orders", "note": "The total is only shown after saving." },
+          "gone": false
+        },
+        {
+          "id": "P2",
+          "title": "See which orders still have to be sent",
+          "does": ["A list shows the open orders, the oldest first."],
+          "where": "Orders",
+          "files": ["prototype/orders/list.html"],
+          "part": null,
+          "product": { "state": "none", "tickets": [], "where": "", "note": "" },
+          "gone": false
+        }
+      ]
+    }
+  ],
+  "shared": ["prototype/data.js"],
+  "quiet": ["prototype/styles/", "prototype/package.json"],
+  "note": "The mail to the customer is only shown, not sent, so it was not seen."
+}

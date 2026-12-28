@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -8,7 +8,7 @@ import { markdown } from '../public/markdown.js';
 import { questionsHtml } from '../public/questions.js';
 import { addFile, readDiagram, removeFile } from '../src/files.mjs';
 import { readBriefs } from '../src/local.mjs';
-import { accountFor, findClones, idFor, nameFor, newProject, put, readConfig, repoFromConfig, saveProjects, setRole } from '../src/setup.mjs';
+import { accountFor, findClones, idFor, nameFor, newProject, put, readConfig, repoFromConfig, saveProjects, setPrototype, setRole } from '../src/setup.mjs';
 import { startProject, startSteps } from '../src/start.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'agent-board-'));
@@ -254,4 +254,15 @@ test('a per-project role goes on only for a private repository, and off again', 
   assert.throws(() => setRole(p, 'lead', 'on', settings, true), /Unknown role/);
   assert.throws(() => setRole(p, 'security', 'maybe', settings, true), /on\|off/);
   assert.equal(p.roles, undefined);
+});
+
+test('the folder of a prototype is one inside the project, and "none" takes it away', async () => {
+  await mkdir(join(root, 'two', 'proto', 'app'), { recursive: true });
+  await symlink(join(root, 'one'), join(root, 'two', 'outside'), 'junction');
+  const project = { id: 'two', name: 'Two', dir: join(root, 'two'), designs: 'ux' };
+  assert.deepEqual(await setPrototype(project, './proto/app/'), { ...project, prototype: 'proto/app' });
+  assert.deepEqual(await setPrototype({ ...project, prototype: 'proto' }, 'none'), project);
+  for (const folder of ['..', '../one', '.', '/etc', 'no-such', 'ux/a.html', 'outside']) await assert.rejects(setPrototype(project, folder), /There is no folder/, folder);
+  for (const dir of [undefined, join(root, 'gone')]) await assert.rejects(setPrototype({ ...project, dir }, 'proto'), /no folder on this computer/);
+  await assert.rejects(setPrototype(project), /Use: node team\.mjs prototype/);
 });
