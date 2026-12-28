@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readFixes } from './fixes.mjs';
 import { saveJson } from './store.mjs';
-import { addConflicts, updateTimes } from './ticket-times.mjs';
+import { closeTimes, updateTimes } from './ticket-times.mjs';
 
 /** Every project is read once in this time, by a page or else by the clock. */
 export const EVERY = 10 * 60_000;
@@ -79,13 +79,10 @@ export function createRecorder({ root, projects, read, every = EVERY, now = Date
       await save(card.id, (file) => updateTimes(file, card, { now: at, began, issue: byNumber.get(card.number), prs, reportAt, fix: card.pr ? fixes[card.pr.number] : null }));
     }
 
-    // A pull request without an issue leaves the board when it is closed, and its conflict ends all the same.
+    // A pull request without an issue leaves the board when it is closed; its file still gets its end.
     const onBoard = new Set(cards.map((c) => c.id));
     for (const pr of prs.filter((p) => p.state !== 'OPEN' && known.has(`pr-${p.number}`) && !onBoard.has(`pr-${p.number}`))) {
-      await save(`pr-${pr.number}`, (file) => {
-        const conflicts = file && addConflicts(file.conflicts, [pr], at);
-        return conflicts && conflicts !== file.conflicts ? { ...file, conflicts } : null;
-      });
+      await save(`pr-${pr.number}`, (file) => file && closeTimes(file, pr, at));
     }
 
     if (looked !== null) {

@@ -85,6 +85,26 @@ test('the times of the report file, the request to fix and the issue go into the
   assert.deepEqual(file.turns.map((l) => [l.column, l.at]), [['ready', iso(1)], ['prereview', iso(2)], ['review', iso(3)], ['building', iso(4)], ['prereview', iso(10)]]);
 });
 
+test('a pull request without an issue that is closed without merging is done from when the board saw it', async (t) => {
+  const root = await temp(t);
+  const clock = { now: minutes(0) };
+  const recorder = recorderIn(root, clock);
+  const lone = (over) => {
+    const prs = [pull(9, 'Loose work', over)];
+    return { issues: [], prs, cards: buildBoard({ repo: 'example/demo', issues: [], prs, sessions: [], reports: {} }).cards };
+  };
+  const file = () => json(join(numbers(root), 'tickets', 'pr-9.json'));
+  await recorder.look(shop, lone());
+  clock.now = minutes(5);
+  await recorder.look(shop, lone({ state: 'CLOSED' }));
+  const closed = await file();
+  assert.deepEqual(closed.turns.at(-1), { at: new Date(minutes(5)).toISOString(), column: 'done', turn: null });
+  assert.deepEqual(closed.turns.map((l) => l.column), ['prereview', 'done']);
+  clock.now = minutes(10);
+  await recorder.look(shop, lone({ state: 'CLOSED' }));
+  assert.deepEqual(await file(), closed);
+});
+
 test('a broken file stays as it is and gives one notice; the other tickets go on', async (t) => {
   const root = await temp(t);
   await mkdir(join(numbers(root), 'tickets'), { recursive: true });

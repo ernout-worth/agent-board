@@ -129,6 +129,18 @@ export function addConflicts(conflicts, prs, now) {
 }
 
 /**
+ * The file of a pull request without a ticket that has left the board and is no longer open, such as one closed without
+ * merging, or null when there is nothing to write. No card says it any more. GitHub is not asked when it was closed, so
+ * `done` is from when the board saw it.
+ */
+export function closeTimes(file, pr, now) {
+  const last = file.turns.at(-1);
+  const turns = last && last.column !== 'done' ? [...file.turns, lineOf(timeOf(null, 'done', file.turns, now), 'done', null)] : file.turns;
+  const conflicts = addConflicts(file.conflicts, [pr], now);
+  return turns === file.turns && conflicts === file.conflicts ? null : { turns, conflicts };
+}
+
+/**
  * The file of one ticket after a look, or null when there is nothing to write. `file` is what is there now, or null.
  * `context`: { now, began (when the board began to keep times), issue, prs, reportAt (when the report file was written),
  * fix (the last request to fix of the pull request) }, times in milliseconds.
