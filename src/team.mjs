@@ -54,6 +54,8 @@ const CONVENTIONS_LINE = {
   reviewer: 'The project may have `docs/conventions.md` ("Zo doen we het hier"). Read it before you begin and say in the `conventions` field of your report that you read it.',
 };
 
+const LANGUAGE_LINE = 'Work in the language on the line `Language:` of `docs/conventions.md`; without that line, in the language the repository already uses for that kind of text; a document keeps its language until a ticket translates it as a whole.';
+
 /** The two lines the architect puts in every ticket, or in every ticket draft of a look-back. */
 function ticketLines(project, what) {
   const who = roleOn(project, 'security') ? 'This project has a security specialist, who looks along at a sensitive ticket.' : 'A sensitive ticket never merges by itself.';
@@ -121,7 +123,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   const bundle = target.cards ? bundleToBuild(target.cards) : null;
   const card = bundle ? bundle[0] : target.card;
   const name = card && keyed(card);
-  const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, ''];
+  const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, '', LANGUAGE_LINE, ''];
   let title;
   const { storiesJob } = target;
 
