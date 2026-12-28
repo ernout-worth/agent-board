@@ -20,6 +20,16 @@ const objectOf = (path) => `object(expression:${JSON.stringify(`HEAD:${path.repl
 export const docsQuery = (tabs = DOC_TABS, more = '') =>
   `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} ${tabs.map((t) => `${t.id}:${objectOf(t.path)}`).join(' ')} ${more}}}`;
 
+const CONVENTIONS = 'docs/conventions.md';
+/** docs/conventions.md, asked along with the tabs. It gets no tab: the board reads the project's agreements from it. */
+export const CONVENTIONS_QUERY = `conventions:${objectOf(CONVENTIONS)}`;
+/** The text of docs/conventions.md in the answer, null when there is no such file, or { unread: why } when it is there and can't be read. */
+export function conventionsText(found) {
+  if (!found?.oid) return null;
+  if (found.text == null || found.isBinary || found.isTruncated || found.byteSize > MAX_BYTES) return { unread: `${CONVENTIONS} is too large, or is not text, to read.` };
+  return found.text;
+}
+
 /** The first `# ` heading, otherwise the file's name. */
 export const titleOf = (text, name) => text?.match(/^# +(.+?) *#*\s*$/m)?.[1].trim() || name;
 /** The `Status:` line, without the `*` or `_` around it. */
