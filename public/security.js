@@ -25,6 +25,23 @@ export const withoutComments = (text) => text.replace(/<!--(?:(?!<!--)[\s\S])*?-
   return alone ? c.replace(/[^\n]/g, '') : c;
 });
 
+const MAKING = ['building', 'prereview', 'review'];
+
+/**
+ * Where a measure stands, from what the specialist wrote and the column of its ticket (`cards` of the board).
+ * Only "built, seen" of the specialist gives 'built': a merged ticket is 'merged', which is merged and not seen.
+ * 'unknown': the board does not have the ticket, so it says nothing. 'waiting': no ticket, or one nobody is building.
+ */
+export function measureState(measure, cards = []) {
+  if (measure.state === 'built') return { state: 'built', card: null };
+  if (measure.state !== 'ticket') return { state: 'waiting', card: null };
+  const card = cards.find((c) => c.number === measure.ticket) ?? null;
+  if (!card) return { state: 'unknown', card };
+  if (MAKING.includes(card.column)) return { state: 'building', card };
+  if (card.column === 'done' && !card.dropped) return { state: 'merged', card };
+  return { state: 'waiting', card };
+}
+
 /**
  * Every line of the file is read into the model or named in `problems` with its number: none is skipped or
  * joined to another without that. `parts` are the names of the parts of the map; without them `Part` is not checked.
@@ -33,7 +50,11 @@ export const withoutComments = (text) => text.replace(/<!--(?:(?!<!--)[\s\S])*?-
  */
 export function parseSecurity(text, { parts = null } = {}) {
   const model = { updated: null, wholeLook: null, risks: [], sections: { how: '', data: '', open: '' }, problems: [] };
-  const wrong = (line, text) => model.problems.push({ line, text });
+  // A line under a risk that is not understood may be a measure: that risk is never shown as covered.
+  const wrong = (line, text) => {
+    model.problems.push({ line, text });
+    if (section === 'risks' && block) block.unread = (block.unread ?? 0) + 1;
+  };
   const lines = withoutComments(String(text ?? '').replace(/^\uFEFF/, '')).split(/\r?\n/);
   const kept = { how: [], data: [], open: [] };
   const blocks = []; // the risks in the new form, each with its fields as written
@@ -162,10 +183,10 @@ export function parseSecurity(text, { parts = null } = {}) {
 
 function oldRisk({ line, value }) {
   const [, title, against = ''] = /^(.*?)(?:\s*\bAgainst it:\s*(.*))?$/s.exec(value);
-  return { line, number: null, title, against, who: null, wants: null, parts: [], chance: null, impact: null, estimated: null, measures: [] };
+  return { line, number: null, title, against, who: null, wants: null, parts: [], chance: null, impact: null, estimated: null, measures: [], unread: 0 };
 }
 
-function newRisk({ line, number, title, fields, measures }, parts, wrong) {
+function newRisk({ line, number, title, fields, measures, unread = 0 }, parts, wrong) {
   for (const [key, name] of Object.entries(FIELDS)) if (!fields[key]?.value) wrong(fields[key]?.line ?? line, `This risk has no "${name}".`);
   const value = (key) => fields[key]?.value || null;
 
@@ -193,6 +214,7 @@ function newRisk({ line, number, title, fields, measures }, parts, wrong) {
     chance: estimate('chance'), impact: estimate('impact'),
     estimated: estimated && isDate(estimated) ? estimated : null,
     measures: measures.map((m) => measure(m, wrong)),
+    unread,
   };
 }
 

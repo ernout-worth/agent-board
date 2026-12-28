@@ -17,6 +17,8 @@ export const ASKS = {
   short: { button: 'Ask for a short version', verb: 'ask for a short version of', label: null, empty: null },
   // An answer to an open question in the specs has no buttons of its own: it is drawn like the questions of a brief (public/questions.js).
   answer: { button: 'Answer', verb: 'answer', label: 'Your own answer', empty: 'Choose an option, or write your own answer first.' },
+  // One click on a measure of the threat model that has no ticket (public/security-view.js).
+  ticket: { button: 'Make ticket', verb: 'make a ticket for', label: null, empty: null },
 };
 /** What can be asked on a tab: an ADR or a decision in the specs is changed or withdrawn, a design rule is changed or deleted. */
 export const TAB_KINDS = { adr: ['change', 'withdraw'], design: ['change', 'delete'], specs: ['change', 'withdraw'] };
@@ -56,6 +58,12 @@ export function requestsOnDecision(requests, decision) {
     running: mine.find((r) => RUNNING.includes(r.state)) ?? null,
     closed: mine.filter((r) => r.state === 'closed' && r.tab === 'specs' && r.line === decision.raw).sort((a, b) => b.n - a.n)[0] ?? null,
   };
+}
+
+/** The request for a ticket for one measure against an attack, and the one that ended without a merge (the latest one, when none is running). */
+export function requestsOnMeasure(requests, risk, measure) {
+  const mine = (requests ?? []).filter((r) => r.kind === 'ticket' && r.risk === risk && r.measure === measure).sort((a, b) => b.n - a.n);
+  return { running: mine.find((r) => RUNNING.includes(r.state)) ?? null, closed: mine[0]?.state === 'closed' ? mine[0] : null };
 }
 
 /** The request that answers an open question of the map, and the one that ended without a merge (the latest one on that question, when it is not running). */

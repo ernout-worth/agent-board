@@ -93,7 +93,7 @@ function render() {
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
     // So does the keyboard on a filter of the Board, and on Specs on a control of the views or a place a link went to.
-    const filterId = /^(show-|column-|total-|all-|auto-|epic$|view-|flow-|group-|part-|page-|specs-|detail-title$|still-open$|whole-map$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
+    const filterId = /^(show-|column-|total-|all-|auto-|epic$|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|detail-title$|still-open$|whole-map$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
     $('view').innerHTML = html;
     if (typing) {
       $(typingId)?.focus();

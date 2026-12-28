@@ -5,6 +5,7 @@ import { markHtml } from './marks.js';
 import { screenHeadHtml } from './screen-head.js';
 import { slugOf } from './map.js';
 import { withoutShort } from './short-text.js';
+import { securityHtml } from './security-view.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, partsOf, partTagsHtml } from './parts.js';
 
 /** The documents whose title or text holds every word of `query`. */
@@ -19,6 +20,8 @@ export function filterDocs(docs, query) {
 /** `tab`: { id, name, docs }. `ui`: what the page lends: href(route), ic(name), ago(time), requests (what the server says is asked), req (what is being typed), part (the choice of the part filter). `query`: the search text. `item`: the file that is open. */
 export function docsHtml(d, r, tab, item, query, ui) {
   if (!tab) return `<div class="docs"><p class="empty">This project has no documents for this tab.</p></div>`;
+  // Security is one file too, and a screen of its own.
+  if (tab.id === 'security') return securityHtml(d, r, ui, tab.docs[0]);
   if (tab.single) return openHtml(d, r, tab, tab.docs[0], ui);
   const open = item && tab.docs.find((x) => x.name === item);
   if (open) return openHtml(d, r, tab, open, ui);

@@ -16,13 +16,13 @@ const close = () => {
 };
 
 /** Send the request. The server looks at the documents again on fresh GitHub data. */
-async function send({ tab, path, version, decision, line }, text) {
+async function send({ tab, path, version, decision, line, risk, measure, focus }, text) {
   if (draft.busy) return;
   Object.assign(draft, { text, error: null, busy: true });
   render();
   const said = decision != null ? `req-said-${decision}` : 'req-said';
-  // A decision of the map is named by its number and its line; a document by its path and version.
-  const about = decision != null ? { decision, line } : { path, version };
+  // A decision of the map is named by its number and its line; a document by its path and version; a measure by its attack and its words.
+  const about = measure != null ? { risk: Number(risk), measure, version } : decision != null ? { decision, line } : { path, version };
   try {
     const res = await fetch(`/api/projects/${state.data.id}/requests`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: draft.kind, tab, ...about, text: draft.text }) });
     if (!res.ok) throw new Error(await res.text());
@@ -37,7 +37,8 @@ async function send({ tab, path, version, decision, line }, text) {
   // A short version has no form and a card no line about it: the keyboard goes back to the button, or on to the card it was on.
   const card = () => [...$('view').querySelectorAll('.rule strong a')].find((a) => a.getAttribute('href').endsWith(`/${encodeURIComponent(path.split('/').pop())}`));
   // After Send the keyboard goes to the line that says what you asked.
-  if (draft) ($('req-text') ?? $('view').querySelector?.(`[data-req="short"][data-path="${path}"]`))?.focus();
+  if (measure != null) $(focus)?.focus();
+  else if (draft) ($('req-text') ?? $('view').querySelector?.(`[data-req="short"][data-path="${path}"]`))?.focus();
   else ($(said) ?? (path && card()))?.focus();
 }
 
@@ -46,9 +47,10 @@ $('view').addEventListener('click', (e) => {
   if (!button) return;
   const kind = button.dataset.req;
   if (kind === 'cancel') return draft && close();
-  draft = { kind, path: button.dataset.path, decision: button.dataset.decision, text: '', error: null, busy: false };
-  // A short version is asked for with one click.
-  if (kind === 'short') return send(button.dataset, '');
+  const { path, decision, risk, measure } = button.dataset;
+  draft = { kind, path, decision, risk, measure, text: '', error: null, busy: false };
+  // A short version and a ticket for a measure are asked for with one click.
+  if (kind === 'short' || kind === 'ticket') return send(button.dataset, '');
   render();
   $('req-text')?.focus();
 });
