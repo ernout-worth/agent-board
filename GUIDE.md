@@ -158,7 +158,7 @@ You can also ask the lead to make one: "Draw this as a process". It stays under 
 
 **5. Put the tickets on GitHub.** After your yes, the tickets appear on the board.
 
-That's the start. Home now shows what waits for you, how far each epic is, and under **With the team** who has the turn on what. Nothing there asks anything of you. What the project is, and its story, are under **Context, Specs**. Where each ticket is, you see on the Board.
+That's the start. Home now shows what waits for you, how far each epic is, and under **With the team** who has the turn on what. Nothing there asks anything of you. What the project is, and its story, are under **Context, Specs**. Where each ticket is, you see on the Board. At the foot of Home, **How the work flows** unfolds into one picture of the cycle, with a link to each part and a mark where you decide.
 
 ## Add a project that already exists
 

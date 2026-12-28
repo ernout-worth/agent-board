@@ -32,7 +32,7 @@ test('the blocks come in their order, and the old ones are gone', () => {
   const free = card(null, { column: 'ready', turn: { who: null, line: 'nobody has started it' } });
   const d = project({ cards: [coder, free], epics: [epic([coder, free])] });
   const html = homeHtml(d, R);
-  assert.deepEqual(headings(html), ['Nothing is waiting for you', 'How far each epic is', 'With the team', 'Good to start next']);
+  assert.deepEqual(headings(html), ['Nothing is waiting for you', 'How far each epic is', 'With the team', 'Good to start next', 'How the work flows']);
   assert.doesNotMatch(html, /What it is<\/h2>|With the lead<\/h2>|In progress<\/h2>|How far each part|id="tale"/);
   assert.match(html, /Nobody has the turn on these yet\./);
   // The last line says where the story went.

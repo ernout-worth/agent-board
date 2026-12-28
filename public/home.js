@@ -9,6 +9,7 @@ import { choiceRowHtml, laterHtml, waitListHtml, waitRowHtml } from './waiting.j
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
 import { aboutLineHtml, blocksHtml } from './home-blocks.js';
+import { flowHtml } from './flow.js';
 import { latestHtml } from './releases.js';
 import { planLookbackHtml, planSecurityHtml, plural, reviewsHtml } from './report-view.js';
 
@@ -101,7 +102,7 @@ export function homeHtml(d, r) {
     ${starting ? `${startingWaitsHtml(d)}${main ? tilesHtml(d, main, parts) : ''}
     ${storyHtml(d, parts?.story || storyOf(d.readme?.body), d.id !== 'demo')}
     ${startFoot(d, main, parts)}` : runningHtml(d, r)}
-    ${docs}${starting ? '' : aboutLineHtml(d)}</div>`;
+    ${docs}${flowHtml(d, folds['home/flow'])}${starting ? '' : aboutLineHtml(d)}</div>`;
 }
 
 $('view').addEventListener('click', (e) => {

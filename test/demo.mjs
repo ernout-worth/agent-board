@@ -410,9 +410,9 @@ export function demoProject() {
         ...['Price list', 'Stock count', 'Shop opening hours', 'Contact page'].map((name, i) => issue(31 + i, `DEMO-${31 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (3 + i * 2)) })),
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24\n\n## Finished\n\n- [ ] #31\n- [ ] #32\n- [ ] #33\n- [ ] #34' }),
         // A small epic that is under way with nothing to review, for the line "Now" of its brief.
-        issue(196, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #197\n- [ ] #198' }),
-        issue(197, 'DEMO-197 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
-        issue(198, 'DEMO-198 · The monthly letter', { labels: ['build', 'status:ready'] }),
+        issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
+        issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
+        issue(193, 'DEMO-193 · The monthly letter', { labels: ['build', 'status:ready'] }),
       ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
@@ -462,7 +462,7 @@ export function demoProject() {
         // The other shapes of the line "Now": both at once, ready for approval, under way, and finished.
         { slug: 'payments', name: 'Payments', status: 'draft', epic: 8, body: '## What it is\n\n- A customer pays by bank.\n\n## Open questions\n\n- Should a customer be able to pay later? Advies: no, not in the first release.', path: 'data/demo/briefs/payments.md', updatedAt: hours(30) },
         other('gift-cards', 'Gift cards', 'draft', 'A customer can give an amount to spend in the Shop.'),
-        done('newsletter', 'Newsletter', 196, 'Customers get a letter once a month.'),
+        done('newsletter', 'Newsletter', 191, 'Customers get a letter once a month.'),
         done('catalogue', 'Catalogue', 90, 'Every product has its own page.'),
       ];
     },
