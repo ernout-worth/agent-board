@@ -180,7 +180,7 @@ test('node team.mjs status counts the map on GitHub, without the question that h
   const root = await mkdtemp(join(tmpdir(), 'board-specs-'));
   try {
     const here = fileURLToPath(new URL('..', import.meta.url));
-    for (const n of ['team.mjs', 'src', 'public']) await cp(join(here, n), join(root, n), { recursive: true });
+    for (const n of ['team.mjs', 'src', 'public', 'team/settings.json']) await cp(join(here, n), join(root, n), { recursive: true });
     await writeFile(join(root, 'package.json'), '{"type":"module"}');
     await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', repo: 'o/r' }] }));
     // A GitHub CLI that only knows an empty repository with this map.

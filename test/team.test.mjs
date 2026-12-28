@@ -359,6 +359,19 @@ test('Playwright is the standard for end-to-end tests: the architect has the rul
   assert.match(await read('team/roles/coder.md'), /end-to-end tests, follow "End-to-end tests" in `team\/roles\/architect\.md`/);
 });
 
+test('the lead has a part on what a project needs: every moment, the command, and never a password, key or code', async () => {
+  const lead = await read('team/roles/lead.md');
+  const part = lead.split('## What a project needs')[1]?.split('\n## ')[0] ?? '';
+  assert.match(part, /\*\*At the start\*\*, after the yes on the brief and before the architect: who is in the team, and the language/);
+  assert.match(part, /\*\*With the repository\*\*[^\n]+module[^\n]+designs and a prototype/);
+  assert.match(part, /\*\*After the first finished epic\*\*[^\n]+environments/);
+  assert.match(part, /node team\.mjs setup <project> <point> yes\|later\|no/);
+  assert.match(part, /\*\*Never ask for a password, key or code\.\*\*[^\n]+Don't save or repeat it/);
+  assert.match(part, /a public repository[^\n]+only what may be public/i);
+  assert.match(part, /Bring it up yourself only when they ask/);
+  assert.match(lead, /line `Language:` of `docs\/conventions\.md`; without that line, in the language the repository already uses/);
+});
+
 test('a sensitive ticket without the security role waits for no security report', () => {
   const ticket = issue(1, 'A-1 · One', { body: '**Depends on:** none\n**Sensitive:** yes, login' });
   const { cards: [card] } = board({ issues: [ticket], prs: [pull(5, 'A-1 · One', { closes: [1] })], reports: { 5: { headSha: 'a'.repeat(40), findings: [] } } });

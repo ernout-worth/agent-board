@@ -136,7 +136,7 @@ const env = { ...process.env, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-ses
 async function sandbox() {
   const root = await mkdtemp(join(tmpdir(), 'board-approve-watch-'));
   const here = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-  for (const n of ['team.mjs', 'src', 'public']) await cp(join(here, n), join(root, n), { recursive: true });
+  for (const n of ['team.mjs', 'src', 'public', 'team/settings.json']) await cp(join(here, n), join(root, n), { recursive: true });
   await writeFile(join(root, 'package.json'), '{"type":"module"}');
   await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0' }] }));
   await mkdir(join(root, 'data', 'demo', 'briefs'), { recursive: true });

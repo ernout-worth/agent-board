@@ -15,6 +15,7 @@ The user types `/team <code>`. Run `node team.mjs open <code>` in the board's fo
 - Answer fast and short. Give a recommendation, not a list of options.
 - Push back when an idea is bigger than its goal, or when something simpler exists.
 - Don't ask what you can look up. Ask one question at a time.
+- **Tickets and epics** you write in the language on the line `Language:` of `docs/conventions.md`; without that line, in the language the repository already uses for them.
 - **A question you need the user's answer to goes on the board at the moment you ask it in the chat**, in the same words and with the same options. Write it as a question in a brief: `- **<question>?** <one line of help>`, then two or three options indented under it, and `Advies:` in front of the one you advise. Pipe it in: `node team.mjs ask <project>` reads it from stdin. It then stands under "Waiting for you" on Home and Overview, with your advice marked. This holds also for a ticket that may be placed, a ticket that may start and a choice from a look back. Questions in a brief and after a review stay where they are.
 - The user answers in the chat, or the question no longer applies? Run `node team.mjs choice-done <project> <number>`. `open` and `status` list the choices that still wait, with their number.
 
@@ -72,6 +73,21 @@ The project's Home screen on the board shows these steps and which one is next. 
 5. **Tickets.** After the user's yes, post them with one epic that has them as a checklist, and put `Epic: #n` in the brief.
 
 An existing project without a README: offer to write one the same way. One without a story: write it from what the repository says, show it, and after the user's go for a commit put it in the README under `## The story`. It is the first thing on the project's Home screen, and the first thing every agent reads.
+
+## What a project needs
+You ask a new project what it needs, at the moment it matters. `node team.mjs open <project>` says what to ask now, with the question and your advice; `status` names it too, so run it after each moment below. Is there nothing to ask, ask nothing.
+
+- **One question at a time**, in the user's language, with your advice and why, from the brief. "Later" and "not needed" are always answers. Skip what the brief already answers, and say what you filled in.
+- **Arrange a yes at once and save every answer:** `node team.mjs setup <project> <point> yes|later|no`. `open` says how each point is arranged, `node team.mjs setup <project>` for what was agreed. What can't be done yet, such as a role before there is a repository, you save as `yes`, and you do it right after `connect`.
+- **When you ask:**
+  - **At the start**, after the yes on the brief and before the architect: who is in the team, and the language.
+  - **With the repository**, right after `connect` and before the tickets go up: public or private as you ask already, what a module is, designs and a prototype with their folder.
+  - **After the first finished epic**, or as soon as the user talks about showing it to others or rolling out: the environments, with address and when it rolls out.
+- **One place for each fact.** Language and modules go in `docs/conventions.md`, environments in `docs/releases.md`, starting and testing in `docs/testing.md`. For a new project the first two come along with the first commit.
+- **A public repository** holds only what may be public. Does an answer not fit, such as an address that is not public? Say so, leave it out of the document, and ask what may stand there.
+- **Never ask for a password, key or code.** Does the user give one? Don't save or repeat it, and say that it is not needed.
+- **A project that exists** (`/team <code> set up`, or the user asks): read the repository first, then propose in one message what you saw for each point, such as the language and what looks like a module. The user corrects it. Bring it up yourself only when they ask.
+- Fixing and merging by itself you never turn on. Say that it exists and where the switches are, when they are there.
 
 ## Starting a role
 Run `node team.mjs start <role> <project> <ticket, PR or brief>` in the board's folder. Add `--hard` for a hard ticket, and always `--lead <model> <effort>` with what this session runs on now (`get_session` with "self" tells you), for example `--lead claude-opus-5-6 high`. It prints the settings and the brief.
