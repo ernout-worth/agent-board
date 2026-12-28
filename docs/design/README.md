@@ -15,6 +15,7 @@ The rules every screen of the board follows. A new screen reads them first; the 
 - [Specs shows one view at a time](specs-views.md)
 - [The second row of tabs never looks like the first](second-tabs.md)
 - [A filter you use every day is two buttons next to each other](filters.md)
+- [A picture is a list you can read](picture-as-list.md)
 - [Every screen works narrow and dark](narrow-and-dark.md)
 
 ## For everyone

@@ -1,6 +1,6 @@
 // The lead's tool. Reads GitHub and local files; writes only in data/ and, for new,
 // connect and prototype, the list of projects in config.json.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,7 @@ import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
+import { readMapFiles } from './src/map-files.mjs';
 import { mapFile, readProject, readSetup } from './src/project.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
@@ -31,7 +32,7 @@ import { findProject, newProject, put, setPrototype, setRole, readConfig, savePr
 import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -53,7 +54,7 @@ node team.mjs start architect <project> map
 node team.mjs start architect <project> context   one proposal for the modules and short versions of what is there
 node team.mjs start architect <project> prototype-stories   the architect writes the stories of the prototype
                                         add: --lead <your model> <your effort>
-node team.mjs map <project> [file]         checks the map of the specs
+node team.mjs map <project> [file]         checks the map of the specs, with the folder map/ next to a map.md
 node team.mjs short <project> <file>       writes the line "Short text checked" under "## In short" of an ADR or design rule
 node team.mjs security <project> [file]    checks the threat model in docs/security.md
 node team.mjs start security <project> threat-model
@@ -107,10 +108,11 @@ async function main() {
     return board.briefs.map(({ slug, status, body }) => ({ slug, status, body, answers: (answers[slug] ?? []).filter((a) => a.status === 'new'), approval: approvals[slug]?.status === 'new' ? approvals[slug] : null }));
   };
 
-  const status = async (project, board) => {
+  // `mistakes` off: `open` names them itself.
+  const status = async (project, board, { mistakes = true } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -130,15 +132,15 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here);
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false }) : '', boardDir: here.replaceAll('\\', '/') }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const board = rest[1] ? null : await readProject(project, here);
     if (board?.mapUnread) throw new Error(board.mapUnread);
-    const text = rest[1] ? await readFile(rest[1], 'utf8') : board.map?.text;
+    const text = rest[1] ? await readMapFiles(rest[1]) : board.map?.text;
     if (!text) throw new Error(`${project.name} has no map yet.`);
     const map = parseMap(text);
-    if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- Line ${p.line}: ${p.text}`).join('\n')}`);
+    if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- ${mistakeLine(p)}`).join('\n')}`);
     console.log(mapSummary(map));
   } else if (command === 'short') {
     projectOf(rest[0]);
@@ -154,8 +156,9 @@ async function main() {
     // The map next to the file goes first: a branch may change both.
     let unread = '';
     const mapText = async () => {
-      const beside = file ? await readFile(join(dirname(file), 'map.md'), 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return null; }) : null;
-      if (beside !== null) return beside;
+      const next = file && join(dirname(file), 'map.md');
+      // Only a map.md that is not there may be skipped: a piece next to it that can't be read is said.
+      if (next && await stat(next).then(() => true, (e) => { if (e.code !== 'ENOENT') throw e; return false; })) return readMapFiles(next);
       const onGitHub = project.repo ? await readMap(project.repo, project.account) : null;
       return onGitHub?.text ?? await readFile(mapFile(here, project.id), 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return null; });
     };

@@ -1,6 +1,7 @@
 // A brief on screen: its tiles, the open questions with their answers, and the files that belong to it.
 import { points, questions, readBrief, things } from './brief.js';
 import { kindOf } from './diagrams.js';
+import { nowHtml } from './brief-now.js';
 import { approveHtml } from './approve.js';
 import { questionsHtml, strayHtml } from './questions.js';
 import { esc, markdown } from './markdown.js';
@@ -54,15 +55,22 @@ let approveDraft = { asking: null, busy: false, errors: {} };
 /** What `questionsHtml` needs to draw buttons for the questions at `to`: the typed text, the error and whether something is being sent. */
 export const answerParams = (to, scope, given, extra = {}) => ({ to, scope, given, ago, text: (x) => answerDraft.texts[`${to}|${x.item}`] ?? '', error: (x) => answerDraft.errors[`${to}|${x.item}`] ?? '', busy: answerDraft.busy, ...extra });
 
-function openTile(d, b, parts, scope = '') {
-  const head = `<h2 id="${esc(scope)}open-${esc(b.slug)}" tabindex="-1">${ic('ask')}Still open</h2>`;
+/** `opened`: in an opened brief, where the line "Now" at the top says what waits for you; on the Home of a new project there is no such line. */
+function openTile(d, b, parts, scope = '', opened = false) {
+  const title = opened ? 'Questions about this brief' : 'Still open';
+  const count = (n) => (opened ? ` <span class="count">${n}</span>` : '');
+  const head = (n) => `<h2 id="${esc(scope)}open-${esc(b.slug)}" tabindex="-1">${ic('ask')}${title}${count(n)}</h2>`;
   const waiting = b.answers ?? [];
   const items = parts.open ? questions(parts.open) : [];
   const draftBrief = b.status === 'draft';
   const stray = waiting.filter((a) => !draftBrief || !items?.some((x) => x.item === a.question));
   const to = `${d.id}/briefs/${b.slug}`;
   const foot = approveHtml(b, { scope, to, ago, asking: approveDraft.asking === to, busy: approveDraft.busy, error: approveDraft.errors[to] ?? '' });
-  if (!parts.open && !stray.length) return `<section class="t ask is-none">${head}<p class="none">${b.status === 'approved' ? 'Nothing. The brief is approved.' : 'No open questions now. The lead writes them here while you talk.'}</p>${foot}</section>`;
+  const open = parts.open ? (items ?? [parts.open]).filter((x) => !waiting.some((a) => a.question === x.item)).length : 0;
+  if (!parts.open && !stray.length) {
+    const none = opened ? 'None open. This is only about the text of the brief. What waits for you about its plan stands at the top.' : b.status === 'approved' ? 'Nothing. The brief is approved.' : 'No open questions now. The lead writes them here while you talk.';
+    return `<section class="t ask is-none">${head(0)}<p class="none">${none}</p>${foot}</section>`;
+  }
   // The buttons are for a brief in draft only. The question is the point as written, so the server finds it again.
   // An answer whose question is gone from the page, or one for an approved brief, is shown apart.
   const answer = draftBrief ? answerParams(to, scope, (x) => waiting.find((a) => a.question === x.item) ?? null) : null;
@@ -71,11 +79,11 @@ function openTile(d, b, parts, scope = '') {
     : !items
       ? `<div class="md">${markdown(parts.open, d.repo)}</div>`
       : questionsHtml(items, { inline: (t) => inlineMd(t, d), tag: (x) => newTag(ageOf(d, b, x.item)), answer });
-  return `<section class="t tone ask">${head}${body}${strayHtml(stray, { ago })}${fileList(b, d, b.files.filter((f) => isOpenFile(f, parts)))}${foot}</section>`;
+  return `<section class="t tone ask">${head(open)}${body}${strayHtml(stray, { ago })}${fileList(b, d, b.files.filter((f) => isOpenFile(f, parts)))}${foot}</section>`;
 }
 
 /** The whole brief on fixed places. Wide: 12 columns. Narrow, as in a window next to a chat: one or two. */
-export function tilesHtml(d, b, parts, scope = '') {
+export function tilesHtml(d, b, parts, scope = '', opened = false) {
   const opt = (id, icon, empty) => ({ id, icon, empty });
   const why = parts.why ?? parts.words;
   const age = why ? ageOf(d, b, why) : Infinity;
@@ -88,7 +96,7 @@ export function tilesHtml(d, b, parts, scope = '') {
     <section class="t tone goal"><h2>${ic('flag')}Done when</h2>${partHtml(d, b, parts.goal, opt('goal', 'ring', 'Not decided yet. How will you see that it works?'))}</section>
     <div class="scope"><section class="t is"><h2>What it is</h2>${partHtml(d, b, parts.is, opt('is', 'check', 'Not decided yet.'))}</section>
     <section class="t isnot"><h2>What it is not</h2>${partHtml(d, b, parts.not, opt('not', 'cross', 'Not decided yet. It helps to keep the project small.'))}</section></div>
-    ${openTile(d, b, parts, scope)}
+    ${openTile(d, b, parts, scope, opened)}
     <section class="t must${parts.must ? ' tone' : ' is-none'}"><h2>${ic('lock')}Non-negotiable</h2>${partHtml(d, b, parts.must, opt('must', 'lock', 'None yet. Must something always be true, whatever else changes? Tell the lead.'))}</section>
     <section class="t fixed"><h2>${ic('pin')}Fixed choices</h2>${partHtml(d, b, parts.fixed, opt('fixed', 'check', 'None yet.'))}</section>
     ${parts.why && parts.words ? `<section class="t whole"><h2>In your own words</h2><div class="md">${markdown(parts.words, d.repo)}</div></section>` : ''}
@@ -115,7 +123,7 @@ export function filesHtml(b, d, parts) {
 /** A whole brief, for a fold or the ticket window. */
 export function briefHtml(b, d, scope = '') {
   const parts = readBrief(b.body);
-  return `<div class="brief">${tilesHtml(d, b, parts, scope)}${storyHtml(d, parts.story, false)}${filesHtml(b, d, parts)}</div>`;
+  return `<div class="brief">${nowHtml(b, d, scope)}${tilesHtml(d, b, parts, scope, true)}${storyHtml(d, parts.story, false)}${filesHtml(b, d, parts)}</div>`;
 }
 
 export async function changeFile(slug, action, body) {
@@ -250,6 +258,14 @@ async function approveAct(box, step) {
 
 // Answers are given on Home and in a brief's own window, so both listen.
 export function answerClick(e) {
+  // "To the questions" in the line "Now": the heading of its own brief gets the keyboard. A link would leave the page.
+  const goto = e.target.closest('[data-brief-goto]');
+  if (goto) {
+    const at = $(goto.dataset.briefGoto);
+    at?.focus({ preventScroll: true });
+    at?.scrollIntoView();
+    return true;
+  }
   const approve = e.target.closest('[data-approve-ask], [data-approve-yes], [data-approve-no]');
   if (approve) {
     approveAct(approve.closest('.approve'), approve.dataset.approveAsk != null ? 'ask' : approve.dataset.approveYes != null ? 'yes' : 'no');

@@ -155,8 +155,8 @@ test('the tags have a class that Home does not use for its list of parts', () =>
   const cls = classOf(none);
   assert.equal(classOf({ ...none, parts: ['Cart'] }), cls);
   const source = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
-  assert.ok(source('home.js').includes('class="parts"'));
-  assert.ok(!source('home.js').includes(`class="${cls}"`));
+  assert.ok(source('home-blocks.js').includes('class="parts"'));
+  assert.ok(!source('home-blocks.js').includes(`class="${cls}"`));
   // One rule of its own, next to the one in the head of a card: nothing else in the styles sets this class.
   assert.equal(source('style.css').match(new RegExp(`(^|\\})\\s*\\.${cls}(?![\\w-])`, 'gm'))?.length, 1);
   assert.doesNotMatch(source('style.css'), /\.parts \{ display: inline-flex/);

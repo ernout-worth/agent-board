@@ -1,13 +1,16 @@
-// The tab Home: what a project is, what waits for you, and how far each part is. A new project gets its brief here.
-import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
+// The tab Home: what waits for you, how far each epic is and who has the turn. A new project gets its brief here.
+import { questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, hooks, href, ic, link, refTo, sayHtml, state } from './shared.js';
+import { nowRowHtml } from './brief-now.js';
 import { openSetup } from './setup.js';
 import { bringIntoView } from './merged.js';
-import { answeredChoices, autoFixText, briefWaitsFor, laterOf, leadsBrief, oneRowEach, securityWaitOf, unreadOf, waitingHeadHtml, waitingOf, withRoleText } from './decision.js';
-import { cardRowHtml, choiceRowHtml, laterHtml, toBoardHtml, waitListHtml, waitRowHtml } from './waiting.js';
+import { answeredChoices, laterOf, unreadOf, waitingHeadHtml, waitingOf } from './decision.js';
+import { choiceRowHtml, laterHtml, waitListHtml, waitRowHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
+import { aboutLineHtml, blocksHtml } from './home-blocks.js';
+import { flowHtml } from './flow.js';
 import { latestHtml } from './releases.js';
 import { planLookbackHtml, planSecurityHtml, plural, reviewsHtml } from './report-view.js';
 
@@ -32,45 +35,6 @@ function startFoot(d, main, parts) {
   return `<div class="below">${main ? filesHtml(main, d, parts) : ''}${at.connect ? '<section><p>Is the project on GitHub already?</p><p><button type="button" class="quiet" data-connect>I already have a repository</button></p></section>' : ''}</div>`;
 }
 
-/* One row of blocks per part of the project (an epic): what is finished, what is being made, what comes later. */
-function partsHtml(d, r) {
-  const stateOf = (i) => {
-    const card = i.number != null && d.cards.find((c) => c.number === i.number);
-    if (card ? card.column === 'done' : i.state === 'CLOSED') return 'done';
-    return card && ['building', 'prereview', 'review'].includes(card.column) ? 'busy' : 'todo';
-  };
-  const epics = d.epics
-    .map((e) => {
-      const all = [...new Map(e.groups.flatMap((g) => g.items).map((i) => [i.ref ?? i.number, i])).values()];
-      // An epic that mostly lists other epics is a map, not a part.
-      const own = all.filter((i) => !d.epics.some((x) => x.number === i.number));
-      const items = own.length * 2 > all.length ? own : [];
-      return { e, items, states: items.map(stateOf) };
-    })
-    .filter((x) => x.items.length);
-  const count = (states, s) => states.filter((x) => x === s).length;
-  const order = { done: 0, busy: 1, todo: 2 };
-  const row = ({ e, states }) => {
-    const [done, busy] = [count(states, 'done'), count(states, 'busy')];
-    const blocks = [...states].sort((a, b) => order[a] - order[b]).map((s) => `<i class="b-${s}"></i>`).join('');
-    const text = done === states.length ? 'Finished' : `${done} of ${states.length} done${busy ? `, ${busy} being made` : ''}`;
-    return `<li><a href="${esc(href({ project: r.project, view: 'stories' }))}"><strong>${esc(e.name)}</strong><span class="purpose">${esc(firstParagraph(e.body).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, ''))}</span><span class="blocks" aria-hidden="true">${blocks}</span><span class="muted">${text}</span></a></li>`;
-  };
-  const isDone = (x) => count(x.states, 'done') === x.states.length;
-  const open = epics.filter((x) => !isDone(x)).sort((a, b) => count(b.states, 'busy') - count(a.states, 'busy'));
-  const finished = epics.filter(isDone);
-  const loose = d.cards.filter((c) => c.column !== 'brief');
-  if (!epics.length) {
-    if (!loose.length) return '';
-    open.push({ e: { name: 'All tickets', body: '' }, states: loose.map((c) => (c.column === 'done' ? 'done' : c.column === 'ready' ? 'todo' : 'busy')) });
-  }
-  const fold = 'home/finished';
-  return `<section class="t whole"><h2>How far each part is</h2>
-    <p class="legend muted"><span><i class="b-done"></i> Done</span><span><i class="b-busy"></i> Being made</span><span><i class="b-todo"></i> Later</span></p>
-    ${open.length ? `<ul class="parts">${open.map(row).join('')}</ul>` : '<p>Every part is finished.</p>'}
-    ${finished.length ? `<details class="rest" data-fold-id="${fold}"${foldsOf(d)[fold] ? ' open' : ''}><summary>${finished.length} finished ${finished.length === 1 ? 'part' : 'parts'}</summary><ul class="parts">${finished.map(row).join('')}</ul></details>` : ''}</section>`;
-}
-
 /** What a choice needs to be answered on Home: the same buttons, field, draft and focus as a question of a brief. */
 const choiceAnswer = (d) => (c) =>
   answerParams(`${d.id}/choices/${c.n}`, `choice-${c.n}-`, () => c.answer ?? null, { says: () => 'The lead gets it.' });
@@ -85,7 +49,13 @@ const waitingListHtml = (d, waiting, unread) =>
 // The keyboard keeps its place in the lists of Home when the page is drawn again (docs/design/keyboard.md).
 const CONTROLS = 'a[href], button';
 /** "Waiting for you" changes its heading with what it lists, so it is known by its class. */
-const sectionName = (section) => (section.classList.contains('you') ? 'you' : section.querySelector('h2')?.textContent);
+const sectionName = (section) => {
+  if (section.classList.contains('you')) return 'you';
+  // The number behind a heading changes while you are in the block, so it is no part of the name.
+  const heading = section.querySelector('h2');
+  const count = heading?.querySelector('.count');
+  return count ? heading.textContent.slice(0, -count.textContent.length).trim() : heading?.textContent;
+};
 /** A section can hold a second list under a closed line, which is known by the class of that line. */
 const foldOf = (list) => list.closest('details')?.className ?? '';
 /** What a row is about: its choice, the name of its part, or else where its first link goes. */
@@ -151,9 +121,9 @@ function toggleWaiting(first) {
   if (button) bringIntoView(button);
 }
 
-/** "With the lead": the choices you answered and he has not handled yet, then `more` rows. Empty without any. */
-function withLeadHtml(d, answered, more = []) {
-  const rows = [...answered.map((c) => choiceRowHtml(d, c, { answer: choiceAnswer(d) })), ...more];
+/** "With the lead" on a project that is still starting: the choices you answered and he has not handled yet. Empty without any. */
+function withLeadHtml(d, answered) {
+  const rows = answered.map((c) => choiceRowHtml(d, c, { answer: choiceAnswer(d) }));
   return rows.length ? `<section class="t half"><h2>With the lead</h2><ul class="rows">${rows.join('')}</ul></section>` : '';
 }
 
@@ -170,31 +140,12 @@ function startingWaitsHtml(d) {
   return `<div class="fits"><section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}</section></div>${lead ? `<div class="fits">${lead}</div>` : ''}`;
 }
 
-/** A running project: what it is, what waits for you, and how far each part is. Where each ticket is, is on the Board. */
-function runningHtml(d, r, intro) {
-  const toCard = (c, note) => cardRowHtml(r.project, c, note);
-  const list = (cards, note, max) => `<ul class="rows">${cards.slice(0, max).map((c) => toCard(c, note(c))).join('')}</ul>${toBoardHtml(r.project, cards.length - max)}`;
-  const on = (...ids) => d.cards.filter((c) => ids.includes(c.column));
-  const holds = (c) => c.holdsUp ?? 0;
-
+/** A running project: what waits for you, how far each epic is, and who has the turn (home-blocks.js). Where each ticket is, is on the Board. */
+function runningHtml(d, r) {
   const waiting = waitingOf(d);
   const unread = unreadOf(d) != null;
-  // A brief that waits for the team (approved, being drawn or planned, or its answers are being worked in), so it is not under "Waiting for you", but it stays on Home.
-  const withLead = on('brief').filter((c) => leadsBrief(d, c));
-  const answered = answeredChoices(d);
-  // What asks for you already stands under "Waiting for you".
-  const busy = oneRowEach(on('building', 'prereview').filter((c) => !c.noLead).sort((a, b) => (b.sessions[0]?.lastActivityAt ?? 0) - (a.sessions[0]?.lastActivityAt ?? 0)));
-  const busyNote = (c) => (c.goesBack ? 'goes back to the coder' : c.autoFix ? autoFixText(c) : c.column === 'prereview' ? securityWaitOf(c)?.replace(/^./, (x) => x.toLowerCase()) ?? 'needs a pre-review' : c.sessions[0] ? `agent last active ${ago(c.sessions[0].lastActivityAt)}` : 'building');
-  const free = on('ready').filter((c) => !c.waitsOn.length).sort((a, b) => holds(b) - holds(a));
-  const says = sayHtml(`/team ${refTo(d)}`);
-  return `<div class="fits"><div class="tiles">
-    <section class="t tone why"><h2>What it is</h2>${intro ? `<div class="md lead${intro.length > 260 ? ' long' : ''}">${markdown(intro, d.repo, { base: d.readme?.url })}</div>` : '<p class="none">Nothing says yet what this project is. Ask the lead to write a README: every agent reads it first.</p>'}</section>
-    <section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
-    ${partsHtml(d, r)}
-    ${withLeadHtml(d, answered, withLead.map((c) => toCard(c, `brief ${withRoleText(c) ?? briefWaitsFor(leadsBrief(d, c))}`)))}
-    ${busy.length ? `<section class="t half"><h2>In progress</h2>${list(busy, busyNote, 3)}</section>` : ''}
-    ${free.length ? `<section class="t half"><h2>Good to start next</h2>${list(free, (c) => (holds(c) ? `${holds(c)} other ticket${holds(c) > 1 ? 's wait' : ' waits'} for it` : ''), 3)}</section>` : ''}
-  </div></div>`;
+  const box = `<section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${sayHtml(`/team ${refTo(d)}`)}</section>`;
+  return blocksHtml(d, r, { waiting: box, answered: answeredChoices(d), answer: choiceAnswer(d), folds: foldsOf(d) });
 }
 
 export function homeHtml(d, r) {
@@ -204,20 +155,21 @@ export function homeHtml(d, r) {
   const folds = foldsOf(d);
   const fold = (id, title, html, open = false) => `<details class="doc" data-fold-id="home/${esc(id)}"${(folds[`home/${id}`] ?? open) ? ' open' : ''}><summary>${title}</summary>${html}</details>`;
   const briefs = d.briefs.filter((b) => !(starting && b === main));
+  const planBrief = (p) => d.briefs.find((b) => b.slug === p.slug);
   const draftsFirst = [...briefs].sort((a, b) => (a.status === 'approved') - (b.status === 'approved'));
   const docs = [
-    ...draftsFirst.map((b) => fold(`brief-${b.slug}`, `Brief: ${esc(b.name)} ${briefTag(b)}`, briefHtml(b, d), b.status !== 'approved')),
-    ...d.plans.map((p) => fold(`plan-${p.slug}`, `Plan: ${esc(d.briefs.find((b) => b.slug === p.slug)?.name ?? p.slug)} <span class="muted">${p.tickets} ticket${p.tickets === 1 ? '' : 's'}</span>`, `<div class="md page">${markdown(p.body, d.repo, { levels: true })}</div>${planSecurityHtml(p, d)}${planLookbackHtml(p, d)}`, starting)),
+    ...draftsFirst.map((b) => fold(`brief-${b.slug}`, `Brief: ${esc(b.name)} ${briefTag(b)} ${nowRowHtml(b, d)}`, briefHtml(b, d), b.status !== 'approved')),
+    ...d.plans.map((p) => fold(`plan-${p.slug}`, `Plan: ${esc(planBrief(p)?.name ?? p.slug)} <span class="muted">${p.tickets} ticket${p.tickets === 1 ? '' : 's'}</span>${planBrief(p) ? ` ${nowRowHtml(planBrief(p), d)}` : ''}`, `<div class="md page">${markdown(p.body, d.repo, { levels: true })}</div>${planSecurityHtml(p, d)}${planLookbackHtml(p, d)}`, starting)),
     starting ? '' : fold('reviews', `Reviews <span class="muted">${d.reviewStats?.prs.length ? plural(d.reviewStats.prs.length, 'pull request') : 'none yet'}</span>`, reviewsHtml(d), Boolean(d.reviewStats?.prs.length)),
     d.readme ? fold('readme', 'The whole README', `<div class="md page">${markdown(d.readme.body.replace(/^\s*#\s+.+\r?\n/, ''), d.repo, { base: d.readme.url, levels: true })}</div><p class="muted">From ${link(d.readme.url, d.readme.path)} on GitHub.</p>`) : '',
   ].join('');
-  const story = parts?.story || storyOf(d.readme?.body);
   const where = d.repo ? link(`https://github.com/${d.repo}`, d.repo) : 'No repository yet';
   const status = starting && main ? `. Brief ${briefTag(main)} updated ${esc(ago(main.updatedAt))}` : '';
   return `<div class="home"><header class="home-head"><div><h1>${esc(d.name)}</h1><p class="muted">${where}${status}</p>${latestHtml(d, d.releases, { ago })}${starting && d.id !== 'demo' ? pickupHtml(d) : ''}</div>${starting ? stageHtml(d, main, parts ?? {}) : ''}</header>
-    ${starting ? `${startingWaitsHtml(d)}${main ? tilesHtml(d, main, parts) : ''}` : runningHtml(d, r, firstParagraph(d.readme?.body) || parts?.why)}
-    ${storyHtml(d, story, d.id !== 'demo')}
-    ${starting ? startFoot(d, main, parts) : ''}${docs}</div>`;
+    ${starting ? `${startingWaitsHtml(d)}${main ? tilesHtml(d, main, parts) : ''}
+    ${storyHtml(d, parts?.story || storyOf(d.readme?.body), d.id !== 'demo')}
+    ${startFoot(d, main, parts)}` : runningHtml(d, r)}
+    ${docs}${flowHtml(d, folds['home/flow'])}${starting ? '' : aboutLineHtml(d)}</div>`;
 }
 
 $('view').addEventListener('click', (e) => {

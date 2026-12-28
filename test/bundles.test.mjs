@@ -145,6 +145,7 @@ test('the reviewer and the security specialist are told every ticket the pull re
   const r = start(board, [2], { role: 'reviewer' });
   for (const n of [1, 2, 3]) assert.ok(r.prompt.includes(`/issues/${n} (AB-${n} · Thing ${n})`));
   assert.match(r.prompt, /bundle of AB-1, AB-2 and AB-3\. Go through "Done when" of every ticket, and name the ticket/);
+  assert.match(r.prompt, /A large bundle is reviewed commit by commit/);
   const secured = startInstructions({ role: 'security', project: { ...project, roles: ['security'] }, settings, boardDir: '/board', securityDoc: true, target: { card: of(board, 1) } });
   assert.equal([...secured.prompt.matchAll(/^Ticket: /gm)].length, 3);
   const alone = start(build({ prs: [pull(50, 'AB-1 · One', { closes: [1], headSha: sha })] }), [1], { role: 'reviewer' });
@@ -199,10 +200,10 @@ test('two pull requests with a ticket each stay two rows', () => {
   assert.equal(rows(waitListHtml(d, waitingOf(d))), 2);
 });
 
-test('under "In progress" a bundle is one row too', () => {
+test('under "With the team" a bundle is one row too', () => {
   const d = page(build({ prs: [bundlePr()] }));
   const html = homeHtml(d, { project: 'demo', view: 'home' });
-  const busy = html.split('<h2>In progress</h2>')[1].split('</section>')[0];
+  const busy = html.split('<h2>With the team')[1].split('</section>')[0];
   assert.equal([...busy.matchAll(/<li>/g)].length, 1);
   assert.match(busy, /AB-1<\/span> Thing 1, <span class="key">AB-2/);
 });
@@ -376,8 +377,9 @@ test('the rule stands in full in the architect role, and the lead, the coder and
   const role = async (name) => readFile(new URL(`../team/roles/${name}.md`, import.meta.url), 'utf8');
   const architect = await role('architect');
   const section = architect.split('\n## Bundles\n')[1]?.split('\n## ')[0] ?? '';
-  for (const part of [/two to five tickets of the same plan/, /at most about twelve files of code in their `\*\*Touches:\*\*` lines/, /about sixteen files and about 450 lines of code changed/, /Tests and documents don't count/, /names the number of files of code and the estimated lines/, /after each ticket the coder counts/, /more than twelve files of code is reviewed as a sensitive ticket: each commit apart, and then the whole/, /a sensitive ticket, a ticket that is large by itself/, /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
+  for (const part of [/two to five tickets of the same plan/, /at most about twelve files of code in their `\*\*Touches:\*\*` lines/, /about sixteen files and about 450 lines of code changed/, /Tests and documents don't count/, /names the number of files of code and the estimated lines/, /after each ticket the coder counts the files and the lines of code so far/, /Will the bundle clearly go over about sixteen files or about 450 lines with the next one\? Then it stops there and says so/, /with no key in the title and no `Closes` line for the tickets that are left out/, /more than twelve files of code is reviewed as a sensitive ticket: each commit apart, and then the whole/, /a sensitive ticket, a ticket that is large by itself/, /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
   assert.match(await role('coder'), /each ticket needs a `Closes` line of its own/);
+  assert.match(await role('coder'), /Count after each ticket what is built, and stop where that rule says/);
   for (const name of ['lead', 'coder', 'reviewer']) {
     const text = await role(name);
     assert.match(text, /"Bundles" in `team\/roles\/architect\.md`/, name);

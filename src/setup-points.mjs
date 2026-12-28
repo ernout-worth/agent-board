@@ -120,6 +120,7 @@ export const NEVER_ASKED = {
     'docs/adr': 'written when a decision is taken',
     'docs/conventions.md': 'grows from the reviews',
     'docs/design': 'the designer writes the rules',
+    'docs/map': 'started when the user wants the map in pieces',
     'docs/map.md': 'the architect draws it',
   },
   data: {

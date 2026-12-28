@@ -242,6 +242,8 @@ async function projectData(project, force, wait, asked = null, send = new Map())
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,
+    // Without the sessions Home can't say who of the team has the turn.
+    ...(local.found ? {} : { sessionsUnread: true }),
     // Each once: taking a report over can say what the server said already.
     notices: [...new Set(notices)],
     designs,

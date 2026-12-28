@@ -34,14 +34,15 @@ export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: 
 /**
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
- * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. `set` changes what it holds; `counted()` gives the questions that count
+ * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
+ * without them there is none. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
 export async function fakeGitHub(start = {}) {
   const bin = await mkdtemp(join(tmpdir(), 'fake-github-'));
   const state = join(bin, 'state.json');
   const log = join(bin, 'calls.log');
-  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', slow: 0, releases: null, history: [], ...start };
+  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', slow: 0, releases: null, history: [], map: null, folder: null, ...start };
   const write = () => writeFile(state, JSON.stringify(now));
   await write();
   await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
@@ -85,6 +86,7 @@ export async function answer(stateFile, logFile) {
   }
   note(true);
   if (a[0] === 'api' && a[1]?.endsWith('/readme')) return s.readme == null ? fail('gh: HTTP 404') : out({ path: 'README.md', url: 'https://example.test/readme', content: Buffer.from(s.readme).toString('base64') });
+  if (a[0] === 'api' && a[1]?.endsWith('/contents/docs/map.md') && s.map != null) return out({ url: 'https://example.test/map', content: Buffer.from(s.map).toString('base64'), version: 'm1' });
   if (a[0] === 'api' && a[1]?.includes('/contents/docs/')) return fail('gh: HTTP 404');
   if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
   if (a[0] === 'api' && a[1]?.includes('/compare/')) return out({ status: 'ahead', total: 0, shas: [] });
@@ -120,7 +122,8 @@ export async function answer(stateFile, logFile) {
   }
   if (q.includes('object(expression')) {
     const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
-    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(releases && { releases }) } } });
+    const mapFolder = s.folder && { entries: Object.entries(s.folder).map(([name, x]) => ({ name, type: 'blob', object: { oid: `o-${name}-${x.length}`, isBinary: false, isTruncated: false, ...(typeof x === 'string' ? { text: x } : x) } })) };
+    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
   }
   if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));

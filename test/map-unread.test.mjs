@@ -39,7 +39,7 @@ async function board(t, map) {
   await mkdir(join(dir, 'sessions'));
   await writeFile(join(dir, 'sessions', 'local_x.json'), '{}');
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');
-  await writeFile(join(dir, 'bin', 'gh'), `#!${process.execPath}\nconst a = process.argv.slice(2);\nconst q = a.find((x) => x.startsWith('query=')) ?? '';\nif (q.includes('issues(first')) console.log(${JSON.stringify(issues)});\nelse if (q.includes('pullRequests(first')) console.log(${JSON.stringify(prs)});\nelse if (String(a[1]).endsWith('contents/docs/map.md')) ${answerMap}\nelse process.exit(1);\n`);
+  await writeFile(join(dir, 'bin', 'gh'), `#!${process.execPath}\nconst a = process.argv.slice(2);\nconst q = a.find((x) => x.startsWith('query=')) ?? '';\nif (q.includes('issues(first')) console.log(${JSON.stringify(issues)});\nelse if (q.includes('object(expression')) console.log('{"data":{"repository":{}}}');\nelse if (q.includes('pullRequests(first')) console.log(${JSON.stringify(prs)});\nelse if (String(a[1]).endsWith('contents/docs/map.md')) ${answerMap}\nelse process.exit(1);\n`);
   await chmod(join(dir, 'bin', 'gh'), 0o755);
   await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'P', code: 'P1AB', repo: 'x/y', dir: `${dir}/code` }, { id: 'q', name: 'Q', code: 'Q1AB' }] }));
   await mkdir(join(dir, 'data', 'p', 'reviews'), { recursive: true });

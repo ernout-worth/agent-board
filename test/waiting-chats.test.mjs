@@ -254,6 +254,10 @@ test('the server hands over the chats of each project, weighed against the folde
     assert.match(box.slice(0, box.indexOf('</section>')), /<li class="verdict chat">[\s\S]*Plan the blog[\s\S]*Choose the cheaper plan or the faster one\.[\s\S]*Open in Claude/);
     assert.match(home(shop), /<h2>Waiting for you<\/h2>[\s\S]*Shop question/);
     assert.doesNotMatch(home(shop), /Plan the blog/);
+    // Home must know when nobody can tell who has the turn: without one readable session the server says so, and only then.
+    assert.equal(blog.sessionsUnread, undefined);
+    await rm(sessions, { recursive: true, force: true });
+    assert.equal((await get('blog')).sessionsUnread, true);
     assert.equal(await readFile(join(root, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
     delete globalThis.document;

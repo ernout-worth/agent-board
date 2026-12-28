@@ -136,6 +136,8 @@ Below the tiles is **The story**: what it will be like, told as a short story. R
 
 At the top you see which stage you are in, and the one thing to do now.
 
+An opened brief starts with a line **Now**: who has the turn on it, and whether something about it or its tickets waits for you. There the questions stand under **Questions about this brief**, and the folded row of a brief or a plan on Home says the same in a few words.
+
 Is something in the brief that you never decided? Tell the lead. It belongs under "Still open".
 
 **Got a drawing or a document? (optional)** Drop it in the chat with the lead, who saves it with the project. Or click **Add a file** under "Diagrams and notes" on Home. Click its name there to look at it. Click in a drawing to zoom in.
@@ -156,7 +158,7 @@ You can also ask the lead to make one: "Draw this as a process". It stays under 
 
 **5. Put the tickets on GitHub.** After your yes, the tickets appear on the board.
 
-That's the start. Home now shows what waits for you, and how far each part of the project is. Where each ticket is, you see on the Board.
+That's the start. Home now shows what waits for you, how far each epic is, and under **With the team** who has the turn on what. Nothing there asks anything of you. What the project is, and its story, are under **Context, Specs**. Where each ticket is, you see on the Board. At the foot of Home, **How the work flows** unfolds into one picture of the cycle, with a link to each part and a mark where you decide.
 
 ## Add a project that already exists
 
@@ -206,7 +208,7 @@ A review under **Waiting for you** says in one line what it is about: the part o
 
 Under **Waiting for you** on Home you also see the chats in Claude desktop that wait for an answer from you, each with one line about what is needed and the button **Open in Claude**. The line only appears once a turn of the chat is finished, and only for chats you started yourself, not for sessions another session started. The line is shown here and stored nowhere.
 
-A choice the lead puts to you in the chat is also under **Waiting for you**, on Home and on the overview: the question, the answers and his advice, marked. Choices stay on this computer, in `data/`: they never go to GitHub. Answer on Home with a button or in your own words, or in the chat. A click answers that one question and nothing else; until the lead has handled it, the choice is under **With the lead** with what you chose. A chat that waits for the same choice has no row of its own: the choice has the button **Open in Claude**.
+A choice the lead puts to you in the chat is also under **Waiting for you**, on Home and on the overview: the question, the answers and his advice, marked. Choices stay on this computer, in `data/`: they never go to GitHub. Answer on Home with a button or in your own words, or in the chat. A click answers that one question and nothing else; until the lead has handled it, the choice stands under **With the team** as **With the lead**, with what you chose. A chat that waits for the same choice has no row of its own: the choice has the button **Open in Claude**.
 
 Open questions of the specs that have answers to choose from, and no answer on its way, are one row under **Waiting for you** with their number, such as “Specs: 2 open questions”; it goes to **Context, Specs**, where you answer them.
 

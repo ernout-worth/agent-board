@@ -100,7 +100,8 @@ export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, cod
     else if (what) {
       card.column = 'building';
       card.goesBack = true;
-      card.turn = { who: 'coder', line: 'goes back to the coder', since: null };
+      // Since the report that sends it back, so Home does not put it behind everything else.
+      card.turn = { who: 'coder', line: 'goes back to the coder', since: card.report?.createdAt ?? null };
       send.set(pr.number, what);
     }
   }

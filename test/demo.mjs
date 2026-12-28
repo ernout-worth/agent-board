@@ -396,7 +396,7 @@ export function demoProject() {
         : { labels: [...i.labels.filter((l) => !l.startsWith('status:')), 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: new Date().toISOString(), reason };
     },
     github: () => afterMerges({
-      readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n' },
+      readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n\n## The story\n\nSam orders two loaves on Friday evening. On Saturday morning the box is at the door, with a note that says what is in it.\n' },
       map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: mapText(), version: createHash('sha1').update(mapText()).digest('hex') },
       docs: docsOf(applied()),
       releases: shop().releases,
@@ -443,6 +443,12 @@ export function demoProject() {
         // Finished some days ago, so Done has tickets to fold under "older".
         ...['Price list', 'Stock count', 'Shop opening hours', 'Contact page'].map((name, i) => issue(31 + i, `DEMO-${31 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (3 + i * 2)) })),
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24\n\n## Finished\n\n- [ ] #31\n- [ ] #32\n- [ ] #33\n- [ ] #34' }),
+        // An epic whose tickets are not listed yet, so its brief has no numbers.
+        issue(194, 'DEMO · Opening hours', { labels: ['epic'], body: 'The tickets follow.' }),
+        // A small epic that is under way with nothing to review, for the line "Now" of its brief.
+        issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
+        issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
+        issue(193, 'DEMO-193 · The monthly letter', { labels: ['build', 'status:ready'] }),
       ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
@@ -490,6 +496,12 @@ export function demoProject() {
         // Two briefs whose tickets exist, so their designs show them: one under way, one finished.
         done('ordering', 'Ordering', 8, 'A customer pays in the Shop.'),
         done('skeleton', 'Skeleton', 190, 'An empty Shop that runs.'),
+        // The other shapes of the line "Now": both at once, ready for approval, under way, and finished.
+        { slug: 'payments', name: 'Payments', status: 'draft', epic: 8, body: '## What it is\n\n- A customer pays by bank.\n\n## Open questions\n\n- Should a customer be able to pay later? Advies: no, not in the first release.', path: 'data/demo/briefs/payments.md', updatedAt: hours(30) },
+        other('gift-cards', 'Gift cards', 'draft', 'A customer can give an amount to spend in the Shop.'),
+        done('newsletter', 'Newsletter', 191, 'Customers get a letter once a month.'),
+        done('opening-hours', 'Opening hours', 194, 'A customer sees when the Shop delivers.'),
+        done('catalogue', 'Catalogue', 90, 'Every product has its own page.'),
       ];
     },
     // Invented chats that wait for the user. AGENT_BOARD_DEMO_CHATS says how many (default 1), to look at Home with none or many.

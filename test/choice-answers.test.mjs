@@ -145,9 +145,10 @@ test('the message for the lead keeps own words in their own field', () => {
   assert.doesNotMatch(choiceInstructions({ ...base, answer: { question: ITEM, choice: 'Board', own: '', advised: false } }).message, /advised/);
 });
 
-test('Home: an open choice has buttons and a field; an answered one is under "With the lead" with what was chosen', () => {
+test('Home: an open choice has buttons and a field; an answered one is under "With the team", as "With the lead", with what was chosen', () => {
   const html = homeHtml(project(choicesOnPage([open({ n: 1 }), open({ n: 2, answer })]), { chats: [] }), { project: 'demo' });
-  const [waiting, rest] = html.split('<h2>With the lead</h2>');
+  const [waiting, rest] = html.split('<h2>With the team');
+  assert.match(rest, /<span class="tag turn">With the lead<\/span>/);
   assert.match(waiting, /data-to="demo\/choices\/1"/);
   assert.match(waiting, /data-answer-choice="Specs"/);
   assert.match(waiting, /id="choice-1-own-/);

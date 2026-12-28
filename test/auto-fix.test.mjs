@@ -196,7 +196,7 @@ const home = (card) => homeHtml(data(card), { project: 'demo', view: 'home' });
 
 test('Home says where auto-fix has a ticket, and after ten minutes puts it under "Waiting for you" only', () => {
   const back = apply(cardOf()).card;
-  assert.match(home(back), /goes back to the coder/);
+  assert.match(home(back), /With a coder<\/span>[\s\S]*Goes back to the coder/);
   const fixes = { 5: boardFix() };
   const attempts = { 5: [attempt(1, HEAD, { request: fixes[5] })] };
   const at = (now) => apply(cardOf({ fixes }), { attempts, fixes, code: 'D3M0', now }).card;

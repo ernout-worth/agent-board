@@ -138,9 +138,9 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     // A changed file must not keep an old mark under its short text.
     const shortRule = `Has a document you change a section \`## In short\`? Then read it against the new details, make it agree, and run ${shortCommand} in the board folder.`;
     const answering = request.kind === 'answer';
-    const what = answering ? `Answer the open question in \`docs/map.md\` whose line is \`${request.question}\`, with options written under it. Take the question, and its options, out of \`# Open questions\`, and put one line under \`# Decisions\` with the first free number (a number is there once across Decisions, Proposed and Withdrawn): "- <number> <Part>: <the question?> <the answer>." The question comes first, then the answer, in the language of the map. Does the project write an ADR for a decision like this? Then write it and link it as the other decisions do. Other lines in the map that point to this question stay as they are, unless they now say something wrong. ${answerRule}` : decision ? {
-      change: `Change the line of decision ${request.decision} under \`# Decisions\` in \`docs/map.md\` so it says what the user asked, in the language of the map, and change nothing else in the map.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: change that ADR in the same pull request so that the two agree, and nothing else in it. ${shortRule}` : ''}`,
-      withdraw: `Withdraw decision ${request.decision}. It is never deleted: move its line from \`# Decisions\` to the heading \`# Withdrawn\` in \`docs/map.md\` (make that heading after \`# Proposed\` if the map has none: \`${boardDir}/team/templates/map.md\` shows it), and end its answer with "Ingetrokken op <date>: <the reason>." in the language of the map, the date as the map writes dates (otherwise YYYY-MM-DD). ${reasonRule('map')} Open questions may still point to it.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: withdraw that ADR in the same pull request, as for a request on an ADR (its status line gets the word the repository uses for withdrawn, and the first paragraph after its title becomes "Withdrawn on <date>: <the reason>.", the same reason). ${shortRule}` : ''}`,
+    const what = answering ? `Answer the open question in \`${request.path}\` whose line is \`${request.question}\`, with options written under it. Take the question, and its options, out of \`# Open questions\`, and put one line under \`# Decisions\` ${request.folder ? 'in a new file in \`docs/map/\`, named after its number (D230 goes in \`docs/map/D230.md\`), ' : ''}with the first free number (a number is there once across Decisions, Proposed and Withdrawn): "- <number> <Part>: <the question?> <the answer>." The question comes first, then the answer, in the language of the map. Does the project write an ADR for a decision like this? Then write it and link it as the other decisions do. Other lines in the map that point to this question stay as they are, unless they now say something wrong. ${answerRule}` : decision ? {
+      change: `Change the line of decision ${request.decision} under \`# Decisions\` in \`${request.path}\` so it says what the user asked, in the language of the map, and change nothing else in the map.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: change that ADR in the same pull request so that the two agree, and nothing else in it. ${shortRule}` : ''}`,
+      withdraw: `Withdraw decision ${request.decision}. It is never deleted: move its line from \`# Decisions\` to the heading \`# Withdrawn\` in \`${request.path}\` (make that heading after \`# Proposed\` if ${request.path === 'docs/map.md' ? 'the map' : 'that file'} has none: \`${boardDir}/team/templates/map.md\` shows it), and end its answer with "Ingetrokken op <date>: <the reason>." in the language of the map, the date as the map writes dates (otherwise YYYY-MM-DD). ${reasonRule('map')} Open questions may still point to it.${request.linked ? ` The decision links to the ADR \`${request.linked}\`: withdraw that ADR in the same pull request, as for a request on an ADR (its status line gets the word the repository uses for withdrawn, and the first paragraph after its title becomes "Withdrawn on <date>: <the reason>.", the same reason). ${shortRule}` : ''}`,
     }[request.kind] : {
       change: `Change the document so it says what the user asked, and change nothing else in it. ${shortRule}`,
       withdraw: 'Withdraw the ADR. It stays: an ADR is never deleted. Give its status line the word this repository uses for withdrawn (look at the other ADRs: "Withdrawn", "Ingetrokken", "Superseded"), and make the first paragraph after the title "Withdrawn on <date>: <the reason>." in the language of the document. ' + reasonRule('document') + ` ${shortRule}`,
@@ -166,7 +166,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       'Does the document say it is generated ("do not edit here", a source named in the README of its folder)? Then make no pull request: stop and tell the lead, who asks the user where the change should go.',
       decision
         ? `Check the map, in the board folder, before you push: \`node team.mjs map <project> <the full path of your docs/map.md>\`. A decision may never be there twice, also not under \`# Withdrawn\`.${answering ? ' The question must be gone from `# Open questions`.' : ''}`
-        : 'Does `docs/map.md` link to what changes? Then change the map in the same pull request, and check it, in the board folder: `node team.mjs map <project> <the full path of your docs/map.md>`.',
+        : 'Does `docs/map.md`, or a file in `docs/map/` when there is that folder, link to what changes? Then change the map in the same pull request, and check it, in the board folder: `node team.mjs map <project> <the full path of your docs/map.md>`.',
       `The user's request on the board (request ${request.n}) is the go for one pull request on a branch of its own that does this and nothing else. Put "Request ${request.n}", the file (and the decision number, for a decision) and what they asked (change, withdraw, delete, answer or a short version) in the description of the pull request: the reviewer checks it against that.${request.issue ? ` The request is also issue #${request.issue} in this private repository: the description says \`Closes #${request.issue}\` and may quote their words.` : ' This request is not an issue, so the repository may be public and everyone can read the pull request: describe in your own words what changes, do not quote their words, and name no person and nothing of another project.'} Never merge: the user merges on GitHub, and only then the board shows the change.`,
     );
   } else if (role === 'architect' && mapJob) {
@@ -185,7 +185,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     title = titleOf('context', project.name);
     lines.push(
       'Your job now is one proposal for what the project already has: its modules and short versions. No plan, no tickets.',
-      `1. Mark the modules on the map, \`docs/map.md\`, by the project's own agreement ("The map" in your role file; format \`${boardDir}/team/templates/map.md\`). No agreement: mark none and report it.`,
+      `1. Mark the modules on the map, \`docs/map.md\`, by the project's own agreement ("The map" in your role file; format \`${boardDir}/team/templates/map.md\`). No agreement: mark none and report it. Is there a folder \`docs/map/\`? The parts in its files are on that map too.`,
       '2. Give every ADR and design rule its line `Part:`, where the file itself makes clear what it is about. Not sure: leave it out and list it in your report. Never a guess.',
       `3. Write \`## In short\` for every ADR and design rule, from that file and nothing else, then run \`node team.mjs short ${project.id} <the full path of the file>\` in \`${boardDir}\`. A short text says nothing the details do not say.`,
       '4. List in your report, for every open ticket, which module it belongs to. Only list them: change no issue. The lead adds the line `**Part:**` after the user\'s go. A ticket that is done stays as it is.',
@@ -204,7 +204,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     if (!brief) throw new Error('The architect starts from a brief: give the name of a file in the briefs folder.');
     if (brief.status !== 'approved') throw new Error(`The brief "${brief.name}" is not approved yet.`);
     title = titleOf('plan', brief.name);
-    lines.push(`Brief: \`${brief.path}\``, `Write the plan and the tickets in: \`${boardDir}/data/${project.id}/plans/${brief.slug}/\``, `Ticket format: \`${boardDir}/team/templates/ticket.md\``, `Map of the specs: \`${project.repo ? 'docs/map.md' : `${boardDir}/data/${project.id}/map.md`}\`, format \`${boardDir}/team/templates/map.md\``);
+    lines.push(`Brief: \`${brief.path}\``, `Write the plan and the tickets in: \`${boardDir}/data/${project.id}/plans/${brief.slug}/\``, `Ticket format: \`${boardDir}/team/templates/ticket.md\``, `Map of the specs: ${project.repo ? '\`docs/map.md\`, with the files in \`docs/map/\` when there is that folder' : `\`${boardDir}/data/${project.id}/map.md\``}, format \`${boardDir}/team/templates/map.md\``);
     lines.push(ticketLines(project, 'ticket'));
   } else if (role === 'security') {
     const go = `The user said about commit, push and PR: "<the user's go>" (for a pull request with ${baselines ? 'docs/security-baselines.md' : 'docs/security.md'})`;
@@ -414,6 +414,9 @@ export function testerWaiting({ project, cards = [], briefs = [], plans = [], te
 
 const ASKS = ['nothing', 'fix', 'later'];
 
+/** One mistake in the map, with the file when the map is in more than one. */
+export const mistakeLine = (p) => `${p.file ? `${p.file} line` : 'Line'} ${p.line}: ${p.text}`;
+
 /** What `node team.mjs map` says about a map without mistakes, so the architect sees what the board reads. */
 export function mapSummary(map) {
   const modules = modulesOf(map).length;
@@ -604,7 +607,7 @@ export function openText({ answers = [], requests = [], choices = [], project, s
   if (choices.length) out.push('', '## Choices on the board, waiting for the user', ...choices.map((c) => `- ${c}`), 'When the user answers in the chat, or it no longer applies: `node team.mjs choice-done <project> <number>`.');
   if (requests.length) out.push('', '## Requests from the board to change a decision, not handled yet', ...requests.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions. See "A request from the board" in team/roles/lead.md.');
   if (plans.length) out.push('', '## Plans', ...plans.map((p) => `- ${p.slug}: ${data}/plans/${p.slug}/plan.md, ${p.tickets} tickets`));
-  if (mapProblems?.length) out.push('', '## Mistakes in the specs map', ...mapProblems.map((p) => `- Line ${p.line}: ${p.text}`));
+  if (mapProblems?.length) out.push('', '## Mistakes in the specs map', ...mapProblems.map((p) => `- ${mistakeLine(p)}`));
   out.push('', '## Handoff from the last lead', lead?.trim() || `None yet. ${status ? 'Go by what is below' : 'Start at the beginning'}, and keep one in ${data}/handoffs/lead.md.`);
   if (status) out.push('', status);
   return out.join('\n');
@@ -648,7 +651,7 @@ function securityRow(c) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   // Only shown here: the user sets the switches on the board, and no command does.
@@ -656,6 +659,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   const add = (head, rows, max = 12) => {
     if (rows.length) out.push('', `## ${head}`, ...rows.slice(0, max).map((r) => `- ${r}`), ...(rows.length > max ? [`- and ${rows.length - max} more`] : []));
   };
+  add('Mistakes in the specs map', (mapProblems ?? []).map(mistakeLine));
   const active = cards.filter((c) => c.column !== 'done');
   // One pull request is one row, with every ticket of its bundle.
   const rows = (list) => oneRowEach(list);
