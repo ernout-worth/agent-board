@@ -24,7 +24,7 @@ const escaped = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 const rows = (html) => Object.fromEntries([...html.matchAll(/<li><label>(<input type="checkbox" id="([\w-]+)"[\s\S]*?)<\/label>([\s\S]*?)<\/li>/g)].map((m) => [m[2], { label: m[1], after: m[3] }]));
 
 test('every tick box has its own explanation and advice beside it, not in its label', () => {
-  const card = cardOf(29);
+  const card = cardOf(429);
   const found = rows(panel(card));
   const points = [...card.report.findings.map((f, i) => [`pick-${i}`, f, 'the reviewer', `explain-f${i}`]), ...card.securityReport.findings.map((f, i) => [`pick-s${i}`, f, 'the security specialist', `explain-s${i}`])];
   const explained = points.filter(([, f]) => f.ifLeft);
@@ -43,7 +43,7 @@ test('every tick box has its own explanation and advice beside it, not in its la
 });
 
 test('the advice ticks nothing: a minor finding the reviewer would do now starts unticked', () => {
-  const card = cardOf(29);
+  const card = cardOf(429);
   const i = card.report.findings.findIndex((f) => f.severity === 'minor' && f.advice?.do === 'now');
   assert.ok(i >= 0);
   panel(card);
@@ -54,7 +54,7 @@ test('the advice ticks nothing: a minor finding the reviewer would do now starts
 });
 
 test('an older report shows what it has, and no advice', () => {
-  const card = cardOf(24);
+  const card = cardOf(424);
   const found = rows(panel(card));
   assert.deepEqual(Object.keys(found).filter((box) => box !== 'pick-conflict'), ['pick-0', 'pick-1']);
   for (const [i, f] of card.report.findings.entries()) {
@@ -73,7 +73,7 @@ test('the whole finding says what happens if it stays and the advice, after what
 test('every text of a report is made safe', () => {
   const bad = (name) => `<img src=x onerror=${name}>`;
   const f = { severity: 'minor', title: bad('title'), plain: bad('plain'), ifLeft: bad('ifLeft'), why: bad('why'), comment: 'c', status: 'open', advice: { do: 'now', because: bad('because') } };
-  const card = cardOf(29);
+  const card = cardOf(429);
   const html = panel({ ...card, report: { ...card.report, findings: [f, { ...f, ifLeft: undefined, advice: undefined }] }, securityReport: { ...card.securityReport, findings: [f] } });
   assert.doesNotMatch(html, /<img/);
   assert.doesNotMatch(findingHtml(f, 0, {}), /<img/);
