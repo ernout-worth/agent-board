@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,7 @@ import { requestBlocks, requestBody, requestTitle } from '../src/request-issue.m
 import { askAbout, readRequests, Refused, requestInstructions, requestsOnPage, writeRequest } from '../src/requests.mjs';
 import { startInstructions } from '../src/team.mjs';
 import { demoProject } from './demo.mjs';
+import { startServer } from './free-port.mjs';
 
 const run = promisify(execFile);
 const here = new URL('..', import.meta.url).pathname;
@@ -139,8 +140,7 @@ test('the real server, on a copy with an invented project and a stand-in gh: the
   try {
     for (const n of ['server.mjs', 'src', 'public', 'team']) await cp(join(here, n), join(root, n), { recursive: true });
     await writeFile(join(root, 'package.json'), '{"type":"module"}');
-    const port = 4900 + Math.floor(Math.random() * 90);
-    await writeFile(join(root, 'config.json'), JSON.stringify({ port, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo' }] }));
+    await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo' }] }));
     await mkdir(join(root, 'bin'));
     const log = join(root, 'calls.txt');
     // The stand-in answers the questions of the board. `private.txt` says what GitHub says about the repository.
@@ -163,14 +163,10 @@ if (args[0] === 'api' && args[1] === 'graphql') {
 }
 `);
     await chmod(join(root, 'bin', 'gh'), 0o755);
-    const env = { ...process.env, PORT: String(port), AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
-    server = spawn('node', ['server.mjs'], { cwd: root, env });
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
+    const env = { ...process.env, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+    const started = await startServer({ cwd: root, env });
+    server = started.server;
+    const { port } = started;
     const post = (b) => fetch(`http://localhost:${port}/api/projects/demo/requests`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}` }, body: JSON.stringify(b) });
     const issueCalls = async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter((l) => /^(issue|label) /.test(l));
     const files = async () => (await readRequests(root, 'demo')).map((r) => [r.n, r.issue]);

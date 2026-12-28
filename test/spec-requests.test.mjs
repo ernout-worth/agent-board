@@ -1,6 +1,5 @@
 // Asking to change or withdraw a decision on the Specs tab (docs/map.md). Everything here is invented.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,6 +13,7 @@ import { requestBody, requestTitle } from '../src/request-issue.mjs';
 import { askAbout, readRequests, Refused, requestFrom, requestInstructions, requestsOnPage, waitingRequests } from '../src/requests.mjs';
 import { startInstructions } from '../src/team.mjs';
 import { demoProject } from './demo.mjs';
+import { startServer } from './free-port.mjs';
 
 const here = new URL('..', import.meta.url).pathname;
 const adr = { name: '0001.md', path: 'docs/adr/0001.md', version: 'v1', title: 'Keep files', status: 'Accepted', summary: null, text: '# x', url: 'https://example.test/0001' };
@@ -255,8 +255,7 @@ test('the real server, with a stand-in gh: another origin is refused, a click on
   try {
     for (const n of ['server.mjs', 'src', 'public', 'team']) await cp(join(here, n), join(root, n), { recursive: true });
     await writeFile(join(root, 'package.json'), '{"type":"module"}');
-    const port = 4800 + Math.floor(Math.random() * 90);
-    await writeFile(join(root, 'config.json'), JSON.stringify({ port, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo' }] }));
+    await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo' }] }));
     await mkdir(join(root, 'bin'));
     const log = join(root, 'calls.txt');
     await writeFile(join(root, 'bin', 'gh'), `#!/usr/bin/env node
@@ -276,14 +275,10 @@ if (args[0] === 'api' && args[1] === 'graphql') {
 }
 `);
     await chmod(join(root, 'bin', 'gh'), 0o755);
-    const env = { ...process.env, PORT: String(port), AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
-    server = spawn('node', ['server.mjs'], { cwd: root, env });
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
+    const env = { ...process.env, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+    const started = await startServer({ cwd: root, env });
+    server = started.server;
+    const { port } = started;
     const url = `http://localhost:${port}/api/projects/demo/requests`;
     const post = (b, headers = {}) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}`, ...headers }, body: JSON.stringify(b) });
     assert.equal((await post(click(), { origin: 'http://evil.example' })).status, 403);

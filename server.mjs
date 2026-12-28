@@ -510,6 +510,9 @@ const TYPES = {
   '.jpg': 'image/jpeg',
   '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
+  // The proposal next to the sketches of a design.
+  '.md': 'text/plain; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 async function sendFile(res, root, path, headers = {}) {

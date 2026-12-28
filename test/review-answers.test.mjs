@@ -14,6 +14,7 @@ import { countsText, reviewQuestions } from '../public/decision.js';
 import { questionsHtml } from '../public/questions.js';
 import { afterText, decisionQuestions, openFindingsOf, placeOf } from '../public/review.js';
 import { issue, pull, session } from './demo.mjs';
+import { startServer } from './free-port.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
 const SHA = 'a'.repeat(40);
@@ -296,18 +297,11 @@ test('watch prints an answer that asks nothing or later once, review-answer-done
 
 test('the board takes an answer only from its own page, and Fix selected carries it (demo server)', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'board-review-server-'));
-  const port = 4900 + Math.floor(Math.random() * 90);
   await mkdir(join(dir, 'bin'));
   await writeFile(join(dir, 'bin', 'gh'), `#!/bin/sh\necho "$@" >> "${join(dir, 'gh-calls.txt')}"\nexit 1\n`);
   await chmod(join(dir, 'bin', 'gh'), 0o755);
-  const server = spawn('node', ['server.mjs', '--demo'], { cwd: here, env: { ...process.env, PORT: String(port), PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
+  const { server, port } = await startServer({ args: ['server.mjs', '--demo'], cwd: here, env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
   try {
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
     const base = `http://localhost:${port}`;
     const url = `${base}/api/projects/demo/prs/423/answer`;
     const sha = 'b'.repeat(40);
