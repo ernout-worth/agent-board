@@ -48,7 +48,9 @@ export function fixRequest({ pr, report, picked, note, answers = [], pickedSecur
   // An answer to a question that asks a change goes along, also when nothing is ticked.
   const decided = fixAnswers(report, answers);
   const base = conflict ? conflictBase(pr) : null;
-  if (conflict && !base) throw new Error(`The board sees no conflict with ${pr.baseRefName} any more. Reload the page.`);
+  if (conflict && !base) {
+    throw new Error(pr.mergeable === 'UNKNOWN' ? `GitHub hasn’t said yet whether this conflicts with ${pr.baseRefName}. Try again in a moment.` : `The board sees no conflict with ${pr.baseRefName} any more. Reload the page.`);
+  }
   if (!base && !picked.length && !safe.length && !text && !decided.length) throw new Error('Tick a finding or write what should change.');
   return {
     pr: pr.number, headSha: pr.headSha, requestedAt: now.toISOString(), status: 'new', note: text,
