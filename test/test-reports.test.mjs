@@ -156,6 +156,72 @@ test('a screenshot that is a link to somewhere outside the folder is refused', a
   one((r, f) => { f[1].evidence = { screenshot: 'link.png' }; }, /inside the folder of the report/);
 });
 
+test('a project without screens sets both "url" and "browser" to null', () => {
+  const without = (change = () => {}) => changed((r, f) => {
+    r.url = null;
+    r.browser = null;
+    delete f[0].width;
+    delete f[1].width;
+    f[1].evidence = { error: 'x' };
+    change(r, f);
+  });
+  assert.deepEqual(problems(without()), []);
+  one((r) => { r.url = null; }, /"url" must be on this computer/);
+  one((r) => { r.browser = null; }, /"browser" is missing/);
+  for (const [key, pattern] of [['url', /"url" must be on this computer/], ['browser', /"browser" is missing/]]) {
+    const report = without((r) => delete r[key]);
+    assert.ok(problems(report).some((line) => pattern.test(line)), `${key}: ${JSON.stringify(problems(report))}`);
+  }
+  // Without screens there is no width and no screenshot, on any kind of point.
+  const refused = (change, pattern) => {
+    const found = problems(without(change));
+    assert.equal(found.length, 1, `${pattern}: ${JSON.stringify(found)}`);
+    assert.match(found[0], pattern);
+  };
+  for (const at of [0, 2, 3]) {
+    for (const width of [390, 800]) refused((r, f) => { f[at].width = width; }, new RegExp(`Finding ${at + 1}: "width" .*without screens`));
+  }
+  for (const sure of [true, false]) {
+    for (const screenshot of ['cart-390.png', 'gone.png']) {
+      refused((r, f) => { f[1].sure = sure; f[1].evidence = { screenshot }; }, /Finding 2: .*screenshot.*without screens/);
+    }
+  }
+});
+
+test('a field that is filled in has the right form, also when the point is not a sure bug', () => {
+  // A bug that is not sure, and an improvement.
+  const both = (change, pattern) => {
+    one((r, f) => { f[0].sure = false; change(f[0]); }, new RegExp(`Finding 1: ${pattern.source}`));
+    one((r, f) => change(f[2]), new RegExp(`Finding 3: ${pattern.source}`));
+  };
+  for (const steps of ['Open it', 3, {}, [''], ['Open it', 2]]) both((f) => { f.steps = steps; }, /"steps" must be a list of texts/);
+  for (const key of ['source', 'expected', 'seen']) {
+    for (const value of [{ a: 1 }, ['x'], 5, false, ' ']) both((f) => { f[key] = value; }, new RegExp(`"${key}" must be a text`));
+  }
+  const bug = (evidence, pattern) => one((r, f) => { f[0].sure = false; f[0].evidence = evidence; }, pattern);
+  for (const evidence of ['a.png', [], 5]) bug(evidence, /Finding 1: "evidence" must be an object/);
+  bug({ log: 'x' }, /Finding 1: "evidence" has no field "log"/);
+  for (const key of ['error', 'test', 'screenshot']) {
+    for (const value of [{}, 5, ' ']) bug({ [key]: value }, new RegExp(`Finding 1: "evidence": "${key}" must be a text`));
+  }
+  for (const evidence of ['a.png', { log: 'x' }]) one((r, f) => { f[2].evidence = evidence; }, /Finding 3: "evidence" is only for a bug/);
+  // A screenshot is looked up, also next to a field that is wrong.
+  const found = problems(changed((r, f) => { f[0].sure = false; f[0].evidence = { log: 'x', screenshot: 'gone.png' }; }));
+  assert.equal(found.length, 2, JSON.stringify(found));
+  // Left out or null is fine for everything that is not a sure bug.
+  const empty = { source: null, steps: null, expected: null, seen: null };
+  assert.deepEqual(problems(changed((r, f) => {
+    Object.assign(f[0], empty, { sure: false, evidence: { error: null, test: null, screenshot: null } });
+    Object.assign(f[2], empty, { evidence: null, steps: [] });
+  })), []);
+});
+
+test('a sure bug with a field in the wrong form gets one line for it', () => {
+  for (const [key, value] of [['source', ['x']], ['steps', 'Open it'], ['expected', {}], ['seen', ' '], ['evidence', 'a.png']]) {
+    one((r, f) => { f[0][key] = value; }, new RegExp(`Finding 1: "${key}" must be`));
+  }
+});
+
 test('every mistake has its own line', () => {
   const found = problems(changed((r, f) => { delete r.summary; r.url = 'http://example.com'; delete f[0].source; delete f[0].seen; f[2].sure = true; }));
   assert.equal(found.length, 5, JSON.stringify(found));

@@ -5,6 +5,7 @@ import { join, sep } from 'node:path';
 import { TEST_KINDS } from '../public/kinds.js';
 
 const WIDTHS = [1280, 390];
+const PROOF = ['error', 'test', 'screenshot'];
 const filled = (x) => typeof x === 'string' && x.trim() !== '';
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 
@@ -19,7 +20,7 @@ function urlProblem(text, boardPort) {
 /** Why the screenshot of a bug is not good, or null. The name is a path from `folder`, and stays inside it. */
 function screenshotProblem(name, folder) {
   const outside = 'the screenshot must be a file inside the folder of the report, given from that folder, without ".."';
-  if (!filled(name) || /^([a-z]:|[\\/])/i.test(name) || name.split(/[\\/]/).includes('..')) return outside;
+  if (/^([a-z]:|[\\/])/i.test(name) || name.split(/[\\/]/).includes('..')) return outside;
   try {
     const file = join(folder, name);
     if (!statSync(file).isFile()) throw new Error('no file');
@@ -30,6 +31,21 @@ function screenshotProblem(name, folder) {
   }
 }
 
+/** The filled in fields of a finding that have the wrong form: [field, what is wrong with it]. Left out or null is not filled in. */
+function formProblems(f) {
+  const bad = [];
+  for (const k of ['source', 'expected', 'seen']) if (f[k] != null && !filled(f[k])) bad.push([k, `"${k}" must be a text`]);
+  if (f.steps != null && !(Array.isArray(f.steps) && f.steps.every(filled))) bad.push(['steps', '"steps" must be a list of texts']);
+  // Only a bug has evidence; on another kind of finding the field itself is the mistake.
+  if (f.kind !== 'bug' || f.evidence == null) return bad;
+  if (!isObject(f.evidence)) return [...bad, ['evidence', `"evidence" must be an object with ${PROOF.join(', ')}`]];
+  for (const [k, value] of Object.entries(f.evidence)) {
+    if (!PROOF.includes(k)) bad.push(['evidence', `"evidence" has no field "${k}": only ${PROOF.join(', ')}`]);
+    else if (value != null && !filled(value)) bad.push(['evidence', `"evidence": "${k}" must be a text`]);
+  }
+  return bad;
+}
+
 /** What is wrong with a test report, one line per mistake. `boardPort` is the port of the real board, `folder` holds the report's screenshots. */
 export function testReportProblems(report, { boardPort = 4317, folder }) {
   if (!isObject(report)) return ['The report is not a JSON object'];
@@ -38,10 +54,13 @@ export function testReportProblems(report, { boardPort = 4317, folder }) {
     if (!filled(o[k])) p.push(`${where}"${k}" is missing`);
   };
 
-  for (const k of ['model', 'browser', 'summary', 'note']) text(report, k);
+  // A project without screens only runs its tests: there is no address and no browser to name.
+  const noScreens = report.url === null && report.browser === null;
+  for (const k of ['model', 'summary', 'note']) text(report, k);
+  if (!noScreens) text(report, 'browser');
   if (!/^[0-9a-f]{40}$/i.test(report.commit)) p.push('"commit" must be a full commit: 40 characters');
   if (Number.isNaN(Date.parse(report.createdAt))) p.push('"createdAt" must be a date and time');
-  const url = urlProblem(report.url, boardPort);
+  const url = noScreens ? null : urlProblem(report.url, boardPort);
   if (url) p.push(url);
 
   for (const k of ['brief', 'asked']) if (report[k] != null && !filled(report[k])) p.push(`"${k}" must be a text or null`);
@@ -73,7 +92,10 @@ export function testReportProblems(report, { boardPort = 4317, folder }) {
     }
     if (typeof f.plain === 'string' && f.plain.length > 300) p.push(`${where}"plain" is ${f.plain.length} characters; use at most 300`);
     if (/[`\n]/.test(f.plain ?? '')) p.push(`${where}"plain" must be one or two sentences without code: no backtick and no new line`);
-    if (f.width != null && !WIDTHS.includes(f.width)) p.push(`${where}"width" must be ${WIDTHS.join(' or ')}`);
+    if (f.width != null && noScreens) p.push(`${where}"width" is not for a report without screens`);
+    else if (f.width != null && !WIDTHS.includes(f.width)) p.push(`${where}"width" must be ${WIDTHS.join(' or ')}`);
+    const bad = formProblems(f);
+    for (const [, line] of bad) p.push(where + line);
 
     if (f.kind !== 'bug') {
       for (const k of ['sure', 'seenTwice', 'evidence']) if (f[k] != null) p.push(`${where}"${k}" is only for a bug`);
@@ -81,19 +103,23 @@ export function testReportProblems(report, { boardPort = 4317, folder }) {
     }
     if (typeof f.sure !== 'boolean') p.push(`${where}"sure" must be true or false`);
     const evidence = isObject(f.evidence) ? f.evidence : {};
-    if (evidence.screenshot != null) {
+    if (filled(evidence.screenshot) && noScreens) p.push(`${where}a screenshot is not for a report without screens`);
+    else if (filled(evidence.screenshot)) {
       if (f.width == null) p.push(`${where}"width" must be ${WIDTHS.join(' or ')}: a screenshot shows a layout at one width`);
       const shot = screenshotProblem(evidence.screenshot, folder);
       if (shot) p.push(where + shot);
     }
     if (f.sure !== true) return;
-    const missing = (k, what) => p.push(`${where}a sure bug needs "${k}": ${what}. Without it, set "sure" to false`);
+    // A field in the wrong form already has its line.
+    const missing = (k, what) => {
+      if (!bad.some(([field]) => field === k)) p.push(`${where}a sure bug needs "${k}": ${what}. Without it, set "sure" to false`);
+    };
     if (!filled(f.source)) missing('source', 'what says how it should work');
     if (!Array.isArray(f.steps) || !f.steps.length || !f.steps.every(filled)) missing('steps', 'the steps from the start of the app');
     if (!filled(f.expected)) missing('expected', 'what should have happened');
     if (!filled(f.seen)) missing('seen', 'what happened');
     if (f.seenTwice !== true) missing('seenTwice', 'true, seen two times, each after a fresh start');
-    if (!['error', 'test', 'screenshot'].some((k) => filled(evidence[k]))) missing('evidence', 'the error, the failing test or a screenshot');
+    if (!PROOF.some((k) => filled(evidence[k]))) missing('evidence', 'the error, the failing test or a screenshot');
   });
   return p;
 }
