@@ -758,7 +758,9 @@ const server = createServer(async (req, res) => {
       if (!file) return send(res, 404, 'Not found');
       return sendFile(res, file.root, file.path, { 'content-security-policy': DESIGN_CSP });
     }
-    return sendFile(res, join(here, 'public'), path === '/' ? 'index.html' : path.slice(1), { 'content-security-policy': APP_CSP });
+    // Never from the browser's copy: on Back and in a tab it reopens, Chrome would run an old page without asking, and that
+    // page would take the mark of the new board for its own (public/version.js).
+    return sendFile(res, join(here, 'public'), path === '/' ? 'index.html' : path.slice(1), { 'content-security-policy': APP_CSP, 'cache-control': 'no-store' });
   } catch (e) {
     console.error(e);
     if (!res.headersSent) send(res, 500, 'The board hit an error. See the window it runs in.');

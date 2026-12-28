@@ -35,7 +35,7 @@ Or double-click `start-board.cmd`. It opens http://localhost:4317. The board nee
 
 `npm run demo` starts a second board on port 4318 with invented tickets in every column. One ticket moves every 20 seconds.
 
-A page that is still open goes along with a new version of the board. The server makes a short mark of its code (`server.mjs`, `src/` and `public/`) when it starts and sends it with the data; after a restart with other code an open page loads itself again, at the same place. While there is something you would lose (typed text, a changed tick, an open question, a request on its way or sent less than a minute ago) a line at the top says so instead, with "Load it". When the files on disk changed but the board was not restarted, the line asks for a restart.
+A page that is still open goes along with a new version of the board. The server makes a short mark of its code (`server.mjs`, `src/` and `public/`) when it starts and sends it with the data; after a restart with other code an open page loads itself again, at the same place. While there is something you would lose (typed text, a changed tick, an open question, a request on its way or sent less than a minute ago) a line at the top says so instead, with "Load it". When the files on disk changed but the board was not restarted, the line asks for a restart. The files of the page are sent with `no-store`, so Back and a tab the browser reopens get the page as it is now.
 
 ## Home
 

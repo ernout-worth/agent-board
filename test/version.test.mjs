@@ -80,6 +80,11 @@ test('the server sends the mark with what the page asks for, and adds no address
     assert.equal(res.headers.get('x-board-version'), mark, path);
     assert.equal(res.headers.get('x-board-restart'), null, path);
   }
+  // The files of the page are never taken from the browser's copy, or an old page passes for a new one.
+  for (const path of ['/', '/app.js', '/version.js', '/style.css']) {
+    const res = await fetch(`http://127.0.0.1:${port}${path}`);
+    assert.equal(res.headers.get('cache-control'), 'no-store', path);
+  }
 });
 
 /* ---------- the page ---------- */
@@ -177,7 +182,7 @@ const fire = (id, type, target) => {
   for (const f of element(id).on[type]) f({ target: { id: '', value: '', dataset: {}, matches: () => false, closest: () => null, ...target }, preventDefault() {} });
 };
 const card = { id: '9', name: 'Nine', column: 'review', pr: { number: 9 }, report: { headSha: 'x', findings: [] } };
-const tick = (checked) => fire('panel', 'input', { dataset: { pick: '0' }, checked });
+const tick = (checked, dataset = { pick: '0' }) => fire('panel', 'input', { dataset, checked });
 const answerField = (value) => fire('view', 'input', { value, matches: (s) => s === 'textarea', closest: (s) => (s === '.qa[data-q]' ? { dataset: { to: 'demo/briefs/b', q: 'Q?' } } : null) });
 const approving = (step) => answerClick({ target: { closest: (s) => (s.startsWith('[data-approve') ? { dataset: { [step]: '' }, closest: () => ({ dataset: { to: 'demo/briefs/b', scope: '' } }) } : null) } });
 const request = (kind) => fire('view', 'click', { closest: (s) => (s === '[data-req]' ? { dataset: { req: kind, path: 'docs/a.md' } } : null) });
@@ -191,6 +196,8 @@ beforeEach(() => {
 const HELD = {
   'the question before a merge': [() => askMerge(card), () => askFix(card)],
   'a changed tick': [() => (askFix(card), tick(true)), () => askFix({ ...card, id: '10', pr: { number: 10 } })],
+  'a changed tick of a security point': [() => (askFix(card), tick(true, { pickSecurity: '0' })), () => askFix({ ...card, id: '10', pr: { number: 10 } })],
+  'a changed tick of the conflict': [() => (askFix(card), tick(false, { pickConflict: '' })), () => askFix({ ...card, id: '10', pr: { number: 10 } })],
   'a typed note': [() => (askFix(card), fire('panel', 'input', { id: 'fix-note', value: 'note' })), () => fire('panel', 'input', { id: 'fix-note', value: ' ' })],
   'a typed answer': [() => answerField('yes'), () => answerField('')],
   'the question before a brief is approved': [() => approving('approveAsk'), () => approving('approveNo')],

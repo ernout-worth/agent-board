@@ -1,5 +1,13 @@
-// A page that is still open goes along with a new version (AB-201). The demo's mark is changed on its way to the browser.
-import { expect, test } from '@playwright/test';
+// A page that is still open goes along with a new version (AB-201). The demo's mark is changed on its way to the browser;
+// the two tests of a page the browser brings back change the code of a demo of their own.
+import { chromium, expect, test } from '@playwright/test';
+import { spawn } from 'node:child_process';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { END_WITH_US, freePort } from '../test/free-port.mjs';
+import { LOCAL_ONLY } from './setup.mjs';
 
 /** Gives every answer of the board the headers in `board`, as if the board got another version. */
 async function boardWith(page, board) {
@@ -66,4 +74,73 @@ test('a board that has to be restarted says so, and the page stays', async ({ pa
   await refresh(page);
   await expect(page.locator('#version')).toContainText('The board was updated, but still runs the old version. Ask the lead to restart it.');
   expect(await page.evaluate(() => window.stillThere)).toBe(true);
+});
+
+/**
+ * A demo on a copy of the code, so a test can change it. `update` stops it, puts `text` on the button "Refresh" and starts
+ * it again on the same port.
+ */
+async function ownBoard() {
+  const dir = await mkdtemp(join(tmpdir(), 'board-back-'));
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  for (const f of ['server.mjs', 'src', 'public', 'test', 'GUIDE.md']) await cp(join(root, f), join(dir, f), { recursive: true });
+  const port = await freePort();
+  let server;
+  const start = () => new Promise((resolve, reject) => {
+    server = spawn(process.execPath, ['--import', END_WITH_US, 'server.mjs', '--demo'], { cwd: dir, env: { ...process.env, PORT: String(port), AGENT_BOARD_DEMO_STILL: '1' } });
+    server.stdout.on('data', (d) => /Agent board:/.test(d) && resolve());
+    server.once('exit', (code) => reject(new Error(`The server stopped with ${code}`)));
+  });
+  const stop = () => new Promise((resolve) => (server.exitCode === null && server.signalCode === null ? server.once('exit', resolve).kill() : resolve()));
+  const file = join(dir, 'public/index.html');
+  await start();
+  return {
+    dir,
+    url: `http://127.0.0.1:${port}/#/demo/home`,
+    elsewhere: `http://127.0.0.1:${port}/icon.svg`,
+    update: async (text) => {
+      await stop();
+      await writeFile(file, (await readFile(file, 'utf8')).replace('>Refresh<', `>${text}<`));
+      await start();
+    },
+    close: async () => {
+      await stop();
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+test.describe('a page the browser brings back', () => {
+  // The size of the window plays no part, and both tests start a server and a browser of their own.
+  test.skip(({ viewport }) => viewport.width < 1000, 'once is enough');
+  let board;
+  test.beforeEach(async () => (board = await ownBoard()));
+  test.afterEach(() => board?.close());
+
+  test('with Back is the page of the board as it is now', async ({ page }) => {
+    await page.goto(board.url);
+    await expect(page.locator('#view .home')).toBeVisible();
+    await page.goto(board.elsewhere);
+    await board.update('Version two');
+    await page.goBack();
+    await expect(page.locator('#refresh')).toHaveText('Version two');
+  });
+
+  test('in a tab that Chrome reopens is the page of the board as it is now', async () => {
+    const open = (args = []) => chromium.launchPersistentContext(join(board.dir, 'profile'), { channel: 'chrome', args: [...LOCAL_ONLY, ...args] });
+    let context = await open();
+    try {
+      const page = context.pages()[0];
+      await page.goto(board.url);
+      await expect(page.locator('#view .home')).toBeVisible();
+      await context.close();
+      await board.update('Version two');
+      context = await open(['--restore-last-session']);
+      const restored = () => context.pages().find((p) => p.url() === board.url);
+      await expect.poll(() => Boolean(restored())).toBe(true);
+      await expect(restored().locator('#refresh')).toHaveText('Version two');
+    } finally {
+      await context.close();
+    }
+  });
 });
