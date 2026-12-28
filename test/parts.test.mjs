@@ -151,7 +151,9 @@ test('Security has no tag, no mark and no button, with or without a short versio
 });
 
 test('the tags have a class that Home does not use for its list of parts', () => {
-  const cls = /^<span class="([^"]+)"/.exec(partTagsHtml(none))[1];
+  const classOf = (p) => /^<span class="([^"]+)"/.exec(partTagsHtml(p))[1];
+  const cls = classOf(none);
+  assert.equal(classOf({ ...none, parts: ['Cart'] }), cls);
   const source = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
   assert.ok(source('home.js').includes('class="parts"'));
   assert.ok(!source('home.js').includes(`class="${cls}"`));
@@ -193,6 +195,19 @@ test('a choice is kept per project and holds on every screen with the filter', a
   const button = { dataset: { partShow: '' } };
   listeners.click.forEach((f) => f({ target: { closest: (s) => (s === '[data-part-show]' ? button : null) } }));
   assert.equal(selected('demo', 'adr'), '');
+});
+
+test('the text of an opened document does not say the Part line again, also as a point in a list', () => {
+  const text = '# A rule\n\n- **Part:** Cart\n\nWhy it is so.\n\n## In short\nOne rule.\n\n## More\nx';
+  const docs = [{ ...file('0001-x.md', ''), text, short: shortOf(text) }];
+  const html = docsHtml(d(MAP), { project: 'demo' }, { id: 'adr', name: 'ADR', docs, groups: null }, '0001-x.md', '', ui());
+  const rest = html.slice(html.indexOf('class="doc-rest"'), html.indexOf('Read the whole file'));
+  assert.match(rest, /Why it is so/);
+  assert.doesNotMatch(rest, /Part:/);
+});
+
+test('a long word in the title of an opened document breaks, so a narrow screen does not scroll sideways', () => {
+  assert.match(readFileSync(new URL('../public/style.css', import.meta.url), 'utf8'), /^\.docs h1 \{[^}]*overflow-wrap: anywhere;/m);
 });
 
 test('the panel of a ticket shows every part it names', async () => {
