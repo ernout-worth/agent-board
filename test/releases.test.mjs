@@ -107,11 +107,12 @@ test('None.: the document and one sentence, and GitHub is asked nothing more', (
   assert.match(html, /not whether it runs there/);
 });
 
-test('a failed question shows the reason and the document; an environment without commits says so', () => {
+test('a failed question shows the reason and the document, and nothing about what was merged; an environment without commits says so', () => {
   const found = releasesDocOf({ defaultBranchRef: { name: 'main' }, releases: blob(doc('- `speeltuin`: x\n  - path: `map/a/`\n- `kaal`: y')) }, 'o/r');
   const failed = releasesHtml({ repo: 'o/r' }, releasesOf({ doc: found, repo: 'o/r', error: 'GitHub could not be read: timeout' }), ui);
-  assert.match(failed, /role="alert">GitHub could not be read: timeout/);
-  assert.match(failed, /Nothing has been merged under <code>map\/a\/<\/code> on <code>main<\/code> yet/);
+  assert.match(failed, /role="alert">The builds and the merged changes could not be read\. GitHub could not be read: timeout/);
+  assert.doesNotMatch(failed, /Nothing has been merged/);
+  assert.match(releasesHtml({ repo: 'o/r' }, releasesOf({ doc: found, repo: 'o/r' }), ui), /Nothing has been merged under <code>map\/a\/<\/code> on <code>main<\/code> yet/);
   assert.match(failed, /The document names no path for this environment/);
   assert.match(failed, /When we roll out/);
   assert.match(releasesHtml({ repo: 'o/r' }, null, ui), /This project has no document about releases\./);
@@ -377,12 +378,12 @@ test('Home line: the newest build over two environments counts; a build beats a 
   assert.equal(text(line(relOf(a, envOf('proefdraai', [row('change', '2026-03-09T10:00:00Z')])))), 'Latest build on speeltuin: merged ago(2026-03-02), 5 tickets');
 });
 
-test('Home line: none without a document, an environment, anything under a path, or when reading failed', () => {
+test('Home line: none without a document, an environment, anything under a path', () => {
   assert.equal(line(null), '');
   assert.equal(line(undefined), '');
   assert.equal(line(relOf()), '');
   assert.equal(line(relOf(envOf('a', []), envOf('b', [], { path: null }))), '');
-  assert.equal(line({ ...relOf(envOf('a', [buildRow('2026-03-02T10:00:00Z', 5)])), error: 'GitHub said no' }), '');
+  assert.equal(text(line({ ...relOf(envOf('a', [buildRow('2026-03-02T10:00:00Z', 5)])), error: 'GitHub said no' })), 'Releases could not be read');
   assert.equal(line(relOf(envOf('a', [buildRow('2026-03-02T10:00:00Z', 5)], { error: 'x' }))), '');
   assert.doesNotMatch(line(relOf(envOf('a', [buildRow('2026-03-02T10:00:00Z', 5)]))), /succeeded|deployed|running/i);
 });

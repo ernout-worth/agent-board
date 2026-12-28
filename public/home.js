@@ -3,7 +3,7 @@ import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, href, ic, link, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
-import { answeredChoices, briefWaitsFor, leadsBrief, oneRowEach, waitingHeadHtml, waitingOf } from './decision.js';
+import { answeredChoices, briefWaitsFor, leadsBrief, oneRowEach, unreadOf, waitingHeadHtml, waitingOf } from './decision.js';
 import { cardRowHtml, choiceRowHtml, toBoardHtml, waitListHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
@@ -74,6 +74,29 @@ function partsHtml(d, r) {
 const choiceAnswer = (d) => (c) =>
   answerParams(`${d.id}/choices/${c.n}`, `choice-${c.n}-`, () => c.answer ?? null, { says: () => 'The lead gets it.' });
 
+/** What Home lists under "Waiting for you": the heading, a refused answer and the rows. The overview counts the same rows. */
+const waitingListHtml = (d, waiting, unread) =>
+  `${waitingHeadHtml(waiting.length, ic('check'), unread)}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d) }) : ''}`;
+
+/** "With the lead": the choices you answered and he has not handled yet, then `more` rows. Empty without any. */
+function withLeadHtml(d, answered, more = []) {
+  const rows = [...answered.map((c) => choiceRowHtml(d, c, { answer: choiceAnswer(d) })), ...more];
+  return rows.length ? `<section class="t half"><h2>With the lead</h2><ul class="rows">${rows.join('')}</ul></section>` : '';
+}
+
+/**
+ * The same box for a project that is still starting, only when something waits, could be waiting or was just answered: otherwise the steps say what to do.
+ * After an answer the box stays, so the keyboard has its heading to go to.
+ */
+function startingWaitsHtml(d) {
+  const waiting = waitingOf(d);
+  const unread = unreadOf(d) != null;
+  const answered = answeredChoices(d);
+  if (!waiting.length && !unread && !answered.length && !refusedChoicesHtml(d)) return '';
+  const lead = withLeadHtml(d, answered);
+  return `<div class="fits"><section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}</section></div>${lead ? `<div class="fits">${lead}</div>` : ''}`;
+}
+
 /** A running project: what it is, what waits for you, and how far each part is. Where each ticket is, is on the Board. */
 function runningHtml(d, r, intro) {
   const toCard = (c, note) => cardRowHtml(r.project, c, note);
@@ -82,6 +105,7 @@ function runningHtml(d, r, intro) {
   const holds = (c) => c.unblocks.filter((u) => d.cards.some((x) => x.id === u.id && x.column !== 'done')).length;
 
   const waiting = waitingOf(d);
+  const unread = unreadOf(d) != null;
   // A brief that waits for the lead (approved, or its answers are being worked in), so it is not under "Waiting for you", but it stays on Home.
   const withLead = on('brief').filter((c) => leadsBrief(d, c));
   const answered = answeredChoices(d);
@@ -91,9 +115,9 @@ function runningHtml(d, r, intro) {
   const says = sayHtml(`/team ${refTo(d)}`);
   return `<div class="fits"><div class="tiles">
     <section class="t tone why"><h2>What it is</h2>${intro ? `<div class="md lead${intro.length > 260 ? ' long' : ''}">${markdown(intro, d.repo, { base: d.readme?.url })}</div>` : '<p class="none">Nothing says yet what this project is. Ask the lead to write a README: every agent reads it first.</p>'}</section>
-    <section class="t tone you ${waiting.length ? 'ask' : d.mapUnread ? '' : 'goal'}">${waitingHeadHtml(waiting.length, ic('check'), Boolean(d.mapUnread))}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d) }) : ''}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
+    <section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
     ${partsHtml(d, r)}
-    ${withLead.length || answered.length ? `<section class="t half"><h2>With the lead</h2><ul class="rows">${answered.map((c) => choiceRowHtml(d, c, { answer: choiceAnswer(d) })).join('')}${withLead.map((c) => toCard(c, `brief ${briefWaitsFor(leadsBrief(d, c))}`)).join('')}</ul></section>` : ''}
+    ${withLeadHtml(d, answered, withLead.map((c) => toCard(c, `brief ${briefWaitsFor(leadsBrief(d, c))}`)))}
     ${busy.length ? `<section class="t half"><h2>In progress</h2>${list(busy, busyNote, 3)}</section>` : ''}
     ${free.length ? `<section class="t half"><h2>Good to start next</h2>${list(free, (c) => (holds(c) ? `${holds(c)} other ticket${holds(c) > 1 ? 's wait' : ' waits'} for it` : ''), 3)}</section>` : ''}
   </div></div>`;
@@ -117,7 +141,7 @@ export function homeHtml(d, r) {
   const where = d.repo ? link(`https://github.com/${d.repo}`, d.repo) : 'No repository yet';
   const status = starting && main ? `. Brief ${briefTag(main)} updated ${esc(ago(main.updatedAt))}` : '';
   return `<div class="home"><header class="home-head"><div><h1>${esc(d.name)}</h1><p class="muted">${where}${status}</p>${latestHtml(d, d.releases, { ago })}${starting && d.id !== 'demo' ? pickupHtml(d) : ''}</div>${starting ? stageHtml(d, main, parts ?? {}) : ''}</header>
-    ${starting ? (main ? tilesHtml(d, main, parts) : '') : runningHtml(d, r, firstParagraph(d.readme?.body) || parts?.why)}
+    ${starting ? `${startingWaitsHtml(d)}${main ? tilesHtml(d, main, parts) : ''}` : runningHtml(d, r, firstParagraph(d.readme?.body) || parts?.why)}
     ${storyHtml(d, story, d.id !== 'demo')}
     ${starting ? startFoot(d, main, parts) : ''}${docs}</div>`;
 }

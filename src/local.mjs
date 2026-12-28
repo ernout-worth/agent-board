@@ -156,6 +156,7 @@ export async function readReports(dir) {
   const security = {};
   const problems = [];
   const notices = [];
+  const unreadableSecurity = []; // pull requests whose security report is there but can't be read
   for (const name of await readdir(dir).catch(() => [])) {
     const m = /^(\d+)(-security)?\.json$/.exec(name);
     if (!m) continue;
@@ -163,10 +164,11 @@ export async function readReports(dir) {
       (m[2] ? security : reports)[m[1]] = JSON.parse(await readFile(join(dir, name), 'utf8'));
     } catch (e) {
       // A broken security report is shown, but it never stops the board from merging or fixing.
+      if (m[2]) unreadableSecurity.push(m[1]);
       (m[2] ? notices : problems).push(`${m[2] ? 'Security report' : 'Review report'} ${name} is not valid JSON: ${e.message}`);
     }
   }
-  return { reports, security, problems, notices };
+  return { reports, security, unreadableSecurity, problems, notices };
 }
 
 /** data/<project>/briefs/<slug>.md -> [{ slug, name, status, epic, body, path, dir, files, updatedAt }] */

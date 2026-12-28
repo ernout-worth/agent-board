@@ -1,7 +1,7 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
-import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText } from '../public/decision.js';
+import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText, verdictOf } from '../public/decision.js';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
@@ -468,7 +468,11 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     return b ? !briefWaitsForUser(b) : c.column === 'brief' && c.brief?.status === 'approved';
   };
   add('Waiting for the user', [
-    ...rows(active.filter((c) => c.column === 'review')).map((c) => `${all(c)}: review report is in, ${allOpenOf(c).length} open findings. ${c.pr.url}`),
+    ...rows(active.filter((c) => c.column === 'review')).map((c) => {
+      // What security does to the verdict, in the words the board shows.
+      const why = verdictOf(c)?.why;
+      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${why ? ` Would not merge yet. ${why}` : ''} ${c.pr.url}`;
+    }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);

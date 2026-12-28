@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { verdictOf } from '../public/decision.js';
 import { readFixes, removeFix, writeFix } from '../src/fixes.mjs';
 import { readReports } from '../src/local.mjs';
 import { writeReviewAnswer } from '../src/review-answers.mjs';
@@ -379,6 +380,16 @@ test('the server makes a copy of a report it reads, and says on the page when it
   await rm(join(dir, 'data', 'p', 'reviews', 'rounds'), { recursive: true });
   await writeFile(join(dir, 'data', 'p', 'reviews', 'rounds'), 'a file where the folder belongs');
   assert.ok((await page()).notices.some((n) => /keep a copy/.test(n)));
+});
+
+test('the server and `status` turn the verdict red for a security report on disk, also one that can’t be read', async (t) => {
+  const { dir, env, sha, write } = await board(t);
+  await write('5.json', right(sha));
+  await writeFile(join(dir, 'data', 'p', 'reviews', '5-security.json'), '{nope');
+  const read = await serve(t, dir, env);
+  assert.equal(verdictOf((await read()).cards[0]).merge, false);
+  const status = () => new Promise((resolve, reject) => execFile(process.execPath, ['team.mjs', 'status', 'p'], { cwd: dir, env }, (e, out) => (e ? reject(e) : resolve(out))));
+  assert.match(await status(), /Would not merge yet\. The security report can’t be read/);
 });
 
 test('a finding that a later report no longer names makes the count “at least”, unless the board says what happened', () => {
