@@ -12,7 +12,7 @@ import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
-import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, projectTabs, route, state, wantSpot } from './shared.js';
+import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
 import { tabRows } from './tabs.js';
 
 const POLL_MS = 15_000;
@@ -93,7 +93,7 @@ function render() {
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
     // So does the keyboard on a filter of the Board, and on Specs on a control of the views or a place a link went to.
-    const filterId = /^(show-|column-|total-|all-|auto-|epic$|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|detail-title$|still-open$|whole-map$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
+    const filterId = /^(show-|column-|total-|all-|auto-|epic$|epic-|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|detail-title$|still-open$|whole-map$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
     $('view').innerHTML = html;
     if (typing) {
       $(typingId)?.focus();
@@ -106,7 +106,13 @@ function render() {
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }
   renderPanel(d, r);
-  return goToSpot($);
+  const reached = goToSpot($);
+  // An epic that is gone by now: Stories opens at its top, not as far down as Home was.
+  if (!reached && r.view === 'stories' && spot.id?.startsWith('epic-')) {
+    spot.id = null;
+    scrollTo(0, 0);
+  }
+  return reached;
 }
 
 /** The page of the overview. It is redrawn only when it changed, like the other pages. */
