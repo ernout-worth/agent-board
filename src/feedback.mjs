@@ -82,6 +82,8 @@ export function feedbackBlocks(action, issue, isPrivate) {
   const column = feedbackColumn(issue);
   const from = ACTIONS[action];
   if (!from) return 'The board does not know that click.';
+  // A rejection that stopped halfway has its label but is still open: it can be rejected again, to finish it.
+  if (action === 'reject' && column === 'rejected' && issue.state !== 'CLOSED') return null;
   if (!from.includes(column)) {
     return `#${issue.number} is in ${(column === 'rejected' ? REJECTED : FEEDBACK_COLUMNS.find((c) => c.id === column)).title} now. ${ONLY[action]} Look at the board again.`;
   }

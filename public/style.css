@@ -606,8 +606,10 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .fb-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; align-items: start; }
 .fb-col { background: var(--col); border-radius: 8px; padding: .5rem; min-width: 0; }
 .fb-col h2 { font-size: 1rem; display: flex; justify-content: space-between; gap: .5rem; }
-.fb-col .cards, .fb-rejected .cards { display: grid; gap: .4rem; list-style: none; padding: 0; margin: .4rem 0 0; }
+.fb-col .cards, .fb-rejected .cards, .fb-halfway .cards { display: grid; gap: .4rem; list-style: none; padding: 0; margin: .4rem 0 0; }
 .fb-rejected { background: var(--col); border-radius: 8px; padding: .5rem .75rem; }
+.fb-halfway { background: var(--col); border-radius: 8px; padding: .5rem .75rem; margin-bottom: 1rem; }
+.fb-halfway h2 { margin: 0; font-size: 1rem; }
 .fb-rejected summary { cursor: pointer; font-weight: 600; }
 .fb-ideas { background: var(--col); border-radius: 8px; padding: .5rem .75rem; }
 .fb-ideas h2 { font-size: 1rem; display: flex; gap: .5rem; }

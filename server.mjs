@@ -342,14 +342,16 @@ async function typeIdea(project, body) {
     } catch (e) {
       throw new Refused(e.message);
     }
-    await fromGitHub(project, true);
+    // The note for the lead comes first, as soon as the issue exists. The new read of GitHub starts after it and is not waited for.
+    let told = true;
     try {
       if (!made.number) throw new Error('no number');
       await writeIdeaRequest(here, project.id, made);
     } catch {
-      return { message: 'Added on GitHub, but the lead was not told. Tell the lead.' };
+      told = false;
     }
-    return { message: 'Added. The lead sorts it under an epic.' };
+    fromGitHub(project, true).catch(() => {});
+    return { message: told ? 'Added. The lead sorts it under an epic.' : 'Added on GitHub, but the lead was not told. Tell the lead.' };
   } finally {
     typing.delete(project.id);
   }
