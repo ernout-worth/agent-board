@@ -315,6 +315,20 @@ test('the architect puts Sensitive and Touches in every ticket, with or without 
   assert.match(on, /\*\*Sensitive:\*\* yes, <reason>[\s\S]+This project has a security specialist[\s\S]+\*\*Touches:\*\*/);
 });
 
+test('Playwright is the standard for end-to-end tests: the architect has the rule, the others name it or point to it', async () => {
+  const architect = await read('team/roles/architect.md');
+  const rule = architect.split('## End-to-end tests')[1]?.split('\n## ')[0] ?? '';
+  assert.match(rule, /screens in a browser uses Playwright \(`@playwright\/test`\)/);
+  assert.match(rule, /another tool that works\? Then it stays; a change is a ticket of its own, after the user's yes/);
+  assert.match(rule, /Can Playwright not do it[^\n]+does not run in a browser\? Then name another tool in the plan, with the reason/);
+  assert.match(rule, /first ticket[^\n]+one exact version, only for development, one command[^\n]+invented data on a port of its own/);
+  assert.match(architect, /\.e2e\.mjs`[^\n]+see "End-to-end tests"/);
+  const tests = (await read('team/templates/testing.md')).split('## Tests')[1].split('## Never')[0];
+  assert.match(tests, /end-to-end tests run with Playwright; if not, name the other tool and why/);
+  assert.match(await read('team/roles/lead.md'), /docs\/testing\.md[^\n]+you propose Playwright[^\n]+"End-to-end tests" in `team\/roles\/architect\.md`/);
+  assert.match(await read('team/roles/coder.md'), /end-to-end tests, follow "End-to-end tests" in `team\/roles\/architect\.md`/);
+});
+
 test('a sensitive ticket without the security role waits for no security report', () => {
   const ticket = issue(1, 'A-1 · One', { body: '**Depends on:** none\n**Sensitive:** yes, login' });
   const { cards: [card] } = board({ issues: [ticket], prs: [pull(5, 'A-1 · One', { closes: [1] })], reports: { 5: { headSha: 'a'.repeat(40), findings: [] } } });
