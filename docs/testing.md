@@ -1,0 +1,36 @@
+<!-- Dit document staat in de repository. Er komt geen geheim in, geen echt gegeven en geen naam van een ander project. -->
+# Testing
+
+Agent board test je op deze computer met de demo: een verzonnen winkel, zonder GitHub en zonder echte projecten.
+
+## Start
+Start de demo in de map van de repository, op een eigen poort:
+
+```bash
+PORT=4391 AGENT_BOARD_DEMO_STILL=1 node server.mjs --demo
+```
+
+In PowerShell:
+
+```powershell
+$env:PORT=4391; $env:AGENT_BOARD_DEMO_STILL=1; node server.mjs --demo
+```
+
+Open http://127.0.0.1:4391. `AGENT_BOARD_DEMO_STILL=1` zorgt dat er niet vanzelf een kaart verschuift. Is de poort bezet, kies dan een andere, nooit 4317 of 4318.
+
+Stoppen doe je bij zijn eigen proces: Ctrl+C in de terminal waarin hij draait, of `kill` met het proces-id dat je bij het starten kreeg. Nooit met `pkill` of `killall`, en niet op naam of poort: dan stop je ook het bord van de gebruiker.
+
+## Screens
+Op 1280 en op 390 breed.
+
+- http://127.0.0.1:4391/ (Overview)
+- http://127.0.0.1:4391/#/demo/home, en van daaruit elke tab
+
+## Tests
+- Unit tests: `npm test`. Ze hebben alleen Node nodig.
+- End-to-end tests: `npm ci && npm run e2e`. Ze hebben de pakketten uit `package-lock.json` nodig en Google Chrome zoals het op deze computer staat, en starten zelf een demo op poort 4390. Zie de README.
+
+## Never
+- 127.0.0.1:4317: het echte bord van de gebruiker, met echte projecten.
+- `npm start`: dat start het echte bord.
+- `npm run demo`: die gebruikt poort 4318, die van de gebruiker kan zijn.
