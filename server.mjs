@@ -42,7 +42,14 @@ const github = new Map(); // project id -> { data, readAt, error, pending }
 
 /** GitHub data at most `refreshSeconds` old. After a failed read the last good data stays, with the error. */
 async function fromGitHub(project, force) {
-  if (demo) return { data: (project.id === demo.project.id ? demo : demo.other(project.id)).github(), readAt: Date.now(), error: null };
+  if (demo) {
+    // As on the real board: a read that fails stays with the project as its error, and the board goes on.
+    try {
+      return { data: (project.id === demo.project.id ? demo : demo.other(project.id)).github(), readAt: Date.now(), error: null };
+    } catch (e) {
+      return { data: null, readAt: 0, error: e.message };
+    }
+  }
   const entry = github.get(project.id) ?? { data: null, readAt: 0, triedAt: 0, error: null, pending: null };
   github.set(project.id, entry);
   const stale = Date.now() - entry.triedAt > config.refreshSeconds * 1000;
@@ -66,7 +73,7 @@ async function projectData(project, force) {
   const [gh, local, designs] = await Promise.all([
     fromGitHub(project, force),
     demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices() } : readLocal(project, here, projects),
-    project.designs ? readDesigns(join(project.dir, project.designs)) : [],
+    demo ? demo.designs(project.id) : project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
   const notices = local.notices ?? [];
@@ -365,6 +372,7 @@ async function typeIdea(project, body) {
 const briefOf = async (project, slug) => (await readBriefs(join(here, 'data', project.id, 'briefs'))).find((b) => b.slug === slug);
 
 async function changeFiles(project, slug, action, body) {
+  if (demo) throw new Refused('The demo keeps no files.');
   const brief = await briefOf(project, slug);
   if (!brief) throw new Refused('This brief is not there any more.');
   if (brief.status === 'approved') throw new Refused('This brief is approved. Tell the lead what should change.');
@@ -514,7 +522,7 @@ const server = createServer(async (req, res) => {
       const fb = /^\/api\/projects\/([\w-]+)\/feedback\/(?:(\d+)\/(accept|reject|ticket)|(order))$/.exec(path);
       const judge = fb && projects.find((p) => p.id === fb[1]);
       const change = !demo && /^\/api\/setup\/(add|new|remove)$/.exec(path)?.[1];
-      const f = !demo && /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/(add|remove)$/.exec(path);
+      const f = /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/(add|remove)$/.exec(path);
       const owner = f && projects.find((p) => p.id === f[1]);
       const idea = /^\/api\/projects\/([\w-]+)\/ideas(?:\/(\d+)\/(ticket))?$/.exec(path);
       const typer = idea && projects.find((p) => p.id === idea[1]);
@@ -554,15 +562,21 @@ const server = createServer(async (req, res) => {
       const project = projects.find((p) => p.id === api[1]);
       return project ? send(res, 200, await projectData(project, url.searchParams.has('refresh'))) : send(res, 404, 'Unknown project');
     }
-    const file = !demo && /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/([^/]+)$/.exec(path);
+    const file = /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/([^/]+)$/.exec(path);
     if (file) {
       const project = projects.find((p) => p.id === file[1]);
-      const brief = project && (await briefOf(project, file[2]));
-      const text = brief ? await readDiagram(brief.dir, file[3]) : null;
+      const brief = !demo && project && (await briefOf(project, file[2]));
+      const text = demo ? demo.briefFile(file[1], file[2], file[3]) : brief ? await readDiagram(brief.dir, file[3]) : null;
       return text == null ? send(res, 404, 'This file is not there any more.') : send(res, 200, { text });
     }
     const design = /^\/designs\/([\w-]+)\/(.+)$/.exec(path);
     if (design) {
+      if (demo) {
+        const html = demo.designFile(design[1], design[2]);
+        if (html == null) return send(res, 404, 'Not found');
+        res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-security-policy': DESIGN_CSP });
+        return res.end(html);
+      }
       const project = projects.find((p) => p.id === design[1]);
       if (!project?.designs) return send(res, 404, 'Not found');
       return sendFile(res, join(project.dir, project.designs), design[2], { 'content-security-policy': DESIGN_CSP });
