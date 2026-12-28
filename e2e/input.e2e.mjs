@@ -41,3 +41,40 @@ test('what you add as a bug with a part stands in the list, and the filters narr
   await expect(made.locator('.tag.part')).toHaveText('Mail');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
+
+test('a click that is refused says so on its row, and the keyboard stays on the button', async ({ page }) => {
+  await page.route('**/api/projects/demo/feedback/*/accept', (route) => route.fulfill({ status: 409, body: 'GitHub did not answer.' }));
+  await page.goto('/#/demo/feedback');
+  const row = page.locator('.in-new .in-row').last();
+  const accept = row.getByRole('button', { name: 'Accept' });
+  await accept.focus();
+  await page.keyboard.press('Enter');
+  await expect(row.getByRole('alert')).toContainText('GitHub did not answer.');
+  await expect(row.getByRole('alert')).toBeInViewport();
+  await expect(accept).toBeFocused();
+});
+
+test('after an action and after a redraw the keyboard keeps its place in the list', async ({ page }) => {
+  // Invented: the demo is shared, so the click is answered here and the list stays as it is.
+  await page.route('**/api/projects/demo/feedback/*/accept', (route) => route.fulfill({ json: { message: 'Accepted.' } }));
+  // Later the same list comes with one row that has grown older, as when the time on a row moves on.
+  let older = false;
+  await page.route('**/api/projects/demo', async (route) => {
+    const res = await route.fetch();
+    const data = await res.json();
+    if (older) data.feedback.items.find((x) => x.name === 'Dark mode').createdAt = '2026-01-01T10:00:00Z';
+    await route.fulfill({ response: res, json: data });
+  });
+  await page.goto('/#/demo/feedback');
+  const first = page.locator('.in-new .in-row').first();
+  await first.getByRole('button', { name: 'Accept' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(first.locator('.in-name')).toBeFocused();
+  const row = page.locator('.in-row').filter({ hasText: 'Dark mode' });
+  const was = await row.locator('.muted').first().textContent();
+  await row.locator('.in-name').focus();
+  older = true;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(row.locator('.muted').first()).not.toHaveText(was);
+  await expect(row.locator('.in-name')).toBeFocused();
+});

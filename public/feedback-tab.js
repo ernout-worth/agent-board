@@ -1,6 +1,6 @@
 // The screen Input: accept, reject, order and make a ticket, the filters, and the panel "Add". What it draws is in input.js.
 import { partChosen } from './docs-tab.js';
-import { acceptedReports, addHtml, inputHtml } from './input.js';
+import { acceptedReports, addHtml, inputHtml, SHOWN } from './input.js';
 import { mapWithModules } from './parts.js';
 import { $, ago, href, ic, keeps, load, render, route, state } from './shared.js';
 
@@ -48,7 +48,7 @@ async function send() {
   const project = adding;
   const draft = drafts.get(project);
   if (!draft || draft.busy) return;
-  Object.assign(draft, { busy: true, error: null });
+  Object.assign(draft, { busy: true, error: null, unknown: false });
   drawAdd();
   try {
     const res = await fetch(`/api/projects/${project}/ideas`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: draft.kind, text: draft.text, part: draft.part }) });
@@ -61,7 +61,9 @@ async function send() {
     shownFor(project).more.add('open');
     drafts.delete(project);
   } catch (e) {
-    Object.assign(draft, { busy: false, error: e instanceof TypeError ? 'The board’s server did not answer.' : e.message });
+    // No answer is not a refusal: the issue may be on GitHub already.
+    const unknown = e instanceof TypeError;
+    Object.assign(draft, { busy: false, unknown, error: unknown ? 'The board’s server did not answer. Look in the list before you add it again.' : e.message });
     if (adding === project) {
       // A second Escape closes a dialog, whatever the page says, so it is opened again: the failure must be seen.
       if (!$('add').open) $('add').showModal();
@@ -74,9 +76,26 @@ async function send() {
   if (adding === project) closeAdd();
 }
 
-/** Accept, reject, make a ticket of, or reorder a report. The server checks everything again on fresh GitHub data. */
-async function feedbackAct(path, body, focus) {
+/** The group a row is drawn in, and the numbers of its rows. */
+const rowsIn = (group) => [...$('view').querySelectorAll(`.${group} .in-row`)].map((li) => Number(li.dataset.n));
+function placeOf(n) {
+  const group = $('view').querySelector(`.in-row[data-n="${n}"]`)?.closest('.in-group')?.classList[1];
+  return group ? { group, rows: rowsIn(group) } : null;
+}
+/** After a click the keyboard stays on the row, or on the one next to it when the row left its group. */
+function backTo(n, was) {
+  const now = was ? rowsIn(was.group) : [];
+  const at = was?.rows.indexOf(n);
+  const next = now.includes(n) ? n : was && [...was.rows.slice(at + 1), ...was.rows.slice(0, at).reverse()].find((x) => now.includes(x));
+  ($('view').querySelector(`#input-row-${next ?? n}`) ?? $('view').querySelector('#input-add'))?.focus();
+}
+
+/** Accept, reject, make a ticket of, or reorder report `n`. The server checks everything again on fresh GitHub data. */
+async function feedbackAct(n, path, body, focus) {
   if (fbDraft.busy) return;
+  const was = placeOf(n);
+  const control = document.activeElement?.id;
+  let refused = false;
   fbDraft.busy = true;
   fbDraft.error = null;
   fbDraft.notice = null;
@@ -87,14 +106,23 @@ async function feedbackAct(path, body, focus) {
     $('said').textContent = (await res.json()).message;
     fbDraft = { rejecting: null, reason: '', error: null, notice: null, busy: false };
   } catch (e) {
+    refused = true;
     fbDraft.busy = false;
     const msg = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
     if (fbDraft.rejecting != null) fbDraft.error = msg;
-    else fbDraft.notice = msg;
+    else Object.assign(fbDraft, { notice: msg, at: n });
   }
   await load();
   render();
-  if (focus) $('view').querySelector(focus)?.focus();
+  if (focus) return $('view').querySelector(focus)?.focus();
+  // Not when you have gone on to something else in the meantime.
+  if (document.activeElement && document.activeElement !== document.body) return;
+  // Refused: back to the button you pressed, next to what went wrong.
+  const pressed = refused && control ? $(control) : null;
+  if (pressed) pressed.focus();
+  else backTo(n, was);
+  // On a small screen the message under the buttons can fall just outside.
+  if (refused) $('view').querySelector('.in-row > .notice')?.scrollIntoView({ block: 'nearest' });
 }
 // All accepted reports, also those a filter or "Show more" leaves out: the saved order holds every one.
 const allAccepted = () => acceptedReports(state.data?.feedback?.items ?? []);
@@ -116,7 +144,9 @@ $('view').addEventListener('click', (e) => {
   const more = e.target.closest('[data-in-more]')?.dataset.inMore;
   if (more) {
     shownFor(state.data.id).more.add(more);
-    return render();
+    render();
+    // On to the first of the rows that came.
+    return $('view').querySelectorAll(`.in-${more} .in-name`)[SHOWN]?.focus();
   }
   if (e.target.closest('[data-in-all]')) {
     shownFor(state.data.id).kind = '';
@@ -129,16 +159,16 @@ $('view').addEventListener('click', (e) => {
     return $('input-kind-all')?.focus();
   }
   const idea = e.target.closest('[data-idea-ticket]');
-  if (idea) return feedbackAct(`ideas/${Number(idea.dataset.n)}/ticket`, {});
+  if (idea) return feedbackAct(Number(idea.dataset.n), `ideas/${Number(idea.dataset.n)}/ticket`, {});
   const fb = e.target.closest('[data-fb]');
   if (fb) {
     const n = Number(fb.dataset.n);
     const act = fb.dataset.fb;
-    if (act === 'accept' || act === 'ticket') return feedbackAct(`feedback/${n}/${act}`, {});
+    if (act === 'accept' || act === 'ticket') return feedbackAct(n, `feedback/${n}/${act}`, {});
     if (act === 'reject' || act === 'cancel') {
       fbDraft = { rejecting: act === 'reject' ? n : null, reason: '', error: null, notice: null, busy: false };
       render();
-      return $('view').querySelector('#fb-reason')?.focus();
+      return $('view').querySelector(act === 'reject' ? '#fb-reason' : `#input-reject-${n}`)?.focus();
     }
     if (act === 'up' || act === 'down') {
       // Past the next report you see, so a click always shows.
@@ -147,7 +177,7 @@ $('view').addEventListener('click', (e) => {
       const to = act === 'up' ? at - 1 : at + 1;
       const other = act === 'up' ? 'down' : 'up';
       const list = allAccepted();
-      return feedbackAct('feedback/order', { order: moved(list, n, list.indexOf(seen[to])) }, `[data-fb="${to === 0 || to === seen.length - 1 ? other : act}"][data-n="${n}"]`);
+      return feedbackAct(n, 'feedback/order', { order: moved(list, n, list.indexOf(seen[to])) }, `[data-fb="${to === 0 || to === seen.length - 1 ? other : act}"][data-n="${n}"]`);
     }
   }
 });
@@ -156,7 +186,7 @@ $('view').addEventListener('submit', (e) => {
   if (!form) return;
   e.preventDefault();
   fbDraft.reason = form.elements.reason.value;
-  feedbackAct(`feedback/${form.dataset.fbForm}/reject`, { reason: fbDraft.reason });
+  feedbackAct(Number(form.dataset.fbForm), `feedback/${form.dataset.fbForm}/reject`, { reason: fbDraft.reason });
 });
 // Which folded groups are open. "toggle" does not bubble, so it is caught on its way down.
 $('view').addEventListener('toggle', (e) => {
@@ -191,7 +221,7 @@ $('view').addEventListener('drop', (e) => {
   const list = allAccepted();
   const [n, to] = [dragging, list.indexOf(Number(li.dataset.n))];
   dragging = null;
-  if (n !== Number(li.dataset.n)) feedbackAct('feedback/order', { order: moved(list, n, to) }, `.fb-item[data-n="${n}"] .in-name`);
+  if (n !== Number(li.dataset.n)) feedbackAct(n, 'feedback/order', { order: moved(list, n, to) }, `.fb-item[data-n="${n}"] .in-name`);
 });
 $('view').addEventListener('input', (e) => {
   if (e.target.id === 'fb-reason') fbDraft.reason = e.target.value;

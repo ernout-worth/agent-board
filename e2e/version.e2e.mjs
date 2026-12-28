@@ -60,7 +60,8 @@ test('with a text typed in "Add" the page does not load by itself, and it does o
   expect(await page.evaluate(() => window.stillThere)).toBe(true);
   await expect(page.locator('#add-text')).toHaveValue('An invented idea');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Load it' }).click();
+  // Nothing is left to lose, so the next reading loads the page by itself. It may be doing that already.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))).catch(() => {});
   await loadedAgain(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });

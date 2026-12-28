@@ -23,7 +23,8 @@ details.in-group > .in-list, details.in-group > p { margin-top: .5rem; }
 .in-name:focus-visible::after { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 8px; }
 .in-end { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem; }
 .in-end a, .in-end button { position: relative; z-index: 1; }
-.in-row > .fb-reject { position: relative; z-index: 1; grid-column: 1 / -1; }
+.in-row > .fb-reject, .in-row > .notice { position: relative; z-index: 1; grid-column: 1 / -1; margin: 0; }
+.input > .hides { margin: 0; }
 .in-row.fb-item[draggable="true"] { cursor: grab; }
 .in-row.dragging { opacity: .4; }
 .in-row.over { outline: 2px dashed var(--link); outline-offset: 2px; }

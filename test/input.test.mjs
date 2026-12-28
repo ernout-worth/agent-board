@@ -57,7 +57,7 @@ test('reports and ideas come out as one list: new, then accepted or on its way, 
   assert.match(row(html, 4), /Your idea · then/);
   assert.match(row(html, 5), /Your feedback · then/);
   // What became a ticket shows its key, a link to it, and the column it is in.
-  assert.match(row(html, 7), /<a href="#\/board\/7">FB-7<\/a><span class="tag making">Building<\/span>/);
+  assert.match(row(html, 7), /<a id="input-card-7" href="#\/board\/7">FB-7<\/a><span class="tag making">Building<\/span>/);
   assert.match(row(html, 1), /<span class="tag part">Checkout<\/span>/);
   assert.match(row(html, 3), /No part yet/);
 });
@@ -83,7 +83,7 @@ test('Ideas, Feedback, Bugs and Part narrow the list, and the numbers in the bar
   assert.deepEqual(numbers(page({ part: 'm:Checkout' })), [1]);
   assert.deepEqual(numbers(page({ kind: 'idea', part: 'm:Shop' })), [4]);
   assert.deepEqual(bar(page({ kind: 'bug', part: 'm:Checkout' })), ['All 6', 'Ideas 1', 'Feedback 4', 'Bugs 1*']);
-  assert.match(page({ kind: 'idea', part: 'm:Checkout' }), /No ideas for Checkout\. <button type="button" class="quiet" data-in-all>Show all 6</);
+  assert.match(page({ kind: 'idea', part: 'm:Checkout' }), /No ideas for Checkout\. <button type="button" class="quiet" id="input-show-all" data-in-all>Show all 6</);
   // A map without modules shows nothing about parts.
   const bare = inputHtml({ name: 'Demo', repo: 'o/r' }, R, list(), null, {}, ui({ part: 'm:Shop' }));
   assert.doesNotMatch(bare, /part-filter|class="tag part"/);
@@ -283,7 +283,57 @@ test('the panel keeps to the kind you chose, shows a failure after a second Esca
 });
 
 test('"Show all" has no number when nothing is open', () => {
-  assert.match(page({ kind: 'bug' }, list([added(1, [], CLOSED)])), /No bugs\. <button type="button" class="quiet" data-in-all>Show all</);
+  assert.match(page({ kind: 'bug' }, list([added(1, [], CLOSED)])), /No bugs\. <button type="button" class="quiet" id="input-show-all" data-in-all>Show all</);
+});
+
+test('a click that is refused is said on its row, and above the list only when that row is not there', () => {
+  const fb = { notice: 'GitHub did not answer.', at: 3 };
+  const html = page({ fb });
+  assert.match(row(html, 3), /<p class="notice" role="alert">GitHub did not answer\./);
+  assert.equal(html.match(/GitHub did not answer\./g).length, 1);
+  const hidden = page({ fb, kind: 'idea' });
+  assert.equal(hidden.match(/GitHub did not answer\./g).length, 1);
+  assert.doesNotMatch(row(hidden, 4), /did not answer/);
+});
+
+test('the name of a report is text on its row, not HTML', () => {
+  const html = page({}, list([report(1, [], { title: '<img src=x onerror=alert(1)>' })]));
+  assert.doesNotMatch(html, /<img/);
+  assert.match(row(html, 1), /&lt;img src=x onerror=alert\(1\)&gt;/);
+});
+
+test('a filter that hides new reports says how many and which, with a button to show them', () => {
+  assert.match(page({ kind: 'idea' }), /This filter hides 2 reports that wait for you:<\/strong> “Report 1”, “Report 2”\.\s*<button type="button" class="quiet" id="input-show-hidden" data-in-all>/);
+  assert.match(page({ kind: 'bug' }), /hides 1 report that waits for you:<\/strong> “Report 2”\./);
+  assert.doesNotMatch(page(), /This filter hides/);
+  const many = list(Array.from({ length: 5 }, (_, i) => report(i + 1)));
+  assert.match(page({ kind: 'idea' }, many), /“Report 3” and 2 more\./);
+});
+
+test('every link and button of a row has an id the page gives the keyboard back to', () => {
+  const html = page({ fb: { rejecting: 1 } });
+  const controls = [...html.matchAll(/<li class="in-row[\s\S]*?<\/li>/g)].flatMap((m) => m[0].match(/<(?:a|button) [^>]*>/g));
+  assert.ok(controls.length > 10);
+  for (const c of controls) assert.match(c, / id="input-/);
+  assert.equal(new Set(controls.map((c) => / id="([^"]+)"/.exec(c)[1])).size, controls.length);
+});
+
+test('when no answer comes, the panel does not say it was not added', async () => {
+  state.data = { id: 'quiet', map: { text: MAP }, feedback: list() };
+  await click('view', '[data-in-add]');
+  await fire('add', 'input', { id: 'add-text', value: 'Half a thought' });
+  const was = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('fetch failed'); };
+  try {
+    await fire('add', 'submit');
+  } finally {
+    globalThis.fetch = was;
+  }
+  assert.match(element('add').innerHTML, /It is not known whether this was added\.[\s\S]*Look in the list before/);
+  assert.doesNotMatch(element('add').innerHTML, /This was not added/);
+  await sent(() => fire('add', 'submit'), { ok: false, message: 'GitHub said no.' });
+  assert.match(element('add').innerHTML, /This was not added\.<\/strong> GitHub said no\./);
+  await fire('add', 'cancel');
 });
 
 /* ---------- what goes to GitHub ---------- */
@@ -362,6 +412,9 @@ test('the server writes the kind and the module it was sent, and refuses a modul
     const create = (await writes()).find((a) => a[0] === 'issue');
     assert.equal(create[create.indexOf('--body') + 1], '**Part:** Checkout\n\nThe mail is ‹b>late‹/b>');
     assert.deepEqual(create.slice(-4), ['--label', 'idea', '--label', 'kind:bug']);
+    // GitHub refuses an issue with a label the repository does not have, so both are made first.
+    const order = (await writes()).map((a) => `${a[0]} ${a[0] === 'label' ? a[2] : a[1]}`);
+    assert.deepEqual(order, ['label idea', 'label kind:bug', 'issue create']);
   });
 });
 

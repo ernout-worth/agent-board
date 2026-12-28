@@ -23,6 +23,18 @@ export const unfinished = (x) => x.source === 'app' && x.column === 'rejected' &
 /** What still waits for something: the numbers in the bar count these. */
 const isOpen = (x) => unfinished(x) || !['done', 'rejected'].includes(x.column);
 
+/** A report that waits for you: new, or with a rejection to finish. */
+const waits = (x) => x.column === 'new' || unfinished(x);
+/** A filter that hides something that waits for you says so, and says which (docs/design/filters.md). */
+const NAMED = 3;
+function hiddenHtml(hidden) {
+  if (!hidden.length) return '';
+  const names = hidden.slice(0, NAMED).map((x) => `“${esc(x.name)}”`).join(', ');
+  const rest = hidden.length > NAMED ? ` and ${hidden.length - NAMED} more` : '';
+  return `<p class="hides"><strong>This filter hides ${hidden.length === 1 ? '1 report that waits' : `${hidden.length} reports that wait`} for you:</strong> ${names}${rest}.
+    <button type="button" class="quiet" id="input-show-hidden" data-in-all>Show all</button></p>`;
+}
+
 const GROUPS = [
   { id: 'halfway', title: 'Rejection not finished', hint: 'GitHub stopped halfway. Reject it again to finish.', has: unfinished },
   { id: 'new', title: 'New', has: (x) => x.column === 'new' },
@@ -34,14 +46,14 @@ const GROUPS = [
 /** The mark of the column a ticket is in. A column that is not here has not started. */
 const TICKET_MARKS = { building: 'making', prereview: 'making', review: 'you', done: 'holds' };
 
-const ticketButton = (x, fb) => `<button type="button" class="quiet" data-idea-ticket data-n="${x.number}"${fb.busy ? ' disabled' : ''}>Make ticket</button>`;
+const ticketButton = (x, fb) => `<button type="button" class="quiet" id="input-ticket-${x.number}" data-idea-ticket data-n="${x.number}"${fb.busy ? ' disabled' : ''}>Make ticket</button>`;
 
 /** The accepted reports from the app, in their order: what the arrows and dragging move. */
 export const acceptedReports = (items) => items.filter((x) => x.source === 'app' && x.column === 'accepted').map((x) => x.number);
 
 /**
  * `f`: { items }, or nothing for a project without Input. `ticketColumns`: board column titles by id.
- * `ui`: href(route), ic(name), ago(time), fb: { rejecting, reason, error, notice, busy }, kind ('' is all), part, more (ids of groups that show all), unfolded (ids of
+ * `ui`: href(route), ic(name), ago(time), fb: { rejecting, reason, error, notice, at (the row the notice is about), busy }, kind ('' is all), part, more (ids of groups that show all), unfolded (ids of
  * folded groups that are open), notice.
  */
 export function inputHtml(d, r, f, item, ticketColumns, ui) {
@@ -58,13 +70,14 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   // The accepted reports you see: an arrow moves a report past the next one you see, not past one behind "Show more".
   const movable = acceptedReports(drawn('open', shown.filter(GROUPS.find((g) => g.id === 'open').has)));
 
-  const btn = (act, x, label) => `<button type="button" class="quiet" data-fb="${act}" data-n="${x.number}"${fb.busy ? ' disabled' : ''}>${label}</button>`;
+  // The ids that start with "input-" give the keyboard its place back after a redraw (app.js).
+  const btn = (act, x, label) => `<button type="button" class="quiet" id="input-${act}-${x.number}" data-fb="${act}" data-n="${x.number}"${fb.busy ? ' disabled' : ''}>${label}</button>`;
   const move = (x, dir) => {
     const at = movable.indexOf(x.number);
     const off = fb.busy || (dir === 'up' ? at === 0 : at === movable.length - 1);
-    return `<button type="button" class="quiet" data-fb="${dir}" data-n="${x.number}"${off ? ' disabled' : ''} aria-label="Move ${dir === 'up' ? 'up' : 'down'}: ${esc(x.name)}">${dir === 'up' ? '↑' : '↓'}</button>`;
+    return `<button type="button" class="quiet" id="input-${dir}-${x.number}" data-fb="${dir}" data-n="${x.number}"${off ? ' disabled' : ''} aria-label="Move ${dir === 'up' ? 'up' : 'down'}: ${esc(x.name)}">${dir === 'up' ? '↑' : '↓'}</button>`;
   };
-  const ticketOf = (x) => x.ticket ? `<a href="${esc(ui.href({ project: r.project, view: 'board', item: x.ticket.id }))}">${esc(x.ticket.key ?? `#${x.number}`)}</a>${markHtml(TICKET_MARKS[x.ticket.column] ?? 'later', ticketColumns[x.ticket.column] ?? x.ticket.column)}` : '';
+  const ticketOf = (x) => x.ticket ? `<a id="input-card-${x.number}" href="${esc(ui.href({ project: r.project, view: 'board', item: x.ticket.id }))}">${esc(x.ticket.key ?? `#${x.number}`)}</a>${markHtml(TICKET_MARKS[x.ticket.column] ?? 'later', ticketColumns[x.ticket.column] ?? x.ticket.column)}` : '';
   const actions = (x) => {
     // A rejection that stopped halfway has its label but is still open: it can be rejected again, to finish it.
     if (unfinished(x)) return btn('reject', x, 'Reject it again');
@@ -77,25 +90,33 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
       <input id="fb-reason" name="reason" maxlength="${MAX_REASON}" value="${esc(fb.reason ?? '')}" autocomplete="off" required>
       <p class="hint">This goes on the issue on GitHub, so write no names.</p>
       ${fb.error ? `<p class="notice" role="alert">${esc(fb.error)}</p>` : ''}
-      <div class="fb-actions"><button type="submit"${fb.busy ? ' disabled' : ''}>Reject it</button><button type="button" class="quiet" data-fb="cancel">Cancel</button></div></form>`;
+      <div class="fb-actions"><button type="submit" id="input-send-${x.number}"${fb.busy ? ' disabled' : ''}>Reject it</button><button type="button" class="quiet" id="input-cancel-${x.number}" data-fb="cancel" data-n="${x.number}">Cancel</button></div></form>`;
   const from = (x) => {
     const source = x.source === 'app' ? `From the app${x.page ? `, page ${x.page}` : ''}` : kindOf(x).yours;
     return [source, x.epic ? `epic ${x.epic.name}` : null, ui.ago(x.createdAt)].filter(Boolean).map(esc).join(' · ');
   };
+  // What went wrong with a click stands on the row it was made on. Above the list only when that row is not drawn.
+  let onRow = false;
+  const failed = (x) => {
+    if (!fb.notice || fb.at !== x.number) return '';
+    onRow = true;
+    return `<p class="notice" role="alert">${esc(fb.notice)}</p>`;
+  };
   const row = (x) => {
     const drag = x.source === 'app' && x.column === 'accepted';
-    const tags = found ? partTagsHtml(found.get(x), { href: (name) => ui.href({ project: r.project, view: 'specs', item: slugOf(name) }) }) : '';
+    let links = 0;
+    const tags = found ? partTagsHtml(found.get(x), { href: (name) => ui.href({ project: r.project, view: 'specs', item: slugOf(name) }) }).replace(/<a /g, () => `<a id="input-part-${x.number}-${links++}" `) : '';
     return `<li class="in-row${drag ? ' fb-item' : ''}" data-n="${x.number}"${drag ? ' draggable="true"' : ''}>
       <span class="in-kind"><span class="tag">${kindOf(x).tag}</span></span>
-      <span class="in-what"><a class="in-name" href="${esc(ui.href({ project: r.project, view: 'feedback', item: String(x.number) }))}">${esc(x.name)}</a><span class="muted">${from(x)}</span></span>
-      <span class="in-end">${tags}${actions(x)}</span>${form(x)}</li>`;
+      <span class="in-what"><a class="in-name" id="input-row-${x.number}" href="${esc(ui.href({ project: r.project, view: 'feedback', item: String(x.number) }))}">${esc(x.name)}</a><span class="muted">${from(x)}</span></span>
+      <span class="in-end">${tags}${actions(x)}</span>${form(x)}${failed(x)}</li>`;
   };
   const group = (g) => {
     const rows = shown.filter(g.has);
     // A group that nothing falls in is only there when it is folded: its number says so.
     if (!rows.length && !g.folded) return '';
     const some = drawn(g.id, rows);
-    const rest = some.length === rows.length ? '' : `<p><button type="button" class="quiet" data-in-more="${g.id}">Show ${rows.length - SHOWN} more</button></p>`;
+    const rest = some.length === rows.length ? '' : `<p><button type="button" class="quiet" id="input-more-${g.id}" data-in-more="${g.id}">Show ${rows.length - SHOWN} more</button></p>`;
     const list = rows.length ? `<ul class="in-list"${g.id === 'open' ? ' data-fb-list' : ''}>${some.map(row).join('')}</ul>${rest}` : `<p class="muted">${g.empty}</p>`;
     const count = `<span class="count">${rows.length}</span>`;
     // Drawn open again after a redraw, also the one that "Show more" inside it asks for.
@@ -110,14 +131,14 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
     ${found ? partFilterHtml([...found.values()], about.modules, part) : ''}</div>`;
   // With nothing at all there is one line, and no bar with four zeros.
   const bar = `<div class="bar">${f.items.length ? filters : '<div class="bar-left"></div>'}${add}</div>`;
-  const said = `${ui.notice ? `<p class="notice" role="status">${esc(ui.notice)}</p>` : ''}${fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}`;
   let list;
   if (!f.items.length) list = `<p class="none-line">Nothing here yet. Write your first idea with “Add”. Reports from the app of ${esc(d.name)} come here by themselves.</p>`;
   else if (!shown.length) {
     const name = !part ? null : part.startsWith('m:') ? part.slice(2) : { whole: WHOLE, other: 'other parts', none: 'what has no part yet' }[part];
-    list = `<p class="none-line">${KINDS.find((k) => k.id === kind)?.none ?? 'Nothing'}${name ? ` for ${esc(name)}` : ''}. <button type="button" class="quiet" data-in-all>Show all${whole.length ? ` ${whole.length}` : ''}</button></p>`;
+    list = `<p class="none-line">${KINDS.find((k) => k.id === kind)?.none ?? 'Nothing'}${name ? ` for ${esc(name)}` : ''}. <button type="button" class="quiet" id="input-show-all" data-in-all>Show all${whole.length ? ` ${whole.length}` : ''}</button></p>`;
   } else list = GROUPS.map(group).join('');
-  return `<div class="input">${screenHeadHtml('feedback', d)}${bar}${said}${list}</div>`;
+  const said = `${ui.notice ? `<p class="notice" role="status">${esc(ui.notice)}</p>` : ''}${fb.notice && !onRow ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}`;
+  return `<div class="input">${screenHeadHtml('feedback', d)}${bar}${hiddenHtml(f.items.filter((x) => waits(x) && !shown.includes(x)))}${said}${list}</div>`;
 }
 
 function openHtml(d, r, x, ticketColumns, ui) {
@@ -133,7 +154,7 @@ function openHtml(d, r, x, ticketColumns, ui) {
     <div class="md page">${markdown(x.body, d.repo)}</div></div>`;
 }
 
-/** The inside of the panel "Add". `draft`: { kind, text, part, busy, error }; `modules`: the modules of the map, or none. */
+/** The inside of the panel "Add". `draft`: { kind, text, part, busy, error, unknown (no answer came) }; `modules`: the modules of the map, or none. */
 export function addHtml(draft, modules = []) {
   const off = draft.busy ? ' disabled' : '';
   const radios = KINDS.map((k) => `<label><input type="radio" name="kind" id="add-kind-${k.id}" value="${k.id}"${k.id === draft.kind ? ' checked' : ''}${off}> ${k.tag}</label>`).join('');
@@ -146,7 +167,7 @@ export function addHtml(draft, modules = []) {
         <textarea id="add-text" name="text" rows="5" maxlength="${MAX_ADD}" aria-describedby="add-hint">${esc(draft.text)}</textarea></div>
       ${part}
       <p class="muted" id="add-hint">This goes to GitHub, as an issue in this project's private repository. Write no names.</p>
-      ${draft.error ? `<p class="notice" role="alert"><strong>This was not added.</strong> ${esc(draft.error)} Your text is still here.</p>` : ''}
+      ${draft.error ? `<p class="notice" role="alert"><strong>${draft.unknown ? 'It is not known whether this was added.' : 'This was not added.'}</strong> ${esc(draft.error)} Your text is still here.</p>` : ''}
       <p class="actions"><button type="submit" id="add-send"${off}>${draft.busy ? 'Adding…' : 'Add to the list'}</button><button type="button" class="quiet" data-add-close${off}>Cancel</button></p>
     </section></form>`;
 }
