@@ -2,7 +2,6 @@
 // project, tab, ticket and the overview without a browser, and the list below holds every part the server gives: where its example is in
 // the demo and what shows it on the page. A part the server gives and the list does not have fails too. Everything here is invented.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { verdictHtml } from '../public/decision.js';
 import { WINDOW } from '../src/review-stats.mjs';
 import { demoProject } from './demo.mjs';
+import { startServer } from './free-port.mjs';
 
 /* ---------- just enough of a page ---------- */
 const elements = new Map();
@@ -44,16 +44,14 @@ let copy; // the demo runs from a copy of the board, so what it writes shows, an
 let said = '';
 
 before(async () => {
-  const port = 20000 + Math.floor(Math.random() * 30000);
   copy = await mkdtemp(join(tmpdir(), 'agent-board-walk-'));
   const here = fileURLToPath(new URL('..', import.meta.url));
   for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs')]) await cp(join(here, f), join(copy, f), { recursive: true });
-  server = spawn(process.execPath, ['server.mjs', '--demo'], { cwd: copy, env: { ...process.env, PORT: String(port), AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const started = await startServer({ args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' } });
+  server = started.server;
+  const { port } = started;
+  said += started.stderr();
   server.stderr.on('data', (chunk) => (said += chunk));
-  await new Promise((resolve, reject) => {
-    server.stdout.once('data', resolve);
-    server.once('exit', (code) => reject(new Error(`The demo server stopped with ${code}: ${said}`)));
-  });
   const base = `http://127.0.0.1:${port}`;
   const real = globalThis.fetch;
   globalThis.fetch = (url, options) => real(`${base}${url}`, options);
