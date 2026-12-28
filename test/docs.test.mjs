@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { docsHtml, filterDocs } from '../public/docs.js';
-import { DOC_TABS, docsQuery, groupsOf, readDocs, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
+import { DOC_TABS, docsQuery, groupsOf, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 import { demoProject } from './demo.mjs';
 
 const blob = (text, over = {}) => ({ oid: 'abc', byteSize: text?.length ?? 0, isBinary: false, isTruncated: false, text, ...over });
@@ -89,7 +89,7 @@ test('the page lists titles and statuses, and opens one document at the address 
   const tab = d.docs[0];
   const list = docsHtml(d, { project: 'demo' }, tab, null, '', ui);
   assert.match(list, /ADR-0001/);
-  assert.match(list, /Accepted/);
+  assert.match(list, /In force/);
   assert.match(list, /href="#\/demo\/adr\/0001-use-email-for-sign-in\.md"/);
   assert.doesNotMatch(docsHtml(d, { project: 'demo' }, tab, null, 'deleted', ui), /ADR-0001/);
   const open = docsHtml(d, { project: 'demo' }, tab, '0001-use-email-for-sign-in.md', '', ui);
@@ -147,10 +147,10 @@ test('the page shows group names as headings, the line of text, and searches the
   const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}` };
   const tab = d.docs[0];
   const list = docsHtml(d, { project: 'demo' }, tab, null, '', ui);
-  assert.match(list, /<summary><h2>Accounts<\/h2><span class="count">1<\/span><\/summary>/);
-  assert.match(list, /<summary><h2>Orders<\/h2><span class="count">1<\/span><\/summary>/);
-  assert.match(list, /class="docs-line muted">A customer signs in with an email address\./);
-  assert.ok(list.indexOf('ADR-0001') < list.indexOf('ADR-0002') && list.indexOf('ADR-0002') < list.indexOf('ADR-0003'));
+  assert.match(list, /<summary><h2>Accounts<\/h2><span class="count">3<\/span><\/summary>/);
+  assert.match(list, /<summary><h2>Orders<\/h2><span class="count">2<\/span><\/summary>/);
+  assert.match(list, /<p>A customer signs in with an email address\./);
+  assert.ok(list.indexOf('ADR-0001 ·') < list.indexOf('ADR-0002 ·') && list.indexOf('ADR-0002 ·') < list.indexOf('ADR-0003 ·'));
   assert.equal(list.match(/<h2/g).length, 3);
   const found = docsHtml(d, { project: 'demo' }, tab, null, 'whole number', ui);
   assert.match(found, /ADR-0003/);
@@ -214,4 +214,76 @@ test('every design rule of this repository stands in a group of docs/design/READ
   const groups = groupsOf(readFileSync(new URL('README.md', folder), 'utf8'), rules);
   assert.deepEqual(groups.map((g) => g.name), ['Colour and marks', 'Screens', 'For everyone']);
   assert.deepEqual(groups.flatMap((g) => g.docs).sort(), rules);
+});
+
+test('statusKind knows the words for in force and withdrawn, in English and Dutch, and nothing else', () => {
+  for (const s of ['Accepted', 'accepted, supersedes ADR-0002', 'Decided', 'In force', 'Geaccepteerd', 'Aanvaard', 'Aangenomen', 'Besloten', 'Vastgesteld', 'Van kracht', 'Geldig']) assert.equal(statusKind(s), 'holds', s);
+  for (const s of ['Withdrawn', 'Superseded by ADR-7', 'Deprecated', 'Ingetrokken', 'Vervangen door ADR-7', 'Accepted, later withdrawn']) assert.equal(statusKind(s), 'withdrawn', s);
+  for (const s of ['Proposed', 'Not accepted', 'Voorstel', 'Niet geaccepteerd', 'Acceptance pending', '', null, undefined]) assert.equal(statusKind(s), null, String(s));
+});
+
+// Documents as the server gives them, from the text of the files.
+const cardDocs = (files) => readDocs(answer({ entries: files.map(([name, text, over]) => entry(name, text, over)) }), 'o/r')[0].docs;
+const cardsOf = (docs, requests = [], id = 'adr', name = 'ADR') => docsHtml({ repo: 'o/r', name: 'Shop' }, { project: 'demo' }, { id, name, docs, groups: null }, null, '', { ...uiOf({}), requests });
+const oneCard = (file, requests) => cardsOf(cardDocs([file]), requests).match(/<li class="rule[\s\S]*?<\/li>/)[0];
+const asked = (state) => [{ n: 1, path: 'docs/adr/0007-x.md', state }];
+
+test('a card shows the number from the file name, the title, the first paragraph and the mark', () => {
+  const html = oneCard(['0007-x.md', '# The title\n\nStatus: Accepted\n\nThe first paragraph.\n\nThe second.']);
+  assert.match(html, /<span class="ref">0007<\/span><span class="tag holds"><span aria-hidden="true">✓<\/span> In force<\/span>/);
+  assert.match(html, /<strong><a href="#\/demo\/adr\/0007-x\.md">The title<\/a><\/strong><p>The first paragraph\.<\/p><\/li>/);
+  assert.doesNotMatch(html, /second/);
+  assert.doesNotMatch(oneCard(['plain.md', '# T\n\nText.']), /rule-top|class="ref"/);
+});
+
+test('a request wins over the status in the file: taken or new is being changed, with a pull request it waits for you', () => {
+  for (const status of ['Accepted', 'Withdrawn', 'Proposed']) {
+    const file = ['0007-x.md', `# T\n\nStatus: ${status}\n\nText.`];
+    for (const state of ['new', 'taken']) assert.match(oneCard(file, asked(state)), /class="rule">[\s\S]*<span class="tag making">Being changed<\/span>/, `${status} ${state}`);
+    const pr = oneCard(file, asked('pr'));
+    assert.match(pr, /class="rule asks">[\s\S]*<span class="tag waits">Waits for you<\/span>/, status);
+    assert.doesNotMatch(pr, /In force|Withdrawn|Proposed/);
+  }
+  assert.match(oneCard(['0007-x.md', '# T\n\nStatus: Accepted'], asked('closed')), /In force/);
+});
+
+test('a withdrawn document has a neutral mark, an unknown status is shown as written, and no status is no mark', () => {
+  assert.match(oneCard(['a.md', '# T\n\nStatus: Superseded by 7']), /class="rule gone">[\s\S]*<span class="tag">Withdrawn<\/span>/);
+  assert.match(oneCard(['a.md', '# T\n\nStatus: Trial until March']), /<span class="tag">Trial until March<\/span>/);
+  assert.doesNotMatch(oneCard(['a.md', '# T\n\nText.']), /class="tag/);
+});
+
+test('a document too large shows its title and says so', () => {
+  const html = oneCard(['0007-big.md', '# Big', { object: blob('# Big', { byteSize: 5_000_000 }) }]);
+  assert.match(html, />0007-big\.md<\/a><\/strong><p class="muted">This document is too large, or is not text, to show here\.<\/p>/);
+});
+
+test('text from a document is made safe on its card', () => {
+  const html = oneCard(['0007-"><img src=x>.md', '# <img src=x onerror=title>\n\nStatus: <img src=x onerror=status>\n\nA `<img src=x onerror=text>` here.']);
+  assert.doesNotMatch(html, /<img/);
+  for (const name of ['title', 'status', 'text']) assert.ok(html.includes(`onerror=${name}&gt;`), name);
+});
+
+test('ADR and Design system give the same markup for the same documents, apart from the name of the screen', () => {
+  const docs = cardDocs([['0001-a.md', '# A\n\nStatus: Accepted\n\nText.'], ['b.md', '# B\n\nStatus: Draft']]);
+  const without = (html) => html.replace(/<header class="screen-head">[\s\S]*?<\/header>/, '');
+  const adr = without(cardsOf(docs, [], 'adr', 'ADR'));
+  const design = without(cardsOf(docs, [], 'design', 'Design system'));
+  assert.equal(design.replaceAll('/demo/design/', '/demo/adr/').replaceAll('Search in Design system', 'Search in ADR'), adr);
+  assert.match(cardsOf(docs, [], 'design', 'Design system'), /<header class="screen-head"><h1>Design system<\/h1>/);
+});
+
+test('the list and the Security file start with the head of their screen', () => {
+  const d = { repo: 'example/demo', name: 'Demo', ...demoProject().github() };
+  const [adr, , security] = d.docs;
+  assert.match(docsHtml(d, { project: 'demo' }, adr, null, '', uiOf({})), /^<div class="docs docs-cards"><header class="screen-head"><h1>ADR<\/h1>/);
+  assert.match(docsHtml(d, { project: 'demo' }, security, null, '', uiOf({})), /^<div class="docs"><header class="screen-head"><h1>Security<\/h1>/);
+  assert.doesNotMatch(docsHtml(d, { project: 'demo' }, adr, adr.docs[0].name, '', uiOf({})), /screen-head/);
+});
+
+test('every mark of a card is in the demo', () => {
+  const d = { repo: 'example/demo', ...demoProject().github() };
+  const requests = demoProject().requests().map((r) => ({ ...r, state: r.status }));
+  const html = d.docs.slice(0, 2).map((t) => docsHtml(d, { project: 'demo' }, t, null, '', { ...uiOf({}), requests })).join('');
+  for (const mark of ['In force', 'Withdrawn', 'Being changed', 'Waits for you', '>Proposed<']) assert.ok(html.includes(mark), mark);
 });

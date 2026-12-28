@@ -1,3 +1,5 @@
+import { isWithdrawn } from '../public/request.js';
+
 // The documents of a project that get a tab of their own (ADR, Design system), read from the default branch.
 // One table says which tab shows what. A path ending in `.md` is one file; any other path is a folder.
 export const DOC_TABS = [
@@ -20,6 +22,11 @@ export const docsQuery = (tabs = DOC_TABS) =>
 export const titleOf = (text, name) => text?.match(/^# +(.+?) *#*\s*$/m)?.[1].trim() || name;
 /** The `Status:` line, without the `*` or `_` around it. */
 export const statusOf = (text) => text?.match(/^[ \t]*[*_]*Status[*_]*[ \t]*:[*_]*[ \t]*(.+)$/im)?.[1].replace(/[*_]/g, '').trim() || null;
+
+// How a status starts when the document holds: "accepted", "decided" or "in force", in English or Dutch.
+const HOLDS = /^(accepted|decided|in force|geaccepteerd|aanvaard|aangenomen|besloten|vastgesteld|van kracht|geldig)\b/i;
+/** 'withdrawn', 'holds', or null for a status the board does not know (or none). */
+export const statusKind = (status) => (isWithdrawn(status) ? 'withdrawn' : HOLDS.test(status ?? '') ? 'holds' : null);
 
 const isDoc = (name) => /\.md$/i.test(name) && name.toLowerCase() !== 'readme.md';
 
@@ -104,7 +111,8 @@ export function groupsOf(readme, names) {
 
 function documentOf({ repo, branch, path, name, blob }) {
   const text = blob.text != null && !blob.isBinary && !blob.isTruncated && blob.byteSize <= MAX_BYTES ? blob.text : null;
-  return { name, path, version: blob.oid, title: titleOf(text, name), status: statusOf(text), summary: summaryOf(text), text, url: `https://github.com/${repo}/blob/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}` };
+  const status = statusOf(text);
+  return { name, path, version: blob.oid, title: titleOf(text, name), status, statusKind: statusKind(status), summary: summaryOf(text), text, url: `https://github.com/${repo}/blob/${encodeURIComponent(branch)}/${path.split('/').map(encodeURIComponent).join('/')}` };
 }
 
 /** The tabs that have at least one document: [{ id, name, docs, groups, single }]. `single` is true for a tab that is one file: the page shows that document at once. `groups` is [{ name, docs: [file name] }], or null for one flat list. A folder or file that is not there gives nothing. */
