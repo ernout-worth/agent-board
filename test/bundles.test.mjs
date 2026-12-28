@@ -302,6 +302,17 @@ test('the panel links to the other tickets, and what you tick on one card stands
   assert.equal(box.checked, true);
 });
 
+test('each card of a bundle shows the same review, and an answer given once stands on all of them', () => {
+  const question = { severity: 'question', title: 'Which colour?', plain: 'P', options: [{ text: 'Blue', then: 'T', asks: 'nothing' }, { text: 'Red', then: 'T', asks: 'fix' }], status: 'open' };
+  const answer = { n: 1, pr: 50, headSha: sha, question: question.title, choice: 'Blue', then: 'T', asks: 'nothing', advised: false, own: '', at: '2026-01-01T00:00:00Z', status: 'new' };
+  const d = page(buildBoard({ repo: 'example/demo', issues: tickets(), prs: [bundlePr()], sessions: [], reports: { 50: report(50, [question]) }, reviewAnswers: { 50: [answer] } }));
+  for (const n of [1, 2, 3]) {
+    const html = draw(d, show(d, n));
+    assert.match(html, /<h3>Review report<\/h3>[\s\S]*?<p>S<\/p>/, `the review on AB-${n}`);
+    assert.match(html, /<strong>Your answer<\/strong>: “Blue”/, `the answer on AB-${n}`);
+  }
+});
+
 test('a fix asked from one card shows on the others, and names every ticket', () => {
   const fix = { pr: 50, headSha: sha, status: 'new', note: 'Change the colour', findings: [] };
   const board = build({ prs: [bundlePr()], reports: { 50: report(50) }, fixes: { 50: fix } });
