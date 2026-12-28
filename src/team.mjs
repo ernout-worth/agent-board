@@ -1,6 +1,6 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
-import { parseMap } from '../public/map.js';
+import { modulesOf, parseMap } from '../public/map.js';
 import { briefState, briefWaitsFor, briefWaitsForUser } from '../public/decision.js';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
@@ -217,6 +217,13 @@ export function startInstructions({ role, project, target, settings, boardDir, p
 }
 
 const ASKS = ['nothing', 'fix', 'later'];
+
+/** What `node team.mjs map` says about a map without mistakes, so the architect sees what the board reads. */
+export function mapSummary(map) {
+  const modules = modulesOf(map).length;
+  const named = modules ? `${modules} of the parts ${modules === 1 ? 'is a module' : 'are modules'}.` : 'It names no modules.';
+  return `The map is right: ${map.parts.length} parts, ${map.decisions.length} decisions, ${map.questions.length} open questions. ${named}`;
+}
 
 /**
  * The names `part` in a review report may have: the parts of the map that are not outside, or without those the name of

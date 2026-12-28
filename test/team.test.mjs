@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildBoard, parseBrief } from '../src/board.mjs';
+import { parseMap } from '../public/map.js';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { findingHtml } from '../public/report-view.js';
-import { findCard, reportProblems, settingsProblems, startInstructions, statusText } from '../src/team.mjs';
+import { findCard, mapSummary, reportProblems, settingsProblems, startInstructions, statusText } from '../src/team.mjs';
 import { issue, pull, session } from './demo.mjs';
 
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -320,4 +324,26 @@ test('the ticket panel shows the conventions sentence only when the report has o
   for (const old of [{}, { conventions: '' }, { conventions: 7 }, null, undefined]) assert.equal(conventionsOf(old), '');
   const page = await read('public/ticket.js');
   assert.match(page, /How we work here: \$\{esc\(conventionsOf\(rep\)\)\}/);
+});
+
+test('the map check names the number of modules, and says when the map names none', () => {
+  const summary = (places) => mapSummary(parseMap(`# Parts\n${places.map((p, i) => `## Part ${i}\n- place: ${p}`).join('\n')}`));
+  assert.equal(summary(['middle', 'middle, module', 'in Part 0, module']), 'The map is right: 3 parts, 0 decisions, 0 open questions. 2 of the parts are modules.');
+  assert.match(summary(['middle', 'middle, module']), / 1 of the parts is a module\.$/);
+  assert.match(summary(['middle']), / It names no modules\.$/);
+});
+
+test('node team.mjs map prints that sentence', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'board-modules-'));
+  try {
+    for (const n of ['team.mjs', 'src', 'public', 'team']) await cp(new URL(`../${n}`, import.meta.url), join(dir, n), { recursive: true });
+    await writeFile(join(dir, 'package.json'), '{"type":"module"}');
+    await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 4999, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo' }] }));
+    await writeFile(join(dir, 'map.md'), '# Parts\n## Lemon Shop\n- place: middle\n## Till\n- place: in Lemon Shop, module');
+    const run = spawnSync('node', ['team.mjs', 'map', 'demo', 'map.md'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /2 parts, 0 decisions, 0 open questions\. 1 of the parts is a module\./);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

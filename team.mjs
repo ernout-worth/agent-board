@@ -22,7 +22,7 @@ import { readProject } from './src/project.mjs';
 import { findProject, newProject, put, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -109,7 +109,7 @@ async function main() {
     if (!text) throw new Error(`${project.name} has no map yet.`);
     const map = parseMap(text);
     if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- Line ${p.line}: ${p.text}`).join('\n')}`);
-    console.log(`The map is right: ${map.parts.length} parts, ${map.decisions.length} decisions, ${map.questions.length} open questions.`);
+    console.log(mapSummary(map));
   } else if (command === 'name') {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));

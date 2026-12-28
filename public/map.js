@@ -55,7 +55,7 @@ export function parseMap(source) {
       const h2 = /^##\s+(.+)$/.exec(line);
       if (h2) {
         const name = h2[1].trim();
-        part = { name, slug: slugOf(name), line: n, about: '', place: null, outside: false, parent: null, steps: [], technical: [], does: [], never: [], inside: [], text: [], stories: [] };
+        part = { name, slug: slugOf(name), line: n, about: '', place: null, outside: false, module: false, parent: null, steps: [], technical: [], does: [], never: [], inside: [], text: [], stories: [] };
         if (map.parts.some((p) => p.slug === part.slug)) wrong(n, `There are two parts called "${name}".`);
         else map.parts.push(part);
         return;
@@ -86,9 +86,11 @@ export function parseMap(source) {
           const inside = /^in\s+(.+)$/i.exec(word);
           if (PLACES.includes(word.toLowerCase())) part.place = word.toLowerCase();
           else if (same(word, 'outside')) part.outside = true;
+          else if (same(word, 'module')) part.module = true;
           else if (inside) part.parent = inside[1];
-          else wrong(n, `"${word}" is not a place. Use left, middle, right, outside or "in <part>".`);
+          else wrong(n, `"${word}" is not a place. Use left, middle, right, outside, module or "in <part>".`);
         }
+        if (part.outside && part.module) wrong(n, `"${part.name}" is outside, so it is no module of the product.`);
       } else if (key === 'steps') {
         part.steps = fact[2].split(/[\s,]+/).filter(Boolean);
         for (const s of part.steps) later.push(() => stepExists(s, n));
@@ -169,6 +171,12 @@ export function parseMap(source) {
   for (const check of later) check();
   map.problems.sort((a, b) => a.line - b.line);
   return map;
+}
+
+/** The one place that says what a module is: the parts marked `module`, in the order of the map,
+ * each with the part it stands in, or null. A part that is outside is no module (the map says so). */
+export function modulesOf(map) {
+  return map.parts.filter((p) => p.module && !p.outside).map((part) => ({ part, parent: map.parts.find((p) => p.slug === part.parent) ?? null }));
 }
 
 /** Where everything goes: one band per part in the middle, with the parts beside it that it talks to most.
