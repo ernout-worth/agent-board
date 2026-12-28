@@ -1,0 +1,318 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { waitingOf } from '../public/decision.js';
+
+// board.js and app.js's page are not here: just enough to keep what board.js listens to, so a test can click.
+const listeners = {};
+const stored = new Map();
+const view = { addEventListener: (name, fn) => (listeners[name] = fn), querySelectorAll: () => [] };
+globalThis.document = { getElementById: (id) => (id === 'view' ? view : { focus() {} }) };
+globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) };
+globalThis.location = { hash: '' };
+const windowListeners = {};
+globalThis.addEventListener = (name, fn) => (windowListeners[name] = fn);
+const { boardViewHtml } = await import('../public/board-view.js');
+const { boardHtml } = await import('../public/board.js');
+const { spot, state, wantSpot } = await import('../public/shared.js');
+
+const NOW = Date.parse('2026-05-10T12:00:00Z');
+const daysAgo = (n) => new Date(NOW - n * 86_400_000).toISOString();
+const COLUMNS = ['brief', 'ready', 'building', 'prereview', 'review', 'done'].map((id) => ({ id, title: { prereview: 'Pre-review', review: 'Your review' }[id] ?? id[0].toUpperCase() + id.slice(1), hint: '' }));
+const card = (number, column, over = {}) => ({ id: String(number), number, key: `A-${number}`, name: `Ticket ${number}`, column, epic: null, sessions: [], reviewers: [], securitySessions: [], otherPrs: [], waitsOn: [], reviewAnswers: [], outcomes: [], movedAt: daysAgo(0), ...over });
+const epic = (number, name, items = []) => ({ number, name, state: 'OPEN', groups: [{ title: '', items: items.map((n) => ({ number: n })) }] });
+const project = (over = {}) => ({ id: 'demo', columns: COLUMNS, epics: [], cards: [], briefs: [], chats: [], choices: [], specQuestions: 0, ...over });
+const r = { project: 'demo', view: 'board' };
+const view_ = (d, over) => boardViewHtml(d, r, { now: NOW, ...over });
+/** The keys of the cards on the page, in order. */
+const keys = (html) => [...html.matchAll(/<span class="ref">([^<]*)<\/span>/g)].map((m) => m[1]).sort();
+const pressed = (html, id) => new RegExp(`id="${id}"[^>]*aria-pressed="true"`).test(html);
+
+test('"Needs you" shows the cards of waitingOf and no other, and its number is theirs', () => {
+  const brief = (slug, status) => ({ slug, status, body: '## Why\n\nx', answers: [] });
+  const d = project({
+    cards: [card(1, 'review'), card(2, 'ready'), card(3, 'building'), card(4, 'review'), card(5, 'done'), { ...card(6, 'brief'), id: 'brief-x', key: 'B-X' }, { ...card(7, 'brief'), id: 'brief-y', key: 'B-Y' }],
+    // The approved brief waits for the lead, so it is not the user's.
+    briefs: [brief('x', 'draft'), brief('y', 'approved')],
+  });
+  const waiting = waitingOf(d).filter((x) => x.card).map((x) => x.card.key).sort();
+  assert.deepEqual(waiting, ['A-1', 'A-4', 'B-X']);
+  const html = view_(d, { needs: true });
+  assert.deepEqual(keys(html), waiting);
+  assert.match(html, /Needs you <span class="count">3</);
+  assert.match(html, /All tickets <span class="count">7</);
+  assert.ok(pressed(html, 'show-needs'));
+  assert.ok(pressed(view_(d), 'show-all'));
+  assert.equal(keys(view_(d)).length, 7);
+});
+
+test('"Needs you" shows every ticket of a bundle, and counts no ticket of it as something else', () => {
+  const together = (...numbers) => numbers.map((n) => ({ id: String(n), number: n, key: `A-${n}` }));
+  const d = project({ cards: [card(1, 'review', { together: together(2, 3) }), card(2, 'review', { together: together(1, 3) }), card(3, 'review', { together: together(1, 2) }), card(4, 'ready')], choices: [{ n: 1 }] });
+  // Home has one row for the three.
+  assert.equal(waitingOf(d).filter((x) => x.card).length, 1);
+  const html = view_(d, { needs: true });
+  assert.deepEqual(keys(html), ['A-1', 'A-2', 'A-3']);
+  assert.match(html, /Needs you <span class="count">3</);
+  assert.match(html, /1 more thing waits for you that is not a ticket/);
+  assert.match(html, /Together with A-2 and A-3/);
+});
+
+test('a card shows the verdict about its pull request, red for an important security finding', () => {
+  const red = card(1, 'review', { reportCurrent: true, securityCurrent: true, report: { wouldMerge: true, findings: [] }, securityReport: { findings: [{ severity: 'important', title: 'x' }] } });
+  assert.match(view_(project({ cards: [red] })), /verdict-no">Would not merge yet</);
+});
+
+test('"Needs you" does not say that nothing needs you when something could not be read', () => {
+  const html = view_(project({ cards: [card(1, 'ready')], problems: ['A report could not be read.'] }), { needs: true });
+  assert.match(html, /Can’t tell if anything on this board needs you\./);
+  assert.doesNotMatch(html, /Nothing on this board/);
+});
+
+test('what waits and is no ticket gets one line with the way to Home', () => {
+  const cards = [card(1, 'review')];
+  const choice = view_(project({ cards, choices: [{ n: 1 }] }), { needs: true });
+  assert.match(choice, /1 more thing waits for you that is not a ticket\. <a href="#\/demo\/home">See it on Home<\/a>/);
+  const both = view_(project({ cards, choices: [{ n: 1 }], chats: [{ id: 'c' }] }), { needs: true });
+  assert.match(both, /2 more things wait for you that are not tickets\./);
+  // Break: nothing else waits, or the filter is off.
+  assert.doesNotMatch(view_(project({ cards }), { needs: true }), /not a ticket|Home/);
+  assert.doesNotMatch(view_(project({ cards, choices: [{ n: 1 }] })), /not a ticket/);
+});
+
+test('"Needs you" with nothing waiting says so', () => {
+  const html = view_(project({ cards: [card(1, 'ready')] }), { needs: true });
+  assert.match(html, /Nothing on this board needs you\./);
+  assert.deepEqual(keys(html), []);
+});
+
+test('with one column chosen only that column has cards, the line says which, and the hidden tickets of Your review are named', () => {
+  const d = project({ cards: [card(1, 'review'), card(2, 'ready'), card(3, 'building'), card(4, 'review')] });
+  const html = view_(d, { column: 'ready' });
+  assert.deepEqual(keys(html), ['A-2']);
+  assert.deepEqual([...html.matchAll(/<section class="cell[^"]*" aria-label="([^"]+)"/g)].map((m) => m[1]), ['Ready']);
+  assert.match(html, /Only the column Ready <button [^>]*aria-label="Show all columns"/);
+  assert.match(html, /This filter hides 2 tickets that wait for you:<\/strong> A-1, A-4\./);
+  assert.match(html, /data-board-hidden="review">Show “Your review”/);
+  assert.ok(pressed(html, 'column-ready'));
+  // All six headings stay, so another column is one click away.
+  assert.equal((html.match(/data-board-column=/g) ?? []).length, 6);
+  assert.doesNotMatch(view_(d, { column: 'review' }), /This filter hides/);
+});
+
+test('a hidden brief is named by its name', () => {
+  const brief = { ...card(6, 'brief'), id: 'brief-x', key: null, number: null, name: 'Returns' };
+  const html = view_(project({ cards: [brief, card(2, 'ready')], briefs: [{ slug: 'x', status: 'draft', body: '## Why\n\nx' }] }), { column: 'ready' });
+  assert.match(html, /for you:<\/strong> Returns\./);
+});
+
+test('a chosen epic that hides a ticket that waits says so too', () => {
+  const d = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'review', { epic: 10 }), card(2, 'ready', { epic: 11 })] });
+  const html = view_(d, { epic: '11' });
+  assert.match(html, /hides 1 ticket that waits for you:<\/strong> A-1\./);
+  assert.match(html, /data-board-hidden="review" data-board-clear>/);
+});
+
+test('a total in the head of an epic is a button outside the fold', () => {
+  const d = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready', { epic: 10 }), card(3, 'ready', { epic: 11 })] });
+  const html = view_(d);
+  assert.doesNotMatch(html.match(/<summary>.*?<\/summary>/g).join(''), /button/);
+  assert.match(html, /<\/details><div class="totals"><button type="button" class="total" id="total-10-ready" data-board-total="ready" data-board-lane="10" aria-pressed="false"><span>2 ready<\/span>/);
+});
+
+test('Done lists a ticket of yesterday and folds one of last week under "older"', () => {
+  const d = project({ cards: [card(1, 'done', { movedAt: daysAgo(1) }), card(2, 'done', { movedAt: daysAgo(7) }), card(3, 'done', { movedAt: daysAgo(9), pr: { mergedAt: daysAgo(1), checksState: 'pass' } })] });
+  const html = view_(d);
+  const [listed, older] = html.split('<details class="more"');
+  // The third was closed long ago and merged yesterday: it came to Done yesterday.
+  assert.deepEqual(keys(listed), ['A-1', 'A-3']);
+  assert.deepEqual(keys(older), ['A-2']);
+  assert.match(older, /data-fold-id="none\/older"><summary>1 older</);
+  assert.match(html, /id="column-done"[^>]*>Done <span class="count">2</);
+  assert.match(html, /2 from the last 2 days are listed/);
+  // What you opened stays open.
+  assert.match(view_(d, { folds: { 'none/older': true } }), /data-fold-id="none\/older" open>/);
+});
+
+/* ---------- what board.js keeps ---------- */
+const click = (dataset, id = 'x') => listeners.click({ target: { closest: (s) => (s === '[data-fold]' ? null : { id, dataset }) } });
+const data = (id) => project({ id, cards: [card(1, 'review'), card(2, 'ready')] });
+const draw = (id) => {
+  state.data = data(id);
+  return boardHtml(state.data, { project: id, view: 'board' });
+};
+const go = (hash) => {
+  location.hash = hash;
+  windowListeners.hashchange();
+};
+/** Comes to the Board from another screen, so nothing of an earlier test is chosen. */
+const arrive = () => {
+  go('#/demo/home');
+  go('#/demo/board');
+};
+state.projects = [{ id: 'demo' }, { id: 'other' }];
+
+test('the filter of one project is not on in another project', () => {
+  go('#/demo/board');
+  draw('demo');
+  click({ boardShow: 'needs' });
+  click({ boardColumn: 'ready' });
+  const on = draw('demo');
+  assert.ok(pressed(on, 'show-needs') && pressed(on, 'column-ready'));
+  go('#/other/board');
+  const other = draw('other');
+  assert.ok(pressed(other, 'show-all'));
+  assert.doesNotMatch(other, /Only the column/);
+  // Nor after coming back, also when the other project was never drawn.
+  click({ boardShow: 'needs' });
+  go('#/demo/board');
+  assert.ok(pressed(draw('demo'), 'show-all'));
+});
+
+test('a second click, and the cross, bring all columns back', () => {
+  go('#/demo/board');
+  draw('demo');
+  click({ boardColumn: 'ready' });
+  click({ boardColumn: 'ready' });
+  assert.doesNotMatch(draw('demo'), /Only the column/);
+  click({ boardColumn: 'ready' });
+  click({ boardAll: 'ready' }, 'all-cross');
+  assert.doesNotMatch(draw('demo'), /Only the column/);
+});
+
+test('leaving the screen puts both filters off', () => {
+  go('#/demo/board');
+  draw('demo');
+  click({ boardShow: 'needs' });
+  click({ boardColumn: 'ready' });
+  go('#/demo/board/1');
+  assert.ok(pressed(draw('demo'), 'show-needs'), 'a ticket opened on the board is still the board');
+  go('#/demo/home');
+  go('#/demo/board');
+  const back = draw('demo');
+  assert.ok(pressed(back, 'show-all'));
+  assert.doesNotMatch(back, /Only the column/);
+});
+
+test('a total chooses its column and its epic, and a second click lets go of the column', () => {
+  const two = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready', { epic: 11 }), card(3, 'building', { epic: 11 })] });
+  state.data = two;
+  arrive();
+  const show = () => boardHtml(two, r);
+  show();
+  click({ boardTotal: 'ready', boardLane: '11' });
+  assert.deepEqual(keys(show()), ['A-2']);
+  assert.ok(pressed(show(), 'total-11-ready'));
+  assert.match(show(), /Only the column Ready of Two </);
+  // The epic of a total is not remembered: the browser keeps only what is picked in the list.
+  assert.equal(stored.get('epic:demo'), undefined);
+  click({ boardTotal: 'ready', boardLane: '11' });
+  assert.deepEqual(keys(show()), ['A-1', 'A-2', 'A-3']);
+});
+
+test('after a total, the cross shows every epic again, and so does leaving the screen', () => {
+  const two = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready', { epic: 11 })] });
+  state.data = two;
+  arrive();
+  const show = () => boardHtml(two, r);
+  show();
+  click({ boardTotal: 'ready', boardLane: '11' });
+  click({ boardAll: 'ready' }, 'all-cross');
+  assert.deepEqual(keys(show()), ['A-1', 'A-2']);
+  click({ boardTotal: 'ready', boardLane: '11' });
+  click({ boardColumn: 'ready' });
+  assert.deepEqual(keys(show()), ['A-1', 'A-2']);
+  click({ boardTotal: 'ready', boardLane: '11' });
+  go('#/demo/home');
+  arrive();
+  assert.deepEqual(keys(show()), ['A-1', 'A-2']);
+});
+
+test('the epic picked in the list stays after the cross', () => {
+  const two = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready', { epic: 11 })] });
+  state.data = two;
+  arrive();
+  const show = () => boardHtml(two, r);
+  show();
+  listeners.change({ target: { id: 'epic', value: '11' } });
+  click({ boardColumn: 'ready' });
+  assert.match(show(), /Only the column Ready </);
+  click({ boardAll: 'ready' }, 'all-cross');
+  assert.deepEqual(keys(show()), ['A-2']);
+  stored.delete('epic:demo');
+});
+
+test('a total of the tickets in no epic, and the list says so', () => {
+  const d = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready')] });
+  state.data = d;
+  arrive();
+  boardHtml(d, r);
+  click({ boardTotal: 'ready', boardLane: 'none' });
+  const html = boardHtml(d, r);
+  assert.deepEqual(keys(html), ['A-2']);
+  assert.match(html, /<option value="none" selected>not in an epic</);
+  assert.match(html, /Only the column Ready, not in an epic </);
+});
+
+/** What the button of the "hides" line holds, as the page would hand it to a click. */
+const hiddenButton = (html) => {
+  const [, column, clear] = html.match(/data-board-hidden="([^"]+)"( data-board-clear)?/);
+  return { boardHidden: column, ...(clear ? { boardClear: '' } : {}) };
+};
+
+test('the button of the "hides" line shows the hidden tickets, and lets go of the epic that hides them', () => {
+  const d = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'review', { epic: 10 }), card(2, 'ready', { epic: 11 })] });
+  state.data = d;
+  arrive();
+  const show = () => boardHtml(d, r);
+  show();
+  click({ boardColumn: 'ready' });
+  click(hiddenButton(show()), 'show-hidden');
+  assert.deepEqual(keys(show()), ['A-1']);
+  assert.match(show(), /Only the column Your review/);
+  click({ boardColumn: 'review' });
+  listeners.change({ target: { id: 'epic', value: '11' } });
+  click(hiddenButton(show()), 'show-hidden');
+  assert.deepEqual(keys(show()), ['A-1']);
+  assert.equal(stored.get('epic:demo'), '');
+  stored.delete('epic:demo');
+});
+
+test('a lane folded while a filter is on stays folded until the filter changes', () => {
+  const d = project({ cards: [card(1, 'review')] });
+  state.data = d;
+  arrive();
+  const show = () => boardHtml(d, r);
+  const open = /<details data-filter-fold="none" open>/;
+  // Folded without a filter: a filter opens it, so what you asked for is in sight.
+  stored.set('lanes:demo', '{"none":false}');
+  assert.match(show(), /<details data-fold-id="none">/);
+  click({ boardShow: 'needs' });
+  assert.match(show(), open);
+  listeners.toggle({ target: { dataset: { filterFold: 'none' }, open: false } });
+  assert.match(show(), /<details data-filter-fold="none">/);
+  click({ boardColumn: 'review' });
+  assert.match(show(), open);
+  stored.delete('lanes:demo');
+});
+
+test('with the map unread, "Needs you" says the specs may hold questions too', () => {
+  const unread = view_(project({ cards: [card(1, 'review')], mapUnread: 'Forbidden' }), { needs: true });
+  assert.match(unread, /The specs could not be read/);
+  assert.doesNotMatch(view_(project({ cards: [card(1, 'review')] }), { needs: true }), /could not be read/);
+});
+
+test('a link that asks for the column "Your review" opens only that column, a plain link opens all', () => {
+  go('#/demo/home');
+  // As app.js does on a click on such a link.
+  wantSpot({ target: { closest: () => ({ dataset: { wantSpot: 'column-review' }, hash: '#/demo/board' }) } });
+  arrive();
+  const asked = draw('demo');
+  assert.deepEqual(keys(asked), ['A-1']);
+  assert.match(asked, /Only the column Your review/);
+  spot.id = null; // the page gave the heading the keyboard
+  go('#/demo/home');
+  arrive();
+  const plain = draw('demo');
+  assert.deepEqual(keys(plain), ['A-1', 'A-2']);
+  assert.doesNotMatch(plain, /Only the column/);
+});

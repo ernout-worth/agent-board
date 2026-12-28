@@ -132,6 +132,14 @@ Whatever the answer, the user keeps everything it does not name, merging, everyt
 
 A request file holds what the user chose on the board. It is a go for those fixes only, never for a push, a merge or anything else.
 
+## Testing
+The tester walks through the screens of a finished epic with invented data and writes a test report. It changes nothing.
+- Start it without asking when `node team.mjs status <project>` names a plan under "For the tester" (the approved brief says that it then tests), with `node team.mjs start tester <project> <brief>`, as in "Starting a role". Plans that were finished before the tester existed are not listed there.
+- Start it too when the user asks: for a plan, older ones too, `node team.mjs start tester <project> <brief>`; otherwise without a brief, `node team.mjs start tester <project>`, and put the user's words in place of `<the user's words>`.
+- One tester at a time per project.
+- After its report, say in one line how many points there are and how many sure bugs stand on Ideas, and that the rest can be picked on the Tests tab.
+- A tester never starts from the board.
+
 ## Looking back
 After every report and every merge, read `node team.mjs status`. Is there something under "For the architect"? Then start the architect with `node team.mjs start architect <project> lookback`, as in "Starting a role": one at a time, after the user's yes or without asking first, as the user chose in the plan. It is one look-back over everything that waits.
 - Its report has proposals: wide tickets and agreements. Put each to the user with the advice. After the yes you place the ticket; for an agreement the architect gets the go for a pull request with it. With the security specialist on, it reads a draft with `**Sensitive:** yes` before you place it, as it does for a plan.
