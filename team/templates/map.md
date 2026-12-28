@@ -10,6 +10,9 @@ answer on the board has no ticket and keeps the next free number. Where an older
 next free number", this rule applies. Old decisions stay where they are.
 A project may also have the folder docs/map/, with a file per ticket in this same format (AB-212.md):
 what a ticket adds goes there, and the board reads all of them with this file as one map.
+A part of your own may say where it runs, on one line: "- runs: Web server", in words the user
+knows, never an address, a machine name or an account. It also holds for the parts in it that have
+no line of their own. A part outside has none. Without the line the board says it is not known.
 -->
 # When something happens
 1. **Something comes in.** Who or what starts it, in one sentence.
@@ -27,6 +30,7 @@ What it is to us, in one sentence.
 ## Our part
 What it does, in one sentence.
 - place: middle
+- runs: Web server
 - steps: 2 A
 - technical: The.Name.In.Code
 - does: One thing it does.
@@ -46,6 +50,7 @@ What a customer can order, in one sentence.
 ## Payments
 How an order gets paid, in one sentence.
 - place: in Our part, module
+- runs: The phone of the customer
 - technical: payments/
 - does: Takes the payment for an order.
 - never: Changes an order.

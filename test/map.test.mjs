@@ -11,7 +11,7 @@ import { readBriefs } from '../src/local.mjs';
 import { mapOf } from '../src/project.mjs';
 import { findProject, newCode, newProject, withCodes } from '../src/setup.mjs';
 import { renameProject, startProject, startSteps } from '../src/start.mjs';
-import { openText, startInstructions } from '../src/team.mjs';
+import { mapSummary, openText, startInstructions } from '../src/team.mjs';
 import { demoProject, issue, pull } from './demo.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'agent-board-'));
@@ -210,4 +210,64 @@ test('an open question with numbered answers has them as options, and a line it 
   const lettered = parseMap(`${head}- One: How long?\n  a) 30 days.\n  b) 14 days.`);
   assert.deepEqual(lettered.problems.map((p) => p.line), [6, 7]);
   assert.match(lettered.problems[0].text, /not understood/);
+});
+
+const parts = (...all) => parseMap(`# Parts\n${all.map((p) => `## ${p.join('\n')}`).join('\n')}`);
+const runsOf = (map) => map.parts.map((p) => [p.name, p.runs]);
+
+test('a part says where it runs, and one that holds others says it for those without a line of their own', () => {
+  const map = parts(['Shop', '- place: middle', '- runs: Web server'], ['Till', '- place: in Shop'], ['Cart', '- place: in Shop', '- runs: The phone'], ['Stock', '- place: middle']);
+  assert.deepEqual(map.problems, []);
+  assert.deepEqual(runsOf(map), [['Shop', 'Web server'], ['Till', 'Web server'], ['Cart', 'The phone'], ['Stock', null]]);
+});
+
+test('a part takes the line of the nearest part that holds it, and parts in each other do not go round for ever', () => {
+  const map = parts(['Shop', '- place: middle', '- runs: A'], ['Web', '- place: middle, in Shop', '- runs: B'], ['Page', '- place: middle, in Web'], ['Deep', '- place: in Page']);
+  assert.deepEqual(map.parts.map((p) => p.runs), ['A', 'B', 'B', 'B']);
+  const round = parts(['One', '- place: middle, in Two'], ['Two', '- place: middle, in One']);
+  assert.deepEqual(round.parts.map((p) => p.runs), [null, null]);
+});
+
+test('a part that is outside runs nowhere, and takes no line from a part that holds it', () => {
+  const map = parts(['Shop', '- place: middle', '- runs: A'], ['Bank', '- place: in Shop, outside']);
+  assert.deepEqual([map.problems, map.parts.map((p) => p.runs)], [[], ['A', null]]);
+});
+
+test('the same words with other capitals are one place, written as the map wrote it first', () => {
+  const map = parts(['Till', '- place: middle'], ['Shop', '- place: middle', '- runs: web server'], ['Till two', '- place: middle', '- runs: Web Server']);
+  assert.deepEqual(map.parts.map((p) => p.runs), [null, 'web server', 'web server']);
+});
+
+test('a second `runs:` line under one part, and one under a part outside, are mistakes with their line', () => {
+  const twice = parseMap('# Parts\n## Till\n- place: middle\n- runs: A\n- runs: B\n## Stock\n- runs: C\n- place: middle');
+  assert.deepEqual(twice.problems, [{ line: 5, text: '"Till" already says where it runs.' }]);
+  assert.deepEqual(twice.parts.map((p) => p.runs), ['A', 'C']);
+  // `outside` may be said after the line.
+  const out = parseMap('# Parts\n## Till\n- place: middle\n## Bank\n- runs: Elsewhere\n- place: right, outside');
+  assert.deepEqual(out.problems, [{ line: 5, text: '"Bank" is outside: the map only says where your own parts run.' }]);
+  assert.equal(out.parts[1].runs, null);
+});
+
+test('a line that is not understood names `runs`, and a `runs:` line without words is one', () => {
+  const map = parseMap('# Parts\n## Till\n- place: middle\n- runs:');
+  assert.deepEqual(map.problems, [{ line: 4, text: 'This line is not understood. Use place, runs, steps, technical, does, never, inside, text, stories, "from <part>:" or "to <part>:".' }]);
+});
+
+test('the template and a map without any `runs:` line have no mistake, and the rest reads as before', () => {
+  const map = parseMap(template);
+  assert.deepEqual(map.problems, []);
+  assert.deepEqual(map.parts.map((p) => p.runs), [null, 'Web server', 'Web server', 'The phone of the customer', 'Web server']);
+  const without = parseMap(template.replace(/^- runs:.*\n/gm, ''));
+  assert.deepEqual(without.problems, []);
+  assert.ok(without.parts.every((p) => p.runs === null));
+  const rest = (m) => ({ ...m, parts: m.parts.map(({ runs, line, ...p }) => p) });
+  assert.deepEqual(rest(map), rest(without));
+});
+
+test('the map check says how many of its own parts have a place', () => {
+  const summary = (...all) => mapSummary(parts(...all));
+  const outside = ['Bank', '- place: right, outside'];
+  assert.match(summary(['Shop', '- place: middle', '- runs: A'], ['Till', '- place: in Shop'], ['Stock', '- place: middle'], outside), / 2 of 3 parts say where they run\. It names no modules\.$/);
+  assert.match(summary(['Shop', '- place: middle', '- runs: A'], ['Stock', '- place: middle'], outside), / 1 of 2 parts says where it runs\. /);
+  assert.match(summary(['Shop', '- place: middle'], outside), / It does not say where the parts run\. /);
 });
