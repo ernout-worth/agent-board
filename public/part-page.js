@@ -3,6 +3,7 @@ import { waitingOf } from './decision.js';
 import { docCardHtml } from './docs.js';
 import { esc } from './markdown.js';
 import { partsOf } from './parts.js';
+import { partRisks } from './security-view.js';
 import { cardRowHtml, waitNote } from './waiting.js';
 
 const SHOWN = 3;
@@ -70,6 +71,9 @@ export function partPageHtml(d, r, map, part, ui, drawn) {
         waiting.length ? `<h3>Waiting for you here</h3><ul class="rows">${waiting.slice(0, SHOWN).map((c) => cardRowHtml(r.project, c, waitNote(c))).join('')}</ul>${more(waiting.length, 'waiting')}` : ''}${
         loose ? `<p class="muted">${many(loose, 'ticket')} without an epic</p>` : ''}<p><a href="${at('board')}">These tickets on Board →</a></p>`);
   }
+
+  const risks = partRisks(d, r, part, ui);
+  if (risks.n) add('page-risks', many(risks.n, 'risk'), 'Risks', risks.n, risks.html);
 
   const unread = adr.unread + design.unread;
   return `<div class="m-page m-part-page"><a class="m-back" href="${at('specs')}">${ui.ic('back')}The map of ${esc(d.name)}</a>

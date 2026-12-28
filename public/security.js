@@ -25,6 +25,25 @@ export const withoutComments = (text) => text.replace(/<!--(?:(?!<!--)[\s\S])*?-
   return alone ? c.replace(/[^\n]/g, '') : c;
 });
 
+const MAKING = ['building', 'prereview', 'review'];
+
+/**
+ * Where a measure stands, from what the specialist wrote and the column of its ticket (`cards` of the board).
+ * Only "built, seen" of the specialist gives 'built': a merged ticket is 'merged', which is merged and not seen.
+ * 'closed': the ticket is closed and the board sees no merged pull request for it.
+ * 'unknown': the board does not have the ticket, or could not read what was written, so it says nothing.
+ * 'waiting': no ticket, or one nobody is building.
+ */
+export function measureState(measure, cards = []) {
+  if (measure.state === 'built') return { state: 'built', card: null };
+  if (measure.state !== 'ticket') return { state: measure.odd ? 'unknown' : 'waiting', card: null };
+  const card = cards.find((c) => c.number === measure.ticket) ?? null;
+  if (!card) return { state: 'unknown', card };
+  if (MAKING.includes(card.column)) return { state: 'building', card };
+  if (card.column === 'done' && !card.dropped) return { state: [card.pr, ...(card.otherPrs ?? [])].some((p) => p?.state === 'MERGED') ? 'merged' : 'closed', card };
+  return { state: 'waiting', card };
+}
+
 /**
  * Every line of the file is read into the model or named in `problems` with its number: none is skipped or
  * joined to another without that. `parts` are the names of the parts of the map; without them `Part` is not checked.
@@ -33,7 +52,12 @@ export const withoutComments = (text) => text.replace(/<!--(?:(?!<!--)[\s\S])*?-
  */
 export function parseSecurity(text, { parts = null } = {}) {
   const model = { updated: null, wholeLook: null, risks: [], sections: { how: '', data: '', open: '' }, problems: [] };
-  const wrong = (line, text) => model.problems.push({ line, text });
+  const wrong = (line, text) => {
+    const problem = { line, text };
+    model.problems.push(problem);
+    return problem;
+  };
+  const ends = []; // where what stands under a risk heading stops: the next risk heading, or the next of the four parts
   const lines = withoutComments(String(text ?? '').replace(/^\uFEFF/, '')).split(/\r?\n/);
   const kept = { how: [], data: [], open: [] };
   const blocks = []; // the risks in the new form, each with its fields as written
@@ -44,6 +68,12 @@ export function parseSecurity(text, { parts = null } = {}) {
   let last = null; // what a line that runs on, or a line under it, goes with
   let hasList = false;
   let titled = false;
+
+  /** A line that is not understood may hold the state of the measure above it: then that state is not "nothing". */
+  const lost = (n, line) => {
+    if (block?.measures.length && /\[\s*(built|done|ticket)(?![\w-])|\bbuilt,\s*seen\b|\bticket\s*#\d/i.test(line)) block.measures.at(-1).odd = true;
+    wrong(n, NOT_UNDERSTOOD);
+  };
 
   const dates = (n, line) => {
     const name = DATE_LINE.exec(line)[1].toLowerCase();
@@ -66,6 +96,7 @@ export function parseSecurity(text, { parts = null } = {}) {
     const h2 = /^##\s+(.+)$/.exec(line);
     if (h2) {
       section = SECTIONS[h2[1].toLowerCase()] ?? 'unknown';
+      if (section !== 'unknown') ends.push(n);
       block = last = null;
       if (section === 'risks') hasList = true;
       if (section === 'unknown') {
@@ -89,6 +120,7 @@ export function parseSecurity(text, { parts = null } = {}) {
     }
 
     if (line.startsWith('#')) {
+      if (/^#{3,}\s*Risk\b/i.test(line)) ends.push(n);
       const h3 = /^###\s+Risk\s+(\d+):\s*(.+)$/i.exec(line);
       last = null;
       block = { line: n, number: h3 ? Number(h3[1]) : null, title: h3 ? h3[2] : line.replace(/^#+\s*/, ''), fields: {}, measures: [] };
@@ -113,7 +145,7 @@ export function parseSecurity(text, { parts = null } = {}) {
       if (last && indent > last.indent && !own) last.value = `${last.value} ${line}`.trim();
       else {
         last = null;
-        wrong(n, NOT_UNDERSTOOD);
+        lost(n, line);
       }
       return;
     }
@@ -137,7 +169,12 @@ export function parseSecurity(text, { parts = null } = {}) {
       last = { line: n, indent, value: field[2], measure: true };
       block.measures.push(last);
     } else if (key && Object.hasOwn(FIELDS, key)) {
-      if (block.fields[key]) wrong(n, `"${FIELDS[key]}" is there twice in this risk.`);
+      if (block.fields[key]) {
+        // Two levels that differ are no estimate: the board cannot choose the lower one for the reader.
+        const first = (v) => /^\w*/.exec(v)[0].toLowerCase();
+        if ((key === 'chance' || key === 'impact') && first(field[2]) !== first(block.fields[key].value)) block.fields[key].clash = true;
+        wrong(n, `"${FIELDS[key]}" is there twice in this risk.`);
+      }
       else last = block.fields[key] = { line: n, indent, value: field[2] };
     } else if (DATE_LINE.test(item)) {
       wrong(n, 'Write this as a line of its own, without "- ", above the first risk.');
@@ -149,23 +186,30 @@ export function parseSecurity(text, { parts = null } = {}) {
       model.risks.push(last);
       block = null;
     } else {
-      wrong(n, NOT_UNDERSTOOD);
+      lost(n, item);
     }
   });
 
   for (const [name, own] of Object.entries(kept)) model.sections[name] = own.join('\n').trim();
   if (!hasList) wrong(1, 'There is no heading "## Risks and what we do about them".');
-  model.risks = model.risks.map((r) => (r.old ? oldRisk(r) : newRisk(r, parts, wrong)));
+  const aside = new Set(); // problems that say nothing about whether a line was read
+  model.risks = model.risks.map((r) => (r.old ? oldRisk(r) : newRisk(r, parts, wrong, aside)));
+  // Counted by the lines a risk heading holds, so a line that fell out of its risk still keeps it from being covered.
+  for (const r of model.risks) {
+    if (r.against !== null) continue;
+    const end = Math.min(Infinity, ...ends.filter((n) => n > r.line));
+    r.unread = new Set(model.problems.filter((p) => !aside.has(p) && p.line >= r.line && p.line < end).map((p) => p.line)).size;
+  }
   model.problems.sort((a, b) => a.line - b.line);
   return model;
 }
 
 function oldRisk({ line, value }) {
   const [, title, against = ''] = /^(.*?)(?:\s*\bAgainst it:\s*(.*))?$/s.exec(value);
-  return { line, number: null, title, against, who: null, wants: null, parts: [], chance: null, impact: null, estimated: null, measures: [] };
+  return { line, number: null, title, against, who: null, wants: null, parts: [], chance: null, impact: null, estimated: null, measures: [], unread: 0 };
 }
 
-function newRisk({ line, number, title, fields, measures }, parts, wrong) {
+function newRisk({ line, number, title, fields, measures }, parts, wrong, aside) {
   for (const [key, name] of Object.entries(FIELDS)) if (!fields[key]?.value) wrong(fields[key]?.line ?? line, `This risk has no "${name}".`);
   const value = (key) => fields[key]?.value || null;
 
@@ -176,13 +220,13 @@ function newRisk({ line, number, title, fields, measures }, parts, wrong) {
     const several = m && /^(?:(?:or|to)\s+(?:low|medium|high)\b|(?:low|medium|high)(?:\s*(?:[,;:/]|$)|\s+(?:or|to)\b))/i.test(m[2]);
     if (!m || several) wrong(fields[key].line, `"${FIELDS[key]}" is low, medium or high, then a full stop and the reason.`);
     else if (!m[2]) wrong(fields[key].line, `"${FIELDS[key]}" has no reason.`);
-    return m && !several ? { level: m[1].toLowerCase(), reason: m[2] } : null;
+    return m && !several && !fields[key].clash ? { level: m[1].toLowerCase(), reason: m[2] } : null;
   };
 
   const named = (value('part') ?? '').split(',').map((p) => noStop(p.trim())).filter(Boolean);
   if (parts) {
     const known = new Set(['whole product', ...parts.map((p) => p.toLowerCase())]);
-    for (const p of named) if (!known.has(p.toLowerCase())) wrong(fields.part.line, `"${p}" is not a part on the map.`);
+    for (const p of named) if (!known.has(p.toLowerCase())) aside.add(wrong(fields.part.line, `"${p}" is not a part on the map.`));
   }
   const estimated = value('estimated') && noStop(value('estimated'));
   if (estimated && !isDate(estimated)) wrong(fields.estimated.line, '"Estimated" is a date: YYYY-MM-DD.');
@@ -193,6 +237,7 @@ function newRisk({ line, number, title, fields, measures }, parts, wrong) {
     chance: estimate('chance'), impact: estimate('impact'),
     estimated: estimated && isDate(estimated) ? estimated : null,
     measures: measures.map((m) => measure(m, wrong)),
+    unread: 0,
   };
 }
 
@@ -200,7 +245,7 @@ function newRisk({ line, number, title, fields, measures }, parts, wrong) {
  * "<what> [<state>] Proof: <proof>". The square brackets of a link or of code are no state, except when the state
  * itself is written as a link before the proof: "[ticket #12](...)".
  */
-function measure({ line, value }, wrong) {
+function measure({ line, value, odd }, wrong) {
   const bare = value.replace(/`[^`]*`/g, (c) => ' '.repeat(c.length));
   const proofAt = /\bProof:/.exec(bare)?.index ?? bare.length;
   const states = [...bare.matchAll(/\[([^[\]]*)\](\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\])?/g)]
@@ -219,6 +264,13 @@ function measure({ line, value }, wrong) {
   else if (/^built\b/i.test(state)) wrong(line, 'A built measure says when it was seen: "[built, seen <YYYY-MM-DD>]".');
   else if (state) wrong(line, `"[${state}]" is not a state. Use "[built, seen <YYYY-MM-DD>]", "[ticket #<number>]" or nothing.`);
 
+  if (!out.state) {
+    // Written, but not as a state: the board does not know where the measure stands, which is not "not started".
+    const before = value.slice(0, proofAt).trim();
+    const loose = /\[\s*(built|ticket\s*#)(?![\w-])[^\]]*$|`\s*\[(built,[^\]`]*|ticket\s*#\d+)\]\s*`\s*\.?$|(\((built|done|ticket)(?![\w-])[^)]*\)|\[(built|done)(?![\w-])[^\]]*\](\([^)]*\))?|\bbuilt,\s*seen\s+\d{4}-\d\d-\d\d|[–—]\s*(built|done)|\bticket\s*#\d+)\s*\.?$/i.test(before);
+    if (loose && !states.length) wrong(line, 'What looks like the state of this measure is not read. Write it as "[built, seen <YYYY-MM-DD>]" or "[ticket #<number>]".');
+    if (odd || loose || states.some((s) => s[1].trim())) out.odd = true;
+  }
   if (!out.text) wrong(line, 'This measure does not say what makes the risk smaller.');
   if (out.state === 'built' && !out.proof) wrong(line, 'A built measure names its proof after "Proof:".');
   return out;

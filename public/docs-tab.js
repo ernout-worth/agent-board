@@ -47,11 +47,13 @@ function chooseView(value, focus) {
   render();
   $(focus)?.focus();
 }
+/** "All" or "High, not fully covered" on Security, per project, as long as the page is. */
+const securityShown = new Map();
 let docQueryFor = '';
 export const drawDocs = (d, r) => {
   // Each tab starts with an empty search.
   if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docQueryFor] = ['', `${r.project}/${r.view}`];
-  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project) });
+  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project), show: securityShown.get(r.project) });
 };
 
 $('view').addEventListener('input', (e) => {
@@ -69,8 +71,15 @@ $('view').addEventListener('change', (e) => {
   if (e.target.id === 'specs-flow') lookAt({ flow: Number(e.target.value) }, 'specs-flow');
 });
 $('view').addEventListener('click', (e) => {
+  // Before the part filter: one button can set both, and choosing the part draws the page.
+  const show = e.target.closest('[data-security-show]');
+  if (show) securityShown.set(route().project, show.dataset.securityShow);
   const button = e.target.closest('[data-part-show]');
   if (button) choosePart(button.dataset.partShow, button.dataset.then);
+  else if (show && !show.hasAttribute('data-part-choose')) {
+    render();
+    $(show.id)?.focus();
+  }
   // On the page of a module: a link to ADR or Design system opens it with this part chosen, a count goes to its block.
   const link = e.target.closest('[data-part-choose]');
   if (link) keepPart(link.dataset.partChoose);

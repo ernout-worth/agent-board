@@ -6,7 +6,7 @@ import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
-import { groupsOf, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
+import { groupsOf, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
 
@@ -39,8 +39,142 @@ const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.
 // An answer that is on its way, so the row under "Waiting for you" counts two of the three questions with options.
 const ASKED_BEFORE = { n: 1, kind: 'answer', tab: 'specs', path: 'docs/map.md', question: 'Customer: May someone order without giving a phone number?', title: 'May someone order without giving a phone number?', choice: 'Yes, the number is optional.', advised: true, own: '', text: 'Yes, the number is optional.', issue: 199, status: 'taken' };
 
-// An invented security document for the demo shop.
-const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
+// An invented threat model for the demo shop: nine attacks, with a measure in every state.
+const SECURITY = [
+  '# Security of the demo shop',
+  '',
+  'Updated: 2026-12-09, by the security specialist.',
+  '',
+  '## How security works',
+  '- Login: by an email address and a one-time link. The shop keeps no passwords for customers.',
+  '- Rights: the warehouse only reads orders.',
+  '',
+  '## Risks and what we do about them',
+  'Threat model: updated 2026-12-09, because the plan “Gift wrapping” brought a new kind of sensitive data: the text a customer writes on the card',
+  'Looked at as a whole: 2026-12-01',
+  '',
+  '### Risk 1: A customer pays less than the price',
+  '- Who: any customer',
+  '- Wants: an order for less money',
+  '- Part: Checkout, Cart',
+  '- Chance: high. The price travels through the customer\'s own browser, so anyone can try to send another one.',
+  '- Impact: medium. Money lost per order, and no data of other people.',
+  '- Estimated: 2026-12-09',
+  '- Measure: The server calculates every amount again at payment. [built, seen 2026-12-09] Proof: [ADR-0003](adr/0003-prices-in-cents.md), the test "a changed price is refused"',
+  '- Measure: A discount code is checked on the server, once per order. [ticket #1] Proof: #1',
+  '- Measure: A test that tries to change the price in the page. [ticket #3] Proof: #3',
+  '',
+  '### Risk 2: A customer reads the orders of someone else',
+  '- Who: a customer who is logged in',
+  '- Wants: names, addresses and orders of other customers',
+  '- Part: Accounts',
+  '- Chance: medium. The number of an order is in the address of its page.',
+  '- Impact: high. Names and addresses of other people.',
+  '- Estimated: 2026-12-09',
+  '- Measure: Every order is looked up by the signed-in customer. [built, seen 2026-12-09] Proof: the order lookup',
+  '- Measure: Order numbers cannot be guessed. [built, seen 2026-12-09] Proof: the order number generator',
+  '',
+  '### Risk 3: Card data leaks from the shop',
+  '- Who: someone who gets into the server of the shop',
+  '- Wants: card numbers to use or sell',
+  '- Part: Checkout',
+  '- Chance: low. The shop never receives a card number.',
+  '- Impact: high. Money of customers.',
+  '- Estimated: 2026-12-09',
+  '- Measure: The payment provider takes the card on its own page. [built, seen 2026-12-09] Proof: the checkout',
+  '- Measure: No log keeps what the payment provider sends back. [built, seen 2026-12-09] Proof: the logging setup',
+  '',
+  '### Risk 4: A stranger logs in to the shop admin as a member of staff',
+  '- Who: someone with a leaked or guessed password',
+  '- Wants: to change prices and read every order',
+  '- Part: Shop',
+  '- Chance: high. Staff log in with a password only, and the shop admin opens from anywhere.',
+  '- Impact: high. One account changes every price and reads every order and address.',
+  '- Estimated: 2026-12-09',
+  '- Measure: Every member of shop staff logs in with a second step.',
+  '- Measure: The shop admin opens only from the address of the shop.',
+  '',
+  '### Risk 5: Someone orders more than there is in stock',
+  '- Who: a buyer who orders many at once, by hand or with a program',
+  '- Wants: stock the shop cannot deliver',
+  '- Part: Cart, Catalogue',
+  '- Chance: medium. Nothing stops the same order twice in a second.',
+  '- Impact: medium. Orders that must be cancelled.',
+  '- Estimated: 2026-12-09',
+  '- Measure: The stock is lowered in the same step as the order. [built, seen 2026-12-09] Proof: the order step',
+  '- Measure: The cart takes no more than there is. [built, seen 2026-12-09] Proof: the cart',
+  '- Measure: A limit on how many one order can hold. [ticket #2] Proof: #2',
+  '',
+  '### Risk 6: Text typed in a search or form field is run as a command',
+  '- Who: any visitor',
+  '- Wants: to read or change data in the shop',
+  '- Part: Catalogue',
+  '- Chance: low. The shop asks its database with fixed questions.',
+  '- Impact: high. Every record of the shop.',
+  '- Estimated: 2026-12-09',
+  '- Measure: Questions to the database never hold typed text. [built, seen 2026-12-09] Proof: the database layer',
+  '- Measure: Typed text is shown as text. [built, seen 2026-12-09] Proof: the page templates',
+  '- Measure: A test tries the usual tricks. [built, seen 2026-12-09] Proof: the test "a typed command stays text"',
+  '',
+  '### Risk 7: Order mail goes to someone who is not the customer',
+  '- Who: someone who knows the mail address of a customer',
+  '- Wants: that customer\'s order mails and the links in them',
+  '- Part: Whole product',
+  '- Chance: medium. An address is typed once and never checked.',
+  '- Impact: high. The links in a mail open the order.',
+  '- Estimated: 2026-12-09',
+  '- Measure: A new address is confirmed by mail first. [built, seen 2026-12-09] Proof: the sign-up step',
+  '- Measure: A link in a mail stops working after a week. [ticket #193] Proof: #193',
+  '',
+  '### Risk 8: A gift text is used to send abuse',
+  '- Who: a customer',
+  '- Wants: to send someone abuse or a link in the name of the shop',
+  '- Part: Checkout',
+  '- Chance: low. Few people order a gift for a stranger.',
+  '- Impact: medium. The shop looks bad.',
+  '- Estimated: 2026-12-09',
+  '- Measure: A gift text is short and holds no link. [built, seen 2026-12-09] Proof: the gift form',
+  '',
+  '### Risk 9: A member of staff sees more than the role allows',
+  '- Who: someone of shop staff',
+  '- Wants: to see or change what is only for the owner',
+  '- Part: Shop, Accounts, Mail',
+  '- Chance: low. There are two roles and both are small.',
+  '- Impact: medium. Takings and addresses of customers.',
+  '- Estimated: 2026-12-09',
+  '- Measure: Every page of the shop admin asks for the role. [built, seen 2026-12-09] Proof: the admin pages',
+  '- Measure: Only the owner sends mail to all customers. [built, seen 2026-12-09] Proof: the mail page',
+  '- Measure: A test signs in as staff and tries every page. [built, seen 2026-12-09] Proof: the test "staff sees only its own pages"',
+  '',
+  '## Sensitive data',
+  '- Email addresses and delivery addresses of customers.',
+  '- Order history.',
+  '',
+  '## Open',
+  '- How long do we keep the orders of a customer who left?',
+  '- May the warehouse see the text on a gift card?',
+  '',
+].join('\n');
+
+// A file in the form of before the threat model, for the second project: one line per risk.
+const OLD_SECURITY = [
+  '# Security of the demo greenhouse',
+  '',
+  '## How security works',
+  '- Login: none. The planner runs on one computer.',
+  '',
+  '## Risks and what we do about them',
+  '- Someone opens the vents from outside. Against it: the climate computer listens on the home network only.',
+  '- A sensor sends a wrong temperature and the plants get too warm. Against it: two sensors must agree before a vent closes.',
+  '- The watering list is lost. Against it: a copy every night.',
+  '',
+  '## Sensitive data',
+  '- The times someone is at home.',
+  '',
+  '## Open',
+  '- Who may change the watering times?',
+  '',
+].join('\n');
 
 // Two requests on documents of the demo that stay as they are: one the team has taken, and one whose pull request waits.
 const ON_DOCS = [
@@ -204,15 +338,18 @@ const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', des
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
 
+const greenhouseDocs = () =>
+  readDocs({ defaultBranchRef: { name: 'main' }, security: { oid: createHash('sha1').update(OLD_SECURITY).digest('hex'), byteSize: OLD_SECURITY.length, isBinary: false, isTruncated: false, text: OLD_SECURITY } }, 'example/greenhouse');
+
 /**
  * A second invented project, with nothing that waits for the user, so the overview has a block and a quiet project.
  * AGENT_BOARD_DEMO_PROJECTS=1 leaves it out, to see the board with one project.
  */
 function quietProject() {
   return {
-    project: { id: 'greenhouse', name: 'Greenhouse', code: 'GR33', repo: 'example/greenhouse', dir: '.', designs: null, roles: [] },
+    project: { id: 'greenhouse', name: 'Greenhouse', code: 'GR33', repo: 'example/greenhouse', dir: '.', designs: null, roles: ['security'] },
     github: () => ({
-      readme: null, map: null, docs: [], isPrivate: false, external: {}, releases: releasesOf({ doc: releaseDoc(NONE, 'example/greenhouse'), repo: 'example/greenhouse' }),
+      readme: null, map: null, docs: greenhouseDocs(), isPrivate: true, external: {}, releases: releasesOf({ doc: releaseDoc(NONE, 'example/greenhouse'), repo: 'example/greenhouse' }),
       issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }],
       prs: [],
     }),
@@ -315,7 +452,7 @@ export function demoProject() {
   };
   const applied = () => {
     const changes = {};
-    for (const r of asked.filter((x) => age(x) >= 40_000)) {
+    for (const r of asked.filter((x) => age(x) >= 40_000 && x.kind !== 'ticket')) {
       // A decision in the specs that links to an ADR changes that ADR in the same pull request.
       const [tab, path] = r.tab === 'specs' ? ['adr', r.linked] : [r.tab, r.path];
       if (!path) continue;
@@ -370,7 +507,7 @@ export function demoProject() {
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
     requestIssue: () => ({ number: 600 + asked.length }),
-    requests: () => [...[ASKED_BEFORE, ...ON_DOCS].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 700 + r.n } : {}) }))],
+    requests: () => [...[ASKED_BEFORE, ...ON_DOCS].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 && r.kind !== 'ticket' ? { status: 'pr', pr: 700 + r.n } : {}) }))],
     merge: (number) => mergedPrs.add(number),
     order: [],
     // A typed idea lives in memory and starts under No epic. After 20 seconds the demo plays the lead and sorts it under the epic of the demo.
@@ -457,7 +594,7 @@ export function demoProject() {
         // Two more in Pre-review, so each line about a reviewer is there: at work, stopped without a report, and with one that is not right.
         pull(431, 'Shorter subjects for the mail', { branch: 'feature/mail-subjects' }),
         pull(432, 'Round prices the same way everywhere', { branch: 'feature/round-prices' }),
-        ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(700 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
+        ...asked.filter((r) => age(r) >= 20_000 && r.kind !== 'ticket').map((r) => pull(700 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
         pull(423, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
         pull(424, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }], mergeable: 'CONFLICTING' }), // its checks still run and main moved on: it can't be merged, and the conflict is a point to fix
         pull(25, 'DEMO-11 · Product photos', { closes: [], state: 'MERGED', mergedAt: hours(3), branch: 'feature/demo-11-photos' }), // merged, but it did not say Closes: the issue is still open
