@@ -1,4 +1,4 @@
-// The page of one module on Specs: its part of the map, and everything that names it. Text in, text out: specs.js hands over what it drew from the map.
+// The page of one part on Specs: its part of the map, and everything that names it. Text in, text out: specs.js hands over what it drew from the map.
 import { waitingOf } from './decision.js';
 import { docCardHtml } from './docs.js';
 import { esc } from './markdown.js';
@@ -30,7 +30,9 @@ export function partPageHtml(d, r, map, part, ui, drawn) {
   const held = heldBy(d, map, part);
   const { adr, design, decisions, tickets } = held;
   const at = (view, item) => esc(ui.href({ project: r.project, view, item }));
-  const choose = (view, text) => `<a href="${at(view)}" data-part-choose="m:${esc(part.name)}">${text}</a>`;
+  // The filter of ADR and Design system knows modules only; any other part is under "Other parts".
+  const choice = part.module && !part.outside ? `m:${part.name}` : 'other';
+  const choose = (view, text) => `<a href="${at(view)}" data-part-choose="${esc(choice)}">${text}</a>`;
   const block = (id, title, n, html) => `<section class="p-block" id="${id}" tabindex="-1" aria-labelledby="${id}-title"><h2 id="${id}-title">${title} <span class="count">${n}</span></h2>${html}</section>`;
   const counts = [];
   const blocks = [];
@@ -39,8 +41,10 @@ export function partPageHtml(d, r, map, part, ui, drawn) {
     blocks.push(block(id, ...rest));
   };
 
+  // What is over the first three folds away on the page itself: nothing of the part is only somewhere else.
+  const more = (id, n, words, html) => `<details class="rest" data-fold-id="${id}"${ui.folds?.[id] ? ' open' : ''}><summary>${n} more ${words}</summary>${html}</details>`;
   const open = [...held.proposed.map(drawn.proposal), ...held.questions.map(drawn.question)];
-  if (open.length) add('page-open', many(open.length, 'open question'), 'Open questions', open.length, `<ul class="m-asks m-open tone">${open.slice(0, SHOWN).join('')}</ul>${open.length > SHOWN ? `<p class="muted">${choose('specs', `${open.length - SHOWN} more on Specs`)}</p>` : ''}`);
+  if (open.length) add('page-open', many(open.length, 'open question'), 'Open questions', open.length, `<ul class="m-asks m-open tone">${open.slice(0, SHOWN).join('')}</ul>${open.length > SHOWN ? more('page/open', open.length - SHOWN, 'open', `<ul class="m-asks m-open tone">${open.slice(SHOWN).join('')}</ul>`) : ''}`);
 
   const cards = (side, view) => (side.mine.length ? `<ul class="rules">${side.mine.slice(0, SHOWN).map((c) => docCardHtml(c.x, side.tab, r, ui, c.found)).join('')}</ul>` : '');
   const whole = (n) => (n ? `, and ${n} for the whole product` : '');
@@ -53,8 +57,10 @@ export function partPageHtml(d, r, map, part, ui, drawn) {
   if (decided) {
     const left = Math.max(0, SHOWN - adr.mine.length);
     const inMap = decisions.slice(0, left);
+    // A decision of the map that is a card further down than the three shown is listed here with the rest.
+    const folded = [...decisions.slice(left), ...map.decisions.filter((x) => x.parts.includes(part.slug) && adr.mine.slice(SHOWN).some((c) => x.url?.endsWith(c.x.name)))];
     add('page-decisions', `${many(decided, 'decision')}${whole(adr.whole)}`, 'Decisions', decided,
-      `${cards(adr, 'adr')}${inMap.length ? `<ul class="m-cards">${inMap.map(drawn.decision).join('')}</ul>` : ''}${decisions.length > left ? `<p class="muted">${choose('specs', `${decisions.length - left} more in the map, on Specs`)}</p>` : ''}${rest(adr, 'adr', 'ADR')}`);
+      `${cards(adr, 'adr')}${inMap.length ? `<ul class="m-cards">${inMap.map(drawn.decision).join('')}</ul>` : ''}${folded.length ? more('page/why', folded.length, 'in the map', `<ul class="m-cards">${folded.map(drawn.decision).join('')}</ul>`) : ''}${rest(adr, 'adr', 'ADR')}`);
   }
   if (design.mine.length) add('page-design', `${many(design.mine.length, 'design rule')}${whole(design.whole)}`, 'Design rules', design.mine.length, `${cards(design, 'design')}${rest(design, 'design', 'Design system')}`);
 
@@ -79,7 +85,7 @@ export function partPageHtml(d, r, map, part, ui, drawn) {
   return `<div class="m-page m-part-page"><a class="m-back" href="${at('specs')}">${ui.ic('back')}The map of ${esc(d.name)}</a>
     <header><p class="muted">Part</p><h1 id="detail-title" tabindex="-1">${esc(part.name)}</h1>
       <p>Everything that holds for this part of ${esc(d.name)}, on one page. The same cards as on ADR and Design system, and nothing that is not there too.</p>
-      <p class="muted">${d.map.draft ? 'The block below is this part in a draft of docs/map.md.' : `The block below is this part in docs/map.md${d.map.folder ? ' and docs/map/, the files' : ', the file'} the agents read.`} <a href="${at('specs')}" data-want-spot="whole-map">Open the whole map</a></p></header>
+      <p class="muted">${d.map.draft ? 'The block below is this part in a draft of docs/map.md.' : `The block below is this part in docs/map.md${d.map.folder ? ' and docs/map/, the files' : ', the file'} the agents read.`} <a href="${esc(ui.href({ project: r.project, view: 'specs', query: { view: 'made', part: part.slug } }))}" data-want-spot="chosen-title">Show it in the drawing</a></p></header>
     ${drawn.notices}
     <section class="p-map">${drawn.about}${drawn.facts}</section>
     ${unread ? `<p class="notice">${many(unread, 'document')} could not be read, so more may hold for this part.</p>` : ''}

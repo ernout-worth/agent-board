@@ -178,7 +178,12 @@ test('the Specs tab gives each decision Change and Withdraw, a running request o
   assert.equal((html.match(/data-req="withdraw"/g) ?? []).length, 3);
   assert.match(html, /data-req="change" data-decision="0001"[^>]*>Change<[\s\S]*data-req="withdraw" data-decision="0001"/);
   // Not under Proposed, not under Withdrawn, not in "Still open".
-  assert.doesNotMatch(html.slice(html.indexOf('<details')), /data-req=/);
+  assert.doesNotMatch(html.slice(0, html.indexOf('<details class="rest m-why"')), /data-req=/);
+  assert.doesNotMatch(html.slice(html.indexOf('<details class="rest m-withdrawn"')), /data-req=/);
+  // The decisions stand in a fold, which is open while something of yours is in it.
+  assert.doesNotMatch(html, /data-fold-id="specs\/why" open/);
+  assert.match(page({ requests: [asked({ state: 'pr', pr: { number: 12, url: null } })] }), /data-fold-id="specs\/why" open/);
+  assert.match(page({ req: { kind: 'change', decision: '0001', text: '', error: null, busy: false } }), /data-fold-id="specs\/why" open/);
   const running = page({ requests: [asked({ state: 'pr', pr: { number: 12, url: 'https://example.test/pull/12' } })] });
   assert.match(running, /id="req-said-0001" tabindex="-1"><strong>You asked to change this<\/strong>, 1 min ago: “x”\.[\s\S]*PR #12<\/a> waits for you\. The map changes once you merge it\./);
   // Only that card is held: its buttons are off, the others are not.

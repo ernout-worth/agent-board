@@ -5,12 +5,12 @@ import { specsHtml } from '../public/specs.js';
 
 const part = (name, ...lines) => `## ${name}\nThe ${name} does its thing.\n${lines.map((l) => `- ${l}`).join('\n')}\n`;
 const mapOf = (parts, more = '') => `# When someone orders\n1. **Order.** A customer orders.\n2. **Pay.** The money moves.\n\n# When someone returns\n3. **Return.** It comes back.\n\n# Parts\n\n${parts.join('\n')}\n${more}`;
-const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}`, say: (t) => t, folds: {}, requests: [] };
+const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}${r.query ? `?${new URLSearchParams(r.query)}` : ''}`, say: (t) => t, folds: {}, requests: [] };
 const page = (text, lent = {}, over = {}) => specsHtml({ id: 'x', name: 'X', repo: 'a/b', epics: [], cards: [], docs: [], briefs: [], readme: { body: '# X\n\nA small shop.\n\n## The story\nOnce.' }, map: text && { text, base: null }, ...over }, { project: 'x', view: 'specs' }, null, { ...ui, ...lent });
 const viewOf = (html) => /<section class="v-view.*<\/section>/s.exec(html.slice(0, html.search(/<section class="m-open/)))[0];
 // The blocks of the drawing and the names of its frames, in the order they are read, and one of them with all it says.
-const blocks = (html) => [...viewOf(html).matchAll(/<a class="d-(?:box|name) d-(\w+)"[^>]*><strong>([^<]+)/g)].map((m) => [m[2], m[1]]);
-const block = (html, name) => viewOf(html).split('<a class="d-').find((b) => b.includes(`<strong>${name}</strong>`)).split('</a>')[0];
+const blocks = (html) => [...viewOf(html).matchAll(/<button class="d-(?:box|name) d-([a-z]+)[^"]*"[^>]*><strong>([^<]+)/g)].map((m) => [m[2], m[1]]);
+const block = (html, name) => viewOf(html).split('<button class="d-').find((b) => b.includes(`<strong>${name}</strong>`)).split('</button>')[0];
 const words = (html) => /<details class="rest d-words".*?<\/details>/s.exec(viewOf(html))[0];
 
 const SHOP = mapOf([
@@ -65,25 +65,19 @@ test('the line above the drawing counts in words that fit', () => {
   assert.match(two('to B: x'), />2 parts and the 1 line between them</);
 });
 
-test('a block is a link to its part, and says its name, its kind and every part it talks to', () => {
+test('a block is a button that chooses its part, and says its name, its kind and every part it talks to', () => {
   const html = page(SHOP);
-  assert.match(viewOf(html), /href="#\/x\/specs\/cart" id="part-cart"/);
+  assert.match(viewOf(html), /<button class="d-box d-module" type="button" id="part-cart" data-choose-part="cart" aria-pressed="false"/);
   assert.match(block(html, 'Cart'), /class="visually-hidden">, module\. <.*<span class="d-talks">Talks to: Buyer, Checkout</s);
   assert.match(block(html, 'Store'), /, technical part\. .*Talks to: Checkout</s);
   assert.match(block(html, 'Lonely'), /Talks to no other part/);
   assert.match(viewOf(html), /<svg class="d-svg"[^>]* aria-hidden="true">/);
 });
 
-test('the part that is open is marked in the drawing', () => {
-  const html = specsHtml({ id: 'x', name: 'X', epics: [], cards: [], docs: [], map: { text: SHOP, base: null } }, { project: 'x', view: 'specs' }, 'store', ui);
-  assert.match(viewOf(html), /id="part-store" aria-current="true"/);
-  assert.equal(viewOf(html).match(/aria-current="true"/g).length, 1);
-});
-
-test('a part that holds others is a frame with its name on it, and a link too', () => {
+test('a part that holds others is a frame with its name on it, and a button too', () => {
   const holder = mapOf([part('Shop', 'place: middle'), part('Cart', 'place: in Shop, module'), part('Checkout', 'place: in Shop, module')]);
   const html = page(holder);
-  assert.match(viewOf(html), /<li class="d-holder"><a class="d-name d-grouping" href="#\/x\/specs\/shop" id="part-shop".*?<ul><li><a class="d-box/s);
+  assert.match(viewOf(html), /<li class="d-holder"><button class="d-name d-grouping" type="button" id="part-shop" data-choose-part="shop".*?<ul><li><button class="d-box/s);
   assert.match(viewOf(html), /<rect class="d-frame"/);
 });
 
@@ -95,13 +89,13 @@ test('a block gives the first sentence of a part when it fits, the panel all of 
   assert.doesNotMatch(viewOf(html), /Then much more/);
   // Too long for the block: only the narrow list shows it, and nothing is cut.
   assert.match(block(html, 'Shop'), /<span class="d-about d-cut">Takes ages/);
-  assert.match(specsHtml({ id: 'x', name: 'X', epics: [], cards: [], docs: [], map: { text, base: null } }, { project: 'x', view: 'specs' }, 'mail', ui), /<aside class="m-detail".*Then much more\. And more\./s);
+  assert.match(page(text, { at: { part: 'mail' } }), /<aside class="d-panel s-panel".*Then much more\. And more\./s);
 });
 
 test('every line of the map is in the words once, under the part that gives, with its flow and step or "in no flow"', () => {
   const html = words(page(ALL));
   assert.match(html, /<summary>All 11 lines in words<\/summary>/);
-  const items = [...html.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+  const items = [...html.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1].replace(/ <button type="button" class="d-link".*?<\/button>/, '').replace(/<[^>]+>/g, ''));
   assert.equal(items.length, 11);
   for (const text of ['in-step', 'in-loose', 'far-step', 'far-loose', 'in-other', 'inside-step', 'inside-loose', 'out-step', 'out-loose', 'lost', 'itself']) {
     assert.equal(items.filter((i) => i.includes(`: ${text} ·`)).length, 1, text);
@@ -129,7 +123,7 @@ test('names and texts of the map are escaped in the drawing, the panel and the w
 test('a map without modules says so and draws plain parts; without outside no side, and one part is drawn', () => {
   const html = page(mapOf([part('Server', 'place: middle'), part('Web', 'place: middle')]));
   assert.match(viewOf(html), /The map names no modules yet\. The architect can mark them\./);
-  assert.doesNotMatch(html, /id="part-filter"|technical part|Outside|What goes in and out\?<\/button>\./);
+  assert.doesNotMatch(html, /technical part|Outside|What goes in and out\?<\/button>\./);
   assert.deepEqual(blocks(html).map((b) => b[1]), ['part', 'part']);
   assert.deepEqual(blocks(page(mapOf([part('Only', 'place: middle')]))), [['Only', 'part']]);
   assert.match(page(SHOP), /<select id="part-filter">/);
@@ -143,27 +137,27 @@ test('a line that names no part is said to be not drawn, and the rest is drawn',
 });
 
 test('the second view draws one flow, with the parts of each step and its lines', () => {
-  const when = viewOf(page(SHOP, { view: 'when' }));
+  const when = viewOf(page(SHOP, { at: { view: 'when' } }));
   assert.match(when, /<h3>When someone orders<\/h3>/);
   assert.doesNotMatch(when, /Return\./);
   const [order, pay] = when.split('<li>').slice(1);
-  assert.match(order, /tag part">Buyer<.*tag part">Cart<.*Comes in: Buyer .*Cart: a pick/s);
-  assert.match(pay, /tag part">Checkout<.*Goes out: Checkout .*Bank: the amount/s);
-  assert.match(viewOf(page(SHOP, { view: 'when', flow: 1 })), /<h3>When someone returns<\/h3>.*Return\./s);
+  assert.match(order, />Buyer<\/button>.*>Cart<\/button>.*Comes in: Buyer .*Cart: a pick/s);
+  assert.match(pay, />Checkout<\/button>.*Goes out: Checkout .*Bank: the amount/s);
+  assert.match(viewOf(page(SHOP, { at: { view: 'when', flow: 'when-someone-returns' } })), /<h3>When someone returns<\/h3>.*Return\./s);
 });
 
 // The lines of a piece of the second view as they are seen: the arrow, without what only a screen reader hears.
 const seen = (html) => html.replace(/<span class="visually-hidden">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '');
 const linesIn = (html) => [...html.matchAll(/<(?:span|li) class="m-mini">((?:Goes out|Comes in|Inside|Outside):.*?)<\/(?:span|li)>(?=<span class="m-mini">|<li class="m-mini">|<\/div>|<\/li>|<\/ul>)/g)].map((m) => seen(m[1]));
-const whenOf = (text, flow = 0) => viewOf(page(text, { view: 'when', flow }));
+const whenOf = (text, flow) => viewOf(page(text, { at: { view: 'when', flow } }));
 
-test('a step with four parts names all four as links, and no number', () => {
+test('a step with four parts names all four as buttons, and no number', () => {
   const four = mapOf([
     part('Shop page', 'place: middle', 'steps: 1'), part('Server', 'place: middle', 'steps: 1'),
     part('Storage', 'place: middle', 'steps: 1'), part('Mail room', 'place: middle', 'steps: 1'),
   ]);
   const order = whenOf(four).split('<li>')[1];
-  assert.deepEqual([...order.matchAll(/<a class="part-link" href="#\/x\/specs\/([^"]+)"><span class="tag part">([^<]+)</g)].map((m) => [m[1], m[2]]),
+  assert.deepEqual([...order.matchAll(/<button type="button" class="d-who tag part" id="[^"]+" data-choose-part="([^"]+)" aria-pressed="false">([^<]+)</g)].map((m) => [m[1], m[2]]),
     [['shop-page', 'Shop page'], ['server', 'Server'], ['storage', 'Storage'], ['mail-room', 'Mail room']]);
   assert.doesNotMatch(order, /\+\d/);
 });
@@ -197,7 +191,7 @@ const loose = (html) => /<h3>Not part of a step \((\d+)\)<\/h3><ul class="m-plai
 
 test('every line of the map is in its step in one of the flows, or under "Not part of a step"', () => {
   const written = ['in-step', 'in-loose', 'far-step', 'far-loose', 'in-other', 'inside-step', 'inside-loose', 'out-step', 'out-loose', 'lost', 'itself'];
-  const flows = [whenOf(ALL, 0), whenOf(ALL, 1)];
+  const flows = [whenOf(ALL), whenOf(ALL, 'when-someone-returns')];
   const inSteps = flows.flatMap((html) => linesIn(/<ol class="v-steps">.*<\/ol>/s.exec(html)[0]));
   const [, count, list] = loose(flows[0]);
   assert.deepEqual([...inSteps, ...linesIn(`${list}</ul>`)].map((l) => l.split(': ').at(-1)).sort(), [...written].sort());
@@ -220,7 +214,7 @@ test('a map without flows still lists its lines', () => {
 test('names and texts of the map are escaped in the second view', () => {
   const sharp = mapOf([part('A<b', 'place: middle', 'to Sto<re: <i>one</i> [1]', 'to Sto<re: <u>two</u>'), part('Sto<re', 'place: middle')]);
   const when = whenOf(sharp);
-  assert.match(when, /tag part">A&lt;b</);
+  assert.match(when, /aria-pressed="false">A&lt;b</);
   assert.equal(when.match(/Inside: A&lt;b /g).length, 2);
   assert.equal(when.match(/<\/span> Sto&lt;re: /g).length, 2);
   assert.doesNotMatch(when, /A<b|Sto<re|<i>one|<u>two/);
@@ -228,23 +222,18 @@ test('names and texts of the map are escaped in the second view', () => {
 });
 
 test('the third view has one row per part outside, with what goes out, comes in and never', () => {
-  const io = viewOf(page(SHOP, { view: 'io' }));
+  const io = viewOf(page(SHOP, { at: { view: 'io' } }));
   const rows = io.split('<li class="v-row">').slice(1);
   assert.equal(rows.length, 2);
-  assert.match(rows[1], />Bank<.*Goes out<\/h4><ul><li>the amount <span class="muted">· from Checkout.*Comes in<\/h4><ul><li>paid or not <span class="muted">· to Checkout/s);
+  assert.match(rows[1], />Bank<\/button>.*Goes out<\/h4><ul><li>the amount <span class="muted">· from Checkout.*Comes in<\/h4><ul><li>paid or not <span class="muted">· to Checkout/s);
   assert.doesNotMatch(rows[1], /Never/);
-  assert.match(rows[0], />Buyer<.*Goes out<\/h4><p class="muted">nothing.*Never<\/h4><ul><li>Lose a pick/s);
+  assert.match(rows[0], />Buyer<\/button>.*Goes out<\/h4><p class="muted">nothing.*Never<\/h4><ul><li>Lose a pick/s);
 });
 
 test('six modules in one block that send to the same part give six lines, each with its module', () => {
   const six = mapOf([part('Mail', 'place: right, outside'), part('Shop', 'place: middle'), ...Array.from({ length: 6 }, (_, i) => part(`M${i + 1}`, 'place: in Shop, module', 'to Mail: a note'))]);
-  const io = viewOf(page(six, { view: 'io' }));
+  const io = viewOf(page(six, { at: { view: 'io' } }));
   assert.deepEqual([...io.matchAll(/· from (\w+)/g)].map((m) => m[1]), ['M1', 'M2', 'M3', 'M4', 'M5', 'M6']);
-});
-
-test('a line between two modules in one block is in "Also connected": folded, numbered, per part', () => {
-  const inside = mapOf([part('Shop', 'place: middle'), part('Cart', 'place: in Shop, module', 'to Checkout: the picks'), part('Checkout', 'place: in Shop, module')]);
-  assert.match(page(inside), /<details class="rest m-also" data-fold-id="specs\/also"><summary>Also connected \(1\)<\/summary><h4>Cart<\/h4><ul><li>→ Checkout: the picks/);
 });
 
 test('a project without a map shows "What it is" and the line that the lead can draw one', () => {
@@ -253,62 +242,117 @@ test('a project without a map shows "What it is" and the line that the lead can 
   assert.doesNotMatch(html, /v-view|v-waits/);
 });
 
-test('under the views the questions keep their buttons, narrowed by Part, and nothing of the drawing is gone', () => {
+test('under the views the questions keep their buttons, narrowed to the chosen part, and the decisions stand in a fold', () => {
   const answer = () => ({ to: 'x', scope: 'specs-', given: () => null, text: () => '', error: () => '', busy: false, ago: () => 'now' });
   const html = page(SHOP, { answer });
   assert.match(html, /1 open question waits for you/);
   assert.match(html, /Not written yet/);
   assert.match(html, /<section class="m-open.*How long\?.*data-answer-choice.*<\/section>/s);
-  assert.match(html, /<details class="rest m-whole" data-fold-id="specs\/whole"><summary id="whole-map">The whole map, as the agents read it<\/summary>.*class="m-map/s);
+  assert.match(html, /<details class="rest m-why" data-fold-id="specs\/why"><summary><h2>Why it is built this way <span class="count">1<\/span><\/h2><\/summary>.*Is it kept\?/s);
   assert.match(html, /For the agents: where each part is in the code<\/summary>.*<strong>Store<\/strong> db/s);
-  const narrowed = page(SHOP, { answer, part: 'm:Checkout' });
+  assert.doesNotMatch(html, /The whole map|class="m-map/);
+  const narrowed = page(SHOP, { answer, at: { part: 'checkout' } });
   assert.doesNotMatch(narrowed, /data-answer-choice|Is it kept\?|Not written yet/);
   assert.match(narrowed, /Nothing is open about Checkout\./);
+  assert.match(narrowed, /Questions and decisions about Checkout only\. <button type="button" class="quiet" data-part-show="">Show all parts</);
   // What the number at the top counts is not hidden without a word.
   assert.match(narrowed, /<p class="muted">2 open questions are about other parts\. <button type="button" class="quiet" data-part-show="" data-then="still-open">Show all parts</);
   assert.doesNotMatch(html, /about other parts/);
 });
 
 // The page's side: what a click and a choice do, with a made-up browser.
-test('the view is kept per project; the flow and the part chosen on a page reach the screen', async () => {
+test('what is chosen stands in the address, and an address that says nothing takes what you had last', async () => {
   const listeners = {};
+  const keys = [];
   const kept = new Map();
   const focused = [];
   const element = (id) => ({ addEventListener() {}, focus: () => focused.push(id), scrollIntoView() {} });
   const view = { addEventListener: (type, f) => (listeners[type] ??= []).push(f), querySelectorAll: () => [] };
-  globalThis.document = { getElementById: (id) => (id === 'view' ? view : element(id)), addEventListener() {}, activeElement: null };
-  globalThis.addEventListener = () => {};
+  const entries = [];
+  globalThis.document = { getElementById: (id) => (id === 'view' ? view : element(id)), addEventListener() {}, querySelector: () => null, activeElement: null };
+  globalThis.addEventListener = (type, f) => type === 'keydown' && keys.push(f);
   globalThis.location = { hash: '#/x/specs' };
+  globalThis.history = {
+    pushState: (a, b, address) => { entries.push(address); location.hash = address; },
+    replaceState: (a, b, address) => { location.hash = address; },
+  };
   globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
   const { drawSpecs } = await import('../public/docs-tab.js');
-  const { state } = await import('../public/shared.js');
-  state.projects = [{ id: 'x' }, { id: 'y' }];
+  const { hooks, state } = await import('../public/shared.js');
+  state.projects = [{ id: 'x' }];
   const parts = [part('North', 'place: middle'), part('South', 'place: middle'), ...Array.from({ length: 10 }, (_, i) => part(`M${i + 1}`, `place: in ${i % 2 ? 'South' : 'North'}, module`))];
   const d = (id) => ({ id, name: id, repo: 'a/b', epics: [], cards: [], docs: [], briefs: [], requests: [], map: { text: mapOf(parts), base: null } });
   state.data = d('x');
-  const draw = (id = 'x') => drawSpecs(d(id), { project: id, view: 'specs' });
+  let html = '';
+  const draw = () => drawSpecs(d('x'), { project: 'x', view: 'specs' });
+  hooks.render = () => (html = draw());
   const click = (selector, dataset, id = '') => listeners.click.forEach((f) => f({ target: { closest: (s) => (s === selector ? { dataset, id } : null) } }));
   const change = (id, value) => listeners.change.forEach((f) => f({ target: { id, value } }));
+  const escape = (inField) => keys.forEach((f) => f({ key: 'Escape', target: { closest: () => (inField ? {} : null) } }));
 
+  const replaced = [];
+  history.replaceState = (a, b, address) => { replaced.push(address); location.hash = address; };
+  draw();
+  // Nothing to say: the address is left as it is.
+  assert.equal(location.hash, '#/x/specs');
+  click('[data-choose-part]', { choosePart: 'm1' }, 'part-m1');
+  assert.equal(location.hash, '#/x/specs?view=made&part=m1');
+  // The entry that was left says that nothing was chosen there, so Back shows that and not the part.
+  assert.deepEqual(replaced, ['#/x/specs?view=made']);
+  assert.equal(kept.get('part:x'), 'm:M1');
+  assert.match(html, /id="part-m1" data-choose-part="m1" aria-pressed="true"/);
+  assert.equal(focused.at(-1), 'part-m1');
   click('[data-specs-view]', { specsView: 'when' }, 'view-when');
+  assert.equal(location.hash, '#/x/specs?view=when&part=m1');
   assert.equal(kept.get('specs-view:x'), 'when');
-  assert.match(draw(), /aria-label="What happens when\?"/);
-  assert.match(draw('y'), /aria-label="What is it made of\?"/);
-  click('[data-specs-flow]', { specsFlow: '1' }, 'flow-1');
+  change('specs-flow', 'when-someone-returns');
+  assert.equal(location.hash, '#/x/specs?view=when&part=m1&flow=when-someone-returns');
+  assert.match(html, /<h3>When someone returns<\/h3>/);
+  // Every choice was one entry to go back to.
+  assert.equal(entries.length, 3);
+
+  // A link from another tab: nothing in the address, so what you had.
+  location.hash = '#/x/specs';
   assert.match(draw(), /<h3>When someone returns<\/h3>/);
-  change('specs-flow', '0');
-  assert.match(draw(), /<h3>When someone orders<\/h3>/);
-  change('specs-view', 'io');
-  assert.match(draw(), /aria-label="What goes in and out\?"/);
+  assert.equal(location.hash, '#/x/specs?view=when&part=m1&flow=when-someone-returns');
+
+  // Back to an address without a part shows none, and the filter of the other screens follows.
+  location.hash = '#/x/specs?view=made';
+  assert.doesNotMatch(draw(), /aria-pressed="true" data-choose|data-choose-part="m1" aria-pressed="true"/);
+  assert.equal(kept.get('part:x'), '');
+  // "Whole product" is the other screens' own choice, and is left alone.
+  kept.set('part:x', 'whole');
+  draw();
+  assert.equal(kept.get('part:x'), 'whole');
+
+  change('part-filter', 'p:North');
+  assert.equal(location.hash, '#/x/specs?view=made&part=north');
+  assert.equal(kept.get('part:x'), 'p:North');
+  // Escape in a field clears nothing; elsewhere it shows everything.
+  escape(true);
+  assert.match(location.hash, /part=north/);
+  escape(false);
+  assert.equal(location.hash, '#/x/specs?view=made');
+  assert.equal(kept.get('part:x'), '');
+  // The same block again shows everything too.
+  click('[data-choose-part]', { choosePart: 'm2' }, 'part-m2');
+  click('[data-choose-part]', { choosePart: 'm2' }, 'part-m2');
+  assert.equal(location.hash, '#/x/specs?view=made');
+  // Not while a panel of the board is open.
+  click('[data-choose-part]', { choosePart: 'm2' }, 'part-m2');
+  document.querySelector = () => ({});
+  escape(false);
+  assert.match(location.hash, /part=m2/);
+  document.querySelector = () => null;
+  click('[data-choose-nothing]', {});
+  assert.equal(location.hash, '#/x/specs?view=made');
+
   // The button under the drawing opens that view and hands the keyboard to the switch.
-  change('specs-view', 'made');
   click('[data-specs-view]', { specsView: 'io', focus: 'view-io' });
   assert.equal(focused.at(-1), 'view-io');
-  assert.match(draw(), /aria-label="What goes in and out\?"/);
   click('[data-part-choose]', { partChoose: 'm:M1' });
+  location.hash = '#/x/specs';
   assert.match(draw(), /<option value="m:M1" selected>/);
-  click('[data-want-spot="whole-map"]', {});
-  assert.match(draw(), /data-fold-id="specs\/whole" open>/);
   click('[data-goto]', { goto: 'page-work' });
   assert.equal(focused.at(-1), 'page-work');
 });

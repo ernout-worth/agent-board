@@ -55,7 +55,7 @@ const project = (over = {}) => ({
   cards: [card(1, 'Cart', 'done', 9), card(2, 'Cart', 'building', 9), card(3, 'Cart', 'ready'), card(4, 'Checkout', 'ready')],
   ...over,
 });
-const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}`, say: (t) => t, folds: {}, requests: [], ago: () => 'now', answer: () => ({ to: 'x', scope: 'specs-', given: () => null, text: () => '', error: () => '', busy: false, ago: () => 'now' }) };
+const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}${r.query ? `?${new URLSearchParams(r.query)}` : ''}`, say: (t) => t, folds: {}, requests: [], ago: () => 'now', answer: () => ({ to: 'x', scope: 'specs-', given: () => null, text: () => '', error: () => '', busy: false, ago: () => 'now' }) };
 const page = (slug, over, lent) => specsHtml(project(over), { project: 'x', view: 'specs' }, slug, { ...ui, ...lent });
 const block = (html, id) => new RegExp(`<section class="p-block" id="${id}".*?</section>`, 's').exec(html)?.[0] ?? '';
 
@@ -91,13 +91,63 @@ test('a line between two modules in one block is on the page of both, with what 
   assert.match(talks('checkout'), />Cart<\/a><span>goes there: an empty cart; comes back: the picks</);
 });
 
-test('a block without content is left out, and a part that is no module keeps its panel', () => {
+test('a block without content is left out, and a part that is no module has a page too', () => {
   const empty = page('checkout', { docs: [], cards: [] });
   assert.doesNotMatch(empty, /p-block|p-counts/);
   assert.match(empty, /No decision, rule or ticket names this part yet\./);
-  const store = page('store');
-  assert.match(store, /<aside class="m-detail"/);
-  assert.doesNotMatch(store, /m-part-page/);
+  const store = page('store', { cards: [card(7, 'Store', 'done')] });
+  assert.match(store, /<div class="m-page m-part-page">.*<h1 id="detail-title" tabindex="-1">Store<\/h1>/s);
+  // ADR and Design system know modules only.
+  assert.match(page('store', { docs: [{ id: 'adr', name: 'ADR', docs: [doc('s.md', 'Store', 'Store rule')] }] }), /data-part-choose="other">All on ADR/);
+});
+
+test('what the panel and the folded map showed of a part is on its page', () => {
+  const full = `# When someone orders
+1. **Order.** A customer orders.
+
+# Parts
+
+## Shop
+The shop.
+- place: middle
+- technical: \`shop.mjs\`
+- does: Sells
+- never: Lies
+- inside: A till
+- text: The exact words
+- stories: Ordering
+- to Store: the order [1]
+
+## Desk
+A desk.
+- place: in Shop
+
+## Store
+Keeps it.
+- place: middle
+
+# Decisions
+${[1, 2, 3, 4, 5].map((n) => `- 000${n} Shop: Question ${n}? Answer ${n}.`).join('\n')}
+
+# Open questions
+${[1, 2, 3, 4, 5].map((n) => `- Shop: Open ${n}?`).join('\n')}
+`;
+  const html = page('shop', { map: { text: full, base: null }, docs: [], cards: [] });
+  for (const re of [/The shop\./, /Technical name: <code>shop\.mjs/, /Sells/, /Lies/, /A till/, />Desk<\/a>/, /The exact words/, /Ordering/, /Order\./, />Store<\/a><span>goes there: the order/]) assert.match(html, re);
+  for (let n = 1; n <= 5; n++) {
+    assert.match(html, new RegExp(`Question ${n}\\?`));
+    assert.match(html, new RegExp(`Open ${n}\\?`));
+  }
+  assert.match(html, /<summary>2 more open<\/summary>/);
+  assert.match(html, /<summary>2 more in the map<\/summary>/);
+  // A decision that the map links to a card further down than the three shown is not lost.
+  const docs = [{ id: 'adr', name: 'ADR', docs: [1, 2, 3, 4].map((n) => doc(`${n}.md`, 'Shop', `Rule ${n}`)) }];
+  const linked = full.replace('- 0001 Shop: Question 1?', '- [0001](adr/4.md) Shop: Question 1?');
+  assert.match(page('shop', { map: { text: linked, base: null }, docs, cards: [] }), /Question 1\?/);
+});
+
+test('"Show it in the drawing" leads to Specs with the part chosen', () => {
+  assert.match(page('cart'), /<a href="#\/x\/specs\?view=made&amp;part=cart" data-want-spot="chosen-title">Show it in the drawing<\/a>/);
 });
 
 test('at most three cards in a block, then one line for the rest; a document that could not be read is said', () => {

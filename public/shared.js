@@ -17,7 +17,9 @@ export const state = { projects: [], data: null, seen: '', failed: null, overvie
 /** The overview is a place of its own, above the projects. The board opens there when the address is empty and there is more than one project. */
 export const OVERVIEW = 'overview';
 export function route() {
-  const [rawProject, view, item] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  // What is chosen on a screen stands after a "?": a part of the address never holds a bare one.
+  const [path, asked] = location.hash.replace(/^#\/?/, '').split('?');
+  const [rawProject, view, item] = path.split('/').map(decodeURIComponent);
   const many = state.projects.length > 1;
   if ((rawProject === OVERVIEW && many) || (!rawProject && many)) return { project: null, view: OVERVIEW, item: null, overview: true };
   const project = state.projects.find((p) => p.id === rawProject)?.id ?? state.projects[0]?.id;
@@ -25,9 +27,13 @@ export function route() {
     project,
     view: viewsOf(project).some(([v]) => v === view) ? view : 'home',
     item: item || null,
+    ...(asked && { query: Object.fromEntries(new URLSearchParams(asked)) }),
   };
 }
-export const href = (r) => `#/${[r.project, r.view, r.item].filter(Boolean).map(encodeURIComponent).join('/')}`;
+export const href = (r) => {
+  const asked = String(new URLSearchParams(Object.entries(r.query ?? {}).filter(([, v]) => v)));
+  return `#/${[r.project, r.view, r.item].filter(Boolean).map(encodeURIComponent).join('/')}${asked && `?${asked}`}`;
+};
 /** A good read of the overview ends a failure only when the overview is what is on screen: on a project's page the message of that project stays. */
 export const overviewRead = (st, onOverview) => {
   if (onOverview) st.failed = null;
