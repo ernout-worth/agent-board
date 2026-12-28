@@ -333,7 +333,7 @@ export function demoProject() {
     reports: () => ({
       ...olderReports().reviews,
       11: {
-        pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
+        pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
         checked: ['The diff against the ticket'],
         findings: [{
           severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'An unknown address and a wrong password give different messages.',
@@ -349,7 +349,7 @@ export function demoProject() {
       },
       // Would merge, with an open question and three answers: one asks nothing, one a change, one work for later.
       23: {
-        pr: 23, headSha: sha('b'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. The overview does what the ticket says; one choice is yours.',
+        pr: 23, headSha: sha('b'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now see their earlier orders in one overview, cancelled ones included.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The overview works; how long a cancelled order stays in it is your choice.', summary: 'Demo report. The overview does what the ticket says; one choice is yours.',
         checked: ['The diff against the ticket'],
         findings: [{
           severity: 'question', kind: 'choice', title: 'How long should a cancelled order stay in the overview?',

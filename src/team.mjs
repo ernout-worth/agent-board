@@ -1,5 +1,6 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
+import { parseMap } from '../public/map.js';
 import { briefState, briefWaitsFor, briefWaitsForUser } from '../public/decision.js';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
@@ -34,7 +35,7 @@ const CONVENTIONS_LINE = {
 
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect.
  * `parent` is the brief that a ticket comes from, if there is one. */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [] }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [] }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -145,6 +146,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       `Format: \`${boardDir}/team/templates/review.json\``,
       `Then check it, in \`${boardDir}\`: \`node team.mjs check-report ${project.id} ${n}\``,
       CONVENTIONS_LINE.reviewer,
+      parts?.length ? `The "part" of your report is one of: ${parts.map((x) => `"${x}"`).join(', ')}.` : 'There is no map and no epic for this: give "part" your own name for the part of the solution, at most 40 characters.',
     );
     if (earlierReport) lines.push('There is an earlier report in that file. This is the second round: read it before you overwrite it.');
     // An answer is decided. The reviewer does not ask it again, and keeps the title, which is how the board finds the answer.
@@ -216,6 +218,39 @@ export function startInstructions({ role, project, target, settings, boardDir, p
 
 const ASKS = ['nothing', 'fix', 'later'];
 
+/**
+ * The names `part` in a review report may have: the parts of the map that are not outside, or without those the name of
+ * the ticket's epic. An empty list means there is neither, so the reviewer picks a name of their own.
+ */
+export function partNames({ map, epics = [] }, card) {
+  const parts = map ? parseMap(map.text).parts.filter((p) => !p.outside).map((p) => p.name) : [];
+  if (parts.length) return parts;
+  const epic = card?.epic ? epics.find((e) => e.number === card.epic) : null;
+  return epic ? [epic.name] : [];
+}
+
+/** What is wrong with one line the reviewer writes for the user. */
+function lineProblems(value, name, max = 160) {
+  if (typeof value !== 'string' || !value.trim()) return [`${name} is missing`];
+  const p = [];
+  if (value.length > max) p.push(`${name} is ${value.length} characters; use at most ${max}`);
+  if (/[`\n\r]/.test(value)) p.push(`${name} must be one line without code: no backtick and no new line`);
+  return p;
+}
+
+/** `part`, `about` and `verdictLine`. Without `parts` any part is right: a part that was renamed later holds nothing back. */
+function aboutProblems(report, parts) {
+  const { part, about, verdictLine } = report;
+  const p = [];
+  if (typeof part !== 'string' || !part.trim()) p.push('"part" is missing: the part of the solution this belongs to');
+  else if (parts?.length && !parts.includes(part)) p.push(`"part" is "${part}"; use one of ${parts.map((x) => `"${x}"`).join(', ')}`);
+  else if (parts && !parts.length) p.push(...lineProblems(part, '"part"', 40));
+  if (!Array.isArray(about) || about.length < 2 || about.length > 3) p.push('"about" must be a list of two or three sentences: what changes for whom, and which part it belongs to');
+  else about.forEach((s, i) => p.push(...lineProblems(s, `sentence ${i + 1} of "about"`)));
+  p.push(...lineProblems(verdictLine, '"verdictLine"'));
+  return p;
+}
+
 /** What is wrong with a question of the reviewer: the question, the lines about it and the answers to choose from. */
 function questionProblems(f, where) {
   const p = [];
@@ -234,7 +269,7 @@ function questionProblems(f, where) {
 }
 
 /** What is wrong with a review report. `pr` is the PR as GitHub has it now. `security` is for the security specialist's report, which has no verdict and no answers. */
-export function reportProblems(report, pr, { security = false } = {}) {
+export function reportProblems(report, pr, { security = false, parts } = {}) {
   const p = [];
   const text = (o, k, where = '') => {
     if (typeof o?.[k] !== 'string' || !o[k].trim()) p.push(`${where}"${k}" is missing`);
@@ -248,6 +283,7 @@ export function reportProblems(report, pr, { security = false } = {}) {
   if (!Array.isArray(report.findings)) return [...p, '"findings" must be a list, empty if there are none'];
   if (!security) {
     text(report, 'conventions');
+    p.push(...aboutProblems(report, parts));
     if (typeof report.wouldMerge !== 'boolean') p.push('"wouldMerge" must be true or false: would you merge this pull request as it is now?');
     else if (report.wouldMerge && report.findings.some((f) => f?.severity === 'important' && f.status !== 'resolved')) p.push('"wouldMerge" is true, but a finding that is important is still open');
     const seen = new Set();

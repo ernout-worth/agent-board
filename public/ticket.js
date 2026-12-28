@@ -1,4 +1,5 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
+import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
 import { approveButton, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, waitsLineHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
@@ -132,6 +133,7 @@ export function ticketHtml(card, d, r) {
       <h2 id="panel-title">${esc(card.name)}</h2>
       <p>${card.number ? link(card.url, `Issue #${card.number} on GitHub`) : `<span class="muted">${card.brief ? esc(card.brief.path) : 'This PR closes no issue.'}</span>`}</p>
     </header>
+    ${card.column === 'review' ? aboutHtml(card.report) : ''}
     ${section('Agent', card.brief ? '' : sessions ? `<ul class="plain">${sessions}</ul>` : `<p class="muted">${card.column === 'ready' || card.column === 'brief' ? 'Nobody has started on this yet.' : 'No session matches this ticket. The work was probably done inside another session.'}</p>`)}
     ${section('Pull request', pr && `<p>${link(pr.url, `#${pr.number} ${pr.title}`)}</p>
       <p class="tags"><span class="tag">${pr.isDraft ? 'Draft' : pr.state === 'MERGED' ? `Merged ${esc(ago(pr.mergedAt))}` : pr.state === 'OPEN' ? 'Open' : 'Closed'}</span>${checksTag(pr.checksState)}${conflictTag(pr)}${openMarksHtml(card)}<span class="tag">${pr.changedFiles} files, +${pr.additions} −${pr.deletions}</span></p>

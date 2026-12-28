@@ -214,6 +214,11 @@ code { font: .87em/1.5 'Cascadia Mono', Consolas, monospace; }
 .tag.outcome { font-weight: 600; }
 .finding .outcome { margin: .4rem 0; }
 .tag.security { background: transparent; border: 1px solid currentColor; font-weight: 600; }
+/* What it is about: the part of the solution, then two or three sentences by the reviewer. */
+.part-line { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
+.tag.part { background: var(--blue-bg); color: #17242f; font-weight: 600; }
+.about-text { font-size: 1.07rem; line-height: 1.55; text-wrap: pretty; }
+.about-none { color: var(--soft); }
 .note { display: block; margin-top: .75rem; }
 textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }

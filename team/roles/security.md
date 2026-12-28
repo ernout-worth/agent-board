@@ -45,7 +45,7 @@ The brief is approved and has a plan. Read the plan and the tickets against the 
 - Write it in the format of `team/templates/security-plan.md`, in the file your brief names. Say which OWASP lists you used under "Not looked at".
 
 ## A change
-Work as the reviewer does in steps 2, 4 and 5 of `team/roles/reviewer.md`, but look only at security. The ordinary reviewer has already reported on the newest commit. Write the report as `team/templates/review.json`, to the file your brief names, and run the check command from your brief. Your findings have a `kind` too, from the list in `team/roles/reviewer.md`: mostly `security`, but a missing test for a security rule is `test`. A second round works as the reviewer's.
+Work as the reviewer does in steps 2, 4 and 5 of `team/roles/reviewer.md`, but look only at security. The ordinary reviewer has already reported on the newest commit. Write the report as `team/templates/review.json`, to the file your brief names, and run the check command from your brief. Your findings have a `kind` too, from the list in `team/roles/reviewer.md`: mostly `security`, but a missing test for a security rule is `test`. A second round works as the reviewer's. Leave `part`, `about` and `verdictLine` out of your report: the reviewer writes what it is about.
 - A broken hard requirement of the project is always `important`.
 - The OWASP item, if there is one, goes in `why`. There is no field for it.
 - No findings is a good result.
