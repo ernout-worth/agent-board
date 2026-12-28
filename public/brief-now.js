@@ -1,11 +1,20 @@
 // What happens with a brief now and who has the turn: one list of rules, the first that fits, for the line "Now" at the
 // top of an opened brief and for the few words in its folded row on Home. Text in, text out, so a test can read it.
-import { briefState, briefWaitsForUser, unreadOf, waitsLater } from './decision.js';
+import { briefState, briefWaitsForUser, epicTickets, unreadOf, waitsLater } from './decision.js';
 import { esc } from './markdown.js';
 import { ago, href, refOf } from './shared.js';
 
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const lower = (text) => `${text[0].toLowerCase()}${text.slice(1)}`;
+
+/** The tickets of the epic with this number. An epic the board does not list is read from the cards that name it. */
+function ticketsOf(d, number) {
+  const epic = (d.epics ?? []).find((e) => e.number === number);
+  const listed = epic ? epicTickets(d, epic) : [];
+  if (listed.length) return listed;
+  const state = (c) => (c.column === 'done' ? 'done' : ['building', 'prereview', 'review'].includes(c.column) ? 'busy' : 'todo');
+  return (d.cards ?? []).filter((c) => c.epic === number && !c.dropped).map((card) => ({ card, state: state(card) }));
+}
 
 /**
  * `mark` is 'you' (it is your turn), 'team' or 'none'; `text` the line and `short` the same in a few words. `questions` is how many
@@ -15,9 +24,9 @@ const lower = (text) => `${text[0].toLowerCase()}${text.slice(1)}`;
 export function nowOf(brief, d) {
   const card = (d.cards ?? []).find((c) => c.id === `brief-${brief.slug}`);
   const turn = card?.turn;
-  const tickets = brief.epic ? (d.cards ?? []).filter((c) => c.epic === brief.epic && !c.dropped) : [];
-  const done = tickets.filter((c) => c.column === 'done').length;
-  const review = tickets.filter((c) => c.column === 'review' && !waitsLater(c));
+  const tickets = brief.epic ? ticketsOf(d, brief.epic) : [];
+  const done = tickets.filter((t) => t.state === 'done').length;
+  const review = tickets.map((t) => t.card).filter((c) => c?.column === 'review' && !waitsLater(c));
   const state = briefState(brief);
   const questions = state.kind === 'questions' ? state.n : 0;
   const say = (mark, text, short, more = {}) => ({ mark, text, short, questions: 0, review: [], ...more });
@@ -40,7 +49,7 @@ export function nowOf(brief, d) {
   if (unreadOf(d) != null) return say('none', 'The board could not read everything, so it can’t tell whether something waits for you.', 'Can’t tell if something waits for you');
   if (tickets.length && done === tickets.length) return say('none', `Finished: all ${many(tickets.length, 'ticket')} of its plan ${tickets.length === 1 ? 'is' : 'are'} done.`, 'Finished');
   if (tickets.length) {
-    const busy = tickets.filter((c) => ['building', 'prereview'].includes(c.column)).length;
+    const busy = tickets.filter((t) => t.state === 'busy').length;
     return say('none', `Nothing waits for you. ${done} of ${tickets.length} tickets of its plan are done, ${busy} being made.`, `Nothing waits for you · ${progress}`);
   }
   return say('none', 'Nothing waits for you.', 'Nothing waits for you');

@@ -125,3 +125,25 @@ test('Specs shows "What it is" from the README with the story folded, with and w
     assert.match(none, /Nothing says yet what this project is\. Ask the lead to write a README/);
   }
 });
+
+test('on a sensitive ticket a failed check or a stop says more than what the security review waits for', () => {
+  const line = (turn, over = {}) => teamHtml(project({ cards: [card('coder', { column: 'prereview', securityReview: true, turn, ...over })] }));
+  assert.match(line({ who: 'coder', line: 'a check fails' }), />A check fails\.</);
+  assert.match(line({ who: 'reviewer', line: 'the reviewer has stopped' }), />The reviewer has stopped\.</);
+  assert.match(line({ who: 'security', line: 'the security specialist has stopped' }, { reportCurrent: true }), />The security specialist has stopped\.</);
+  assert.match(line({ who: 'security', line: 'waiting for the security report' }, { reportCurrent: true }), />Review is in, waiting for the security report\.</);
+});
+
+test('a brief that waits for your approval stays out of the block, also when nobody can tell who has the turn', () => {
+  const ready = brief('gifts', 'Gift wrapping', 'draft');
+  const d = project({ sessionsUnread: true, briefs: [ready], cards: [briefCard('gifts', 'Gift wrapping', { who: null, line: 'x', unknown: true })] });
+  assert.doesNotMatch(teamHtml(d), /Gift wrapping/);
+});
+
+test('an epic that mostly lists other epics is a map, and has no row of its own', () => {
+  const inner = epic([card('coder')]);
+  const second = { ...epic([card('coder')]), number: 92, name: 'Paying' };
+  const map = { number: 91, key: null, name: 'All of it', body: '', groups: [{ name: null, items: [inner, second, card('coder')].map((x) => ({ number: x.number, state: 'OPEN' })) }] };
+  const html = blocksHtml(project({ epics: [inner, second, map] }), R, { waiting: '' });
+  assert.doesNotMatch(html, /All of it/);
+});

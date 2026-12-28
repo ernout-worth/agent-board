@@ -1,7 +1,7 @@
 // The blocks of Home of a project with tickets, in their fixed order: what waits for you, how far each epic is,
 // who of the team has the turn, and what is good to start next. Text in, text out, so a test can read it.
 import { firstParagraph } from './brief.js';
-import { briefState, leadsBrief, oneRowEach, rowNameHtml, securityWaitOf } from './decision.js';
+import { briefState, epicTickets, leadsBrief, oneRowEach, rowNameHtml, securityWaitOf } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
@@ -21,20 +21,9 @@ const PER_ROLE = 3;
 
 /* One row of blocks per epic: what is finished, what is being made, what comes later. */
 export function epicsHtml(d, r, folds = {}) {
-  const stateOf = (i) => {
-    const card = i.number != null && d.cards.find((c) => c.number === i.number);
-    if (card ? card.column === 'done' : i.state === 'CLOSED') return 'done';
-    return card && ['building', 'prereview', 'review'].includes(card.column) ? 'busy' : 'todo';
-  };
   const epics = d.epics
-    .map((e) => {
-      const all = [...new Map(e.groups.flatMap((g) => g.items).map((i) => [i.ref ?? i.number, i])).values()];
-      // An epic that mostly lists other epics is a map, not a part.
-      const own = all.filter((i) => !d.epics.some((x) => x.number === i.number));
-      const items = own.length * 2 > all.length ? own : [];
-      return { e, items, states: items.map(stateOf) };
-    })
-    .filter((x) => x.items.length);
+    .map((e) => ({ e, states: epicTickets(d, e).map((x) => x.state) }))
+    .filter((x) => x.states.length);
   const count = (states, s) => states.filter((x) => x === s).length;
   const order = { done: 0, busy: 1, todo: 2 };
   const row = ({ e, states }) => {
@@ -109,8 +98,8 @@ export function teamHtml(d, { answered = [], answer = null } = {}) {
       const first = who === 'lead' ? choices : [];
       const shown = own.slice(0, Math.max(0, PER_ROLE - first.length));
       hidden += own.length - shown.length;
-      // What a security review still misses says more than the turn does (D59b).
-      const line = (c) => securityWaitOf(c) ?? c.turn.line;
+      // While the turn waits, what a security review still misses says more (D59b). A failed check or a stop says more than that.
+      const line = (c) => (c.turn.line.startsWith('waiting') ? securityWaitOf(c) : null) ?? c.turn.line;
       return [...first, ...shown.map((c) => `<li>${rowHtml(markHtml('turn', mark), `${nameHtml(d, c)}<span class="muted">${esc(sentence(line(c)))}</span>`, c.turn.since)}</li>`)];
     });
   }

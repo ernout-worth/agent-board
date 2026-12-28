@@ -409,6 +409,8 @@ export function demoProject() {
         // Finished some days ago, so Done has tickets to fold under "older".
         ...['Price list', 'Stock count', 'Shop opening hours', 'Contact page'].map((name, i) => issue(31 + i, `DEMO-${31 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (3 + i * 2)) })),
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24\n\n## Finished\n\n- [ ] #31\n- [ ] #32\n- [ ] #33\n- [ ] #34' }),
+        // An epic whose tickets are not listed yet, so its brief has no numbers.
+        issue(194, 'DEMO · Opening hours', { labels: ['epic'], body: 'The tickets follow.' }),
         // A small epic that is under way with nothing to review, for the line "Now" of its brief.
         issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
         issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
@@ -463,6 +465,7 @@ export function demoProject() {
         { slug: 'payments', name: 'Payments', status: 'draft', epic: 8, body: '## What it is\n\n- A customer pays by bank.\n\n## Open questions\n\n- Should a customer be able to pay later? Advies: no, not in the first release.', path: 'data/demo/briefs/payments.md', updatedAt: hours(30) },
         other('gift-cards', 'Gift cards', 'draft', 'A customer can give an amount to spend in the Shop.'),
         done('newsletter', 'Newsletter', 191, 'Customers get a letter once a month.'),
+        done('opening-hours', 'Opening hours', 194, 'A customer sees when the Shop delivers.'),
         done('catalogue', 'Catalogue', 90, 'Every product has its own page.'),
       ];
     },

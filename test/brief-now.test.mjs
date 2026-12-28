@@ -7,7 +7,7 @@ globalThis.document = { getElementById: () => ({ addEventListener() {} }), addEv
 globalThis.localStorage = { getItem: () => '{}', setItem() {} };
 globalThis.location = { hash: '' };
 globalThis.window = globalThis;
-const { briefHtml } = await import('../public/brief-view.js');
+const { answerClick, briefHtml } = await import('../public/brief-view.js');
 const { homeHtml } = await import('../public/home.js');
 
 const since = new Date(Date.now() - 5 * 60_000).toISOString();
@@ -96,4 +96,37 @@ test('the folded row of a brief and of its plan on Home says the same as the ope
   const row = nowRowHtml(b, d);
   assert.match(row, /<span class="tag waits brief-row-now">Your turn: 2 questions and 1 ticket to review<\/span>/);
   assert.equal(html.split(row).length - 1, 2);
+});
+
+test('"To the questions" gives the heading of its own brief the keyboard', () => {
+  const asked = [];
+  const heading = { focus: () => asked.push('focus'), scrollIntoView: () => asked.push('scroll') };
+  const real = document.getElementById;
+  document.getElementById = (id) => (id === 'panel-open-returns' ? heading : real(id));
+  const button = { dataset: { briefGoto: 'panel-open-returns' } };
+  assert.equal(answerClick({ target: { closest: (s) => (s === '[data-brief-goto]' ? button : null) } }), true);
+  document.getElementById = real;
+  assert.deepEqual(asked, ['focus', 'scroll']);
+});
+
+test('a review that is better merged later does not wait for you in the line "Now"', () => {
+  const later = ticket(1, 'review', { advisedWait: { ref: 'SH-2', reason: 'First that one.' } });
+  assert.equal(nowOf(approved(), project({ cards: [later, ticket(2, 'building')] })).mark, 'none');
+});
+
+test('the numbers are those of the tickets the epic lists, as "How far each epic is" counts them', () => {
+  const listed = (...numbers) => ({ number: 9, name: 'E', body: '', groups: [{ name: null, items: numbers.map((number) => ({ number, state: 'OPEN' })) }] });
+  // A card belongs to one epic only, so a ticket this epic lists too says another.
+  const other = ticket(1, 'done', { epic: 8 });
+  assert.equal(nowOf(approved(), project({ cards: [other], epics: [listed(1)] })).text, 'Finished: all 1 ticket of its plan is done.');
+  const closed = { number: 9, name: 'E', body: '', groups: [{ name: null, items: [{ number: 1, state: 'OPEN' }, { number: 7, state: 'CLOSED' }] }] };
+  const d = project({ cards: [ticket(1, 'review', { advisedWait: { ref: 'SH-2', reason: 'x' } })], epics: [closed] });
+  assert.equal(nowOf(approved(), d).text, 'Nothing waits for you. 1 of 2 tickets of its plan are done, 1 being made.');
+});
+
+test('the Home of a new project keeps the heading "Still open"', () => {
+  const d = project({ briefs: [brief({ slug: 'shop' })], steps: [{ id: 'brief', now: 'the brief', short: 'Brief', text: 'Write it.', current: true }] });
+  const html = homeHtml(d, { project: 'shop', view: 'home' });
+  assert.match(html, /Still open<\/h2>/);
+  assert.doesNotMatch(html, /Questions about this brief/);
 });

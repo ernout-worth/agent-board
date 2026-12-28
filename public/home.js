@@ -49,7 +49,13 @@ const waitingListHtml = (d, waiting, unread) =>
 // The keyboard keeps its place in the lists of Home when the page is drawn again (docs/design/keyboard.md).
 const CONTROLS = 'a[href], button';
 /** "Waiting for you" changes its heading with what it lists, so it is known by its class. */
-const sectionName = (section) => (section.classList.contains('you') ? 'you' : section.querySelector('h2')?.textContent);
+const sectionName = (section) => {
+  if (section.classList.contains('you')) return 'you';
+  // The number behind a heading changes while you are in the block, so it is no part of the name.
+  const heading = section.querySelector('h2');
+  const count = heading?.querySelector('.count');
+  return count ? heading.textContent.slice(0, -count.textContent.length).trim() : heading?.textContent;
+};
 /** A section can hold a second list under a closed line, which is known by the class of that line. */
 const foldOf = (list) => list.closest('details')?.className ?? '';
 /** What a row is about: its choice, the name of its part, or else where its first link goes. */

@@ -46,12 +46,16 @@ export function flowHtml(d, open = false) {
     items.push(`<li class="cy-ret cy-a-ret"><i class="cy-bend" aria-hidden="true"></i><span class="cy-say"><span class="cy-words">And back to Input: </span>what you notice while you use it: a new idea</span></li>`);
   }
 
+  // Only what the project has is named, as for the parts.
+  const read = [['specs', 'Specs'], ['adr', 'ADRs'], ['design', 'design system'], ['security', 'security']].filter(([v]) => has.has(v)).map(([, name]) => name);
+  const reads = read.length === 2 ? read.join(' and ') : read.join(', ');
+  const [found, lessons] = d.securityRole ? ['the reviewer and the security specialist', 'agreements, risks'] : ['the reviewer', 'agreements'];
   const feed = (name, text, mark, says) => `<li><div class="cy-st"><h4>${name}</h4><p>${text}</p>${mark}</div>${arrow('cy-right cy-to', 'To Board', says).replace('<li', '<p').replace('</li>', '</p>')}</li>`;
   const feeds = [
     has.has('designs') ? feed(to('designs', 'Designs'), 'The screens for a brief, drawn before it is built.', you('You choose and approve'), 'screens to build') : '',
-    feed(to('specs', 'Context'), 'Specs, ADRs, design system, security: what every agent reads first.', '', 'read before every ticket'),
-    arrow('cy-up cy-lesson', 'From reviews to Context', 'lessons: agreements, risks'),
-    feed(`${to('board', 'Reviews', 'column-review')} <span class="muted">on each ticket</span>`, 'What the reviewer and the security specialist found.', '', 'findings on the ticket'),
+    feed(to('specs', 'Context'), `${reads}: what every agent reads first.`, '', 'read before every ticket'),
+    arrow('cy-up cy-lesson', 'From reviews to Context', `lessons: ${lessons}`),
+    feed(`${to('board', 'Reviews', 'column-review')} <span class="muted">on each ticket</span>`, `What ${found} found.`, '', 'findings on the ticket'),
   ].join('');
   items.push(`<li class="cy-feed cy-a-feed"><h3>Feeds the team from the side</h3><ul class="cy-feeds">${feeds}</ul></li>`);
 
