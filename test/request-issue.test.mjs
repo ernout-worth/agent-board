@@ -154,7 +154,8 @@ const query = args.find((a) => a.startsWith('query=')) ?? '';
 if (args[0] === 'api' && args[1] === 'graphql') {
   const page = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] };
   const adr = { entries: [{ name: '0001.md', path: 'docs/adr/0001.md', type: 'blob', object: { oid: 'v1', byteSize: 5, isBinary: false, isTruncated: false, text: '# Keep files in the cloud\\n\\nStatus: Accepted\\n' } }] };
-  const repository = query.includes('pullRequests') ? { pullRequests: page } : query.includes('issues(') ? { isPrivate, issues: page } : { defaultBranchRef: { name: 'main' }, adr, design: null, security: null };
+  // A reading after the first one asks for what changed, in one question.
+  const repository = query.includes('changed:') ? { isPrivate, changed: page, epics: page, open: page, recent: page } : query.includes('pullRequests') ? { pullRequests: page } : query.includes('issues(') ? { isPrivate, issues: page } : { defaultBranchRef: { name: 'main' }, adr, design: null, security: null };
   console.log(JSON.stringify({ data: { repository } }));
 } else if (args[0] === 'issue' && args[1] === 'create') {
   console.log('https://github.com/example/demo/issues/41');
