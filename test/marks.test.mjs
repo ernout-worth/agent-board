@@ -74,7 +74,7 @@ test('the outline of a mark is at least 3 to 1 against every tinted tile, light 
   const tone = varsOf(bodyOf('.tone'));
   const map = { ...tone, ...varsOf(bodyOf('.m-page .tone')) };
   // Every tile that has the class `tone` in a page: its rule, and the colours that hold on it. `.t` is the tile of Home with nothing tinted over it.
-  const tiles = { '.t': tone, '.t.why': tone, '.goal': tone, '.ask': tone, '.must': tone, '.m-part': map, '.m-open': { ...map, ...varsOf(bodyOf('.m-open.tone')) } };
+  const tiles = { '.t': tone, '.t.why': tone, '.goal': tone, '.ask': tone, '.must': tone, '.m-open': { ...map, ...varsOf(bodyOf('.m-open.tone')) } };
   for (const [mode, root] of [['light', light], ['dark', dark]]) {
     for (const [selector, own] of Object.entries(tiles)) {
       const vars = { ...root, ...own };
