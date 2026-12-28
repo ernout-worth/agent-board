@@ -528,7 +528,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     return b ? !briefWaitsForUser(b) : c.column === 'brief' && c.brief?.status === 'approved';
   };
   add('Waiting for the user', [
-    ...rows(active.filter((c) => c.column === 'review')).map((c) => {
+    ...rows(active.filter((c) => c.column === 'review' && !c.advisedWait)).map((c) => {
       // What security does to the verdict, in the words the board shows.
       const why = verdictOf(c)?.why;
       return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${why ? ` Would not merge yet. ${why}` : ''} ${c.pr.url}`;
@@ -536,6 +536,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);
+  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => c.advisedWait)).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason} ${c.pr.url}`));
   add('Brief with the lead, not waiting for the user', active.filter(leads).map((c) => {
     const b = briefs.find((x) => `brief-${x.slug}` === c.id);
     const approved = !b || briefState(b).kind === 'approved';

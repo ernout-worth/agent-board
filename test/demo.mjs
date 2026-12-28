@@ -291,6 +291,8 @@ export function demoProject() {
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
     reviewAnswers: () => reviewGiven,
+    // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
+    waits: () => ({ 426: { pr: 426, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.

@@ -32,7 +32,8 @@ export function forgetMerged() {
 const linkTo = (url) => `a[href="${url}"]`;
 /** A row's own link to its ticket. A row can also link to the tickets it waits on: those never say whose row it is. */
 const ownLink = (url) => `:scope > ${linkTo(url)}`;
-const waitingRows = () => [...$('view').querySelectorAll('.you .rows > li')];
+// A row under a closed line (what is better merged later) is not on the screen, so the keyboard never goes there.
+const waitingRows = () => [...$('view').querySelectorAll('.you .rows > li')].filter((li) => !li.closest?.('details:not([open])'));
 
 // A row that left "Waiting for you" while its window was on top of Home, with the place it had.
 let gone = null;

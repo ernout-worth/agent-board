@@ -1,5 +1,5 @@
 // The overview: what waits for the user in every project, side by side. Nothing is worked out here that a project's own data doesn't have.
-import { unreadOf, waitingOf } from '../public/decision.js';
+import { laterOf, unreadOf, waitingOf } from '../public/decision.js';
 import { OVERVIEW_ID } from './setup.mjs';
 
 /** The projects the board can show: one with the id of the overview would have no address. */
@@ -11,7 +11,8 @@ export const usable = (projects) => projects.filter((p) => p.id !== OVERVIEW_ID)
  */
 export function waitingPart(d) {
   const waiting = waitingOf(d);
-  const cards = waiting.filter((x) => x.card).map((x) => x.card);
+  // What is better merged later is not waiting, but the overview says how many there are and shows them.
+  const cards = [...waiting.filter((x) => x.card).map((x) => x.card), ...laterOf(d)];
   return {
     id: d.id,
     name: d.name,

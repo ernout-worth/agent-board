@@ -1,0 +1,231 @@
+// A pull request that is better merged later says so, and does not ask for the user yet (AB-206). Everything here is invented.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { issue, pull } from './demo.mjs';
+
+const elements = new Map();
+const element = (id) => {
+  if (!elements.has(id)) {
+    const at = {
+      id, open: false, hidden: true, textContent: '', innerHTML: '', value: '', scrollTop: 0, listeners: {},
+      addEventListener: (type, fn) => (at.listeners[type] ??= []).push(fn),
+      showModal: () => (at.open = true), close: () => (at.open = false), classList: { toggle() {} },
+      contains: () => false, querySelector: () => null, querySelectorAll: () => [], focus() {}, click() {},
+    };
+    elements.set(id, at);
+  }
+  return elements.get(id);
+};
+globalThis.document = { getElementById: element, activeElement: null };
+globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+globalThis.location = { hash: '' };
+globalThis.history = { pushState() {}, replaceState() {} };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+
+const { buildBoard } = await import('../src/board.mjs');
+const { holdWaits, readWaits, waitFor, writeWait, removeWait } = await import('../src/waits.mjs');
+const { statusText } = await import('../src/team.mjs');
+const { overviewOf } = await import('../src/overview.mjs');
+const { laterOf, unreadOf, waitingOf } = await import('../public/decision.js');
+const { homeHtml } = await import('../public/home.js');
+const { boardViewHtml } = await import('../public/board-view.js');
+const { countOf, overviewHtml } = await import('../public/overview.js');
+const { state } = await import('../public/shared.js');
+const { rowPlace } = await import('../public/merged.js');
+const { askMerge, ticketClick, ticketHtml } = await import('../public/ticket.js');
+
+const sha = 'a'.repeat(40);
+const ticket = (n, over = {}) => issue(n, `AB-${n} · Thing ${n}`, over);
+const pr = (number, closes, over = {}) => pull(number, `${closes.map((n) => `AB-${n}`).join(', ')} · Things`, { closes, headSha: sha, ...over });
+const report = (number) => ({ pr: number, headSha: sha, model: 'claude-opus-5-5', createdAt: '2026-01-01T00:00:00Z', summary: 'S', wouldMerge: true, findings: [] });
+const advice = (number, on, over = {}) => ({ pr: number, on, ticket: 'AB-1', reason: 'Both change the same list.', at: '2026-01-01T00:00:00Z', ...over });
+
+/** AB-1 in PR 51, AB-2 and AB-3 together in PR 52, AB-4 without one, AB-5 done. PR 52 is advised to wait for PR 51. */
+const PRS = () => [pr(51, [1]), pr(52, [2, 3])];
+function build({ prs = PRS(), waits = { 52: advice(52, 51) }, issues = [ticket(1), ticket(2), ticket(3), ticket(4), ticket(5, { state: 'CLOSED' })] } = {}) {
+  const board = buildBoard({ repo: 'example/demo', issues, prs, sessions: [], reports: { 51: report(51), 52: report(52) } });
+  holdWaits(board.cards, waits);
+  return { id: 'demo', name: 'Demo', repo: 'example/demo', ...board, briefs: [], chats: [], choices: [], requests: [], plans: [], problems: [], notices: [], docs: [], releases: null, steps: null, specQuestions: 0 };
+}
+const of = (d, n) => d.cards.find((c) => c.number === n);
+const home = (d) => homeHtml(d, { project: 'demo', view: 'home' });
+const board = (d, over) => boardViewHtml(d, { project: 'demo', view: 'board' }, over);
+const panel = (d, n) => ticketHtml(of(d, n), d, { project: 'demo', view: 'board' });
+/** The part of a page before the quiet line, and the line with what it opens. */
+const split = (html) => {
+  const at = html.indexOf('<details class="later"');
+  return at < 0 ? [html, ''] : [html.slice(0, at), html.slice(at, html.indexOf('</details>', at))];
+};
+
+test('with an advice to wait, the pull request is in no list and no number of "Waiting for you", and the quiet line counts it', async () => {
+  const d = build();
+  assert.deepEqual(waitingOf(d).map((x) => x.card.number), [1]);
+  assert.equal(countOf(d), 1);
+  const [list, later] = split(home(d));
+  assert.match(list, /<h2>Waiting for you<\/h2>/);
+  assert.doesNotMatch(list.slice(list.indexOf('<h2>Waiting for you')), /Thing 2/);
+  assert.match(later, /<summary>1 more is better merged later<\/summary>/);
+  for (const text of ['<span class="key">AB-2</span> Thing 2, <span class="key">AB-3</span> Thing 3', '>Advised to wait for AB-1<', 'Both change the same list.', 'class="muted verdict-quiet">Would merge<', 'data-home-merge="2"']) assert.ok(later.includes(text), text);
+  assert.doesNotMatch(later, /verdict-yes/);
+
+  const needs = board(d, { needs: true });
+  assert.match(needs, /Needs you <span class="count">1</);
+  const [cards, line] = split(needs);
+  assert.match(line, /1 more is better merged later.*AB-2.*Advised to wait for AB-1.*Both change the same list\./s);
+  assert.doesNotMatch(cards + needs.slice(needs.indexOf('<div class="board')), /class="card[^>]*board\/2"/);
+
+  // The overview, from what the server keeps for it.
+  const overview = await overviewOf([{ id: 'demo', name: 'Demo' }], async () => d);
+  const page = overviewHtml(overview);
+  assert.match(page, /1 waiting for you/);
+  assert.match(split(page)[1], /1 more is better merged later.*Thing 2/s);
+  assert.doesNotMatch(split(page)[0], /Thing 2/);
+
+  // Nothing else waits: still said, and the project is not filed under "Nothing is waiting in".
+  const alone = build({ prs: [pr(51, [1], { isDraft: true }), pr(52, [2, 3])] });
+  assert.match(home(alone), /Nothing is waiting for you<\/h2>.*<summary>1 pull request is better merged later<\/summary>/s);
+  const only = overviewHtml(await overviewOf([{ id: 'demo', name: 'Demo' }], async () => alone));
+  assert.match(only, /1 pull request is better merged later/);
+  assert.doesNotMatch(only, /Nothing is waiting in/);
+});
+
+test('the card, the panel and Home carry the mark for "later" in place of the mark that asks for you', () => {
+  const d = build();
+  const html = board(d);
+  const group = html.slice(html.indexOf('<li class="bundle">'));
+  assert.match(group, /<a class="bundle-foot tags is-later"[^>]*>.*<span class="tag later">Advised to wait for AB-1<\/span>.*<span class="muted">No findings<\/span><span class="muted verdict-quiet">Would merge<\/span><\/a>/s);
+  assert.doesNotMatch(group.slice(0, group.indexOf('</a></li>', group.indexOf('bundle-foot'))), /tag waits/);
+  assert.equal(group.split('class="card is-later"').length - 1, 2);
+  state.data = d;
+  for (const c of d.cards) c.mergeBlocks = [];
+  const open = panel(d, 2);
+  assert.match(open, /<span class="tag">Your review<\/span> <span class="tag later">Advised to wait for AB-1<\/span>/);
+  assert.match(open, /<p class="advised">Both change the same list\. <a href="#\/demo\/board\/1">Open AB-1<\/a>/);
+  assert.match(open, /verdict-quiet">Would merge</);
+  // A lane in which only such a pull request is in review has no amber total.
+  assert.doesNotMatch(board(build({ waits: {} })), /advised|is-later/i);
+  assert.match(html, /data-board-total="review"[^>]*><span class="tag waits">/);
+  const onlyLater = board(build({ prs: [pr(51, [1], { isDraft: true }), pr(52, [2, 3])] }));
+  assert.match(onlyLater, /data-board-total="review"[^>]*><span>2 your review<\/span>/);
+});
+
+test('when the other one is merged, and when it is closed, it asks again at the next read', () => {
+  for (const state of ['MERGED', 'CLOSED']) {
+    const d = build({ prs: [pr(51, [1], { state }), pr(52, [2, 3])] });
+    assert.equal(of(d, 2).advisedWait, undefined, state);
+    assert.deepEqual(waitingOf(d).map((x) => x.card.number), [2], state);
+    assert.deepEqual(laterOf(d), [], state);
+    assert.doesNotMatch(home(d), /merged later|Advised/, state);
+  }
+});
+
+test('a pull request that is merged itself carries no advice any more', () => {
+  const d = build({ prs: [pr(51, [1]), pr(52, [2, 3], { state: 'MERGED' })] });
+  assert.equal(of(d, 2).advisedWait, undefined);
+});
+
+test('the keyboard never goes to a row under the closed line', () => {
+  const row = (url, shut) => ({ querySelector: (s) => (s.includes(url) ? {} : null), closest: (s) => (shut && s === 'details:not([open])' ? {} : null) });
+  element('view').querySelectorAll = () => [row('#/a', false), row('#/b', true), row('#/c', false)];
+  assert.deepEqual(['#/a', '#/b', '#/c'].map(rowPlace), [0, -1, 1]);
+});
+
+test('the question before merging names the advice first, and the merge still goes through', async () => {
+  const d = { ...build(), id: 'demo' };
+  for (const c of d.cards) c.mergeBlocks = [];
+  state.data = d;
+  askMerge(of(d, 2));
+  assert.match(panel(d, 2), /<p id="confirm-text"><strong>The advice is to wait for AB-1: Both change the same list\.<\/strong><br><strong>Merge PR #52 into main\?<\/strong>/);
+  const sent = [];
+  globalThis.fetch = async (url) => (sent.push(url), { ok: false, text: async () => 'stop here' });
+  location.hash = '#/demo/board/2';
+  await ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'merge' } } : null) } });
+  assert.equal(sent[0], '/api/projects/demo/prs/52/merge');
+});
+
+test('the command refuses each advice that can not be, and says why', () => {
+  const d = build({ prs: [...PRS(), pr(54, [4])], waits: {} });
+  const ask = (number, n, over = {}) => waitFor({ cards: d.cards, waits: over.waits ?? {}, pr: number, target: of(d, n), reason: over.reason ?? 'Same list.' });
+  assert.deepEqual({ ...ask(52, 1), at: '' }, { pr: 52, on: 51, ticket: 'AB-1', reason: 'Same list.', at: '' });
+  assert.throws(() => ask(52, 5), { message: 'AB-5 is done, so there is nothing to wait for.' });
+  const bare = build({ waits: {} });
+  assert.throws(() => waitFor({ cards: bare.cards, waits: {}, pr: 52, target: of(bare, 4), reason: 'x' }), { message: 'AB-4 has no open pull request, so there is nothing to wait for.' });
+  // A merged pull request with its issue still open is nothing to wait for.
+  const left = build({ prs: [pr(51, [1], { state: 'MERGED' }), pr(52, [2, 3])], waits: {} });
+  assert.throws(() => waitFor({ cards: left.cards, waits: {}, pr: 52, target: of(left, 1), reason: 'x' }), { message: 'AB-1 has no open pull request, so there is nothing to wait for.' });
+  assert.throws(() => ask(52, 3), { message: 'PR #52 is the pull request of AB-3 itself.' });
+  assert.throws(() => ask(99, 1), { message: 'PR #99 is not an open pull request on the board.' });
+  assert.throws(() => ask(51, 2, { waits: { 52: advice(52, 51) } }), { message: 'AB-2 (PR #52) already waits for PR #51, so the two would wait for each other.' });
+  assert.throws(() => ask(51, 2, { waits: { 52: advice(52, 54), 54: advice(54, 51) } }), { message: 'AB-2 (PR #52) already waits for PR #51, so the two would wait for each other.' });
+  // Advice for a pull request that is gone holds nothing, so it makes no circle.
+  assert.doesNotThrow(() => ask(51, 2, { waits: { 52: advice(52, 90), 90: advice(90, 51) } }));
+  for (const reason of ['', '  ', 'two\nlines', 'x'.repeat(161)]) assert.throws(() => ask(52, 1, { reason }), { message: 'Give the reason in one line of at most 160 characters.' });
+  assert.doesNotThrow(() => ask(52, 1, { reason: 'x'.repeat(160) }));
+});
+
+test('an unreadable file is named and hides nothing, and a reason with HTML is shown as text', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'waits-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  assert.deepEqual(await readWaits(root, 'demo'), { waits: {}, notices: [] });
+  await writeWait(root, 'demo', advice(52, 51, { reason: '<img src=x onerror=alert(1)>' }));
+  await writeFile(join(root, 'data', 'demo', 'waits', '51.json'), '{ not json');
+  const { waits, notices } = await readWaits(root, 'demo');
+  assert.deepEqual(Object.keys(waits), ['52']);
+  assert.deepEqual(notices, ['The advice to wait in data/demo/waits/51.json can’t be read, so PR #51 asks for you as usual.']);
+  const d = { ...build({ waits }), notices };
+  for (const c of d.cards) c.mergeBlocks = [];
+  // It holds no work, so "nothing is waiting" may still be said.
+  assert.equal(unreadOf(d), null);
+  assert.ok(waitingOf(d).some((x) => x.card.number === 1), 'PR 51 asks as usual');
+  state.data = d;
+  askMerge(of(d, 2));
+  for (const html of [home(d), panel(d, 2), board(d, { needs: true })]) {
+    assert.doesNotMatch(html, /<img src=x/);
+    assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  }
+  assert.equal(await removeWait(root, 'demo', 52), true);
+  assert.equal(await removeWait(root, 'demo', 52), false);
+});
+
+test('every card of a bundle says the same', () => {
+  const d = build();
+  assert.deepEqual(of(d, 2).advisedWait, of(d, 3).advisedWait);
+  assert.equal(of(d, 2).advisedWait.ref, 'AB-1');
+  assert.equal(laterOf(d).length, 1);
+});
+
+test('the status of the lead does not list it as waiting for the user', () => {
+  const d = build();
+  const text = statusText({ name: 'Demo', cards: d.cards, columns: d.columns });
+  const part = (head) => text.split(`## ${head}\n`)[1]?.split('\n\n')[0] ?? '';
+  const [asked, held] = [part('Waiting for the user'), part('Advised to wait, not asked of the user yet')];
+  assert.match(asked, /AB-1/);
+  assert.doesNotMatch(asked, /AB-2/);
+  assert.match(held, /AB-2 · Thing 2, AB-3 · Thing 3: PR #52 waits for AB-1\. Both change the same list\./);
+});
+
+test('node team.mjs wait writes the advice down and takes it away', async (t) => {
+  const here = fileURLToPath(new URL('..', import.meta.url));
+  const root = await mkdtemp(join(tmpdir(), 'waits-cli-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const part of ['team.mjs', 'src', 'public', 'team', 'package.json', 'test']) await cp(join(here, part), join(root, part), { recursive: true });
+  await writeFile(join(root, 'config.json'), JSON.stringify({ port: 4999, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', repo: 'example/demo' }] }));
+  // Only the stand-in: the command never reaches the real gh.
+  const bin = join(root, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'gh'), `#!/bin/sh\nexec "${process.execPath}" "${join(root, 'test', 'fake-gh.mjs')}" "$@"\n`, { mode: 0o755 });
+  const run = (...args) => new Promise((done) => execFile(process.execPath, [join(root, 'team.mjs'), ...args], { env: { PATH: bin, HOME: root, CLAUDE_CONFIG_DIR: root }, timeout: 20_000 }, (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout, stderr })));
+  const off = await run('wait', 'demo', '52', 'off');
+  assert.equal(off.stdout.trim(), 'There is no advice to wait for PR #52.', off.stderr);
+  await mkdir(join(root, 'data', 'demo', 'waits'), { recursive: true });
+  await writeFile(join(root, 'data', 'demo', 'waits', '52.json'), JSON.stringify(advice(52, 51)));
+  assert.equal((await run('wait', 'demo', '52', 'off')).stdout.trim(), 'The board asks for PR #52 as usual again.');
+  await assert.rejects(readFile(join(root, 'data', 'demo', 'waits', '52.json')), { code: 'ENOENT' });
+  assert.match((await run('wait', 'demo', 'x', 'AB-1', 'why')).stderr, /^Use: node team\.mjs wait/);
+  assert.match((await run('wait', 'demo', '52', 'AB-1', 'two', 'words')).stderr, /Put the reason between quotes\./);
+});

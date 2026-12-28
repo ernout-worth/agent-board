@@ -1,5 +1,5 @@
 // The rows of "Waiting for you", for Home and for the overview. Text in, text out: the project is the one the rows belong to.
-import { rowNameHtml, waitingBriefHtml, waitingChatHtml, waitingChoiceHtml, waitingReviewHtml } from './decision.js';
+import { advisedMarkHtml, laterText, rowNameHtml, waitingBriefHtml, waitingChatHtml, waitingChoiceHtml, waitingReviewHtml } from './decision.js';
 import { esc } from './markdown.js';
 import { ago, href, inlineMd, openFindings } from './shared.js';
 
@@ -32,6 +32,18 @@ export const choiceRowHtml = (d, choice, { buttons = true, answer = null } = {})
 
 /** The open questions of the specs as one row: the number, and the way to "Still open" on the Specs tab, where they are answered. */
 export const specsRowHtml = (project, n) => `<li><a href="${esc(href({ project, view: 'specs' }))}" data-want-spot="still-open">Specs: ${n} open question${n === 1 ? '' : 's'}</a></li>`;
+
+/**
+ * The one quiet line under "Waiting for you": how many pull requests are better merged later, and a click shows them. `others` is how many things wait.
+ * `rows` is one `<li>` per pull request; `fold` remembers on this project whether the line was open. Empty without any.
+ */
+export function laterHtml(rows, others, { fold = '', open = false } = {}) {
+  if (!rows.length) return '';
+  return `<details class="later"${fold ? ` data-fold-id="${fold}"` : ''}${open ? ' open' : ''}><summary>${laterText(rows.length, others)}</summary><ul class="rows">${rows.join('')}</ul></details>`;
+}
+
+/** Such a pull request as a short row on Board. `url` opens the ticket. */
+export const laterRowHtml = (c, url) => `<li><a href="${esc(url)}">${rowNameHtml(c)}</a><span>${advisedMarkHtml(c)}</span><span class="muted">${esc(c.advisedWait.reason)}</span></li>`;
 
 /**
  * The list of what waits (`waitingOf(d)`), `max` rows of it. A choice of the lead and the row of the specs are never cut off: `max` counts the other rows.

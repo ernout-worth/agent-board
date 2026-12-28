@@ -185,6 +185,13 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .bundle-cards > li + li > .card, .bundle-cards + .bundle-foot { border-top: 2px dotted var(--edge); border-top-left-radius: 0; border-top-right-radius: 0; }
 .bundle-cards > li:not(:last-child) > .card, .bundle-cards:has(+ .bundle-foot) > li:last-child > .card { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .is-waiting { border-style: dashed; }
+/* Advised to wait (AB-206): grey, so it does not ask for you. */
+.card.is-later, .bundle-foot.is-later { background: var(--col); color: var(--soft); }
+.is-later .name { font-weight: 400; }
+.is-later .tags .muted, .bundle-foot.is-later .muted { font-size: .8rem; }
+.later summary { color: var(--soft); width: fit-content; }
+.later[open] > summary { margin-bottom: .5rem; }
+.board ~ .later, .none-line + .later { margin-bottom: .75rem; }
 .is-waiting .name { font-weight: 400; }
 .ref { font-size: .82rem; color: var(--soft); }
 .foot { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-top: auto; padding-top: .2rem; font-size: .8rem; color: var(--soft); }

@@ -20,6 +20,7 @@ import { readHandoffs } from './src/handoffs.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readProject, readSetup } from './src/project.mjs';
+import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, setRole, readConfig, saveProjects } from './src/setup.mjs';
@@ -55,6 +56,8 @@ node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
 node team.mjs watch [project]            waits until the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board
 node team.mjs fix-sent <project> <PR number>
+node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board does not ask the user yet
+node team.mjs wait <project> <PR number> off
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>
 node team.mjs ask <project>               puts a choice for the user on the board; the question comes on stdin, as a question in a brief
@@ -317,6 +320,19 @@ async function main() {
     if (!fix) throw new Error(`There is no fix request for PR #${rest[1]}.`);
     await writeFix(here, project.id, { ...fix, status: 'sent', sentAt: new Date().toISOString() });
     console.log('Noted on the board.');
+  } else if (command === 'wait') {
+    const [id, number, ref, reason] = rest;
+    const project = projectOf(id);
+    const pr = Number(number);
+    if (!/^[1-9]\d*$/.test(number ?? '') || !ref) throw new Error('Use: node team.mjs wait <project> <PR number> <ticket> "<reason>", or wait <project> <PR number> off');
+    if (ref === 'off') return console.log((await removeWait(here, project.id, pr)) ? `The board asks for PR #${pr} as usual again.` : `There is no advice to wait for PR #${pr}.`);
+    if (rest.length > 4) throw new Error('Put the reason between quotes.');
+    const { cards } = await readProject(project, here);
+    const target = findCard(cards, ref);
+    if (!target) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    const wait = waitFor({ cards, waits: (await readWaits(here, project.id)).waits, pr, target, reason });
+    await writeWait(here, project.id, wait);
+    console.log(`On the board, PR #${pr} is advised to wait for ${wait.ticket}. It ends by itself when PR #${wait.on} is merged or closed.`);
   } else if (command === 'add-idea') {
     const project = projectOf(rest[0]);
     if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);

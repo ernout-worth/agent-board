@@ -3,16 +3,19 @@
 import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
-import { bundleOf, keysText, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
+import { advisedMarkHtml, bundleOf, keysText, laterOf, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
+import { laterHtml, laterRowHtml } from './waiting.js';
 
 /* What holds for the whole pull request. A card says it itself; a group of one pull request says it once, under its last card. */
 const reviewerBit = (card) => (card.column === 'prereview' && card.reviewers[0] && !card.reviewers[0].isArchived ? '<span class="tag">Reviewer started</span>' : '');
 const fixBit = (card) => (card.fix && card.column === 'building' ? markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for') : '');
-const checksBits = (card) => (card.pr && card.column !== 'done' ? `${checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');
+const checksBits = (card) => (card.pr && card.column !== 'done' ? `${advisedMarkHtml(card)}${checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');
 function reportBits(card) {
   if (!card.reportCurrent || card.column !== 'review') return '';
   const findings = openFindings(card).length;
-  return `${markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings')}${verdictHtml(card)}`;
+  const found = findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings';
+  // Advised to wait: it asks nothing of the user yet, so the count is quiet.
+  return `${card.advisedWait ? `<span class="muted">${found}</span>` : markHtml('you', found)}${verdictHtml(card)}`;
 }
 
 /** The other tickets of the card's bundle: those built in one pull request with it, or else those a plan names with it. */
@@ -36,7 +39,7 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
   if (!shared) bits.push(checksBits(card), reportBits(card));
   const tags = bits.join('');
   return `<li style="view-transition-name:card-${esc(card.id)}">
-    <a class="card${card.waitsOn.length ? ' is-waiting' : ''}" href="${esc(href({ ...r, item: card.id }))}">
+    <a class="card${card.waitsOn.length ? ' is-waiting' : ''}${card.advisedWait ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>
       <span class="name">${esc(card.name)}</span>
       ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}
@@ -66,7 +69,7 @@ function groupHtml(group, r) {
   const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${checksBits(first)}${reportBits(first)}` : '';
   return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
     <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => cardHtml(c, r, { group, shared })).join('')}</ul>${
-      foot ? `<a class="bundle-foot tags" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
+      foot ? `<a class="bundle-foot tags${first.advisedWait ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
     }</li>`;
 }
 
@@ -135,14 +138,15 @@ const tickets = (n) => `${n} ticket${n === 1 ? '' : 's'}`;
 const showHtml = (all, needs, on) => `<div class="seg" role="group" aria-label="Show"><button type="button" id="show-all" data-board-show="all" aria-pressed="${!on}">All tickets <span class="count">${all}</span></button><button type="button" id="show-needs" data-board-show="needs" aria-pressed="${on}">Needs you <span class="count">${needs}</span></button></div>`;
 
 /** What "Needs you" says under the bar: nothing needs you, and what waits for you that is no ticket. */
-function needsLinesHtml(d, r, waiting, needs) {
+function needsLinesHtml(d, r, waiting, needs, folds) {
+  const later = laterHtml(laterOf(d).map((c) => laterRowHtml(c, href({ ...r, item: c.id }))), waiting.length, { fold: 'board/later', open: folds['board/later'] });
   const others = waiting.filter((x) => !x.card).length;
   const things = `${others} ${needs.length ? 'more ' : ''}thing${others === 1 ? ' waits' : 's wait'} for you that ${others === 1 ? 'is not a ticket' : 'are not tickets'}.`;
   // "Nothing" is only said when the board knows it (`unreadOf`, as on Home).
   const none = unreadOf(d) == null ? 'Nothing on this board needs you.' : 'Can’t tell if anything on this board needs you.';
   return `${needs.length ? '' : `<p class="none-line">${none}</p>`}${
     others ? `<p class="none-line">${things} <a href="${esc(href({ project: r.project, view: 'home' }))}">See ${others === 1 ? 'it' : 'them'} on Home</a></p>` : ''
-  }${d.mapUnread ? '<p class="none-line">The specs could not be read, so they may have questions for you too.</p>' : ''}`;
+  }${later}${d.mapUnread ? '<p class="none-line">The specs could not be read, so they may have questions for you too.</p>' : ''}`;
 }
 
 /** The tickets that wait for the user and that the chosen column or epic hides: how many, which, and the way to them. */
@@ -195,7 +199,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
     const totals = columns.filter((c) => count(l.cards, c)).map((c) => {
       const text = `${count(l.cards, c)} ${c.title.toLowerCase()}`;
       const pressed = c === only && Boolean(chosen || !d.epics.length);
-      return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
+      return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' && l.cards.some((x) => x.column === 'review' && !x.advisedWait) ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
     });
     return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details><div class="totals">${totals.join('')}</div>
       <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now)).join('')}</div></div>`;
@@ -209,6 +213,6 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const nothing = !shown.length && (only || chosen) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
   const hidden = needs.filter((c) => !shown.includes(c));
   return `<div class="tools"><div class="bar-left">${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
-    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs) : ''}${only || chosen ? hiddenHtml(d, hidden, ofEpic) : ''}
+    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen ? hiddenHtml(d, hidden, ofEpic) : ''}
     <div class="board${only ? ' one' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
 }

@@ -17,6 +17,8 @@ Does the pull request close two or three tickets? It is a bundle: see "Bundles" 
 5. Run the tests if the project runs here. Put under `note` what you didn't run or couldn't check.
 6. Write the report to the file your brief names, in the format of `team/templates/review.json`. Then run the check command from your brief and fix what it reports.
 
+**Does it conflict with another open pull request?** Say in your report which of the two goes first, and why.
+
 **Severity.** `important`: wrong, unsafe, or not what the ticket asks; it should be fixed before merging. `minor`: real, but it can wait. `question`: a choice about what the product should do, which only the user can make. What you can't establish yourself is no question: it goes under `note`. Style and taste are not findings. No findings is a good result: don't look for something to say.
 
 **Kind.** Every finding has one `kind` from this list, always the same eight. Pick the kind the next coder is helped most by; in doubt, take the first that fits.
