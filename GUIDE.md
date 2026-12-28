@@ -197,9 +197,13 @@ A pull request in review can say “waits on” a ticket, on Home, on Overview, 
 
 Under **Waiting for you** on Home you also see the chats in Claude desktop that wait for an answer from you, each with one line about what is needed and the button **Open in Claude**. The line only appears once a turn of the chat is finished, and only for chats you started yourself, not for sessions another session started. The line is shown here and stored nowhere.
 
+A choice the lead puts to you in the chat is also under **Waiting for you**, on Home and on the overview: the question, the answers and his advice, marked. Choices stay on this computer, in `data/`: they never go to GitHub. You answer in the chat for now; the lead takes the choice off the board. A chat that waits for the same choice has no row of its own: the choice has the button **Open in Claude**.
+
 With more than one project, **Overview** comes first in the bar at the top, and the board opens there when you give it no address. It shows what Home shows under "Waiting for you" for every project, in one place, with the number of things that wait next to "Overview". Projects where nothing waits are in one line at the bottom. A row takes you to the ticket, the brief or the chat in its own project. You can't merge or approve from the overview: you decide in the project. A project the board can't read, or can't read completely, says why in one line and doesn't hold back the others. It is never counted as "nothing waits": when one can't be read, the top says it can't tell whether anything is waiting, and names that project.
 
 Under **Reviews** on Home you see how many findings each of the last twenty reviews had, and per kind how often it came up in the last ten pull requests against the ten before. A kind that was in two or more of the last ten is marked "comes back". It sets no goal and colours nothing as too much: it only shows whether what the team learns is working. Findings of older reports have no kind and are counted apart.
+
+At each finding in a ticket you may see what became of it: **Only here** (fixed in this pull request, or left as it is, and then the ticket says it is not fixed), **Across the project** (a wide ticket takes it on, with a link) or **Learned from** (it became an agreement or a check). Under each plan on Home, below the security report, stands **Look-back**: how many points got each outcome, and the architect's look-back. Both are written on this computer by the architect, stay in `data/` and are never put in the repository; the board only shows them.
 
 A ticket in **Your review** is waiting for you. Click it and read the review report. Every finding says in plain words what is wrong and why it matters.
 
@@ -245,6 +249,7 @@ On the **Specs** tab you can do the same with a decision. Under "Why it is built
 3. Ask the lead what to do next.
 4. Stop whenever you like. Every agent leaves a handoff for the next one, so `/team` with the code goes on where you were. Only the reviewer and the security specialist get none: the reviewer has to look with fresh eyes, and the security specialist keeps its notes in the project's `docs/security.md`.
 5. A ticket has one pull request. A card that says **PR merged, issue still open** is in Building because the work is merged but the issue is not closed; the lead closes it, or writes a new ticket for what is left. **Won't close the ticket** on an open pull request means its text lacks `Closes #<issue>`, so the ticket stays open after the merge; the board only warns, and you can still merge.
+   A card is in **Done** when its issue is closed and no pull request for it is open any more. A closed issue with a pull request that is still open stays where that pull request is (Building, Pre-review or Your review) and says **Issue closed, PR still open**, so it still waits for you like any other.
 6. Archive sessions in Claude desktop when their work is done. A ticket without a pull request stays in **Building** as long as its session is open.
 
 ## What protects you

@@ -155,7 +155,7 @@ This makes `/team` available in every project. Type it in a new session, with th
 | Role | Does | File |
 |---|---|---|
 | Lead | Thinks along, writes briefs, starts the others | `team/roles/lead.md` |
-| Architect | Turns an approved brief into a small plan and tickets | `team/roles/architect.md` |
+| Architect | Turns an approved brief into a small plan and tickets, and looks back after every plan at what the reviews found | `team/roles/architect.md` |
 | Designer | Designs the screens of a ticket | `team/roles/designer.md` |
 | Coder | Builds one ticket | `team/roles/coder.md` |
 | Reviewer | Does the pre-review and writes the report | `team/roles/reviewer.md` |
@@ -176,6 +176,7 @@ node team.mjs start reviewer web-shop SHOP-1
 node team.mjs check-report web-shop 27
 node team.mjs role web-shop security on
 node team.mjs start architect web-shop map
+node team.mjs start architect web-shop lookback   # one look-back over what status lists under "For the architect"
 node team.mjs start designer web-shop request 3   # a request from the board: architect for an ADR, designer for a design rule
 node team.mjs map web-shop
 node team.mjs new

@@ -52,5 +52,6 @@ Work as the reviewer does in steps 2, 4 and 5 of `team/roles/reviewer.md`, but l
 
 ## After a report
 Did you see a new risk or new sensitive data? Update `docs/security.md` on a branch of your own, with a pull request if your brief's go covers it, otherwise staged. Say so in your report.
+Did the architect find a security point in more places? Then put the risk in `docs/security.md`, with the wide ticket or the check as "Against it".
 
 **Report to the lead:** the conclusion, the number of findings per kind, and whether `docs/security.md` was updated.

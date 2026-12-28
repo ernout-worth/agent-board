@@ -36,6 +36,18 @@ Is something in the brief unclear, with more than one reading that changes the p
 ## Zo doen we het hier
 What the team learns from reviews is in `docs/conventions.md` of the project, titled "Zo doen we het hier", in the format of `team/templates/conventions.md`. You keep it, with a pull request (with the go from your brief; without it, stage and stop). It stays under fifteen agreements, one line each with where it comes from. An agreement counts only once the user merges the pull request. Public repository: only general agreements, no text from a report, nothing of another project, no open weak spot.
 
+## After a review
+Started with `node team.mjs start architect <project> lookback`: a plan is finished, or a point of a review needs a look, or one came back. The prompt names the plans, the points (report file, pull request, title) and the counts per kind; read those reports, not older ones.
+- Every point gets exactly one outcome, in `outcomes.json` next to the plan (format `team/templates/outcomes.json`): `here` (only here), `broad` (it speaks beyond this change, with a `ticket`) or `learn` (an agreement or a check), with one line in plain words. A small point nobody ever chose gets one too. It goes in the look-back under "Left over", with the advice to leave it or to bundle it in one ticket.
+- With an important or returning point, look right away where else it plays, and advise: "broad first, the pull request waits" or "the pull request goes on with a fix here, the broad ticket follows". The user chooses (see "Findings" in `team/roles/lead.md`).
+- `broad` becomes a ticket draft `lookback-<short-name>.md` next to the plan, in the form of `team/templates/ticket.md`. You place nothing: the lead puts it to the user.
+- `learn` becomes a proposal for `docs/conventions.md` (see "Zo doen we het hier"). A check instead, when the point is certain to be seen mechanically and came back despite an agreement, or touches a non-negotiable. A check is a ticket, and once it exists the agreement goes out.
+- Is the plan finished? Write `lookback.md` next to `plan.md` (format `team/templates/lookback.md`). Work that was built twice goes in it with a proposal.
+- A point from the security report: the same. Does the project have a security specialist? Then the draft gets `**Sensitive:** yes, <reason>`.
+- What is about one project stays with that project: in `data/<project>/` or in its own repository. Outcomes and look-backs never go in a repository. In a public repository a ticket or an agreement names no other project, quotes nothing from a report, and describes the work, not how to use a weak spot.
+- You fix nothing and write no code. Run `node team.mjs check-lookback <project> <plan>` for every plan until it finds nothing.
+- **Report:** the outcomes per plan, the proposals (tickets and agreements) with your advice, and what you did not look at.
+
 ## A request from the board
 Started with `node team.mjs start architect <project> request <n>`: the user asked on the board to change, withdraw or delete one document, or answered an open question. An ADR request comes to you, and so does a request on a decision in the specs (`docs/map.md`) and an answer to an open question there.
 - This is one pull request on that document, nothing more. The steps above for a brief, a plan and tickets do not apply, and "You don't build" does not stop you here: you make the change.

@@ -6,12 +6,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { answerInstructions, approveInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
+import { choiceFrom, chatOf, choiceLines, finishChoice, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { addIdea, readAccounts, readRepo, sortIdea } from './src/github.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
-import { readBriefs } from './src/local.mjs';
+import { readBriefs, readReports } from './src/local.mjs';
+import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
@@ -29,6 +31,8 @@ node team.mjs status <project>
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs check-report <project> <PR number> [security]
+node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
+node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
@@ -40,6 +44,8 @@ node team.mjs watch [project]            waits until the user asks for a fix, an
 node team.mjs fix-sent <project> <PR number>
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>
+node team.mjs ask <project>               puts a choice for the user on the board; the question comes on stdin, as a question in a brief
+node team.mjs choice-done <project> <number>   takes a choice off the board: the user answered in the chat, or it no longer applies
 node team.mjs request-taken <project> <request number>   the lead took a request to change an ADR or design rule
 node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
@@ -71,7 +77,7 @@ async function main() {
   const status = async (project, board) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)), stats: board.reviewStats }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)), stats: board.reviewStats, choices: choiceLines(board.choices) }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -91,7 +97,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here);
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const text = rest[1] ? await readFile(rest[1], 'utf8') : (await readProject(project, here)).map?.text;
@@ -130,11 +136,12 @@ async function main() {
     const request = forRequest ? (await readRequests(here, project.id)).find((r) => r.n === Number(requestN)) ?? null : null;
     if (forRequest && !request) throw new Error(`There is no request ${requestN ?? ''} for ${project.name}. Use: node team.mjs start <architect|designer> <project> request <number>`);
     const brief = ref && !forRequest && board.briefs.find((b) => b.slug === ref.toLowerCase());
-    const card = ref && !brief && !forRequest ? findCard(board.cards, ref) : null;
+    const lookbackJob = role === 'architect' && !brief && ref?.toLowerCase() === 'lookback';
+    const card = ref && !brief && !forRequest && !lookbackJob ? findCard(board.cards, ref) : null;
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
-    if (ref && !brief && !card && !mapJob && !forRequest) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    if (ref && !brief && !card && !mapJob && !lookbackJob && !forRequest) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [] }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [] }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
@@ -146,6 +153,13 @@ async function main() {
     const wrong = reportProblems(report, pr, { security: Boolean(rest[2]) });
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}`);
     console.log('The report is complete and about the latest commit.');
+  } else if (command === 'check-lookback') {
+    const project = projectOf(rest[0]);
+    if (!rest[1] || /[\\/]/.test(rest[1])) throw new Error('Use: node team.mjs check-lookback <project> <plan>');
+    const file = await json(join(here, 'data', project.id, 'plans', rest[1], 'outcomes.json')).catch((e) => { throw new Error(`The outcomes of the plan ${rest[1]} are not readable: ${e.message}`); });
+    const wrong = lookbackProblems(file, await readReports(join(here, 'data', project.id, 'reviews')));
+    if (wrong.length) throw new Error(`The outcomes are not right yet:\n- ${wrong.join('\n- ')}`);
+    console.log('The outcomes are complete and every point is in its report.');
   } else if (command === 'watch') {
     const watched = rest[0] ? [projectOf(rest[0])] : projects;
     // Ends at the first request, which wakes the session that started this in the background.
@@ -276,6 +290,17 @@ async function main() {
     const [, pr, n] = rest;
     if (!waitingReviewAnswers(await readReviewAnswers(here, project.id)).some((a) => String(a.pr) === pr && String(a.n) === n)) throw new Error(`There is no answer ${n ?? ''} waiting for PR #${pr ?? ''}.`);
     await markReviewAnswer(here, project.id, pr, n, 'done');
+    console.log('Noted on the board.');
+  } else if (command === 'ask') {
+    const project = projectOf(rest[0]);
+    if (process.stdin.isTTY) throw new Error('Give the question on stdin, in the form of a question in a brief.');
+    let text = '';
+    for await (const part of process.stdin) text += part;
+    const made = await writeChoice(here, project.id, choiceFrom(text, { chat: chatOf() }));
+    console.log(`Choice ${made.n} is on the board for ${project.name}. When the user answered in the chat, or it no longer applies: node team.mjs choice-done ${project.id} ${made.n}`);
+  } else if (command === 'choice-done') {
+    const project = projectOf(rest[0]);
+    await finishChoice(here, project.id, rest[1]);
     console.log('Noted on the board.');
   } else {
     throw new Error(USAGE);

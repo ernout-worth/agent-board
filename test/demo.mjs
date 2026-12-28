@@ -1,6 +1,7 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
 // The demo moves one ticket every 20 seconds, to show cards changing column.
 import { createHash } from 'node:crypto';
+import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
@@ -112,7 +113,7 @@ function quietProject() {
       issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }],
       prs: [],
     }),
-    local: () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {} }),
+    local: () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] }),
   };
 }
 
@@ -237,6 +238,7 @@ export function demoProject() {
         issue(6, 'DEMO-6 · Email notifications', { labels: ['brief'], body: 'What it is: one email per new order.\n\nWhat it is not: a template editor.' }),
         issue(11, 'DEMO-11 · Product photos', { body: '## Done when\n\n- [ ] A product shows its photos.' }),
         issue(12, 'DEMO-12 · Gift cards', { body: '**Depends on:** #3, #5\n\n## Done when\n\n- [ ] A customer can buy a gift card.' }),
+        issue(50, 'DEMO-13 · Order receipts', { ...CLOSED, body: 'Closed by hand, before its pull request was merged.' }), // issue closed, pull request still open
         issue(7, 'DEMO-7 · Audit log', { body: '**Depends on:** #2, #3' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),
         issue(10, 'Search should remember my last query', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web'], body: 'I search for the same thing every day. Could it remember it?\n\nReported by user u-1177.', createdAt: hours(28) }),
@@ -261,6 +263,7 @@ export function demoProject() {
         pull(24, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] }), // its checks still run: it waits for you and can't be merged yet
         pull(25, 'DEMO-11 · Product photos', { closes: [], state: 'MERGED', mergedAt: hours(3), branch: 'feature/demo-11-photos' }), // merged, but it did not say Closes: the issue is still open
         pull(26, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
+        pull(27, 'DEMO-13 · Order receipts', { closes: [50], branch: 'feature/demo-13-receipts', headSha: sha('f') }),
         ...shop().prs,
         pull(10, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
@@ -287,6 +290,11 @@ export function demoProject() {
       lastActivityAt: now - (25 + i * 7) * 60e3,
       line: i ? `Which of the two layouts should ${i + 1} use?` : 'Which payment provider should the shop start with: the cheaper one or the one with a Dutch bank?',
     })),
+    // Two invented choices of the lead, as `node team.mjs ask` keeps them (AGENT_BOARD_DEMO_CHOICES=0 for none). The first was asked in the invented waiting chat, so that chat has no row of its own.
+    choices: () => (process.env.AGENT_BOARD_DEMO_CHOICES === '0' ? [] : [
+      { n: 1, at: new Date(now - 25 * 60e3).toISOString(), chat: 'local_chat1', text: '- **Which payment provider should the shop start with?** Both work with the checkout we have.\n  - Advies: The one with a Dutch bank\n    - Customers know it and trust it.\n  - The cheaper one\n    - Lower fee per payment.' },
+      { n: 2, at: new Date(now - 4 * 3600e3).toISOString(), chat: null, text: '- **May DEMO-9 start now?** It shares one file with DEMO-5, which is still in review.\n  - Advies: Yes, start it\n  - Wait until DEMO-5 is merged\n  - Not this week\n    - Leave it in Ready.' },
+    ].map(({ text, ...c }) => ({ n: c.n, ...choiceFrom(text, { chat: c.chat, now: new Date(c.at) }), ...c }))),
     sessions: () => [
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #11', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
@@ -294,7 +302,14 @@ export function demoProject() {
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
     ],
     // Plans: one with a security report, as the architect and the security specialist leave them.
-    plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.' }],
+    plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.',
+      outcomes: [
+        { pr: 11, report: 'review', title: 'The error message tells whether an email address exists', outcome: 'here', note: 'Left as it is in this pull request; the message is the same on every page.', ticket: null },
+        { pr: 11, report: 'review', title: 'The e-mail check is written twice', outcome: 'broad', note: 'One check for every page that asks for an e-mail address.', ticket: 'DEMO-5' },
+        { pr: 11, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
+        { pr: 11, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
+      ],
+      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }],
     security: () => ({
       ...olderReports().security,
       11: {
@@ -345,8 +360,9 @@ export function demoProject() {
       24: {
         pr: 24, headSha: sha('c'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo report in the old form. The export works.',
         checked: ['The diff against the ticket'],
-        findings: [{ severity: 'minor', title: 'The file name has no date', plain: 'Every export is called orders.csv, so a new one replaces the old.', why: 'People lose an earlier export.', file: 'src/export.ts', line: 8, comment: 'Add the date to the file name.', status: 'open' }],
+        findings: [{ severity: 'minor', title: 'The file name has no date', plain: 'Every export is called orders.csv, so a new one replaces the old.', why: 'People lose an earlier export.', file: 'src/export.ts', line: 8, comment: 'Add the date to the file name.', status: 'open' }, { severity: 'question', kind: 'choice', title: 'Should an export keep its old file name?', plain: 'The ticket does not say. A question in the old form has no answers to choose from, so it keeps its tick box.', why: 'Only for the demo.', file: 'src/export.ts', line: 3, comment: 'Invented.', status: 'open' }],
       },
+      27: { pr: 27, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
       26: { pr: 26, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Gift cards work as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
     }),

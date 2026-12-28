@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { addFile, checkFile } from './files.mjs';
 import { readBrief } from '../public/brief.js';
 import { idFor, newCode } from './setup.mjs';
+import { readOutcomeFile } from './outcomes.mjs';
 
 const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
 // A line in the description must not be read as the brief's own status or epic.
@@ -70,7 +71,7 @@ export async function renameProject(project, name, projects, root) {
   return { ...project, name: clean };
 }
 
-/** data/<project>/plans/<brief>/plan.md -> [{ slug, body, tickets }] */
+/** data/<project>/plans/<brief>/plan.md -> [{ slug, body, tickets, security, lookback, outcomes }] */
 export async function readPlans(root, id) {
   const dir = join(root, 'data', id, 'plans');
   const out = [];
@@ -79,7 +80,9 @@ export async function readPlans(root, id) {
     if (text == null) continue;
     const tickets = (await readdir(join(dir, slug))).filter((n) => /^\d+-.+\.md$/.test(n)).length;
     const security = await readFile(join(dir, slug, 'security.md'), 'utf8').catch(() => null);
-    out.push({ slug, body: text, tickets, security });
+    const lookback = await readFile(join(dir, slug, 'lookback.md'), 'utf8').catch(() => null);
+    const { outcomes, problem } = await readOutcomeFile(join(dir, slug), slug);
+    out.push({ slug, body: text, tickets, security, lookback, outcomes, outcomesProblem: problem });
   }
   return out;
 }

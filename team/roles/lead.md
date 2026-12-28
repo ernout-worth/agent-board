@@ -15,6 +15,8 @@ The user types `/team <code>`. Run `node team.mjs open <code>` in the board's fo
 - Answer fast and short. Give a recommendation, not a list of options.
 - Push back when an idea is bigger than its goal, or when something simpler exists.
 - Don't ask what you can look up. Ask one question at a time.
+- **A question you need the user's answer to goes on the board at the moment you ask it in the chat**, in the same words and with the same options. Write it as a question in a brief: `- **<question>?** <one line of help>`, then two or three options indented under it, and `Advies:` in front of the one you advise. Pipe it in: `node team.mjs ask <project>` reads it from stdin. It then stands under "Waiting for you" on Home and Overview, with your advice marked. This holds also for a ticket that may be placed, a ticket that may start and a choice from a look back. Questions in a brief and after a review stay where they are.
+- The user answers in the chat, or the question no longer applies? Run `node team.mjs choice-done <project> <number>`. `open` and `status` list the choices that still wait, with their number.
 
 ## The brief is live
 The project's Home screen shows the brief and follows the file within seconds. The user watches it while you talk. So save the brief after every answer, before your next question, not at the end.
@@ -104,6 +106,11 @@ Then, per request:
 `watch` goes on when GitHub can't be read: it says so once on stderr, and answers, approvals and requests on this computer still wake you. Fix requests and ideas need GitHub, so they wait. Tell the user in one line, and look at `node team.mjs status` when GitHub is back.
 
 A request file holds what the user chose on the board. It is a go for those fixes only, never for a push, a merge or anything else.
+
+## Looking back
+After every report and every merge, read `node team.mjs status`. Is there something under "For the architect"? Then start the architect with `node team.mjs start architect <project> lookback`, as in "Starting a role": one at a time, after the user's yes or without asking first, as the user chose in the plan. It is one look-back over everything that waits.
+- Its report has proposals: wide tickets and agreements. Put each to the user with the advice. After the yes you place the ticket; for an agreement the architect gets the go for a pull request with it. With the security specialist on, it reads a draft with `**Sensitive:** yes` before you place it, as it does for a plan.
+- The outcomes and the look-back stay in `data/<project>/plans/` on this computer. Never put them in a repository, also not in a ticket you place.
 
 ## Ideas
 Only a project with a private repository has ideas. A public one has none, and the commands refuse there. The user said yes to both ways to give you one: "Ja, beide" (2026-12-21, typing it on the board and telling you), and "Ja, de lead" (you sort it under an epic).

@@ -2,6 +2,7 @@
 // Only text in, text out: no page needed, so a test can read the markup.
 import { questions, readBrief } from './brief.js';
 import { esc } from './markdown.js';
+import { questionsHtml } from './questions.js';
 import { SEVERITY } from './report-view.js';
 import { decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
@@ -31,10 +32,10 @@ export function reviewQuestions(report, answers = [], keep = null) {
 }
 
 /** The marks about a ticket and its pull request that stay open after a merge. Words, not only a colour. */
-export const openMarksHtml = (card) => `${card.leftOpen ? '<span class="tag waits">PR merged, issue still open</span>' : ''}${card.wontClose ? '<span class="tag waits">Won\'t close the ticket</span>' : ''}`;
+export const openMarksHtml = (card) => `${card.closedOpenPr ? '<span class="tag waits">Issue closed, PR still open</span>' : ''}${card.leftOpen ? '<span class="tag waits">PR merged, issue still open</span>' : ''}${card.wontClose ? '<span class="tag waits">Won\'t close the ticket</span>' : ''}`;
 
 /** What the panel says under "Pull request" about those marks. */
-export const openNoteHtml = (card) => `${card.leftOpen ? '<p>The pull request is merged but the issue is still open. The lead closes the ticket, or writes a new ticket for what is left.</p>' : ''}${card.wontClose ? `<p>This pull request doesn't say <code>Closes #${card.number}</code>, so the ticket stays open after the merge. The coder adds the line.</p>` : ''}`;
+export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is already closed, but this pull request is still open. It is open work, so the ticket is not in Done.</p>' : ''}${card.leftOpen ? '<p>The pull request is merged but the issue is still open. The lead closes the ticket, or writes a new ticket for what is left.</p>' : ''}${card.wontClose ? `<p>This pull request doesn't say <code>Closes #${card.number}</code>, so the ticket stays open after the merge. The coder adds the line.</p>` : ''}`;
 
 /** The sentence in the question before a merge. */
 export const staysOpenText = (card) => (card.wontClose ? ` PR #${card.pr.number} doesn't say Closes #${card.number}, so the ticket stays open after the merge.` : '');
@@ -119,12 +120,15 @@ export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
 }
 
 /**
- * Everything on a project that waits for the user, in the order Home lists it: chats in Claude desktop first, then tickets with
- * a review, then briefs. One list, so a screen over all projects can use the same one. `d` is the project as the page has it.
+ * Everything on a project that waits for the user, in the order Home lists it: the choices the lead put to him in the chat first, in the order he asked them,
+ * then chats in Claude desktop, then tickets with a review, then briefs. One list, so a screen over all projects can use the same one. `d` is the project as the page has it.
+ * A chat that belongs to a choice that still waits has no row of its own: the choice has the button to it.
  */
 export function waitingOf(d) {
   const cards = (column) => d.cards.filter((c) => c.column === column);
-  return [...(d.chats ?? []).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card }))];
+  const choices = (d.choices ?? []).filter((c) => c.status !== 'done');
+  const asked = new Set(choices.map((c) => c.chat).filter(Boolean));
+  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card }))];
 }
 
 /** The brief of a card in the column Brief when the lead is next, not the user: it is approved, or all its questions have an answer on their way. A card for which the page has no brief is not one. */
@@ -139,6 +143,20 @@ export function waitingChatHtml(chat, when) {
     <span class="muted chat-line">${esc(chat.line)}</span>
     <span class="muted">Waiting ${esc(when)}</span>
     <span class="actions"><a class="button quiet" href="${esc(chat.link)}">Open in Claude<span class="visually-hidden">: ${esc(chat.title)}</span></a></span></li>`;
+}
+
+/**
+ * A choice of the lead on Home: the question as in a brief, with its options and his advice marked, how long ago he asked it, and, when he asked it in a chat, the button to that chat.
+ * No buttons to answer here. `inline` turns the Markdown of the question into inline HTML and must escape text; `to` is where the row goes on the overview, where nothing is decided.
+ */
+export function waitingChoiceHtml(choice, when, { inline = esc, to = null } = {}) {
+  const items = [{ item: choice.item, q: choice.q, advice: choice.advice, options: choice.options }];
+  const chat = choice.href ? `<a class="button quiet" href="${esc(choice.href)}">Open in Claude</a>` : '';
+  const go = to ? `<a class="button quiet" href="${esc(to)}">Go to the project</a>` : '';
+  return `<li class="verdict choice"><span class="chat-title"><span class="tag waits">Choice</span></span>
+    ${questionsHtml(items, { inline, large: false })}
+    <span class="muted">Asked ${esc(when)}</span>${chat || go ? `
+    <span class="actions">${chat}${go}</span>` : ''}</li>`;
 }
 
 /** The heading of the box on Home: "Waiting for you", or the line that says nothing is. `check` is the tick icon. */

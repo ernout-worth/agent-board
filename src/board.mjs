@@ -119,7 +119,8 @@ export const reportIsCurrent = (report, pr) => Boolean(report && pr && report.he
 
 export function columnFor({ issue, pr, sessions, report, fix }) {
   const labels = issue?.labels ?? [];
-  if (issue ? issue.state === 'CLOSED' : pr.state !== 'OPEN') return 'done';
+  // A closed issue is done, unless a pull request for it is still open: that one is still work.
+  if (issue ? issue.state === 'CLOSED' && pr?.state !== 'OPEN' : pr.state !== 'OPEN') return 'done';
   // A fix was asked for this commit, so the ticket is the agent's again until it pushes a new one.
   if (pr?.state === 'OPEN' && fix?.headSha === pr.headSha && fix.kind !== 'reviewed') return 'building';
   if (pr?.state === 'OPEN' && !pr.isDraft) return reportIsCurrent(report, pr) ? 'review' : 'prereview';
@@ -155,7 +156,7 @@ const securityPr = (s) => Number(/^Security review of PR #(\d+)\b/i.exec(s.title
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, briefs = [], fixes = {}, reviewAnswers = {}, external = {} }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {} }) {
   const sessions = all.filter((s) => !reviewedPr(s) && !securityPr(s));
   const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
   const reviewersOf = (pr) => all.filter((s) => pr && reviewedPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
@@ -214,6 +215,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         labels: issue.labels,
         column,
         leftOpen: issue.state === 'OPEN' && pr?.state === 'MERGED',
+        closedOpenPr: issue.state === 'CLOSED' && pr?.state === 'OPEN',
         // Found by the key in its title only: merging it leaves the issue open.
         wontClose: issue.state === 'OPEN' && pr?.state === 'OPEN' && !pr.closes.includes(issue.number),
         dropped: issue.stateReason === 'NOT_PLANNED',
@@ -228,6 +230,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         report,
         reportCurrent: reportIsCurrent(report, pr),
         reviewAnswers: pr ? reviewAnswers[pr.number] ?? [] : [],
+        outcomes: pr ? outcomes[pr.number] ?? [] : [],
         sensitive: isSensitive(issue),
         securityReport: pr ? security[pr.number] ?? null : null,
         securityCurrent: reportIsCurrent(pr ? security[pr.number] : null, pr),
@@ -262,6 +265,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       report,
       reportCurrent: reportIsCurrent(report, pr),
       reviewAnswers: reviewAnswers[pr.number] ?? [],
+      outcomes: outcomes[pr.number] ?? [],
       sensitive: false,
       securityReport: null,
       securityCurrent: false,
@@ -273,7 +277,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   for (const b of briefs.filter((x) => !x.epic)) {
     cards.push({
       id: `brief-${b.slug}`, number: null, key: null, name: b.name, url: null, body: b.body, labels: [], column: 'brief', dropped: false,
-      dependsOn: [], waitsOn: [], movedAt: b.updatedAt, pr: null, otherPrs: [], sessions: [], reviewers: [], report: null, reportCurrent: false, reviewAnswers: [],
+      dependsOn: [], waitsOn: [], movedAt: b.updatedAt, pr: null, otherPrs: [], sessions: [], reviewers: [], report: null, reportCurrent: false, reviewAnswers: [], outcomes: [],
       sensitive: false, securityReport: null, securityCurrent: false, securitySessions: [], brief: { status: b.status, path: b.path },
     });
   }

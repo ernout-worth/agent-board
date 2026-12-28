@@ -236,8 +236,13 @@ test('watch prints a new request once, request-taken ends it, request-pr sets th
   }
 });
 
-test('the click on a public repository only reads from GitHub: a stand-in that records every call sees reads only', async () => {
-  {
+test('the click on a public repository only reads from GitHub: a stand-in gh on the path that records and fails every call sees none', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'board-requests-gh-'));
+  const was = process.env.PATH;
+  try {
+    await writeFile(join(dir, 'gh'), `#!/bin/sh\necho "$@" >> "${join(dir, 'gh-calls.txt')}"\nexit 1\n`);
+    await chmod(join(dir, 'gh'), 0o755);
+    process.env.PATH = `${dir}:${was}`;
     const isPrivate = false;
     const calls = [];
     const kept = [];
@@ -248,7 +253,8 @@ test('the click on a public repository only reads from GitHub: a stand-in that r
       load: async () => (calls.push('read'), { data: { docs: DOCS, prs: [], isPrivate }, error: null }),
       list: async () => kept,
       save: async (r) => kept.push(r),
-      create: async () => assert.fail('an issue was made'),
+      // Whatever would write to GitHub goes through gh, so a call shows in the stand-in's log and fails.
+      create: async () => run('gh', ['issue', 'create', '--repo', 'example/demo']),
     });
     const body = { kind: 'change', tab: 'adr', path: 'docs/adr/0001.md', version: 'v1', text: 'Use the phone number too.' };
     assert.deepEqual(await ask1(body), { message: 'Asked for. The lead hears it.' });
@@ -258,6 +264,10 @@ test('the click on a public repository only reads from GitHub: a stand-in that r
     await assert.rejects(ask1({ ...body, path: 'docs/adr/0099.md' }), (e) => e instanceof Refused && /not there any more/.test(e.message));
     await assert.rejects(ask1(body), (e) => e instanceof Refused && /already has a request/.test(e.message));
     assert.equal(kept.length, 1);
+    assert.equal(await readFile(join(dir, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
+  } finally {
+    process.env.PATH = was;
+    await rm(dir, { recursive: true, force: true });
   }
   const none = (over) => askAbout({ project: { id: 'demo', repo: 'example/demo' }, body: {}, load: async () => ({ data: null, error: 'GitHub says no.' }), list: async () => [], save: async () => assert.fail('saved'), ...over });
   await assert.rejects(none({}), /GitHub says no\./);

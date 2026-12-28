@@ -1,0 +1,30 @@
+{
+  "plan": "<slug of the plan>",
+  "updatedAt": "2026-01-01T12:00:00.000Z",
+  "outcomes": [
+    {
+      "pr": 12,
+      "report": "review",
+      "title": "<title of the point, exactly as in the report>",
+      "outcome": "here",
+      "note": "<one line: what happened. Only here: fixed in this pull request, or left as it is.>",
+      "ticket": null
+    },
+    {
+      "pr": 12,
+      "report": "security",
+      "title": "<title of a point of the security report>",
+      "outcome": "broad",
+      "note": "<one line: what is done across the project>",
+      "ticket": "<key or number of the wide ticket, or the name of its draft>"
+    },
+    {
+      "pr": 13,
+      "report": "review",
+      "title": "<title of another point>",
+      "outcome": "learn",
+      "note": "<one line: which agreement in docs/conventions.md or which check>",
+      "ticket": null
+    }
+  ]
+}
