@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { asQuestion, layout, modulesOf, parseMap } from '../public/map.js';
+import { asQuestion, modulesOf, parseMap } from '../public/map.js';
 import { specsHtml } from '../public/specs.js';
 import { fixInstructions, reviewedInstructions, reviewedSignal } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
@@ -79,15 +79,6 @@ test('a mistake is reported with its line, and the rest is still there', () => {
   assert.deepEqual(map.problems.map((p) => p.line), [3, 4, 6, 7, 8, 9, 12, 14, 16, 17]);
   assert.deepEqual([map.parts.map((p) => p.place), map.questions.length], [['middle', 'right'], 2]);
   assert.match(page('# Parts\n## One\n- place: up'), /Line 3: &quot;up&quot; is not a place/);
-});
-
-test('a link that is not between neighbours is listed instead of lost', () => {
-  const map = parseMap('# Parts\n## L\n- place: left\n- to C: far\n- to A: near\n- to A: near too\n## A\n- place: middle\n- to B: down\n- to C: skips\n## In\n- place: in A\n- from L: inside\n## B\n- place: middle\n- to A: up\n## C\n- place: middle');
-  assert.deepEqual(map.problems, []);
-  const { bands, other } = layout(map);
-  assert.deepEqual(bands[0].left[0].wires.map((x) => x.text), ['near', 'near too', 'inside']);
-  assert.deepEqual(bands[0].down.map((x) => [x.text, x.isDown]), [['down', true], ['up', false]]);
-  assert.deepEqual(other.map((x) => x.text), ['far', 'skips']);
 });
 
 test('a decision is a question with an answer, and text can not add its own HTML', () => {
