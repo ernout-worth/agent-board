@@ -16,6 +16,7 @@ You talk to one agent: the **lead**. The lead helps you think and starts the oth
 | Coder | Builds one ticket |
 | Reviewer | Checks the work before you look at it |
 | Security specialist | Looks only at security, when you turn it on for a project; gives findings, stops nothing |
+| Tester | Tries the screens on this computer with invented data and reports what it finds (`team/roles/tester.md`) |
 | Scrum assistant | Tells you where things stand |
 
 Five words you will see a lot:
