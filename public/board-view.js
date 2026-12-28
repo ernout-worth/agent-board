@@ -85,6 +85,8 @@ function cellHtml(c, cards, r, folds, laneId, now) {
   return `<section class="cell${cards.length ? '' : ' is-empty'}" aria-label="${esc(c.title)}" data-title="${esc(c.title)}">${body}</section>`;
 }
 
+const titleOf = (epic) => (epic ? `${epic.key ? `${epic.key} · ` : ''}${epic.name}` : 'Not in an epic');
+
 const tickets = (n) => `${n} ticket${n === 1 ? '' : 's'}`;
 
 /** "All tickets" and "Needs you", two buttons next to each other (docs/design/filters.md). */
@@ -111,10 +113,11 @@ function hiddenHtml(d, hidden, ofEpic) {
 
 /**
  * The whole tab. `d` is the project as the page has it, `r` the address of this screen.
- * `epic` is what the browser remembers of the list of epics, `needs` and `column` are the other two filters,
- * `folds` what the user opened and closed, and `now` the time that decides what is older in Done.
+ * `epic` is the chosen epic: from the list, or from a total (`ofTotal`). `needs` and `column` are the other two filters,
+ * `folds` what the user opened and closed, `filterFolds` the same for the lanes while a filter is on,
+ * and `now` the time that decides what is older in Done.
  */
-export function boardViewHtml(d, r, { epic = null, needs: needsOn = false, column = null, folds = {}, now = Date.now() } = {}) {
+export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, folds = {}, filterFolds = {}, now = Date.now() } = {}) {
   const chosen = epicOf(d, epic);
   const only = d.columns.find((c) => c.id === column) ?? null;
   const waiting = waitingOf(d);
@@ -140,22 +143,24 @@ export function boardViewHtml(d, r, { epic = null, needs: needsOn = false, colum
     })
     .join('');
   const rows = lanes.map((l) => {
-    const title = l.epic ? `${l.epic.key ? `${l.epic.key} · ` : ''}${l.epic.name}` : 'Not in an epic';
-    // With a filter on, every lane that is left is open: what you asked for is in sight. That is not remembered.
+    const title = titleOf(l.epic);
+    // With a filter on, every lane that is left is open: what you asked for is in sight. A fold lasts as long as the filter.
     const forced = Boolean(chosen || needsOn || only);
-    const open = forced || (folds[l.id] ?? (l.rank < 2 || !someWork));
+    const open = forced ? (filterFolds[l.id] ?? true) : (folds[l.id] ?? (l.rank < 2 || !someWork));
     // A total is a button outside the fold: that column, for that epic.
     const totals = columns.filter((c) => count(l.cards, c)).map((c) => {
       const text = `${count(l.cards, c)} ${c.title.toLowerCase()}`;
       const pressed = c === only && Boolean(chosen || !d.epics.length);
       return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
     });
-    return `<div class="lane"><details${forced ? '' : ` data-fold-id="${esc(l.id)}"`}${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details><div class="totals">${totals.join('')}</div>
+    return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details><div class="totals">${totals.join('')}</div>
       <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now)).join('')}</div></div>`;
   });
   const tools = lanes.length > 1 ? '<p class="fold"><button type="button" class="quiet" data-fold="collapse">Collapse all</button><button type="button" class="quiet" data-fold="expand">Expand all</button></p>' : '';
+  // The list of epics says which epic was picked there; the epic of a total is said in the line, as it goes with the column.
+  const ofEpicText = ofTotal && chosen ? (chosen === 'none' ? ', not in an epic' : ` of ${titleOf(chosen)}`) : '';
   const filterLine = only
-    ? `<p class="filter-line"><span class="chip">Only the column ${esc(only.title)} <button type="button" class="quiet" id="all-cross" data-board-all="${only.id}" aria-label="Show all columns">✕</button></span><button type="button" class="quiet" id="all-columns" data-board-all="${only.id}">All columns</button></p>`
+    ? `<p class="filter-line"><span class="chip">Only the column ${esc(only.title)}${esc(ofEpicText)} <button type="button" class="quiet" id="all-cross" data-board-all="${only.id}" aria-label="Show all columns">✕</button></span><button type="button" class="quiet" id="all-columns" data-board-all="${only.id}">All columns</button></p>`
     : '';
   const nothing = !shown.length && (only || chosen) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
   const hidden = needs.filter((c) => !shown.includes(c));

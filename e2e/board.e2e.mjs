@@ -87,3 +87,27 @@ test('the keyboard stays on a filter when the board redraws with new data', asyn
   await expect(page.locator('#view')).toContainText('A ticket, renamed');
   await expect(needs).toBeFocused();
 });
+
+test('epics folded under a filter stay folded at a redraw, and the cross after a total brings every epic back', async ({ page }) => {
+  await page.goto('/#/demo/board');
+  await expect(page.locator('.lane').first()).toBeVisible();
+  const lanes = await page.locator('.lane').count();
+  const needs = page.getByRole('button', { name: /^Needs you/ });
+  await press(page, needs);
+  await press(page, page.getByRole('button', { name: 'Collapse all' }));
+  await expect(page.locator('.lane > details[open]')).toHaveCount(0);
+  await page.route('**/api/projects/demo', async (route) => {
+    const data = await (await route.fetch()).json();
+    data.cards.find((c) => c.column === 'review').name = 'A ticket, renamed';
+    await route.fulfill({ json: data });
+  });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#view')).toContainText('A ticket, renamed');
+  await expect(page.locator('.lane > details[open]')).toHaveCount(0);
+  await press(page, needs);
+
+  await press(page, page.locator('.total[data-board-total="ready"]').first());
+  await expect(page.locator('.lane')).toHaveCount(1);
+  await press(page, page.getByRole('button', { name: 'Show all columns' }));
+  await expect(page.locator('.lane')).toHaveCount(lanes);
+});

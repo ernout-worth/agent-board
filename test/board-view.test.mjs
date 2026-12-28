@@ -121,6 +121,11 @@ const go = (hash) => {
   location.hash = hash;
   windowListeners.hashchange();
 };
+/** Comes to the Board from another screen, so nothing of an earlier test is chosen. */
+const arrive = () => {
+  go('#/demo/home');
+  go('#/demo/board');
+};
 state.projects = [{ id: 'demo' }, { id: 'other' }];
 
 test('the filter of one project is not on in another project', () => {
@@ -168,29 +173,122 @@ test('leaving the screen puts both filters off', () => {
 test('a total chooses its column and its epic, and a second click lets go of the column', () => {
   const two = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready', { epic: 11 }), card(3, 'building', { epic: 11 })] });
   state.data = two;
-  go('#/demo/board');
+  arrive();
   const show = () => boardHtml(two, r);
   show();
   click({ boardTotal: 'ready', boardLane: '11' });
   assert.deepEqual(keys(show()), ['A-2']);
   assert.ok(pressed(show(), 'total-11-ready'));
-  assert.equal(stored.get('epic:demo'), '11');
+  assert.match(show(), /Only the column Ready of Two </);
+  // The epic of a total is not remembered: the browser keeps only what is picked in the list.
+  assert.equal(stored.get('epic:demo'), undefined);
   click({ boardTotal: 'ready', boardLane: '11' });
-  assert.deepEqual(keys(show()), ['A-2', 'A-3']);
+  assert.deepEqual(keys(show()), ['A-1', 'A-2', 'A-3']);
+});
+
+test('after a total, the cross shows every epic again, and so does leaving the screen', () => {
+  const two = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready', { epic: 11 })] });
+  state.data = two;
+  arrive();
+  const show = () => boardHtml(two, r);
+  show();
+  click({ boardTotal: 'ready', boardLane: '11' });
+  click({ boardAll: 'ready' }, 'all-cross');
+  assert.deepEqual(keys(show()), ['A-1', 'A-2']);
+  click({ boardTotal: 'ready', boardLane: '11' });
+  click({ boardColumn: 'ready' });
+  assert.deepEqual(keys(show()), ['A-1', 'A-2']);
+  click({ boardTotal: 'ready', boardLane: '11' });
+  go('#/demo/home');
+  arrive();
+  assert.deepEqual(keys(show()), ['A-1', 'A-2']);
+});
+
+test('the epic picked in the list stays after the cross', () => {
+  const two = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready', { epic: 11 })] });
+  state.data = two;
+  arrive();
+  const show = () => boardHtml(two, r);
+  show();
+  listeners.change({ target: { id: 'epic', value: '11' } });
+  click({ boardColumn: 'ready' });
+  assert.match(show(), /Only the column Ready </);
+  click({ boardAll: 'ready' }, 'all-cross');
+  assert.deepEqual(keys(show()), ['A-2']);
   stored.delete('epic:demo');
+});
+
+test('a total of the tickets in no epic, and the list says so', () => {
+  const d = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'ready', { epic: 10 }), card(2, 'ready')] });
+  state.data = d;
+  arrive();
+  boardHtml(d, r);
+  click({ boardTotal: 'ready', boardLane: 'none' });
+  const html = boardHtml(d, r);
+  assert.deepEqual(keys(html), ['A-2']);
+  assert.match(html, /<option value="none" selected>not in an epic</);
+  assert.match(html, /Only the column Ready, not in an epic </);
+});
+
+/** What the button of the "hides" line holds, as the page would hand it to a click. */
+const hiddenButton = (html) => {
+  const [, column, clear] = html.match(/data-board-hidden="([^"]+)"( data-board-clear)?/);
+  return { boardHidden: column, ...(clear ? { boardClear: '' } : {}) };
+};
+
+test('the button of the "hides" line shows the hidden tickets, and lets go of the epic that hides them', () => {
+  const d = project({ epics: [epic(10, 'One'), epic(11, 'Two')], cards: [card(1, 'review', { epic: 10 }), card(2, 'ready', { epic: 11 })] });
+  state.data = d;
+  arrive();
+  const show = () => boardHtml(d, r);
+  show();
+  click({ boardColumn: 'ready' });
+  click(hiddenButton(show()), 'show-hidden');
+  assert.deepEqual(keys(show()), ['A-1']);
+  assert.match(show(), /Only the column Your review/);
+  click({ boardColumn: 'review' });
+  listeners.change({ target: { id: 'epic', value: '11' } });
+  click(hiddenButton(show()), 'show-hidden');
+  assert.deepEqual(keys(show()), ['A-1']);
+  assert.equal(stored.get('epic:demo'), '');
+  stored.delete('epic:demo');
+});
+
+test('a lane folded while a filter is on stays folded until the filter changes', () => {
+  const d = project({ cards: [card(1, 'review')] });
+  state.data = d;
+  arrive();
+  const show = () => boardHtml(d, r);
+  const open = /<details data-filter-fold="none" open>/;
+  // Folded without a filter: a filter opens it, so what you asked for is in sight.
+  stored.set('lanes:demo', '{"none":false}');
+  assert.match(show(), /<details data-fold-id="none">/);
+  click({ boardShow: 'needs' });
+  assert.match(show(), open);
+  listeners.toggle({ target: { dataset: { filterFold: 'none' }, open: false } });
+  assert.match(show(), /<details data-filter-fold="none">/);
+  click({ boardColumn: 'review' });
+  assert.match(show(), open);
+  stored.delete('lanes:demo');
+});
+
+test('with the map unread, "Needs you" says the specs may hold questions too', () => {
+  const unread = view_(project({ cards: [card(1, 'review')], mapUnread: 'Forbidden' }), { needs: true });
+  assert.match(unread, /The specs could not be read/);
+  assert.doesNotMatch(view_(project({ cards: [card(1, 'review')] }), { needs: true }), /could not be read/);
 });
 
 test('a link that asks for the column "Your review" opens only that column, a plain link opens all', () => {
   go('#/demo/home');
   // As app.js does on a click on such a link.
   wantSpot({ target: { closest: () => ({ dataset: { wantSpot: 'column-review' }, hash: '#/demo/board' }) } });
-  go('#/demo/board');
+  arrive();
   const asked = draw('demo');
   assert.deepEqual(keys(asked), ['A-1']);
   assert.match(asked, /Only the column Your review/);
   spot.id = null; // the page gave the heading the keyboard
   go('#/demo/home');
-  go('#/demo/board');
+  arrive();
   const plain = draw('demo');
   assert.deepEqual(keys(plain), ['A-1', 'A-2']);
   assert.doesNotMatch(plain, /Only the column/);
