@@ -74,14 +74,14 @@ export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null, 
 /** "3 open findings are under Your decision.", the line in a report for the points that are not listed again. */
 export const underDecisionHtml = (n) => (n ? `<p class="muted">${n === 1 ? 'One open finding is' : `${n} open findings are`} under Your decision.</p>` : '');
 
-/** "Security report" in a ticket's panel: one that has a report, or a sensitive ticket in a project where the security role is on. Else a report never comes, so nothing is said. */
-export function securitySection(card, ago, modelName, agents, roleOn = false, above = null) {
+/** "Security report" in a ticket's panel: one that has a report or a security review (`securityBelongs`, src/board.mjs). Else a report never comes, so nothing is said. */
+export function securitySection(card, ago, modelName, agents, above = null) {
   // In the panel of a review this line stands under "Your decision", not once more here.
   const work = above ? '' : workLineHtml(card.securityWork, 'Security specialist', ago);
   const rep = card.securityReport;
   // A report that is there but broken is said as that, on every ticket: it is not one that is still to come.
   if (card.securityUnreadable) return '<section><h3>Security report</h3><p class="notice">The security report is there but can’t be read.</p></section>';
-  if (!rep && !(card.sensitive && roleOn) && !work) return '';
+  if (!rep && !card.securityReview && !work) return '';
   if (!rep) return `<section><h3>Security report</h3>${work || '<p class="muted">The security report is still to come.</p>'}</section>`;
   const stale = !card.securityCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
   // In the panel of a review (`above`: the numbers of the findings "Your decision" shows), the report is under Details: without those points, what the coder needs, and the sessions.

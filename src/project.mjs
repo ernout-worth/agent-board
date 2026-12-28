@@ -81,7 +81,7 @@ export async function readLocal(project, root, projects = [project]) {
 export async function buildWithReports({ project, root, gh, local, take = true }) {
   const map = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
   // `map` of GitHub is not what `buildBoard` takes: it gets the text of the map that is shown, for the modules.
-  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, ...more });
+  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, securityRole: roleOn(project, 'security'), ...more });
   const board = build();
   if (!take || !local.reviewSessions?.length) return board;
   const taken = await takeReports({ root, id: project.id, cards: board.cards, sessions: local.reviewSessions, partsOf: (card) => partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card) });
