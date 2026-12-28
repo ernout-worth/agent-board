@@ -88,7 +88,7 @@ function render() {
     viewHtml = html;
     const keepOnDesigns = keepFocus();
     // A redraw while the reason is being typed keeps the cursor where it was.
-    const typing = /^(fb-reason|idea-text|req-text|(panel-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
+    const typing = /^(fb-reason|idea-text|req-text|(panel-|specs-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
     // So does the keyboard on a filter of the Board, and on Specs on a control of the views or a place a link went to.

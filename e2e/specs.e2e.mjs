@@ -61,3 +61,18 @@ test('a redraw with new data leaves the keyboard on the control of the view', as
   await expect(page.locator('.screen-head')).toContainText('Renamed shop');
   await expect(control(page, 'when')).toBeFocused();
 });
+
+test('an answer in your own words stays in order when the page is drawn again, on Specs and on a module', async ({ page }) => {
+  for (const address of ['/#/demo/specs', '/#/demo/specs/checkout']) {
+    await page.goto(address);
+    const field = page.locator('textarea[id^="specs-own-"]').first();
+    await field.click();
+    await page.keyboard.type('Thirty days, and');
+    // The typed text is part of the page, so the next read draws it again, with new fields.
+    const before = await field.elementHandle();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => before.evaluate((el) => el.isConnected)).toBe(false);
+    await page.keyboard.type(' free returns');
+    await expect(field, address).toHaveValue('Thirty days, and free returns');
+  }
+});
