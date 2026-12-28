@@ -288,7 +288,7 @@ test('in the demo a merged answer takes the question out of Open questions and p
   const d = demoProject();
   const before = parseMap(d.github().map.text);
   assert.deepEqual(before.problems, []);
-  assert.equal(before.questions.length, 2);
+  assert.equal(before.questions.length, 4);
   assert.deepEqual(before.questions[0].options.map((o) => o.advised), [true, false]);
   assert.equal(before.questions[1].ref, 'gap');
   const old = new Date(Date.now() - 60_000).toISOString();
@@ -296,7 +296,7 @@ test('in the demo a merged answer takes the question out of Open questions and p
   d.request({ n: 2, kind: 'answer', tab: 'specs', path: 'docs/map.md', question: before.questions[1].item, title: 'y', choice: null, advised: false, own: 'A flag\non the order.', text: 'A flag on the order.', at: old, status: 'new' });
   const map = parseMap(d.github().map.text);
   assert.deepEqual(map.problems, []);
-  assert.deepEqual(map.questions, []);
+  assert.deepEqual(map.questions.map((q) => q.item), before.questions.slice(2).map((q) => q.item));
   assert.deepEqual(map.decisions.map((x) => x.id), ['0001', '0004', '0005', '0006']);
   assert.deepEqual([map.decisions[2].q, map.decisions[2].a], ['How long may a customer send something back?', '30 days.']);
   assert.match(map.decisions[3].a, /A flag on the order\.$/);

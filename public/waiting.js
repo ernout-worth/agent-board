@@ -30,17 +30,21 @@ export function waitRowHtml(d, c, { buttons = true } = {}) {
 export const choiceRowHtml = (d, choice, { buttons = true, answer = null } = {}) =>
   waitingChoiceHtml(choice, ago(choice.at), { inline: (t) => inlineMd(t, d), to: buttons ? null : href({ project: d.id, view: 'home' }), answer: buttons && answer ? answer(choice) : null });
 
+/** The open questions of the specs as one row: the number, and the way to "Still open" on the Specs tab, where they are answered. */
+export const specsRowHtml = (project, n) => `<li><a href="${esc(href({ project, view: 'specs' }))}" data-want-spot="still-open">Specs: ${n} open question${n === 1 ? '' : 's'}</a></li>`;
+
 /**
- * The list of what waits (`waitingOf(d)`), `max` rows of it. A choice of the lead is never cut off: `max` counts the other rows.
+ * The list of what waits (`waitingOf(d)`), `max` rows of it. A choice of the lead and the row of the specs are never cut off: `max` counts the other rows.
  * A chat has no page on the board, so when a chat is cut off, "and n more" has no link. `buttons: false` leaves out the buttons that decide.
  * `answer(choice)` gives what a choice needs to be answered on the page; without it, or without buttons, a choice has none.
  */
 export function waitListHtml(d, items, { max = items.length, buttons = true, answer = null } = {}) {
-  const others = items.filter((x) => !x.choice);
+  const others = items.filter((x) => !x.choice && !x.specs);
   const rest = others.slice(max);
   const more = rest.some((x) => x.chat) ? `<p class="muted">and ${rest.length} more</p>` : toBoardHtml(d.id, rest.length);
-  const shown = [...items.filter((x) => x.choice), ...others.slice(0, max)];
+  const shown = [...items.filter((x) => x.choice), ...others.slice(0, max), ...items.filter((x) => x.specs)];
   const row = (x) => {
+    if (x.specs) return specsRowHtml(d.id, x.specs);
     if (x.choice) return choiceRowHtml(d, x.choice, { buttons, answer });
     return x.chat ? waitingChatHtml(x.chat, ago(x.chat.lastActivityAt)) : waitRowHtml(d, x.card, { buttons });
   };
