@@ -11,7 +11,7 @@ import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
-import { $, ago, foldsOf, hooks, href, overviewHref, overviewRead, route, state, viewsOf } from './shared.js';
+import { $, ago, foldsOf, goToSpot, hooks, href, overviewHref, overviewRead, route, state, viewsOf, wantSpot } from './shared.js';
 
 const POLL_MS = 15_000;
 // While a brief is being worked out, Home follows every decision.
@@ -57,6 +57,7 @@ function render() {
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }
   renderPanel(d, r);
+  goToSpot($);
 }
 
 /** The page of the overview. It is redrawn only when it changed, like the other pages. */
@@ -147,6 +148,7 @@ $('view').addEventListener(
   },
   true,
 );
+$('view').addEventListener('click', wantSpot);
 // A copied line (the commands under /team) is on Home and on Specs.
 $('view').addEventListener('click', async (e) => {
   const copy = e.target.closest('[data-copy]');

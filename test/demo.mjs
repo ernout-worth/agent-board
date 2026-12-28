@@ -33,7 +33,9 @@ export function session(id, title, over = {}) {
   };
 }
 
-const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n';
+const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n- Customer: May someone order without giving a phone number?\n  - Recommendation: Yes, the number is optional.\n  - No, the courier needs it.\n- Shop: Which countries do we send to?\n';
+// An answer that is on its way, so the row under "Waiting for you" counts two of the three questions with options.
+const ASKED_BEFORE = { n: 1, kind: 'answer', tab: 'specs', path: 'docs/map.md', question: 'Customer: May someone order without giving a phone number?', title: 'May someone order without giving a phone number?', choice: 'Yes, the number is optional.', advised: true, own: '', text: 'Yes, the number is optional.', issue: 199, status: 'taken' };
 
 // An invented security document for the demo shop.
 const SECURITY = '# Security of the demo shop\n\n## How security works\nA customer signs in with an email address and a one-time link. The shop keeps no passwords. The warehouse only reads orders.\n\n## Risks and what we do about them\n| Risk | What we do |\n|---|---|\n| Someone guesses a sign-in link | A link works once and expires after ten minutes |\n| A customer sees another customer\'s order | Every order is looked up by the signed-in customer |\n\n## Sensitive data\n- Email addresses and delivery addresses of customers.\n- Order history.\n\n## Open\n- How long do we keep the orders of a customer who left?\n';
@@ -199,7 +201,7 @@ export function demoProject() {
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
     requestIssue: () => ({ number: 200 + asked.length }),
-    requests: () => asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 30 + r.n } : {}) })),
+    requests: () => [{ ...ASKED_BEFORE, at: new Date(started - 2 * 3600e3).toISOString() }, ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 30 + r.n } : {}) }))],
     merge: () => (merged = true),
     order: [],
     // A typed idea lives in memory and starts under No epic. After 20 seconds the demo plays the lead and sorts it under the epic of the demo.
