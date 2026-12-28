@@ -281,7 +281,7 @@ The stories are in `data/<project>/prototype/stories/<n>.json`. Every version is
 - A story has an `id` (`P1`, `P2`, without a dash, never used again), a `title` (at most 100 characters), one to eight lines `does` (at most 200 characters, no backtick), `where` you find it in the prototype, its `files` from the root of the repository, the `part` of `docs/map.md` or `null`, what the real `product` has (`state` `none`, `part` or `all`, `tickets`, `where` it was seen, `note`) and `gone` when the prototype no longer has it.
 - `shared` are files many stories use, `quiet` files whose change means nothing for a story. A folder there ends in `/`. `note` says what could not be seen.
 
-`check-prototype` says one line per mistake. Besides the form: every id of an earlier version is still there (with `gone` if need be) and a new one is higher; every path is in the folder of the prototype and there on that commit; every file of the prototype on that commit belongs to a story, `shared` or `quiet`; `all` has a ticket or a `where`, `part` has a `note`, the tickets exist and the `part` is on the map. What it could not look at (GitHub or the map can't be read, the folder is not in Git), it says.
+`check-prototype` says one line per mistake. Besides the form: every id of an earlier version is still there (with `gone` if need be) and a new one is higher; every path is in the folder of the prototype and there on that commit; every file of the prototype on that commit belongs to a story, `shared` or `quiet`; `all` has a ticket or a `where`, `part` has a `note`, the tickets exist and the `part` is on the map. What it could not look at (GitHub or the map can't be read, Git gives an error, the folder is not in Git), it says.
 
 ## The code of the page
 

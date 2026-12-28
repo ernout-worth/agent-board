@@ -1,7 +1,7 @@
 // The stories of a prototype and `team.mjs check-prototype`. Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -143,6 +143,18 @@ const put = async (path, text = 'x') => {
   await mkdir(join(project, path, '..'), { recursive: true });
   await writeFile(join(project, path), text);
 };
+/** Runs `check` while the object with this id is unreadable for Git. */
+async function damaged(id, check) {
+  const file = join(project, '.git', 'objects', id.slice(0, 2), id.slice(2));
+  const whole = await readFile(file);
+  await chmod(file, 0o644);
+  await writeFile(file, 'damaged');
+  try {
+    await check();
+  } finally {
+    await writeFile(file, whole);
+  }
+}
 before(async () => {
   base = await mkdtemp(join(tmpdir(), 'prototype-'));
   project = join(base, 'shop');
@@ -164,6 +176,16 @@ test('Git says what is in the folder on a commit, with spaces and accents as the
   assert.equal((await lookInGit(project, 'prototype', 'f'.repeat(40))).files, null);
   assert.equal((await lookInGit(base, 'shop', null)).tracked, false);
   assert.match((await lookInGit(join(base, 'nowhere'), 'prototype', null)).failed, /./);
+  // The id of a tree is not a commit; an error of Git on the way is not "not there".
+  const tree = git('rev-parse', 'HEAD^{tree}').trim();
+  assert.equal((await lookInGit(project, 'prototype', tree)).files, null);
+  for (const object of [tree, commit]) {
+    await damaged(object, async () => {
+      const broken = await lookInGit(project, 'prototype', commit);
+      assert.match(broken.failed, /./);
+      assert.equal(broken.files, undefined);
+    });
+  }
 });
 
 test('`team.mjs prototype` and `check-prototype` from the command line', async (t) => {
@@ -250,6 +272,29 @@ test('`team.mjs prototype` and `check-prototype` from the command line', async (
   // A draft outside the folder is compared with every version.
   await writeFile(join(here, 'draft.json'), JSON.stringify(second));
   await refused(['check-prototype', 'shop', 'draft.json'], /Story P2: it was in an earlier version and is not in draft\.json[\s\S]*Not checked: the ids of 3\.json/);
+
+  // GitHub can't give the map: the draft on this computer does not stand in for it, and the rest is still checked.
+  await rm(join(here, 'draft.json'));
+  await save(3, good);
+  await writeFile(join(here, 'data', 'shop', 'map.md'), '# Parts\n\n## Till\nAn old draft, without the part of the stories.\n- place: middle\n');
+  await assert.rejects(team(['check-prototype', 'shop']), (e) => (assert.match(e.stderr, /there is no part "Shop" on the map/), true));
+  const down = await fakeGh({ isPrivate: true, map: 'HTTP 502' });
+  t.after(() => rm(down.bin, { recursive: true, force: true }));
+  const unread = await team(['check-prototype', 'shop'], down.path).catch((e) => e);
+  assert.match(unread.stderr, /Story P1: there is no ticket #12[\s\S]*Not checked: the parts: Couldn’t read docs\/map\.md on GitHub: gh: invented \(HTTP 502\)\./);
+  assert.doesNotMatch(unread.stderr, /there is no part/);
+
+  // Git gives an error: that is said, and not that something is not in Git.
+  const tree = git('rev-parse', 'HEAD^{tree}').trim();
+  await damaged(tree, async () => {
+    for (const data of [good, { ...good, commit: null }]) {
+      await save(3, data);
+      const found = await team(['check-prototype', 'shop'], down.path).catch((e) => e);
+      const said = `${found.stdout}${found.stderr}`;
+      assert.match(said, /Not checked: which files there are: Git can't be asked \(/);
+      assert.doesNotMatch(said, /not in Git/);
+    }
+  });
 
   // A folder that is not in Git.
   await mkdir(join(project, 'loose'));
