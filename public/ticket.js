@@ -264,6 +264,21 @@ function pullHtml(card) {
       ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`;
 }
 
+/**
+ * What waits for this ticket itself, and how many more wait through those: together the number on its row on Home (`holdsUp`).
+ * A bundle is one row, so what waits for any of its tickets counts, and not its own tickets. A finished ticket waits for nothing;
+ * on a ticket that is finished itself the list still says what it unblocked.
+ */
+function unblocksHtml(card, d, r) {
+  const own = new Set([card, ...(card.together ?? [])].map((c) => c.number).filter((n) => n != null));
+  const tickets = [card, ...d.cards.filter((c) => c !== card && own.has(c.number))];
+  const done = (u) => card.column !== 'done' && d.cards.find((c) => c.id === u.id)?.column === 'done';
+  const direct = [...new Map(tickets.flatMap((c) => c.unblocks).filter((u) => !own.has(u.number) && !done(u)).map((u) => [u.id, u])).values()];
+  const more = (card.holdsUp ?? 0) - direct.length;
+  const items = direct.map((u) => `<li><a href="${esc(href({ ...r, item: u.id }))}">${esc(u.key ? `${u.key} · ${u.name}` : u.name)}</a></li>`).join('');
+  return direct.length ? `<ul class="plain">${items}</ul>${more > 0 ? `<p class="muted">and ${more} more through these</p>` : ''}` : '';
+}
+
 /** What the ticket waits on, what waits on it, and the ticket itself: the end of every panel. */
 function ticketParts(card, d, r) {
   const dep = (x) => {
@@ -273,7 +288,7 @@ function ticketParts(card, d, r) {
   };
   return {
     waits: section('Depends on', card.dependsOn.length && `<ul class="plain">${card.dependsOn.map(dep).join('')}</ul>`),
-    unblocks: section('Unblocks', card.unblocks.length && `<ul class="plain">${card.unblocks.map((u) => `<li><a href="${esc(href({ ...r, item: u.id }))}">${esc(u.key ? `${u.key} · ${u.name}` : u.name)}</a></li>`).join('')}</ul>`),
+    unblocks: section('Unblocks', unblocksHtml(card, d, r)),
     story: card.brief ? section('Brief', briefHtml(d.briefs.find((b) => `brief-${b.slug}` === card.id), d, 'panel-')) : section(card.number ? 'Story' : 'Description', `<div class="md">${markdown(storyText(card), d.repo) || '<p class="muted">No description.</p>'}</div>`),
   };
 }

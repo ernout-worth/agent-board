@@ -60,13 +60,98 @@ test('a server that stops for another reason fails at once and says why', { time
   assert.equal(given.length, 1);
 });
 
-test('no test picks a port at random or starts a server by itself', async () => {
+/** A server that writes a line, says who it is, and then neither starts nor stops. It is killed when the test ends, if the helper did not. */
+async function hanging(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'board-hanging-'));
+  await writeFile(join(dir, 'server.mjs'), `
+    import { writeFileSync } from 'node:fs';
+    process.on('SIGTERM', () => {});
+    setInterval(() => {}, 1000);
+    console.error('still reading the store');
+    console.log('almost there');
+    writeFileSync('pid', String(process.pid));
+  `);
+  const pid = () => readFile(join(dir, 'pid'), 'utf8').then(Number, () => 0);
+  t.after(async () => {
+    const id = await pid();
+    if (id) try { process.kill(id, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
+    await rm(dir, { recursive: true, force: true });
+  });
+  return { dir, pid };
+}
+
+test('a server that neither starts nor stops fails within the limit, with what it wrote, and is stopped', { timeout: 10_000 }, async (t) => {
+  const { dir, pid } = await hanging(t);
+  const { pick, given } = picker();
+  await assert.rejects(startServer({ cwd: dir, pick, limit: 2000 }), (e) => {
+    assert.match(e.message, /did not start within 2 seconds/);
+    assert.match(e.message, /almost there/);
+    assert.match(e.message, /still reading the store/);
+    return true;
+  });
+  assert.equal(given.length, 1, 'no second try');
+  const id = await pid();
+  assert.ok(id > 0);
+  assert.throws(() => process.kill(id, 0), { code: 'ESRCH' });
+});
+
+test('without a limit of its own a server gets 15 seconds', { timeout: 10_000 }, async (t) => {
+  const { dir, pid } = await hanging(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let failed = null;
+  const started = startServer({ cwd: dir }).catch((e) => (failed = e));
+  while (!(await pid())) await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(14_999);
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(failed, null);
+  t.mock.timers.tick(1);
+  await started;
+  assert.match(failed.message, /did not start within 15 seconds/);
+});
+
+/**
+ * Why a test file may not stand as it is, or null. It looks at the port itself: a `PORT` a test sets is refused, however it starts
+ * the server. Only `ownPort` files may set one. A call that starts server.mjs is refused also when it takes several lines.
+ */
+function portTrouble(text, { ownPort = false } = {}) {
+  if (/Math\.random|\brandomInt\b/.test(text)) return 'take the port from free-port.mjs';
+  if (/\b(spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\([^;]*?server\.mjs/.test(text)) return 'start the server with startServer from free-port.mjs';
+  // `PORT=(\d` is a pattern that reads a port out of a document, not a port that is set.
+  if (!ownPort && /\bPORT\b['"`]?\]?\s*(:|=(?![=>]|\(\\d))|[{,]\s*PORT\s*[,}]/.test(text)) return 'set no PORT: startServer from free-port.mjs gives one';
+  return null;
+}
+
+test('the check on ports refuses a port a test picks or sets, however it starts the server', () => {
+  const refused = [
+    "spawn(process.execPath, args, { env: { ...process.env, PORT: '5000' } });",
+    'const env = { PORT: 5000 };',
+    'process.env.PORT = 5000;',
+    "env['PORT'] = String(port);",
+    'const env = { ...process.env, PORT };',
+    'const line = `PORT=5000 node ${script}`;',
+    'const port = randomInt(4000, 5000);',
+    'const port = 4000 + Math.random() * 1000;',
+    "spawn(process.execPath, [\n  join(dir, 'server.mjs'),\n  '--demo',\n], { cwd: dir });",
+    "execFile(\n  'node',\n  ['server.mjs'],\n);",
+  ];
+  for (const text of refused) assert.ok(portTrouble(text), text);
+  const fine = [
+    "await startServer({ args: ['server.mjs', '--demo'], cwd });",
+    "spawn('git', ['init']);\nawait cp('server.mjs', to);",
+    'const [, port] = start.match(/^PORT=(\\d+) node server\\.mjs/m);',
+    'if (env.PORT === undefined) return;',
+    'const report = FIX_REPORT();',
+  ];
+  for (const text of fine) assert.equal(portTrouble(text), null, text);
+  assert.equal(portTrouble("{ PORT: '5001' }", { ownPort: true }), null);
+});
+
+test('no test picks a port or starts a server by itself', async () => {
   const folder = join(here, 'test');
   const files = (await readdir(folder)).filter((f) => f.endsWith('.mjs') && f !== 'free-port.test.mjs');
   assert.ok(files.length > 1);
   for (const file of files) {
-    const text = await readFile(join(folder, file), 'utf8');
-    assert.doesNotMatch(text, /Math\.random/, `${file}: take the port from free-port.mjs`);
-    assert.doesNotMatch(text, /\b(spawn|execFile|fork)\([^\n]*server\.mjs/, `${file}: start the server with startServer from free-port.mjs`);
+    const ownPort = ['free-port.mjs', 'e2e-setup.test.mjs'].includes(file);
+    assert.equal(portTrouble(await readFile(join(folder, file), 'utf8'), { ownPort }), null, file);
   }
 });
