@@ -11,6 +11,7 @@ import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWord
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
+import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readRepo, sortIdea } from './src/github.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs, readReports } from './src/local.mjs';
@@ -23,7 +24,7 @@ import { findProject, newProject, put, setPrototype, setRole, readConfig, savePr
 import { checkStories } from './src/prototype.mjs';
 import { testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -112,7 +113,7 @@ async function main() {
     if (!text) throw new Error(`${project.name} has no map yet.`);
     const map = parseMap(text);
     if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- Line ${p.line}: ${p.text}`).join('\n')}`);
-    console.log(`The map is right: ${map.parts.length} parts, ${map.decisions.length} decisions, ${map.questions.length} open questions.`);
+    console.log(mapSummary(map));
   } else if (command === 'name') {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));
@@ -165,7 +166,9 @@ async function main() {
     // The report of the security specialist has no part.
     const unchecked = !rest[2] && board.mapUnread ? `"part" could not be checked. ${board.mapUnread}\nRun the command again to check it.` : '';
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}${unchecked && `\n${unchecked}`}`);
-    console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}`);
+    // The next round overwrites this report: its copy is what is left of this one.
+    const notKept = await keepReport(here, project.id, number, report, Boolean(rest[2])).then(() => '', (e) => `\nBut the board could not keep a copy of it: ${e.message}`);
+    console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}${notKept}`);
   } else if (command === 'check-test-report') {
     const project = projectOf(rest[0]);
     if (!/^[1-9]\d*$/.test(rest[1] ?? '')) throw new Error('Use: node team.mjs check-test-report <project> <n>');

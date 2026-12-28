@@ -132,7 +132,7 @@ test('the marks, the panel line and the merge question say in words that the tic
   assert.equal(openNoteHtml(card()), '');
   assert.equal(staysOpenText(card()), '');
   const wont = card({ number: 4, wontClose: true, pr: { number: 9 } });
-  assert.match(openMarksHtml(wont), /<span class="tag waits">Won't close the ticket<\/span>/);
+  assert.match(openMarksHtml(wont), /<span class="tag waits">Won&#39;t close the ticket<\/span>/);
   assert.match(openNoteHtml(wont), /doesn't say <code>Closes #4<\/code>.*stays open after the merge/);
   assert.match(staysOpenText(wont), /PR #9 doesn't say Closes #4, so the ticket stays open after the merge\./);
   const left = card({ leftOpen: true });
@@ -171,4 +171,43 @@ test('the link after "waits on" on a row is not a block and has the link colour'
   assert.match(rule, /color:\s*var\(--link\)/);
   assert.match(rule, /text-decoration:\s*underline/);
   assert.match(waitingReviewHtml(card({ waitsOn: [{ key: 'A-3', number: 3 }] }), '#x', { targetUrl: () => '#t' }), /<span class="muted waits-on">waits on <a href="#t">A-3<\/a><\/span>/);
+});
+
+const told = { ...report, wouldMerge: false, part: 'Checkout', about: ['The customer now picks a delivery day.', 'Nothing else changes.'] };
+
+test('the row says the part and the first sentence of what it is about, not the conclusion, in a fixed order', () => {
+  const html = waitingReviewHtml(card({ report: told, waitsOn: [{ key: 'A-3' }], mergeBlocks: ['A check fails.'] }), '#x');
+  assert.match(html, /<span class="about-line"><span class="tag part">Checkout<\/span> The customer now picks a delivery day\.<\/span>/);
+  assert.doesNotMatch(html, /Nothing else changes|Works, one message leaks|No summary yet/);
+  assert.match(html, /<span class="state-line"><span class="tag verdict-no">Would not merge yet<\/span> <span class="muted counts">1 important, 2 minor, 1 question<\/span><\/span>/);
+  const order = ['A-4', 'class="about-line"', 'class="state-line"', 'waits on', 'Choose what to fix', 'Approve and merge', 'Can\'t merge from here'].map((t) => html.indexOf(t));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.ok(!order.includes(-1));
+  // A part is not needed for the sentence, and there is no empty label.
+  const bare = waitingReviewHtml(card({ report: { ...told, part: '' } }), '#x');
+  assert.match(bare, /<span class="about-line">The customer now picks a delivery day\.<\/span>/);
+  assert.doesNotMatch(bare, /tag part/);
+});
+
+test('a report from before "about" says there is no summary yet, with the conclusion and no empty label', () => {
+  const html = waitingReviewHtml(card(), '#x');
+  assert.match(html, /<span class="muted">No summary yet\. The reviewer’s conclusion: Works, one message leaks\.<\/span>/);
+  assert.doesNotMatch(html, /about-line|tag part|verdict-/);
+  assert.match(waitingReviewHtml(card({ report: { findings: [] } }), '#x'), /<span class="muted">No summary yet\.<\/span>/);
+});
+
+test('a pull request that conflicts says so in front of the counts, and only then', () => {
+  const counts = (mergeable, state = 'OPEN', findings = [{ severity: 'minor' }]) => /class="muted counts">([^<]*)</.exec(waitingReviewHtml(card({ report: { findings }, pr: { state, mergeable, baseRefName: 'main' } }), '#x'))[1];
+  assert.equal(counts('CONFLICTING'), '1 conflict, 1 minor');
+  assert.equal(counts('CONFLICTING', 'OPEN', []), '1 conflict');
+  assert.equal(counts('MERGEABLE'), '1 minor');
+  assert.equal(counts('UNKNOWN'), '1 minor');
+  assert.equal(counts(undefined), '1 minor');
+  assert.equal(counts('CONFLICTING', 'MERGED'), '1 minor');
+});
+
+test('the part and the sentence from a report are escaped', () => {
+  const html = waitingReviewHtml(card({ report: { ...told, part: '<b>p</b>', about: ['<i>s</i>'] } }), '#x');
+  assert.doesNotMatch(html, /<b>|<i>/);
+  assert.match(html, /&lt;b&gt;p&lt;\/b&gt;.*&lt;i&gt;s&lt;\/i&gt;/);
 });

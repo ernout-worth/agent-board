@@ -227,3 +227,16 @@ test('with something waiting elsewhere, an unreadable project is still named', (
   assert.match(html, /<h2>4 waiting for you<\/h2>/);
   assert.match(html, /Couldn’t read everything in Project bad/);
 });
+
+test('Home and the overview draw the same row for a ticket in review; the overview has no button', () => {
+  const told = { ...report, wouldMerge: true, part: 'Checkout', about: ['The customer can wrap a gift.'] };
+  const d = project('one', { cards: [review(1, { report: told, pr: { number: 5, state: 'OPEN', mergeable: 'CONFLICTING', baseRefName: 'main' } })], briefs: [], chats: [] });
+  const row = (html) => /<li class="verdict">.*?<\/li>/s.exec(html)[0];
+  const text = (html) => row(html).replace(/<span class="actions">.*<\/li>/s, '</li>').replace(/\s+/g, ' ');
+  const home = waitListHtml(d, waitingOf(d));
+  const over = overviewHtml(o(d));
+  assert.match(row(home), /<button/);
+  assert.doesNotMatch(row(over), /<button|class="button|class="actions"/);
+  assert.equal(text(over), text(home));
+  assert.match(text(over), /tag part">Checkout<\/span> The customer can wrap a gift\..*Would merge.*1 conflict, 1 minor/);
+});

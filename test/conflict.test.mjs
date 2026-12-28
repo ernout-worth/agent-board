@@ -113,6 +113,18 @@ test('the name of the branch is escaped', () => {
   assert.doesNotMatch(html, /<img src=x>/);
 });
 
+test('the name of the branch is escaped where GitHub has not said yet and under "Fix asked for"', () => {
+  const baseRefName = '<img src=x>';
+  const unknown = draw(card({ mergeable: 'UNKNOWN', baseRefName }));
+  assert.match(unknown, /conflicts with &lt;img src=x&gt;\./);
+  assert.doesNotMatch(unknown, /<img src=x>/);
+  const asked = { ...card(), column: 'building', fixMessage: 'M' };
+  asked.fix = { pr: 5, headSha: sha, status: 'new', note: '', findings: [], conflict: { base: baseRefName } };
+  const html = draw(asked);
+  assert.match(html, /<li>Fix the conflict with &lt;img src=x&gt;<\/li>/);
+  assert.doesNotMatch(html, /<img src=x>/);
+});
+
 const project = { id: 'demo' };
 const message = (fix) => fixInstructions({ project, card: { key: 'A-1', pr: pr(), sessions: [] }, fix, boardDir: '/board' }).message;
 
@@ -135,9 +147,19 @@ test('not chosen, the conflict is not in the request or the message', () => {
   assert.doesNotMatch(message(fix), /conflict/);
 });
 
-test('a conflict that is gone, or not known, is refused', () => {
+test('a conflict that is gone and one GitHub has not decided on are refused, each with its own sentence', () => {
+  const refused = (mergeable) => () => fixRequest({ pr: pr({ mergeable }), report: report([finding('One')]), picked: [0], note: '', conflict: true });
+  assert.throws(refused('MERGEABLE'), { message: 'The board sees no conflict with main any more. Reload the page.' });
+  assert.throws(refused('UNKNOWN'), { message: 'GitHub hasn’t said yet whether this conflicts with main. Try again in a moment.' });
+});
+
+test('"Fix selected" on a pull request without a known conflict sends none', async () => {
   for (const mergeable of ['MERGEABLE', 'UNKNOWN']) {
-    assert.throws(() => fixRequest({ pr: pr({ mergeable }), report: report([finding('One')]), picked: [0], note: '', conflict: true }), /sees no conflict with main any more/);
+    const c = card({ mergeable }, [finding('F')]);
+    draw(c);
+    askFix(c);
+    const sent = await fixBody(c);
+    assert.deepEqual([sent.findings, sent.conflict], [[0], false], mergeable);
   }
 });
 
@@ -156,6 +178,13 @@ test('status says "conflict only" for a request with only the conflict', () => {
   };
   assert.match(at(), /A-1.*: conflict only\. https:/);
   for (const over of [{ note: 'N' }, { findings: [finding('One')] }, { securityFindings: [finding('S')] }, { answers: [{ question: 'Q' }] }]) assert.doesNotMatch(at(over), /conflict only/);
+});
+
+test('the status names an open pull request whose conflict is not known yet, and nothing about one that can be merged', () => {
+  const of = (over) => statusText({ project: 'demo', cards: [{ ...card(over), column: 'building' }], columns: [{ id: 'building', title: 'Building' }], stats: { reports: 0, points: 0, prs: [], kinds: [] } });
+  assert.match(of({ mergeable: 'UNKNOWN' }), /## GitHub hasn’t said yet whether it conflicts\n- A-1.*: with main\. https:/);
+  assert.doesNotMatch(of({ mergeable: 'MERGEABLE' }), /conflict/);
+  assert.doesNotMatch(of({ mergeable: 'UNKNOWN', state: 'MERGED' }), /conflict/);
 });
 
 test('the sent request shows the conflict under "Fix asked for"', () => {

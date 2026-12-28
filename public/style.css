@@ -21,6 +21,7 @@
   --red: #9c2b23;
   --red-bg: #fbe0dc;
   --blue-bg: #d3e5f4;
+  --blue-ink: #17242f;
   --blue-mark: #17588f;
   --firm: #f39b3d;
   --on-mark: #ffffff;
@@ -139,12 +140,15 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .foot { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-top: auto; padding-top: .2rem; font-size: .8rem; color: var(--soft); }
 .tags { display: flex; flex-wrap: wrap; gap: .3rem; }
 .tag { display: inline-block; background: var(--tag); border-radius: 4px; padding: .05rem .4rem; font-size: .8rem; font-weight: 400; white-space: normal; }
-.waits, .report, .checks-running, .state-review, .state-prereview { background: var(--amber-bg); color: var(--amber); }
-.checks-pass, .state-done { background: var(--green-bg); color: var(--green); }
-.checks-fail { background: var(--red-bg); color: var(--red); }
+/* The kinds of a mark (public/marks.js, docs/design/). Amber is only for what waits for the user; .tag.partly keeps the neutral tag. */
+.waits, .state-review { background: var(--amber-bg); color: var(--amber); }
+.state-done, .tag.holds { background: var(--green-bg); color: var(--green); }
+.tag.open { background: var(--red-bg); color: var(--red); }
+.tag.later { background: transparent; border: 1px dashed var(--edge); }
+.tag.turn { background: transparent; border: 1px solid var(--edge); }
 .verdict-yes { background: var(--green-bg); color: var(--green); font-weight: 600; }
 .verdict-no { background: var(--red-bg); color: var(--red); font-weight: 600; }
-.state-building { background: var(--blue-bg); color: #17242f; }
+.state-prereview, .state-building, .tag.making { background: var(--blue-bg); color: var(--blue-ink); }
 
 /* stories */
 .epic { max-width: 62rem; margin-bottom: 2rem; }
@@ -218,7 +222,7 @@ code { font: .87em/1.5 'Cascadia Mono', Consolas, monospace; }
 .tag.security { background: transparent; border: 1px solid currentColor; font-weight: 600; }
 /* What it is about: the part of the solution, then two or three sentences by the reviewer. */
 .part-line { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
-.tag.part { background: var(--blue-bg); color: #17242f; font-weight: 600; }
+.tag.part { background: transparent; border: 1px solid var(--edge); font-weight: 600; }
 .about-text { font-size: 1.07rem; line-height: 1.55; text-wrap: pretty; }
 .about-none { color: var(--soft); }
 .note { display: block; margin-top: .75rem; }
@@ -353,7 +357,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .options .detail.line { margin-top: .1rem; font-style: italic; }
 .review-questions { margin-bottom: .8rem; }
 .review-questions .q.large { font-size: 1.2rem; }
-.tags .verdict-yes, .tags .verdict-no, .rows .verdict > .tag { justify-self: start; }
+.tags .verdict-yes, .tags .verdict-no { justify-self: start; }
 .own { display: grid; gap: .3rem; justify-items: start; margin-top: .3rem; }
 .own textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .qa.stray { border-top: 1px solid var(--edge); padding-top: .5rem; }
@@ -636,6 +640,9 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 
 /* Home: a ticket that waits for a decision */
 .rows .verdict { display: grid; gap: .25rem; }
+.rows .verdict + .verdict { border-top: 1px solid var(--line); padding-top: .7rem; }
+.rows .verdict .about-line { font-size: .97rem; line-height: 1.45; overflow-wrap: anywhere; }
+.rows .verdict .state-line { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: baseline; }
 .rows .verdict .counts { font-weight: 600; }
 .rows .verdict .actions { margin-top: .35rem; }
 .rows .verdict .button { display: inline-block; font-weight: 400; line-height: 1.2; text-decoration: none; }

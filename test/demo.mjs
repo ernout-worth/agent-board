@@ -1,6 +1,7 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
 // The demo moves one ticket every 20 seconds, to show cards changing column (AGENT_BOARD_DEMO_STILL=1 stops that).
 import { createHash } from 'node:crypto';
+import { fixRequest, reviewAnswerRequest } from '../src/actions.mjs';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
@@ -83,15 +84,17 @@ const RETURNS = [
 /**
  * Older reviews of invented pull requests, so Home can show a kind that comes back (test, duplicate, bug)
  * and one that stayed away (convention). One entry: pull request -> the kinds of its findings, and which of them are in the security report.
+ * Their numbers belong to them alone: no ticket, pull request, report or idea of the demo has one of them. They are higher than those of the demo's
+ * own pull requests, and the list on Home shows 20, so there are few enough that the reviews of the demo's tickets stay in it.
  */
 const OLDER = {
-  6: ['docs'], 7: ['convention', 'test'], 8: [], 9: ['convention'], 10: ['bug', 'docs'], 12: ['docs'], 13: ['convention', 'convention'], 14: ['convention', 'security'], 15: ['docs'],
-  16: ['bug'], 17: ['duplicate'], 18: ['test', 'duplicate'], 19: ['bug', null], 20: ['duplicate', 'security'], 21: ['test'], 22: ['test', 'duplicate'],
+  401: ['convention', 'test'], 402: ['convention'], 403: ['convention', 'convention'], 404: ['convention', 'security'], 405: ['bug', 'docs'], 406: ['docs'], 407: ['docs'],
+  408: ['bug'], 409: ['duplicate'], 410: ['test', 'duplicate'], 411: ['bug', null], 412: ['duplicate', 'security'], 413: ['test'], 414: ['test', 'duplicate'],
 };
-const SECURITY_OF = { 14: ['security'], 20: ['security'] };
+const SECURITY_OF = { 404: ['security'], 412: ['security'] };
 function olderReports() {
   const report = (pr, kinds) => ({
-    pr, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours((30 - pr) * 20), wouldMerge: true, summary: `Demo report of an invented pull request ${pr}.`, checked: ['The diff against the ticket'],
+    pr, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours((415 - pr) * 20), wouldMerge: true, summary: `Demo report of an invented pull request ${pr}.`, checked: ['The diff against the ticket'],
     findings: kinds.map((kind, i) => ({ severity: 'minor', ...(kind ? { kind } : {}), title: `Invented finding ${i + 1}`, plain: 'Invented for the demo.', why: 'Only for the demo.', file: 'src/demo.ts', line: i + 1, comment: 'Invented.', status: i ? 'open' : 'fixed' })),
   });
   const reviews = Object.fromEntries(Object.entries(OLDER).map(([pr, kinds]) => [pr, report(Number(pr), kinds.filter((k) => k !== 'security'))]));
@@ -99,9 +102,31 @@ function olderReports() {
   return { reviews, security };
 }
 
+// A ticket the user asked a fix for, after answering the reviewer's question: the ticket is the agent's again.
+// It has an earlier pull request that was closed. The ticket after it was dropped.
+const addressPull = () => pull(31, 'DEMO-51 · Address book', { closes: [51], branch: 'feature/demo-51-addresses', headSha: sha('9') });
+const FIX_REPORT = () => ({
+  pr: 31, headSha: sha('9'), model: 'claude-opus-5-5', createdAt: hours(3), wouldMerge: false, summary: 'Demo report. The address book works; one choice is yours.', checked: ['The diff against the ticket'],
+  findings: [{
+    severity: 'question', kind: 'choice', title: 'How many addresses may a customer keep?', plain: 'The ticket does not say. Now there is no limit.', why: 'The list needs an end.', file: 'src/addresses.ts', line: 7, comment: 'How many addresses may a customer keep?',
+    options: [{ text: 'Ten', then: 'The coder adds the limit.', asks: 'fix', advice: true }, { text: 'No limit', then: 'Nothing changes.', asks: 'nothing', advice: false }], status: 'open',
+  }, { severity: 'minor', kind: 'bug', title: 'An empty postcode is saved', plain: 'The form takes an address without a postcode.', why: 'A parcel cannot be sent to it.', file: 'src/addresses.ts', line: 30, comment: 'Ask for the postcode.', status: 'open' }],
+});
+const givenBefore = () => {
+  const report = FIX_REPORT();
+  return reviewAnswerRequest({ pr: addressPull(), report, headSha: report.headSha, question: report.findings[0].title, choice: 'Ten', answers: [] });
+};
+
+// An invented design of the demo shop, held here: the demo writes and reads no design folder.
+const DESIGNS = [{ file: 'checkout.html', title: 'Checkout on a phone', w: 390, h: 760, x: 0, y: 0 }];
+const DESIGN_FILES = { 'checkout.html': '<!doctype html><meta charset="utf-8"><title>Checkout on a phone</title><body style="margin:0;padding:24px;font:16px system-ui;background:#fff;color:#222"><h1>Checkout</h1><p>Invented screen of the demo shop.</p><p>Total: 24.00</p><p style="padding:14px;background:#222;color:#fff;text-align:center">Pay now</p></body>' };
+
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
 const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'] };
+
+/** What a project has on this computer when there is nothing. */
+const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
 
 /**
  * A second invented project, with nothing that waits for the user, so the overview has a block and a quiet project.
@@ -115,7 +140,7 @@ function quietProject() {
       issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }],
       prs: [],
     }),
-    local: () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] }),
+    local: () => ({ ...nothingLocal(), notices: ['The outcomes of the plan “watering” could not be read: the file is not valid JSON.'] }),
   };
 }
 
@@ -124,7 +149,30 @@ function brokenProject() {
   return {
     project: { id: 'orchard', name: 'Orchard', code: '0RCH', repo: 'example/orchard', dir: '.', designs: null, roles: [] },
     github: () => { throw new Error('GitHub did not answer for example/orchard.'); },
-    local: () => quietProject().local(),
+    local: nothingLocal,
+  };
+}
+
+/**
+ * A fourth invented project, new: it has no tickets yet, so its Home shows the steps. GitHub does not give its map.
+ * One brief is approved and has a note; in the other the user answered the question and approved, and the lead has not handled that yet.
+ */
+function libraryProject() {
+  const brief = (slug, name, status, body, files = []) => ({ slug, name, status, epic: null, body, files, path: `data/library/briefs/${slug}.md`, updatedAt: hours(6) });
+  const WHO = '**Who may borrow a book twice in a row?**';
+  return {
+    project: { id: 'library', name: 'Library', code: 'L1BR', repo: 'example/library', dir: '.', designs: null, roles: [] },
+    github: () => ({ readme: null, map: null, mapUnread: 'Couldn’t read docs/map.md on GitHub: gh: Forbidden (HTTP 403)', docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [] }),
+    local: () => ({
+      ...nothingLocal(),
+      briefs: [
+        brief('library', 'Library', 'approved', '## Why\n\nNeighbours lend each other books.\n\n## What it is\n\n- A list of books to borrow.\n', [{ name: 'lending.txt', size: 40, updatedAt: hours(6) }]),
+        brief('loans', 'Loans', 'draft', `## What it is\n\n- A loan lasts three weeks.\n\n## Open questions\n\n- ${WHO} Advies: anyone, when nobody waits.`),
+      ],
+      answers: { loans: [{ question: `${WHO} Advies: anyone, when nobody waits.`, choice: 'Anyone, when nobody waits', own: '', at: hours(2), status: 'new' }] },
+      approvals: { loans: { at: hours(1), status: 'new' } },
+    }),
+    file: (slug, name) => (slug === 'library' && name === 'lending.txt' ? 'Ask, borrow, bring back.' : null),
   };
 }
 
@@ -144,6 +192,7 @@ export function demoProject() {
   const started = Date.now();
   const quiet = quietProject();
   const broken = brokenProject();
+  const library = libraryProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -151,7 +200,7 @@ export function demoProject() {
   const changed = {}; // report number -> what a click changed
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, at }
-  const reviewGiven = {}; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
+  const reviewGiven = { 31: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
   const decided = (i) => ({ ...i, ...(changed[i.number] ?? {}), ...(built(i.number) ? { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date(ticketAt[i.number] + 20_000).toISOString() } : {}) });
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
@@ -203,22 +252,25 @@ export function demoProject() {
   return {
     project: SHOP,
     quiet,
-    // The project of the demo besides the shop: the one where nothing waits, or the one that cannot be read.
-    other: (id) => (id === broken.project.id ? broken : quiet),
-    // The demo shop first, then the project where nothing waits, then the one that cannot be read.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project],
-    fixes: {},
+    // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read and the new one.
+    other: (id) => [quiet, broken, library].find((p) => p.project.id === id),
+    // The demo shop first, then the others.
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project],
+    fixes: { 31: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
+    designs: (id) => (id === SHOP.id ? DESIGNS : []),
+    designFile: (id, name) => (id === SHOP.id && Object.hasOwn(DESIGN_FILES, name) ? DESIGN_FILES[name] : null),
+    briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
     reviewAnswers: () => reviewGiven,
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
-    requestIssue: () => ({ number: 200 + asked.length }),
-    requests: () => [{ ...ASKED_BEFORE, at: new Date(started - 2 * 3600e3).toISOString() }, ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 30 + r.n } : {}) }))],
+    requestIssue: () => ({ number: 600 + asked.length }),
+    requests: () => [{ ...ASKED_BEFORE, at: new Date(started - 2 * 3600e3).toISOString() }, ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 700 + r.n } : {}) }))],
     merge: (number) => mergedPrs.add(number),
     order: [],
     // A typed idea lives in memory and starts under No epic. After 20 seconds the demo plays the lead and sorts it under the epic of the demo.
     addIdea(text) {
-      typed.push({ number: 100 + typed.length, text, at: Date.now() });
+      typed.push({ number: 500 + typed.length, text, at: Date.now() });
       return 'Added. The lead sorts it under an epic.';
     },
     // Same issue: the label status:ticket and IDEA-<number> in the title. It stays in Ready.
@@ -269,19 +321,23 @@ export function demoProject() {
         issue(20, 'A weekly summary email', { labels: ['idea'], body: 'One email on Monday.', createdAt: hours(24) }),
         issue(21, 'Show delivery times per country', { labels: ['idea', 'epic:3'], body: 'Not an epic, so no epic.', createdAt: hours(23) }),
         issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
+        issue(51, 'DEMO-51 · Address book', { body: 'A customer keeps the addresses they send to.' }),
+        issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7' }),
       ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
-        pull(11, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
-        ...(moved() ? [pull(12, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
-        ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(30 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
+        pull(29, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
+        ...(moved() ? [pull(30, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
+        ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(700 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
         pull(23, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
         pull(24, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }], mergeable: 'CONFLICTING' }), // its checks still run and main moved on: it can't be merged, and the conflict is a point to fix
         pull(25, 'DEMO-11 · Product photos', { closes: [], state: 'MERGED', mergedAt: hours(3), branch: 'feature/demo-11-photos' }), // merged, but it did not say Closes: the issue is still open
         pull(26, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
         pull(27, 'DEMO-13 · Order receipts', { closes: [50], branch: 'feature/demo-13-receipts', headSha: sha('f') }),
+        addressPull(),
+        pull(32, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
-        pull(10, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
+        pull(28, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
     }, mergedPrs),
     // Answers live in memory. After 20 seconds the demo plays the lead: the question leaves "Open questions" and the choice goes under "What it is".
@@ -320,23 +376,23 @@ export function demoProject() {
     })),
     sessions: () => [
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
-      session('review11', 'Review of PR #11', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
-      session('security11', 'Security review of PR #11', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
+      session('review11', 'Review of PR #29', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
+      session('security11', 'Security review of PR #29', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
     ],
     // Plans: one with a security report, as the architect and the security specialist leave them.
     plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.',
       outcomes: [
-        { pr: 11, report: 'review', title: 'The error message tells whether an email address exists', outcome: 'here', note: 'Left as it is in this pull request; the message is the same on every page.', ticket: null },
-        { pr: 11, report: 'review', title: 'The e-mail check is written twice', outcome: 'broad', note: 'One check for every page that asks for an e-mail address.', ticket: 'DEMO-5' },
-        { pr: 11, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
-        { pr: 11, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
+        { pr: 29, report: 'review', title: 'The error message tells whether an email address exists', outcome: 'here', note: 'Left as it is in this pull request; the message is the same on every page.', ticket: null },
+        { pr: 29, report: 'review', title: 'The e-mail check is written twice', outcome: 'broad', note: 'One check for every page that asks for an e-mail address.', ticket: 'DEMO-5' },
+        { pr: 29, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
+        { pr: 29, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
       ],
       lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }],
     security: () => ({
       ...olderReports().security,
-      11: {
-        pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
+      29: {
+        pr: 29, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],
         findings: [
           { severity: 'minor', kind: 'security', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like.', why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' },
@@ -346,8 +402,9 @@ export function demoProject() {
     }),
     reports: () => ({
       ...olderReports().reviews,
-      11: {
-        pr: 11, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
+      31: FIX_REPORT(),
+      29: {
+        pr: 29, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
         checked: ['The diff against the ticket'],
         findings: [{
           severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'An unknown address and a wrong password give different messages.',
