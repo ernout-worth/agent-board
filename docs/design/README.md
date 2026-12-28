@@ -11,6 +11,7 @@ The rules every screen of the board follows. A new screen reads them first; the 
 - [Every screen starts with its title and two sentences on what it is](screen-head.md)
 - [One card per decision or rule, one row per ticket](cards-and-rows.md)
 - [The second row of tabs never looks like the first](second-tabs.md)
+- [A filter you use every day is two buttons next to each other](filters.md)
 - [Every screen works narrow and dark](narrow-and-dark.md)
 
 ## For everyone
