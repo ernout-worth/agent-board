@@ -2,6 +2,9 @@
 import { esc } from './markdown.js';
 import { href, link } from './shared.js';
 
+/** The heading of an epic, a place a link can ask for (`data-want-spot="epic-<number>"`): `none` is what is in no epic. */
+const heading = (number, text) => `<h2 id="epic-${number}" tabindex="-1">${esc(text)}</h2>`;
+
 export function storiesHtml(d, r) {
   const title = Object.fromEntries(d.columns.map((c) => [c.id, c.title]));
   const row = (card) => `<li><a class="story" href="${esc(href({ ...r, item: card.id }))}">
@@ -22,10 +25,10 @@ export function storiesHtml(d, r) {
       return `<h3>${esc(g.title)}</h3><ul class="stories">${rows.join('')}</ul>`;
     });
     const done = all.filter((i) => i.state === 'CLOSED').length;
-    return `<section class="epic"><header><h2>${esc(e.key ? `${e.key} · ${e.name}` : e.name)}</h2>
+    return `<section class="epic"><header>${heading(e.number, e.key ? `${e.key} · ${e.name}` : e.name)}
       <p>${done} of ${all.length} stories done. ${link(e.url, e.state === 'CLOSED' ? 'Epic on GitHub (closed)' : 'Epic on GitHub')}</p></header>${groups.join('')}</section>`;
   });
   const loose = d.cards.filter((c) => c.number != null && !used.has(c.id));
-  if (loose.length) epics.push(`<section class="epic"><header><h2>${d.epics.length ? 'Not in an epic' : 'All stories'}</h2></header><ul class="stories">${loose.map(row).join('')}</ul></section>`);
+  if (loose.length) epics.push(`<section class="epic"><header>${heading('none', d.epics.length ? 'Not in an epic' : 'All stories')}</header><ul class="stories">${loose.map(row).join('')}</ul></section>`);
   return epics.join('') || '<p class="empty">No issues in this repository yet. Create one on GitHub and it shows up here.</p>';
 }

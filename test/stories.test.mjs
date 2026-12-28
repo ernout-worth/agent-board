@@ -1,0 +1,39 @@
+// Stories as a place to land: every row of "How far each epic is" asks for the heading of its epic. Everything here is invented.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { epicsHtml } from '../public/home-blocks.js';
+import { storiesHtml } from '../public/stories.js';
+
+const R = { project: 'shop', view: 'home' };
+const card = (number, column) => ({ id: `${number}`, number, key: `SH-${number}`, name: `Ticket ${number}`, column });
+const epic = (number, name, cards) => ({ number, key: null, name, body: '', url: 'https://github.com/example/shop/issues/1', groups: [{ title: 'Stories', items: cards.map((c) => ({ number: c.number, state: c.column === 'done' ? 'CLOSED' : 'OPEN' })) }] });
+const project = (over) => ({ id: 'shop', columns: [{ id: 'ready', title: 'Ready' }, { id: 'done', title: 'Done' }], cards: [], epics: [], ...over });
+
+/** The rows of Home, as [name, the place it asks for]. */
+const asked = (d) => [...epicsHtml(d, R).matchAll(/<li><a href="#\/shop\/stories" data-want-spot="([^"]*)"><strong>([^<]*)/g)].map((m) => [m[2], m[1]]);
+/** What stands on Stories under the heading with this id; the heading can take the focus. */
+const under = (d, id) => {
+  const sections = storiesHtml(d, { project: 'shop', view: 'stories' }).split('<section class="epic">').filter((s) => s.includes(`<h2 id="${id}" tabindex="-1">`));
+  assert.equal(sections.length, 1, `one heading with id ${id}`);
+  return sections[0];
+};
+
+test('every row of "How far each epic is", open and finished, asks for the heading of its own epic', () => {
+  const [a, b, c] = [card(1, 'ready'), card(2, 'ready'), card(3, 'done')];
+  // Two epics with the same name, and a finished one, which stands in the fold.
+  const d = project({ cards: [a, b, c], epics: [epic(90, 'Ordering', [a]), epic(91, 'Ordering', [b]), epic(92, 'Paying', [c])] });
+  assert.deepEqual(asked(d), [['Ordering', 'epic-90'], ['Ordering', 'epic-91'], ['Paying', 'epic-92']]);
+  assert.match(epicsHtml(d, R), /<details class="rest"[^]*data-want-spot="epic-92"/);
+  for (const [id, own] of [['epic-90', a], ['epic-91', b], ['epic-92', c]]) assert.match(under(d, id), new RegExp(`>${own.key}<`));
+});
+
+test('a project without epics: "All tickets" asks for the place "All stories"', () => {
+  const d = project({ cards: [card(1, 'ready')] });
+  assert.deepEqual(asked(d), [['All tickets', 'epic-none']]);
+  assert.match(under(d, 'epic-none'), />All stories<\/h2>/);
+});
+
+test('what is in no epic has a place of its own too', () => {
+  const [a, loose] = [card(1, 'ready'), card(2, 'ready')];
+  assert.match(under(project({ cards: [a, loose], epics: [epic(90, 'Ordering', [a])] }), 'epic-none'), />Not in an epic<\/h2>/);
+});
