@@ -28,8 +28,8 @@ function topOf(text) {
 /** What the `Part:` line names: `parts` as the map writes them, `whole` for the whole product, `unknown` for names that are not on the map. */
 export function partsOf(text, map) {
   const found = { parts: [], whole: false, unknown: [] };
-  const value = topOf(text).map((l) => /^[ \t]*[*_]*Part[*_]*[ \t]*:(.*)$/i.exec(l)).find(Boolean)?.[1];
-  for (const name of bare(value ?? '').split(',').map(bare).filter(Boolean)) {
+  const value = topOf(text).map((l) => /^[ \t>*_+-]*Part[*_]*[ \t]*:(.*)$/i.exec(l)).find(Boolean)?.[1];
+  for (const name of bare(value ?? '').split(',').map((n) => bare(bare(n).replace(/\.$/, ''))).filter(Boolean)) {
     const part = map.parts.find((p) => same(p.name, name));
     if (same(name, WHOLE)) found.whole = true;
     else if (!part) found.unknown.push(name);
@@ -83,10 +83,10 @@ export function partFilterHtml(found, modules, chosen) {
 export function partTagsHtml(p, { href = null, all = false } = {}) {
   if (!p) return '';
   const unknown = p.unknown.length ? `<span class="part-unknown">Not on the map: ${esc(p.unknown.join(', '))}</span>` : '';
-  if (isNone(p)) return `<span class="parts">${partTagHtml('No part yet')}${unknown}</span>`;
+  if (isNone(p)) return `<span class="part-tags">${partTagHtml('No part yet')}${unknown}</span>`;
   const tag = (name) => (href && name !== WHOLE ? `<a class="part-link" href="${esc(href(name))}">${partTagHtml(name)}</a>` : partTagHtml(name));
   const names = [...(p.whole ? [WHOLE] : []), ...p.parts];
   const shown = all ? names : names.slice(0, SHOWN);
   const more = names.length - shown.length;
-  return `<span class="parts">${shown.map(tag).join('')}${more ? `<span class="muted">+${more}</span>` : ''}${unknown}</span>`;
+  return `<span class="part-tags">${shown.map(tag).join('')}${more ? `<span class="muted">+${more}</span>` : ''}${unknown}</span>`;
 }

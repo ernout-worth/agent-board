@@ -72,7 +72,7 @@ const day = (iso) => {
   const at = new Date(`${iso}T00:00:00Z`);
   return Number.isNaN(at.getTime()) ? iso : at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 };
-const changedSince = (short) => (short.checked ? `The details changed after the short text was checked on ${day(short.checked)}.` : 'The short text was never checked against the details.');
+const changedSince = (short) => (short.edited ? 'The short text changed after it was checked.' : short.checked ? `The details changed after the short text was checked on ${day(short.checked)}.` : 'The short text was never checked against the details.');
 const shortMark = (x) => (x.short?.state === 'check' ? markHtml('later', 'Check the short text') : x.short?.state === 'none' ? markHtml('later', 'No short version yet') : '');
 
 /** One line under the head: how the short versions of all documents of this screen stand. */
@@ -122,7 +122,7 @@ function partsOfFile(text) {
     if (heading) parts.push({ name: heading[1], lines: [] });
     else parts.at(-1).lines.push(line);
   }
-  parts[0].lines = parts[0].lines.filter((l) => !/^#[ \t]|^[*_]*(Status|Part|Date)[*_]*[ \t]*:/i.test(l));
+  parts[0].lines = parts[0].lines.filter((l) => !/^#[ \t]|^[*_]*(Status|Date)[*_]*[ \t]*:|^[ \t>*_+-]*Part[*_]*[ \t]*:/i.test(l));
   return parts.map((p) => ({ name: p.name, text: p.lines.join('\n').trim() }));
 }
 

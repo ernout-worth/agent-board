@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildBoard } from '../src/board.mjs';
 import { docsHtml } from '../public/docs.js';
 import { parseMap } from '../public/map.js';
+import { shortOf } from '../src/short.mjs';
 import { choiceFor, inChoice, mapWithModules, partsOf, partTagsHtml } from '../public/parts.js';
 
 const MAP = `# Parts
@@ -41,6 +43,8 @@ test('the Part line: one part, two parts, the whole product, case, and a part th
   assert.deepEqual(partsOf(doc('Part: Whole product'), map), { ...none, whole: true });
   assert.deepEqual(partsOf(doc('part: cHeCkOuT, whole PRODUCT'), map), { parts: ['Checkout'], whole: true, unknown: [] });
   assert.deepEqual(partsOf(doc('Part: Shop'), map), { ...none, parts: ['Shop'] });
+  for (const line of ['- **Part:** Cart', '> Part: Cart', '* Part: Cart.', '**Part:** Cart.']) assert.deepEqual(partsOf(doc(line), map), { ...none, parts: ['Cart'] }, line);
+  assert.deepEqual(partsOf(doc('- Part: Checkout., Whole product.'), map), { parts: ['Checkout'], whole: true, unknown: [] });
   assert.deepEqual(partsOf('Intro.\n\n**Depends on:** #1\n**Part:** Cart\n**Sensitive:** no\n\n## What to build', map), { ...none, parts: ['Cart'] });
 });
 
@@ -130,7 +134,37 @@ test('a project without modules, or without a map, has no filter, no tag and no 
   assert.equal(mapWithModules(''), null);
 });
 
+test('a group that was folded stands open while a module is chosen', () => {
+  const t = { ...tab(['Part: Cart']), groups: [{ name: 'Money', docs: ['0001-x.md'] }] };
+  const draw = (part) => docsHtml(d(MAP), { project: 'demo' }, t, null, '', { ...ui(part), folds: { 'docs:adr:Money': false } });
+  assert.doesNotMatch(draw(''), /<details class="docs-group"[^>]* open>/);
+  assert.match(draw('m:Cart'), /<details class="docs-group" open>/);
+});
+
+test('Security has no tag, no mark and no button, with or without a short version', () => {
+  for (const text of ['# Security\n\nPart: Cart\n\nHow it works.', '# Security\n\nPart: Cart\n\n## In short\nNo passwords are kept.\n\n## More\nx']) {
+    const doc = { ...file('security.md', ''), path: 'docs/security.md', text, short: shortOf(text) };
+    const html = docsHtml(d(MAP), { project: 'demo' }, { id: 'security', name: 'Security', single: true, docs: [doc] }, null, '', ui());
+    assert.match(html, /docs\/security\.md/);
+    assert.doesNotMatch(html, /tag part|tag later|part-filter|data-req="short"|short-version|No short version|Check the short text/);
+  }
+});
+
+test('the tags have a class that Home does not use for its list of parts', () => {
+  const cls = /^<span class="([^"]+)"/.exec(partTagsHtml(none))[1];
+  const source = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url), 'utf8');
+  assert.ok(source('home.js').includes('class="parts"'));
+  assert.ok(!source('home.js').includes(`class="${cls}"`));
+  // One rule of its own, next to the one in the head of a card: nothing else in the styles sets this class.
+  assert.equal(source('style.css').match(new RegExp(`(^|\\})\\s*\\.${cls}(?![\\w-])`, 'gm'))?.length, 1);
+  assert.doesNotMatch(source('style.css'), /\.parts \{ display: inline-flex/);
+});
+
 test('a document that could not be read falls under no part', () => {
+  const unread = { ...tab(['Part: Cart', '']), docs: [file('0001-x.md', 'Part: Cart'), { ...file('0002-x.md', ''), text: null }] };
+  const choose = (part) => shown(docsHtml(d(MAP), { project: 'demo' }, unread, null, '', ui(part)));
+  assert.deepEqual([choose(''), choose('none')], [['0001-x.md', '0002-x.md'], []]);
+  assert.ok(!options(docsHtml(d(MAP), { project: 'demo' }, unread, null, '', ui())).includes('No part yet'));
   assert.equal(inChoice(null, '', []), true);
   assert.equal(inChoice(null, 'none', []), false);
   assert.equal(choiceFor('m:Cart', ['Cart']), 'm:Cart');
@@ -159,4 +193,15 @@ test('a choice is kept per project and holds on every screen with the filter', a
   const button = { dataset: { partShow: '' } };
   listeners.click.forEach((f) => f({ target: { closest: (s) => (s === '[data-part-show]' ? button : null) } }));
   assert.equal(selected('demo', 'adr'), '');
+});
+
+test('the panel of a ticket shows every part it names', async () => {
+  const { ticketHtml } = await import('../public/ticket.js');
+  const { state } = await import('../public/shared.js');
+  const issues = [{ number: 2, title: 'A-2 · x', url: 'u', state: 'OPEN', body: '**Part:** Cart, Checkout, Mail', labels: [], updatedAt: '2026-01-02T00:00:00Z' }];
+  const board = buildBoard({ repo: 'o/r', issues, prs: [], sessions: [], reports: {}, mapText: MAP });
+  state.data = { id: 'demo', name: 'Demo', repo: 'o/r', ...board, briefs: [], chats: [], choices: [], requests: [], plans: [], problems: [] };
+  const card = board.cards[0];
+  const html = ticketHtml(card, state.data, { project: 'demo', view: 'board', item: card.id });
+  assert.equal(html.match(/class="tag part"/g).length, 3);
 });

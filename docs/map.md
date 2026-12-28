@@ -145,7 +145,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D22 Documenten: Past het bord een besluit zelf aan als ik op wijzigen klik? Nee. Je klik wordt een verzoek; het team maakt een pull request, en het besluit verandert pas als jij samenvoegt.
 - D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
 - D149 Documenten: Bedenkt het bord zelf bij welke module iets hoort? Nee. Een document of ticket zegt het op één regel; zonder die regel zegt het bord dat er nog geen onderdeel is.
-- D150 Documenten: Is de korte versie een kopie die kan achterlopen? Nee. Het is de bovenkant van het bestand dat de agents lezen, en het bord zegt het als de details na de controle zijn veranderd.
+- D150 Documenten: Is de korte versie een kopie die kan achterlopen? Nee. Het is de bovenkant van het bestand dat de agents lezen, en het bord zegt het als de details of de korte tekst na de controle zijn veranderd.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
 - D25 Board: Houdt een rood oordeel van de reviewer het samenvoegen tegen? Nee. Groen "zou samenvoegen" of rood "zou nog niet samenvoegen" is zijn advies; de knop kijkt alleen naar het rapport, de checks en conflicten.
 - D69 Board: Is een conflict een punt dat je kunt laten fixen? Ja, vanzelf, en aangevinkt. Het komt niet in het rapport van de reviewer en telt niet mee bij de open punten, en het bord lost zelf niets op.

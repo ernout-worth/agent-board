@@ -25,9 +25,25 @@ test('a file in step, one whose details changed, one without the section', () =>
   assert.deepEqual(shortOf('# T\n\n```\n## In short\nNo.\n```\n'), { state: 'none' });
 });
 
-test('a short text changed without the command keeps the mark of the details, so it stays in step and shows the new words', () => {
+test('a short text changed by hand is one to check, and says so; so is the line of before with one mark', () => {
   const changed = checked().replace('never deleted', 'kept for good');
-  assert.deepEqual([shortOf(changed).state, shortOf(changed).rule, shortOf(changed).checked], ['step', 'An order is kept for good.', '2026-09-09']);
+  assert.deepEqual(shortOf(changed), { state: 'check', rule: 'An order is kept for good.', meaning: 'A cancelled one stays visible.', checked: '2026-09-09', edited: true });
+  // Changed details say that first: then the text has to be read against them.
+  assert.equal(shortOf(changed.replace('old orders', 'all orders')).edited, undefined);
+  assert.equal(shortOf(checked(changed)).state, 'step');
+  // What the card does not show does not count: white space, markup and a comment.
+  assert.equal(shortOf(checked().replace('never deleted. A', '**never** deleted.\n<!-- note -->\nA')).state, 'step');
+  assert.deepEqual([shortOf(checked().replace(/ · [0-9a-f]+\n/, '\n')).state, shortOf(checked().replace(/ · [0-9a-f]+\n/, '\n')).checked], ['check', null]);
+  const files = [['0001-a.md', changed]];
+  assert.match(cards(docsHtml({ repo: 'o/r', name: 'Shop' }, { project: 'demo' }, docsOf(files)[0], null, '', ui()))[0], /The short text changed after it was checked\. <a href/);
+  assert.match(open('0001-a.md', {}, docsOf(files)), /<p>The short text changed after it was checked\.<\/p>/);
+});
+
+test('an abbreviation does not end a sentence, and a comment is no text of the card', () => {
+  for (const one of ['Gebruik een wachtwoord i.p.v. een pincode.', 'Namen, adressen enz. in het Nederlands.', 'At most max. 20 per order.', 'Neem min. 8 tekens.', 'Zie nr. 4 en ca. 10 regels.', 'Prices are incl. tax.', 'Wait approx. "ten" seconds.']) assert.deepEqual(sentencesOf(one), [one]);
+  assert.deepEqual(sentencesOf('Set the max. That is all. Why? Because.'), ['Set the max.', 'That is all.', 'Why?', 'Because.']);
+  assert.deepEqual(shortOf('## In short\n<!-- Write one rule. -->\nOne rule. <!-- Two.\nThree. -->\nWhat it means.\n'), { state: 'check', rule: 'One rule.', meaning: 'What it means.', checked: null });
+  assert.deepEqual(shortOf('## In short\n<!-- Write one rule. -->\n'), { state: 'none' });
 });
 
 test('a short version that was never marked is one to check', () => {
@@ -43,12 +59,12 @@ test('white space and line ends do not change the mark; one word in the details 
 
 test('the mark is written under the short text, over an old one, and four sentences are refused', () => {
   const once = checked();
-  assert.ok(once.includes(`A cancelled one stays visible.\n\nShort text checked: 2026-09-09 · ${markOf(FILE)}\n\n## Why\n`));
+  assert.match(once, new RegExp(`A cancelled one stays visible\\.\n\nShort text checked: 2026-09-09 · ${markOf(FILE)} · [0-9a-f]{12}\n\n## Why\n`));
   const twice = markedText(once.replace('old orders', 'all orders'), '2026-10-01');
   assert.equal(twice.match(/Short text checked/g).length, 1);
   assert.deepEqual([shortOf(twice).state, shortOf(twice).checked], ['step', '2026-10-01']);
   const atEnd = markedText('# T\r\n\r\n## In short\r\nOne.\r\n', '2026-10-01');
-  assert.ok(atEnd.endsWith(`${markOf('# T')}\r\n`));
+  assert.match(atEnd, new RegExp(`${markOf('# T')} · [0-9a-f]{12}\r\n$`));
   assert.equal(shortOf(atEnd).state, 'step');
   assert.ok(checked('# T\n\n## In short\nOne. Two, e.g. These. Three.\n'));
   assert.equal(sentencesOf('See e.g. The list. Done.').length, 2);
@@ -174,4 +190,27 @@ test('one click sends it; a refusal is shown next to the button', async () => {
   await press();
   assert.deepEqual([requestDraft().error, focused.at(-1)], ['Not now.', 'button']);
   assert.match(list({ req: requestDraft() }), /<p class="notice" role="alert">Not now\.<\/p>/);
+});
+
+/* ---------- what is told to whoever writes it ---------- */
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const prompt = (request, role = 'architect') => startInstructions({ role, project: { id: 'demo', name: 'Demo', repo: 'example/demo', dir: '/x' }, target: {}, request, settings: JSON.parse(read('team/settings.json')), boardDir: '/b' });
+const said = (p) => p.then?.message ?? p.prompt;
+
+test('whoever writes or changes a short text is told who it is for and to mark it again', () => {
+  const who = /for someone who reads no code, in the language of the document\. The first sentence is the heading of the card/;
+  for (const path of ['team/roles/architect.md', 'team/roles/designer.md']) {
+    assert.match(read(path), who);
+    assert.match(read(path), /kind `short`/);
+  }
+  assert.match(said(prompt(ask())), who);
+  assert.match(read('team/roles/coder.md'), /## In short[\s\S]*reads no code[\s\S]*heading of the card[\s\S]*node team\.mjs short/);
+  const mark = /## In short[\s\S]*node team\.mjs short demo/;
+  const doc = { n: 1, tab: 'adr', path: 'docs/adr/0001-a.md', title: 'A', status: 'new' };
+  const decision = { n: 2, tab: 'specs', decision: '0001', line: '- 0001 Shop: Why? So.', linked: 'docs/adr/0001-a.md', path: 'docs/map.md', title: 'Why?', status: 'new' };
+  for (const request of [doc, decision]) for (const kind of ['change', 'withdraw']) assert.match(said(prompt({ ...request, kind })), mark, `${request.tab} ${kind}`);
+});
+
+test('the design rule about cards and the README describe the card with its short version', () => {
+  for (const path of ['docs/design/cards-and-rows.md', 'README.md']) assert.match(read(path), /the rule and what it means \(without a short version the title and the first paragraph\), at most two tags for the module/, path);
 });

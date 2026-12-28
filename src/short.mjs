@@ -8,7 +8,8 @@ import { linesOf, sectionOf, withoutShort } from '../public/short-text.js';
 export const MAX_SENTENCES = 3;
 
 const CHECKED = /^[ \t]*[*_]*Short text checked[*_]*[ \t]*:/i;
-const STAMP = /(\d{4}-\d{2}-\d{2})[ \t]*·[ \t]*([0-9a-f]+)/;
+// The day, the fingerprint of the details and that of the short text itself.
+const STAMP = /(\d{4}-\d{2}-\d{2})[ \t]*·[ \t]*([0-9a-f]+)[ \t]*·[ \t]*([0-9a-f]+)/;
 
 // Markup comes out; the inside of backticks stays as written, `_` and `*` go only as emphasis around words, and only something that looks like an HTML tag goes.
 export const plainText = (s) =>
@@ -25,15 +26,22 @@ export const plainText = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** A short fingerprint of the file without the section. White space and line ends do not count. */
-export const markOf = (text) => createHash('sha256').update(withoutShort(text).replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 12);
+const fingerprint = (text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 
-/** A full stop after these does not end a sentence. */
+/** A short fingerprint of the file without the section. White space and line ends do not count. */
+export const markOf = (text) => fingerprint(withoutShort(text).replace(/\s+/g, ' ').trim());
+
+// A sentence ends at a full stop, a question or an exclamation mark, unless the next word starts with a small letter ("i.p.v. een").
+const END = /(?<=[.!?]["'”’)]?)\s+(?!["'“‘(]?\p{Ll})/u;
+/** A full stop before a number after these does not end a sentence either. */
+const NUMBERED = /\b(max|min|nr|ca)\.(?=\s*\d)/gi;
+/** Nor does one after these, whatever follows. */
 const SHORTENED = /\b(e\.g|i\.e|etc|vs|bijv|o\.a|d\.w\.z)\./gi;
 export const sentencesOf = (text) =>
   text
     .replace(SHORTENED, (word) => word.replaceAll('.', '\u0000'))
-    .split(/(?<=[.!?]["'”’)]?)\s+/)
+    .replace(NUMBERED, (word) => word.replaceAll('.', '\u0000'))
+    .split(END)
     .map((s) => s.replaceAll('\u0000', '.').trim())
     .filter(Boolean);
 
@@ -42,21 +50,26 @@ function read(text) {
   const at = sectionOf(lines);
   if (!at) return null;
   const body = lines.slice(at.start + 1, at.end);
-  return { lines, at, sentences: sentencesOf(plainText(body.filter((l) => !CHECKED.test(l)).join(' '))), stamp: STAMP.exec(body.find((l) => CHECKED.test(l)) ?? '') };
+  // What the card shows: without the line of the mark, comments and markup.
+  const shown = plainText(body.filter((l) => !CHECKED.test(l)).join(' ').replace(/<!--[\s\S]*?-->/g, ''));
+  return { lines, at, shown, sentences: sentencesOf(shown), stamp: STAMP.exec(body.find((l) => CHECKED.test(l)) ?? '') };
 }
 
 /**
- * `state`: 'none' (no section, or an empty one), 'step' (checked against these details) or 'check' (the details changed since, or it was never checked).
- * With a section: `rule` is the first sentence, `meaning` the rest, `checked` the day it was checked, or null.
+ * `state`: 'none' (no section, or an empty one), 'step' (this short text was checked against these details) or 'check' (one of the two changed since, or it was never checked).
+ * With a section: `rule` is the first sentence, `meaning` the rest, `checked` the day it was checked, or null. `edited`: only the short text changed since.
  */
 export function shortOf(text) {
   const found = read(text);
   if (!found?.sentences.length) return { state: 'none' };
   const [rule, ...rest] = found.sentences;
-  return { state: found.stamp?.[2] === markOf(text) ? 'step' : 'check', rule, meaning: rest.join(' '), checked: found.stamp?.[1] ?? null };
+  const [, checked = null, details, short] = found.stamp ?? [];
+  const same = details === markOf(text);
+  const edited = same && short !== fingerprint(found.shown);
+  return { state: same && !edited ? 'step' : 'check', rule, meaning: rest.join(' '), checked, ...(edited && { edited }) };
 }
 
-/** The text with the line `Short text checked: <date> · <mark>` under the short version, over an old one. Refuses a short version that is not there or too long. */
+/** The text with the line `Short text checked: <date> · <mark of the details> · <mark of the short text>` under the short version, over an old one. Refuses a short version that is not there or too long. */
 export function markedText(text, date) {
   const found = read(text);
   if (!found) throw new Error('There is no section "## In short" in this file.');
@@ -67,7 +80,7 @@ export function markedText(text, date) {
   while (body.length && !body.at(-1).trim()) body.pop();
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const after = lines.slice(at.end);
-  return [...lines.slice(0, at.start + 1), ...body, '', `Short text checked: ${date} · ${markOf(text)}`, '', ...after].join(eol).replace(/(\r?\n){3,}$/, eol);
+  return [...lines.slice(0, at.start + 1), ...body, '', `Short text checked: ${date} · ${markOf(text)} · ${fingerprint(found.shown)}`, '', ...after].join(eol).replace(/(\r?\n){3,}$/, eol);
 }
 
 const today = (now) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
