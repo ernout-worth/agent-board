@@ -224,7 +224,7 @@ test('the lead hears the decision, its line and its ADR; the architect takes it,
   assert.doesNotMatch(requestInstructions({ project, request: saved({ linked: null }), boardDir: '/b' }).message, /links to an ADR/);
   assert.deepEqual(waitingRequests([request]), ['#1 Withdraw "Does it keep files?" (decision 0001 in docs/map.md): not picked up yet']);
   const settings = JSON.parse(readFileSync(new URL('../team/settings.json', import.meta.url), 'utf8'));
-  const go = (role, r) => startInstructions({ role, project, settings, boardDir: '/b', target: {}, request: r }).then.message;
+  const go = (role, r) => { const o = startInstructions({ role, project, settings, boardDir: '/b', target: {}, request: r }); return o.then?.message ?? o.prompt; };
   assert.throws(() => go('designer', request), /Specs tab goes to the architect/);
   const prompt = go('architect', request);
   for (const re of [/decision 0001, Specs tab/, /# Withdrawn/, /Ingetrokken op <date>: <the reason>\./, /never deleted/, /the team's own words, not as the user typed it[\s\S]*in the map for good[\s\S]*no person and nothing of another project/i, /withdraw that ADR in the same pull request/, /Withdrawn on <date>/, /node team\.mjs map/, /Never merge/, /everyone can read the pull request/]) assert.match(prompt, re);

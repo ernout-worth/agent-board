@@ -274,7 +274,7 @@ test('the list for the page carries the question, the choice and the words, and 
 test('the architect takes the answer and writes it in the team’s own words; the designer does not', () => {
   const project = { id: 'demo', repo: 'example/demo', name: 'Demo', dir: '/demo' };
   const settings = JSON.parse(readFileSync(new URL('../team/settings.json', import.meta.url), 'utf8'));
-  const go = (role, r) => startInstructions({ role, project, settings, boardDir: '/b', target: {}, request: r }).then.message;
+  const go = (role, r) => { const o = startInstructions({ role, project, settings, boardDir: '/b', target: {}, request: r }); return o.then?.message ?? o.prompt; };
   assert.throws(() => go('designer', ask()), /Specs tab goes to the architect/);
   const prompt = go('architect', ask({ choice: undefined, own: 'Sixty days.' }));
   for (const re of [/answer an open question in the specs/, /out of `# Open questions`/, /under `# Decisions` with the first free number/, /The question comes first, then the answer/, /the team's own words, not as the user typed it[\s\S]*Name no person and nothing of another project/, /Their own answer, in the user's words: "Sixty days\."/, /node team\.mjs map/, /must be gone from `# Open questions`/, /Never merge/, /everyone can read the pull request/]) assert.match(prompt, re);

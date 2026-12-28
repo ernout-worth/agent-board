@@ -36,7 +36,7 @@ const CONVENTIONS_LINE = {
  * `parent` is the brief that a ticket comes from, if there is one. */
 export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [] }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
-  if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-5 medium`);
+  if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
   if (!s || role === 'lead') throw new Error(`Unknown role "${role}". Choose from ${Object.keys(settings.roles).filter((r) => r !== 'lead').join(', ')}.`);
   // A role that is set per project only starts for a project that has it on.

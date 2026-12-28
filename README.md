@@ -206,7 +206,7 @@ The list is in `config.json`. If you change that file by hand, start the board a
 {
   "pr": 27,
   "headSha": "the full commit the review is about",
-  "model": "claude-opus-5-5",
+  "model": "claude-opus-5-6",
   "createdAt": "2026-12-16T10:00:00Z",
   "wouldMerge": false,
   "summary": "The conclusion in one or two sentences.",
@@ -243,6 +243,18 @@ The list is in `config.json`. If you change that file by hand, start the board a
 ### Security report
 
 For a ticket that is marked sensitive (the line `**Sensitive:** yes` in the issue), the panel has a part "Security report" under "Review report": the conclusion, the findings, what was checked and the session of the security specialist. It reads `data/<project>/reviews/<pr>-security.json`, written by the security specialist in the same form as the review report. Like the review report it only counts for the commit it is about; the panel says so when the PR has new commits. A sensitive ticket without one says the report is still to come, and an ordinary ticket has no such part. The report never holds back a merge, and "Fix selected" shows only the findings of the ordinary review: you decide. A plan on Home shows `data/<project>/plans/<brief>/security.md` under it, or says that the report is still to come when the security specialist is on for the project.
+
+## Test report
+
+The tester writes `data/<project>/tests/<n>.json`, with the screenshots in `data/<project>/tests/<n>/`. Git ignores `data/`: a report and its screenshots never go into a repository, also not a public one. The form, with invented values, is in `team/templates/test-report.json`:
+
+- **The test:** `brief` (the name of the brief) or `asked` (what the user asked for), one of the two and the other `null`; `commit` (all 40 characters), `model`, `createdAt`, `url` (where the app ran: 127.0.0.1 or localhost, never the port of the real board in `config.json`) and `browser`.
+- **The result:** `summary`, `runs` (each command with `passed` and `failed`), `checked` (what worked), `note` (what was not tested, and why) and `findings`.
+- **A finding:** `kind` (`bug`, `improvement` or `question`), `title` (each its own), `plain` (at most 300 characters, no backtick and no new line), `why` and `status` (`open` or `resolved`). Only a bug has `sure`, `seenTwice` and `evidence` (`error`, `test` or `screenshot`). A screenshot is a file in the folder of the report, given from that folder, and needs `width` (1280 or 390).
+
+A bug is `sure` only when something does not work, or the layout is broken. The report gives `source` (what says how it should work), `steps` from the start of the app, `expected`, `seen`, `seenTwice: true` (seen two times, each after a fresh start) and `evidence`. Something that depends on GitHub, the network or timing is not sure. With one of these missing it is a bug with `sure: false`, and you choose what happens to it.
+
+`node team.mjs check-test-report <project> <n>` says one line per mistake, or that the report is complete. It checks the form, not whether the tester saw it right.
 
 ## The code of the page
 
