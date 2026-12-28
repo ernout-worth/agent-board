@@ -73,6 +73,27 @@ test('from Ready to Done between two looks: the lines in between, with their own
   ]);
 });
 
+test('back in Pre-review between two looks: the review it had is still written down', () => {
+  const ready = look(null, { now: at(8, 30) }).next;
+  const pushed = pr({ headSha: 'b'.repeat(40) });
+  const { next } = look(ready, { now: at(16), sessions: [coder()], pr: pushed, report, reportAt: at(11) });
+  assert.deepEqual(lines(next), [
+    ['ready', null, iso(8)],
+    ['building', 'coder', iso(9)],
+    ['prereview', 'reviewer', iso(10)],
+    ['review', 'you', iso(11)],
+    ['prereview', 'reviewer', iso(16)],
+  ]);
+});
+
+test('a request to fix that is withdrawn: back in Your review since the board saw it, not since the report', () => {
+  const facts = { sessions: [coder()], pr: pr(), report, reportAt: at(11) };
+  const review = look(null, { now: at(11, 5), ...facts }).next;
+  const asked = look(review, { now: at(12, 5), ...facts, fix: { pr: 7, headSha: head, requestedAt: iso(12), status: 'new' } }).next;
+  const back = look(asked, { now: at(13), ...facts }).next;
+  assert.deepEqual(lines(back).at(-1), ['review', 'you', iso(13)]);
+});
+
 test('a step without a time of its own is left out, not guessed', () => {
   const ready = look(null, { now: at(8, 30) }).next;
   const { next } = look(ready, { now: at(16), of: closed, pr: pr(merged) });

@@ -53,11 +53,15 @@ const recorder = demo ? null : createRecorder({
   // A shorter time is only for the tests.
   every: Number(process.env.AGENT_BOARD_RECORD_MS) || undefined,
   projects: async () => (await reload(), projects),
-  read: (project) => projectData(project, true),
+  // As for a page, so GitHub is asked no more often than `refreshSeconds`, but it waits for that reading.
+  read: (project) => projectData(project, false, true),
 });
 
-/** GitHub data at most `refreshSeconds` old. After a failed read the last good data stays, with the error. */
-async function fromGitHub(project, force) {
+/**
+ * GitHub data at most `refreshSeconds` old. After a failed read the last good data stays, with the error. With `wait`, a
+ * reading that is due or running is waited for, so what comes back is never the data from before it.
+ */
+async function fromGitHub(project, force, wait = false) {
   if (demo) return { data: (project.id === demo.project.id ? demo : demo.other(project.id)).github(), readAt: Date.now(), error: null };
   const entry = github.get(project.id) ?? { data: null, readAt: 0, triedAt: 0, error: null, pending: null };
   github.set(project.id, entry);
@@ -74,14 +78,14 @@ async function fromGitHub(project, force) {
       }
     })();
   }
-  if (!entry.data || force) await entry.pending;
+  if (!entry.data || force || wait) await entry.pending;
   return entry;
 }
 
-async function projectData(project, force) {
+async function projectData(project, force, wait) {
   const startedAt = Date.now();
   const [gh, local, designs] = await Promise.all([
-    fromGitHub(project, force),
+    fromGitHub(project, force, wait),
     demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices() } : readLocal(project, here, projects),
     project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);

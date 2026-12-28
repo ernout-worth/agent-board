@@ -31,10 +31,21 @@ function doneAt(card, issue) {
   return times.length ? Math.max(...times) : null;
 }
 
+/**
+ * When the pull request was opened, unless a review or a request to fix came after it: then the ticket is back in
+ * Pre-review, and nothing says since when.
+ */
+function openedForReview(card, { reportAt, fix }) {
+  const opened = ms(card.pr?.createdAt);
+  const later = [card.report ? reportAt : null, fix && fix.kind !== 'reviewed' ? ms(fix.requestedAt) : null];
+  return later.some((t) => t > opened) ? null : opened;
+}
+
 /** When the ticket came into the column it is in now, or null when nothing says so. */
-function enteredAt(card, { issue, reportAt }) {
+function enteredAt(card, context) {
+  const { issue, reportAt } = context;
   if (card.column === 'building') return card.fix && card.fix.kind !== 'reviewed' ? ms(card.fix.requestedAt) : firstSession(card) ?? ms(card.pr?.createdAt);
-  if (card.column === 'prereview') return ms(card.pr?.createdAt);
+  if (card.column === 'prereview') return openedForReview(card, context);
   if (card.column === 'review') return reportAt ?? null;
   if (card.column === 'done') return doneAt(card, issue);
   return null;

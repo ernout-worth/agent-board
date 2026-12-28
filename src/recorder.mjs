@@ -68,7 +68,11 @@ export function createRecorder({ root, projects, read, every = EVERY, now = Date
       if (card.id.startsWith('brief-')) continue;
       let reportAt = null;
       if (card.pr) {
-        reportAt = await stat(join(root, 'data', project.id, 'reviews', `${card.pr.number}.json`)).then((s) => Math.round(s.mtimeMs), () => null);
+        reportAt = await stat(join(root, 'data', project.id, 'reviews', `${card.pr.number}.json`)).then((s) => Math.round(s.mtimeMs), (e) => {
+          // No report yet. Anything else is shown.
+          if (e.code === 'ENOENT') return null;
+          throw e;
+        });
         // A report that is there but could not be read says nothing about the column, so nothing is written for this ticket.
         if (reportAt != null && !card.report) continue;
       }
@@ -134,7 +138,7 @@ export function createRecorder({ root, projects, read, every = EVERY, now = Date
         try {
           await read(project);
         } catch (e) {
-          log(e);
+          log(`The clock could not read the project ${project.id}:`, e);
         }
       }
     } catch (e) {
