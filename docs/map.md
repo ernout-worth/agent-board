@@ -1,6 +1,6 @@
 # Wanneer het bord ververst
 1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten, wat er onder het pad van een omgeving is samengevoegd en de kaart van het project.
-2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken en rapporten in de map data.
+2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken, rapporten en ontwerpen in de map data.
 3. **Tonen.** De pagina zet alles in tabs, per project.
 
 # Wanneer de gebruiker beslist
@@ -35,6 +35,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - steps: 1 2 A B C D E G H I J
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
+- does: Vindt de ontwerpen van een project zelf: elke map met schetsen onder data/<project>/designs/ is één ontwerp, net als de map uit config.json en elke map daaronder.
 - never: Luistert naar een andere computer.
 - never: Verandert iets zonder klik.
 - never: Schrijft een melding, een idee of een verzoek naar een openbare repository.
@@ -167,6 +168,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 
 - D51 Team: Waar staat wat we van reviews leren? In `docs/conventions.md`, "Zo doen we het hier", in de repository van het project: kort, en de coder en de reviewer melden dat ze het lazen. Een nieuwe afspraak telt pas als je de pull request samenvoegt.
 - D52 Server van het bord: Wie beslist dat een actie alleen in een privé-repository mag? Eén controle, in `src/private-only.mjs`. Elke plek die iets van een project naar een repository schrijft (feedback afhandelen, een idee toevoegen, sorteren of ticket maken, een issue voor een verzoek, de security specialist aanzetten en starten) vraagt die functie, met wat GitHub op dat moment over de repository zei. Alleen `true` laat door; weet het bord het niet, dan is het antwoord nee.
+- D159 Server van het bord: Moet ik het bord vertellen waar mijn ontwerpen staan? Nee. Het leest elke map onder de ontwerpen van het project, één ontwerp per map; de map die je eerder noemde werkt nog.
 - D59 Team: Wat doet het bord als GitHub even niet antwoordt? `watch` gaat door met wat geen GitHub nodig heeft (antwoorden, goedkeuringen, verzoeken op deze computer) en meldt de fout één keer. Een afwijzing kijkt eerst wat al op het issue staat en doet alleen wat ontbreekt; stopt ze halverwege, dan zegt de melding wat gelukt was en maakt een tweede poging het af. Bij een nieuw idee staat de notitie voor de lead er eerder dan het bord opnieuw leest.
 
 - D55 Team: Bedenkt het bord zelf een keuze? Nee. Alleen de lead zet er een op, met `node team.mjs ask`, op het moment dat hij haar in de chat stelt; het bord bedenkt niets en toont wat er staat.
