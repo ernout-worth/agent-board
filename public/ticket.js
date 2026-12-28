@@ -397,13 +397,13 @@ export function ticketHtml(current, d, r) {
 function asChosen(card) {
   const taken = card.goesBack || (card.fix?.by === 'board' && card.fix.headSha === card.pr?.headSha);
   const was = draft.shown;
-  if (!taken || was?.id !== card.id || was.pr.headSha !== card.pr.headSha || !(draft.touched || draft.confirm)) return card;
+  if (!taken || was?.id !== card.id || was.pr.headSha !== card.pr.headSha || !(draft.chose || draft.confirm)) return card;
   return was;
 }
 
 /** The panel was closed or shows something else: from now on it shows the card as it is. */
 export function letGo() {
-  draft.touched = false;
+  draft.chose = false;
   draft.shown = null;
 }
 
@@ -514,7 +514,8 @@ export function ticketClick(e) {
   }
 }
 $('panel').addEventListener('input', (e) => {
-  draft.touched = true;
+  // Anything you did in the form keeps it as it is while the board takes the card (`asChosen`).
+  draft.chose = true;
   if (e.target.id === 'fix-note') draft.note = e.target.value;
   const pick = e.target.dataset.pick;
   if (e.target.dataset.pickConflict != null) draft.conflict = e.target.checked;
