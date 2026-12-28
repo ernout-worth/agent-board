@@ -146,6 +146,28 @@ test('a part that is gone leaves its place empty', () => {
   assert.deepEqual(sizes(draw(all, { memory: first.memory })), sizes(first));
 });
 
+test('a group with another name keeps the blocks in it where they stood', () => {
+  const grouped = (name) => mapOf(
+    part(name, 'place: middle'),
+    ...'ABCD'.split('').map((n) => part(n, `place: in ${name}`, `to ${{ A: 'D', B: 'T', C: 'A', D: 'A' }[n]}: x`)),
+    ...'TUV'.split('').map((n) => part(n, 'place: middle')),
+  );
+  const before = draw(grouped('Group'));
+  const after = draw(grouped('Team'), { memory: before.memory });
+  assert.deepEqual(moved(before, after), []);
+  assert.deepEqual(cells(after).get('team'), cells(before).get('group'));
+});
+
+test('a part that changes sides leaves the rows of those that stayed', () => {
+  const sides = (a) => mapOf(part('A', `place: ${a}, outside`), part('B', 'place: right, outside'), part('C', 'place: left, outside'), part('Shop', 'place: middle'), part('Till', 'place: middle'), part('Desk', 'place: middle'));
+  const old = JSON.parse(draw(sides('left')).memory);
+  const rows = { a: 1, b: 1, c: 0 };
+  const memory = JSON.stringify({ ...old, out: old.out.map(([slug, , side]) => [slug, rows[slug], side]) });
+  const after = cells(draw(sides('right'), { memory }));
+  assert.equal(after.get('b').row, 1);
+  assert.notEqual(after.get('a').row, 1);
+});
+
 test('a part that is outside keeps its row, and a new one takes a free row', () => {
   const outside = LARGE.parts.filter((p) => p.outside);
   const map = { ...LARGE, parts: [...LARGE.parts, { ...outside[0], name: 'Extra', slug: 'extra' }], links: [...LARGE.links, { from: 'extra', to: blocks.at(-1).slug, text: 'x', step: null }] };
@@ -153,7 +175,7 @@ test('a part that is outside keeps its row, and a new one takes a free row', () 
   assert.deepEqual(moved(first, after), []);
   // Also a row the board would not choose itself.
   const old = JSON.parse(first.memory);
-  const far = JSON.stringify({ ...old, out: old.out.map(([slug, row]) => [slug, slug === outside[0].slug ? 9 : row]) });
+  const far = JSON.stringify({ ...old, out: old.out.map(([slug, row, side]) => [slug, slug === outside[0].slug ? 9 : row, side]) });
   assert.equal(cells(draw(LARGE, { memory: far })).get(outside[0].slug).row, 9);
   const rows = map.parts.filter((p) => p.outside && p.place === outside[0].place).map((p) => cells(after).get(p.slug).row);
   assert.equal(new Set(rows).size, rows.length);
@@ -177,9 +199,9 @@ test('a broken text, another version and places that make no sense are ignored',
   // Places the board would not choose itself, so that it shows whether they are used.
   const good = JSON.parse(first.memory);
   const [root, ...frames] = good.frames;
-  const low = { ...good, out: good.out.map(([slug, row], i) => [slug, i ? row : 9]) };
+  const low = { ...good, out: good.out.map(([slug, row, side], i) => [slug, i ? row : 9, side]) };
   assert.notDeepEqual(draw(LARGE, { memory: JSON.stringify(low) }), first);
-  const bad = ['', '{', 'null', '[]', { ...low, v: 2 }, { ...low, frames: {} }, { ...low, frames: [['', 501, root[2], root[3]], ...frames] }, { ...low, frames: [['', root[1], 1e9, root[3]], ...frames] }, { ...low, out: [...low.out.slice(1), [low.out[0][0], -1]] }];
+  const bad = ['', '{', 'null', '[]', { ...low, v: 2 }, { ...low, frames: {} }, { ...low, frames: [['', 5, root[2], root[3]], ...frames] }, { ...low, frames: [['', root[1], 1e9, root[3]], ...frames] }, { ...low, out: [...low.out.slice(1), [low.out[0][0], -1]] }];
   for (const memory of bad.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))) assert.deepEqual(draw(LARGE, { memory }), first, memory.slice(0, 80));
   // Two parts on one place: the second is put somewhere else.
   const twice = JSON.stringify({ ...good, frames: good.frames.map(([slug, w, h, at]) => [slug, w, h, at.map(([kid]) => [kid, 0, 0])]) });
@@ -197,4 +219,10 @@ test('the places are kept after a map is drawn, and a map that could not be read
   assert.deepEqual(JSON.parse(kept[0]).out.length, LARGE.parts.filter((p) => p.outside).length);
   for (const nothing of [{ ...d, map: null, mapUnread: 'docs/map.md' }, { ...d, map: null }, { ...d, map: { text: '# Parts\n' } }]) specsHtml(nothing, { project: 'p' }, null, ui);
   assert.equal(kept.length, 1);
+  // A draft that stands in for the map of a repository that was not read yet keeps nothing; without a repository it is the map.
+  const draft = { ...d, repo: 'o/r', readAt: null, map: { text, draft: true } };
+  specsHtml(draft, { project: 'p' }, null, ui);
+  assert.equal(kept.length, 1);
+  specsHtml({ ...draft, repo: null }, { project: 'p' }, null, ui);
+  assert.equal(kept.length, 2);
 });
