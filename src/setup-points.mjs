@@ -44,7 +44,7 @@ export const POINTS = [
     name: 'Security specialist',
     gives: 'Someone who looks only at security, in plans and in sensitive changes.',
     moment: 'start',
-    covers: { roles: ['security'], settings: ['roles', 'rolesOff'], documents: ['docs/security.md'], data: [] },
+    covers: { roles: ['security'], settings: ['roles', 'rolesOff'], documents: ['docs/security.md', 'docs/security-baselines.md'], data: [] },
     look({ roles, hasRepo, isPrivate, securityDoc, githubUnread }) {
       if (roles.includes('security')) {
         if (securityDoc === true) return { there: true };

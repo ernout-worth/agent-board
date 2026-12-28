@@ -314,13 +314,13 @@ export async function readMap(repo, account) {
 }
 
 /** docs/security.md on the default branch, as text, or null when there is none. Any other failure is thrown. */
-export async function readSecurityDoc(repo, account) {
+export async function readSecurityDoc(repo, account, path = 'docs/security.md') {
   try {
-    const content = await gh(['api', `repos/${repo}/contents/docs/security.md`, '--jq', '.content'], account);
+    const content = await gh(['api', `repos/${repo}/contents/${path}`, '--jq', '.content'], account);
     return Buffer.from(content, 'base64').toString('utf8');
   } catch (e) {
     if (/HTTP 404/.test(e.stderr ?? '')) return null;
-    throw new Error(`Couldn’t read docs/security.md on GitHub: ${lastLine(e)}`);
+    throw new Error(`Couldn’t read ${path} on GitHub: ${lastLine(e)}`);
   }
 }
 
