@@ -114,7 +114,6 @@ async function projectData(project, force, wait, asked = null) {
   const notices = [];
   // A second review overwrites the report, and a second request the first, so each one that is read gets a copy of its own.
   if (!demo) notices.push(...(await keepReports(here, project.id, local)), ...(await keepFixes(here, project.id, local.fixes)));
-  notices.unshift(...(local.notices ?? []));
   const until = !demo && project.repo ? limitUntil(project.account) : null;
   // The used up limit is said once, with how old the page is, and not again in GitHub's own words.
   if (until) problems.push(`${LIMIT}: the board asks again at ${clock(until)}. ${gh.readAt ? `What you see of GitHub was read at ${clock(gh.readAt)}.` : 'Nothing of this project has been read from GitHub yet.'}`);
@@ -130,6 +129,8 @@ async function projectData(project, force, wait, asked = null) {
   const board = demo
     ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans) })
     : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !(gh.stale ?? gh.error)) });
+  // Only now: taking the reports over adds notices of its own (AB-208).
+  notices.unshift(...(local.notices ?? []));
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   // Which pull requests the lead advised to merge later (AB-206).
@@ -171,7 +172,8 @@ async function projectData(project, force, wait, asked = null) {
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,
-    notices,
+    // Each once: taking a report over can say what the server said already.
+    notices: [...new Set(notices)],
     designs,
     // The choices the lead put to the user in the chat and that are still open, in the order he asked them.
     choices: choicesOnPage(local.choices ?? []),
@@ -250,7 +252,13 @@ async function askFresh(project, ask) {
   return { data: entry.data, readAt: entry.readAt, error: null, stale: Boolean(entry.error) };
 }
 
-const merging = new Set();
+// One line per pull request: a click starts when the one before it is done, so it reads what that one saved (AB-208).
+const lines = new Map();
+function inLine(key, click) {
+  const done = (lines.get(key) ?? Promise.resolve()).then(click);
+  lines.set(key, done.catch(() => {}));
+  return done;
+}
 
 /** One click on the page. Everything is checked again here, on fresh GitHub data. */
 async function act(project, number, action, body) {
@@ -309,9 +317,11 @@ async function act(project, number, action, body) {
     return { message: 'Your answer is saved.' };
   }
   if (action === 'fix') {
+    // Read now, not with the rest of the project: an answer may have been saved since.
+    const answers = (demo ? demo.reviewAnswers() : await readReviewAnswers(here, project.id))[number] ?? [];
     let fix;
     try {
-      fix = fixRequest({ pr, report, picked: body.findings, note: body.note, answers: card.reviewAnswers, pickedSecurity: body.securityFindings, securityReport: card.securityReport, conflict: body.conflict === true });
+      fix = fixRequest({ pr, report, picked: body.findings, note: body.note, answers, pickedSecurity: body.securityFindings, securityReport: card.securityReport, conflict: body.conflict === true });
     } catch (e) {
       throw new Refused(e.message);
     }
@@ -322,16 +332,11 @@ async function act(project, number, action, body) {
   const why = mergeBlocks(pr, report);
   if (card.fix && card.fix.kind !== 'reviewed') why.push('A fix was asked for on this commit.');
   if (why.length) throw new Refused(why.join(' '));
-  const key = `${project.id}/${number}`;
-  if (merging.has(key)) throw new Refused('This PR is already being merged.');
-  merging.add(key);
   try {
     if (demo) demo.merge(number);
     else await mergePr(project, { number, headSha: pr.headSha, ...squashMessage(pr, await commitMessages(project, number)) });
   } catch (e) {
     throw new Refused(e.message);
-  } finally {
-    merging.delete(key);
   }
   if (!demo) await fromGitHub(project, true);
   return { message: 'Merged.' };
@@ -639,7 +644,8 @@ const server = createServer(async (req, res) => {
         if (change) return send(res, 200, await changeProjects(change, await readBody(req, change === 'new' ? MAX_FILE * 2 : undefined)));
         // Quotes and line ends take two characters in JSON.
         if (owner) return send(res, 200, await changeFiles(owner, f[2], f[3], await readBody(req, MAX_FILE * 2)));
-        return send(res, 200, await act(project, Number(a[2]), a[3], await readBody(req)));
+        const body = await readBody(req);
+        return send(res, 200, await inLine(`${project.id}/${Number(a[2])}`, () => act(project, Number(a[2]), a[3], body)));
       } catch (e) {
         if (e instanceof Refused) return send(res, 409, e.message);
         throw e;
