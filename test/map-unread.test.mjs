@@ -1,7 +1,7 @@
 // A map that could not be read is not the same as no map: the commands, the board's server and the pages say which of the two it is.
 // Also the name of the epic as the part, as the commands use it. Everything here is invented, and nothing goes to GitHub.
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { overviewHtml } from '../public/overview.js';
 import { specsHtml } from '../public/specs.js';
+import { startServer } from './free-port.mjs';
 
 // Home hooks its buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
@@ -54,13 +55,8 @@ async function board(t, map) {
 
 /** The board's own server over that copy, on a port of its own, stopped by its process when the test ends. */
 async function serve(t, { dir, env }) {
-  const port = 5100 + Math.floor(Math.random() * 400);
-  const server = spawn('node', ['server.mjs'], { cwd: dir, env: { ...env, PORT: String(port) } });
+  const { server, port } = await startServer({ cwd: dir, env });
   t.after(() => server.kill());
-  await new Promise((resolve, reject) => {
-    server.stdout.once('data', resolve);
-    server.once('exit', (code) => reject(new Error(`The server stopped with ${code}`)));
-  });
   const url = `http://127.0.0.1:${port}/api`;
   return {
     get: async (path) => (await fetch(url + path)).json(),

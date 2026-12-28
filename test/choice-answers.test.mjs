@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { choiceAnswerRequest, choiceInstructions } from '../src/actions.mjs';
 import { answeredLines, choiceFrom, choiceLines, choicesOnPage, finishChoice, giveChoiceAnswer, readChoiceFiles, readChoices, writeChoice, writeChoiceAnswer } from '../src/choices.mjs';
 import { answeredChoices, waitingOf } from '../public/decision.js';
+import { startServer } from './free-port.mjs';
 
 const typing = []; // what the page does when something is typed
 const element = () => ({ addEventListener(type, listener) { if (type === 'input') typing.push(listener); }, focus() {}, textContent: '', querySelectorAll: () => [] });
@@ -399,9 +399,6 @@ test('closing the window after approving in it goes to the row that took the bri
 
 // ---- the server and the lead's tool, in a copy of the code with its own data, invented settings and a `gh` that only notes that it was called
 
-const freePort = () => new Promise((resolve) => {
-  const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-});
 const post = (port, path, body, headers = {}) => new Promise((resolve, reject) => {
   const req = request({ host: '127.0.0.1', port, path, method: 'POST', headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json', ...headers } }, (res) => {
     let text = '';
@@ -416,21 +413,16 @@ test('the route takes a click only from the board itself and calls no gh; `watch
   const here = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
   for (const name of ['server.mjs', 'team.mjs', 'src', 'public']) await cp(join(here, name), join(root, name), { recursive: true });
   await writeFile(join(root, 'package.json'), '{"type":"module"}');
-  const port = await freePort();
-  await writeFile(join(root, 'config.json'), JSON.stringify({ port, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'o/r', dir: join(root, 'nowhere') }] }));
+  await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'o/r', dir: join(root, 'nowhere') }] }));
   const bin = join(root, 'bin');
   await mkdir(bin);
   await writeFile(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> "${join(root, 'gh.log')}"\nexit 1\n`);
   await chmod(join(bin, 'gh'), 0o755);
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, PORT: String(port), AGENT_BOARD_SESSIONS: join(root, 'no-sessions'), CLAUDE_CODE_HOST_SESSION_ID: '' };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, AGENT_BOARD_SESSIONS: join(root, 'no-sessions'), CLAUDE_CODE_HOST_SESSION_ID: '' };
   await writeChoice(root, 'demo', choiceFrom(GOOD));
   const run = (args) => new Promise((resolve) => execFile('node', ['team.mjs', ...args], { cwd: root, env, timeout: 15_000 }, (e, out, err) => resolve({ code: e?.code ?? 0, out, err })));
-  const server = spawn('node', ['server.mjs'], { cwd: root, env, stdio: 'ignore' });
+  const { server, port } = await startServer({ cwd: root, env });
   try {
-    for (let i = 0; i < 50; i++) {
-      if (await fetch(`http://127.0.0.1:${port}/api/projects`).then((r) => r.ok, () => false)) break;
-      await new Promise((r) => setTimeout(r, 200));
-    }
     const path = '/api/projects/demo/choices/1/answer';
     const body = { question: ITEM, own: 'Only after lunch' };
     assert.equal((await post(port, path, body, { host: 'evil.example' }))[0], 403);
@@ -448,7 +440,7 @@ test('the route takes a click only from the board itself and calls no gh; `watch
   await assert.rejects(readFile(join(root, 'gh.log'), 'utf8'), 'gh was not called');
 
   // `open` and `status` read GitHub for a project with a repository, so the lead's part goes on without one.
-  await writeFile(join(root, 'config.json'), JSON.stringify({ port, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0' }] }));
+  await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0' }] }));
   const woken = await run(['watch', 'demo']);
   assert.equal(woken.code, 0, woken.err);
   const [found, ...more] = JSON.parse(woken.out);

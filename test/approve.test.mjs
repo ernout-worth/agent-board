@@ -13,6 +13,7 @@ import { waitingAnswers } from '../src/team.mjs';
 import { approveHtml, ASK } from '../public/approve.js';
 import { approveBlocks } from '../public/brief.js';
 import { briefWaitsFor, waitingBriefHtml } from '../public/decision.js';
+import { startServer } from './free-port.mjs';
 
 const head = '# Returns\nStatus: draft\n\n';
 const OPEN = `${head}## What it is\n- Returns.\n\n## Open questions\n- How long?\n  - Advies: 30 days.\n  - 14 days.\n- Who pays? Advies: the customer.\n`;
@@ -174,15 +175,8 @@ test('watch prints a waiting approval, and brief-done approve ends it', async ()
 });
 
 test('the board approves only from its own page, and checks again on its own', async () => {
-  const port = 4900 + Math.floor(Math.random() * 300);
-  const server = spawn('node', ['server.mjs', '--demo'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: String(port) } });
+  const { server, port } = await startServer({ args: ['server.mjs', '--demo'], cwd: new URL('..', import.meta.url).pathname });
   try {
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
     const base = `http://localhost:${port}/api/projects/demo/briefs/returns`;
     const post = (to, body, headers = {}) => fetch(to, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}`, ...headers }, body: JSON.stringify(body) });
     const shown = async () => (await (await fetch(`http://localhost:${port}/api/projects/demo`)).json()).briefs[0];

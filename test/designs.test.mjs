@@ -1,12 +1,12 @@
 // The designs of a project: one folder with sketches is one design. Everything here is invented.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { designFile, readDesigns } from '../src/designs.mjs';
+import { startServer } from './free-port.mjs';
 
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
 globalThis.document ??= { getElementById: element };
@@ -147,14 +147,14 @@ test('a path out of the folder of a design is refused, also by way of a link', a
 test('the tab shows each design with its name and sketches, and an address with a design opens its sketch', async (t) => {
   const own = await folder(t, { 'a & b #1?/x y%.html': 'x', 'other/x y%.html': 'y' });
   const { designs } = await readDesigns({ own, configured: null });
-  const d = { id: 'shop', designs };
-  const page = designsHtml(d, { project: 'shop', view: 'designs' });
-  assert.match(page, /<h2>a &amp; b #1\?<\/h2>[\s\S]*<h2>other<\/h2>/);
+  const d = { id: 'shop', name: 'Shop', designs };
+  const show = (item) => designsHtml(d, { project: 'shop', view: 'designs', item });
+  const page = show('a & b #1?');
+  for (const title of ['<strong>a &amp; b #1?</strong>', '<strong>other</strong>']) assert.ok(page.includes(title), title);
   assert.ok(page.includes('src="/designs/shop/a%20%26%20b%20%231%3F/x%20y%25.html"'), page);
-  assert.ok(page.includes('href="#/shop/designs/other%2Fx%20y%25.html"'), page);
+  assert.ok(show('other').includes('href="#/shop/designs/other%2Fx%20y%25.html"'), show('other'));
   const open = screenOf(d, 'other/x y%.html');
   assert.ok(designHtml(open, d).includes('src="/designs/shop/other/x%20y%25.html"'));
-  assert.match(designsHtml({ id: 'shop', designs: [] }, {}), /data\/shop\/designs\//);
 });
 
 test('a sketch opens in the panel of the tab, in whichever design it is', async (t) => {
@@ -192,24 +192,25 @@ test('the server finds the designs by itself and serves a sketch from its own fo
     await put('data/shop/briefs/returns.md', '# Returns\n');
     await put('data/shop/designs/returns/canvas.json', '{ not json');
     await put('data/shop/answers.html', 'not a sketch');
+    await put('data/shop/designs/returns/proposal.md', '# Why returns\n');
+    // A designer of the team at work: the design says so.
+    await put('sessions/a/local_designer.json', JSON.stringify({ sessionId: 'local_designer', title: 'Design: Returns', cwd: join(root, 'shop'), isArchived: false }));
     await put('shop/ux/home.html', '<h1>Home</h1>');
     await put('secret.html', 'secret');
     await symlink(join(root), join(root, 'data/shop/designs/returns/up'));
-    const port = 5900 + Math.floor(Math.random() * 700);
-    await put('config.json', JSON.stringify({ port, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', dir: join(root, 'shop'), designs: 'ux' }, { id: 'blog', name: 'Blog', dir: join(root, 'blog') }] }));
+    await put('config.json', JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', dir: join(root, 'shop'), designs: 'ux' }, { id: 'blog', name: 'Blog', dir: join(root, 'blog') }] }));
     // The projects have no repository, so nothing asks GitHub. A gh that fails and writes down every call would show it.
     await put('bin/gh', `#!/bin/sh\necho "$@" >> "${join(root, 'gh-calls.txt')}"\nexit 1\n`);
     await chmod(join(root, 'bin', 'gh'), 0o755);
-    const env = { ...process.env, PORT: String(port), AGENT_BOARD_SESSIONS: join(root, 'sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
-    server = spawn('node', ['server.mjs'], { cwd: root, env });
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
+    const env = { ...process.env, AGENT_BOARD_SESSIONS: join(root, 'sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+    const started = await startServer({ cwd: root, env });
+    server = started.server;
+    const { port } = started;
     const data = JSON.parse((await get(port, '/api/projects/shop')).body);
     assert.deepEqual(data.designs.map((d) => [d.id, d.brief, d.screens.map((s) => s.key)]), [['ux', null, ['home.html']], ['returns', 'returns', ['returns/form.html']]]);
+    assert.deepEqual(data.designs.map((d) => [d.id, d.proposal, d.designer]), [['ux', null, false], ['returns', 'proposal.md', true]]);
+    const proposal = await get(port, '/designs/shop/returns/proposal.md');
+    assert.deepEqual([proposal.status, proposal.headers['content-type'], proposal.body], [200, 'text/plain; charset=utf-8', '# Why returns\n']);
     assert.ok(data.notices.some((n) => /canvas\.json of the design returns can’t be read/.test(n)), data.notices.join(' | '));
     const strict = "default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'self'; sandbox";
     for (const [path, text] of [['/designs/shop/home.html', 'Home'], ['/designs/shop/returns/form.html', 'Return form']]) {

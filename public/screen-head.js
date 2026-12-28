@@ -8,6 +8,11 @@ const HEADS = {
     text: (name) => `Each card is one decision about how ${name} is built. The agents read the whole file behind it before they build, and the reviewer checks every pull request against it.`,
     source: 'Source: the files in docs/adr/.',
   },
+  designs: {
+    title: 'Designs',
+    text: () => 'Each design is the series of screens drawn for one subject, with one status. You look at the series as a whole, not at one screen on its own.',
+    source: 'Source: the folders with sketches on this computer.',
+  },
   design: {
     title: 'Design system',
     text: (name) => `Each card is one rule for how ${name} looks and behaves on the screen. The designer and the coders read the whole file before they draw or build.`,

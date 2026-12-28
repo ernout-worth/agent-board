@@ -87,6 +87,17 @@ Run `node team.mjs start <role> <project> <ticket, PR or brief>` in the board's 
 - Does the user want a security specialist for a project? Ask for their yes, run `node team.mjs role <project> security on`, and start its first job. Ask first whether it may commit, push and open a PR, as for a coder, and the same for every later start of it that makes a pull request. Say that the picture counts only when the user merges that pull request, after the ordinary reviewer.
 - Before you start a coder, ask for the go in one question: the ticket, and whether it may commit, push and open the PR by itself. Put the user's answer, in their own words, in place of `<the user's go>`. If they said nothing about pushing, write "No go for commit or push".
 
+## The threat model
+The architect says in `plan.md` whether a plan touches it (`Threat model: touched, <why>` or `Threat model: not touched`). Advise the update with the reason and the part in one line, and never start it unasked. After the user's yes, start the job as for the first one: ask whether it may commit, push and open a PR, then `node team.mjs start security <project> threat-model`. The session is called "Threat model: <project>". In its prompt you fill in why it starts now and what it looks at: the plan or the attack with the part, or the whole product (the first time, or a look at the whole). It counts when the user merges the pull request, after the ordinary reviewer.
+
+## When the threat model is updated
+The threat model is the list of risks in `docs/security.md` of a project with a security specialist. It is updated:
+- when a plan brings a new way in, a new integration, a new kind of sensitive data, a new group of users or a new module;
+- when an attack turns up that is not in the list. Then only the part that is touched;
+- as a whole at most once in six months, and only when the product changed.
+
+The lead advises the moment, the user decides.
+
 ## Watching the board
 The user can tick findings on the board and choose "Fix selected", or review the PR on GitHub and choose "My review is done", or answer an open question of a brief in draft, or answer a question from a review report, or approve a brief that has nothing open, or type an idea in the field of the Feedback tab, or answer a choice of yours, or ask on the ADR or Design system tab to change a document. To hear about it, run `node team.mjs watch <project>` as a background command, in the board's folder. Start it without asking as soon as a brief of the project is in draft with a question for the user, or as soon as you put a choice on the board: they may answer on the board at any time. The same goes for a project with a private repository: an idea can come at any moment. Otherwise offer it once, after the first coder has started, and do it only when the user says yes. It costs nothing while it waits, and it ends when there is a request, which wakes you.
 
@@ -152,6 +163,12 @@ On the ADR and Design system tabs the user can open a document and ask for **Cha
 - **A document that is made from something else.** Does the document or the repository say that it is generated ("do not edit here", a source named in the README of the folder)? Then make no pull request. Ask the user in the chat where the change should go, and leave the request as `taken`. Where it should go is the project's choice, not the board's.
 - **When the pull request is open:** run `node team.mjs request-pr <project> <n> <PR number>` and start the reviewer as always. Does the user not want the request any more? Run `node team.mjs request-pr <project> <n> none`. A pull request that is closed without merging needs nothing: the board says that nothing changed, and the user can ask again.
 - A lead without `watch` sees waiting requests in `node team.mjs open` and `status`.
+
+## A prototype
+- Does a project have a prototype? Ask the user in which folder, set it with `node team.mjs prototype <project> <folder>`, and start the architect: `node team.mjs start architect <project> prototype-stories`, as in "Starting a role".
+- The stories stay on this computer, in `data/<project>/prototype/`. Never put them in a repository.
+- Does the user say in the chat that a story is not right? Then the architect puts that in a new version: start it again, and send it what the user said.
+- Work on the prototype itself is no ticket: it has no brief, plan, test or review. A session commits and pushes it only with the user's go, as always.
 
 ## When it gets hard
 Raise the setting for one session, not for the role. Signs: the same test fails twice for the same reason, a fix breaks something else, or the coder's report contradicts the ticket. Say in one line what you raise and why. If the ticket itself is wrong, go back to the architect.

@@ -91,13 +91,14 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   if (s.perProject && !project.roles?.includes(role)) throw new Error(`The ${role} is not on for ${project.name}. Turn it on first: node team.mjs role ${project.id} ${role} on`);
   if (hard && !s.hard) throw new Error(`"${role}" has no "hard" setting in team/settings.json.`);
   const { model, effort } = hard ? s.hard : s;
-  const { brief } = target;
+  const { brief, threatModel } = target;
   if (target.cards && role !== 'coder') throw new Error('Only the coder starts with more than one ticket.');
   const bundle = target.cards ? bundleToBuild(target.cards) : null;
   const card = bundle ? bundle[0] : target.card;
   const name = card && keyed(card);
   const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, ''];
   let title;
+  const { storiesJob } = target;
 
   if (request) {
     const who = { adr: 'architect', design: 'designer', specs: 'architect' }[request.tab];
@@ -149,6 +150,9 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   } else if (role === 'architect' && lookbackJob) {
     lookbackLines({ lines, project, boardDir, waiting, stats, briefs });
     title = `Look-back: ${project.name}`;
+  } else if (role === 'architect' && storiesJob) {
+    storiesLines({ lines, project, boardDir, job: storiesJob });
+    title = `Prototype stories: ${project.name}`;
   } else if (role === 'architect') {
     if (!brief) throw new Error('The architect starts from a brief: give the name of a file in the briefs folder.');
     if (brief.status !== 'approved') throw new Error(`The brief "${brief.name}" is not approved yet.`);
@@ -157,7 +161,16 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(ticketLines(project, 'ticket'));
   } else if (role === 'security') {
     const go = 'The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security.md)';
-    if (brief) {
+    if (threatModel) {
+      if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
+      title = `Threat model: ${project.name}`;
+      lines.push(
+        `Your job now is the threat model: "The threat model" in your role file. Format: \`${boardDir}/team/templates/security.md\``,
+        'Write it in `docs/security.md` on a branch of its own.',
+        'Why now, and what to look at: "<the plan or the attack, and the part; or: the whole product>"',
+        `Check it, in \`${boardDir}\`: \`node team.mjs security ${project.id} <the full path of your docs/security.md>\``,
+      );
+    } else if (brief) {
       if (brief.status !== 'approved' || !plan) throw new Error(`The brief "${brief.name}" needs to be approved and have a plan before the security specialist can read it.`);
       if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
       title = `Security plan: ${brief.name}`;
@@ -239,7 +252,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(`Run in \`${boardDir}\`: \`node team.mjs status ${project.id}\``);
   }
 
-  const own = bundle ? bundle.map(ticketName).join('-') : handoffName({ role, card, brief, mapJob, lookbackJob, request, testNumber });
+  const own = bundle ? bundle.map(ticketName).join('-') : handoffName({ role, card, brief, mapJob, lookbackJob, storiesJob, request, testNumber });
   if (own) {
     const tickets = card ? (bundle ?? [card]).flatMap((c) => [c, ...c.dependsOn]) : [];
     const wanted = [own, ...tickets.flatMap((c) => [ticketName(c), `${ticketName(c)}-design`]), ...(parent ? [`plan-${parent.slug}`] : [])];
@@ -475,14 +488,51 @@ export function reportProblems(report, pr, { security = false, parts } = {}) {
 
 const ticketName = (c) => String(c.key ?? c.number ?? c.ref ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /** The file an agent leaves for the next one. The reviewer and the scrum assistant have none. */
-export function handoffName({ role, card, brief, mapJob, lookbackJob, request, testNumber }) {
+export function handoffName({ role, card, brief, mapJob, lookbackJob, storiesJob, request, testNumber }) {
   if (request) return `request-${request.n}`;
   if (mapJob) return 'map';
   if (lookbackJob) return 'lookback';
+  if (storiesJob) return 'prototype-stories';
   if (role === 'architect') return `plan-${brief.slug}`;
   if (role === 'tester') return `test-${brief ? brief.slug : testNumber}`;
   if (role === 'designer') return card ? `${ticketName(card)}-design` : `design-${brief.slug}`;
   return role === 'coder' ? ticketName(card) : null;
+}
+
+/** The job of writing the stories of a prototype, added to `lines`. `job` is what `storiesJob` of prototype.mjs gives. */
+function storiesLines({ lines, project, boardDir, job }) {
+  if (!project.prototype) throw new Error(`${project.name} has no folder for a prototype. Name it first: node team.mjs prototype ${project.id} <folder>`);
+  const { folder, prefix, commit, dirty, next, previous } = job;
+  const stories = `${boardDir}/data/${project.id}/prototype/stories`;
+  lines.push(
+    'Your job now is only the stories of the prototype: "Stories from a prototype" in your role file. Change nothing in the prototype or the project: no plan, no tickets, no branch, no commit and no pull request.',
+    `The prototype: the folder \`${prefix}/\` of the repository, on this computer \`${folder.replaceAll('\\', '/')}\``,
+  );
+  if (commit) {
+    // With a repository the session has a working folder of its own. Without one it runs in the project's folder, which stays as it is.
+    const checkout = project.repo
+      ? `Put that commit detached in your own working folder (\`git checkout --detach ${commit}\`)`
+      : `You run in the project's folder, so put that commit detached in a new working folder of your own outside it (\`git worktree add --detach <new folder> ${commit}\`, and \`git worktree remove <that folder>\` when you are done. If starting the prototype left files there and Git refuses, \`--force\` is fine for that folder of your own, and only for that one)`;
+    lines.push(`Read it on commit \`${commit}\`, the last commit of that folder. ${checkout} and read the prototype only there. In the stories: "commit": "${commit}".`);
+    if (dirty) lines.push('There are changes in that folder that are not committed. They do not count: read the commit, and say under "note" that there were changes that are not committed.');
+    lines.push('For what the product already has, look at the tickets, the map and the newest code of the default branch, not at the code as it was on that commit.');
+  } else {
+    lines.push('The folder is not in Git. Read the folder itself, and put "commit": null in the stories.');
+    lines.push('Do you start the prototype? Then only in a copy outside the project\'s folder, never in the folder itself, and remove that copy afterwards.');
+  }
+  lines.push(
+    `The user pastes the start commands of the stories one after another in one terminal that starts in the project's folder, \`${project.dir.replaceAll('\\', '/')}\`, where the prototype is \`${project.prototype}/\`. So only the first command goes to the folder of the prototype, and the ones after it carry on there.`,
+    `Form: \`${boardDir}/team/templates/prototype-stories.json\``,
+    `Write the stories to: \`${stories}/${next}.json\`. That is a new file: an older one never changes.`,
+  );
+  if (previous) {
+    lines.push(`There is an earlier version: \`${stories}/${previous.n}.json\`. Read it first. The ids (\`P1\`, \`P2\`) and the titles stay, unless they are no longer right. A story the prototype no longer has stays, with "gone": true, and a new one gets a higher number.`);
+    if (previous.note) lines.push(previous.note);
+  }
+  lines.push(
+    `Then check it, in \`${boardDir}\`: \`node team.mjs check-prototype ${project.id}\`, until it says the stories are right.`,
+    'The stories stay in `data/` on this computer: never put them in a repository, an issue or a pull request. Put no secret, no name of a real person and no real data from the prototype in them.',
+  );
 }
 
 /** What `/team <code>` starts with: where the project is and what the last lead left. */
