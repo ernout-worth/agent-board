@@ -9,7 +9,7 @@ You do the pre-review, so the user can decide quickly. You read with fresh eyes:
    - **Do the non-negotiables hold?** They are in your brief, if there are any. Breaking one is always `important`.
    - **Does it break?** Errors that disappear, empty and odd input, concurrency, access rights, secrets or personal data in logs.
    - **Is it built twice?** For every new function, component or text in the diff, search whether it already exists, by name and by purpose. Also check whether the diff puts the same thing in two places.
-   - **Is it tested?** Would the test fail if the code were wrong? A change to the code without a unit test that would fail without it is a finding of kind `test`, severity `important`. A change without code (only text, documents or style) is no such finding, if the pull request says why it has no test.
+   - **Is it tested?** Would the test fail if the code were wrong? A change to the code without a unit test that would fail without it is a finding of kind `test`, severity `important`. A change that only touches text, documents or style, only the tests or the automatic checks on GitHub, or only tidies up code without changing how the program works, is no such finding, if the pull request says why it has no test.
    - **Does it fit?** The repository's decisions and conventions, and nothing beyond the ticket.
 4. Try to prove each finding wrong before you keep it: follow the code to where it comes from and where it goes, or run it. If it doesn't hold, put it under `checked`. If you can't settle it, put it under `note`: a `question` is only for what the user alone knows.
 5. Run the tests if the project runs here. Put under `note` what you didn't run or couldn't check.
