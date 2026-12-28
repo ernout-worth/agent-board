@@ -214,11 +214,13 @@ At each finding in a ticket you may see what became of it: **Only here** (fixed 
 
 A ticket in **Your review** is waiting for you. Click it. At the top, **What it is about** says in two or three sentences what changes and which part it belongs to. The reviewer writes it, so you don't need to know the ticket. Then read the review report. Every finding says in plain words what is wrong and why it matters. Under **Your decision** each tick box has a fold, **What it means**, with what you notice of it, what happens if you leave it, and what the reviewer (or the security specialist) would do and why. That advice ticks nothing: you choose. An older report shows what it has, without advice.
 
+The board shows one verdict on the whole pull request: it says **Would not merge yet**, with the reason, when the security report has an important point open, also when the reviewer would merge it. It stays red while that report is about an older commit or can't be read; you can still merge, that choice is yours.
+
 - **Important:** should be fixed before you say yes.
 - **Minor:** real, but it can wait.
 - **Question:** a choice about what the product should do, which only you can make. It comes with two or three answers; the reviewer's advice is marked, and each answer says what happens if you pick it and whether it asks nothing of this pull request, a change in it, or work for later. Click an answer, or write your own and press Send. An answer that asks nothing, or is work for later, takes the question off your list, and the line under it says you can merge; the lead makes a ticket for work for later. An answer that asks a change, or your own words, goes to the coder with **Fix selected**, also when you tick nothing. Answers stay on this computer; nothing goes to GitHub.
 
-Above the summary stands the reviewer's advice on the whole pull request: a green **Would merge** or a red **Would not merge yet**, always with the words. It is advice, not a lock: the merge button doesn't look at it. An older report has no such line.
+Above the summary stands the advice on the whole pull request: a green **Would merge** or a red **Would not merge yet**, always with the words. It is the reviewer's, unless security turns it red, with the reason. It is advice, not a lock: the merge button doesn't look at it. An older report of the reviewer has no advice, so then this line is only there when security turns it red.
 
 Does the pull request conflict with the branch it goes into? Then the first point under **Your decision** is **Fix the conflict with main**, already ticked. **Fix selected** sends it to the coder, or untick it; the board solves nothing itself.
 

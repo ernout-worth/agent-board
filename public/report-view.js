@@ -62,6 +62,8 @@ export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null, 
 /** "Security report" in a ticket's panel: one that has a report, or a sensitive ticket in a project where the security role is on. Else a report never comes, so nothing is said. */
 export function securitySection(card, ago, modelName, agents, roleOn = false) {
   const rep = card.securityReport;
+  // A report that is there but broken is said as that, on every ticket: it is not one that is still to come.
+  if (card.securityUnreadable) return '<section><h3>Security report</h3><p class="notice">The security report is there but can’t be read.</p></section>';
   if (!rep && !(card.sensitive && roleOn)) return '';
   if (!rep) return '<section><h3>Security report</h3><p class="muted">The security report is still to come.</p></section>';
   const stale = !card.securityCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
@@ -82,9 +84,11 @@ export function planSecurityHtml(plan, d) {
 export function planLookbackHtml(plan, d) {
   const list = plan.outcomes ?? [];
   if (!list.length && plan.lookback == null) return '';
+  // A look-back that exists but has nothing in it yet is still to come.
+  const written = Boolean(plan.lookback?.trim());
   const counts = outcomeCounts(list);
   const numbers = list.length ? `<ul class="plain outcomes">${Object.keys(OUTCOMES).map((k) => `<li><strong>${esc(OUTCOMES[k])}</strong>: ${plural(counts[k], 'point')}</li>`).join('')}</ul>` : '';
-  const text = plan.lookback == null ? '<p class="muted">The look-back follows when the plan is done.</p>' : `<div class="md page">${markdown(plan.lookback, d.repo, { levels: true })}</div>`;
+  const text = !written ? '<p class="muted">The look-back follows when the plan is done.</p>' : `<div class="md page">${markdown(plan.lookback, d.repo, { levels: true })}</div>`;
   return `<h3>Look-back</h3>${numbers}${text}`;
 }
 
