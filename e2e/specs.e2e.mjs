@@ -80,6 +80,19 @@ test('a line in words can be shown in the drawing, with its flow and step in the
   await expect(panel(page)).toContainText('Step 1 of 2: Order.');
   await expect(show).toBeFocused();
   await expect(page).toHaveURL(/line=cart\.checkout$/);
+  // New data draws the page again: the keyboard stays on the button that shows the line, and in the panel.
+  let name;
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), name } });
+  });
+  for (const [control, next] of [[show, 'Renamed shop'], [page.locator('#chosen-clear'), 'Another shop']]) {
+    name = next;
+    await control.focus();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(page.locator('.screen-head')).toContainText(next);
+    await expect(control).toBeFocused();
+  }
 });
 
 test('the page of a part and back to the drawing', async ({ page }) => {
@@ -232,9 +245,17 @@ test('on a phone every part is in the list with what it talks to, and the page d
   expect(await sideways(page)).toBe(0);
 });
 
-test('from the page of a part, Back leaves the keyboard on that block', async ({ page }) => {
+test('from the page of a part, Back leaves the keyboard on that block, or on the view where the block is not shown', async ({ page }) => {
   await page.goto('/#/demo/specs');
-  if (narrow(page)) return;
+  if (narrow(page)) {
+    // With a part chosen there is no drawing on a phone, so no block to stand on.
+    await page.goto('/#/demo/specs?view=made&part=checkout');
+    await page.getByRole('link', { name: 'Open the page of Checkout' }).click();
+    await expect(page.locator('#detail-title')).toBeFocused();
+    await page.locator('.m-back').click();
+    await expect(page.locator('#specs-view')).toBeFocused();
+    return;
+  }
   await page.locator('#part-orders-and-stock').click();
   await page.getByRole('link', { name: 'Open the page of Orders and stock' }).click();
   await expect(page.locator('#detail-title')).toBeFocused();

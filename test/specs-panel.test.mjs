@@ -52,6 +52,9 @@ test('a chosen part keeps its place and stays chosen in every view', () => {
   }
   // The same place as the block itself has.
   assert.match(blocks(made).checkout.style, new RegExp(`--x:${mini(made).checkout.x}px;--y:${mini(made).checkout.y}px`));
+  // Narrow there is no drawing: every part is in the fold that chooses another one.
+  const fold = /<details class="rest s-more".*?<\/details>/s.exec(made)[0];
+  assert.deepEqual([...fold.matchAll(/data-choose-part="([^"]+)"/g)].map((x) => x[1]).sort(), MAP.parts.map((p) => p.slug).sort());
   // In a list, the name of the chosen part says so too.
   assert.match(page({ view: 'io', part: 'bank' }), /data-choose-part="bank" aria-pressed="true">Bank</);
 });
