@@ -12,7 +12,7 @@ import { markAnswers, markApproval, readAnswers, readApprovals } from './src/ans
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
-import { addIdea, readAccounts, readRepo, sortIdea } from './src/github.mjs';
+import { addIdea, readAccounts, readHead, readRepo, sortIdea } from './src/github.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs, readReports } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
@@ -24,7 +24,7 @@ import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer 
 import { STANDINGS, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { checkStories } from './src/prototype.mjs';
-import { testReportProblems } from './src/test-reports.mjs';
+import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, isGitHubTrouble, mapSummary, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
 
@@ -36,6 +36,7 @@ node team.mjs open <project>               where it stands, and what the last le
 node team.mjs status <project>
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
 node team.mjs start <architect|designer> <project> request <number>
+node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
 node team.mjs start coder <project> <ticket> <ticket> [<ticket>]   one coder builds a bundle
 node team.mjs check-report <project> <PR number> [security]
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
@@ -70,7 +71,7 @@ async function main() {
   const [, model, effort] = at < 0 ? [] : args.splice(at, 3);
   const lead = at < 0 ? undefined : { model, effort };
   const [command, ...rest] = args;
-  const { projects } = await readConfig(join(here, 'config.json'));
+  const { projects, port } = await readConfig(join(here, 'config.json'));
   const projectOf = (id) => {
     const p = findProject(projects, id);
     if (!p) throw new Error(`Unknown project "${id ?? ''}". Choose from ${projects.map((x) => `${x.code ?? x.id} (${x.name})`).join(', ')}.`);
@@ -180,7 +181,10 @@ async function main() {
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
     if (ref && !brief && !card && !mapJob && !lookbackJob && !forRequest) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [] }), null, 2));
+    const testing = role === 'tester' && project.repo;
+    const testNumber = testing ? (await readTests(join(here, 'data', project.id, 'tests'))).next : null;
+    const commit = testing ? await readHead(project.repo, project.account) : null;
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
