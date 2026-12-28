@@ -111,6 +111,7 @@ function ticketFrom({ docs, requests, running, body, now }) {
   const risk = parseSecurity(doc.text).risks.find((r) => r.number !== null && r.number === body.risk);
   const measure = risk?.measures.find((m) => m.text === body.measure);
   if (!measure) throw new Error('This measure is not in the threat model any more. Read the page again.');
+  if (measure.odd) throw new Error('The board could not read the state of this measure. Fix its line in docs/security.md first.');
   if (measure.state !== null) throw new Error('This measure has a ticket or is built already. Read the page again.');
   if (requests.some((r) => r.kind === 'ticket' && r.risk === risk.number && r.measure === measure.text && running(r))) throw new Error('A ticket for this measure is asked already.');
   const title = `Risk ${risk.number}: ${plain(measure.text)}`.slice(0, 200);

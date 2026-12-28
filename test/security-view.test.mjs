@@ -1,12 +1,20 @@
 // The screen Security: the attacks, their marks and the states of their measures. Every attack is one of an invented shop.
 import assert from 'node:assert/strict';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { specsHtml } from '../public/specs.js';
+import { startInstructions } from '../src/team.mjs';
+import { startServer } from './free-port.mjs';
 import { askAbout, requestInstructions, requestsOnPage } from '../src/requests.mjs';
 import { requestBody, requestTitle } from '../src/request-issue.mjs';
 import { measureState, parseSecurity } from '../public/security.js';
 import { attackMark, inOrder, partRisks, securityHtml } from '../public/security-view.js';
 import { demoProject } from './demo.mjs';
 
+const settings = (await import('../team/settings.json', { with: { type: 'json' } })).default;
 const built = 'a check on the server [built, seen 2026-03-05] Proof: `src/pay.js`';
 const loose = 'a second look';
 const attack = (n, chance, impact, measures, part = 'Cart') => [
@@ -59,7 +67,7 @@ test('a line of an attack that the board cannot read keeps it from being covered
 });
 
 test('the state of a measure follows the line of the specialist and the column of its ticket', () => {
-  const card = (column, over = {}) => ({ number: 4, column, ...over });
+  const card = (column, over = {}) => ({ number: 4, column, ...(column === 'done' && { pr: { state: 'MERGED' } }), ...over });
   const of = (state, cards) => measureState({ state, ticket: 4 }, cards).state;
   assert.equal(of('built', []), 'built');
   assert.equal(of('ticket', [card('done')]), 'merged');
@@ -192,4 +200,166 @@ test('the shop of the demo has nine attacks in every state, and reads without a 
   assert.equal(model.risks.length, 9);
   assert.deepEqual(['open', 'partly', 'covered'].map((m) => model.risks.filter((r) => attackMark(r) === m).length), [1, 3, 5]);
   assert.ok(map.text.includes('## Checkout'));
+});
+
+/* ---------- never safer than what is known ---------- */
+const firstCount = (html) => /<ul class="facts">\s*<li[^>]*>([\s\S]*?)<\/li>/.exec(html)[1];
+
+test('an attack nobody could rate is named with the first count and kept by the filter', () => {
+  const unreadable = file(attack(1, 'very high', 'high', [loose]), attack(2, 'low', 'low', [built]));
+  const old = file(attack(2, 'low', 'low', [built])).replace('## Sensitive data', '- Someone pays less. Against it: the server counts again.\n\n## Sensitive data');
+  for (const text of [unreadable, old]) {
+    const html = draw(data(text), ui({ show: 'high' }));
+    assert.match(firstCount(html), /1 not estimated, may be high/);
+    assert.doesNotMatch(firstCount(html), /0 high/);
+    assert.match(html, /<h2>Not estimated <span class="count">1</);
+    assert.match(html, /High, not fully covered <span class="count">1</);
+    assert.match(html, /1 is not estimated and kept here, because it may be high/);
+  }
+  const both = draw(data(file(attack(1, 'huge', 'high', [loose]), attack(2, 'high', 'high', [loose]))));
+  assert.match(firstCount(both), /1 high, not fully covered[\s\S]*1 not estimated, so it may be high/);
+});
+
+test('two levels that differ are no estimate, never the lower one', () => {
+  const [risk] = risksOf(file(attack(1, 'low', 'high', [loose]).toSpliced(6, 0, '- Chance: high. Why.')));
+  assert.equal(risk.chance, null);
+  assert.equal(risk.impact.level, 'high');
+});
+
+test('a line that fell out of its attack still keeps that attack, and only that one, from being covered', () => {
+  const one = attack(1, 'low', 'low', [built]).slice(0, -1);
+  const two = attack(2, 'low', 'low', [built]);
+  const marks = (text) => risksOf(text).filter((r) => r.number !== null && r.against === null).map((r) => [r.number, attackMark(r), r.unread > 0]);
+  for (const after of [
+    ['- Also the till. Against it: a lock.', '- Measure: not built yet'],
+    ['#### Still to do', '- Measure: not built yet'],
+    ['| Measure | not built yet |'],
+  ]) assert.deepEqual(marks(file(one, after, [''], two)), [[1, 'partly', true], [2, 'covered', false]], after[0]);
+  // Under a heading that is none of the four parts nothing is read, also not the next risk.
+  assert.deepEqual(marks(file(one, ['## Still to do', '- Measure: not built yet', ''], two)), [[1, 'partly', true]]);
+  assert.equal(attackMark(risksOf(file(attack(1, 'huge', 'low', [built])))[0]), 'partly');
+  // The risks as the last part of the file: mistakes of the first are not counted at the last one.
+  const last = ['# S', '', '## Risks and what we do about them', ...attack(1, 'low', 'low', [built]).toSpliced(7, 0, 'Loose one', 'Loose two'), ...two].join('\n');
+  assert.deepEqual(marks(last), [[1, 'partly', true], [2, 'covered', false]]);
+  // A part that is not on the map was read all the same.
+  assert.equal(parseSecurity(file(attack(1, 'low', 'low', [built], 'Attic')), { parts: ['Cart'] }).risks[0].unread, 0);
+});
+
+test('a state that is written and not understood is "Not known": no button, and no ticket', async () => {
+  const written = ['x [built]', 'x [done]', 'x [ticket 4]', 'x [built, seen 2026-03-05] [ticket #4]', 'x [built, seen 2026-03-05', 'x (built)', 'x built, seen 2026-03-05', 'x - `[ticket #4]`', 'x [done](https://example.com)', 'x\n[built, seen 2026-03-05]', 'x\n  - [built, seen 2026-03-05]'];
+  for (const measure of written) {
+    const text = file(attack(1, 'high', 'high', [measure]));
+    const html = draw(data(text));
+    assert.match(html, /Not known/, measure);
+    assert.match(html, /The board could not read its state\./, measure);
+    assert.doesNotMatch(html, /data-req|Not started|No ticket yet/, measure);
+    const { docs } = data(text);
+    const body = { kind: 'ticket', tab: 'security', risk: 1, measure: parseSecurity(text).risks[0].measures[0].text, version: 'v1' };
+    await assert.rejects(click({ load: async () => ({ data: { docs, isPrivate: true, prs: [] } }) }, body).run, /could not read the state/, measure);
+  }
+  // Words that are no state stay a measure without a ticket.
+  for (const measure of ['a test that tries what was built', 'see [the docs](https://example.com)']) assert.ok(!risksOf(file(attack(1, 'low', 'low', [measure])))[0].measures[0].odd, measure);
+});
+
+test('a ticket closed without a merge is never "Merged, not seen"', () => {
+  for (const pr of [null, { state: 'CLOSED' }]) {
+    const cards = [{ number: 4, column: 'done', key: 'S-4', pr }];
+    assert.equal(measureState({ state: 'ticket', ticket: 4 }, cards).state, 'closed');
+    const html = draw(data(file(attack(1, 'high', 'high', ['x [ticket #4] Proof: #4'])), { cards }));
+    assert.match(html, /Closed, not seen/);
+    assert.match(html, /1 closed without a merge, not seen/);
+    assert.doesNotMatch(html, /Merged, not seen|merged and not seen/);
+  }
+});
+
+test('the proof of a measure shows also before it is built, and one that only names the ticket does not', () => {
+  const html = draw(data(file(attack(1, 'high', 'high', ['a lock Proof: ADR-5 and more', 'a key [ticket #3] Proof: file z', 'a bolt [ticket #4] Proof: #4'])), { cards: [{ number: 3, column: 'ready' }, { number: 4, column: 'ready' }] }));
+  assert.match(html, /To be proven by: ADR-5 and more/);
+  assert.match(html, /To be proven by: file z/);
+  assert.equal(html.match(/To be proven by/g).length, 2);
+});
+
+test('"Asked" names the issue that holds the request', () => {
+  const measure = 'a second look';
+  const requests = [{ n: 1, kind: 'ticket', risk: 1, measure, state: 'new', issue: { number: 600, url: 'https://github.com/example/shop/issues/600' } }];
+  const html = draw(data(file(attack(1, 'high', 'high', [measure, 'another'])), { requests }));
+  assert.match(html, /<a href="https:\/\/github\.com\/example\/shop\/issues\/600"[^>]*>Issue #600<\/a> holds your request\./);
+  assert.match(html, /Your request itself becomes an issue in the private repository at once\./);
+});
+
+/* ---------- connected to the page, the server and the lead ---------- */
+test('HTML in the words of an attack is text on the page', () => {
+  const bad = '<img src=x>';
+  const text = file([`### Risk 1: A ${bad}.`, `- Who: B ${bad}`, `- Wants: C ${bad}`, `- Part: D ${bad}`, `- Chance: high. E ${bad}`, `- Impact: high. F ${bad}`, '- Estimated: 2026-03-04', `- Measure: G [built, seen 2026-03-05] Proof: H ${bad}`, `- Measure: I ${bad}`, '']);
+  const html = draw(data(text));
+  assert.doesNotMatch(html, /<img/);
+  for (const letter of 'ABCDEFHI') assert.ok(html.includes(`${letter} &lt;img`), letter);
+});
+
+test('the block "Risks" is on the page of a module', () => {
+  const map = '# Parts\n\n## Cart\nHolds.\n- place: middle, module\n';
+  const d = { ...data(file(attack(1, 'high', 'high', [loose]))), id: 'shop', map: { text: map, base: null }, epics: [], chats: [], choices: [], briefs: [] };
+  const lent = { ...ui(), ic: () => '', say: (t) => t, ago: () => 'now', requests: [] };
+  const html = specsHtml(d, { project: 'shop', view: 'specs' }, 'cart', lent);
+  assert.match(html, /id="page-risks"[\s\S]*Risk 1: Attack number 1\./);
+  assert.match(html, /data-goto="page-risks"/);
+});
+
+test('no role is started for a ticket, and the lead and the issue get its own words', () => {
+  const request = { n: 3, kind: 'ticket', tab: 'security', path: 'docs/security.md', title: 'Risk 1: a lock', text: 'Write a ticket for this measure.', risk: 1, measure: 'a lock', status: 'new' };
+  assert.throws(() => startInstructions({ role: 'architect', project: { id: 'demo', name: 'Demo', repo: 'example/demo', dir: '/x' }, target: {}, request, settings, boardDir: '/b' }), /No role is started for it/);
+  assert.match(requestBody({ repo: 'example/demo', request }), /make a ticket for a measure in the threat model[\s\S]*Write a ticket for this measure\.[\s\S]*Threat model: \[`docs\/security\.md`\]/);
+  assert.match(requestInstructions({ project: { id: 'demo', repo: 'example/demo' }, request, boardDir: '/b' }).message, /This is not the go to place it/);
+});
+
+test('a click on Make ticket reaches the server, which makes the request', async () => {
+  const copy = await mkdtemp(join(tmpdir(), 'agent-board-security-'));
+  try {
+    const here = fileURLToPath(new URL('..', import.meta.url));
+    for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs')]) await cp(join(here, f), join(copy, f), { recursive: true });
+    const { port, server } = await startServer({ args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1' } });
+    const base = `http://127.0.0.1:${port}`;
+    const get = async () => (await fetch(`${base}/api/projects/demo`)).json();
+    const doc = (await get()).docs.find((t) => t.id === 'security').docs[0];
+    const measure = parseSecurity(doc.text).risks.find((r) => r.number === 4).measures[0].text;
+    const res = await fetch(`${base}/api/projects/demo/requests`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'ticket', tab: 'security', risk: 4, measure, version: doc.version }) });
+    assert.equal(res.status, 200, await res.text());
+    assert.deepEqual((await get()).requests.filter((r) => r.kind === 'ticket').map((r) => [r.risk, r.issue.number > 0]), [[4, true]]);
+    server.kill();
+  } finally {
+    await rm(copy, { recursive: true, force: true });
+  }
+});
+
+test('the button sends the attack and the measure, and the filter keeps what was chosen', async () => {
+  const listeners = {};
+  const focused = [];
+  const at = (id) => ({ addEventListener() {}, focus: () => focused.push(id) });
+  const view = { addEventListener: (type, f) => (listeners[type] ??= []).push(f), querySelectorAll: () => [], querySelector: () => null };
+  globalThis.document = { getElementById: (id) => (id === 'view' ? view : at(id)), addEventListener() {}, activeElement: null };
+  globalThis.addEventListener = () => {};
+  globalThis.location = { hash: '#/shop/security' };
+  globalThis.localStorage = { getItem: () => null, setItem() {} };
+  const { drawDocs } = await import('../public/docs-tab.js');
+  await import('../public/request-tab.js');
+  const { state } = await import('../public/shared.js');
+  state.projects = [{ id: 'shop' }];
+  state.data = { ...data(NINE), id: 'shop' };
+  const press = async (selector, button) => {
+    listeners.click.forEach((f) => f({ target: { closest: (s) => (s === selector ? button : null) } }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => (sent.push([url, JSON.parse(options.body)]), { ok: true, json: async () => ({ message: 'Asked for.' }) });
+  try {
+    await press('[data-req]', { dataset: { req: 'ticket', tab: 'security', risk: '4', measure: 'a lock', version: 'v1', focus: 'measure-4-0' } });
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(sent, [['/api/projects/shop/requests', { kind: 'ticket', tab: 'security', risk: 4, measure: 'a lock', version: 'v1', text: '' }]]);
+  assert.equal(focused.at(-1), 'measure-4-0');
+  await press('[data-security-show]', { id: 'show-risks-high', dataset: { securityShow: 'high' }, hasAttribute: () => false });
+  assert.match(drawDocs(state.data, { project: 'shop', view: 'security' }), /data-security-show="high" aria-pressed="true"/);
+  assert.equal(focused.at(-1), 'show-risks-high');
 });

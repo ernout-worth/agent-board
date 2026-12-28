@@ -13,7 +13,7 @@ const WORD = { low: 'Low', medium: 'Medium', high: 'High' };
 /** Within the same height, what is open stands first. */
 const RANK = { open: 0, partly: 1, covered: 2 };
 const MARK = { covered: ['holds', 'Covered'], partly: ['partly', 'Partly'], open: ['open', 'Open'] };
-const STATE = { built: ['holds', 'Built'], merged: ['partly', 'Merged, not seen'], building: ['making', 'Being built'], waiting: ['later', 'Not started'], unknown: ['later', 'Not known'], asked: ['turn', 'Asked'] };
+const STATE = { built: ['holds', 'Built'], merged: ['partly', 'Merged, not seen'], building: ['making', 'Being built'], waiting: ['later', 'Not started'], closed: ['later', 'Closed, not seen'], unknown: ['later', 'Not known'], asked: ['turn', 'Asked'] };
 /** The groups, in the order of the screen. An attack without a readable estimate is never put under Low. */
 const BANDS = [['high', 'High'], ['unestimated', 'Not estimated'], ['medium', 'Medium'], ['low', 'Low']];
 
@@ -36,6 +36,9 @@ export const inOrder = (risks) =>
 
 /** High and not fully covered: what the screen puts in front. */
 export const isHot = (risk) => bandOf(heightOf(risk)) === 'high' && attackMark(risk) !== 'covered';
+
+/** Without a readable estimate an attack may be the highest of all, unless everything against it is built. */
+export const isUnrated = (risk) => heightOf(risk) === null && (risk.against !== null || attackMark(risk) !== 'covered');
 
 /** Which parts a risk names, in the form the filter and the tags take: known parts of the map, the whole product, the rest. */
 export function riskParts(risk, map) {
@@ -92,7 +95,10 @@ function summaryLine(mark, risk, measures) {
       if (n('merged').length) said.push(`${n('merged').length} merged, not seen yet`);
       for (const m of n('building')) said.push(`${m.card.key ?? `#${m.ticket}`} being built`);
       for (const m of measures.filter((x) => x.at === 'waiting' && x.state === 'ticket')) said.push(`${m.card.key ?? `#${m.ticket}`} ${m.card.dropped ? 'dropped' : 'not started'}`);
-      for (const m of n('unknown')) said.push(`#${m.ticket} not known`);
+      if (n('closed').length) said.push(`${n('closed').length} closed, not seen`);
+      for (const m of n('unknown').filter((x) => !x.odd)) said.push(`#${m.ticket} not known`);
+      const odd = measures.filter((x) => x.odd).length;
+      if (odd) said.push(`${odd} with a state the board could not read`);
       if (n('asked').length) said.push(`${n('asked').length} asked`);
       if (loose.length) said.push(`${loose.length} not started, no ticket yet`);
     }
@@ -104,18 +110,23 @@ function summaryLine(mark, risk, measures) {
 function proofHtml(d, doc, m, updated) {
   const link = m.ticket ? ticketLink(m.card, m.ticket) : '';
   const proof = m.proof ? inline(m.proof, d, doc.url) : '';
+  // Before it is built a proof is what will show it, or the decision it rests on. One that only names the ticket says nothing more.
+  const ahead = proof && !/^(ticket\s*)?#\d+\.?$|^\[ticket #\d+\](\([^)]*\))?\.?$/i.test(m.proof) ? ` To be proven by: ${proof}` : '';
   if (m.at === 'built') return `${proof ? `Proof: ${proof} · ` : 'No proof named · '}seen on ${esc(day(m.seen))}`;
   if (m.at === 'merged') {
-    const merged = m.card.pr?.state === 'MERGED' && m.card.pr.mergedAt ? `was merged on ${day(m.card.pr.mergedAt.slice(0, 10))}${updated && m.card.pr.mergedAt.slice(0, 10) > updated ? ', after the last update' : ''}` : 'is closed as done';
-    return `${link} ${esc(merged)}. The specialist has not seen it in the code yet.`;
+    const at = [m.card.pr, ...(m.card.otherPrs ?? [])].find((p) => p?.state === 'MERGED')?.mergedAt?.slice(0, 10);
+    const merged = at ? `was merged on ${day(at)}${updated && at > updated ? ', after the last update' : ''}` : 'was merged';
+    return `${link} ${esc(merged)}. The specialist has not seen it in the code yet.${ahead}`;
   }
-  if (m.at === 'building') return `${link}, ${{ building: 'with a coder', prereview: 'with the reviewer', review: 'waiting for your review' }[m.card.column]}.`;
-  if (m.at === 'unknown') return `${link} is not a ticket the board has, so it does not know where this stands.`;
+  if (m.at === 'closed') return `${link} is closed, and the board sees no merged pull request for it. The specialist has not seen it in the code.${ahead}`;
+  if (m.at === 'building') return `${link}, ${{ building: 'with a coder', prereview: 'with the reviewer', review: 'waiting for your review' }[m.card.column]}.${ahead}`;
+  if (m.at === 'unknown') return `${m.odd ? 'The board could not read its state.' : `${link} is not a ticket the board has, so it does not know where this stands.`}${ahead}`;
   if (m.at === 'asked') {
     const r = m.asked.running;
-    return r.state === 'pr' ? `${out(r.pr?.url, `PR #${esc(r.pr?.number)}`)} waits for you.` : 'The lead writes the ticket and shows it to you before it is placed.';
+    const held = r.issue ? `${out(r.issue.url, `Issue #${esc(r.issue.number)}`)} holds your request. ` : '';
+    return `${held}${r.state === 'pr' ? `${out(r.pr?.url, `PR #${esc(r.pr?.number)}`)} waits for you.` : 'The lead writes the ticket and shows it to you before it is placed.'}${ahead}`;
   }
-  return m.ticket ? `${link} ${m.card?.dropped ? 'was dropped, so nothing is being built' : 'is ready, not started'}.` : 'No ticket yet.';
+  return `${m.ticket ? `${link} ${m.card?.dropped ? 'was dropped, so nothing is being built' : 'is ready, not started'}.` : 'No ticket yet.'}${ahead}`;
 }
 
 function measureHtml(d, doc, risk, m, i, ui) {
@@ -151,10 +162,10 @@ function attackHtml(d, doc, r, mode, ui, found) {
   if (why) more.push(`<div><h4>Why this estimate</h4><p>${why}</p><p class="muted">Estimated by the security specialist${r.estimated ? ` on ${esc(day(r.estimated))}` : ''}. Not a measurement.</p></div>`);
   if (mark) {
     const list = measures.map((m, i) => measureHtml(d, doc, r, m, i, ui)).join('');
-    more.push(`<div><h4>What is done against it</h4>${list ? `<ul class="measures">${list}</ul>` : '<p>No measure is named.</p>'}${measures.some((m) => m.at === 'waiting' && m.state === null) ? '<p class="muted">A ticket comes only after your yes, as with other points.</p>' : ''}</div>`);
+    more.push(`<div><h4>What is done against it</h4>${list ? `<ul class="measures">${list}</ul>` : '<p>No measure is named.</p>'}${measures.some((m) => m.at === 'waiting' && m.state === null) ? '<p class="muted">A ticket comes only after your yes, as with other points. Your request itself becomes an issue in the private repository at once.</p>' : ''}</div>`);
   } else if (r.against !== null) more.push(`<div><h4>What the file says is done</h4><p>${r.against ? inline(r.against, d, doc.url) : 'The file does not say.'}</p></div>`);
   else if (r.measures.length) {
-    const said = (m) => (m.state === 'built' ? `built, seen ${day(m.seen)}` : m.state === 'ticket' ? `ticket #${m.ticket}` : 'no state');
+    const said = (m) => (m.state === 'built' ? `built, seen ${day(m.seen)}` : m.state === 'ticket' ? `ticket #${m.ticket}` : m.odd ? 'state not read' : 'no state');
     more.push(`<div><h4>What the file says is done</h4><ul>${r.measures.map((m) => `<li>${inline(m.text, d, doc.url)} <span class="muted">(${esc(said(m))}${m.proof ? '; proof: ' : ''}${m.proof ? inline(m.proof, d, doc.url) : ''})</span></li>`).join('')}</ul></div>`);
   }
   const who = r.against !== null ? '' : whoHtml(r);
@@ -171,8 +182,8 @@ export const openCount = (text) => String(text ?? '').split(/\r?\n/).filter((l) 
 const fact = (cls, head, text) => `<li${cls ? ` class="${cls}"` : ''}><b>${head}</b><span>${text}</span></li>`;
 const goto = (id, text) => `<button type="button" class="link-like" data-goto="${id}">${text}</button>`;
 
-/** The row of counts. They are of the whole list, whatever the filter shows. */
-function factsHtml(d, risks, questions) {
+/** The row of counts. They are of the whole list, whatever the filter shows. `unread`: lines of the file were not read. */
+function factsHtml(d, risks, questions, unread) {
   const marks = risks.filter((r) => r.against === null).map((r) => [r, attackMark(r)]);
   const hot = marks.filter(([r]) => isHot(r));
   const of = (list, mark) => list.filter(([, m]) => m === mark).length;
@@ -184,20 +195,32 @@ function factsHtml(d, risks, questions) {
     at('merged') && `${at('merged')} merged and not seen yet`,
     at('building') && `${at('building')} being built`,
     notStarted && `${notStarted} not started`,
+    at('closed') && `${at('closed')} closed without a merge, not seen`,
     at('unknown') && `${at('unknown')} not known`,
   ].filter(Boolean).join(', ');
   const other = risks.length - marks.length;
+  // "0 high" alone would sound safe about what nobody rated, so what has no estimate is always said with it.
+  const unrated = risks.filter(isUnrated).length;
+  const [first, ...rest] = [
+    hot.length ? `${hot.length} high, not fully covered` : unrated ? `${unrated} not estimated, may be high` : '0 high, not fully covered',
+    hot.length ? `${of(hot, 'open')} open, ${of(hot, 'partly')} partly.` : unrated ? 'No other attack is high and not fully covered.' : 'Of the attacks in this list.',
+    hot.length && unrated ? `${unrated} not estimated, so ${unrated === 1 ? 'it' : 'they'} may be high.` : '',
+    unread ? 'Some lines of the file could not be read.' : '',
+  ];
   return `<ul class="facts">
-    ${fact(hot.length ? 'hot' : '', `${hot.length} high, not fully covered`, hot.length ? `${of(hot, 'open')} open, ${of(hot, 'partly')} partly.` : 'Of the attacks in this list.')}
+    ${fact(hot.length ? 'hot' : unrated || unread ? 'unknown' : '', first, rest.filter(Boolean).join(' '))}
     ${fact('', many(risks.length, 'attack'), `${of(marks, 'covered')} covered, ${of(marks, 'partly')} partly, ${of(marks, 'open')} open${other ? `, ${other} without a mark` : ''}`)}
     ${fact('', many(measures.length, 'measure'), measures.length ? stands : 'None named.')}
     ${questions ? fact('asks', many(questions, 'open question'), `for you, ${goto('security-open', 'at the bottom of this screen')}`) : ''}
   </ul>`;
 }
 
+/** What "High, not fully covered" keeps: also what has no estimate, because it may be high. */
+const mayBeHot = (r) => (r.against === null && isHot(r)) || isUnrated(r);
+
 /** The bar: the part filter (only with modules on the map) and "All" next to "High, not fully covered". */
 function barHtml(model, about, found, chosen, show) {
-  const hot = model.risks.filter((r) => r.against === null && isHot(r)).length;
+  const hot = model.risks.filter(mayBeHot).length;
   const button = (id, name, n) => `<button type="button" id="show-risks-${id}" data-security-show="${id}" aria-pressed="${show === id}">${name} <span class="count">${n}</span></button>`;
   return `<div class="a-bar"><div class="bar-left">${about ? partFilterHtml([...found.values()], about.modules, chosen) : ''}<div class="seg" role="group" aria-label="Show">${button('all', 'All', model.risks.length)}${button('high', 'High, not fully covered', hot)}</div></div>
     <p class="muted">In order of chance × impact. Within the same height, what is open stands first.</p></div>`;
@@ -210,7 +233,7 @@ function listHtml(d, r, sec, ui) {
   const chosen = about ? choiceFor(ui.part, about.modules) : '';
   const show = ui.show === 'high' ? 'high' : 'all';
   const narrowed = model.risks.filter((x) => !about || inChoice(found.get(x), chosen, about.modules));
-  const shown = narrowed.filter((x) => show === 'all' || (x.against === null && isHot(x)));
+  const shown = narrowed.filter((x) => show === 'all' || mayBeHot(x));
   const all = `<button type="button" class="quiet" id="show-risks-everything" data-part-show="" data-security-show="all" data-then="show-risks-all">Show all ${many(model.risks.length, 'attack')}</button>`;
   const ordered = inOrder(shown);
   const bands = BANDS.map(([id, name]) => {
@@ -227,8 +250,9 @@ function listHtml(d, r, sec, ui) {
       ? `<p class="none-line">No attack names ${esc(name)}. That is not the same as safe: the threat model has nothing that names it. ${all}</p>`
       : `<p class="none-line">No attack in this view is high and not fully covered. ${all}</p>`;
   } else if (chosen || show === 'high') {
+    const unrated = show === 'high' ? shown.filter(isUnrated).length : 0;
     const whole = chosen.startsWith('m:') ? model.risks.filter((x) => found.get(x)?.whole && !narrowed.includes(x)).length : 0;
-    none = `<p class="muted part-on">Showing ${shown.length} of ${many(model.risks.length, 'attack')}.${whole ? ` ${whole} more ${whole === 1 ? 'holds' : 'hold'} for the whole product.` : ''} ${all}</p>`;
+    none = `<p class="muted part-on">Showing ${shown.length} of ${many(model.risks.length, 'attack')}.${whole ? ` ${whole} more ${whole === 1 ? 'holds' : 'hold'} for the whole product.` : ''}${unrated ? ` ${unrated} ${unrated === 1 ? 'is' : 'are'} not estimated and kept here, because ${unrated === 1 ? 'it' : 'they'} may be high.` : ''} ${all}</p>`;
   }
   return `${barHtml(model, about, found, chosen, show)}<div class="attacks">${bands}${none}</div>`;
 }
@@ -280,7 +304,7 @@ export function securityHtml(d, r, ui, file) {
   const updated = model.updated ? `The threat model was last updated on <strong>${esc(day(model.updated.date))}</strong>, because ${esc(model.updated.reason)}.` : 'The file does not say when the threat model was last updated, or why.';
   const source = `<p class="source-line">The list is the top of <strong>docs/security.md</strong>, the file the agents read. ${updated} Chance and impact are the specialist’s estimate, not a measurement. ${whole}</p>`;
   return `<div class="docs docs-security">${head}${source}${problems}${nothing}
-    ${model.risks.length ? `${factsHtml(d, model.risks, questions)}${listHtml(d, r, sec, { ...ui, updated: model.updated?.date })}` : ''}
+    ${model.risks.length ? `${factsHtml(d, model.risks, questions, model.problems.length > 0)}${listHtml(d, r, sec, { ...ui, updated: model.updated?.date })}` : ''}
     ${folds}</div>`;
   // AB-172 puts the comparison with the baselines between the list and the open questions.
 }
