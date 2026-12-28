@@ -117,7 +117,7 @@ async function projectData(project, force, wait) {
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
   // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
   const board = demo
-    ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans) })
+    ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security') })
     : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !gh.error) });
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
