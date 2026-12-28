@@ -40,10 +40,10 @@ test('text from a report is escaped', () => {
 });
 
 test('the verdict says it in words, and an old report shows none', () => {
-  assert.match(verdictHtml({ wouldMerge: true }), /verdict-yes">Would merge</);
-  assert.match(verdictHtml({ wouldMerge: false }), /verdict-no">Would not merge yet</);
-  assert.equal(verdictHtml(report), '');
-  assert.equal(verdictHtml(null), '');
+  assert.match(verdictHtml({ report: { wouldMerge: true } }), /verdict-yes">Would merge</);
+  assert.match(verdictHtml({ report: { wouldMerge: false } }), /verdict-no">Would not merge yet</);
+  assert.equal(verdictHtml({ report }), '');
+  assert.equal(verdictHtml({ report: null }), '');
   assert.match(waitingReviewHtml(card({ report: { ...report, wouldMerge: true } }), '#x'), /Would merge/);
   assert.doesNotMatch(waitingReviewHtml(card(), '#x'), /merge<\/span>|verdict-/);
 });

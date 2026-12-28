@@ -6,8 +6,10 @@ import { tabsOf } from './tabs.js';
 
 export const $ = (id) => document.getElementById(id);
 
-/** The screens of the project, in the order of the tabs that hold them (the table is in tabs.js). */
-export const viewsOf = (project) => tabsOf(state.data && state.data.id === project ? state.data : null).flatMap((t) => t.screens.map((s) => [s.id, s.name]));
+/** The tabs of the project (the table is in tabs.js). While another project's data is still in the page: only what every project has. */
+export const projectTabs = (project) => tabsOf(state.data?.id === project ? state.data : null);
+/** The screens of the project, in the order of the tabs that hold them. */
+export const viewsOf = (project) => projectTabs(project).flatMap((t) => t.screens.map((s) => [s.id, s.name]));
 
 export const state = { projects: [], data: null, seen: '', failed: null, overview: null };
 

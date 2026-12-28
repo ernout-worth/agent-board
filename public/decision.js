@@ -7,7 +7,7 @@ import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
-import { SEVERITY, adviceOf, adviceText } from './report-view.js';
+import { adviceOf, adviceText, severityTagHtml } from './report-view.js';
 import { conflictBase, conflictTitle, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
@@ -21,10 +21,28 @@ export function countsText(report, answers = [], security = []) {
   return text.length ? text.join(', ') : 'No findings';
 }
 
-/** The reviewer's verdict on the pull request as a small mark, always with words. A report from before it existed has none, and shows nothing. */
-export function verdictHtml(report) {
-  if (typeof report?.wouldMerge !== 'boolean') return '';
-  return report.wouldMerge ? '<span class="tag verdict-yes">Would merge</span>' : '<span class="tag verdict-no">Would not merge yet</span>';
+/**
+ * The one verdict on a pull request (D62b): { merge, why }, or null when there is none to show. Every place uses this.
+ * An important security finding turns it red, also one from a report about an older commit: the board can't tell if it is fixed.
+ * `why` says in words what security does to it, and is empty when the verdict is the reviewer's own.
+ */
+export function verdictOf(card) {
+  if (card.securityUnreadable) return { merge: false, why: 'The security report can’t be read, so the board can’t tell what security found.' };
+  // All findings not marked as fixed, whatever commit the report is about.
+  const n = openSecurityOf(card.securityReport, true).filter((f) => f.severity === 'important').length;
+  if (n) {
+    const found = n === 1 ? 'important finding' : `${n} important findings`;
+    return { merge: false, why: card.securityCurrent ? `Security: ${n === 1 ? `1 ${found} is` : `${found} are`} still open.` : `The security report is about an older commit, so the board can’t tell if its ${found} ${n === 1 ? 'is' : 'are'} fixed.` };
+  }
+  return typeof card.report?.wouldMerge === 'boolean' ? { merge: card.report.wouldMerge, why: '' } : null;
+}
+
+/** `verdictOf` as a small mark, always with words, and the reason after it when security turns it red. */
+export function verdictHtml(card) {
+  const v = verdictOf(card);
+  if (!v) return '';
+  const mark = v.merge ? '<span class="tag verdict-yes">Would merge</span>' : '<span class="tag verdict-no">Would not merge yet</span>';
+  return v.why ? `${mark} <span class="muted verdict-why">${esc(v.why)}</span>` : mark;
 }
 
 const ASKS = { nothing: 'Asks nothing of this pull request', fix: 'Asks a change in this pull request', later: 'Work for later, not in this pull request' };
@@ -44,8 +62,28 @@ export function openMarksHtml(card) {
 /** What the panel says under "Pull request" about those marks. */
 export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is already closed, but this pull request is still open. It is open work, so the ticket is not in Done.</p>' : ''}${card.leftOpen ? '<p>The pull request is merged but the issue is still open. The lead closes the ticket, or writes a new ticket for what is left.</p>' : ''}${card.wontClose ? `<p>This pull request doesn't say <code>Closes #${card.number}</code>, so the ticket stays open after the merge. The coder adds the line.</p>` : ''}`;
 
-/** The sentence in the question before a merge. */
-export const staysOpenText = (card) => (card.wontClose ? ` PR #${card.pr.number} doesn't say Closes #${card.number}, so the ticket stays open after the merge.` : '');
+/** The ticket and those built together with it, in the order of their numbers. A ticket built alone is the only one. */
+export const bundleOf = (card) => [card, ...(card.together ?? [])].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+
+/** One pull request is one row: a card whose bundle has an earlier card in the list is left out. */
+export const oneRowEach = (cards) => cards.filter((c, i) => !cards.slice(0, i).some((x) => (c.together ?? []).some((t) => t.id === x.id)));
+
+/** "AB-1", or "AB-1, AB-2 and AB-3". */
+export function keysText(cards) {
+  const all = cards.map((c) => c.key ?? `#${c.number}`);
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0];
+}
+/** Every ticket of a bundle, the card's own too. */
+export const ticketsText = (card) => keysText(bundleOf(card));
+
+/** The sentences in the question before a merge. */
+export const goesAlongText = (card) => (card.together?.length ? ` It is one pull request for ${ticketsText(card)}: all of them go along.` : '');
+export function staysOpenText(card) {
+  // Of a bundle only the tickets the pull request does not close, whichever card is open.
+  const open = bundleOf(card).filter((c) => c.wontClose);
+  if (!open.length) return '';
+  return ` PR #${card.pr.number} doesn't say ${open.map((c) => `Closes #${c.number}`).join(' or ')}, so ${open.length > 1 ? 'those tickets stay' : 'the ticket stays'} open after the merge.`;
+}
 
 /**
  * The fold next to a tick box, closed at first: what the user notices, what happens if it stays and what the writer of the report would do.
@@ -62,7 +100,7 @@ export function explainHtml(f, i, key = 'f') {
 }
 
 /** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
-export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's')}</li>`).join('');
+export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> ${severityTagHtml(f)} <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's')}</li>`).join('');
 
 /** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
 export const conflictPickHtml = (pr, off = '') => {
@@ -126,12 +164,14 @@ function rowCountsText(card) {
   return counts === 'No findings' ? '1 conflict' : `1 conflict, ${counts}`;
 }
 
+/** The key and name of a ticket on a row; a bundle names every ticket. */
+export const rowNameHtml = (card) => bundleOf(card).map((c) => `${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}`).join(', ');
+
 /** A ticket waiting for the user on Home: what it is about, the verdict with the counts, and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
 export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {}) {
   const waits = waitsOnHtml(card, targetUrl);
-  const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
-  const verdict = verdictHtml(card.report);
-  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
+  const verdict = verdictHtml(card);
+  return `<li class="verdict"><a href="${esc(url)}">${rowNameHtml(card)}</a>
     ${rowAboutHtml(card.report)}
     <span class="state-line">${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span></span>${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}
@@ -139,7 +179,7 @@ export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {})
     ${reasonHtml(card, 'home')}`}</li>`;
 }
 
-/** Where a brief stands for the user: 'approved' (his approval is given, or the lead set it), 'questions' (`n` open questions he has not answered), 'working' (he answered them all, the lead is working it in) or 'ready' (nothing open, waits for his approval). `b` is the brief as the page has it: { status, body, answers, approval }. */
+/** Where a brief stands for the user: 'approved' (his approval is given, or the lead set it), 'questions' (`n` open questions he has not answered), 'working' (he answered them all, the lead is working it in), 'empty' (a draft that says nothing yet, so the lead is next) or 'ready' (nothing open, waits for his approval). `b` is the brief as the page has it: { status, body, answers, approval }. */
 export function briefState(b) {
   if (b.status === 'approved' || b.approval) return { kind: 'approved' };
   const open = readBrief(b.body).open;
@@ -147,7 +187,10 @@ export function briefState(b) {
   // A question with an answer on its way is not waiting for the user any more.
   const n = asked.filter((x) => !(b.answers ?? []).some((a) => a.question === x.item)).length;
   if (n) return { kind: 'questions', n };
-  return { kind: (b.answers ?? []).length ? 'working' : 'ready' };
+  if ((b.answers ?? []).length) return { kind: 'working' };
+  // Without why, what it is or a goal there is nothing to approve yet.
+  const { why, is, goal } = readBrief(b.body);
+  return { kind: why || is || goal ? 'ready' : 'empty' };
 }
 
 /** Is there something for the user to do on this brief? Only a question he has not answered, or the approval. Otherwise the lead is next. */
@@ -157,6 +200,7 @@ export const briefWaitsForUser = (b) => ['questions', 'ready'].includes(briefSta
 export function briefWaitsFor(b) {
   const { kind, n } = briefState(b);
   if (kind === 'approved') return 'approved, the lead takes it from here';
+  if (kind === 'empty') return 'nothing is worked out yet, the lead takes it from here';
   if (kind === 'questions') return `${n} open question${n === 1 ? '' : 's'}`;
   return kind === 'working' ? 'the lead is working in your answers' : 'ready for your approval';
 }
@@ -181,7 +225,7 @@ export function waitingOf(d) {
   // An answered choice waits for the lead, not for the user; its chat stays away until the lead has handled it.
   const asked = new Set(open.map((c) => c.chat).filter(Boolean));
   const choices = open.filter((c) => !c.answer);
-  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
+  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(cards('review')).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
 }
 
 /**
@@ -226,6 +270,15 @@ export function waitingChoiceHtml(choice, when, { inline = esc, to = null, answe
     <span class="muted">Asked ${esc(when)}</span>${chat || go ? `
     <span class="actions">${chat}${go}</span>` : ''}</li>`;
 }
+
+/** Notices about files that hold no work for the user, by how they begin: the outcomes of a look-back, a copy the board only keeps for later, the times of tickets, and the sketches of a design. */
+const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /, /^The times in data\//, /^The board could not write down the times /, /^The sketches in /, /^canvas\.json of the design /];
+
+/**
+ * The first thing the board could not read of a project that could hold work for the user, or null. `d` is the project as the server gives it.
+ * With one, "nothing is waiting" may not be said: Home and the overview both ask here. A notice counts too, unless it is known to hold no work.
+ */
+export const unreadOf = (d) => d.problems?.[0] ?? d.notices?.find((n) => !HOLDS_NO_WORK.some((r) => r.test(n))) ?? null;
 
 /** The heading of the box on Home: "Waiting for you", or the line that says nothing is. `check` is the tick icon. */
 export const waitingHeadHtml = (n, check = '', unread = false) => `<h2>${n ? 'Waiting for you' : unread ? 'Can’t tell if anything is waiting for you' : `${check}Nothing is waiting for you`}</h2>`;

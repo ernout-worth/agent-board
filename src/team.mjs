@@ -1,7 +1,8 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
-import { briefState, briefWaitsFor, briefWaitsForUser } from '../public/decision.js';
+import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText, verdictOf } from '../public/decision.js';
+import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
@@ -39,7 +40,46 @@ function ticketLines(project, what) {
   return `Put under **Depends on:** in every ${what} two lines. First \`**Sensitive:** yes, <reason>\` when it touches login, rights, data, integrations or the rules for merging, or very many files ("Two lines in every ticket" in your role file), otherwise \`**Sensitive:** no\`. ${who} Then \`**Touches:**\` with the files it changes or creates, each between backticks, from the root of the repository. A whole folder ends in \`/\`. Paths only, no names of functions.`;
 }
 
-/** What the lead needs to start a role. `target` is a board card, or { brief } for the architect.
+const keyed = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
+/** The tickets as they are started and reviewed: one line each, with its issue. */
+const ticketRefs = (card) => bundleOf(card).map((c) => `Ticket: ${c.url} (${keyed(c)})`);
+
+/** The open tickets a ticket waits on that are not in `inside`. */
+const openOutside = (card, inside = []) => (card.column === 'done' ? [] : card.dependsOn.filter((d) => d.state !== 'CLOSED' && !inside.includes(d.number)));
+
+/** The tickets one coder builds together, in the order to build them: what another one depends on comes first. Or why they can't be a bundle. */
+function bundleToBuild(cards) {
+  const named = (c) => c.key ?? `#${c.number}`;
+  if (cards.length > BUNDLE_MAX) throw new Error(`A bundle has at most ${BUNDLE_MAX} tickets, and these are ${cards.length}. Start the others on their own.`);
+  if (cards.some((c) => !c.number)) throw new Error('The coder needs a ticket.');
+  const twice = cards.find((c, i) => cards.indexOf(c) !== i);
+  if (twice) throw new Error(`${named(twice)} is named twice.`);
+  const unnamed = cards.find((c) => !c.key);
+  if (unnamed) throw new Error(`${named(unnamed)} has no key in its title, so it can't be part of a bundle.`);
+  if (cards.some((c) => c.epic == null || c.epic !== cards[0].epic)) throw new Error(`${cards.map(named).join(' and ')} are not tickets of one plan. A bundle stays within one plan.`);
+  const sensitive = cards.find((c) => c.sensitive);
+  if (sensitive) throw new Error(`${named(sensitive)} is sensitive, so it is built alone.`);
+  const inside = cards.map((c) => c.number);
+  for (const c of cards) {
+    const waits = openOutside(c, inside);
+    if (waits.length) throw new Error(`${named(c)} still waits on ${waits.map((d) => d.key ?? d.ref).join(', ')}, which is not in this bundle.`);
+  }
+  const order = [];
+  const seen = new Set();
+  const add = (card) => {
+    if (seen.has(card)) return;
+    seen.add(card);
+    for (const d of card.dependsOn) {
+      const first = d.number != null && cards.find((c) => c.number === d.number);
+      if (first) add(first);
+    }
+    order.push(card);
+  };
+  [...cards].sort((a, b) => a.number - b.number).forEach(add);
+  return order;
+}
+
+/** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. */
 export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [] }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
@@ -50,8 +90,11 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   if (s.perProject && !project.roles?.includes(role)) throw new Error(`The ${role} is not on for ${project.name}. Turn it on first: node team.mjs role ${project.id} ${role} on`);
   if (hard && !s.hard) throw new Error(`"${role}" has no "hard" setting in team/settings.json.`);
   const { model, effort } = hard ? s.hard : s;
-  const { card, brief } = target;
-  const name = card && (card.key ? `${card.key} · ${card.name}` : card.name);
+  const { brief } = target;
+  if (target.cards && role !== 'coder') throw new Error('Only the coder starts with more than one ticket.');
+  const bundle = target.cards ? bundleToBuild(target.cards) : null;
+  const card = bundle ? bundle[0] : target.card;
+  const name = card && keyed(card);
   const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, ''];
   let title;
 
@@ -126,7 +169,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       title = `Security review of PR #${n}`;
       lines.push(
         `Pull request: ${card.pr.url}`,
-        card.number ? `Ticket: ${card.url} (${name})` : 'This PR has no ticket. Review it against its own description.',
+        ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
         `Head commit now: \`${card.pr.headSha}\``,
         `Write the report to: \`${boardDir}/data/${project.id}/reviews/${n}-security.json\``,
         `Format: \`${boardDir}/team/templates/review.json\``,
@@ -146,7 +189,8 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     title = `Review of PR #${n}`;
     lines.push(
       `Pull request: ${card.pr.url}`,
-      card.number ? `Ticket: ${card.url} (${name})` : 'This PR has no ticket. Review it against its own description.',
+      ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
+      ...(card.together?.length ? [`This pull request is a bundle of ${ticketsText(card)}. Go through "Done when" of every ticket, and name the ticket in a finding that is about one of them ("Bundles" in \`${boardDir}/team/roles/architect.md\`).`] : []),
       `Head commit now: \`${card.pr.headSha}\``,
       `Write the report to: \`${file}\``,
       `Format: \`${boardDir}/team/templates/review.json\``,
@@ -167,9 +211,23 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     }
   } else if (role === 'coder' || role === 'designer') {
     if (!card?.number && !(role === 'designer' && brief)) throw new Error(`The ${role} needs a ticket.`);
-    if (role === 'coder' && card.waitsOn.length) throw new Error(`${name} still waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}.`);
-    title = card ? `${role === 'designer' ? 'Design: ' : ''}${name}` : `Design: ${brief.name}`;
-    lines.push(card ? `Ticket: ${card.url}` : `Brief: \`${brief.path}\``);
+    const waits = role === 'coder' && !bundle ? openOutside(card) : [];
+    if (waits.length) throw new Error(`${name} still waits on ${waits.map((d) => d.key ?? d.ref).join(', ')}.`);
+    const keys = bundle?.map((c) => c.key).join(', ');
+    // The keys come first: the board finds the tickets of a bundle by the start of the session's title.
+    title = bundle ? `${keys} · ${card.name}` : card ? `${role === 'designer' ? 'Design: ' : ''}${name}` : `Design: ${brief.name}`;
+    lines.push(...(bundle ? bundle.map((c) => `Ticket: ${c.url} (${keyed(c)})`) : [card ? `Ticket: ${card.url}` : `Brief: \`${brief.path}\``]));
+    if (bundle) {
+      lines.push(
+        '',
+        `These tickets are one bundle: one coder, one pull request. The rule is "Bundles" in \`${boardDir}/team/roles/architect.md\`.`,
+        `- Build them in the order above, each in at least one commit of its own. Start the next only when the tests of the one before pass.`,
+        `- The branch and the title of the pull request start with all keys: \`${keys}\`.`,
+        `- The text of the pull request has ${bundle.map((c) => `\`Closes #${c.number}\``).join(', ')}, each on a line of its own.`,
+        '- Does one ticket get stuck? Stop and say so. What is done goes on without it, with no key and no `Closes` line for it.',
+        '',
+      );
+    }
     if (project.designs) lines.push(`Designs: the folder \`${project.designs}\` in the repository`);
     if (role === 'coder') lines.push(CONVENTIONS_LINE.coder);
     lines.push('The user said about commit, push and PR: "<the user\'s go>"');
@@ -178,10 +236,13 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(`Run in \`${boardDir}\`: \`node team.mjs status ${project.id}\``);
   }
 
-  const own = handoffName({ role, card, brief, mapJob, lookbackJob, request });
+  const own = bundle ? bundle.map(ticketName).join('-') : handoffName({ role, card, brief, mapJob, lookbackJob, request });
   if (own) {
-    const wanted = [own, ...(card ? [card, ...card.dependsOn].flatMap((c) => [ticketName(c), `${ticketName(c)}-design`]) : []), ...(parent ? [`plan-${parent.slug}`] : [])];
-    const read = handoffs.filter((h) => wanted.includes(h.slug));
+    const tickets = card ? (bundle ?? [card]).flatMap((c) => [c, ...c.dependsOn]) : [];
+    const wanted = [own, ...tickets.flatMap((c) => [ticketName(c), `${ticketName(c)}-design`]), ...(parent ? [`plan-${parent.slug}`] : [])];
+    // The handoff of a bundle is named after all its tickets, so it is one of each of them.
+    const inBundle = (slug) => /^[a-z][a-z0-9]*-\d+(-[a-z][a-z0-9]*-\d+)+$/.test(slug) && slug.match(/[a-z][a-z0-9]*-\d+/g).some((x) => wanted.includes(x));
+    const read = handoffs.filter((h) => wanted.includes(h.slug) || inBundle(h.slug));
     if (read.length) lines.push('', 'Handoffs from agents before you. Read them first:', ...read.map((h) => `- \`${h.path}\``));
     lines.push('', `Before you stop, write your handoff: \`${boardDir}/data/${project.id}/handoffs/${own}.md\`, format \`${boardDir}/team/templates/handoff.md\``);
   }
@@ -398,13 +459,20 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     if (rows.length) out.push('', `## ${head}`, ...rows.slice(0, max).map((r) => `- ${r}`), ...(rows.length > max ? [`- and ${rows.length - max} more`] : []));
   };
   const active = cards.filter((c) => c.column !== 'done');
+  // One pull request is one row, with every ticket of its bundle.
+  const rows = (list) => oneRowEach(list);
+  const all = (c) => bundleOf(c).map(label).join(', ');
   // A brief waits for the user only when there is something for him to do; `briefs` are as the page has them. Without one, the status says.
   const leads = (c) => {
     const b = c.column === 'brief' && briefs.find((x) => `brief-${x.slug}` === c.id);
     return b ? !briefWaitsForUser(b) : c.column === 'brief' && c.brief?.status === 'approved';
   };
   add('Waiting for the user', [
-    ...active.filter((c) => c.column === 'review').map((c) => `${label(c)}: review report is in, ${allOpenOf(c).length} open findings. ${c.pr.url}`),
+    ...rows(active.filter((c) => c.column === 'review')).map((c) => {
+      // What security does to the verdict, in the words the board shows.
+      const why = verdictOf(c)?.why;
+      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${why ? ` Would not merge yet. ${why}` : ''} ${c.pr.url}`;
+    }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);
@@ -420,20 +488,20 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   if (before) {
     add('Changed since last time', cards.filter((c) => before[c.id] !== c.column).map((c) => `${label(c)}: ${before[c.id] ? `${title[before[c.id]]} -> ` : 'new in '}${title[c.column]}`));
   }
-  add('The user finished their own review, not picked up yet', active.filter((c) => c.fix?.kind === 'reviewed' && c.fix.status === 'new').map((c) => `${label(c)}: ${c.pr.url}`));
+  add('The user finished their own review, not picked up yet', rows(active.filter((c) => c.fix?.kind === 'reviewed' && c.fix.status === 'new')).map((c) => `${all(c)}: ${c.pr.url}`));
   const conflictOnly = (f) => f.conflict && !f.note && !f.findings?.length && !f.securityFindings?.length && !f.answers?.length;
-  add('Fix asked for by the user, not sent yet', active.filter((c) => c.fix?.status === 'new' && c.fix.kind !== 'reviewed').map((c) => `${label(c)}: ${conflictOnly(c.fix) ? 'conflict only. ' : ''}${c.pr.url}`));
-  add('Needs a pre-review', active.filter((c) => c.column === 'prereview').map((c) => `${label(c)}: checks ${c.pr.checksState}${c.pr.mergeable === 'CONFLICTING' ? `, conflicts with ${c.pr.baseRefName}` : ''}. ${c.pr.url}`));
-  add('GitHub hasn’t said yet whether it conflicts', active.filter((c) => c.pr?.state === 'OPEN' && c.pr.mergeable === 'UNKNOWN').map((c) => `${label(c)}: with ${c.pr.baseRefName}. ${c.pr.url}`));
+  add('Fix asked for by the user, not sent yet', rows(active.filter((c) => c.fix?.status === 'new' && c.fix.kind !== 'reviewed')).map((c) => `${all(c)}: ${conflictOnly(c.fix) ? 'conflict only. ' : ''}${c.pr.url}`));
+  add('Needs a pre-review', rows(active.filter((c) => c.column === 'prereview')).map((c) => `${all(c)}: checks ${c.pr.checksState}${c.pr.mergeable === 'CONFLICTING' ? `, conflicts with ${c.pr.baseRefName}` : ''}. ${c.pr.url}`));
+  add('GitHub hasn’t said yet whether it conflicts', rows(active.filter((c) => c.pr?.state === 'OPEN' && c.pr.mergeable === 'UNKNOWN')).map((c) => `${all(c)}: with ${c.pr.baseRefName}. ${c.pr.url}`));
   add('Merged, ticket still open', active.filter((c) => c.leftOpen).map((c) => `${label(c)}: PR #${c.pr.number} is merged and the issue is still open. The lead closes the ticket, or writes a new one for what is left. ${c.pr.url}`));
   add('Will not close its ticket', active.filter((c) => c.wontClose).map((c) => `${label(c)}: PR #${c.pr.number} does not say \`Closes #${c.number}\`, so the ticket stays open after the merge. The coder adds it. ${c.pr.url}`));
-  add('Stuck', active.flatMap((c) => {
+  add('Stuck', rows(active).flatMap((c) => {
     const why = [];
     const agent = c.sessions[0];
     if (c.pr?.state === 'OPEN' && c.pr.checksState === 'fail') why.push('checks fail');
     if (c.pr?.state === 'OPEN' && c.pr.mergeable === 'CONFLICTING') why.push(`conflicts with ${c.pr.baseRefName}`);
     if (c.column === 'building' && agent && now - agent.lastActivityAt > DAY) why.push(`agent quiet for ${Math.round((now - agent.lastActivityAt) / DAY)} days`);
-    return why.length ? [`${label(c)}: ${why.join('; ')}`] : [];
+    return why.length ? [`${all(c)}: ${why.join('; ')}`] : [];
   }));
   add('For the architect', architectRows(architect));
   const free = active.filter((c) => c.column === 'ready' && !c.waitsOn.length);

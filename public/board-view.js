@@ -3,7 +3,7 @@
 import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
-import { openMarksHtml, verdictHtml, waitingOf } from './decision.js';
+import { bundleOf, keysText, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
 
 function cardHtml(card, r) {
   const agent = card.sessions[0];
@@ -18,18 +18,19 @@ function cardHtml(card, r) {
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
   if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));
   if (card.pr && card.column !== 'done') bits.push(checksTag(card.pr.checksState), conflictTag(card.pr));
-  if (card.reportCurrent && card.column === 'review') bits.push(markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'), verdictHtml(card.report));
+  if (card.reportCurrent && card.column === 'review') bits.push(markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'), verdictHtml(card));
   return `<li style="view-transition-name:card-${esc(card.id)}">
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>
       <span class="name">${esc(card.name)}</span>
+      ${card.together?.length ? `<span class="muted together">Together with ${esc(keysText(card.together))}</span>` : ''}
       ${bits.length ? `<span class="tags">${bits.join('')}</span>` : ''}
       <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
     </a></li>`;
 }
 
-/** The tickets that wait for the user: the cards of the list Home has under "Waiting for you", so the two never differ. */
-const needsOf = (waiting) => waiting.flatMap((x) => (x.card ? [x.card] : []));
+/** The tickets that wait for the user: those of the list Home has under "Waiting for you", so the two never differ. A row of a bundle stands for every ticket in it. */
+const needsOf = (d, waiting) => waiting.flatMap((x) => (x.card ? bundleOf(x.card).flatMap((t) => d.cards.filter((c) => c.id === t.id)) : []));
 
 /** How long a finished ticket stays listed in Done. */
 const DONE_LISTED_MS = 2 * 86_400_000;
@@ -94,9 +95,11 @@ const showHtml = (all, needs, on) => `<div class="seg" role="group" aria-label="
 
 /** What "Needs you" says under the bar: nothing needs you, and what waits for you that is no ticket. */
 function needsLinesHtml(d, r, waiting, needs) {
-  const others = waiting.length - needs.length;
+  const others = waiting.filter((x) => !x.card).length;
   const things = `${others} ${needs.length ? 'more ' : ''}thing${others === 1 ? ' waits' : 's wait'} for you that ${others === 1 ? 'is not a ticket' : 'are not tickets'}.`;
-  return `${needs.length ? '' : '<p class="none-line">Nothing on this board needs you.</p>'}${
+  // "Nothing" is only said when the board knows it (`unreadOf`, as on Home).
+  const none = unreadOf(d) == null ? 'Nothing on this board needs you.' : 'Can’t tell if anything on this board needs you.';
+  return `${needs.length ? '' : `<p class="none-line">${none}</p>`}${
     others ? `<p class="none-line">${things} <a href="${esc(href({ project: r.project, view: 'home' }))}">See ${others === 1 ? 'it' : 'them'} on Home</a></p>` : ''
   }${d.mapUnread ? '<p class="none-line">The specs could not be read, so they may have questions for you too.</p>' : ''}`;
 }
@@ -121,7 +124,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const chosen = epicOf(d, epic);
   const only = d.columns.find((c) => c.id === column) ?? null;
   const waiting = waitingOf(d);
-  const needs = needsOf(waiting);
+  const needs = needsOf(d, waiting);
   const ofEpic = chosen ? inEpic(chosen) : () => true;
   const wanted = (c) => !needsOn || needs.includes(c);
   const all = chosen

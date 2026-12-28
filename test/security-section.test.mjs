@@ -20,3 +20,11 @@ test('a report that exists is shown, whatever the role says now', () => {
   assert.match(html, /Fine\./);
   assert.doesNotMatch(html, /still to come/);
 });
+
+test('a security report that can’t be read is said as that, and never as still to come', () => {
+  for (const [sensitive, roleOn] of [[true, true], [false, true], [true, false], [false, false]]) {
+    const html = show({ securityUnreadable: true, sensitive }, roleOn);
+    assert.match(html, /The security report is there but can’t be read\./);
+    assert.doesNotMatch(html, /still to come/);
+  }
+});

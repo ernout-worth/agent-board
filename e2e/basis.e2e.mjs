@@ -57,3 +57,33 @@ test('the row of the specs under "Waiting for you" lands on "Still open"', async
   await expect(page.locator('#still-open')).toBeFocused();
   await expect(page.locator('#still-open')).toBeInViewport();
 });
+
+test('in a window that gets narrow, and with the keyboard, the whole name of the tab is in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#/demo/releases');
+  const tabs = page.getByRole('navigation', { name: 'Views' });
+  const last = tabs.getByRole('link', { name: 'Releases' });
+  await expect(last).toHaveAttribute('aria-current', 'page');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(last).toBeInViewport({ ratio: 1 });
+
+  await page.goto('/#/demo/designs');
+  const designs = tabs.getByRole('link', { name: 'Designs' });
+  await expect(designs).toHaveAttribute('aria-current', 'page');
+  // A click on the part that shows lands: the row does not move under the mouse.
+  await tabs.evaluate((row) => (row.scrollLeft = 0));
+  const [row, cut] = [await tabs.boundingBox(), await last.boundingBox()];
+  await page.mouse.click(row.x + row.width - 3, cut.y + cut.height / 2);
+  await expect(page).toHaveURL(/#\/demo\/releases$/);
+
+  await page.goto('/#/demo/designs');
+  await expect(designs).toHaveAttribute('aria-current', 'page');
+  await tabs.evaluate((row) => (row.scrollLeft = 0));
+  await designs.focus();
+  // Partly in view: the browser itself would leave the row where it is.
+  await expect(last).not.toBeInViewport({ ratio: 1 });
+  await expect(last).toBeInViewport();
+  await page.keyboard.press('Tab');
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 1 });
+});

@@ -19,7 +19,9 @@ import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
-import { readProject } from './src/project.mjs';
+import { readProject, readSetup } from './src/project.mjs';
+import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
+import { STANDINGS, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { checkStories } from './src/prototype.mjs';
 import { testReportProblems } from './src/test-reports.mjs';
@@ -34,6 +36,7 @@ node team.mjs open <project>               where it stands, and what the last le
 node team.mjs status <project>
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
 node team.mjs start <architect|designer> <project> request <number>
+node team.mjs start coder <project> <ticket> <ticket> [<ticket>]   one coder builds a bundle
 node team.mjs check-report <project> <PR number> [security]
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
 node team.mjs check-test-report <project> <n>   checks the report of the tester
@@ -44,6 +47,8 @@ node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
+node team.mjs setup <project>              what the project has set up, and where each point stands
+node team.mjs setup <project> <point> yes|later|no|open   saves your answer; open takes it away. It turns nothing on
 node team.mjs role <project> <role> on|off  turns a per-project role (security) on or off; private repository only
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
@@ -71,6 +76,8 @@ async function main() {
     if (!p) throw new Error(`Unknown project "${id ?? ''}". Choose from ${projects.map((x) => `${x.code ?? x.id} (${x.name})`).join(', ')}.`);
     return p;
   };
+
+  const pointLines = (p) => [`${p.name} (${p.id}): ${STANDINGS[p.state]}`, `  ${p.gives}`, ...(p.note ? [`  ${p.note}`] : [])];
 
   // Waiting answers of the board: to a brief, an approval, to a question of a review report and to a choice.
   const waitingForLead = async (project, board) => [...waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ...waitingReviewLines(waitingReviewAnswers(await readReviewAnswers(here, project.id))), ...answeredLines(await readChoices(here, project.id))];
@@ -118,6 +125,21 @@ async function main() {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));
     console.log(`It is called ${project.name} now. Its code stays ${project.code}.`);
+  } else if (command === 'setup') {
+    const [id, point, answer] = rest;
+    const project = projectOf(id);
+    if (point === undefined) {
+      const { points, count } = await readSetup(project, here);
+      console.log([`${project.name}: ${count.there} of ${count.of} set up${count.unknown ? `, ${count.unknown} not known` : ''}`, ...points.flatMap(pointLines)].join('\n'));
+    } else {
+      checkSetupAnswer(point, answer); // a wrong point or answer is refused before anything is read
+      // One read of GitHub: what is there does not change by saving an answer.
+      const { facts, reached } = await readSetup(project, here);
+      if (answer === 'open') await removeSetupAnswer(here, project.id, point);
+      else await saveSetupAnswer(here, project.id, point, answer, reached);
+      const { points } = setupOf({ facts, ...(await readSetupAnswers(here, project.id)), reached });
+      console.log([answer === 'open' ? 'The answer is taken away.' : 'Saved on this computer. Nothing is turned on or changed.', ...pointLines(points.find((p) => p.id === point))].join('\n'));
+    }
   } else if (command === 'role') {
     const [id, role, state] = rest;
     const project = projectOf(id);
@@ -148,11 +170,17 @@ async function main() {
     if (forRequest && !request) throw new Error(`There is no request ${requestN ?? ''} for ${project.name}. Use: node team.mjs start <architect|designer> <project> request <number>`);
     const brief = ref && !forRequest && board.briefs.find((b) => b.slug === ref.toLowerCase());
     const lookbackJob = role === 'architect' && !brief && ref?.toLowerCase() === 'lookback';
+    // The coder can take the tickets of a bundle: two or three, one after the other.
+    const together = role === 'coder' && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
+      const found = findCard(board.cards, r);
+      if (!found) throw new Error(`Nothing called "${r}" in ${project.name}.`);
+      return found;
+    }) : null;
     const card = ref && !brief && !forRequest && !lookbackJob ? findCard(board.cards, ref) : null;
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
     if (ref && !brief && !card && !mapJob && !lookbackJob && !forRequest) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [] }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [] }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);

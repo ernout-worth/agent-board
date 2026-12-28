@@ -45,6 +45,29 @@ test('"Needs you" shows the cards of waitingOf and no other, and its number is t
   assert.equal(keys(view_(d)).length, 7);
 });
 
+test('"Needs you" shows every ticket of a bundle, and counts no ticket of it as something else', () => {
+  const together = (...numbers) => numbers.map((n) => ({ id: String(n), number: n, key: `A-${n}` }));
+  const d = project({ cards: [card(1, 'review', { together: together(2, 3) }), card(2, 'review', { together: together(1, 3) }), card(3, 'review', { together: together(1, 2) }), card(4, 'ready')], choices: [{ n: 1 }] });
+  // Home has one row for the three.
+  assert.equal(waitingOf(d).filter((x) => x.card).length, 1);
+  const html = view_(d, { needs: true });
+  assert.deepEqual(keys(html), ['A-1', 'A-2', 'A-3']);
+  assert.match(html, /Needs you <span class="count">3</);
+  assert.match(html, /1 more thing waits for you that is not a ticket/);
+  assert.match(html, /Together with A-2 and A-3/);
+});
+
+test('a card shows the verdict about its pull request, red for an important security finding', () => {
+  const red = card(1, 'review', { reportCurrent: true, securityCurrent: true, report: { wouldMerge: true, findings: [] }, securityReport: { findings: [{ severity: 'important', title: 'x' }] } });
+  assert.match(view_(project({ cards: [red] })), /verdict-no">Would not merge yet</);
+});
+
+test('"Needs you" does not say that nothing needs you when something could not be read', () => {
+  const html = view_(project({ cards: [card(1, 'ready')], problems: ['A report could not be read.'] }), { needs: true });
+  assert.match(html, /Can’t tell if anything on this board needs you\./);
+  assert.doesNotMatch(html, /Nothing on this board/);
+});
+
 test('what waits and is no ticket gets one line with the way to Home', () => {
   const cards = [card(1, 'review')];
   const choice = view_(project({ cards, choices: [{ n: 1 }] }), { needs: true });

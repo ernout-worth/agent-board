@@ -1,6 +1,7 @@
 // The tab Releases: what was merged under the path of each environment, which tickets went with it, and the document about releases.
 // It says when something was merged, never that it runs: the board does not see that.
 import { esc, markdown, safeUrl } from './markdown.js';
+import { markHtml } from './marks.js';
 import { foldsOf, href } from './shared.js';
 
 const a = (url, text, cls = '') => (safeUrl(url) ? `<a${cls ? ` class="${cls}"` : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>` : text);
@@ -103,12 +104,15 @@ function pendingHtml(d, e, folds) {
   return `<section class="rel-pending"><h3>Merged, in no build</h3>${body}</section>`;
 }
 
-function environmentHtml(d, e, branch, ui, folds) {
+/** `unread`: the builds and merged changes could not be read, so nothing is said about what is under the path. */
+function environmentHtml(d, e, branch, ui, folds, unread) {
   const what = e.what ? ` <span class="muted">${esc(e.what)}</span>` : '';
   const newest = e.rows.find((r) => r.kind === 'build');
   const body = !e.path
     ? '<p class="muted">The document names no path for this environment.</p>'
-    : e.rows.length
+    : unread
+      ? `<p>${markHtml('later', 'Not read')} What was merged under <code>${esc(e.path)}</code> is not known.</p>`
+      : e.rows.length
       ? `${pendingHtml(d, e, folds)}<ol class="releases-rows">${e.rows.map((r) => rowHtml(d, r, e, ui, { folds, open: r === newest })).join('')}</ol>${e.more ? `<p class="muted">Only the last 30 commits under this path are shown; older ones are on GitHub.</p>` : ''}`
       : `<p class="muted">Nothing has been merged under <code>${esc(e.path)}</code> on <code>${esc(branch)}</code> yet.</p>`;
   return `<section class="release-env"><h2>${esc(e.name)}${what}</h2>${e.path ? `<p class="muted release-path">Path: <code>${esc(e.path)}</code></p>` : ''}${body}</section>`;
@@ -117,24 +121,29 @@ function environmentHtml(d, e, branch, ui, folds) {
 /** `rel`: what the server gives under `releases`. `ui`: { ago }. */
 export function releasesHtml(d, rel, ui) {
   if (!rel) return '<div class="docs releases"><p class="empty">This project has no document about releases.</p></div>';
+  // The project could not be read at all: whether it has a document about releases is not known either.
+  if (!rel.doc) return `<div class="docs releases"><h1>Releases</h1><p class="notice" role="alert">The releases could not be read. ${esc(rel.error)}</p></div>`;
   const folds = foldsOf(d);
   const doc = rel.doc.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : `<div class="md page">${markdown(rel.doc.text, d.repo, { levels: true, base: rel.doc.url })}</div>`;
-  const none = rel.environments.length === 0;
+  // Without the text of the document, its environments are not known.
+  const none = rel.environments.length === 0 && !rel.error && rel.doc.text != null;
   return `<div class="docs releases"><h1>Releases</h1>
     <p class="releases-say">The board sees when something was merged under the path of an environment, not whether it runs there. How the project rolls out is in the document below.</p>
-    ${rel.error ? `<p class="notice" role="alert">${esc(rel.error)}</p>` : ''}
-    ${none ? '<p>This project has no environment: nothing is rolled out.</p>' : rel.environments.map((e) => environmentHtml(d, e, rel.branch, ui, folds)).join('')}
+    ${rel.error ? `<p class="notice" role="alert">The builds and the merged changes could not be read. ${esc(rel.error)}</p>` : ''}
+    ${none ? '<p>This project has no environment: nothing is rolled out.</p>' : rel.environments.map((e) => environmentHtml(d, e, rel.branch, ui, folds, Boolean(rel.error))).join('')}
     <p class="docs-meta"><span class="muted">${esc(rel.doc.path)}</span> · ${a(rel.doc.url, 'Open on GitHub')}</p>
     ${doc}</div>`;
 }
 
 /**
  * The one line in the head of Home: the latest build to an environment and what went after it, with a link to the tab.
- * The environment with the newest build counts; with no build anywhere, the newest change. Rolled back says so. Nothing when there is no document, no environment, nothing under a path, or the read failed.
+ * The environment with the newest build counts; with no build anywhere, the newest change. Rolled back says so. Says so when the releases could not be read. Nothing when there is no document, no environment or nothing under a path.
  * It says when something was merged, never that it runs. `ui.ago(time)` says how long ago.
  */
 export function latestHtml(d, rel, ui) {
-  if (!rel || rel.error) return '';
+  if (!rel) return '';
+  const toTab = (text) => `<p class="home-release"><a href="${esc(href({ project: d.id, view: 'releases' }))}">${text}</a></p>`;
+  if (rel.error) return toTab('Releases could not be read');
   const rows = (rel.environments ?? []).filter((e) => !e.error).flatMap((e) => e.rows.map((row, i) => ({ env: e, row, i })));
   const newest = (list) => list.reduce((best, x) => (!best || Date.parse(x.row.at) > Date.parse(best.row.at) ? x : best), null);
   const build = newest(rows.filter((x) => x.row.kind === 'build'));
@@ -149,5 +158,5 @@ export function latestHtml(d, rel, ui) {
     : row.status === 'behind'
       ? `Rolled back on ${name}, ${time}`
       : `Latest build on ${name}: merged ${time}${row.counts ? `, ${count(row.counts.tickets, 'ticket')}` : ''}${after ? `, then ${count(after, 'change')}` : ''}`;
-  return `<p class="home-release"><a href="${esc(href({ project: d.id, view: 'releases' }))}">${text}</a></p>`;
+  return toTab(text);
 }

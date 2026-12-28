@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { verdictOf } from '../public/decision.js';
 import { readFixes, removeFix, writeFix } from '../src/fixes.mjs';
 import { readReports } from '../src/local.mjs';
 import { writeReviewAnswer } from '../src/review-answers.mjs';
@@ -383,4 +384,73 @@ test('the server makes a copy of a report it reads, and says on the page when it
   await rm(join(dir, 'data', 'p', 'reviews', 'rounds'), { recursive: true });
   await writeFile(join(dir, 'data', 'p', 'reviews', 'rounds'), 'a file where the folder belongs');
   assert.ok((await page()).notices.some((n) => /keep a copy/.test(n)));
+});
+
+test('the server and `status` turn the verdict red for a security report on disk, also one that can’t be read', async (t) => {
+  const { dir, env, sha, write } = await board(t);
+  await write('5.json', right(sha));
+  await writeFile(join(dir, 'data', 'p', 'reviews', '5-security.json'), '{nope');
+  const read = await serve(t, dir, env);
+  assert.equal(verdictOf((await read()).cards[0]).merge, false);
+  const status = () => new Promise((resolve, reject) => execFile(process.execPath, ['team.mjs', 'status', 'p'], { cwd: dir, env }, (e, out) => (e ? reject(e) : resolve(out))));
+  assert.match(await status(), /Would not merge yet\. The security report can’t be read/);
+});
+
+test('a finding that a later report no longer names makes the count “at least”, unless the board says what happened', () => {
+  const reports = [report('a', open('X')), report('b')];
+  assert.deepEqual(of({ reports }), { rounds: 0, atLeast: true });
+  assert.deepEqual(of({ security: reports }), { rounds: 0, atLeast: true });
+  assert.deepEqual(of({ reports: [...reports, report('c')] }), { rounds: 0, atLeast: true });
+  // A request on the board about that commit is counted, so nothing is in doubt.
+  assert.deepEqual(of({ reports, fixes: [fix('a')] }), { rounds: 1, atLeast: false });
+  // A question whose answer asks nothing of the pull request.
+  const asks = [report('a', question('Q')), report('b')];
+  for (const nothing of ['nothing', 'later']) assert.deepEqual(of({ reports: asks, answers: [answered('Q', nothing)] }), { rounds: 0, atLeast: false });
+  assert.deepEqual(of({ reports: asks }), { rounds: 0, atLeast: true });
+  // A resolved one that is left out later was counted when it was solved.
+  assert.deepEqual(of({ reports: [report('a', open('X')), report('b', done('X')), report('c')] }), { rounds: 1, atLeast: false });
+});
+
+test('a `late` copy that was never sent passes `late` on to the request that replaces it', async (t) => {
+  const root = await folder(t);
+  const count = async () => roundsOf(5, (await readRounds(root, 'p')).byPr);
+  const made = (commit) => read(root, `fixes/rounds/5-${commit}.json`);
+  const lost = async (commit) => {
+    await mkdir(join(root, 'data', 'p', 'fixes'), { recursive: true });
+    await writeFile(join(root, 'data', 'p', 'fixes', '5.json'), JSON.stringify(fix(commit)));
+    await keepFixes(root, 'p', await readFixes(root, 'p'));
+  };
+  await lost('aa1');
+  await writeFix(root, 'p', fix('aa1', { requestedAt: 'second' }));
+  assert.equal((await made('aa1')).late, true);
+  await writeFix(root, 'p', fix('bb2', { requestedAt: 'third' }));
+  assert.deepEqual(await names(root, 'fixes'), ['5-bb2.json']);
+  assert.equal((await made('bb2')).late, true);
+  // Also when the new request sends nothing back: what may be lost stays lost.
+  await writeFix(root, 'p', conflictOnly('cc3', { requestedAt: 'fourth' }));
+  assert.equal((await made('cc3')).late, true);
+  assert.deepEqual(await count(), { rounds: 0, atLeast: true });
+});
+
+test('a `late` mark goes to the sent copy that stays in place of the new one, and a copy that was never `late` passes nothing on', async (t) => {
+  const root = await folder(t);
+  await writeFix(root, 'p', fix('aa1', { status: 'sent' }));
+  await writeFix(root, 'p', fix('bb2', { requestedAt: 'second' }));
+  await writeFix(root, 'p', fix('cc3', { requestedAt: 'third' }));
+  assert.equal((await read(root, 'fixes/rounds/5-cc3.json')).late, undefined);
+  await writeFile(join(root, 'data', 'p', 'fixes', 'rounds', '5-cc3.json'), JSON.stringify({ ...fix('cc3', { requestedAt: 'third' }), late: true }));
+  await writeFix(root, 'p', fix('aa1', { requestedAt: 'fourth' }));
+  assert.deepEqual(await read(root, 'fixes/rounds/5-aa1.json'), { ...fix('aa1', { status: 'sent' }), late: true });
+  // The fourth request is sent and takes that copy's place: the mark stays.
+  const fourth = fix('aa1', { requestedAt: 'fourth', status: 'sent' });
+  await writeFix(root, 'p', fourth);
+  assert.deepEqual(await read(root, 'fixes/rounds/5-aa1.json'), { ...fourth, late: true });
+});
+
+test('a finding that one report forgets and a later one calls solved makes the count “at least”', () => {
+  const reports = [report('a', open('X'), open('Y')), report('b', done('Y')), report('c', done('Y'), done('X'))];
+  assert.deepEqual(of({ reports }), { rounds: 1, atLeast: true });
+  assert.deepEqual(of({ security: reports }), { rounds: 1, atLeast: true });
+  // A request on the board for the report in between is counted, so nothing is in doubt.
+  assert.deepEqual(of({ reports, fixes: [fix('b')] }), { rounds: 2, atLeast: false });
 });
