@@ -107,7 +107,6 @@ async function projectData(project, force, wait) {
   const notices = [];
   // A second review overwrites the report, and a second request the first, so each one that is read gets a copy of its own.
   if (!demo) notices.push(...(await keepReports(here, project.id, local)), ...(await keepFixes(here, project.id, local.fixes)));
-  notices.unshift(...(local.notices ?? []));
   if (gh.error) problems.push(gh.error);
   const mapUnread = gh.data?.mapUnread ?? null;
   if (mapUnread) problems.push(mapUnread);
@@ -120,6 +119,8 @@ async function projectData(project, force, wait) {
   const board = demo
     ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans) })
     : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !gh.error) });
+  // Only now: taking the reports over adds notices of its own (AB-208).
+  notices.unshift(...(local.notices ?? []));
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   // Which pull requests the lead advised to merge later (AB-206).
@@ -161,7 +162,8 @@ async function projectData(project, force, wait) {
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,
-    notices,
+    // Each once: taking a report over can say what the server said already.
+    notices: [...new Set(notices)],
     designs,
     // The choices the lead put to the user in the chat and that are still open, in the order he asked them.
     choices: choicesOnPage(local.choices ?? []),
