@@ -188,6 +188,7 @@ Every change to the code has a unit test that fails without it, and the reviewer
 - **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `mute` lists the roles that don't write down their reasoning, or `all`. A change counts from the next session that starts.
 - **Rules for everyone** are in `team/rules.md`: local by default, no AI as co-author, the repository's own rules first. Put your own in `team/my-rules.md`; they win.
 - **Formats** for briefs, tickets and reports are in `team/templates/`.
+- **Two lines in every ticket.** `**Sensitive:** yes` means in every project that the board doesn't merge the ticket by itself; a security review follows only with a security specialist. `**Touches:**` names the files and folders the ticket changes or creates.
 - **How we work here** is `docs/conventions.md` in a project's repository: at most fifteen one-line agreements from what reviews taught. The coder and the reviewer read it and say so in their report; an agreement counts once you merge the pull request that adds it.
 
 The lead uses these commands, and you can too:
@@ -272,7 +273,7 @@ At each tick box under "Your decision" the panel has a fold, closed at first: "W
 
 ### Security report
 
-For a ticket that is marked sensitive (the line `**Sensitive:** yes` in the issue), the panel has a part "Security report" under "Review report": the conclusion, the findings, what was checked and the session of the security specialist. It reads `data/<project>/reviews/<pr>-security.json`, written by the security specialist in the same form as the review report. Like the review report it only counts for the commit it is about; the panel says so when the PR has new commits. A sensitive ticket without one says the report is still to come, and an ordinary ticket has no such part. The report never holds back a merge, and "Fix selected" shows only the findings of the ordinary review: you decide. A plan on Home shows `data/<project>/plans/<brief>/security.md` under it, or says that the report is still to come when the security specialist is on for the project.
+For a ticket that is marked sensitive (the line `**Sensitive:** yes` in the issue) in a project with a security specialist, the panel has a part "Security report" under "Review report": the conclusion, the findings, what was checked and the session of the security specialist. It reads `data/<project>/reviews/<pr>-security.json`, written by the security specialist in the same form as the review report. Like the review report it only counts for the commit it is about; the panel says so when the PR has new commits. There, a sensitive ticket without one says the report is still to come, and an ordinary ticket has no such part. The report never holds back a merge, and "Fix selected" shows only the findings of the ordinary review: you decide. A plan on Home shows `data/<project>/plans/<brief>/security.md` under it, or says that the report is still to come when the security specialist is on for the project.
 
 ## Test report
 
