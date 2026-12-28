@@ -1,0 +1,173 @@
+// What the tab Board shows: which cards, and how. Only text in, text out: no page needed, so a test can read the markup.
+// What is chosen (and every click) is in board.js.
+import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } from './shared.js';
+import { esc } from './markdown.js';
+import { markHtml } from './marks.js';
+import { bundleOf, keysText, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
+
+function cardHtml(card, r) {
+  const agent = card.sessions[0];
+  const findings = openFindings(card).length;
+  const bits = [];
+  if (card.brief) bits.push(card.brief.status === 'approved' ? markHtml('holds', 'Approved') : markHtml('you', 'Draft, waiting for you'));
+  if (card.column === 'prereview' && card.reviewers[0] && !card.reviewers[0].isArchived) bits.push('<span class="tag">Reviewer started</span>');
+  if (card.waitsOn.length) bits.push(markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`));
+  if (card.fix && card.column === 'building') bits.push(markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for'));
+  if (card.leftOpen || card.wontClose || card.closedOpenPr) bits.push(openMarksHtml(card));
+  if (card.dropped) bits.push('<span class="tag">Not planned</span>');
+  const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
+  if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));
+  if (card.pr && card.column !== 'done') bits.push(checksTag(card.pr.checksState), conflictTag(card.pr));
+  if (card.reportCurrent && card.column === 'review') bits.push(markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'), verdictHtml(card));
+  return `<li style="view-transition-name:card-${esc(card.id)}">
+    <a class="card${card.waitsOn.length ? ' is-waiting' : ''}" href="${esc(href({ ...r, item: card.id }))}">
+      <span class="ref">${esc(refOf(card))}</span>
+      <span class="name">${esc(card.name)}</span>
+      ${card.together?.length ? `<span class="muted together">Together with ${esc(keysText(card.together))}</span>` : ''}
+      ${bits.length ? `<span class="tags">${bits.join('')}</span>` : ''}
+      <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
+    </a></li>`;
+}
+
+/** The tickets that wait for the user: those of the list Home has under "Waiting for you", so the two never differ. A row of a bundle stands for every ticket in it. */
+const needsOf = (d, waiting) => waiting.flatMap((x) => (x.card ? bundleOf(x.card).flatMap((t) => d.cards.filter((c) => c.id === t.id)) : []));
+
+/** How long a finished ticket stays listed in Done. */
+const DONE_LISTED_MS = 2 * 86_400_000;
+/** When the ticket came to Done: its issue closed, or later when its pull request was merged after that. */
+const doneAt = (card) => Math.max(Date.parse(card.movedAt) || 0, Date.parse(card.pr?.mergedAt) || 0);
+
+const storiesOf = (e) => new Set(e.groups.flatMap((g) => g.items).map((i) => i.number).filter((n) => n != null));
+const inEpic = (epic) => {
+  if (epic === 'none') return (c) => c.epic === null;
+  const stories = storiesOf(epic);
+  return (c) => stories.has(c.number) || c.epic === epic.number;
+};
+
+/** The epic that is chosen, from what the browser remembered: an epic of the project, 'none' for the tickets in no epic, or null. */
+function epicOf(d, value) {
+  if (value === 'none') return d.epics.length && d.cards.some((c) => c.epic === null) ? 'none' : null;
+  return d.epics.find((e) => e.number === Number(value)) ?? null;
+}
+
+function epicListHtml(d, chosen) {
+  // An epic that only holds other epics has no cards to show.
+  const useful = d.epics.filter((e) => e === chosen || (e.state !== 'CLOSED' && d.cards.some((c) => c.number != null && inEpic(e)(c))));
+  // With one epic there is nothing to choose, unless a total chose it: then the list is the way back.
+  if (useful.length < 2 && !chosen) return '';
+  const option = (value, name, on) => `<option value="${value}"${on ? ' selected' : ''}>${esc(name)}</option>`;
+  const none = d.cards.some((c) => c.epic === null) ? option('none', 'not in an epic', chosen === 'none') : '';
+  return `<p class="filter"><label>Show <select id="epic">${option('', 'all epics', !chosen)}${useful.map((e) => option(e.number, e.name, e === chosen)).join('')}${none}</select></label></p>`;
+}
+
+/** One lane per epic. Lanes with work under way come first, finished ones last. */
+function lanesOf(d) {
+  const rank = (cards) => (cards.some((c) => !['ready', 'done'].includes(c.column)) ? 0 : cards.some((c) => c.column === 'ready') ? 1 : 2);
+  return [...d.epics, null]
+    .map((epic, i) => {
+      const cards = d.cards.filter((c) => c.epic === (epic?.number ?? null));
+      return { id: String(epic?.number ?? 'none'), epic, cards, rank: rank(cards), order: i };
+    })
+    .filter((l) => l.cards.length)
+    .sort((a, b) => a.rank - b.rank || a.order - b.order);
+}
+
+function cellHtml(c, cards, r, folds, laneId, now) {
+  const list = (some) => `<ul class="cards">${some.map((x) => cardHtml(x, r)).join('')}</ul>`;
+  let body = '';
+  if (c.id === 'done') {
+    // Finished tickets would make a lane very tall, so only those of the last two days are listed.
+    const recent = cards.filter((x) => now - doneAt(x) < DONE_LISTED_MS);
+    const older = cards.filter((x) => !recent.includes(x));
+    const id = `${laneId}/older`;
+    if (recent.length) body += list(recent);
+    if (older.length) body += `<details class="more" data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary>${older.length} older</summary>${list(older)}</details>`;
+  } else if (cards.length) body = list(cards);
+  return `<section class="cell${cards.length ? '' : ' is-empty'}" aria-label="${esc(c.title)}" data-title="${esc(c.title)}">${body}</section>`;
+}
+
+const titleOf = (epic) => (epic ? `${epic.key ? `${epic.key} · ` : ''}${epic.name}` : 'Not in an epic');
+
+const tickets = (n) => `${n} ticket${n === 1 ? '' : 's'}`;
+
+/** "All tickets" and "Needs you", two buttons next to each other (docs/design/filters.md). */
+const showHtml = (all, needs, on) => `<div class="seg" role="group" aria-label="Show"><button type="button" id="show-all" data-board-show="all" aria-pressed="${!on}">All tickets <span class="count">${all}</span></button><button type="button" id="show-needs" data-board-show="needs" aria-pressed="${on}">Needs you <span class="count">${needs}</span></button></div>`;
+
+/** What "Needs you" says under the bar: nothing needs you, and what waits for you that is no ticket. */
+function needsLinesHtml(d, r, waiting, needs) {
+  const others = waiting.filter((x) => !x.card).length;
+  const things = `${others} ${needs.length ? 'more ' : ''}thing${others === 1 ? ' waits' : 's wait'} for you that ${others === 1 ? 'is not a ticket' : 'are not tickets'}.`;
+  // "Nothing" is only said when the board knows it (`unreadOf`, as on Home).
+  const none = unreadOf(d) == null ? 'Nothing on this board needs you.' : 'Can’t tell if anything on this board needs you.';
+  return `${needs.length ? '' : `<p class="none-line">${none}</p>`}${
+    others ? `<p class="none-line">${things} <a href="${esc(href({ project: r.project, view: 'home' }))}">See ${others === 1 ? 'it' : 'them'} on Home</a></p>` : ''
+  }${d.mapUnread ? '<p class="none-line">The specs could not be read, so they may have questions for you too.</p>' : ''}`;
+}
+
+/** The tickets that wait for the user and that the chosen column or epic hides: how many, which, and the way to them. */
+function hiddenHtml(d, hidden, ofEpic) {
+  if (!hidden.length) return '';
+  const column = d.columns.find((c) => c.id === (hidden.find((x) => x.column === 'review') ?? hidden[0]).column);
+  // The chosen epic can be what hides them: then the button lets go of it too.
+  const clear = hidden.some((x) => x.column === column.id && !ofEpic(x));
+  return `<p class="hides"><strong>This filter hides ${tickets(hidden.length)} that wait${hidden.length === 1 ? 's' : ''} for you:</strong> ${hidden.map((x) => esc(x.key || x.number || x.pr ? refOf(x) : x.name)).join(', ')}.
+    <button type="button" class="quiet" id="show-hidden" data-board-hidden="${column.id}"${clear ? ' data-board-clear' : ''}>Show “${esc(column.title)}”</button></p>`;
+}
+
+/**
+ * The whole tab. `d` is the project as the page has it, `r` the address of this screen.
+ * `epic` is the chosen epic: from the list, or from a total (`ofTotal`). `needs` and `column` are the other two filters,
+ * `folds` what the user opened and closed, `filterFolds` the same for the lanes while a filter is on,
+ * and `now` the time that decides what is older in Done.
+ */
+export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, folds = {}, filterFolds = {}, now = Date.now() } = {}) {
+  const chosen = epicOf(d, epic);
+  const only = d.columns.find((c) => c.id === column) ?? null;
+  const waiting = waitingOf(d);
+  const needs = needsOf(d, waiting);
+  const ofEpic = chosen ? inEpic(chosen) : () => true;
+  const wanted = (c) => !needsOn || needs.includes(c);
+  const all = chosen
+    ? [{ id: String(chosen.number ?? 'none'), epic: chosen === 'none' ? null : chosen, cards: d.cards.filter(ofEpic), rank: 0 }]
+    : lanesOf(d);
+  // What the headings count: everything but the column, so each says what a click on it would show.
+  const counted = all.flatMap((l) => l.cards).filter(wanted);
+  const lanes = all.map((l) => ({ ...l, cards: l.cards.filter(wanted) })).filter((l) => l.cards.some((c) => !only || c.column === only.id));
+  const shown = lanes.flatMap((l) => l.cards).filter((c) => !only || c.column === only.id);
+  const count = (cards, c) => cards.filter((x) => x.column === c.id).length;
+  const widths = d.columns.map((c) => `minmax(0,${count(counted, c) ? 1 : 0.6}fr)`).join(' ');
+  const columns = only ? [only] : d.columns;
+  const someWork = all.some((l) => l.rank < 2);
+  const heads = d.columns
+    .map((c) => {
+      const listed = c.id === 'done' ? counted.filter((x) => x.column === c.id && now - doneAt(x) < DONE_LISTED_MS).length : count(counted, c);
+      const hint = c.id === 'done' ? `${listed} from the last 2 days ${listed === 1 ? 'is' : 'are'} listed` : c.hint;
+      return `<div class="col-head head-${c.id}"><h2><button type="button" id="column-${c.id}" data-board-column="${c.id}" aria-pressed="${c === only}">${esc(c.title)} <span class="count">${listed}</span></button></h2><p class="hint">${esc(hint)}</p></div>`;
+    })
+    .join('');
+  const rows = lanes.map((l) => {
+    const title = titleOf(l.epic);
+    // With a filter on, every lane that is left is open: what you asked for is in sight. A fold lasts as long as the filter.
+    const forced = Boolean(chosen || needsOn || only);
+    const open = forced ? (filterFolds[l.id] ?? true) : (folds[l.id] ?? (l.rank < 2 || !someWork));
+    // A total is a button outside the fold: that column, for that epic.
+    const totals = columns.filter((c) => count(l.cards, c)).map((c) => {
+      const text = `${count(l.cards, c)} ${c.title.toLowerCase()}`;
+      const pressed = c === only && Boolean(chosen || !d.epics.length);
+      return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
+    });
+    return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details><div class="totals">${totals.join('')}</div>
+      <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now)).join('')}</div></div>`;
+  });
+  const tools = lanes.length > 1 ? '<p class="fold"><button type="button" class="quiet" data-fold="collapse">Collapse all</button><button type="button" class="quiet" data-fold="expand">Expand all</button></p>' : '';
+  // The list of epics says which epic was picked there; the epic of a total is said in the line, as it goes with the column.
+  const ofEpicText = ofTotal && chosen ? (chosen === 'none' ? ', not in an epic' : ` of ${titleOf(chosen)}`) : '';
+  const filterLine = only
+    ? `<p class="filter-line"><span class="chip">Only the column ${esc(only.title)}${esc(ofEpicText)} <button type="button" class="quiet" id="all-cross" data-board-all="${only.id}" aria-label="Show all columns">✕</button></span><button type="button" class="quiet" id="all-columns" data-board-all="${only.id}">All columns</button></p>`
+    : '';
+  const nothing = !shown.length && (only || chosen) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
+  const hidden = needs.filter((c) => !shown.includes(c));
+  return `<div class="tools"><div class="bar-left">${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
+    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs) : ''}${only || chosen ? hiddenHtml(d, hidden, ofEpic) : ''}
+    <div class="board${only ? ' one' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
+}
