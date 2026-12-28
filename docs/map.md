@@ -174,7 +174,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D62 Team: Wie kijkt of een punt uit het securityrapport ook elders speelt? Dezelfde terugblik: de architect, met dezelfde uitkomsten. Heeft het project een security specialist, dan leest die een breed ticket met `**Sensitive:** yes` voor het geplaatst wordt, en zet hij het risico in `docs/security.md`.
 - D63 Gegevens op deze computer: Komen testrapporten in de repository? Nee. Ze staan met hun schermafdrukken in data/, ook bij een openbare repository.
 - D64 Team: Wanneer is de tester zeker van een bug? Als iets echt niet werkt of de layout kapot is, volgens een bron die hij noemt, hij het twee keer zag na een verse start, en hij de stappen en het bewijs geeft. Anders kies jij.
-- D65 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests niet; het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
+- D66 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests niet; het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]
