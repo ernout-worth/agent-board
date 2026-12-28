@@ -36,19 +36,23 @@ const drawingOf = (map, name) => {
   return DRAWN.get(map);
 };
 
-/** A part's kind, as the key names it. Without modules on the map every part inside is just a part. */
-function kindOf(part, modules) {
+/**
+ * A part's kind, as the key names it. Without modules on the map every part inside is just a part. A frame around other
+ * parts is a group, unless the map marks it a module.
+ */
+function kindOf(part, modules, frames) {
   if (part.outside) return ['outside', 'outside'];
+  if (frames.has(part.slug) && !modules.has(part.slug)) return ['grouping', 'group'];
   if (!modules.size) return ['part', 'part of the product'];
   return modules.has(part.slug) ? ['module', 'module'] : ['technical', 'technical part'];
 }
 
 /** What the drawing says about one part. It names every part it has a line with. */
-function looksOf(map, c, modules) {
+function looksOf(map, c, modules, frames) {
   const bySlug = new Map(map.parts.map((p) => [p.slug, p]));
   return (slug) => {
     const p = bySlug.get(slug);
-    const [kind, kindWords] = kindOf(p, modules);
+    const [kind, kindWords] = kindOf(p, modules, frames);
     const talks = map.parts.filter((o) => o !== p && map.links.some((l) => (l.from === slug && l.to === o.slug) || (l.to === slug && l.from === o.slug))).map((o) => o.name);
     const about = c.plain(firstSentence(p.about));
     return {
@@ -59,18 +63,17 @@ function looksOf(map, c, modules) {
 }
 
 /** What it is made of in numbers, how to read the drawing, and where the lines to the outside are. */
-function panelHtml(map, modules) {
-  const inner = map.parts.filter((p) => !p.outside);
-  const outside = map.parts.length - inner.length;
+function panelHtml(map, modules, inner, groups) {
+  const outside = map.parts.filter((p) => p.outside).length;
   const module = inner.filter((p) => modules.has(p.slug)).length;
-  const made = modules.size ? `${many(module, 'module')} and ${many(inner.length - module, 'technical part')}.` : `${many(inner.length, 'part')}.`;
+  const made = modules.size ? `${many(module, 'module')} and ${many(inner.length - module, 'technical part')}` : many(inner.length, 'part');
   const kinds = [
     modules.size ? ['module', 'A module of the product'] : ['part', 'A part of the product'],
     modules.size && ['technical', 'A technical part'],
     outside && ['outside', 'Outside: a person or another system'],
     ['line', 'Something goes from one to the other. An arrow at both ends: both ways.'],
   ].filter(Boolean);
-  return `<aside class="d-panel" aria-label="About this drawing"><div><h3>What is it made of?</h3><p>${made}${outside ? ` ${outside} outside.` : ''}</p>${
+  return `<aside class="d-panel" aria-label="About this drawing"><div><h3>What is it made of?</h3><p>${made}${groups ? `, in ${many(groups, 'group')}` : ''}.${outside ? ` ${outside} outside.` : ''}</p>${
     modules.size ? '' : '<p class="muted">The map names no modules yet. The architect can mark them.</p>'}</div>
     <div><h4>How to read it</h4><ul class="d-key">${kinds.map(([kind, words]) => `<li${kind === 'line' ? ' class="d-wide-only"' : ''}><i class="d-${kind}"></i>${words}</li>`).join('')}</ul></div>
     ${outside ? '<p class="muted d-wide-only">Only the lines inside the product are drawn here. Lines to the outside are in <button type="button" class="d-link" data-specs-view="io" data-focus="view-io">What goes in and out?</button></p>' : ''}</aside>`;
@@ -99,9 +102,12 @@ function madeHtml(map, c) {
   const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
   const inside = (road) => !outside.has(road.a) && !outside.has(road.b);
   const lines = places.roads.filter(inside).length;
-  const drawing = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules), line: (road) => (inside(road) ? {} : null) });
+  // Counted as they are seen: a frame that is no module is a group, not one of the parts.
+  const inner = map.parts.filter((p) => !p.outside && (modules.has(p.slug) || !places.frames.has(p.slug)));
+  const groups = map.parts.length - outside.size - inner.length;
+  const drawing = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames), line: (road) => (inside(road) ? {} : null) });
   return `<div class="d-wrap"><div class="d-main"><p class="d-cap"><strong>The whole product</strong> <span class="muted">${
-    many(map.parts.length - outside.size, 'part')} and ${lines === 0 ? 'no lines' : lines === 1 ? 'the 1 line' : `the ${lines} lines`} between them</span></p>${drawing}${wordsHtml(map, c)}</div>${panelHtml(map, modules)}</div>`;
+    many(inner.length, 'part')}${groups ? ` in ${many(groups, 'group')}` : ''} and ${lines === 0 ? 'no lines' : lines === 1 ? 'the 1 line' : `the ${lines} lines`} between them</span></p>${drawing}${wordsHtml(map, c)}</div>${panelHtml(map, modules, inner, groups)}</div>`;
 }
 
 /** Lines between parts as text, each with its kind and both ends: who gives what to whom. Sorted by kind, then as the map has them. */

@@ -9,6 +9,8 @@
 const TRIES = 6000;
 /** The blocks: as wide as the room allows, between these two. Narrower than the lowest, the drawing gets wider. */
 const WIDTH = { min: 100, max: 176 };
+/** The room a block takes beside its name: its border and padding (public/drawing.css). */
+const INSET = 14;
 /** A block is this high, unless its name needs more. */
 const HIGH = 92;
 /** The room between two columns or rows, the room of a frame around what it holds, and between two lines side by side. */
@@ -279,7 +281,8 @@ function laneAll(roads) {
   for (const road of roads) {
     road.pieces = road.path.slice(1).map((b, i) => {
       const a = road.path[i];
-      const upright = a.i === b.i;
+      // From a frame to a part against its edge both ends are one point of the grid: then the side says which way it runs.
+      const upright = a.i === b.i && (a.j !== b.j || ['top', 'bottom'].includes(a.side ?? b.side));
       const [from, to] = upright ? [a.j, b.j] : [a.i, b.i];
       const piece = { key: upright ? `i${a.i}` : `j${a.j}`, lo: Math.min(from, to), hi: Math.max(from, to), lane: 0 };
       (lines.get(piece.key) ?? lines.set(piece.key, []).get(piece.key)).push(piece);
@@ -371,6 +374,15 @@ const headOf = (name, width) => 16 * textLines(name, (width - 16) / 8.5) + 6;
 /** Height of a block that holds its name, whatever else a view puts in it. */
 const nameHeight = (name, width) => 18 * textLines(name, (width - 18) / 8) + 16;
 
+/** About how wide a word of a name comes out: an m takes more than twice the room of an l. */
+const wordWidth = (word) => Math.ceil([...word].reduce((sum, c) => sum + (/[mwMW]/.test(c) ? 13 : /[fijlrtI.,'-]/.test(c) ? 5 : /[A-Z]/.test(c) ? 10 : 8.2), 0));
+
+/** The lowest width of the blocks: the longest word of their names stays whole. */
+function narrowest(names) {
+  const words = names.flatMap((name) => name.split(/\s+|(?<=-)/));
+  return Math.max(WIDTH.min, ...words.map((word) => wordWidth(word) + INSET));
+}
+
 /** The room frames take, and what stands on each edge of the grid. */
 function framesOf(root, grid, heads) {
   return containersOf(root).map((node) => {
@@ -387,7 +399,8 @@ function measure(root, names, grid, lanes, width) {
   const sides = framesOf(root, grid, heads);
   const columnsAt = (bw) => axis(grid.columns, Array(grid.columns).fill(bw), lanes, 'i', GAP.x, sides, ['left', 'right']);
   const spare = width - columnsAt(0).size;
-  const bw = Math.min(WIDTH.max, Math.max(WIDTH.min, Math.floor(spare / grid.columns)));
+  const min = narrowest([...grid.cells].filter(([, cell]) => !cell.frame).map(([slug]) => names.get(slug)));
+  const bw = Math.min(WIDTH.max, Math.max(min, Math.floor(spare / grid.columns)));
   const x = columnsAt(bw);
 
   const acrossOf = ({ cell, margin }) => ({ x: x.starts[cell.c] - margin.left, w: x.starts[cell.c + cell.w - 1] + bw - x.starts[cell.c] + margin.left + margin.right });

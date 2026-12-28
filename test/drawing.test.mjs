@@ -128,6 +128,46 @@ test('no part and no line is lost, in any of the hard cases', () => {
   assert.ok(inside(d.frames.get('shop'), d.product));
 });
 
+// Invented maps by the hundred, always the same ones: parts in groups, lines between any two, also from a group to a
+// part in it, which is where two lines once lay on each other.
+function inventedMaps(count) {
+  let seed = 1;
+  const next = (below) => (seed = (seed * 48271) % 2147483647) % below;
+  return Array.from({ length: count }, () => {
+    const parts = 3 + next(14);
+    const outside = next(3);
+    return mapOf(...Array.from({ length: parts }, (_, i) => {
+      const holder = i > outside && next(2) ? outside + next(i - outside) : null;
+      const place = i < outside ? `${next(2) ? 'left' : 'right'}, outside` : holder === null ? 'middle' : `in P${holder}`;
+      const to = Array.from({ length: next(4) }, () => `to ${n(holder !== null && !next(3) ? holder : next(parts))}: x`);
+      return part(n(i), `place: ${place}`, ...to);
+    }));
+  });
+}
+
+/** The pairs of lines of which a stretch lies on each other, so that one of them can't be seen there. */
+function stacked(d) {
+  const pieces = d.roads.flatMap((road) => road.points.slice(1).map((to, i) => ({ road, from: road.points[i], to })));
+  const found = [];
+  for (const [i, a] of pieces.entries()) {
+    for (const b of pieces.slice(i + 1).filter((p) => p.road !== a.road)) {
+      // Upright pieces share their x and lie along y; level ones the other way around.
+      for (const [same, along] of [[0, 1], [1, 0]]) {
+        if (a.from[same] !== a.to[same] || b.from[same] !== b.to[same] || Math.abs(a.from[same] - b.from[same]) >= 1) continue;
+        const ends = (p) => [p.from[along], p.to[along]].sort((x, y) => x - y);
+        const shared = Math.min(ends(a)[1], ends(b)[1]) - Math.max(ends(a)[0], ends(b)[0]);
+        if (shared > 1) found.push(`${a.road.a}-${a.road.b} under ${b.road.a}-${b.road.b} over ${shared}`);
+      }
+    }
+  }
+  return found;
+}
+
+test('no two lines lie on top of each other over a stretch', () => {
+  const maps = [...Object.values(MAPS).map((text) => parseMap(text)), ...Object.values(HARD), CROWDED, ...inventedMaps(600)];
+  for (const [i, map] of maps.entries()) assert.deepEqual(stacked(draw(map)), [], `map ${i}`);
+});
+
 test('one road per pair of parts, with an arrow at each end where something arrives', () => {
   const map = mapOf(part('Shop', 'place: middle', 'to Till: a', 'to Till: b', 'from Till: c'), part('Till', 'place: middle'));
   const [road, ...others] = draw(map).roads;
@@ -154,6 +194,22 @@ test('46 parts with 82 lines give a drawing, wider than the room when the blocks
   clear(d);
   assert.ok([...d.boxes.values()].every((b) => b.w >= 100));
   assert.ok(draw(CROWDED, { width: 300 }).width > 300);
+});
+
+test('a long word in a name makes the blocks wide enough for it, as far as a block gets', () => {
+  const widest = (name) => Math.max(...[...draw(mapOf(part(name, 'place: middle'), ...'ABCDEFG'.split('').map((p) => part(p, 'place: middle'))), { width: 300 }).boxes.values()].map((b) => b.w));
+  assert.equal(widest('Till'), 100);
+  // As wide as these come out in a browser, plus the border and padding of a block.
+  assert.ok(widest('Reservations desk') >= 89 + 14);
+  assert.ok(widest('Management') >= 89 + 14);
+  assert.ok(widest('Recommendations') >= 127 + 14);
+  // A hyphen is a place to break, so only the longest half counts.
+  assert.equal(widest('Customer-facing'), 100);
+  assert.equal(widest('a'.repeat(40)), 176);
+});
+
+test('the large map still fits the room it is drawn in', () => {
+  assert.equal(draw(parseMap(MAPS.large), { name: 'large' }).width <= 880, true);
 });
 
 test('a name that needs more lines makes its row higher', () => {

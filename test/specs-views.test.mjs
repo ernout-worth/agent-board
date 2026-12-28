@@ -38,6 +38,27 @@ test('only the lines inside the product are drawn', () => {
   assert.equal(viewOf(page(SHOP)).match(/class="d-tip /g).length, 2);
 });
 
+test('every arrow head is on the page, at the end where something arrives', () => {
+  // A and B both ways, C to A: that line arrives at its first end.
+  const view = viewOf(page(mapOf([part('A', 'place: middle', 'to B: x'), part('B', 'place: middle', 'to A: y'), part('C', 'place: middle', 'to A: z'), part('D', 'place: middle', 'from C: w')])));
+  const ends = [...view.matchAll(/<path class="d-road " d="M([^LQ"]+)[^"]*L([^LQ"]+)"\/>((?:<path class="d-tip [^>]*>)*)/g)].map(([, first, last, tips]) =>
+    [...tips.matchAll(/d="M([^L]+)L/g)].map((tip) => (tip[1] === first ? 'first' : tip[1] === last ? 'last' : tip[1])).sort().join(' and '));
+  assert.deepEqual(ends.sort(), ['first', 'first and last', 'last']);
+});
+
+test('a group is counted apart, and is not called a technical part', () => {
+  const grouped = mapOf([part('Shop', 'place: middle'), part('Cart', 'place: in Shop, module'), part('Till', 'place: in Shop'), part('Desk', 'place: middle, module'), part('Counter', 'place: in Desk')]);
+  const html = page(grouped);
+  // Shop is a group; Desk is marked a module, so it stays one though it holds a part.
+  assert.match(viewOf(html), /<strong>The whole product<\/strong> <span class="muted">4 parts in 1 group and no lines between them</);
+  assert.match(viewOf(html), /<h3>What is it made of\?<\/h3><p>2 modules and 2 technical parts, in 1 group\./);
+  assert.match(block(html, 'Shop'), /^name d-grouping"[^>]*>.*class="visually-hidden">, group\. </s);
+  assert.match(block(html, 'Desk'), /, module\. /);
+  const unmarked = viewOf(page(mapOf([part('Shop', 'place: middle'), part('Cart', 'place: in Shop')])));
+  assert.match(unmarked, />1 part in 1 group and no lines between them</);
+  assert.match(unmarked, /<p>1 part, in 1 group\./);
+});
+
 test('the line above the drawing counts in words that fit', () => {
   const two = (...lines) => viewOf(page(mapOf([part('A', 'place: middle', ...lines), part('B', 'place: middle')])));
   assert.match(two(), />2 parts and no lines between them</);
@@ -62,7 +83,7 @@ test('the part that is open is marked in the drawing', () => {
 test('a part that holds others is a frame with its name on it, and a link too', () => {
   const holder = mapOf([part('Shop', 'place: middle'), part('Cart', 'place: in Shop, module'), part('Checkout', 'place: in Shop, module')]);
   const html = page(holder);
-  assert.match(viewOf(html), /<li class="d-holder"><a class="d-name d-technical" href="#\/x\/specs\/shop" id="part-shop".*?<ul><li><a class="d-box/s);
+  assert.match(viewOf(html), /<li class="d-holder"><a class="d-name d-grouping" href="#\/x\/specs\/shop" id="part-shop".*?<ul><li><a class="d-box/s);
   assert.match(viewOf(html), /<rect class="d-frame"/);
 });
 
