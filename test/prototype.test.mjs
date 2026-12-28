@@ -91,7 +91,7 @@ test('start: one to eight steps, a command without anything hidden, and a port t
   ]) one((d, s, start) => { start.steps[1].command = command; }, /^2\.json, start step 2: "command" must be one line without hidden characters/);
   one((d, s, start) => { start.steps[1].command = 'a'.repeat(201); }, /^2\.json, start step 2: "command" is 201 characters/);
   one((d, s, start) => { start.steps[1].command = ''; }, /^2\.json, start step 2: "command" must be a command or null/);
-  assert.deepEqual(problems(changed((d, s, start) => { start.steps[1].command = `echo "Bestelling café" ${'a'.repeat(177)}`; })), []);
+  assert.deepEqual(problems(changed((d, s, start) => { start.steps[1].command = `echo "Order café" ${'a'.repeat(177)}`; })), []);
   for (const port of ['4400', 4400.5, 1023, 65536]) one((d, s, start) => { start.port = port; }, /^2\.json, start: "port" must be a whole number/);
   for (const port of [4317, 4318]) one((d, s, start) => { start.port = port; }, /is the board's or the demo's/);
   one((d, s, start) => { start.port = 5001; }, /is the board's or the demo's/, { ports: portsOf(5000) });
@@ -147,7 +147,7 @@ before(async () => {
   base = await mkdtemp(join(tmpdir(), 'prototype-'));
   project = join(base, 'shop');
   for (const file of context.files) await put(file);
-  await put('prototype/Bestel café.html');
+  await put('prototype/Order café.html');
   await put('src/app.js');
   git('init', '-q');
   git('add', '.');
@@ -160,7 +160,7 @@ test('Git says what is in the folder on a commit, with spaces and accents as the
   const found = await lookInGit(project, 'prototype', commit);
   assert.equal(found.tracked, true);
   assert.equal(found.prefix, 'prototype');
-  assert.deepEqual(found.files.map((f) => f.normalize('NFC')).sort(), ['prototype/Bestel café.html', ...context.files].sort());
+  assert.deepEqual(found.files.map((f) => f.normalize('NFC')).sort(), ['prototype/Order café.html', ...context.files].sort());
   assert.equal((await lookInGit(project, 'prototype', 'f'.repeat(40))).files, null);
   assert.equal((await lookInGit(base, 'shop', null)).tracked, false);
   assert.match((await lookInGit(join(base, 'nowhere'), 'prototype', null)).failed, /./);
@@ -199,7 +199,7 @@ test('`team.mjs prototype` and `check-prototype` from the command line', async (
   await mkdir(dir, { recursive: true });
   const good = structuredClone(template);
   good.commit = commit;
-  good.quiet.push('prototype/Bestel café.html');
+  good.quiet.push('prototype/Order café.html');
   const save = (n, data) => writeFile(join(dir, `${n}.json`), typeof data === 'string' ? data : JSON.stringify(data));
   await writeFile(join(here, 'data', 'shop', 'map.md'), '# Parts\n\n## Shop\nThe shop.\n- place: middle\n');
 
@@ -217,7 +217,7 @@ test('`team.mjs prototype` and `check-prototype` from the command line', async (
     assert.equal(e.code, 1);
     assert.match(e.stderr, /The stories in 2\.json are not right yet:\n/);
     assert.match(e.stderr, /^- Story P2: it was in an earlier version/m);
-    assert.match(e.stderr, /^- 2\.json: 1 file\(s\).*prototype\/Bestel café\.html/m);
+    assert.match(e.stderr, /^- 2\.json: 1 file\(s\).*prototype\/Order café\.html/m);
     assert.match(e.stderr, /^- Story P1: there is no ticket #12/m);
     return true;
   });
