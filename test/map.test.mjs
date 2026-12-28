@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { asQuestion, layout, parseMap } from '../public/map.js';
+import { asQuestion, layout, modulesOf, parseMap } from '../public/map.js';
 import { specsHtml } from '../public/specs.js';
 import { fixInstructions, reviewedInstructions, reviewedSignal } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
@@ -24,10 +24,40 @@ const page = (text, item = null) => specsHtml({ id: 'x', code: 'K7QF', name: 'X'
 test('the template is a map without mistakes', () => {
   const map = parseMap(template);
   assert.deepEqual(map.problems, []);
-  assert.deepEqual([map.flows.length, map.parts.length, map.links.length, map.decisions.length, map.proposed.length, map.withdrawn.length, map.questions.length], [2, 3, 1, 1, 1, 1, 3]);
+  assert.deepEqual([map.flows.length, map.parts.length, map.links.length, map.decisions.length, map.proposed.length, map.withdrawn.length, map.questions.length], [2, 5, 3, 1, 1, 1, 3]);
   assert.deepEqual(map.questions[2].options.map((o) => [o.text, o.advised]), [['30 days.', true], ['14 days, what the law asks.', false]]);
   assert.equal(map.parts[2].parent, 'our-part');
   assert.deepEqual(parseMap(template.replaceAll('\n', '\r\n')).problems, []);
+});
+
+const named = (map) => modulesOf(map).map((m) => [m.part.name, m.parent?.name ?? null]);
+
+test('a module is a part marked with the word, in the order of the map, with the part it stands in', () => {
+  const map = parseMap('# Parts\n## Lemon Shop\n- place: middle\n## Till\n- place: in Lemon Shop, module\n## Rights check\n- place: in Lemon Shop\n## Stock\n- place: middle, Module\n## Labels\n- place: in Lemon Shop\n- place: module');
+  assert.deepEqual(map.problems, []);
+  assert.deepEqual(named(map), [['Till', 'Lemon Shop'], ['Stock', null], ['Labels', 'Lemon Shop']]);
+  assert.equal(map.parts[2].module, false);
+  const unmarked = parseMap('# Parts\n## Lemon Shop\n- place: middle\n## Till\n- place: in Lemon Shop');
+  assert.deepEqual([unmarked.problems, modulesOf(unmarked)], [[], []]);
+});
+
+test('a part that is outside is no module, and the rest of the map still reads', () => {
+  for (const place of ['- place: left, outside, module', '- place: left, module, outside', '- place: left, module\n- place: outside']) {
+    const map = parseMap(`# Parts\n## Supplier\n${place}\n## Till\n- place: middle, module\n- from Supplier: lemons`);
+    assert.deepEqual(map.problems, [{ line: 2 + place.split('\n').length, text: '"Supplier" is outside, so it is no module of the product.' }]);
+    assert.deepEqual([named(map), map.links.length], [[['Till', null]], 1]);
+  }
+});
+
+test('the template shows two modules and a part inside the same part that is none', () => {
+  const map = parseMap(template);
+  assert.deepEqual(map.problems, []);
+  assert.deepEqual(named(map), [['Orders', 'Our part'], ['Payments', 'Our part']]);
+  assert.deepEqual(map.parts.filter((p) => p.parent === 'our-part' && !p.module).map((p) => p.name), ['Who may do what']);
+  for (const { part } of modulesOf(map)) {
+    assert.ok(part.does.length && part.never.length && part.technical.length, part.name);
+    assert.ok(map.links.some((l) => l.from === part.slug || l.to === part.slug), part.name);
+  }
 });
 
 test('a mistake is reported with its line, and the rest is still there', () => {
