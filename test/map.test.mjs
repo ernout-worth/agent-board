@@ -41,6 +41,14 @@ test('a module is a part marked with the word, in the order of the map, with the
   assert.deepEqual([unmarked.problems, modulesOf(unmarked)], [[], []]);
 });
 
+test('only the word "module" counts', () => {
+  const inside = parseMap('# Parts\n## Module Shop\n- place: middle\n## Till\n- place: in Module Shop');
+  assert.deepEqual([inside.problems, modulesOf(inside)], [[], []]);
+  assert.equal(inside.parts[1].parent, 'module-shop');
+  const plural = parseMap('# Parts\n## Till\n- place: middle, modules');
+  assert.deepEqual([plural.problems.map((p) => p.line), modulesOf(plural)], [[3], []]);
+});
+
 test('a part that is outside is no module, and the rest of the map still reads', () => {
   for (const place of ['- place: left, outside, module', '- place: left, module, outside', '- place: left, module\n- place: outside']) {
     const map = parseMap(`# Parts\n## Supplier\n${place}\n## Till\n- place: middle, module\n- from Supplier: lemons`);

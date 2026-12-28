@@ -1,8 +1,10 @@
 // Every review round is kept, because a new report and a new request to fix overwrite the one before:
 // data/<project>/reviews/rounds/<pr>-<commit>[-security].json and data/<project>/fixes/rounds/<pr>-<commit>.json.
 // One copy per commit. `roundsOf` says from them how often a ticket went back to the coder.
+// A copy of a request with `late` was made after the request was saved: earlier requests of its pull request may be lost.
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readReviewAnswers } from './review-answers.mjs';
 import { createJson, saveJson } from './store.mjs';
 
 const reportDir = (root, id) => join(root, 'data', id, 'reviews', 'rounds');
@@ -27,8 +29,8 @@ const readJson = async (file) => {
   }
 };
 
-/** A request to fix that sends the ticket back to the coder. One with only a merge conflict does not: that is a conflict. */
-const isRound = (fix) => Boolean(fix && fix.kind !== 'reviewed' && (fix.findings?.length || fix.securityFindings?.length || fix.answers?.length || fix.note));
+/** A request to fix that sends the ticket back to the coder. Not one with only a merge conflict, and not one that went out of date before it was sent. */
+const isRound = (fix) => Boolean(fix && fix.kind !== 'reviewed' && fix.status !== 'outdated' && (fix.findings?.length || fix.securityFindings?.length || fix.answers?.length || fix.note));
 
 /** Keeps this report as the copy of its commit; a later version about the same commit replaces it. */
 export async function keepReport(root, id, pr, report, security = false) {
@@ -65,16 +67,38 @@ export async function keepReports(root, id, { reports = {}, security = {} }) {
 const fixFile = (root, id, fix) => join(fixDir(root, id), reportName(fix.pr, commitOf(fix)));
 
 /**
- * Keeps a copy of a request to fix. "My review is done" is none. A copy of a request that sends the ticket back stays when
- * the new request about the same commit does not (only a conflict), or when the old one was sent and the new one is not yet.
+ * Keeps a copy of a request to fix. "My review is done" is none. A request that went out of date leaves no copy. The copy
+ * of a sent request that sends the ticket back stays when the new one about the same commit is not sent, or sends nothing back.
  */
 export async function keepFix(root, id, fix) {
   if (fix.kind === 'reviewed' || !commitOf(fix)) return;
+  if (fix.status === 'outdated') return dropFix(root, id, fix);
   const file = fixFile(root, id, fix);
   const old = await readJson(file);
-  if (old && isRound(old) && (!isRound(fix) || (old.status === 'sent' && fix.status !== 'sent'))) return;
+  if (old?.status === 'sent' && isRound(old) && (fix.status !== 'sent' || !isRound(fix))) return;
   await mkdir(fixDir(root, id), { recursive: true });
-  await saveJson(file, fix);
+  await saveJson(file, old?.late && old.requestedAt === fix.requestedAt ? { ...fix, late: true } : fix);
+}
+
+/**
+ * As `keepReports`, for the requests to fix: makes the copy that is missing or behind. `fixes` is as `readFixes` gives them.
+ * Returns a notice for each copy that could not be made; the request itself is not touched.
+ */
+export async function keepFixes(root, id, fixes = {}) {
+  const notices = [];
+  for (const fix of Object.values(fixes)) {
+    if (fix.kind === 'reviewed' || fix.status === 'outdated' || !commitOf(fix)) continue;
+    try {
+      const copy = await readJson(fixFile(root, id, fix));
+      if (!copy) {
+        await mkdir(fixDir(root, id), { recursive: true });
+        await createJson(fixFile(root, id, fix), { ...fix, late: true });
+      } else if (copy.requestedAt !== fix.requestedAt || copy.status !== fix.status) await keepFix(root, id, fix);
+    } catch (e) {
+      notices.push(`The board could not keep a copy of the request to fix PR #${fix.pr}: ${e.message}`);
+    }
+  }
+  return notices;
 }
 
 /** The user withdrew this request: its copy goes too, unless it was sent. */
@@ -83,19 +107,19 @@ export async function dropFix(root, id, fix) {
   const file = fixFile(root, id, fix);
   const copy = await readJson(file);
   // The copy can be of an earlier request about the same commit that was sent; that one stays.
-  if (copy && copy.requestedAt === fix.requestedAt) await rm(file, { force: true });
+  if (copy && copy.requestedAt === fix.requestedAt && copy.status !== 'sent') await rm(file, { force: true });
 }
 
 /**
- * Everything `roundsOf` needs: `byPr` is { [pr]: { reports, security, fixes, request, broken } }. `reports` and `security`
+ * Everything `roundsOf` needs: `byPr` is { [pr]: { reports, security, fixes, request, answers, broken } }. `reports` and `security`
  * are the copies, oldest first; the last report on disk is the newest word about its commit. `request` is the request on
- * disk when its commit has no copy. `last` is what `readReports` and `readFixes` give. A copy that can't be read is named
+ * disk when its commit has no copy. `answers` are the user's answers to the questions of the reports. `last` is what `readReports` and `readFixes` give. A copy that can't be read is named
  * in `notices`, and its pull request is `broken`.
  */
 export async function readRounds(root, id, last = {}) {
   const byPr = {};
   const notices = [];
-  const of = (pr) => (byPr[pr] ??= { reports: [], security: [], fixes: [], request: null, broken: false });
+  const of = (pr) => (byPr[pr] ??= { reports: [], security: [], fixes: [], request: null, answers: [], broken: false });
   const readCopy = async (file, pr) => {
     try {
       return await readJson(file);
@@ -132,44 +156,92 @@ export async function readRounds(root, id, last = {}) {
   for (const [pr, fix] of Object.entries(last.fixes ?? {})) {
     if (!of(pr).fixes.some((f) => f.headSha === fix?.headSha)) of(pr).request = fix;
   }
+  for (const [pr, answers] of Object.entries(await readReviewAnswers(root, id))) of(pr).answers = answers;
   return { byPr, notices };
+}
+
+const findingsOf = (report) => (Array.isArray(report?.findings) ? report.findings : []);
+const isOpen = (finding) => finding?.status !== 'resolved';
+
+/**
+ * Do the reports and answers tell that solving this finding took a change? A question can be closed without one, so only a
+ * picked answer that asks a change says so. Gives 'no' when the answer asks nothing of the pull request, and else true or false.
+ */
+function askedChange(finding, sha, answers) {
+  if (finding.severity !== 'question') return true;
+  const given = answers.filter((a) => a.question === finding.title);
+  const answer = given.findLast((a) => a.headSha === sha) ?? given.at(-1);
+  if (answer && ['nothing', 'later'].includes(answer.asks)) return 'no';
+  return Boolean(answer && answer.asks === 'fix' && !answer.own);
 }
 
 /**
  * How often the ticket of this pull request went back to the coder: the number of different commits for which a fix was
  * asked, or whose findings a later report calls resolved. `byPr` is what `readRounds` gives.
- * Returns { rounds, atLeast }; `atLeast` when there may have been more: something is from before the copies were kept, or a copy can't be read.
+ * Returns { rounds, atLeast }; `atLeast` when there may have been more: the reports can't tell, something is from before
+ * the copies were kept, or a copy can't be read.
  */
 export function roundsOf(pr, byPr) {
-  const { reports = [], security = [], fixes = [], request = null, broken = false } = byPr[pr] ?? {};
+  const { reports = [], security = [], fixes = [], request = null, answers = [], broken = false } = byPr[pr] ?? {};
   const commits = new Set(fixes.filter(isRound).map((f) => f.headSha));
-  let atLeast = broken;
+  let atLeast = broken || fixes.some((f) => f.late && isRound(f));
   if (isRound(request)) {
     commits.add(request.headSha);
     atLeast = true;
   }
 
   const reviewed = new Set();
+  const doubtful = new Set(); // commits that may or may not have gone back
   let unknown = false; // a finding is resolved and no earlier report says about which commit it was
   for (const list of [reports, security]) {
     const earlier = [];
-    const resolved = new Set();
+    const resolved = new Set(); // titles that are solved and not open again
     for (const report of list) {
-      const findings = Array.isArray(report?.findings) ? report.findings : [];
+      const findings = findingsOf(report);
       const before = earlier.filter((r) => r.headSha !== report?.headSha);
+      const previous = before.at(-1);
+      // Open in the report before this one and not named in this one: it can stand here under another title.
+      const gone = findingsOf(previous).filter((x) => isOpen(x) && !findings.some((f) => f?.title === x?.title));
+      // Open here under a title the report before did not have: that can be where it went instead.
+      const renamed = findings.some((f) => isOpen(f) && !findingsOf(previous).some((x) => x?.title === f?.title));
+      const solvedBefore = resolved.size > 0;
       for (const f of findings) {
-        if (f?.status !== 'resolved' || resolved.has(f.title)) continue;
+        if (isOpen(f)) {
+          resolved.delete(f?.title); // it came back: solving it again is another round
+          continue;
+        }
+        if (resolved.has(f.title)) continue;
         resolved.add(f.title);
-        // The newest earlier report that had it open; a finding under another title counts for the report before this one.
-        const open = before.findLast((r) => r.findings?.some((x) => x?.title === f.title && x.status !== 'resolved'));
-        const commit = (open ?? before.at(-1))?.headSha;
-        if (commit) commits.add(commit);
-        else unknown = true;
+        // The newest earlier report that had it open.
+        const open = before.findLast((r) => findingsOf(r).some((x) => x?.title === f.title && isOpen(x)));
+        let commit = open?.headSha;
+        let asked = askedChange(f, commit, answers);
+        if (asked === 'no') continue;
+        if (!open) {
+          if (!previous) {
+            if (asked) unknown = true;
+            else atLeast = true;
+            continue;
+          }
+          // A title no earlier report had open. It is either one of those that are gone now, or a solved one said in other words.
+          const was = gone.pop();
+          if (!was) {
+            if (!solvedBefore) atLeast = true;
+            continue;
+          }
+          commit = previous.headSha;
+          asked = askedChange(was, commit, answers);
+          if (asked === 'no') continue;
+          asked &&= !renamed;
+        }
+        if (!commit) unknown = true;
+        else (asked ? commits : doubtful).add(commit);
       }
       earlier.push(report ?? {});
       if (report?.headSha) reviewed.add(report.headSha);
     }
   }
+  if ([...doubtful].some((c) => !commits.has(c))) atLeast = true;
   // The round nobody can place came before the oldest report. A counted commit without a report can be that one.
   if (unknown) {
     atLeast = true;

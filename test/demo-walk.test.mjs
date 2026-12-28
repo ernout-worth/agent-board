@@ -3,8 +3,13 @@
 // the demo and what shows it on the page. A part the server gives and the list does not have fails too. Everything here is invented.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { WINDOW } from '../src/review-stats.mjs';
 import { demoProject } from './demo.mjs';
 
 /* ---------- just enough of a page ---------- */
@@ -34,11 +39,15 @@ const pages = {}; // project id -> { home, specs, …, bar, tabs, problems, sync
 let overview;
 let overviewPage;
 let server;
+let copy; // the demo runs from a copy of the board, so what it writes shows, and never lands in this one
 let said = '';
 
 before(async () => {
   const port = 20000 + Math.floor(Math.random() * 30000);
-  server = spawn(process.execPath, ['server.mjs', '--demo'], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, PORT: String(port), AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  copy = await mkdtemp(join(tmpdir(), 'agent-board-walk-'));
+  const here = fileURLToPath(new URL('..', import.meta.url));
+  for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs')]) await cp(join(here, f), join(copy, f), { recursive: true });
+  server = spawn(process.execPath, ['server.mjs', '--demo'], { cwd: copy, env: { ...process.env, PORT: String(port), AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
   server.stderr.on('data', (chunk) => (said += chunk));
   await new Promise((resolve, reject) => {
     server.stdout.once('data', resolve);
@@ -83,7 +92,14 @@ before(async () => {
   overviewPage = { view: element('view').innerHTML, sync: element('sync').textContent };
 });
 // Only the server this test started, by its own process.
-after(() => server?.kill());
+after(async () => {
+  if (server && server.exitCode === null) {
+    const gone = new Promise((resolve) => server.once('exit', resolve));
+    server.kill();
+    await gone;
+  }
+  if (copy) await rm(copy, { recursive: true, force: true });
+});
 
 /* ---------- the parts ---------- */
 const has = (html, ...texts) => texts.every((t) => String(html).includes(t));
@@ -264,12 +280,36 @@ test('the project that cannot be read opens with what could not be read, and no 
   assert.equal(said, '');
 });
 
-test('the reviews of the demo tickets are in the list on Home, and every invented older one is older than they are', () => {
+test('the list of reviews on Home is in order of date, and the reviews of the demo tickets come first and are counted', () => {
   const { reviewStats, cards } = answers.demo;
   const own = cards.filter((c) => c.report || c.securityReport).map((c) => c.pr.number);
   for (const pr of own) assert.match(pages.demo.home, new RegExp(`PR #${pr}</a><span class="bar"`));
-  const at = (mine) => reviewStats.prs.filter((p) => own.includes(p.pr) === mine).map((p) => Date.parse(p.at));
-  assert.ok(Math.max(...at(false)) < Math.min(...at(true)));
+  const at = reviewStats.prs.map((p) => Date.parse(p.at));
+  assert.deepEqual(at, [...at].sort((a, b) => b - a));
+  // The table per kind counts the last ones of this list.
+  assert.deepEqual(reviewStats.prs.slice(0, own.length).map((p) => p.pr).sort(), [...own].sort());
+  assert.ok(own.length <= WINDOW);
+  const shown = [...pages.demo.home.matchAll(/PR #(\d+)<\/a><span class="bar"/g)].map((m) => Number(m[1]));
+  assert.deepEqual(shown, reviewStats.prs.slice(0, shown.length).map((p) => p.pr));
+});
+
+/* ---------- what the demo serves and keeps ---------- */
+test('the demo serves the design and the file of a brief that the page links to', async () => {
+  assert.match(await (await fetch('/designs/demo/checkout.html')).text(), /Invented screen of the demo shop/);
+  assert.equal((await (await fetch('/api/projects/library/files/library/lending.txt')).json()).text, 'Ask, borrow, bring back.');
+});
+
+test('saving a file in the demo is refused', async () => {
+  const { url } = await fetch('/api/projects');
+  const origin = new URL(url).origin;
+  const res = await fetch('/api/projects/library/files/loans/add', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'loans.txt', text: 'Invented.' }) });
+  assert.equal(res.status, 409);
+  assert.equal(await res.text(), 'The demo keeps no files.');
+});
+
+// After the walk: every project, its file and its design have been asked for.
+test('running the demo leaves nothing in data/', () => {
+  assert.equal(existsSync(join(copy, 'data')), false);
 });
 
 /* ---------- the numbers ---------- */
