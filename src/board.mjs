@@ -57,6 +57,12 @@ export function parseBrief(text, slug) {
   };
 }
 
+/** The most tickets one coder builds together (a bundle). */
+export const BUNDLE_MAX = 3;
+
+/** The keys a title starts with, before "·" or ":": "PW-1, PW-2 · Two things". */
+const startKeys = (title = '') => keysInTitle(/^[A-Z][A-Z0-9]*-\d+[^·:]*(?=[·:])/.exec(title)?.[0] ?? '');
+
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -179,13 +185,16 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
     };
   };
 
-  // A PR belongs to the issues it closes. One that closes none goes by the keys its title starts with.
+  // A PR belongs to the issues it closes. One that closes none goes by the keys its title starts with. A title that starts with the
+  // keys of a bundle counts beside what it closes: a forgotten `Closes` line leaves that ticket on the pull request, marked as not closing.
   const numberOf = new Map(issues.filter((i) => !isEpic(i) && !isLoneFeedback(i) && !isLoneIdea(i)).map((i) => [keyOf(i), i.number]));
   const ticketsOf = new Map(
     prs.map((p) => {
       const closes = p.closes.filter((n) => byNumber.has(n));
-      const start = /^[A-Z][A-Z0-9]*-\d+[^·:]*(?=[·:])/.exec(p.title)?.[0] ?? '';
-      return [p, closes.length ? closes : [...keysInTitle(start)].map((k) => numberOf.get(k)).filter(Boolean)];
+      const keys = startKeys(p.title);
+      const titled = [...keys].map((k) => numberOf.get(k)).filter(Boolean);
+      const bundle = keys.size > 1 && keys.size <= BUNDLE_MAX;
+      return [p, !closes.length ? titled : bundle ? [...new Set([...closes, ...titled])] : closes];
     }),
   );
   const prsFor = (n) =>
@@ -285,6 +294,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
     });
   }
 
+  holdTogether(cards);
+
   // What each ticket holds up: the reverse of "depends on".
   for (const card of cards) {
     card.unblocks = cards
@@ -319,6 +330,35 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   }
 
   return { columns: COLUMNS, cards, epics };
+}
+
+/**
+ * Tickets that are built together name each other in `together`, so their cards move as one. An open or merged pull request says which
+ * they are: its tickets. Before there is one, the coder's session does: its title starts with the keys of two or three tickets.
+ * What one of them waits on within the bundle is nothing to wait for; what one waits on outside it, holds them all.
+ */
+function holdTogether(cards) {
+  const builtBy = (card) => {
+    if (card.pr && card.pr.state !== 'CLOSED') return `pr-${card.pr.number}`;
+    // The newest session that is named after this ticket: one started for it alone takes it out of the bundle.
+    const session = card.key && card.sessions.find((s) => !s.isArchived && startKeys(s.title).has(card.key.toUpperCase()));
+    const n = session ? startKeys(session.title).size : 0;
+    return n > 1 && n <= BUNDLE_MAX ? session.id : null;
+  };
+  const bundles = new Map();
+  for (const card of cards) {
+    card.together = [];
+    const by = card.number != null && builtBy(card);
+    if (by) bundles.set(by, [...(bundles.get(by) ?? []), card]);
+  }
+  for (const bundle of [...bundles.values()].filter((b) => b.length > 1)) {
+    const inside = new Set(bundle.map((c) => c.number));
+    const outside = [...new Map(bundle.flatMap((c) => c.waitsOn).filter((d) => !inside.has(d.number)).map((d) => [d.ref, d])).values()];
+    for (const card of bundle) {
+      card.together = bundle.filter((c) => c !== card).sort((a, b) => a.number - b.number).map(({ id, key, name, number, url, wontClose }) => ({ id, key, name, number, url, wontClose }));
+      card.waitsOn = card.column === 'done' ? [] : outside;
+    }
+  }
 }
 
 /** Every dependency or epic item that points at another repository. */

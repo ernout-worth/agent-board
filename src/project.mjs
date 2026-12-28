@@ -1,5 +1,5 @@
 // Reads everything about one project and turns it into a board. Used by the server and by team.mjs.
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildBoard, externalRefs } from './board.mjs';
 import { readExternal, readDocs, readMap, readReadme, readReleases, readRepo } from './github.mjs';
@@ -13,6 +13,9 @@ import { readDesigns } from './designs.mjs';
 import { readPlans } from './start.mjs';
 import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.mjs';
 import { reviewStats } from './review-stats.mjs';
+import { momentReached, setupOf } from './setup-points.mjs';
+import { readSetupAnswers } from './setup-answers.mjs';
+import { isGitHubTrouble } from './team.mjs';
 
 /** A project that has no repository yet works from its own folder in data/. */
 export const dirOf = (project, root) => project.dir ?? join(root, 'data', project.id);
@@ -37,8 +40,19 @@ export async function readGitHub({ repo, account }) {
     mapUnread = e.message;
     return null;
   });
-  const [{ issues, prs, isPrivate }, readme, map, docs, releases] = await Promise.all([readRepo(repo, account), readReadme(repo, account), askMap, readDocs(repo, account), readReleases(repo, account)]);
-  return { issues, prs, isPrivate, readme, map, mapUnread, docs, releases, external: await readExternal(externalRefs(issues, repo), account) };
+  // The same for the documents and the releases document: the tabs stay away, and `docsUnread` and `releasesUnread` say why.
+  let docsUnread = null;
+  const askDocs = readDocs(repo, account).catch((e) => {
+    docsUnread = e.message;
+    return [];
+  });
+  let releasesUnread = null;
+  const askReleases = readReleases(repo, account).catch((e) => {
+    releasesUnread = e.message;
+    return null;
+  });
+  const [{ issues, prs, isPrivate }, readme, map, docs, releases] = await Promise.all([readRepo(repo, account), readReadme(repo, account), askMap, askDocs, askReleases]);
+  return { issues, prs, isPrivate, readme, map, mapUnread, docs, docsUnread, releases, releasesUnread, external: await readExternal(externalRefs(issues, repo), account) };
 }
 
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
@@ -55,4 +69,50 @@ export async function readProject(project, root) {
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: [...local.problems, ...local.notices] });
   return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft, gh.mapUnread), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+}
+
+/** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */
+async function findsDesigns(project, root) {
+  const { designs, notices } = await readDesigns(designPlaces(project, root));
+  if (designs.length) return true;
+  if (notices.length) return { unread: notices.join(' ') };
+  // A project folder that is not there says nothing about the designs in it.
+  if (project.designs && !(await stat(dirOf(project, root)).then(() => true, () => false))) return { unread: `The project folder ${dirOf(project, root)} is not there, so its designs could not be read.` };
+  return false;
+}
+
+/** What a project has set up: every point with where it stands, the count, and `reached`, the moment it has come to. Reads only; nothing is saved. */
+export async function readSetup(project, root) {
+  let gh = null;
+  let githubUnread = null;
+  try {
+    gh = await readGitHub(project);
+  } catch (e) {
+    if (!isGitHubTrouble(e)) throw e;
+    const why = (e.stderr || e.message).trim().split('\n').pop();
+    githubUnread = why.startsWith('GitHub could not be read') ? why : `GitHub could not be read: ${why}`;
+  }
+  const [briefs, designs, { answers, broken }] = await Promise.all([readBriefs(join(root, 'data', project.id, 'briefs')), findsDesigns(project, root), readSetupAnswers(root, project.id)]);
+  const board = gh && buildBoard({ repo: project.repo ?? '', ...gh, sessions: [], reports: {} });
+  const finished = Boolean(board?.epics.some((e) => {
+    const tickets = board.cards.filter((c) => c.epic === e.number);
+    return tickets.length && tickets.every((c) => c.column === 'done');
+  }));
+  const releasesUnread = githubUnread ?? gh.releasesUnread;
+  const docsUnread = githubUnread ?? gh.docsUnread;
+  // A document that is there but too large to show, or not text, has no text. That is not "no document".
+  const releases = gh?.releases && gh.releases.doc.text == null ? { unread: 'docs/releases.md is too large, or is not text, to read.' } : gh?.releases?.doc.text ?? null;
+  const facts = {
+    roles: project.roles ?? [],
+    hasRepo: Boolean(project.repo),
+    isPrivate: gh?.isPrivate,
+    prototype: project.prototype,
+    securityDoc: docsUnread ? null : gh.docs.some((t) => t.id === 'security'),
+    designs,
+    releases: releasesUnread ? { unread: releasesUnread } : releases,
+    githubUnread,
+  };
+  // What GitHub did not say counts as not reached: a repository is there all the same.
+  const reached = momentReached({ approved: briefs.some((b) => b.status === 'approved'), hasRepo: facts.hasRepo, finished });
+  return { ...setupOf({ facts, answers, broken, reached }), facts, reached, broken, githubUnread };
 }

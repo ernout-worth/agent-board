@@ -174,6 +174,7 @@ const CARD_PARTS = {
   securityReport: someCard('securityReport', (c, panel) => has(section(panel, 'Security report'), escaped(c.securityReport.summary))),
   securityCurrent: someCard('securityCurrent', (c, panel) => has(panel, 'data-pick-security=')),
   securitySessions: someCard('securitySessions', (c, panel) => has(section(panel, 'Security report'), escaped(c.securitySessions[0].title))),
+  together: someCard('together', (c, panel, p) => has(panel, '<p class="together">Together with ', `href="#/demo/board/${c.together[0].id}"`) && has(p.board, `Together with ${c.together[0].key}`)),
   unblocks: someCard('unblocks', (c, panel) => has(section(panel, 'Unblocks'), escaped(c.unblocks[0].name))),
   epic: someCard('epic', (c, panel, p, d) => has(p.board, `<h3>${escaped(d.epics.find((e) => e.number === c.epic).name)}</h3>`)),
   brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),
@@ -283,7 +284,8 @@ test('the project that cannot be read opens with what could not be read, and no 
 
 test('the list of reviews on Home is in order of date, and the reviews of the demo tickets come first and are counted', () => {
   const { reviewStats, cards } = answers.demo;
-  const own = cards.filter((c) => c.report || c.securityReport).map((c) => c.pr.number);
+  // The cards of a bundle share one pull request.
+  const own = [...new Set(cards.filter((c) => c.report || c.securityReport).map((c) => c.pr.number))];
   for (const pr of own) assert.match(pages.demo.home, new RegExp(`PR #${pr}</a><span class="bar"`));
   const at = reviewStats.prs.map((p) => Date.parse(p.at));
   assert.deepEqual(at, [...at].sort((a, b) => b - a));

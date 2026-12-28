@@ -1,14 +1,14 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { MERGED_HERE, approveButton, conflictPickHtml, conflictUnknownHtml, explainHtml, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, verdictOf, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, verdictHtml, verdictOf, waitsLineHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
-import { SEVERITY, findingHtml, securitySection } from './report-view.js';
+import { findingHtml, securitySection, severityTagHtml } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
 /** The verdict: it stays right above "Your decision". */
@@ -26,7 +26,7 @@ function summaryHtml(card) {
 function reportHtml(card) {
   const rep = card.report;
   if (!rep) return '';
-  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null, outcomeOf(card.outcomes, 'review', x.title))).join('') || '<p>No findings.</p>'}
+  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null, outcomeOf(card.outcomes, 'review', x.title), card.column === 'review')).join('') || '<p>No findings.</p>'}
     ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
@@ -35,7 +35,7 @@ let draft = { id: null };
 /** The security ticks are set again when a new security report arrives; the rest of the draft stays. */
 const importantOf = (card) => new Set(securityPicksOf(card.securityReport, card.securityCurrent).flatMap(({ f, i }) => (f.severity === 'important' ? [i] : [])));
 function draftFor(card) {
-  const id = `${state.data.id}/${card.id}/${card.pr.headSha}`;
+  const id = `${state.data.id}/${bundleOf(card)[0].id}/${card.pr.headSha}`;
   const securityId = card.securityCurrent ? `${card.securityReport?.createdAt}` : '';
   if (draft.id !== id) {
     const picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
@@ -67,14 +67,14 @@ function decisionHtml(card, r, d) {
     const left = count ? ` ${count === 1 ? 'One finding is' : `${count} findings are`} still open.` : '';
     const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected.` : ''}`;
     const stays = staysOpenText(card);
+    const waits = card.waitsOn.length ? ` ${card.together?.length ? 'These tickets still wait' : 'The ticket still waits'} on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
     // What security does to the verdict is said again here: the mark above may be scrolled out of view.
     const why = verdictOf(card)?.why;
     const warning = why ? ` ${esc(why)}` : '';
-    const waits = card.waitsOn.length ? ` The ticket still waits on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
-    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${warning}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
+    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${goesAlongText(card)}${left}${warning}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
-  const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span>${esc(f.title)}</span></label>${explainHtml(f, i)}</li>`).join('');
+  const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> ${severityTagHtml(f)} <span>${esc(f.title)}</span></label>${explainHtml(f, i)}</li>`).join('');
   const fromSecurity = securityPicksHtml(security, off);
   const older = securityOlderHtml(card);
   const to = `${state.data.id}/prs/${pr.number}`;
@@ -136,12 +136,14 @@ export function ticketHtml(card, d, r) {
   const sessions = agents(card.sessions);
   const pr = card.pr;
   const section = (title, html) => (html ? `<section><h3>${title}</h3>${html}</section>` : '');
+  const others = (card.together ?? []).map((t) => `<a href="${esc(href({ ...r, item: t.id }))}">${esc(t.key ? `${t.key} · ${t.name}` : t.name)}</a>`).join(', ');
   return `<header class="panel-head">
       <p><span class="ref">${esc(refOf(card))}</span> <span class="tag state-${card.column}">${esc(column)}</span></p>
       <button type="button" class="quiet" data-close>Close</button>
       <h2 id="panel-title">${esc(card.name)}</h2>
       <p>${card.number ? link(card.url, `Issue #${card.number} on GitHub`) : `<span class="muted">${card.brief ? esc(card.brief.path) : 'This PR closes no issue.'}</span>`}</p>
     </header>
+    ${others ? `<p class="together">Together with ${others}. ${card.pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}
     ${card.column === 'review' ? aboutHtml(card.report) : ''}
     ${section('Agent', card.brief ? '' : sessions ? `<ul class="plain">${sessions}</ul>` : `<p class="muted">${card.column === 'ready' || card.column === 'brief' ? 'Nobody has started on this yet.' : 'No session matches this ticket. The work was probably done inside another session.'}</p>`)}
     ${section('Pull request', pr && `<p>${link(pr.url, `#${pr.number} ${pr.title}`)}</p>
@@ -193,11 +195,13 @@ async function act(card, action) {
 async function afterMerge(card, project) {
   justMerged.add(card.pr.url);
   const onHome = { project, view: 'home' };
-  const url = href({ ...onHome, item: card.id });
+  // A bundle has one row, which links to one of its tickets: not always the one that was open.
+  const urls = [card, ...(card.together ?? [])].map((c) => href({ ...onHome, item: c.id }));
+  const url = urls.find((u) => rowPlace(u) >= 0) ?? urls[0];
   const place = rowPlace(url);
   await load();
   loadOverview(); // its rows and its number are read again too
-  sayMerged(project, `${refOf(card)} was merged`);
+  sayMerged(project, card.together?.length ? `${ticketsText(card)} were merged` : `${refOf(card)} was merged`);
   const r = route();
   // Meanwhile the user may have closed the panel or opened something else: that stays as it is.
   const open = r.project === project && r.item === card.id;

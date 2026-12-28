@@ -1,10 +1,10 @@
 // The rows of "Waiting for you", for Home and for the overview. Text in, text out: the project is the one the rows belong to.
-import { waitingBriefHtml, waitingChatHtml, waitingChoiceHtml, waitingReviewHtml } from './decision.js';
+import { rowNameHtml, waitingBriefHtml, waitingChatHtml, waitingChoiceHtml, waitingReviewHtml } from './decision.js';
 import { esc } from './markdown.js';
 import { ago, href, inlineMd, openFindings } from './shared.js';
 
 /** One ticket as a row: its key and name as a link to the ticket, with a note after it. The ticket opens on top of Home of its project. */
-export const cardRowHtml = (project, c, note) => `<li><a href="${esc(href({ project, view: 'home', item: c.id }))}">${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}</a>${note ? `<span class="muted">${esc(note)}</span>` : ''}</li>`;
+export const cardRowHtml = (project, c, note) => `<li><a href="${esc(href({ project, view: 'home', item: c.id }))}">${rowNameHtml(c)}</a>${note ? `<span class="muted">${esc(note)}</span>` : ''}</li>`;
 
 /** "and 2 more on the board", or nothing. */
 export const toBoardHtml = (project, n) => (n > 0 ? `<p class="muted">and ${n} more on the <a href="${esc(href({ project, view: 'board' }))}">board</a></p>` : '');
