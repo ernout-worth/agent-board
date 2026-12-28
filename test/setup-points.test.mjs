@@ -109,7 +109,7 @@ const a = process.argv.slice(2);
 const fail = (why) => { console.error('gh: invented ' + why); process.exit(1); };
 const say = (repository) => console.log(JSON.stringify({ data: { repository } }));
 const query = a.find((x) => x.startsWith('query=')) ?? '';
-const blob = (text) => ({ oid: 'x', byteSize: text.length, isBinary: false, isTruncated: false, text });
+const blob = (text) => ({ oid: 'x', byteSize: s.releasesSize ?? text.length, isBinary: false, isTruncated: false, text });
 const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
 if (s.down) fail('HTTP 502');
 else if (a[1]?.endsWith('/contents/docs/map.md')) fail('HTTP 404');
@@ -151,9 +151,12 @@ async function board() {
   for (const name of ['team.mjs', 'src', 'public', 'team/settings.json']) await cp(join(root, name), join(dir, name), { recursive: true });
   const project = join(dir, 'shop-folder');
   await mkdir(join(project, 'sketches'), { recursive: true });
+  await mkdir(join(project, 'proto'));
   const projects = [
     { id: 'shop', name: 'Shop', code: 'S1', repo: 'o/shop', dir: project, designs: 'sketches', roles: ['security'] },
     { id: 'idea', name: 'Idea', code: 'I1' },
+    { id: 'plain', name: 'Plain', code: 'P1', repo: 'o/plain', dir: project, prototype: 'proto' },
+    { id: 'moved', name: 'Moved', code: 'M1', dir: join(dir, 'not-there'), designs: 'sketches' },
   ];
   const config = JSON.stringify({ port: 4999, projects });
   await writeFile(join(dir, 'config.json'), config);
@@ -178,8 +181,7 @@ test('looking at a project changes nothing: the same config.json and no new file
 
 test('the command reads what is there: a sketch, a finished epic, the releases document, and says what GitHub did not give', async () => {
   const [{ dir, project }, gh] = [await board(), await standIn()];
-  const issue = (number, over) => ({ number, title: `T-${number} · Invented`, url: 'u', state: 'CLOSED', stateReason: 'COMPLETED', body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', closedAt: '2026-01-02T00:00:00Z', labels: { nodes: [] }, subIssues: { nodes: [] }, ...over });
-  const epic = issue(1, { labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: [{ number: 2, repository: { nameWithOwner: 'o/shop' } }] } });
+  const epic = epicOf(2);
   await writeFile(join(project, 'sketches', 'a.html'), '<p>invented</p>');
   await gh.set({ issues: [epic, issue(2)], security: true, releases: releases('- `sandbox`: to try') });
   assert.match(await cli(dir, gh, 'shop'), /^Shop: 3 of 4 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
@@ -193,6 +195,74 @@ test('the command reads what is there: a sketch, a finished epic, the releases d
   assert.match(some, /Whether docs\/security\.md is there could not be read/);
   await gh.set({ down: true });
   assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not known\n.*\n {2}GitHub could not be read/);
+});
+
+const issue = (number, over) => ({ number, title: `T-${number} · Invented`, url: 'u', state: 'CLOSED', stateReason: 'COMPLETED', body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', closedAt: '2026-01-02T00:00:00Z', labels: { nodes: [] }, subIssues: { nodes: [] }, ...over });
+const epicOf = (...numbers) => epicIn('o/shop', ...numbers);
+const epicIn = (repo, ...numbers) => issue(1, { labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: numbers.map((number) => ({ number, repository: { nameWithOwner: repo } })) } });
+
+test('an epic is finished only when it has tickets and every one of them is done', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  const environments = async (issues) => {
+    await gh.set({ issues });
+    return /Environments \(environments\): (.*)/.exec(await cli(dir, gh, 'shop'))[1];
+  };
+  assert.equal(await environments([epicOf(2, 3), issue(2), issue(3, { state: 'OPEN', stateReason: null, closedAt: null })]), 'Comes later');
+  assert.equal(await environments([epicOf()]), 'Comes later');
+  assert.equal(await environments([epicOf(2, 3), issue(2), issue(3)]), 'Not set up');
+});
+
+test('an approved brief reaches the start without a repository; a draft does not', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  const briefs = join(dir, 'data', 'idea', 'briefs');
+  await mkdir(briefs, { recursive: true });
+  await writeFile(join(briefs, 'idea.md'), '# Idea\n\nStatus: draft\n');
+  assert.match(await cli(dir, gh, 'idea'), /Security specialist \(security\): Comes later/);
+  await writeFile(join(briefs, 'idea.md'), '# Idea\n\nStatus: approved\n');
+  assert.match(await cli(dir, gh, 'idea'), /Security specialist \(security\): Not set up/);
+});
+
+test('a public repository and a named prototype reach the list, and a saved answer keeps the moment reached', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  await gh.set({ isPrivate: false, issues: [epicIn('o/plain', 2), issue(2)] });
+  const plain = await cli(dir, gh, 'plain');
+  assert.match(plain, /Security specialist \(security\): Can’t be here\n.*\n {2}The repository is not private\./);
+  assert.match(plain, /Prototype \(prototype\): There/);
+  await cli(dir, gh, 'plain', 'designs', 'later');
+  assert.equal(JSON.parse(await readFile(join(dir, 'data', 'plain', 'setup', 'designs.json'), 'utf8')).moment, 'finished');
+});
+
+test('designs are found as the screen Designs finds them, and a folder that can’t be read is not known', async () => {
+  const [{ dir, project }, gh] = [await board(), await standIn()];
+  const designs = async (id = 'shop') => /Designs \(designs\): (.*)/.exec(await cli(dir, gh, id))[1];
+  // Only sketches count.
+  await writeFile(join(project, 'sketches', 'notes.txt'), 'invented');
+  assert.equal(await designs(), 'Not set up');
+  // Without anything in config.json: a folder under data/<project>/designs/.
+  const own = join(dir, 'data', 'plain', 'designs', 'checkout');
+  await mkdir(own, { recursive: true });
+  await writeFile(join(own, 'a.html'), '<p>invented</p>');
+  assert.equal(await designs('plain'), 'There');
+  assert.equal(await designs('moved'), 'Not known');
+  if (process.getuid?.() === 0) return; // root may read everything
+  await chmod(join(project, 'sketches'), 0o000);
+  try {
+    assert.equal(await designs(), 'Not known');
+  } finally {
+    await chmod(join(project, 'sketches'), 0o755);
+  }
+});
+
+test('GitHub down is said once, and a bug is not taken for GitHub trouble', async () => {
+  const [{ dir }, gh] = [await board(), await standIn({ down: true })];
+  assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not known\n.*\n {2}GitHub could not be read: gh: invented HTTP 502\n/);
+  await gh.set({ issues: [{ number: 1 }] });
+  await assert.rejects(cli(dir, gh, 'shop'), /TypeError|Cannot read properties/);
+});
+
+test('a releases document that is there but too large to read is not known', async () => {
+  const [{ dir }, gh] = [await board(), await standIn({ releases: releases('- `sandbox`: to try'), releasesSize: 200_001, issues: [epicOf(2), issue(2)] })];
+  assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not known\n.*\n {2}docs\/releases\.md is too large/);
 });
 
 test('the command saves and takes away an answer, turns nothing on, refuses what it does not know and says a broken file', async () => {

@@ -1,5 +1,5 @@
 // Reads everything about one project and turns it into a board. Used by the server and by team.mjs.
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildBoard, externalRefs } from './board.mjs';
 import { readExternal, readDocs, readMap, readReadme, readReleases, readRepo } from './github.mjs';
@@ -71,17 +71,14 @@ export async function readProject(project, root) {
   return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft, gh.mapUnread), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
-/** Whether the board finds a design in the project's `designs` folder: true, false, or { unread: why }. */
+/** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */
 async function findsDesigns(project, root) {
-  if (!project.designs) return false;
-  const folder = join(dirOf(project, root), project.designs);
-  try {
-    return (await readdir(folder)).some((n) => n.endsWith('.html'));
-  } catch (e) {
-    // A folder that is not there holds no design. A project folder that is not there says nothing about it.
-    if (e.code === 'ENOENT' && (await stat(dirOf(project, root)).then(() => true, () => false))) return false;
-    return { unread: `The design folder could not be read: ${e.message}` };
-  }
+  const { designs, notices } = await readDesigns(designPlaces(project, root));
+  if (designs.length) return true;
+  if (notices.length) return { unread: notices.join(' ') };
+  // A project folder that is not there says nothing about the designs in it.
+  if (project.designs && !(await stat(dirOf(project, root)).then(() => true, () => false))) return { unread: `The project folder ${dirOf(project, root)} is not there, so its designs could not be read.` };
+  return false;
 }
 
 /** What a project has set up: every point with where it stands, the count, and `reached`, the moment it has come to. Reads only; nothing is saved. */
@@ -92,7 +89,8 @@ export async function readSetup(project, root) {
     gh = await readGitHub(project);
   } catch (e) {
     if (!isGitHubTrouble(e)) throw e;
-    githubUnread = `GitHub could not be read: ${(e.stderr || e.message).trim().split('\n').pop()}`;
+    const why = (e.stderr || e.message).trim().split('\n').pop();
+    githubUnread = why.startsWith('GitHub could not be read') ? why : `GitHub could not be read: ${why}`;
   }
   const [briefs, designs, { answers, broken }] = await Promise.all([readBriefs(join(root, 'data', project.id, 'briefs')), findsDesigns(project, root), readSetupAnswers(root, project.id)]);
   const board = gh && buildBoard({ repo: project.repo ?? '', ...gh, sessions: [], reports: {} });
@@ -102,6 +100,8 @@ export async function readSetup(project, root) {
   }));
   const releasesUnread = githubUnread ?? gh.releasesUnread;
   const docsUnread = githubUnread ?? gh.docsUnread;
+  // A document that is there but too large to show, or not text, has no text. That is not "no document".
+  const releases = gh?.releases && gh.releases.doc.text == null ? { unread: 'docs/releases.md is too large, or is not text, to read.' } : gh?.releases?.doc.text ?? null;
   const facts = {
     roles: project.roles ?? [],
     hasRepo: Boolean(project.repo),
@@ -109,7 +109,7 @@ export async function readSetup(project, root) {
     prototype: project.prototype,
     securityDoc: docsUnread ? null : gh.docs.some((t) => t.id === 'security'),
     designs,
-    releases: releasesUnread ? { unread: releasesUnread } : gh.releases?.doc.text ?? null,
+    releases: releasesUnread ? { unread: releasesUnread } : releases,
     githubUnread,
   };
   // What GitHub did not say counts as not reached: a repository is there all the same.

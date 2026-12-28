@@ -61,7 +61,7 @@ export const POINTS = [
     name: 'Designs',
     gives: 'Your sketches on the board, next to the work they belong to.',
     moment: 'repository',
-    covers: { roles: [], settings: ['designs'], documents: ['docs/ux', 'docs/designs'], data: [] },
+    covers: { roles: [], settings: ['designs'], documents: ['docs/ux', 'docs/designs'], data: ['designs'] },
     look: ({ designs }) => (designs?.unread ? { unknown: designs.unread } : designs ? { there: true } : {}),
   },
   {

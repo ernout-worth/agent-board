@@ -235,7 +235,7 @@ The board keeps one list of what a project can have set up, in `src/setup-points
 | Point | What it gives | Asked | It is there when |
 |---|---|---|---|
 | Security specialist (`security`) | Someone who looks only at security, in plans and in sensitive changes. | at the start | the role is on |
-| Designs (`designs`) | Your sketches on the board, next to the work they belong to. | once there is a repository | the board finds a design in the project's `designs` folder |
+| Designs (`designs`) | Your sketches on the board, next to the work they belong to. | once there is a repository | the board finds a design, as on the screen Designs |
 | Prototype (`prototype`) | What your prototype can do, next to what is built. | once there is a repository | the project names its folder |
 | Environments (`environments`) | Which tickets each build took along, and what waits for the next one. | once an epic is finished | `docs/releases.md` names an environment |
 
