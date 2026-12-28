@@ -349,7 +349,7 @@ const AUTO_FINDINGS = {
 };
 const autoIssues = () => [
   ...AUTO.map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
-  issue(184, 'DEMO-184 · Number the pages of the packing slip', { body: '**Depends on:** #182\n**Sensitive:** no' }),
+  issue(184, 'DEMO-184 · Number the pages of the packing slip', { body: '**Sensitive:** no' }),
 ];
 /** As `node team.mjs own-ticket` saves it. */
 const demoOwnTickets = () => ({ 435: [{ pr: 435, headSha: sha('2'), ticket: 184, titles: ['The slip has no page number'], at: hours(0.2) }] });

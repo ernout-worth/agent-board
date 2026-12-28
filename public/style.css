@@ -509,6 +509,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .rows a:hover { text-decoration: underline; }
 .rows .key { color: var(--link); }
 .rows .waits-on a { display: inline; font-weight: inherit; color: var(--link); text-decoration: underline; }
+.rows .own-tickets a { display: inline; font-weight: inherit; color: var(--link); text-decoration: underline; }
 .rows .muted { font-size: .93rem; }
 .legend { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; font-size: .93rem; }
 .legend span { display: flex; align-items: center; gap: .4rem; }
