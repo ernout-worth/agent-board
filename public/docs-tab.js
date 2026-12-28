@@ -5,31 +5,47 @@ import { specsHtml } from './specs.js';
 import { requestDraft } from './request-tab.js';
 import { answerParams } from './brief-view.js';
 import { answerSays } from './request.js';
-import { $, ago, foldsOf, href, ic, render, route, sayHtml } from './shared.js';
+import { $, ago, foldsOf, href, ic, render, route, sayHtml, state } from './shared.js';
 
 /** What the page lends to the Specs tab. */
-export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
+export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, part: partChosen(r.project), view: kept(`specs-view:${r.project}`), ...specsAt.get(r.project), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
 /** What the page lends to the tab Releases. */
 export const drawReleases = (d) => releasesHtml(d, d.releases, { ago });
 let docQuery = '';
-// The part that is chosen is kept per project, in this browser, and holds on every screen with the filter.
-const partKey = (project) => `part:${project}`;
-const chosenParts = new Map(); // for a browser that keeps nothing
-const partChosen = (project) => {
+// What is chosen is kept per project, in this browser: the part (on every screen with the filter) and the view of Specs.
+const chosenHere = new Map(); // for a browser that keeps nothing
+const kept = (key) => {
   try {
-    return localStorage.getItem(partKey(project)) ?? chosenParts.get(project) ?? '';
+    return localStorage.getItem(key) ?? chosenHere.get(key) ?? '';
   } catch {
-    return chosenParts.get(project) ?? '';
+    return chosenHere.get(key) ?? '';
   }
 };
-function choosePart(value) {
-  const { project } = route();
-  chosenParts.set(project, value);
+const keep = (key, value) => {
+  chosenHere.set(key, value);
   try {
-    localStorage.setItem(partKey(project), value);
+    localStorage.setItem(key, value);
   } catch { /* kept until the page is closed */ }
+};
+const partChosen = (project) => kept(`part:${project}`);
+const keepPart = (value) => keep(`part:${route().project}`, value);
+function choosePart(value, then = 'part-filter') {
+  keepPart(value);
   render();
-  $('part-filter')?.focus();
+  $(then)?.focus();
+}
+// The flow that is read and the group that is open, per project, as long as the page is.
+const specsAt = new Map();
+const lookAt = (more, focus) => {
+  const { project } = route();
+  specsAt.set(project, { ...specsAt.get(project), ...more });
+  render();
+  $(focus)?.focus();
+};
+function chooseView(value, focus) {
+  keep(`specs-view:${route().project}`, value);
+  render();
+  $(focus)?.focus();
 }
 let docQueryFor = '';
 export const drawDocs = (d, r) => {
@@ -49,10 +65,32 @@ $('view').addEventListener('input', (e) => {
 
 $('view').addEventListener('change', (e) => {
   if (e.target.id === 'part-filter') choosePart(e.target.value);
+  if (e.target.id === 'specs-view') chooseView(e.target.value, 'specs-view');
+  if (e.target.id === 'specs-flow') lookAt({ flow: Number(e.target.value) }, 'specs-flow');
 });
 $('view').addEventListener('click', (e) => {
   const button = e.target.closest('[data-part-show]');
-  if (button) choosePart(button.dataset.partShow);
+  if (button) choosePart(button.dataset.partShow, button.dataset.then);
+  // On the page of a module: a link to ADR or Design system opens it with this part chosen, a count goes to its block.
+  const link = e.target.closest('[data-part-choose]');
+  if (link) keepPart(link.dataset.partChoose);
+  const view = e.target.closest('[data-specs-view]');
+  if (view) chooseView(view.dataset.specsView, view.id);
+  const flow = e.target.closest('[data-specs-flow]');
+  if (flow) lookAt({ flow: Number(flow.dataset.specsFlow) }, flow.id);
+  const group = e.target.closest('[data-specs-group]');
+  // Into a group the keyboard goes to its name, back out to the button of that group.
+  if (group) {
+    const from = specsAt.get(route().project)?.group;
+    lookAt({ group: group.dataset.specsGroup }, group.dataset.specsGroup ? 'specs-group' : `group-${from}`);
+  }
+  // "Open the whole map" on the page of a module: the fold is open when Specs is drawn.
+  if (e.target.closest('[data-want-spot="whole-map"]')) localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify({ ...foldsOf(state.data), 'specs/whole': true }));
+  const count = e.target.closest('[data-goto]');
+  if (!count) return;
+  const block = $(count.dataset.goto);
+  block.focus({ preventScroll: true });
+  block.scrollIntoView();
 });
 
 // "Collapse all" and "Expand all" above the groups: the toggle events save each group, as for the lanes of Board.

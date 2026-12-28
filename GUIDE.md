@@ -150,7 +150,7 @@ Is something in the brief that you never decided? Tell the lead. It belongs unde
 
 You can also ask the lead to make one: "Draw this as a process". It stays under "Still open" until you say it is right.
 
-**3. Get a plan.** Say yes to the brief, by clicking **Approve the brief** under "Still open" (the button is off while something is open) or by telling the lead. The lead starts the architect. That can take a while. You get a plan of at most two pages. Read it on Home, under "Plan". **Context, Specs** shows the same as a drawing: the parts, what goes between them, and the choices as questions with an answer. Click a part to see more. Too big? Say "make it smaller". That is always allowed.
+**3. Get a plan.** Say yes to the brief, by clicking **Approve the brief** under "Still open" (the button is off while something is open) or by telling the lead. The lead starts the architect. That can take a while. You get a plan of at most two pages. Read it on Home, under "Plan". **Context, Specs** shows the same in three views: the parts, what happens when and what goes in and out, with the choices as questions with an answer under them. Click a part to see more. Too big? Say "make it smaller". That is always allowed.
 
 **4. Make the repository.** The lead proposes a name and asks for your yes. After that your project is on GitHub, with a README that says what it is. From now on, Home shows that README.
 
@@ -180,11 +180,11 @@ Is it only on GitHub and not on your laptop yet? Ask the lead to clone it first.
 
 3. The lead asks one question: may the coder put the work on GitHub by itself? Say yes if you want a pull request. Say no if you want to see it on your laptop first.
 4. The ticket moves to **Building**. The agent is listed under the lead's session in Claude desktop. Open it there, or click the ticket and choose **Open in Claude**. See "Watch an agent think".
-5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer, and the security specialist too when the ticket is sensitive or adds a dependency. The card says whether the reviewer is at work, and within a minute after it is done the board takes over its report by itself and the ticket moves to **Your review**.
+5. When the pull request is there, the ticket moves to **Pre-review**. The lead starts the reviewer, and the security specialist too when the ticket is sensitive or adds a dependency. The card says whether the reviewer is at work, and within a minute after it is done the board takes over its report by itself and the ticket moves to **Your review**. In a project with the security specialist on, a sensitive ticket, and any ticket whose pull request the specialist is on already, moves only when both reports are about the newest commit; until then the card says which one is still to come. A project without the specialist never waits for this.
 
 For the architect, the reviewer and sometimes the designer, Claude asks you in the lead's session to allow a stronger model or more effort. Click **Allow**. Until then that agent only waits: it shows the lower setting and does nothing.
 
-**Better merged later.** Sometimes the lead advises to merge one pull request before another. That other one is then grey and says what it waits for, and does not count as waiting for you; a line under "Waiting for you" opens it. You can still merge it, and it asks for you again when the first one is merged or closed. With an important finding that is still open, or one the board can't tell is solved, it does ask for you right away; the advice stays next to it.
+**Better merged later.** Sometimes the lead advises to merge one pull request before another. That other one is then grey and says what it waits for, and does not count as waiting for you; a line under "Waiting for you" opens it. You can still merge it, and it asks for you again when the first one is merged or closed. With an important finding that is still open, or one the board can't tell is solved, it does ask for you right away; the advice stays next to it. In a project with the security specialist on, a security report that is older or can't be read needs a new one first: that ticket waits in **Pre-review** and does not ask for you yet.
 
 **Small tickets together.** The architect may propose to build two or three small tickets of a plan in one go. The lead says which ones when it asks whether the tickets may be placed; say you want them one by one if you prefer. Bundled tickets show as one row on Home. On Board their cards stand together, joined with a dotted line, also when the bundle is only planned. When you merge it, all of them go in.
 
@@ -218,11 +218,11 @@ A ticket in **Your review** is waiting for you. Click it. At the top, **What it 
 
 Want to know more? Below the choice are two folds. **Details** has the pull request, the reports, what it waits on and the ticket. **Notes for the agent** has the code, the texts for the pull request, what was checked and the sessions; you don't need it to decide.
 
-The board shows one verdict on the whole pull request: it says **Would not merge yet**, with the reason, when the security report has an important point open, also when the reviewer would merge it. It stays red while that report is about an older commit or can't be read; you can still merge, that choice is yours.
+The board shows one verdict on the whole pull request: it says **Would not merge yet**, with the reason, when the security report has an important point open, also when the reviewer would merge it. It stays red while that report is about an older commit or can't be read. In a project with the security specialist on, such a ticket waits in **Pre-review** for a new report, without the merge button; on GitHub you can still merge. Without the specialist it stays in **Your review**, and you can still merge. That choice is yours.
 
 - **Important:** should be fixed before you say yes.
 - **Minor:** real, but it can wait.
-- **Question:** a choice about what the product should do, which only you can make. It comes with two or three answers; the reviewer's advice is marked, and each answer says what happens if you pick it and whether it asks nothing of this pull request, a change in it, or work for later. Click an answer, or write your own and press Send. An answer that asks nothing, or is work for later, takes the question off your list, and the line under it says you can merge; the lead makes a ticket for work for later. An answer that asks a change, or your own words, goes to the coder with **Fix selected**, also when you tick nothing. Answers stay on this computer; nothing goes to GitHub.
+- **Question:** a choice about what the product should do, which only you can make. It comes with two or three answers; the reviewer's advice is marked, and each answer says what happens if you pick it and whether it asks nothing of this pull request, a change in it, or work for later. Click an answer, or write your own and press Send. An answer that asks nothing, or is work for later, takes the question off your list, and the line under it says you can merge; the lead makes a ticket for work for later. An answer that asks a change, or your own words, goes to the coder with **Fix selected** or **Fix recommended**, also when you tick nothing. Answers stay on this computer; nothing goes to GitHub.
 
 **Your decision** starts with the advice on the whole pull request: a green **Would merge** or a red **Would not merge yet**, always with the words. It is the reviewer's, unless security turns it red, with the reason. It is advice, not a lock: the merge button doesn't look at it. An older report of the reviewer has no advice, so then this line is only there when security turns it red.
 
@@ -230,6 +230,7 @@ Does the pull request conflict with the branch it goes into? Then the first poin
 
 Then choose:
 
+- **Fix recommended (4)** asks in one click for everything that is advised to fix now, and for the conflict, without ticking; the number says how many points that is. A question stays yours: it is never answered for you.
 - **Fix selected** sends the findings you ticked back to the coder. You can add a note. The panel stays as it was: under **Your decision** it now says what you asked for and whether the lead has sent it to the agent, with **Withdraw the fix request** if you change your mind. You can't merge while the request is there; a new review comes when the agent has pushed the fix.
 - **Approve and merge** puts the work in the project. It asks once more, because you can't undo it on the board. After the merge the ticket closes and the board says it was merged, so you can open the next one right away.
 
@@ -245,7 +246,7 @@ Watch the board
 
 ## See how it works
 
-**Context, Specs** is a map of the project. Follow the numbers to see what happens. Click a part to see what it does, what it never does, and where the exact text is. Yellow is what is still open.
+**Context, Specs** shows how the project works, in three views: what it is made of, what happens when, and what goes in and out. You choose one at a time. The whole map as one drawing is folded at the bottom. Click a part to see what it does, what it never does, and where the exact text is. A module of the product has a page of its own, with its open questions, decisions, design rules and tickets. Yellow is what is still open.
 
 Under **Still open** you can answer an open question. When the lead or the architect wrote options under it, you see them as buttons, with their advice marked “The lead’s advice”. Click an option, or type your own answer and click **Send**. A question with no options, also one that is “Not written down yet”, only has the field. Your answer goes the way a request goes: the lead hears it, the team makes one pull request that moves the question to the decisions, and you merge it on GitHub. A private repository also gets an issue (write no names); a public one does not, and your own words are then put in the team’s words. Until you merge, the question says what you chose and which pull request waits for you; after the merge it stands under “Why it is built this way”. A proposal under “Proposed” has no buttons.
 

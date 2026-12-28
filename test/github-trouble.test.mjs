@@ -32,6 +32,7 @@ async function statefulGh({ fail = null, failAlways = false, watchFor = null, is
   await writeFile(state, JSON.stringify({ labels: start.labels ?? [], comments: [], state: 'OPEN', fail }));
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
   const api = JSON.stringify({ data: { repository: { isPrivate, issues: page(issues), pullRequests: page(prs) } } });
+  const one = issues[0] && JSON.stringify({ data: { repository: { isPrivate, issue: issues[0] } } });
   const script = `#!${process.execPath}
 const fs = require('node:fs');
 const a = process.argv.slice(2);
@@ -42,6 +43,7 @@ fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ a, seen }) + '\\n');
 if (${JSON.stringify(failAlways)}) { console.error('HTTP 502: bad gateway'); process.exit(1); }
 if (s.fail && a.join(' ').startsWith(s.fail)) { s.fail = null; save(); console.error('HTTP 502: bad gateway'); process.exit(1); }
 if (a[0] === 'label') console.log('ok');
+else if (a.join(' ').includes('issue(number')) console.log(${JSON.stringify(one)});
 else if (a[0] === 'api') console.log(${JSON.stringify(api)});
 else if (a[0] === 'issue' && a[1] === 'create') console.log('https://example.test/o/r/issues/7');
 else if (a[0] === 'issue' && a[1] === 'view') console.log(JSON.stringify({ labels: s.labels.map((name) => ({ name })), comments: s.comments.map((body) => ({ body })), state: s.state }));

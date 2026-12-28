@@ -15,6 +15,7 @@ import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
+import { patient } from './src/github-memory.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs, readReports } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
@@ -48,6 +49,7 @@ node team.mjs prototype <project> <folder | none>   names the folder of the prot
 node team.mjs check-prototype <project> [file]   checks the stories of the prototype, without a file the newest
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
+node team.mjs start architect <project> context   one proposal for the modules and short versions of what is there
 node team.mjs start architect <project> prototype-stories   the architect writes the stories of the prototype
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
@@ -211,10 +213,11 @@ async function main() {
     // The reviewer is told the parts of the map. Without them there is no right instruction to give.
     if (role === 'reviewer' && board.mapUnread) throw new Error(`${board.mapUnread}\nRun the command again: the reviewer has to be told the parts of the map.`);
     const mapJob = role === 'architect' && ref?.toLowerCase() === 'map';
+    const contextJob = role === 'architect' && ref?.toLowerCase() === 'context';
     const request = forRequest ? (await readRequests(here, project.id)).find((r) => r.n === Number(requestN)) ?? null : null;
     if (forRequest && !request) throw new Error(`There is no request ${requestN ?? ''} for ${project.name}. Use: node team.mjs start <architect|designer> <project> request <number>`);
     const threatModel = role === 'security' && ref?.toLowerCase() === 'threat-model';
-    const brief = ref && !forRequest && !threatModel && board.briefs.find((b) => b.slug === ref.toLowerCase());
+    const brief = ref && !forRequest && !threatModel && !contextJob && board.briefs.find((b) => b.slug === ref.toLowerCase());
     const lookbackJob = role === 'architect' && !brief && ref?.toLowerCase() === 'lookback';
     // The coder can take the tickets of a bundle: two or three, one after the other.
     const together = role === 'coder' && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
@@ -222,14 +225,14 @@ async function main() {
       if (!found) throw new Error(`Nothing called "${r}" in ${project.name}.`);
       return found;
     }) : null;
-    const card = ref && !brief && !forRequest && !lookbackJob && !threatModel ? findCard(board.cards, ref) : null;
+    const card = ref && !brief && !forRequest && !contextJob && !lookbackJob && !threatModel ? findCard(board.cards, ref) : null;
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
-    if (ref && !brief && !card && !mapJob && !lookbackJob && !forRequest && !threatModel) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    if (ref && !brief && !card && !mapJob && !contextJob && !lookbackJob && !forRequest && !threatModel) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
     const testing = role === 'tester' && project.repo;
     const testNumber = testing ? (await readTests(join(here, 'data', project.id, 'tests'))).next : null;
     const commit = testing ? await readHead(project.repo, project.account) : null;
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
@@ -327,21 +330,13 @@ async function main() {
       async (project) => (await readRequests(here, project.id)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readChoices(here, project.id)).filter((c) => c.answer).map((choice) => choiceInstructions({ project, choice, answer: choice.answer, boardDir: here.replaceAll('\\', '/') })),
     ];
-    // A reader that needs GitHub: when GitHub can't be read, the others go on, and the error is said once until it reads again.
+    // A reader that needs GitHub: when GitHub can't be read, the others go on, it waits longer before it asks again, and
+    // the error is said once until it reads again. A bug in the board's own code is not GitHub's fault: it stops here.
     function githubReader(read) {
-      const failing = new Set();
-      return async (project) => {
-        try {
-          const found = await read(project);
-          failing.delete(project.id);
-          return found;
-        } catch (e) {
-          if (!isGitHubTrouble(e)) throw e; // a bug in the board's own code is not GitHub's fault: it stops here and says so
-          if (!failing.has(project.id)) console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`);
-          failing.add(project.id);
-          return [];
-        }
-      };
+      return patient(read, {
+        expected: isGitHubTrouble,
+        failed: (project, e) => console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`),
+      });
     }
     for (;;) {
       const found = [];

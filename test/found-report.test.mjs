@@ -478,20 +478,27 @@ test('two reads at the same moment give one copy, never half a file', async (t) 
   assert.deepEqual(await readdir(join(w.boards, 'rounds')), [`5-${HEAD}.json`]);
 });
 
-test('the server and team.mjs take the report over, `check-report --in` checks it before that, and GitHub is asked nothing extra', async (t) => {
-  const w = await world(t);
+/** A copy of the board in the world's folder, with that one project and a stand-in `gh`. `run` gives a command of team.mjs. */
+async function boardCopy(w) {
   const dir = w.root;
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
   const issues = JSON.stringify({ data: { repository: { isPrivate: true, issues: page([{ ...ISSUE, labels: { nodes: [] }, subIssues: { nodes: [] } }]) } } });
+  const one = JSON.stringify({ data: { repository: { isPrivate: true, pullRequest: { ...PR, headRefName: PR.branch, headRefOid: HEAD, mergedAt: null, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } } } } });
   const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ ...PR, headRefName: PR.branch, headRefOid: HEAD, mergedAt: null, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } }]) } } });
   await mkdir(join(dir, 'bin'));
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');
-  await writeFile(join(dir, 'bin', 'gh'), `#!${process.execPath}\nimport { appendFileSync, existsSync } from 'node:fs';\nappendFileSync(${JSON.stringify(join(dir, 'gh.log'))}, 'x');\nif (existsSync(${JSON.stringify(join(dir, 'gh.down'))})) { console.error('gh: unreachable'); process.exit(1); }\nconst q = process.argv.find((x) => x.startsWith('query=')) ?? '';\nif (q.includes('issues(first')) console.log(${JSON.stringify(issues)});\nelse if (q.includes('pullRequests(first')) console.log(${JSON.stringify(prs)});\nelse { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\n`);
+  await writeFile(join(dir, 'bin', 'gh'), `#!${process.execPath}\nimport { appendFileSync, existsSync } from 'node:fs';\nappendFileSync(${JSON.stringify(join(dir, 'gh.log'))}, 'x');\nif (existsSync(${JSON.stringify(join(dir, 'gh.down'))})) { console.error('gh: unreachable'); process.exit(1); }\nconst q = process.argv.find((x) => x.startsWith('query=')) ?? '';\nif (q.includes('pullRequest(number')) console.log(${JSON.stringify(one)});\nelse if (q.includes('issues(first')) console.log(${JSON.stringify(issues)});\nelse if (q.includes('pullRequests(first')) console.log(${JSON.stringify(prs)});\nelse { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\n`);
   await chmod(join(dir, 'bin', 'gh'), 0o755);
   await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'P', code: 'P1AB', repo: 'x/y', dir: w.project }] }));
   const env = { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, AGENT_BOARD_SESSIONS: w.sessions };
   const run = (...args) => new Promise((resolve) => execFile('node', ['team.mjs', ...args], { cwd: dir, env, timeout: 30_000 }, (e, out, err) => resolve({ code: e?.code ?? 0, out, err })));
+  return { dir, env, run };
+}
+
+test('the server and team.mjs take the report over, `check-report --in` checks it before that, and GitHub is asked nothing extra', async (t) => {
+  const w = await world(t);
+  const { dir, env, run } = await boardCopy(w);
   const calls = async () => (await readFile(join(dir, 'gh.log'), 'utf8').catch(() => '')).length;
 
   await w.session('rev', REVIEW);
@@ -580,4 +587,34 @@ test('the server and team.mjs take the report over, `check-report --in` checks i
   assert.equal(up.report.summary, 'Latest.');
   // A page that shows everything as it is now can click.
   assert.equal((await click('fix', up)).status, 200);
+});
+
+/** What the server puts on the page and what `status` tells the lead, after `spoil` put a file where the board needs a folder. */
+async function noticed(t, spoil, over = {}) {
+  const w = await world(t);
+  const { dir, env, run } = await boardCopy(w);
+  await w.session('rev', REVIEW);
+  await spoil(w);
+  await w.put('rev', report({ part: 'Shop', ...over }));
+  const { server, port } = await startServer({ cwd: dir, env });
+  t.after(() => server.kill());
+  const data = await (await fetch(`http://127.0.0.1:${port}/api/projects/p`)).json();
+  return { data, status: (await run('status', 'p')).out };
+}
+
+test('a report that can’t be taken over because its note can’t be saved is said on the page, once, and to the lead', async (t) => {
+  // A file where the folder of the notes has to be.
+  const { data, status } = await noticed(t, (w) => writeFile(join(w.boards, 'found'), ''));
+  assert.deepEqual(data.notices.filter((n) => /could not take over the review report of PR #5/.test(n)).length, 1, data.notices.join('\n'));
+  assert.equal(data.cards[0].column, 'prereview');
+  assert.match(status, /could not take over the review report of PR #5/);
+});
+
+test('a notice the server gave itself is not on the page a second time', async (t) => {
+  // No copy can be written: the server says so for the board's own report, and taking over says the same.
+  const { data } = await noticed(t, async (w) => {
+    await writeFile(join(w.boards, 'rounds'), '');
+    await w.keep(report({ headSha: OLD }));
+  });
+  assert.equal(data.notices.filter((n) => /could not keep a copy of a review report/.test(n)).length, 1, data.notices.join('\n'));
 });

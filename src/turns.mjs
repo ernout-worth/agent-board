@@ -7,7 +7,8 @@ const DAY = 86_400_000;
 /** 'you', a role of the team, or null for nobody. A brief's turn is worked out when the board is built (`briefTurn`). */
 export function turnOf(card) {
   if (card.column === 'building') return 'coder';
-  if (card.column === 'prereview') return card.pr?.checksState === 'fail' ? 'coder' : 'reviewer';
+  // With the reviewer's report in, what a security review still misses is the security specialist's (D59b).
+  if (card.column === 'prereview') return card.pr?.checksState === 'fail' ? 'coder' : card.securityReview && card.reportCurrent ? 'security' : 'reviewer';
   // Better merged later (AB-206): nobody has the turn until the other pull request is in.
   if (card.column === 'review') return waitsLater(card) ? null : 'you';
   if (card.column === 'brief') return card.turn?.who ?? null;
@@ -29,6 +30,11 @@ export function ticketTurn(card, { read = true } = {}) {
   if (card.column === 'review') return turn(who, who ? 'the review report is in' : `better merged after ${card.advisedWait.ref}`, card.report?.createdAt);
   if (card.column === 'prereview') {
     if (who === 'coder') return turn(who, 'a check fails');
+    if (who === 'security') {
+      const work = card.securityWork?.state;
+      const line = work === 'working' ? 'the security specialist is on it' : work === 'stopped' ? 'the security specialist has stopped' : 'waiting for the security report';
+      return turn(who, line, newest(card.securitySessions)?.lastActivityAt);
+    }
     const reviewer = newest(card.reviewers);
     // What the board read in the reviewer's own session, where it could (src/found-reports.mjs).
     if (card.reviewerDone) return turn(who, 'waiting for the review');

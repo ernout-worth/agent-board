@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --import ./test/no-github.mjs --test --test-timeout=120000 test/*.test.mjs",
     "e2e": "playwright test"
   },
   "engines": { "node": ">=22" },

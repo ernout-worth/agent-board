@@ -131,6 +131,9 @@ export async function changeFile(slug, action, body) {
 }
 
 
+/** Is an answer for `to` (`project/prs/number`) on its way to the server? The fix buttons wait for it. */
+export const answerSaving = (to) => answerDraft.busy && answerDraft.sending === to;
+
 /** One answer to an open question of a brief. The server checks it again against the file. */
 async function answerAct(qa, choice, own) {
   if (answerDraft.busy) return;
@@ -138,6 +141,7 @@ async function answerAct(qa, choice, own) {
   // Of what is answered here only a choice is a row that leaves: a question of a brief, a review or the map stays where it is.
   const place = qa.dataset.to.includes('/choices/') ? choicePlace(qa.dataset.to) : -1;
   answerDraft.busy = true;
+  answerDraft.sending = qa.dataset.to;
   answerDraft.errors = {};
   answerDraft.inRow = null;
   render();

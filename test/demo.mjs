@@ -35,7 +35,7 @@ export function session(id, title, over = {}) {
   };
 }
 
-const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle, module\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Catalogue\nKeeps the products.\n- place: in Shop, module\n\n## Cart\nHolds what a customer picked.\n- place: in Shop, module\n\n## Checkout\nTakes the order and the payment.\n- place: in Shop, module\n\n## Accounts\nSigns a customer in.\n- place: in Shop, module\n\n## Mail\nSends the mails.\n- place: in Shop, module\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n- Customer: May someone order without giving a phone number?\n  - Recommendation: Yes, the number is optional.\n  - No, the courier needs it.\n- Shop: Which countries do we send to?\n';
+const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# When a customer sends something back\n3. **Announce.** The customer says what comes back.\n4. **Receive.** The warehouse says it arrived.\n\n# When shop staff change a price\n5. **Change.** The new price shows in the catalogue.\n\n# When the stock runs out\n6. **Sold out.** The product can no longer be picked.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop staff\nKeep the prices and the stock.\n- place: left, outside\n- to Catalogue: prices and stock [5]\n\n## Shop\nShows the products and takes the order.\n- place: middle, module\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Catalogue\nKeeps the products.\n- place: in Shop, module\n- to Cart: the price and the stock [6]\n\n## Cart\nHolds what a customer picked.\n- place: in Shop, module\n- to Checkout: what was picked\n\n## Checkout\nTakes the order and the payment.\n- place: in Shop, module\n- does: Takes a cart to a paid order\n- never: Store a card number\n- to Accounts: who ordered\n- to Payment provider: the amount\n- from Payment provider: paid or not\n- to Orders and stock: the order\n\n## Accounts\nSigns a customer in.\n- place: in Shop, module\n\n## Mail\nSends the mails.\n- place: in Shop, module\n\n## Orders and stock\nWhat the shop keeps: orders, customers, prices and stock.\n- technical: `db`\n- place: in Shop\n\n## Warehouse\nPacks the order.\n- place: right, outside\n- to Shop: what came back [4]\n\n## Payment provider\nTakes the payment on its own page.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n- Customer: May someone order without giving a phone number?\n  - Recommendation: Yes, the number is optional.\n  - No, the courier needs it.\n- Checkout: Which countries do we send to?\n';
 // An answer that is on its way, so the row under "Waiting for you" counts two of the three questions with options.
 const ASKED_BEFORE = { n: 1, kind: 'answer', tab: 'specs', path: 'docs/map.md', question: 'Customer: May someone order without giving a phone number?', title: 'May someone order without giving a phone number?', choice: 'Yes, the number is optional.', advised: true, own: '', text: 'Yes, the number is optional.', issue: 199, status: 'taken' };
 
@@ -235,11 +235,32 @@ function afterMerges(gh, mergedPrs) {
   };
 }
 
+/** A fifth invented project, quiet too: its map names no modules, so Specs shows the parts as the map has them, here in two groups. */
+function plannerProject() {
+  const part = (name, about, ...lines) => `## ${name}\n${about}\n${lines.map((l) => `- ${l}\n`).join('')}`;
+  const inside = (group, names) => names.map((name) => part(name, `Looks after ${name.toLowerCase()}.`, `place: in ${group}`));
+  // Two parts with parts inside them and more than nine boxes, so the first view draws groups.
+  const map = ['# When a week is planned\n1. **Pick.** Someone picks the meals.\n2. **List.** The planner makes the shopping list.\n\n# Parts\n',
+    part('Cook', 'Plans the meals.', 'place: left, outside', 'to Week: the meals [1]'),
+    part('Week', 'Keeps the week.', 'place: middle'), ...inside('Week', ['Days', 'Meals', 'Recipes', 'Guests', 'Reminders']),
+    part('Shopping', 'Makes the list.', 'place: middle', 'to Shop: the list [2]'), ...inside('Shopping', ['List', 'Prices', 'Cupboard', 'Orders', 'Receipts']),
+    part('Shop', 'Sells the food.', 'place: right, outside')].join('\n');
+  return {
+    project: { id: 'planner', name: 'Week Planner', code: 'W33K', repo: 'example/planner', dir: '.', designs: null, roles: [] },
+    github: () => ({
+      readme: { path: 'README.md', url: 'https://github.com/example/planner/blob/main/README.md', body: '# Week Planner\n\nAn invented planner for the meals of a week.\n' },
+      map: { url: 'https://github.com/example/planner/blob/main/docs/map.md', text: map, version: 'p1' }, docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [],
+    }),
+    local: nothingLocal,
+  };
+}
+
 export function demoProject() {
   const started = Date.now();
   const quiet = quietProject();
   const broken = brokenProject();
   const library = libraryProject();
+  const planner = plannerProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -301,10 +322,10 @@ export function demoProject() {
   return {
     project: SHOP,
     quiet,
-    // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read and the new one.
-    other: (id) => [quiet, broken, library].find((p) => p.project.id === id),
+    // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
+    other: (id) => [quiet, broken, library, planner].find((p) => p.project.id === id),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
     fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
@@ -381,6 +402,8 @@ export function demoProject() {
         issue(21, 'Show delivery times per country', { labels: ['idea', 'epic:3'], body: 'Not an epic, so no epic.', createdAt: hours(23) }),
         issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
         issue(51, 'DEMO-51 · Address book', { body: 'A customer keeps the addresses they send to.' }),
+        // Sensitive, and only the reviewer has reported: it waits in Pre-review for the security report (D59b).
+        issue(53, 'DEMO-53 · Change your email address', { body: '**Sensitive:** yes, sign-in and customer data\n**Part:** Accounts\n\n## Done when\n\n- [ ] A customer can change their email address.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
         // Finished some days ago, so Done has tickets to fold under "older".
@@ -401,6 +424,7 @@ export function demoProject() {
         pull(426, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
         pull(427, 'DEMO-13 · Order receipts', { closes: [50], branch: 'feature/demo-13-receipts', headSha: sha('f') }),
         addressPull(),
+        pull(433, 'DEMO-53 · Change your email address', { closes: [53], branch: 'feature/demo-53-email', headSha: sha('e') }),
         pull(428, 'DEMO-14, DEMO-15 · Orders by date', { closes: [23, 24], branch: 'feature/demo-14-demo-15-order-dates', headSha: sha('8') }),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
@@ -486,6 +510,7 @@ export function demoProject() {
         checked: ['Who can open a receipt'],
         findings: [{ severity: 'important', kind: 'security', title: 'A receipt can be opened without signing in', plain: 'The link in the e-mail shows the receipt to anyone who has it.', ifLeft: 'A forwarded e-mail shows a stranger what a customer bought.', advice: { do: 'now', because: 'It shows customer data to strangers.' }, why: 'Receipts hold personal data.', file: 'src/receipts.ts', line: 21, comment: 'Ask the customer to sign in.', status: 'open' }],
       },
+      423: { pr: 423, headSha: sha('b'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. A customer only sees their own orders.', checked: ['Who can open an order'], findings: [] },
       429: {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],
@@ -500,7 +525,10 @@ export function demoProject() {
       422: FIX_REPORT(),
       428: {
         pr: 428, headSha: sha('8'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['The list of orders now shows the newest order first, with its date.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'Both tickets do what they ask.', summary: 'Demo report of two tickets built together.', conventions: 'Read docs/conventions.md: nothing in it applied to this change.',
-        checked: ['Every "Done when" line of both tickets'], findings: [],
+        checked: ['Every "Done when" line of both tickets'], findings: [
+          { severity: 'minor', kind: 'bug', title: 'The date has no year', plain: 'An order of last year reads like one of this week.', ifLeft: 'Someone can take an old order for a new one.', advice: { do: 'now', because: 'It is one line.' }, why: 'A date without a year is ambiguous.', file: 'src/orders.ts', line: 31, comment: 'Show the year.', status: 'open' },
+          { severity: 'minor', kind: 'test', title: 'No test for two orders on one day', plain: 'You notice nothing now.', ifLeft: 'A later change can swap them without anyone seeing it.', advice: { do: 'leave', because: 'Either order is fine today.' }, why: 'Nothing guards the order.', file: 'test/orders.test.ts', line: 1, comment: 'Add a test.', status: 'open' },
+        ],
       },
       429: {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
@@ -545,6 +573,7 @@ export function demoProject() {
         checked: ['The diff against the ticket'],
         findings: [{ severity: 'minor', title: 'The file name has no date', plain: 'Every export is called orders.csv, so a new one replaces the old.', why: 'People lose an earlier export.', file: 'src/export.ts', line: 8, comment: 'Add the date to the file name.', status: 'open' }, { severity: 'question', kind: 'choice', title: 'Should an export keep its old file name?', plain: 'The ticket does not say. A question in the old form has no answers to choose from, so it keeps its tick box.', why: 'Only for the demo.', file: 'src/export.ts', line: 3, comment: 'Invented.', status: 'open' }],
       },
+      433: { pr: 433, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now change the email address they sign in with.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The change works as the ticket says.', summary: 'Demo report. The address changes after a confirmation.', checked: ['The diff against the ticket'], findings: [] },
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
       426: {

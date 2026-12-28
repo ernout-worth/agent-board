@@ -34,7 +34,7 @@ globalThis.matchMedia = () => ({ matches: true });
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.addEventListener = () => {};
 
-const PROJECTS = ['demo', 'greenhouse', 'orchard', 'library'];
+const PROJECTS = ['demo', 'greenhouse', 'orchard', 'library', 'planner'];
 const answers = {}; // project id -> what the server answers for it
 const pages = {}; // project id -> { home, specs, …, bar, tabs, problems, sync, tickets: { card id -> panel } }
 let overview;
@@ -47,7 +47,7 @@ before(async () => {
   copy = await mkdtemp(join(tmpdir(), 'agent-board-walk-'));
   const here = fileURLToPath(new URL('..', import.meta.url));
   for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs')]) await cp(join(here, f), join(copy, f), { recursive: true });
-  const started = await startServer({ args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' } });
+  const started = await startServer({ shared: true, args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' } });
   server = started.server;
   const { port } = started;
   said += started.stderr();
@@ -128,7 +128,7 @@ const PARTS = {
   reviewStats: ['demo', (d, p) => has(p.home, '<ol class="stats">', 'comes back')],
   requests: ['demo', (d, p) => has(p.specs, 'May someone order without giving a phone number?', 'You chose “Yes, the number is optional.”')],
   privateRepo: ['demo', (d, p) => has(p.specs, 'private repository on GitHub')],
-  securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'The security report is still to come.'))],
+  securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
   steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
   problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
   notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],
@@ -142,6 +142,7 @@ const PARTS = {
 
 /** Every part of a card, as CARD_PARTS[name] = what shows it for a ticket of the demo shop. `null`: the page does not draw it, the board only works with it. */
 const CARD_PARTS = {
+  securityReview: someCard('securityReview', (c, panel) => has(panel, '<h3>Security report</h3>')),
   id: someCard('id', (c, panel, p) => has(p.board, `href="#/demo/board/${c.id}"`)),
   number: someCard('number', (c, panel) => has(panel, `Issue #${c.number} on GitHub`)),
   key: someCard('key', (c, panel) => has(panel, `<span class="ref">${c.key}</span>`)),

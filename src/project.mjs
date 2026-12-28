@@ -15,7 +15,7 @@ import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.m
 import { reviewStats } from './review-stats.mjs';
 import { momentReached, setupOf } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
-import { isGitHubTrouble, partNames, roleOn, testerWaiting } from './team.mjs';
+import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
 import { takeReports } from './found-reports.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
@@ -37,27 +37,33 @@ export function mapOf({ repo }, map, draft, unread = null) {
   return draft ? { text: draft, url: null, base: repo ? `https://github.com/${repo}/blob/HEAD/docs/map.md` : null, draft: true } : null;
 }
 
+/** What a project has as files on its default branch. `complete` is false when a part could not be read. */
+export async function readFiles({ repo, account }) {
+  let complete = true;
+  // What could not be read does not stop the rest, and `…Unread` says why. A used up limit does stop: it is no answer at all.
+  const orElse = (value, say) => (e) => {
+    if (e.limitUntil) throw e;
+    complete = false;
+    say?.(e.message);
+    return value;
+  };
+  let mapUnread = null;
+  let docsUnread = null;
+  let releasesUnread = null;
+  const [readme, map, docs, releases] = await Promise.all([
+    readReadme(repo, account).catch(orElse(null)),
+    readMap(repo, account).catch(orElse(null, (m) => (mapUnread = m))),
+    readDocs(repo, account).catch(orElse([], (m) => (docsUnread = m))),
+    readReleases(repo, account).catch(orElse(null, (m) => (releasesUnread = m))),
+  ]);
+  if (releases?.error || releases?.incomplete) complete = false;
+  return { readme, map, mapUnread, docs, docsUnread, releases, releasesUnread, complete };
+}
+
 export async function readGitHub({ repo, account }) {
   if (!repo) return { issues: [], prs: [], isPrivate: false, external: {}, readme: null, map: null, docs: [], releases: null };
-  // A map that could not be read does not stop the rest: `mapUnread` says why.
-  let mapUnread = null;
-  const askMap = readMap(repo, account).catch((e) => {
-    mapUnread = e.message;
-    return null;
-  });
-  // The same for the documents and the releases document: the tabs stay away, and `docsUnread` and `releasesUnread` say why.
-  let docsUnread = null;
-  const askDocs = readDocs(repo, account).catch((e) => {
-    docsUnread = e.message;
-    return [];
-  });
-  let releasesUnread = null;
-  const askReleases = readReleases(repo, account).catch((e) => {
-    releasesUnread = e.message;
-    return null;
-  });
-  const [{ issues, prs, isPrivate }, readme, map, docs, releases] = await Promise.all([readRepo(repo, account), readReadme(repo, account), askMap, askDocs, askReleases]);
-  return { issues, prs, isPrivate, readme, map, mapUnread, docs, docsUnread, releases, releasesUnread, external: await readExternal(externalRefs(issues, repo), account) };
+  const [{ issues, prs, isPrivate }, { complete, ...files }] = await Promise.all([readRepo(repo, account), readFiles({ repo, account })]);
+  return { issues, prs, isPrivate, ...files, external: await readExternal(externalRefs(issues, repo), account) };
 }
 
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
@@ -75,7 +81,7 @@ export async function readLocal(project, root, projects = [project]) {
 export async function buildWithReports({ project, root, gh, local, take = true }) {
   const map = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
   // `map` of GitHub is not what `buildBoard` takes: it gets the text of the map that is shown, for the modules.
-  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, ...more });
+  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, securityRole: roleOn(project, 'security'), ...more });
   const board = build();
   if (!take || !local.reviewSessions?.length) return board;
   const taken = await takeReports({ root, id: project.id, cards: board.cards, sessions: local.reviewSessions, partsOf: (card) => partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card) });
@@ -99,7 +105,8 @@ export async function readProject(project, root) {
   let tester = testerWaiting({ project: project.id, cards: board.cards, briefs: local.briefs, plans: local.plans, tests: local.tests });
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];
-  return { tester, adviceRound, securityRole: roleOn(project, 'security'), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft, gh.mapUnread), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  const shownMap = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
+  return { tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */

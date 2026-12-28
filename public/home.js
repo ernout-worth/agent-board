@@ -3,7 +3,7 @@ import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, hooks, href, ic, link, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
-import { answeredChoices, briefWaitsFor, laterOf, leadsBrief, oneRowEach, unreadOf, waitingHeadHtml, waitingOf, withRoleText } from './decision.js';
+import { answeredChoices, briefWaitsFor, laterOf, leadsBrief, oneRowEach, securityWaitOf, unreadOf, waitingHeadHtml, waitingOf, withRoleText } from './decision.js';
 import { cardRowHtml, choiceRowHtml, laterHtml, toBoardHtml, waitListHtml, waitRowHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
@@ -122,7 +122,7 @@ function runningHtml(d, r, intro) {
   const withLead = on('brief').filter((c) => leadsBrief(d, c));
   const answered = answeredChoices(d);
   const busy = oneRowEach(on('building', 'prereview').sort((a, b) => (b.sessions[0]?.lastActivityAt ?? 0) - (a.sessions[0]?.lastActivityAt ?? 0)));
-  const busyNote = (c) => (c.column === 'prereview' ? 'needs a pre-review' : c.sessions[0] ? `agent last active ${ago(c.sessions[0].lastActivityAt)}` : 'building');
+  const busyNote = (c) => (c.column === 'prereview' ? securityWaitOf(c)?.replace(/^./, (x) => x.toLowerCase()) ?? 'needs a pre-review' : c.sessions[0] ? `agent last active ${ago(c.sessions[0].lastActivityAt)}` : 'building');
   const free = on('ready').filter((c) => !c.waitsOn.length).sort((a, b) => holds(b) - holds(a));
   const says = sayHtml(`/team ${refTo(d)}`);
   return `<div class="fits"><div class="tiles">
