@@ -3,6 +3,7 @@
 //
 // Does a change ask something of a project (a new role, setting, document or folder in data/)? Then it gets a point here,
 // or a row in NEVER_ASKED. test/setup-points.test.mjs fails until it has one.
+import { agreementsOf } from './agreements.mjs';
 import { environmentsOf } from './releases.mjs';
 
 /** When the lead asks, in this order. A project that has a repository is past `start`. */
@@ -36,7 +37,7 @@ export function saysNone(text) {
 /**
  * One entry per point. `covers` names what in the code belongs to it (roles, settings of a project, documents, names in data/<project>/).
  * `look(facts)` gives what is really there: { there, note? }, { unknown: why }, { impossible: why }, { none } or {} when there is nothing.
- * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, testingDoc: true|false|null, designs: true|false|{ unread }, releases: text|null|{ unread }, githubUnread }.
+ * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, testingDoc: true|false|null, conventions: text|null|{ unread }, designs: true|false|{ unread }, releases: text|null|{ unread }, githubUnread }.
  */
 export const POINTS = [
   {
@@ -69,6 +70,17 @@ export const POINTS = [
     },
   },
   {
+    id: 'language',
+    name: 'Language',
+    gives: 'Code, documents and tickets in the language you choose.',
+    moment: 'start',
+    covers: { roles: [], settings: [], documents: ['docs/conventions.md'], data: [] },
+    look({ conventions }) {
+      if (conventions?.unread) return { unknown: conventions.unread };
+      return agreementsOf(conventions).language ? { there: true } : {};
+    },
+  },
+  {
     id: 'designs',
     name: 'Designs',
     gives: 'Your sketches on the board, next to the work they belong to.',
@@ -83,6 +95,19 @@ export const POINTS = [
     moment: 'repository',
     covers: { roles: [], settings: ['prototype'], documents: [], data: ['prototype'] },
     look: ({ prototype }) => (prototype ? { there: true } : {}),
+  },
+  {
+    id: 'modules',
+    name: 'Modules',
+    gives: 'The specs show each part of your product by itself.',
+    moment: 'repository',
+    covers: { roles: [], settings: [], documents: ['docs/conventions.md'], data: [] },
+    look({ conventions }) {
+      if (conventions?.unread) return { unknown: conventions.unread };
+      const { modules } = agreementsOf(conventions);
+      if (modules === 'None.') return { none: true };
+      return modules ? { there: true } : {};
+    },
   },
   {
     id: 'environments',
@@ -118,7 +143,6 @@ export const NEVER_ASKED = {
   },
   documents: {
     'docs/adr': 'written when a decision is taken',
-    'docs/conventions.md': 'grows from the reviews',
     'docs/design': 'the designer writes the rules',
     'docs/map': 'started when the user wants the map in pieces',
     'docs/map.md': 'the architect draws it',
