@@ -141,3 +141,32 @@ test('on Home: answer two choices after each other, and the next thing that wait
     await expect(page.locator('#said')).toHaveText('The lead gets it.');
   }
 });
+
+test('on Home: approve a brief in its fold, and stay with the line that says so', async ({ page }) => {
+  // The demo is shared, so the data is shaped and the approval is given here: the brief has no open question left, and its row is under
+  // "Waiting for you" (the tickets in review would push it under "and more").
+  let approvedAt = null;
+  await page.route(/\/api\/projects\/demo\/briefs\/returns\/approve$/, (route) => {
+    approvedAt = new Date().toISOString();
+    return route.fulfill({ json: { message: 'The lead gets your approval.' } });
+  });
+  await page.route(/\/api\/projects\/demo$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.cards = data.cards.filter((c) => c.column !== 'review');
+    const brief = data.briefs.find((b) => b.slug === 'returns');
+    brief.body = brief.body.replace(/## Open questions[\s\S]*?(?=\n## )/, '');
+    Object.assign(brief, { answers: [], approval: approvedAt ? { at: approvedAt, status: 'new' } : null });
+    return route.fulfill({ response, json: data });
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#/demo/home');
+  const row = page.locator('.tiles .you .rows > li').filter({ has: page.locator('[data-item="brief-returns"]') });
+  await expect(row).toHaveCount(1);
+  await page.locator('#approve-returns').click();
+  await page.locator('#approve-returns-yes').click();
+  await expect(row).toHaveCount(0);
+  const line = page.locator('#approve-returns-said');
+  await expect(line).toBeFocused();
+  await expect(line).toBeInViewport({ ratio: 1 });
+});

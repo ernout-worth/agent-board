@@ -218,8 +218,9 @@ async function approveAct(box, step) {
     $(step === 'ask' ? `${id}-yes` : id)?.focus();
     return;
   }
+  // Only a brief's own window has a scope. Its row on Home, under the window, leaves all the same.
   const url = href({ project: to.split('/')[0], view: 'home', item: `brief-${to.split('/').pop()}` });
-  const place = rowPlace(url);
+  const place = box.dataset.scope ? rowPlace(url) : -1;
   approveDraft.busy = true;
   approveDraft.errors = {};
   render();
@@ -236,10 +237,9 @@ async function approveAct(box, step) {
   approveDraft.asking = null;
   await load();
   render();
-  // The brief's row left "Waiting for you": the keyboard goes on. Otherwise it goes to the line that says you approved it, or back to the button.
+  // What you approved stays where the button was, on Home too, so the keyboard goes to the line that says so, or back to the button.
   if (!sent) return $(id)?.focus();
-  if (movedOn(to, place, () => rowPlace(url))) return;
-  // In the brief's own window the answer stays in its place. Its row left all the same, which counts when the window closes.
+  // A row that left under the window counts when the window closes.
   if (place >= 0 && rowPlace(url) < 0) rowLeft(url, place);
   $(`${id}-said`)?.focus();
 }

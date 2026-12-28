@@ -349,12 +349,17 @@ test('a refused answer keeps the keyboard and the text with its question, and th
   });
 });
 
-test('approving a brief on Home moves the keyboard on from its row in the same way', async () => {
+test('approving a brief on Home keeps you with the brief, on the line that says you approved it', async () => {
   let rows = [{ ticket: 'brief-returns' }, { ticket: 'demo-2' }];
   await onPage(() => rows, async (log) => {
     globalThis.fetch = accept(() => { rows = rows.slice(1); });
     await approve();
-    assert.deepEqual(log, ['focus link demo-2']);
+    // Not to the row that took the brief's place: the button was lower on Home, and the line is where it was.
+    assert.deepEqual(log, ['focus approve-returns-said and scroll']);
+    // And nothing is remembered for a window that is closed later.
+    log.length = 0;
+    focusRow('#/demo/home/brief-returns');
+    assert.deepEqual(log, []);
   });
 });
 
