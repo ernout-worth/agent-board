@@ -99,7 +99,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, de stories van een prototype, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -137,6 +137,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
 - D25 Board: Houdt een rood oordeel van de reviewer het samenvoegen tegen? Nee. Groen "zou samenvoegen" of rood "zou nog niet samenvoegen" is zijn advies; de knop kijkt alleen naar het rapport, de checks en conflicten.
+- D69 Board: Is een conflict een punt dat je kunt laten fixen? Ja, vanzelf, en aangevinkt. Het komt niet in het rapport van de reviewer en telt niet mee bij de open punten, en het bord lost zelf niets op.
 - D26 Server van het bord: Verandert mijn antwoord op een vraag na een review het rapport? Nee. Je antwoord staat apart op deze computer. Het rapport blijft geldig, en er gaat niets naar GitHub.
 - D27 Board: Houdt een vraag zonder antwoord het samenvoegen tegen? Nee. Het bord zegt dat er nog een vraag open staat, maar de knop blijft aan.
 - D28 Team: Moet ik een vraag in een tweede ronde opnieuw beantwoorden? Nee. Je antwoord hoort bij de pull request en de vraag; de nieuwe reviewer krijgt het mee en vraagt het niet opnieuw.
@@ -184,6 +185,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D66 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests niet; het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
 - D68 Team: Hoe weet de tester hoe hij een project start? Uit docs/testing.md in de repository van het project: start met verzonnen gegevens, breedtes, commando's en wat hij nooit opent. Zonder dat document test hij niet.
 - D81 Team: Wie schrijft waar een pull request over gaat? De reviewer, in zijn rapport, in twee of drie zinnen voor iemand die het ticket niet kent. Het bord neemt niets over uit het ticket; bij een ouder rapport zegt het dat er nog geen samenvatting is.
+- D110 Gegevens op deze computer: Komen de stories van een prototype in een repository? Nee. Ze staan in data/, ook bij een besloten repository. Alleen wat een ticket ervan nodig heeft, staat in dat ticket, in de eigen repository van het project.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

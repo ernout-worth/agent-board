@@ -6,7 +6,7 @@ import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
 import { SEVERITY } from './report-view.js';
-import { decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
+import { conflictBase, conflictTitle, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
@@ -44,6 +44,15 @@ export const staysOpenText = (card) => (card.wontClose ? ` PR #${card.pr.number}
 
 /** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
 export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label></li>`).join('');
+
+/** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
+export const conflictPickHtml = (pr, off = '') => {
+  const base = conflictBase(pr);
+  return base ? `<li><label><input type="checkbox" id="pick-conflict" data-pick-conflict${off}> <span class="tag checks-fail">Conflict</span> <span>${esc(conflictTitle(base))}</span></label></li>` : '';
+};
+
+/** GitHub works out a conflict a moment after a push. Until then there is no point, and the panel says why. */
+export const conflictUnknownHtml = (pr) => (pr.state === 'OPEN' && pr.mergeable === 'UNKNOWN' ? `<p class="muted">GitHub hasn’t said yet whether this conflicts with ${esc(pr.baseRefName)}.</p>` : '');
 
 /** One line when the security report is about an older commit: its findings have no tick boxes. */
 export const securityOlderHtml = (card) => (card.securityReport && !card.securityCurrent ? '<p class="muted">The security report is about an older commit, so its findings can’t be chosen here.</p>' : '');

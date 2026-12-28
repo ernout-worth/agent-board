@@ -1,12 +1,12 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { MERGED_HERE, approveButton, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, approveButton, conflictPickHtml, conflictUnknownHtml, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, waitsLineHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { questionsHtml } from './questions.js';
-import { afterText, answerOf, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
+import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { SEVERITY, findingHtml, securitySection } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
@@ -39,7 +39,7 @@ function draftFor(card) {
   if (draft.id !== id) {
     const picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
     // The security report's findings are ticked by their number in that report, apart from the reviewer's.
-    draft = { id, securityId, picked, pickedSecurity: importantOf(card), note: '', confirm: false, busy: false, error: null };
+    draft = { id, securityId, picked, pickedSecurity: importantOf(card), conflict: true, note: '', confirm: false, busy: false, error: null };
   } else if (draft.securityId !== securityId) {
     draft.securityId = securityId;
     draft.pickedSecurity = importantOf(card);
@@ -77,7 +77,11 @@ function decisionHtml(card, r, d) {
   const asked = reviewQuestions(card.report, answers, justAnswered.to === to ? justAnswered.item : null);
   const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha });
   const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer', answer })}</div>` : '';
-  return `${waitsLineHtml(card, waitsTarget(card, r, d))}${questions}${picks || fromSecurity ? `<ul class="plain picks">${picks}${fromSecurity}</ul>` : asked.length ? '' : '<p>Nothing is open.</p>'}${older}
+  const conflict = conflictPickHtml(pr, off);
+  const list = (items) => (items ? `<ul class="plain picks">${items}</ul>` : '');
+  // The conflict is the first point: above the questions, and in one list with the findings when there are none.
+  const points = asked.length ? `${list(conflict)}${questions}${list(picks + fromSecurity)}` : list(conflict + picks + fromSecurity) || '<p>Nothing is open.</p>';
+  return `${waitsLineHtml(card, waitsTarget(card, r, d))}${points}${conflictUnknownHtml(pr)}${older}
     <label class="note" for="fix-note">Something else that should change (optional)</label>
     <textarea id="fix-note" rows="2" maxlength="4000"${off}></textarea>
     <p class="actions"><button type="button" id="fix" class="quiet" data-act="fix"${off}>${x.busy ? 'Asking…' : 'Fix selected'}</button>${approveButton(card, 'panel', 'data-confirm', off)}</p>
@@ -104,7 +108,7 @@ function fixHtml(card) {
   const error = draft.fixError === card.id ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : '';
   const where = fix.status === 'sent' ? `Sent to the agent ${esc(ago(fix.sentAt))}.` : `Asked ${esc(ago(fix.requestedAt))}. A lead that watches the board sends it to the agent.${agent ? ' No lead open? Copy the message and paste it in the agent’s session.' : ' No session is open for this ticket, so the lead has to start one.'}`;
   return `<p>${where}</p>
-    ${fix.findings.length || fix.securityFindings?.length ? `<ul>${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}${(fix.securityFindings ?? []).map((f) => `<li><span class="tag security">Security</span> ${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></li>`).join('')}</ul>` : ''}${fix.answers?.length ? `<ul>${fix.answers.map((a) => `<li>${esc(a.question)} <strong>${esc(a.own ? `Your own answer: ${a.own}` : `You chose “${a.answer}”`)}</strong></li>`).join('')}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}
+    ${fix.conflict || fix.findings.length || fix.securityFindings?.length ? `<ul>${fix.conflict ? `<li>${esc(conflictTitle(fix.conflict.base))}</li>` : ''}${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}${(fix.securityFindings ?? []).map((f) => `<li><span class="tag security">Security</span> ${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></li>`).join('')}</ul>` : ''}${fix.answers?.length ? `<ul>${fix.answers.map((a) => `<li>${esc(a.question)} <strong>${esc(a.own ? `Your own answer: ${a.own}` : `You chose “${a.answer}”`)}</strong></li>`).join('')}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}
     <p class="actions"><button type="button" class="quiet" data-copy="${esc(card.fixMessage)}" data-label="Copy message">Copy message</button><button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${error}`;
 }
 
@@ -164,7 +168,7 @@ async function act(card, action) {
     const res = await fetch(`/api/projects/${project}/prs/${card.pr.number}/${action}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ headSha: card.pr.headSha, findings: action === 'fix' ? [...draft.picked] : undefined, securityFindings: action === 'fix' ? [...draft.pickedSecurity] : undefined, note: action === 'fix' ? draft.note : undefined }),
+      body: JSON.stringify({ headSha: card.pr.headSha, findings: action === 'fix' ? [...draft.picked] : undefined, securityFindings: action === 'fix' ? [...draft.pickedSecurity] : undefined, note: action === 'fix' ? draft.note : undefined, conflict: action === 'fix' && draft.conflict && Boolean(conflictBase(card.pr)) }),
     });
     if (!res.ok) throw new Error(await res.text());
     const done = (await res.json()).message;
@@ -202,6 +206,7 @@ async function afterMerge(card, project) {
 export function applyDraft(panel) {
   for (const x of panel.querySelectorAll('[data-pick]')) x.checked = draft.picked.has(Number(x.dataset.pick));
   for (const x of panel.querySelectorAll('[data-pick-security]')) x.checked = draft.pickedSecurity.has(Number(x.dataset.pickSecurity));
+  for (const x of panel.querySelectorAll('[data-pick-conflict]')) x.checked = draft.conflict;
   if ($('fix-note')) $('fix-note').value = draft.note;
 }
 
@@ -246,6 +251,7 @@ export function ticketClick(e) {
 $('panel').addEventListener('input', (e) => {
   if (e.target.id === 'fix-note') draft.note = e.target.value;
   const pick = e.target.dataset.pick;
+  if (e.target.dataset.pickConflict != null) draft.conflict = e.target.checked;
   if (pick != null) draft.picked[e.target.checked ? 'add' : 'delete'](Number(pick));
   const pickSecurity = e.target.dataset.pickSecurity;
   if (pickSecurity != null) draft.pickedSecurity[e.target.checked ? 'add' : 'delete'](Number(pickSecurity));

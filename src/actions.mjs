@@ -2,7 +2,7 @@
 import { checksState, isEpic, reportIsCurrent, splitTitle } from './board.mjs';
 import { ideaBlocks, isLoneIdea } from './ideas.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
-import { fixAnswers, hasOptions } from '../public/review.js';
+import { conflictBase, conflictTitle, fixAnswers, hasOptions } from '../public/review.js';
 
 /** Why a PR can't be merged from the board. Empty means it can. */
 export function mergeBlocks(pr, report) {
@@ -33,8 +33,9 @@ export function squashMessage(pr, messages) {
  * Turns ticked findings into a fix request, or says what is wrong with the choice.
  * `picked` are numbers in the reviewer's report, `pickedSecurity` numbers in the security report: an index always means one finding in one report.
  * The request keeps them apart too: `findings` (the reviewer's, as always) and `securityFindings` (an older request has none).
+ * `conflict` says the user left the conflict ticked. It is no finding of a report, so it has its own field.
  */
-export function fixRequest({ pr, report, picked, note, answers = [], pickedSecurity = [], securityReport = null, now = new Date() }) {
+export function fixRequest({ pr, report, picked, note, answers = [], pickedSecurity = [], securityReport = null, conflict = false, now = new Date() }) {
   if (pr.state !== 'OPEN') throw new Error('The PR is no longer open.');
   if (!reportIsCurrent(report, pr)) throw new Error('The report is about an older commit. Look at the newest report first.');
   const all = report.findings ?? [];
@@ -46,9 +47,12 @@ export function fixRequest({ pr, report, picked, note, answers = [], pickedSecur
   const text = typeof note === 'string' ? note.trim().slice(0, 4000) : '';
   // An answer to a question that asks a change goes along, also when nothing is ticked.
   const decided = fixAnswers(report, answers);
-  if (!picked.length && !safe.length && !text && !decided.length) throw new Error('Tick a finding or write what should change.');
+  const base = conflict ? conflictBase(pr) : null;
+  if (conflict && !base) throw new Error(`The board sees no conflict with ${pr.baseRefName} any more. Reload the page.`);
+  if (!base && !picked.length && !safe.length && !text && !decided.length) throw new Error('Tick a finding or write what should change.');
   return {
     pr: pr.number, headSha: pr.headSha, requestedAt: now.toISOString(), status: 'new', note: text,
+    ...(base ? { conflict: { base } } : {}),
     findings: [...new Set(picked)].map((i) => all[i]),
     ...(safe.length ? { securityFindings: [...new Set(safe)].map((i) => security[i]) } : {}),
     answers: decided,
@@ -79,11 +83,14 @@ export const reviewedInstructions = ({ project, card, fix }) => ({
 /** What the lead sends to the coder. `to` is null when no session can take it. */
 export function fixInstructions({ project, card, fix, boardDir }) {
   const coder = card.sessions.find((s) => !s.isArchived) ?? null;
+  const points = [...fix.findings.map((f) => [f, false]), ...(fix.securityFindings ?? []).map((f) => [f, true])];
+  const first = fix.conflict ? 2 : 1;
   const lines = [
     `The user chose on the agent board what to fix in PR #${fix.pr} (${card.pr.url}).`,
     `Work from commit \`${fix.headSha}\`. Follow "Findings from a review" in \`${boardDir}/team/roles/coder.md\`.`,
     'Commit and push only if the go you already have covers it. Otherwise stage and stop.',
-    ...[...fix.findings.map((f) => [f, false]), ...(fix.securityFindings ?? []).map((f) => [f, true])].flatMap(([f, security], i) => ['', `${i + 1}. ${f.title} (${f.severity})${security ? ', from the security report' : ''}`, ...(f.file ? [`   Where: \`${f.file}${f.line ? `:${f.line}` : ''}\``] : []), `   What happens: ${f.plain}`, `   Review comment: ${f.comment}`]),
+    ...(fix.conflict ? ['', `1. ${conflictTitle(`\`${fix.conflict.base}\``)}`, `   Take \`${fix.conflict.base}\` into the branch with a merge, no rebase, no force push. Keep both sides. Change nothing else than the chosen points.`] : []),
+    ...points.flatMap(([f, security], i) => ['', `${i + first}. ${f.title} (${f.severity})${security ? ', from the security report' : ''}`, ...(f.file ? [`   Where: \`${f.file}${f.line ? `:${f.line}` : ''}\``] : []), `   What happens: ${f.plain}`, `   Review comment: ${f.comment}`]),
     ...(fix.answers ?? []).flatMap((a, i) => ['', `Question ${i + 1}: ${a.question}`, `   What it is about: ${a.plain}`, `   The user's answer: ${a.own ? `their own words: ${a.own}` : `"${a.answer}"`}`, ...(a.then ? [`   What that means: ${a.then}`] : []), '   The user decided this. Build what the answer asks.']),
     ...(fix.note ? ['', 'The user also wrote:', fix.note] : []),
   ];

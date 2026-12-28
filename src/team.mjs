@@ -378,7 +378,8 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     add('Changed since last time', cards.filter((c) => before[c.id] !== c.column).map((c) => `${label(c)}: ${before[c.id] ? `${title[before[c.id]]} -> ` : 'new in '}${title[c.column]}`));
   }
   add('The user finished their own review, not picked up yet', active.filter((c) => c.fix?.kind === 'reviewed' && c.fix.status === 'new').map((c) => `${label(c)}: ${c.pr.url}`));
-  add('Fix asked for by the user, not sent yet', active.filter((c) => c.fix?.status === 'new' && c.fix.kind !== 'reviewed').map((c) => `${label(c)}: ${c.pr.url}`));
+  const conflictOnly = (f) => f.conflict && !f.note && !f.findings?.length && !f.securityFindings?.length && !f.answers?.length;
+  add('Fix asked for by the user, not sent yet', active.filter((c) => c.fix?.status === 'new' && c.fix.kind !== 'reviewed').map((c) => `${label(c)}: ${conflictOnly(c.fix) ? 'conflict only. ' : ''}${c.pr.url}`));
   add('Needs a pre-review', active.filter((c) => c.column === 'prereview').map((c) => `${label(c)}: checks ${c.pr.checksState}${c.pr.mergeable === 'CONFLICTING' ? `, conflicts with ${c.pr.baseRefName}` : ''}. ${c.pr.url}`));
   add('Merged, ticket still open', active.filter((c) => c.leftOpen).map((c) => `${label(c)}: PR #${c.pr.number} is merged and the issue is still open. The lead closes the ticket, or writes a new one for what is left. ${c.pr.url}`));
   add('Will not close its ticket', active.filter((c) => c.wontClose).map((c) => `${label(c)}: PR #${c.pr.number} does not say \`Closes #${c.number}\`, so the ticket stays open after the merge. The coder adds it. ${c.pr.url}`));
