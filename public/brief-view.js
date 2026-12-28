@@ -4,7 +4,7 @@ import { kindOf } from './diagrams.js';
 import { approveHtml } from './approve.js';
 import { questionsHtml, strayHtml } from './questions.js';
 import { esc, markdown } from './markdown.js';
-import { $, ago, foldsOf, href, ic, inlineMd, load, refTo, render, sayHtml, state, textOfFile } from './shared.js';
+import { $, ago, foldsOf, href, ic, inlineMd, load, loadOverview, refTo, render, sayHtml, state, textOfFile } from './shared.js';
 
 export const fileItem = (b, f) => `file/${b.slug}/${f.name}`;
 export const briefTag = (b) => `<span class="tag ${b.status === 'approved' ? 'state-done' : 'waits'}">${b.status === 'approved' ? 'Approved' : 'Draft'}</span>`;
@@ -153,8 +153,27 @@ async function answerAct(qa, choice, own) {
   answerDraft.busy = false;
   await load();
   render();
+  // A choice that is answered no longer counts, so the number at "Overview" is read again.
+  if (sent) loadOverview();
   // The line that says what you chose gets the focus, so a keyboard user hears it.
   if (sent) $(`${qa.dataset.scope}said-${qa.dataset.key}`)?.focus();
+}
+
+/**
+ * The answers to a choice of this project that were refused while the choice left the page: the row that would say why is gone, so Home says it,
+ * with what was typed. It stays until the next answer is sent.
+ */
+export function refusedChoicesHtml(d) {
+  return Object.entries(answerDraft.errors)
+    .map(([key, error]) => {
+      const [to, ...rest] = key.split('|');
+      const item = rest.join('|');
+      const [project, kind, n] = to.split('/');
+      if (project !== d.id || kind !== 'choices' || (d.choices ?? []).some((c) => c.n === Number(n) && c.item === item)) return '';
+      const own = answerDraft.texts[key];
+      return `<p class="notice" role="alert">Your answer to “${esc(item.replace(/\*\*|`/g, ''))}” was not saved. ${esc(error)}${own ? ` You wrote: “${esc(own)}”` : ''}</p>`;
+    })
+    .join('');
 }
 
 /** "Approve the brief": first the question, then a request. The server checks it again against the files. */

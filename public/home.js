@@ -1,10 +1,10 @@
 // The tab Home: what a project is, what waits for you, and how far each part is. A new project gets its brief here.
 import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
-import { briefHtml, briefTag, filesHtml, storyHtml, tilesHtml } from './brief-view.js';
+import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
 import { $, ago, foldsOf, href, ic, link, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
-import { briefWaitsFor, leadsBrief, waitingHeadHtml, waitingOf } from './decision.js';
-import { cardRowHtml, toBoardHtml, waitListHtml } from './waiting.js';
+import { answeredChoices, briefWaitsFor, leadsBrief, waitingHeadHtml, waitingOf } from './decision.js';
+import { cardRowHtml, choiceRowHtml, toBoardHtml, waitListHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
 import { latestHtml } from './releases.js';
@@ -70,6 +70,10 @@ function partsHtml(d, r) {
     ${finished.length ? `<details class="rest" data-fold-id="${fold}"${foldsOf(d)[fold] ? ' open' : ''}><summary>${finished.length} finished ${finished.length === 1 ? 'part' : 'parts'}</summary><ul class="parts">${finished.map(row).join('')}</ul></details>` : ''}</section>`;
 }
 
+/** What a choice needs to be answered on Home: the same buttons, field, draft and focus as a question of a brief. */
+const choiceAnswer = (d) => (c) =>
+  answerParams(`${d.id}/choices/${c.n}`, `choice-${c.n}-`, () => c.answer ?? null, { says: () => 'The lead gets it.' });
+
 /** A running project: what it is, what waits for you, and how far each part is. Where each ticket is, is on the Board. */
 function runningHtml(d, r, intro) {
   const toCard = (c, note) => cardRowHtml(r.project, c, note);
@@ -80,15 +84,16 @@ function runningHtml(d, r, intro) {
   const waiting = waitingOf(d);
   // A brief that waits for the lead (approved, or its answers are being worked in), so it is not under "Waiting for you", but it stays on Home.
   const withLead = on('brief').filter((c) => leadsBrief(d, c));
+  const answered = answeredChoices(d);
   const busy = on('building', 'prereview').sort((a, b) => (b.sessions[0]?.lastActivityAt ?? 0) - (a.sessions[0]?.lastActivityAt ?? 0));
   const busyNote = (c) => (c.column === 'prereview' ? 'needs a pre-review' : c.sessions[0] ? `agent last active ${ago(c.sessions[0].lastActivityAt)}` : 'building');
   const free = on('ready').filter((c) => !c.waitsOn.length).sort((a, b) => holds(b) - holds(a));
   const says = sayHtml(`/team ${refTo(d)}`);
   return `<div class="fits"><div class="tiles">
     <section class="t tone why"><h2>What it is</h2>${intro ? `<div class="md lead${intro.length > 260 ? ' long' : ''}">${markdown(intro, d.repo, { base: d.readme?.url })}</div>` : '<p class="none">Nothing says yet what this project is. Ask the lead to write a README: every agent reads it first.</p>'}</section>
-    <section class="t tone you ${waiting.length ? 'ask' : 'goal'}">${waitingHeadHtml(waiting.length, ic('check'))}${waiting.length ? waitListHtml(d, waiting, { max: 4 }) : ''}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
+    <section class="t tone you ${waiting.length ? 'ask' : 'goal'}">${waitingHeadHtml(waiting.length, ic('check'))}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d) }) : ''}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
     ${partsHtml(d, r)}
-    ${withLead.length ? `<section class="t half"><h2>With the lead</h2><ul class="rows">${withLead.map((c) => toCard(c, `brief ${briefWaitsFor(leadsBrief(d, c))}`)).join('')}</ul></section>` : ''}
+    ${withLead.length || answered.length ? `<section class="t half"><h2>With the lead</h2><ul class="rows">${answered.map((c) => choiceRowHtml(d, c, { answer: choiceAnswer(d) })).join('')}${withLead.map((c) => toCard(c, `brief ${briefWaitsFor(leadsBrief(d, c))}`)).join('')}</ul></section>` : ''}
     ${busy.length ? `<section class="t half"><h2>In progress</h2>${list(busy, busyNote, 3)}</section>` : ''}
     ${free.length ? `<section class="t half"><h2>Good to start next</h2>${list(free, (c) => (holds(c) ? `${holds(c)} other ticket${holds(c) > 1 ? 's wait' : ' waits'} for it` : ''), 3)}</section>` : ''}
   </div></div>`;

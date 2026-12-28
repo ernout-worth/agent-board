@@ -106,7 +106,9 @@ export async function textOfFile(file) {
 }
 
 // app.js fills these in, so a screen can ask for a redraw or a reload without importing app.js.
-export const hooks = { render() {}, load: async () => {}, navigate() {} };
+export const hooks = { render() {}, load: async () => {}, overview: async () => {}, navigate() {} };
 export const render = () => hooks.render();
 export const load = (options) => hooks.load(options);
+/** Reads what waits in every project again, so the number at "Overview" follows an answer at once. */
+export const loadOverview = () => hooks.overview();
 export const navigate = () => hooks.navigate();

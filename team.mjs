@@ -5,8 +5,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
-import { answerInstructions, approveInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
-import { choiceFrom, chatOf, choiceLines, finishChoice, writeChoice } from './src/choices.mjs';
+import { answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
+import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
@@ -42,12 +42,12 @@ node team.mjs new ["<name>"]             starts a project without a repository, 
 node team.mjs role <project> <role> on|off  turns a per-project role (security) on or off; private repository only
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until the user asks for a fix, answers a question, approves a brief, types an idea or asks to change a decision on the board
+node team.mjs watch [project]            waits until the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board
 node team.mjs fix-sent <project> <PR number>
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>
 node team.mjs ask <project>               puts a choice for the user on the board; the question comes on stdin, as a question in a brief
-node team.mjs choice-done <project> <number>   takes a choice off the board: the user answered in the chat, or it no longer applies
+node team.mjs choice-done <project> <number>   takes a choice off the board: the lead handled the answer, the user answered in the chat, or it no longer applies
 node team.mjs request-taken <project> <request number>   the lead took a request to change an ADR or design rule
 node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
@@ -67,8 +67,8 @@ async function main() {
     return p;
   };
 
-  // Waiting answers of the board: to a brief, an approval, and to a question of a review report.
-  const waitingForLead = async (project, board) => [...waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ...waitingReviewLines(waitingReviewAnswers(await readReviewAnswers(here, project.id)))];
+  // Waiting answers of the board: to a brief, an approval, to a question of a review report and to a choice.
+  const waitingForLead = async (project, board) => [...waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ...waitingReviewLines(waitingReviewAnswers(await readReviewAnswers(here, project.id))), ...answeredLines(await readChoices(here, project.id))];
 
   // The briefs as the board's page has them, so the status and the page agree on what waits for the user.
   const briefsOnPage = async (project, board) => {
@@ -221,6 +221,7 @@ async function main() {
       // An answer that asks a change is not here: it goes along with the fix request.
       async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readRequests(here, project.id)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
+      async (project) => (await readChoices(here, project.id)).filter((c) => c.answer).map((choice) => choiceInstructions({ project, choice, answer: choice.answer, boardDir: here.replaceAll('\\', '/') })),
     ];
     // A reader that needs GitHub: when GitHub can't be read, the others go on, and the error is said once until it reads again.
     function githubReader(read) {
@@ -310,8 +311,8 @@ async function main() {
     console.log(`Choice ${made.n} is on the board for ${project.name}. When the user answered in the chat, or it no longer applies: node team.mjs choice-done ${project.id} ${made.n}`);
   } else if (command === 'choice-done') {
     const project = projectOf(rest[0]);
-    await finishChoice(here, project.id, rest[1]);
-    console.log('Noted on the board.');
+    const answer = await finishChoice(here, project.id, rest[1]);
+    console.log(['Noted on the board.', ...(answer ? [`This choice had an answer from the board: ${givenWords(answer)}`] : [])].join('\n'));
   } else {
     throw new Error(USAGE);
   }

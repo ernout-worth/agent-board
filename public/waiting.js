@@ -26,17 +26,22 @@ export function waitRowHtml(d, c, { buttons = true } = {}) {
   return cardRowHtml(d.id, c, waitNote(c));
 }
 
+/** A choice as a row, the same under "Waiting for you" and under "With the lead". */
+export const choiceRowHtml = (d, choice, { buttons = true, answer = null } = {}) =>
+  waitingChoiceHtml(choice, ago(choice.at), { inline: (t) => inlineMd(t, d), to: buttons ? null : href({ project: d.id, view: 'home' }), answer: buttons && answer ? answer(choice) : null });
+
 /**
  * The list of what waits (`waitingOf(d)`), `max` rows of it. A choice of the lead is never cut off: `max` counts the other rows.
  * A chat has no page on the board, so when a chat is cut off, "and n more" has no link. `buttons: false` leaves out the buttons that decide.
+ * `answer(choice)` gives what a choice needs to be answered on the page; without it, or without buttons, a choice has none.
  */
-export function waitListHtml(d, items, { max = items.length, buttons = true } = {}) {
+export function waitListHtml(d, items, { max = items.length, buttons = true, answer = null } = {}) {
   const others = items.filter((x) => !x.choice);
   const rest = others.slice(max);
   const more = rest.some((x) => x.chat) ? `<p class="muted">and ${rest.length} more</p>` : toBoardHtml(d.id, rest.length);
   const shown = [...items.filter((x) => x.choice), ...others.slice(0, max)];
   const row = (x) => {
-    if (x.choice) return waitingChoiceHtml(x.choice, ago(x.choice.at), { inline: (t) => inlineMd(t, d), to: buttons ? null : href({ project: d.id, view: 'home' }) });
+    if (x.choice) return choiceRowHtml(d, x.choice, { buttons, answer });
     return x.chat ? waitingChatHtml(x.chat, ago(x.chat.lastActivityAt)) : waitRowHtml(d, x.card, { buttons });
   };
   return `<ul class="rows">${shown.map(row).join('')}</ul>${more}`;
