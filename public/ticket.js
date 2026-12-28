@@ -201,7 +201,6 @@ function fixHtml(card) {
   const agent = card.sessions.find((s) => !s.isArchived);
   const where = fix.status === 'sent' ? `Sent to the agent ${esc(ago(fix.sentAt))}.` : `Asked ${esc(ago(fix.requestedAt))}. A lead that watches the board sends it to the agent.${agent ? ' No lead open? Copy the message and paste it in the agent’s session.' : ' No session is open for this ticket, so the lead has to start one.'}`;
   return `<p>${where}</p>
-    ${card.noLead ? `<p class="notice">${esc(card.noLead)}</p>` : ''}
     ${fixPointsHtml(fix)}
     <p class="actions">${copyFixHtml(card)}<button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${fixErrorHtml(card)}`;
 }

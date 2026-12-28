@@ -191,7 +191,7 @@ test('the card, the panel and the list say the attempt, and after ten minutes th
   assert.doesNotMatch(user, /## Fix asked for by the user, not sent yet/);
 });
 
-const data = (card) => ({ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo', columns: [{ id: 'building', title: 'Building', hint: '' }, { id: 'review', title: 'Your review', hint: '' }], cards: [card], epics: [], briefs: [], plans: [], chats: [], choices: [], documents: [], requests: [], problems: [], notices: [], docs: [], releases: null, steps: null, specQuestions: 0 });
+const data = (card) => ({ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo', columns: [{ id: 'building', title: 'Building', hint: '' }, { id: 'prereview', title: 'Pre-review', hint: '' }, { id: 'review', title: 'Your review', hint: '' }], cards: [card], epics: [], briefs: [], plans: [], chats: [], choices: [], documents: [], requests: [], problems: [], notices: [], docs: [], releases: null, steps: null, specQuestions: 0 });
 const home = (card) => homeHtml(data(card), { project: 'demo', view: 'home' });
 
 test('Home says where auto-fix has a ticket, and after ten minutes puts it under "Waiting for you" only', () => {
@@ -223,6 +223,20 @@ test('a card the board takes while you are choosing does not change under your h
   state.data = data(taken);
   renderPanel(state.data, { project: 'demo', view: 'board' });
   assert.match(draw(taken), /Goes back to the coder/);
+});
+
+test('every place that shows a held card says the attempt and the reason, and the panel names what was asked', () => {
+  const two = [attempt(1, 'b'.repeat(40)), attempt(2, 'c'.repeat(40))];
+  const held = apply(cardOf(), { attempts: { 5: two } }).card;
+  const panel = (c) => ticketHtml(c, data(c), { project: 'demo', view: 'board', item: c.id });
+  assert.match(home(held), /<span class="tag">Fix 2 of 2<\/span>/);
+  assert.match(statusText({ name: 'Demo', cards: [held], columns: data(held).columns }), /open findings\. Fix 2 of 2\. The board sent this back twice/);
+  assert.match(panel(held), /<strong>Fix 1 of 2<\/strong>, asked by the board[\s\S]*Asked 1[\s\S]*<strong>Fix 2 of 2<\/strong>[\s\S]*Asked 2/);
+  // With a new commit that waits for its report, the panel has no decision, and still says what was asked.
+  const waits = buildBoard({ repo: 'example/demo', issues: [issue(1, 'A-1 · One')], prs: [pull(5, 'A-1 · One', { closes: [1], headSha: 'd'.repeat(40) })], sessions: [], reports: { 5: reportOf([], HEAD) } }).cards[0];
+  applyAutoFix([waits], { on: true, attempts: { 5: two } });
+  assert.equal(waits.column, 'prereview');
+  assert.match(panel(waits), /Fix asked for<\/h3>[\s\S]*<strong>Fix 2 of 2<\/strong>/);
 });
 
 test('a card that goes back says so', () => {
