@@ -300,6 +300,9 @@ button.link-like:hover { background: none; }
 .minor-fold[open] > summary, .note-fold[open] > summary { margin-bottom: .4rem; }
 .minor-fold .picks, .note-fold textarea { margin-left: 1.25rem; }
 .note-fold textarea { width: calc(100% - 1.25rem); }
+/* After "Fix selected": what was asked, where the request is. */
+.fix-status { display: grid; gap: .4rem; }
+.fix-status ul { padding-left: 1.3rem; display: grid; gap: .2rem; }
 /* The two folds under the choice of a review: everything else, and what an agent needs. */
 .more-fold { border-top: 1px solid var(--line); margin-top: 1.5rem; }
 .more-fold + .more-fold { margin-top: 0; }

@@ -228,7 +228,7 @@ Does the pull request conflict with the branch it goes into? Then the first poin
 
 Then choose:
 
-- **Fix selected** sends the findings you ticked back to the coder. You can add a note.
+- **Fix selected** sends the findings you ticked back to the coder. You can add a note. The panel stays as it was: under **Your decision** it now says what you asked for and whether the lead has sent it to the agent, with **Withdraw the fix request** if you change your mind. You can't merge while the request is there; a new review comes when the agent has pushed the fix.
 - **Approve and merge** puts the work in the project. It asks once more, because you can't undo it on the board. After the merge the ticket closes and the board says it was merged, so you can open the next one right away.
 
 Is **Approve and merge** grey? The reason is written below it, for example that a check fails. Ask the lead to solve it.

@@ -72,7 +72,7 @@ const keptOf = (card) => (justAnswered.to === `${state.data.id}/prs/${card.pr.nu
  */
 function aboveOf(card) {
   const none = { review: new Set(), security: new Set() };
-  if (justMerged.has(card.pr?.url) || draftFor(card).confirm) return none;
+  if (fixAsked(card) || justMerged.has(card.pr?.url) || draftFor(card).confirm) return none;
   const answers = card.reviewAnswers ?? [];
   const asked = new Set(decisionQuestions(card.report, answers, keptOf(card)).map((q) => q.finding));
   return {
@@ -149,16 +149,51 @@ function reviewedHtml(card) {
     <p class="actions"><button type="button" id="reviewed" class="quiet" data-act="reviewed"${draft.busy ? ' disabled' : ''}>${draft.busy ? 'Sending…' : 'My review is done'}</button></p>${error}`;
 }
 
+/** A fix was asked for the newest commit of an open pull request: until the agent pushes, there is nothing to choose and nothing to merge. */
+const fixAsked = (card) => card.pr?.state === 'OPEN' && Boolean(card.fix) && card.fix.kind !== 'reviewed' && card.fix.headSha === card.pr.headSha;
+
+const fixErrorHtml = (card) => (draft.fixError === card.id ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : '');
+
+/** What the user asked for: the findings, those of security, the conflict, the answers and their own words. */
+function fixPointsHtml(fix) {
+  const points = `${fix.conflict ? `<li>${esc(conflictTitle(fix.conflict.base))}</li>` : ''}${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}${(fix.securityFindings ?? []).map((f) => `<li><span class="tag security">Security</span> ${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></li>`).join('')}`;
+  const answers = (fix.answers ?? []).map((a) => `<li>${esc(a.question)} <strong>${esc(a.own ? `Your own answer: ${a.own}` : `You chose “${a.answer}”`)}</strong></li>`).join('');
+  return `${points ? `<ul>${points}</ul>` : ''}${answers ? `<ul>${answers}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}`;
+}
+
+const copyFixHtml = (card) => `<button type="button" id="copy-fix" class="quiet" data-copy="${esc(card.fixMessage)}" data-label="Copy message">Copy message</button>`;
+
 /** After "Fix selected", until the agent pushes a new commit. */
 function fixHtml(card) {
   const { fix } = card;
   const agent = card.sessions.find((s) => !s.isArchived);
-  const error = draft.fixError === card.id ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : '';
   const where = fix.status === 'sent' ? `Sent to the agent ${esc(ago(fix.sentAt))}.` : `Asked ${esc(ago(fix.requestedAt))}. A lead that watches the board sends it to the agent.${agent ? ' No lead open? Copy the message and paste it in the agent’s session.' : ' No session is open for this ticket, so the lead has to start one.'}`;
   return `<p>${where}</p>
-    ${fix.conflict || fix.findings.length || fix.securityFindings?.length ? `<ul>${fix.conflict ? `<li>${esc(conflictTitle(fix.conflict.base))}</li>` : ''}${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}${(fix.securityFindings ?? []).map((f) => `<li><span class="tag security">Security</span> ${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></li>`).join('')}</ul>` : ''}${fix.answers?.length ? `<ul>${fix.answers.map((a) => `<li>${esc(a.question)} <strong>${esc(a.own ? `Your own answer: ${a.own}` : `You chose “${a.answer}”`)}</strong></li>`).join('')}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}
-    <p class="actions"><button type="button" class="quiet" data-copy="${esc(card.fixMessage)}" data-label="Copy message">Copy message</button><button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${error}`;
+    ${fixPointsHtml(fix)}
+    <p class="actions">${copyFixHtml(card)}<button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${fixErrorHtml(card)}`;
 }
+
+const FIX_BLOCKS = 'A fix was asked for on this commit.';
+
+/** "Your decision" after a fix was asked: what was asked and where the request is, in place of the points. The merge button is off, as the server refuses it. */
+function askedHtml(card, r, d) {
+  const { fix } = card;
+  const agent = card.sessions.find((s) => !s.isArchived);
+  const sent = fix.status === 'sent';
+  const where = sent ? ` The lead sent it to the agent ${esc(ago(fix.sentAt))}.` : ` A lead that watches the board sends it to the agent.${agent ? ' No lead open? Copy the message under Notes for the agent and paste it in the agent’s session.' : ' No session is open for this ticket, so the lead has to start one. The message is under Notes for the agent.'}`;
+  const blocks = card.mergeBlocks?.length ? card.mergeBlocks : [FIX_BLOCKS];
+  const off = { ...card, mergeBlocks: [...blocks, 'Withdraw the fix request first.'] };
+  return `${waitsLineHtml(card, waitsTarget(card, r, d))}<div class="signal fix-status">
+      <p><strong>You asked for a fix</strong>, ${esc(ago(fix.requestedAt))}.${where}</p>
+      ${fixPointsHtml(fix)}
+      <p class="muted">A new review comes here when the agent has pushed the fix.</p>
+    </div>
+    <p class="actions"><button type="button" id="withdraw" class="quiet" data-act="withdraw"${draft.busy ? ' disabled' : ''}>Withdraw the fix request</button>${approveButton(off, 'panel', 'data-confirm')}</p>
+    ${reasonHtml(off, 'panel')}${fixErrorHtml(card)}`;
+}
+
+/** "Fix asked for" under Details: one line, the rest stands with the decision. */
+const fixLineHtml = (fix) => `<p>Asked ${esc(ago(fix.requestedAt))}. ${fix.status === 'sent' ? `The lead sent it to the agent ${esc(ago(fix.sentAt))}.` : 'Not sent to the agent yet.'}</p>`;
 
 /** The "Depends on" line has its own section with names and states, so it is left out of the text. */
 const storyText = (card) => (card.dependsOn.length ? card.body.replace(/^\W*depends on\b.*$/im, '') : card.body);
@@ -224,6 +259,7 @@ function detailsHtml(card, d, r, own) {
     ['your own review', section('Your own review', own)],
     ['the review report', section('Review report', `${conclusionHtml(card)}${byWhomHtml(rep)}${underDecisionHtml(open)}${rest}`)],
     ['the security report', securitySection(card, ago, modelName, agentRows, d.securityRole, above.security)],
+    ['the fix you asked for', fixAsked(card) ? section('Fix asked for', fixLineHtml(card.fix)) : ''],
     ['what it waits on', waits],
     ['what it unblocks', unblocks],
     ['the ticket', story],
@@ -240,6 +276,7 @@ function notesHtml(card) {
   const sessions = agentRows([...card.sessions, ...card.reviewers, ...(card.securitySessions ?? [])]);
   const none = !card.brief && !card.sessions.length ? `<p class="muted">${noSessionText(card)}</p>` : '';
   return dropHtml('agent', 'Notes for the agent', [
+    ['the fix message', fixAsked(card) && card.fixMessage ? section('The fix message', `<p class="actions">${copyFixHtml(card)}</p>`) : ''],
     ['the text for the pull request and the code', section('Per finding, for the coder', forCoder.join(''))],
     ['what was checked', section('What was checked', checked)],
     ['the sessions', section('Sessions', `${none}${sessions ? `<ul class="plain">${sessions}</ul>` : ''}`)],
@@ -249,7 +286,9 @@ function notesHtml(card) {
 export function ticketHtml(card, d, r) {
   const column = d.columns.find((c) => c.id === card.column).title;
   // A review has its own form: what it is about, the choice, and the rest behind two folds.
-  const review = card.column === 'review';
+  // A ticket that went back to Building because you asked for a fix keeps that form; the header says Building.
+  const asked = card.column === 'building' && Boolean(card.report) && fixAsked(card);
+  const review = card.column === 'review' || asked;
   const { pr } = card;
   const others = (card.together ?? []).map((t) => `<a href="${esc(href({ ...r, item: t.id }))}">${esc(t.key ? `${t.key} · ${t.name}` : t.name)}</a>`).join(', ');
   const head = `<header class="panel-head">
@@ -264,7 +303,7 @@ export function ticketHtml(card, d, r) {
   if (review) {
     return `${head}
     ${aboutHtml(card.report)}
-    <section><h3 id="decision" tabindex="-1">Your decision</h3>${staleHtml(card)}${verdictLineHtml(card)}${justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>
+    <section><h3 id="decision" tabindex="-1">Your decision</h3>${staleHtml(card)}${verdictLineHtml(card)}${asked ? askedHtml(card, r, d) : justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>
     ${detailsHtml(card, d, r, own)}
     ${notesHtml(card)}`;
   }
@@ -302,6 +341,12 @@ async function act(card, action) {
     draft = { id: null };
     if (action === 'merge') return await afterMerge(card, project);
     $('said').textContent = done;
+    // The button that was clicked is gone, so the keyboard goes to the heading of the block that changed.
+    if (action === 'fix' || action === 'withdraw') {
+      await load();
+      if (route().item === card.id) $('decision')?.focus();
+      return;
+    }
   } catch (e) {
     Object.assign(draft, { busy: false, confirm: false, fixError: ['withdraw', 'reviewed'].includes(action) ? card.id : null });
     draft.error = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;

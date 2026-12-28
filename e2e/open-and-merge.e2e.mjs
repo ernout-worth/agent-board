@@ -24,7 +24,8 @@ async function expectClear(page) {
 test('on Home: open a ticket, merge it, and open the next one', async ({ page }, testInfo) => {
   await page.goto('/#/demo/home');
   const you = page.locator('.tiles .you');
-  const mergeable = you.locator('li.verdict').filter({ has: page.locator('button:enabled', { hasText: 'Approve and merge' }) });
+  // DEMO-12 stays open: review-panel.e2e.mjs reads its panel in the same demo.
+  const mergeable = you.locator('li.verdict').filter({ has: page.locator('button:enabled', { hasText: 'Approve and merge' }) }).filter({ hasNot: page.locator('a[href="#/demo/home/12"]') });
   await expect(mergeable.first()).toBeVisible();
   const url = await mergeable[testInfo.project.name === 'wide' ? 'first' : 'last']().locator('a').first().getAttribute('href');
   const row = you.locator('li.verdict').filter({ has: page.locator(`a[href="${url}"]`) });

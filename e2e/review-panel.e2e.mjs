@@ -99,3 +99,24 @@ test('the choice of a review with one important point stands in the first screen
   await page.goto('/#/demo/board/12');
   for (const locator of [page.getByRole('heading', { name: 'What it is about' }), page.locator('.verdict-line'), page.locator('.picks.choose'), page.locator('#fix'), page.locator('#approve')]) await expect(locator).toBeInViewport({ ratio: 1 });
 });
+
+test('after "Fix selected" the panel keeps its form, and after "Withdraw" the points are back, each time with the keyboard on "Your decision"', async ({ page }, info) => {
+  // One size after the other: the demo server keeps a request until it is withdrawn. No test merges DEMO-4: its checks run and it conflicts.
+  test.skip(info.project.name !== 'wide', 'Both widths are walked here.');
+  await page.goto('/#/demo/board/4');
+  const heading = page.getByRole('heading', { name: 'Your decision' });
+  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size);
+    await press(page, page.locator('#fix'));
+    await expect(heading).toBeFocused();
+    await expect(page.getByText('You asked for a fix')).toBeVisible();
+    await expect(page.locator('.panel-head .tag')).toHaveText('Building');
+    await expect(page.locator('#approve')).toBeDisabled();
+    await expect(page.locator('#approve')).toHaveAccessibleDescription(/A fix was asked for on this commit\. Withdraw the fix request first\./);
+    await press(page, page.locator('#withdraw'));
+    await expect(heading).toBeFocused();
+    await expect(page.locator('#fix')).toBeVisible();
+    await expect(page.locator('.panel-head .tag')).toHaveText('Your review');
+    expect(await page.evaluate(() => { const p = document.getElementById('panel'); return p.scrollWidth - p.clientWidth; })).toBe(0);
+  }
+});

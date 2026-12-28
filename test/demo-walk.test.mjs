@@ -163,8 +163,8 @@ const CARD_PARTS = {
   otherPrs: someCard('otherPrs', (c, panel) => has(section(panel, 'Pull request'), 'Also ', `#${c.otherPrs[0].number} `)),
   sessions: someCard('sessions', (c, panel) => has(section(panel, 'Agent') || section(panel, 'Sessions'), escaped(c.sessions[0].title))),
   reviewers: someCard('reviewers', (c, panel) => has(section(panel, 'Sessions') || section(panel, 'Findings'), escaped(c.reviewers[0].title))),
-  fix: someCard('fix', (c, panel) => has(section(panel, 'Fix asked for'), 'An empty postcode is saved')),
-  fixMessage: someCard('fixMessage', (c, panel) => has(section(panel, 'Fix asked for'), 'data-copy="The user chose on the agent board')),
+  fix: someCard('fix', (c, panel) => has(section(panel, 'Your decision'), 'An empty postcode is saved') && has(section(panel, 'Fix asked for'), 'Asked ')),
+  fixMessage: someCard('fixMessage', (c, panel) => has(section(panel, 'The fix message'), 'data-copy="The user chose on the agent board')),
   // The summary by "Your decision", and at the top what the pull request is about.
   report: someCard('report', (c, panel) => has(section(panel, 'Review report'), escaped(c.report.summary)) && Boolean(c.report.about) && has(panel, 'class="about-text"', escaped(c.report.about[0]))),
   reportCurrent: someCard('reportCurrent', (c, panel, p) => /<span class="tag waits">(\d+ findings?|No findings)<\/span>/.test(p.board)),
