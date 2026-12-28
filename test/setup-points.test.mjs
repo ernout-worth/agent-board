@@ -1,0 +1,351 @@
+// What a project can have set up: where a point stands, the count, what GitHub did not say, the command, and the scan that
+// notices a role, setting, document or folder in data/ that no point and no row of NEVER_ASKED covers. All invented.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { readDocs, readReleases } from '../src/github.mjs';
+import { countOf, momentReached, NEVER_ASKED, POINTS, saysNone, setupOf, standing } from '../src/setup-points.mjs';
+
+const run = promisify(execFile);
+const root = fileURLToPath(new URL('..', import.meta.url));
+const temps = [];
+const temp = async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'setup-points-'));
+  temps.push(dir);
+  return dir;
+};
+after(() => Promise.all(temps.map((d) => rm(d, { recursive: true, force: true }))));
+
+/* ---------- where a point stands ---------- */
+
+const point = (id) => POINTS.find((p) => p.id === id);
+const facts = (over = {}) => ({ roles: [], hasRepo: true, isPrivate: true, prototype: undefined, securityDoc: false, designs: false, releases: null, githubUnread: null, ...over });
+const at = (id, over, more = {}) => {
+  const p = point(id);
+  return standing({ point: p, real: p.look(facts(over)), reached: 'finished', ...more });
+};
+const releases = (environments) => `# Releases\n\n## Environments\n${environments}\n`;
+
+test('what could not be read is not known, never "not set up"', () => {
+  assert.equal(at('environments', { releases: { unread: 'no answer' } }, { answer: 'no' }).state, 'unknown');
+  assert.equal(at('designs', { designs: { unread: 'no access' } }).state, 'unknown');
+  assert.equal(at('security', { githubUnread: 'GitHub could not be read' }).state, 'unknown');
+});
+
+test('what is there wins over the answer, and a role that is on while the answer says no is there', () => {
+  assert.equal(at('security', { roles: ['security'], securityDoc: true }, { answer: 'no' }).state, 'there');
+  assert.equal(at('security', { roles: ['security'], securityDoc: true, isPrivate: false }).state, 'there');
+  assert.equal(at('prototype', { prototype: 'proto' }, { answer: 'later' }).state, 'there');
+  assert.equal(at('designs', { designs: true }, { answer: 'no', broken: 'unreadable' }).state, 'there');
+  assert.equal(at('environments', { releases: releases('- `sandbox`: to try') }, { answer: 'no' }).state, 'there');
+});
+
+test('a security specialist without docs/security.md is there, with the first picture still to be made', () => {
+  assert.match(at('security', { roles: ['security'] }).note, /first picture .* still to be made/);
+  assert.match(at('security', { roles: ['security'], securityDoc: null }).note, /could not be read/);
+  assert.equal(at('security', { roles: ['security'], securityDoc: true }).note, undefined);
+});
+
+test('a public repository can’t have the security specialist, whatever the answer; without a repository it still can', () => {
+  const found = at('security', { isPrivate: false }, { answer: 'yes' });
+  assert.equal(found.state, 'impossible');
+  assert.match(found.note, /not private/);
+  assert.equal(at('security', { hasRepo: false, isPrivate: undefined }, { answer: 'yes' }).state, 'agreed');
+});
+
+test('a releases document that says None. is not needed, before the answer', () => {
+  assert.equal(at('environments', { releases: releases('<!-- the board reads this -->\nNone.') }, { answer: 'yes' }).state, 'not-needed');
+  assert.equal(saysNone(releases('- `None`')), true);
+  assert.equal(saysNone(releases('Nothing yet')), false);
+  assert.equal(saysNone('# Releases\n\nNone.\n'), false);
+  assert.equal(at('environments', { releases: releases('') }).state, 'not-set-up');
+});
+
+test('the answer: yes is agreed, later is later, no is not needed; a broken answer is not "no answer"', () => {
+  assert.deepEqual(['yes', 'later', 'no'].map((answer) => at('designs', {}, { answer }).state), ['agreed', 'later', 'not-needed']);
+  assert.deepEqual(at('designs', {}, { broken: 'the file is broken' }), { state: 'unknown', note: 'the file is broken' });
+});
+
+test('without an answer it comes later until its moment, and is not set up from then on', () => {
+  assert.equal(at('security', { hasRepo: false }, { reached: null }).state, 'not-yet');
+  assert.equal(at('security', { hasRepo: false }, { reached: 'start' }).state, 'not-set-up');
+  assert.equal(at('designs', {}, { reached: 'start' }).state, 'not-yet');
+  assert.equal(at('designs', {}, { reached: 'repository' }).state, 'not-set-up');
+  assert.equal(at('environments', {}, { reached: 'repository' }).state, 'not-yet');
+  assert.equal(at('environments', {}, { reached: 'finished' }).state, 'not-set-up');
+});
+
+test('the moments: an approved brief, a repository (past the start), a finished epic', () => {
+  assert.equal(momentReached({ approved: false, hasRepo: false, finished: false }), null);
+  assert.equal(momentReached({ approved: true, hasRepo: false, finished: false }), 'start');
+  assert.equal(momentReached({ approved: false, hasRepo: true, finished: false }), 'repository');
+  assert.equal(momentReached({ approved: true, hasRepo: true, finished: true }), 'finished');
+});
+
+test('the count leaves out not needed and can’t be here, and says how many are not known', () => {
+  assert.deepEqual(countOf(['there', 'agreed', 'later', 'not-needed', 'not-yet', 'not-set-up', 'impossible', 'unknown']), { there: 1, of: 6, unknown: 1 });
+  const { points, count } = setupOf({ facts: facts({ isPrivate: false, prototype: 'p', releases: { unread: 'no answer' } }), answers: { designs: { answer: 'no' } }, reached: 'finished' });
+  assert.deepEqual(points.map((p) => p.state), ['impossible', 'not-needed', 'there', 'unknown']);
+  assert.deepEqual(count, { there: 1, of: 2, unknown: 1 });
+});
+
+/* ---------- GitHub that did not answer ---------- */
+
+/** A `gh` of our own, first on the PATH: it answers from `answers.json` in its folder. Nothing reaches GitHub. */
+async function standIn(answers = {}) {
+  const bin = await temp();
+  const state = join(bin, 'answers.json');
+  const set = (next) => writeFile(state, JSON.stringify(next));
+  await set(answers);
+  await writeFile(join(bin, 'gh'), `#!${process.execPath}
+const s = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(state)}, 'utf8'));
+const a = process.argv.slice(2);
+const fail = (why) => { console.error('gh: invented ' + why); process.exit(1); };
+const say = (repository) => console.log(JSON.stringify({ data: { repository } }));
+const query = a.find((x) => x.startsWith('query=')) ?? '';
+const blob = (text) => ({ oid: 'x', byteSize: s.releasesSize ?? text.length, isBinary: false, isTruncated: false, text });
+const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
+if (s.down) fail('HTTP 502');
+else if (a[1]?.endsWith('/contents/docs/map.md')) fail('HTTP 404');
+else if (query.includes('releases:')) s.releasesDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, releases: s.releases ? blob(s.releases) : null });
+else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null });
+else if (query.includes('issues(')) say({ isPrivate: s.isPrivate !== false, issues: page(s.issues ?? []) });
+else if (query.includes('pullRequests(')) say({ pullRequests: page([]) });
+else fail('nothing');
+`);
+  await chmod(join(bin, 'gh'), 0o755);
+  return { path: `${bin}:${process.env.PATH}`, set };
+}
+
+async function withPath(path, fn) {
+  const old = process.env.PATH;
+  process.env.PATH = path;
+  try {
+    return await fn();
+  } finally {
+    process.env.PATH = old;
+  }
+}
+
+test('GitHub that does not answer for docs/releases.md is thrown; a document that is not there is not', async () => {
+  const gh = await standIn({ releasesDown: true, docsDown: true });
+  await withPath(gh.path, async () => {
+    await assert.rejects(readReleases('o/r'), /could not be read/);
+    await assert.rejects(readDocs('o/r'), /could not be read/);
+    await gh.set({});
+    assert.equal(await readReleases('o/r'), null);
+    assert.deepEqual(await readDocs('o/r'), []);
+  });
+});
+
+/* ---------- the command, in a copy of the board with invented projects ---------- */
+
+async function board() {
+  const dir = await temp();
+  for (const name of ['team.mjs', 'src', 'public', 'team/settings.json']) await cp(join(root, name), join(dir, name), { recursive: true });
+  const project = join(dir, 'shop-folder');
+  await mkdir(join(project, 'sketches'), { recursive: true });
+  await mkdir(join(project, 'proto'));
+  const projects = [
+    { id: 'shop', name: 'Shop', code: 'S1', repo: 'o/shop', dir: project, designs: 'sketches', roles: ['security'] },
+    { id: 'idea', name: 'Idea', code: 'I1' },
+    { id: 'plain', name: 'Plain', code: 'P1', repo: 'o/plain', dir: project, prototype: 'proto' },
+    { id: 'moved', name: 'Moved', code: 'M1', dir: join(dir, 'not-there'), designs: 'sketches' },
+  ];
+  const config = JSON.stringify({ port: 4999, projects });
+  await writeFile(join(dir, 'config.json'), config);
+  return { dir, project, config };
+}
+const files = async (dir) => (await readdir(join(dir, 'data'), { recursive: true }).catch(() => [])).sort();
+const cli = (dir, gh, ...args) => run(process.execPath, [join(dir, 'team.mjs'), 'setup', ...args], { env: { ...process.env, PATH: gh.path }, timeout: 30_000 }).then((r) => r.stdout);
+
+test('looking at a project changes nothing: the same config.json and no new file in data/', async () => {
+  const [{ dir, config }, gh] = [await board(), await standIn()];
+  const shop = await cli(dir, gh, 'shop');
+  const idea = await cli(dir, gh, 'idea');
+  assert.match(shop, /^Shop: 1 of 4 set up\n/);
+  assert.match(shop, /Security specialist \(security\): There\n {2}Someone who looks only at security.*\n {2}The first picture/);
+  assert.match(shop, /Designs \(designs\): Not set up/);
+  assert.match(shop, /Environments \(environments\): Comes later/);
+  assert.match(idea, /^Idea: 0 of 4 set up\n/);
+  assert.match(idea, /Security specialist \(security\): Comes later/);
+  assert.equal(await readFile(join(dir, 'config.json'), 'utf8'), config);
+  assert.deepEqual(await files(dir), []);
+});
+
+test('the command reads what is there: a sketch, a finished epic, the releases document, and says what GitHub did not give', async () => {
+  const [{ dir, project }, gh] = [await board(), await standIn()];
+  const epic = epicOf(2);
+  await writeFile(join(project, 'sketches', 'a.html'), '<p>invented</p>');
+  await gh.set({ issues: [epic, issue(2)], security: true, releases: releases('- `sandbox`: to try') });
+  assert.match(await cli(dir, gh, 'shop'), /^Shop: 3 of 4 set up\n[\s\S]*Designs \(designs\): There[\s\S]*Environments \(environments\): There/);
+  // The epic is finished, so environments without a document is due.
+  await gh.set({ issues: [epic, issue(2)] });
+  assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not set up/);
+  await gh.set({ releasesDown: true, docsDown: true });
+  const some = await cli(dir, gh, 'shop');
+  assert.match(some, /^Shop: 2 of 4 set up, 1 not known\n/);
+  assert.match(some, /Environments \(environments\): Not known/);
+  assert.match(some, /Whether docs\/security\.md is there could not be read/);
+  await gh.set({ down: true });
+  assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not known\n.*\n {2}GitHub could not be read/);
+});
+
+const issue = (number, over) => ({ number, title: `T-${number} · Invented`, url: 'u', state: 'CLOSED', stateReason: 'COMPLETED', body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', closedAt: '2026-01-02T00:00:00Z', labels: { nodes: [] }, subIssues: { nodes: [] }, ...over });
+const epicOf = (...numbers) => epicIn('o/shop', ...numbers);
+const epicIn = (repo, ...numbers) => issue(1, { labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: numbers.map((number) => ({ number, repository: { nameWithOwner: repo } })) } });
+
+test('an epic is finished only when it has tickets and every one of them is done', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  const environments = async (issues) => {
+    await gh.set({ issues });
+    return /Environments \(environments\): (.*)/.exec(await cli(dir, gh, 'shop'))[1];
+  };
+  assert.equal(await environments([epicOf(2, 3), issue(2), issue(3, { state: 'OPEN', stateReason: null, closedAt: null })]), 'Comes later');
+  assert.equal(await environments([epicOf()]), 'Comes later');
+  assert.equal(await environments([epicOf(2, 3), issue(2), issue(3)]), 'Not set up');
+});
+
+test('an approved brief reaches the start without a repository; a draft does not', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  const briefs = join(dir, 'data', 'idea', 'briefs');
+  await mkdir(briefs, { recursive: true });
+  await writeFile(join(briefs, 'idea.md'), '# Idea\n\nStatus: draft\n');
+  assert.match(await cli(dir, gh, 'idea'), /Security specialist \(security\): Comes later/);
+  await writeFile(join(briefs, 'idea.md'), '# Idea\n\nStatus: approved\n');
+  assert.match(await cli(dir, gh, 'idea'), /Security specialist \(security\): Not set up/);
+});
+
+test('a public repository and a named prototype reach the list, and a saved answer keeps the moment reached', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  await gh.set({ isPrivate: false, issues: [epicIn('o/plain', 2), issue(2)] });
+  const plain = await cli(dir, gh, 'plain');
+  assert.match(plain, /Security specialist \(security\): Can’t be here\n.*\n {2}The repository is not private\./);
+  assert.match(plain, /Prototype \(prototype\): There/);
+  await cli(dir, gh, 'plain', 'designs', 'later');
+  assert.equal(JSON.parse(await readFile(join(dir, 'data', 'plain', 'setup', 'designs.json'), 'utf8')).moment, 'finished');
+});
+
+test('designs are found as the screen Designs finds them, and a folder that can’t be read is not known', async () => {
+  const [{ dir, project }, gh] = [await board(), await standIn()];
+  const designs = async (id = 'shop') => /Designs \(designs\): (.*)/.exec(await cli(dir, gh, id))[1];
+  // Only sketches count.
+  await writeFile(join(project, 'sketches', 'notes.txt'), 'invented');
+  assert.equal(await designs(), 'Not set up');
+  // Without anything in config.json: a folder under data/<project>/designs/.
+  const own = join(dir, 'data', 'plain', 'designs', 'checkout');
+  await mkdir(own, { recursive: true });
+  await writeFile(join(own, 'a.html'), '<p>invented</p>');
+  assert.equal(await designs('plain'), 'There');
+  assert.equal(await designs('moved'), 'Not known');
+  if (process.getuid?.() === 0) return; // root may read everything
+  await chmod(join(project, 'sketches'), 0o000);
+  try {
+    assert.equal(await designs(), 'Not known');
+  } finally {
+    await chmod(join(project, 'sketches'), 0o755);
+  }
+});
+
+test('GitHub down is said once, and a bug is not taken for GitHub trouble', async () => {
+  const [{ dir }, gh] = [await board(), await standIn({ down: true })];
+  assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not known\n.*\n {2}GitHub could not be read: gh: invented HTTP 502\n/);
+  await gh.set({ issues: [{ number: 1 }] });
+  await assert.rejects(cli(dir, gh, 'shop'), /TypeError|Cannot read properties/);
+});
+
+test('a releases document that is there but too large to read is not known', async () => {
+  const [{ dir }, gh] = [await board(), await standIn({ releases: releases('- `sandbox`: to try'), releasesSize: 200_001, issues: [epicOf(2), issue(2)] })];
+  assert.match(await cli(dir, gh, 'shop'), /Environments \(environments\): Not known\n.*\n {2}docs\/releases\.md is too large/);
+});
+
+test('the command saves and takes away an answer, turns nothing on, refuses what it does not know and says a broken file', async () => {
+  const [{ dir, config }, gh] = [await board(), await standIn()];
+  const file = join(dir, 'data', 'idea', 'setup', 'designs.json');
+  assert.match(await cli(dir, gh, 'idea', 'designs', 'later'), /Saved .*\nDesigns \(designs\): Later/);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).moment, null);
+  assert.match(await cli(dir, gh, 'idea', 'security', 'yes'), /Security specialist \(security\): Agreed, not there yet/);
+  assert.match(await cli(dir, gh, 'idea', 'designs', 'open'), /taken away\.\nDesigns \(designs\): Comes later/);
+  await assert.rejects(readFile(file), { code: 'ENOENT' });
+  await assert.rejects(cli(dir, gh, 'idea', 'tests', 'yes'), /There is no point "tests"\. Choose from security, designs, prototype, environments\./);
+  await assert.rejects(cli(dir, gh, 'idea', 'designs', 'maybe'), /yes, later, no or open, not "maybe"/);
+  await assert.rejects(cli(dir, gh, 'idea', 'designs'), /yes, later, no or open/);
+  await writeFile(file, '{ broken');
+  assert.match(await cli(dir, gh, 'idea'), /Designs \(designs\): Not known\n.*\n {2}Your answer in data\/idea\/setup\/designs\.json could not be read/);
+  assert.equal(await readFile(join(dir, 'config.json'), 'utf8'), config);
+});
+
+/* ---------- the test that notices something new ---------- */
+
+/** The names that are in the code, by kind. `code`: the text of src/, server.mjs and team.mjs; `roleTexts`: of team/roles/. */
+function scan({ roles = [], code = [], roleTexts = [] }) {
+  const found = (texts, ...patterns) => [...new Set(patterns.flatMap((re) => texts.flatMap((t) => [...t.matchAll(re)].map((m) => m[1]))))].sort();
+  return {
+    roles: [...roles].sort(),
+    // Not `./project.mjs`: a file name is no setting.
+    settings: found(code, /(?<![\w/-])project\??\.(?!mjs\b)([A-Za-z_]\w*)/g),
+    documents: found([...code, ...roleTexts], /(?<![\w.-])(docs\/[\w-]+(?:\.[a-z]+)?)/g),
+    data: found(
+      code,
+      /'data',\s*[\w.]+,\s*'([\w-]+(?:\.[a-z]+)?)'/g,
+      /data\/(?:\$\{[\w.]+\}|<project>)\/([\w-]+(?:\.[a-z]+)?)/g,
+      /(?:join\(data, '|\$\{data\}\/)([\w-]+(?:\.[a-z]+)?)/g,
+    ),
+  };
+}
+
+const WHAT = { roles: 'role', settings: 'setting of a project', documents: 'document', data: 'file or folder in data/<project>/' };
+const listed = (kind) => [...POINTS.flatMap((p) => p.covers[kind]), ...Object.keys(NEVER_ASKED[kind])];
+
+/** What is wrong: a name in the code that nothing covers, and a name in the list that the code no longer has (so a scan that finds nothing fails too). */
+function problems(found) {
+  return Object.keys(WHAT).flatMap((kind) => [
+    ...found[kind].filter((n) => !listed(kind).includes(n)).map((n) => `New ${WHAT[kind]} "${n}". In src/setup-points.mjs, give it a point (name it in the \`covers.${kind}\` of one in POINTS) if a project has to set it up, otherwise a row in NEVER_ASKED.${kind} with the reason in a few words.`),
+    ...listed(kind).filter((n) => !found[kind].includes(n)).map((n) => `The ${WHAT[kind]} "${n}" is in src/setup-points.mjs, but the scan does not find it in the code. Is it gone? Then take it off the list. Is it still there? Then the scan in test/setup-points.test.mjs has to see its new form.`),
+  ]);
+}
+
+const read = (dir, ext) => readdirSync(join(root, dir), { recursive: true }).filter((f) => f.endsWith(ext)).map((f) => [join(dir, f), readFileSync(join(root, dir, f), 'utf8')]);
+const sources = () => ({
+  roles: Object.keys(JSON.parse(readFileSync(join(root, 'team', 'settings.json'), 'utf8')).roles),
+  // Without the list itself: its own words would make every name "found".
+  code: [...read('src', '.mjs').filter(([f]) => !f.endsWith('setup-points.mjs')).map(([, t]) => t), ...['server.mjs', 'team.mjs'].map((f) => readFileSync(join(root, f), 'utf8'))],
+  roleTexts: read(join('team', 'roles'), '.md').map(([, t]) => t),
+});
+
+test('every role, setting, document and folder in data/ belongs to a point or is never asked', () => {
+  const wrong = problems(scan(sources()));
+  assert.deepEqual(wrong, [], wrong.join('\n'));
+});
+
+test('a new name from each source fails the check, with the name in the message', () => {
+  const real = sources();
+  const invented = [
+    [{ roles: [...real.roles, 'gardener'] }, 'gardener'],
+    [{ code: [...real.code, 'const x = project.watering;'] }, 'watering'],
+    [{ code: [...real.code, 'const x = project?.watering;'] }, 'watering'],
+    [{ code: [...real.code, "read('docs/garden.md')"] }, 'docs/garden.md'],
+    [{ roleTexts: [...real.roleTexts, 'Read `docs/garden.md` first.'] }, 'docs/garden.md'],
+    [{ code: [...real.code, "join(root, 'data', id, 'seeds')"] }, 'seeds'],
+    [{ code: [...real.code, 'const file = `${root}/data/${project.id}/seeds/1.json`;'] }, 'seeds'],
+    [{ code: [...real.code, "join(data, 'seeds')"] }, 'seeds'],
+    [{ code: [...real.code, '// data/<project>/seeds/<n>.json'] }, 'seeds'],
+  ];
+  for (const [change, name] of invented) {
+    const wrong = problems(scan({ ...real, ...change }));
+    assert.equal(wrong.length, 1, `${name}: ${wrong.join('\n')}`);
+    assert.match(wrong[0], new RegExp(`"${name}"\\..*NEVER_ASKED`));
+  }
+});
+
+test('a scan that finds nothing fails too', () => {
+  const wrong = problems(scan({}));
+  assert.equal(wrong.length, Object.keys(WHAT).reduce((n, kind) => n + listed(kind).length, 0));
+  assert.match(wrong[0], /does not find it/);
+});
