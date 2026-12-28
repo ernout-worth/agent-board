@@ -24,7 +24,7 @@ import { mapFile, readProject, readSetup } from './src/project.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, setRole, readConfig, saveProjects } from './src/setup.mjs';
-import { checkStories } from './src/prototype.mjs';
+import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, isGitHubTrouble, mapSummary, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
@@ -46,6 +46,7 @@ node team.mjs prototype <project> <folder | none>   names the folder of the prot
 node team.mjs check-prototype <project> [file]   checks the stories of the prototype, without a file the newest
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
+node team.mjs start architect <project> prototype-stories   the architect writes the stories of the prototype
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
 node team.mjs security <project> [file]    checks the threat model in docs/security.md
@@ -184,6 +185,12 @@ async function main() {
       if (!project.repo) throw new Error(`${project.name} has no repository yet. The security specialist works from the repository.`);
       const refused = privateOnly((await readRepo(project.repo, project.account)).isPrivate, 'role', { name: project.name, role });
       if (refused) throw new Error(refused);
+    }
+    // The stories of a prototype come from this computer only, so nothing is asked of GitHub.
+    if (role === 'architect' && ref?.toLowerCase() === 'prototype-stories') {
+      const job = project.prototype ? await storiesJob(here, project) : {};
+      console.log(JSON.stringify(startInstructions({ role, project, target: { storiesJob: job }, settings, boardDir: here.replaceAll('\\', '/'), hard: process.argv.includes('--hard'), lead, mute: process.argv.includes('--mute'), handoffs: await readHandoffs(here, project.id) }), null, 2));
+      return;
     }
     const forRequest = ref?.toLowerCase() === 'request';
     // A request reads only its own file, so it needs nothing from GitHub.

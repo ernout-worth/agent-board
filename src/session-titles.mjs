@@ -9,6 +9,7 @@ const NAMED = {
   plan: ['architect', 'Plan: '],
   map: ['architect', 'Specs map: '],
   lookback: ['architect', 'Look-back: '],
+  stories: ['architect', 'Prototype stories: '],
   design: ['designer', 'Design: '],
   securityPlan: ['security', 'Security plan: '],
   security: ['security', 'Security: '],
