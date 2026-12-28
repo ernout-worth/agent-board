@@ -30,14 +30,14 @@ test('the first view puts the modules before the technical parts and the outside
   assert.match(box(html, 'Cart'), /1 question for you.*1 decision/s);
 });
 
-test('a module names the modules it has a line with, three at most, and nothing else', () => {
+test('a module names every module it has a line with, and nothing else', () => {
   const html = page(SHOP);
   assert.match(box(html, 'Cart'), /Talks to: Checkout</);
   assert.match(box(html, 'Checkout'), /Talks to: Cart</); // in either direction, without Bank or Store
   assert.match(box(html, 'Lonely'), /Talks to no other module/);
   assert.doesNotMatch(box(html, 'Store'), /Talks to/);
   const hub = mapOf([part('Hub', 'place: middle, module', ...['A', 'B', 'C', 'D', 'E'].map((n) => `to ${n}: x`)), ...['A', 'B', 'C', 'D', 'E'].map((n) => part(n, 'place: middle, module'))]);
-  assert.match(box(page(hub), 'Hub'), /Talks to: A, B, C \+2</);
+  assert.match(box(page(hub), 'Hub'), /Talks to: A, B, C, D, E</);
 });
 
 const modules = (n, parent = () => '') => Array.from({ length: n }, (_, i) => part(`M${i + 1}`, `place: ${parent(i) || 'middle'}, module`));
@@ -82,14 +82,88 @@ test('the views give the first sentence of a part, the panel all of it', () => {
   assert.match(specsHtml({ id: 'x', name: 'X', epics: [], cards: [], docs: [], map: { text, base: null } }, { project: 'x', view: 'specs' }, 'shop', ui), /<aside class="m-detail".*Then much more\. And more\./s);
 });
 
-test('the second view draws one flow, with the parts of each step and what crosses the edge', () => {
+test('the second view draws one flow, with the parts of each step and its lines', () => {
   const when = viewOf(page(SHOP, { view: 'when' }));
   assert.match(when, /<h3>When someone orders<\/h3>/);
   assert.doesNotMatch(when, /Return\./);
   const [order, pay] = when.split('<li>').slice(1);
-  assert.match(order, /tag part">Cart<.*Comes in from Buyer: a pick/s);
-  assert.match(pay, /tag part">Checkout<.*Goes out to Bank: the amount/s);
+  assert.match(order, /tag part">Buyer<.*tag part">Cart<.*Comes in: Buyer .*Cart: a pick/s);
+  assert.match(pay, /tag part">Checkout<.*Goes out: Checkout .*Bank: the amount/s);
   assert.match(viewOf(page(SHOP, { view: 'when', flow: 1 })), /<h3>When someone returns<\/h3>.*Return\./s);
+});
+
+// The lines of a piece of the second view as they are seen: the arrow, without what only a screen reader hears.
+const seen = (html) => html.replace(/<span class="visually-hidden">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, '');
+const linesIn = (html) => [...html.matchAll(/<(?:span|li) class="m-mini">((?:Goes out|Comes in|Inside|Outside):.*?)<\/(?:span|li)>(?=<span class="m-mini">|<li class="m-mini">|<\/div>|<\/li>|<\/ul>)/g)].map((m) => seen(m[1]));
+const whenOf = (text, flow = 0) => viewOf(page(text, { view: 'when', flow }));
+
+test('a step with four parts names all four as links, and no number', () => {
+  const four = mapOf([
+    part('Shop page', 'place: middle', 'steps: 1'), part('Server', 'place: middle', 'steps: 1'),
+    part('Storage', 'place: middle', 'steps: 1'), part('Mail room', 'place: middle', 'steps: 1'),
+  ]);
+  const order = whenOf(four).split('<li>')[1];
+  assert.deepEqual([...order.matchAll(/<a class="part-link" href="#\/x\/specs\/([^"]+)"><span class="tag part">([^<]+)</g)].map((m) => [m[1], m[2]]),
+    [['shop-page', 'Shop page'], ['server', 'Server'], ['storage', 'Storage'], ['mail-room', 'Mail room']]);
+  assert.doesNotMatch(order, /\+\d/);
+});
+
+test('a step shows each line on its own: out, in, inside, each with both ends and its text', () => {
+  const kinds = mapOf([
+    part('Customer', 'place: left, outside', 'to Server: an order [1]'),
+    part('Payment provider', 'place: right, outside'),
+    part('Server', 'place: middle', 'to Storage: the order [1]', 'to Payment provider: the amount [1]', 'to Storage: a copy [1]'),
+    part('Storage', 'place: middle'),
+  ]);
+  const order = whenOf(kinds).split('<li>')[1];
+  assert.deepEqual(linesIn(order), [
+    'Goes out: Server → Payment provider: the amount',
+    'Comes in: Customer → Server: an order',
+    'Inside: Server → Storage: the order',
+    'Inside: Server → Storage: a copy',
+  ]);
+  // A screen reader hears "to" where the eye sees the arrow.
+  assert.match(order, /Server <span aria-hidden="true">→<\/span><span class="visually-hidden">to<\/span> Storage/);
+});
+
+// Every kind of line: with a step in either flow, without one, with a step no flow has, and between two parts outside.
+const ALL = mapOf([
+  part('Buyer', 'place: left, outside', 'to Cart: in-step [1]', 'to Cart: in-loose', 'to Bank: far-step [3]', 'to Bank: far-loose'),
+  part('Bank', 'place: right, outside', 'to Cart: in-other [3]'),
+  part('Cart', 'place: middle', 'to Store: inside-step [2]', 'to Store: inside-loose', 'to Bank: out-step [2]', 'to Bank: out-loose', 'to Store: lost [9]'),
+  part('Store', 'place: middle', 'to Store: itself'),
+]);
+const loose = (html) => /<h3>Not part of a step \((\d+)\)<\/h3><ul class="m-plain">(.*?)<\/ul>/s.exec(html);
+
+test('every line of the map is in its step in one of the flows, or under "Not part of a step"', () => {
+  const written = ['in-step', 'in-loose', 'far-step', 'far-loose', 'in-other', 'inside-step', 'inside-loose', 'out-step', 'out-loose', 'lost', 'itself'];
+  const flows = [whenOf(ALL, 0), whenOf(ALL, 1)];
+  const inSteps = flows.flatMap((html) => linesIn(/<ol class="v-steps">.*<\/ol>/s.exec(html)[0]));
+  const [, count, list] = loose(flows[0]);
+  assert.deepEqual([...inSteps, ...linesIn(`${list}</ul>`)].map((l) => l.split(': ').at(-1)).sort(), [...written].sort());
+  assert.equal(Number(count), 6);
+  // The same under every flow, and in the order out, in, inside.
+  assert.equal(loose(flows[1])[0], loose(flows[0])[0]);
+  assert.deepEqual(linesIn(`${list}</ul>`).map((l) => l.split(':')[0]), ['Goes out', 'Comes in', 'Inside', 'Inside', 'Inside', 'Outside']);
+});
+
+test('without a line that is in no step, "Not part of a step" is not there', () => {
+  const all = mapOf([part('Cart', 'place: middle', 'to Store: the order [1]'), part('Store', 'place: middle')]);
+  assert.doesNotMatch(whenOf(all), /Not part of a step/);
+});
+
+test('a map without flows still lists its lines', () => {
+  const text = '# Parts\n\n## Cart\nx\n- place: middle\n- to Store: the order\n\n## Store\ny\n- place: middle\n';
+  assert.match(whenOf(text), /The map has no flows yet\..*Not part of a step \(1\)/s);
+});
+
+test('names and texts of the map are escaped in the second view', () => {
+  const sharp = mapOf([part('A<b', 'place: middle', 'to Store: <i>one</i> [1]', 'to Store: <u>two</u>'), part('Store', 'place: middle')]);
+  const when = whenOf(sharp);
+  assert.match(when, /tag part">A&lt;b</);
+  assert.equal(when.match(/Inside: A&lt;b /g).length, 2);
+  assert.doesNotMatch(when, /A<b|<i>one|<u>two/);
+  assert.match(when, /&lt;i&gt;one.*&lt;u&gt;two/s);
 });
 
 test('the third view has one row per part outside, with what goes out, comes in and never', () => {

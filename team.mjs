@@ -41,7 +41,7 @@ node team.mjs status <project>
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
-node team.mjs start coder <project> <ticket> <ticket> [<ticket>]   one coder builds a bundle
+node team.mjs start coder <project> <ticket> <ticket> [...]   one coder builds a bundle
 node team.mjs check-report <project> <PR number> [security] [--in <folder of the reviewer>]
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
 node team.mjs check-test-report <project> <n>   checks the report of the tester
@@ -219,7 +219,7 @@ async function main() {
     const threatModel = role === 'security' && ref?.toLowerCase() === 'threat-model';
     const brief = ref && !forRequest && !threatModel && !contextJob && board.briefs.find((b) => b.slug === ref.toLowerCase());
     const lookbackJob = role === 'architect' && !brief && ref?.toLowerCase() === 'lookback';
-    // The coder can take the tickets of a bundle: two or three, one after the other.
+    // The coder can take the tickets of a bundle, one after the other.
     const together = role === 'coder' && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
       const found = findCard(board.cards, r);
       if (!found) throw new Error(`Nothing called "${r}" in ${project.name}.`);

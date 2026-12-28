@@ -29,13 +29,14 @@ The lead advises the moment, the user decides.
 ## Bundles
 Small tickets of one plan may be built together: one coder, one pull request, one review. They stay tickets of their own, each with its own text and "Done when".
 
-- **What fits together:** two or three tickets of the same plan that follow each other or touch the same files, with together at most about twelve files of code.
+- **What fits together:** two to five tickets of the same plan that follow each other or touch the same files. Their size decides: together at most about twelve files of code in their `**Touches:**` lines. Built, it may become about sixteen files and about 450 lines of code changed. Tests and documents don't count.
 - **What stays apart:** a sensitive ticket, a ticket that is large by itself, and a ticket that others wait on when the rest of the bundle would hold it up. A whole plan is never one bundle: the review gets less sharp, and one mistake holds up everything.
-- **Write it down:** `plan.md` has a part `## Bundles`, with which tickets go together and why, or that none do. The board reads it, so it has one fixed form: one line per bundle, `- AB-1, AB-2: why`, with the keys of the tickets, or, when none go together, one line `- none: why`. The board names any other line there as one it does not understand.
+- **Write it down:** `plan.md` has a part `## Bundles`, with which tickets go together and why, or that none do. The board reads it, so it has one fixed form: one line per bundle, `- AB-1, AB-2: why`, with the keys of the tickets, or, when none go together, one line `- none: why`. The board names any other line there as one it does not understand. The reason of a bundle names the number of files of code and the estimated lines, such as `- AB-1, AB-2: same list, 7 files, about 200 lines`.
 - **The user chooses, per plan:** the bundles, or every ticket on its own.
 - **Building:** the branch and the title of the pull request start with all keys ("AB-1, AB-2 · name"), and the text has a `Closes #<issue>` line for each. The coder builds them in their order, each in at least one commit of its own, and starts the next only when the tests of the one before pass. Does one get stuck? The coder stops and says so; what is done goes on without it.
-- **Reviewing:** one review of the whole. It goes through "Done when" of every ticket, and a finding about one of them names it.
-- **Starting:** `node team.mjs start coder <project> <ticket> <ticket> [<ticket>]`. The board shows one row for the pull request, and moves the cards of the tickets together.
+- **While building:** after each ticket the coder counts the files and the lines of code so far. Will the bundle clearly go over about sixteen files or about 450 lines with the next one? Then it stops there and says so. What is done goes on without the rest.
+- **Reviewing:** one review of the whole. It goes through "Done when" of every ticket, and a finding about one of them names it. A bundle that came out at more than twelve files of code is reviewed as a sensitive ticket: each commit apart, and then the whole.
+- **Starting:** `node team.mjs start coder <project> <ticket> <ticket> [...]`. The board shows one row for the pull request, and moves the cards of the tickets together.
 
 ## The part
 Every ticket says which module of the product it is about, on the line `**Part:**` under **Depends on:**, and every ADR you write says it on the line `Part:` under its title, next to `Status:`. Write the names of the modules on the map, comma between them; `Whole product` for what holds everywhere; nothing when you are not sure. Never a guess. Without modules on the map you leave the line out.

@@ -79,6 +79,9 @@ function bundleToBuild(cards) {
   if (cards.some((c) => c.epic == null || c.epic !== cards[0].epic)) throw new Error(`${cards.map(named).join(' and ')} are not tickets of one plan. A bundle stays within one plan.`);
   const sensitive = cards.find((c) => c.sensitive);
   if (sensitive) throw new Error(`${named(sensitive)} is sensitive, so it is built alone.`);
+  // The board reads the keys back from the start of the session's title, so they have to fit in it, with the dot after them.
+  const head = `${cards.map((c) => c.key).join(', ')} ·`;
+  if (cutTitle(head) !== head) throw new Error('The keys of these tickets don’t fit in the title of a session. Start fewer of them together.');
   const inside = cards.map((c) => c.number);
   for (const c of cards) {
     const waits = openOutside(c, inside);
@@ -248,7 +251,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(
       `Pull request: ${card.pr.url}`,
       ...(card.number ? ticketRefs(card) : ['This PR has no ticket. Review it against its own description.']),
-      ...(card.together?.length ? [`This pull request is a bundle of ${ticketsText(card)}. Go through "Done when" of every ticket, and name the ticket in a finding that is about one of them ("Bundles" in \`${boardDir}/team/roles/architect.md\`).`] : []),
+      ...(card.together?.length ? [`This pull request is a bundle of ${ticketsText(card)}. Go through "Done when" of every ticket, and name the ticket in a finding that is about one of them. A large bundle is reviewed commit by commit ("Bundles" in \`${boardDir}/team/roles/architect.md\`).`] : []),
       `Head commit now: \`${card.pr.headSha}\``,
       ownReport(project, `${n}.json`),
       `Format: \`${boardDir}/team/templates/review.json\``,
@@ -282,6 +285,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         '',
         `These tickets are one bundle: one coder, one pull request. The rule is "Bundles" in \`${boardDir}/team/roles/architect.md\`.`,
         `- Build them in the order above, each in at least one commit of its own. Start the next only when the tests of the one before pass.`,
+        '- After each ticket, count what is built against the limits of a bundle ("While building" in that rule).',
         `- The branch and the title of the pull request start with all keys: \`${keys}\`.`,
         `- The text of the pull request has ${bundle.map((c) => `\`Closes #${c.number}\``).join(', ')}, each on a line of its own.`,
         '- Does one ticket get stuck? Stop and say so. What is done goes on without it, with no key and no `Closes` line for it.',
