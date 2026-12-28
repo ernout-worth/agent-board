@@ -204,7 +204,7 @@ The list is in `config.json`. If you change that file by hand, start the board a
 {
   "pr": 27,
   "headSha": "the full commit the review is about",
-  "model": "claude-opus-5-5",
+  "model": "claude-opus-5-6",
   "createdAt": "2026-12-16T10:00:00Z",
   "wouldMerge": false,
   "summary": "The conclusion in one or two sentences.",
