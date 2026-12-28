@@ -275,6 +275,8 @@ npm test
 
 Every pull request runs these tests on GitHub, and the board's merge button waits for that check.
 
+`docs/testing.md` in a project's repository tells the tester how to start the app on this computer with invented data, which commands run the tests, which widths to look at and what is never opened. The lead writes it with you from `team/templates/testing.md`. It is in the repository, so it holds no secret, no real data and no name of another project.
+
 ### Through the screens
 
 ```powershell

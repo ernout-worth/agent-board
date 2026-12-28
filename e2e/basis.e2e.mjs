@@ -21,3 +21,11 @@ test('every tab of the demo project opens without an error in the console', asyn
 
   expect(errors).toEqual([]);
 });
+
+test('the row of the specs under "Waiting for you" lands on "Still open"', async ({ page }) => {
+  await page.goto('/#/demo/home');
+  await page.getByRole('link', { name: 'Specs: 2 open questions' }).click();
+  await expect(page).toHaveURL(/#\/demo\/specs$/);
+  await expect(page.locator('#still-open')).toBeFocused();
+  await expect(page.locator('#still-open')).toBeInViewport();
+});

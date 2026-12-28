@@ -1,8 +1,10 @@
 // The "Approve and merge" button and what is said around it. Used in the ticket's panel and on Home, so both say the same.
 // Only text in, text out: no page needed, so a test can read the markup.
 import { questions, readBrief } from './brief.js';
+import { parseMap } from './map.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
+import { requestsOnQuestion } from './request.js';
 import { SEVERITY } from './report-view.js';
 import { decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
@@ -125,12 +127,24 @@ export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
  * A chat that belongs to a choice that still waits has no row of its own: the choice has the button to it.
  */
 export function waitingOf(d) {
+  const specs = specQuestionsOf(d);
   const cards = (column) => d.cards.filter((c) => c.column === column);
   const open = (d.choices ?? []).filter((c) => c.status !== 'done');
   // An answered choice waits for the lead, not for the user; its chat stays away until the lead has handled it.
   const asked = new Set(open.map((c) => c.chat).filter(Boolean));
   const choices = open.filter((c) => !c.answer);
-  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card }))];
+  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
+}
+
+/**
+ * How many open questions of the specs the user can answer on the Specs tab: a question with options and no answer on its way.
+ * One without options is work for the team first. A map that is only a draft on this computer counts none: an answer needs docs/map.md on GitHub.
+ * The overview has no map; it holds the number as `specQuestions`.
+ */
+export function specQuestionsOf(d) {
+  if (d.specQuestions != null) return d.specQuestions;
+  if (!d.map || d.map.draft) return 0;
+  return parseMap(d.map.text).questions.filter((q) => q.options.length && !requestsOnQuestion(d.requests, q).running).length;
 }
 
 /** The brief of a card in the column Brief when the lead is next, not the user: it is approved, or all its questions have an answer on their way. A card for which the page has no brief is not one. */

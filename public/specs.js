@@ -86,7 +86,7 @@ export function specsHtml(d, r, item, ui) {
   const gaps = map.questions.filter((q) => q.ref === 'gap');
   const questions = map.questions.filter((q) => q.ref !== 'gap');
   // Every open question is drawn like a question of a brief: its options as buttons, the advice marked, a field for your own answer.
-  const waiting = (x) => (ui.requests ?? []).find((r) => r.kind === 'answer' && r.question === x.item && ['new', 'taken', 'pr'].includes(r.state)) ?? null;
+  const waiting = (x) => requestsOnQuestion(ui.requests, x).running;
   // Where the answer goes depends on the repository: a private one also gets an issue, so the user is told to write no names.
   const hint = ui.privateRepo ? 'Your choice or your own words become an issue in this project’s private repository on GitHub. Write no names.' : 'This stays on this computer. The lead hears it. The team puts your answer in its own words in the map.';
   const answer = ui.answer ? { ...ui.answer(waiting), hint } : null;
@@ -99,7 +99,7 @@ export function specsHtml(d, r, item, ui) {
   const SHOWN = 4;
   const rest = questions.length > SHOWN + 1 ? questions.slice(SHOWN) : [];
   const anyOpen = map.questions.length + map.proposed.length;
-  const open = `<section class="m-open${anyOpen ? ' tone' : ' m-none'}"><h2>${ui.ic('ask')}Still open</h2>${anyOpen ? '' : '<p>Nothing is open now.</p>'}
+  const open = `<section class="m-open${anyOpen ? ' tone' : ' m-none'}"><h2 id="still-open" tabindex="-1">${ui.ic('ask')}Still open</h2>${anyOpen ? '' : '<p>Nothing is open now.</p>'}
     ${map.proposed.map((x) => `<div class="m-prop"><strong>Proposed, not accepted yet</strong>${qa(x)}${under(x.parts, decisionLink(x, 'Proposal'))}</div>`).join('')}
     ${gaps.map((q) => `<div class="m-prop"><strong>Not written down yet</strong>${closed(q)}${ask(q)}${under(q.parts, '')}</div>`).join('')}
     ${questions.length ? `<ul class="m-asks">${questions.slice(0, questions.length - rest.length).map(question).join('')}</ul>` : ''}

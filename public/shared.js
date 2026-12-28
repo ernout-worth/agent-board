@@ -42,6 +42,22 @@ export const overviewRead = (st, onOverview) => {
 };
 export const overviewHref = () => `#/${OVERVIEW}`;
 
+/** A place on another tab that a link asks for, with `data-want-spot`: it gets the keyboard once that tab is drawn. */
+export const spot = { id: null };
+/** A click that opens the link in a new tab or window asks for nothing here. */
+export function wantSpot(event) {
+  const link = event.target.closest('[data-want-spot]');
+  if (link && !(event.metaKey || event.ctrlKey || event.shiftKey)) spot.id = link.dataset.wantSpot;
+}
+/** `find` gives the element with an id. Nothing there yet (the project is still being read): it stays wanted. */
+export function goToSpot(find) {
+  const at = spot.id && find(spot.id);
+  if (!at) return;
+  spot.id = null;
+  at.focus({ preventScroll: true });
+  at.scrollIntoView();
+}
+
 /* ---------- small pieces ---------- */
 export const link = (url, text, cls = '') =>
   safeUrl(url) ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text);
