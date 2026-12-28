@@ -7,7 +7,7 @@ const HEADS = {
   adr: ['ADR', 'Each card is one decision about how X is built. The agents read the whole file behind it before they build, and the reviewer checks every pull request against it.', 'Source: the files in docs/adr/.'],
   design: ['Design system', 'Each card is one rule for how X looks and behaves on the screen. The designer and the coders read the whole file before they draw or build.', 'Source: docs/design/.'],
   security: ['Security', 'What can go wrong in X and what is done against it, written by the security specialist. The agents build against it; you decide what changes.', 'Source: docs/security.md.'],
-  specs: ['Specs', 'How X works, in three views that each answer one question. The agents read the whole map behind it before they plan and build.', 'Source: every view is drawn from docs/map.md; “What it is” and the story come from the README.'],
+  specs: ['Specs', 'How X works, in one drawing of the whole product and views that each answer one question. The agents read the whole map behind it before they plan and build.', 'Source: every view is drawn from docs/map.md; “What it is” and the story come from the README.'],
 };
 
 test('each screen under Context has its title, two sentences with the name of the project made safe, and its source', () => {

@@ -84,15 +84,10 @@ $('view').addEventListener('click', (e) => {
   const link = e.target.closest('[data-part-choose]');
   if (link) keepPart(link.dataset.partChoose);
   const view = e.target.closest('[data-specs-view]');
-  if (view) chooseView(view.dataset.specsView, view.id);
+  // A button under the drawing that opens another view hands the keyboard to the switch (`data-focus`).
+  if (view) chooseView(view.dataset.specsView, view.dataset.focus ?? view.id);
   const flow = e.target.closest('[data-specs-flow]');
   if (flow) lookAt({ flow: Number(flow.dataset.specsFlow) }, flow.id);
-  const group = e.target.closest('[data-specs-group]');
-  // Into a group the keyboard goes to its name, back out to the button of that group.
-  if (group) {
-    const from = specsAt.get(route().project)?.group;
-    lookAt({ group: group.dataset.specsGroup }, group.dataset.specsGroup ? 'specs-group' : `group-${from}`);
-  }
   // "Open the whole map" on the page of a module: the fold is open when Specs is drawn.
   if (e.target.closest('[data-want-spot="whole-map"]')) localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify({ ...foldsOf(state.data), 'specs/whole': true }));
   const count = e.target.closest('[data-goto]');

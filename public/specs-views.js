@@ -1,14 +1,13 @@
-// The top of Specs and its three views: what the product is made of, what happens when, and what goes in and out.
-// One at a time, and none draws all lines at once. Text in, text out: specs.js lends how it writes a part, a step and a line of the map.
+// The top of Specs and its three views: what the product is made of (the drawing), what happens when, and what goes
+// in and out. One at a time, and none draws all lines at once. Text in, text out: specs.js lends how it writes a part
+// and a line of the map.
 import { firstParagraph, readBrief, storyOf } from './brief.js';
+import { draw } from './drawing.js';
+import { drawingHtml } from './drawing-view.js';
 import { modulesOf } from './map.js';
 import { esc, markdown } from './markdown.js';
-import { markHtml } from './marks.js';
-import { heldBy } from './part-page.js';
 
 export const VIEWS = [['made', 'What is it made of?'], ['when', 'What happens when?'], ['io', 'What goes in and out?']];
-/** More boxes than this are not calm: groups or rows take their place. */
-const BOXES = 9;
 /** From this number on the flows are a list to choose from. */
 const FLOW_LIST = 10;
 /** The kinds of a line between parts, in the order they are listed. A line between two parts outside is rare, and must not get lost. */
@@ -25,61 +24,84 @@ export function topHtml(d, waiting, ui) {
   const story = brief?.story || storyOf(d.readme?.body);
   const md = (text) => `<div class="md">${markdown(text, d.repo, { base: d.readme?.url })}</div>`;
   const waits = waiting == null ? '' : waiting
-    ? `<section class="v-waits tone"><h2>${many(waiting, 'open question')} ${waiting === 1 ? 'waits' : 'wait'} for you</h2><p><button type="button" class="quiet" data-goto="still-open">Answer below</button></p></section>`
-    : '<section class="v-calm"><p>Nothing waits for you here.</p></section>';
+    ? `<button type="button" class="v-waits" data-goto="still-open">${many(waiting, 'open question')} ${waiting === 1 ? 'waits' : 'wait'} for you</button>`
+    : '<p class="muted">Nothing waits for you here.</p>';
   return `<div class="v-top"><section class="v-is"><h2>What it is</h2>${intro ? md(intro) : '<p class="muted">Nothing says yet what this project is. Ask the lead to write a README: every agent reads it first.</p>'}${
     story ? `<details class="rest" data-fold-id="specs/story"${ui.folds?.['specs/story'] ? ' open' : ''}><summary>The story</summary>${md(story)}</details>` : ''}</section>${waits}</div>`;
 }
 
-/** The first view: three columns without lines. */
-function madeHtml(map, c) {
-  const product = map.parts.filter((p) => !p.outside);
-  const modules = new Set(modulesOf(map).map((m) => m.part));
-  const inside = (p) => product.filter((x) => x.parent === p.slug);
-  // Parts with nothing inside them, and modules: what a group counts. A part that only holds other parts has a box too.
-  const leaves = product.filter((p) => modules.has(p) || !inside(p).length);
-  const top = product.filter((p) => !p.parent);
-  const groups = top.filter((p) => inside(p).length);
-  const group = product.length > BOXES ? groups.find((p) => p.slug === c.group) : null;
-  const grouped = !group && product.length > BOXES && groups.length > 1 && top.length <= BOXES;
-  const shown = group ? inside(group) : grouped ? top : product;
-  const isModule = shown.filter((p) => modules.has(p));
-  const noGroups = product.length > BOXES && !groups.length;
-  const rows = !noGroups && (isModule.length > BOXES || (!group && !grouped && product.length > BOXES));
+const DRAWN = new WeakMap(); // map -> its drawing, so a refresh doesn't search for it again
+const drawingOf = (map, name) => {
+  if (!DRAWN.has(map)) DRAWN.set(map, draw(map, { name }));
+  return DRAWN.get(map);
+};
 
-  const talks = (p) => {
-    const names = [...modules].filter((o) => o !== p && map.links.some((l) => (l.from === p.slug && l.to === o.slug) || (l.to === p.slug && l.from === o.slug))).map((o) => o.name);
-    return names.length ? `Talks to: ${esc(names.join(', '))}` : 'Talks to no other module';
+/** A part's kind, as the key names it. Without modules on the map every part inside is just a part. */
+function kindOf(part, modules) {
+  if (part.outside) return ['outside', 'outside'];
+  if (!modules.size) return ['part', 'part of the product'];
+  return modules.has(part.slug) ? ['module', 'module'] : ['technical', 'technical part'];
+}
+
+/** What the drawing says about one part. It names every part it has a line with. */
+function looksOf(map, c, modules) {
+  const bySlug = new Map(map.parts.map((p) => [p.slug, p]));
+  return (slug) => {
+    const p = bySlug.get(slug);
+    const [kind, kindWords] = kindOf(p, modules);
+    const talks = map.parts.filter((o) => o !== p && map.links.some((l) => (l.from === slug && l.to === o.slug) || (l.to === slug && l.from === o.slug))).map((o) => o.name);
+    const about = c.plain(firstSentence(p.about));
+    return {
+      kind, kindWords, name: p.name, id: `part-${slug}`, href: c.to(p), current: p === c.chosen,
+      about, aboutText: about.replace(/<[^>]+>/g, ''), talks: talks.length ? `Talks to: ${talks.join(', ')}` : 'Talks to no other part',
+    };
   };
-  const asks = (parts) => {
-    const open = map.questions.filter((q) => parts.some((p) => q.parts.includes(p.slug)));
-    const yours = open.filter(c.yours).length;
-    return yours ? markHtml('you', `${many(yours, 'question')} for you`) : open.length ? `<span class="m-mini">${many(open.length, 'open question')}</span>` : '';
+}
+
+/** What it is made of in numbers, how to read the drawing, and where the lines to the outside are. */
+function panelHtml(map, modules) {
+  const inner = map.parts.filter((p) => !p.outside);
+  const outside = map.parts.length - inner.length;
+  const module = inner.filter((p) => modules.has(p.slug)).length;
+  const made = modules.size ? `${many(module, 'module')} and ${many(inner.length - module, 'technical part')}.` : `${many(inner.length, 'part')}.`;
+  const kinds = [
+    modules.size ? ['module', 'A module of the product'] : ['part', 'A part of the product'],
+    modules.size && ['technical', 'A technical part'],
+    outside && ['outside', 'Outside: a person or another system'],
+    ['line', 'Something goes from one to the other. An arrow at both ends: both ways.'],
+  ].filter(Boolean);
+  return `<aside class="d-panel" aria-label="About this drawing"><div><h3>What is it made of?</h3><p>${made}${outside ? ` ${outside} outside.` : ''}</p>${
+    modules.size ? '' : '<p class="muted">The map names no modules yet. The architect can mark them.</p>'}</div>
+    <div><h4>How to read it</h4><ul class="d-key">${kinds.map(([kind, words]) => `<li${kind === 'line' ? ' class="d-wide-only"' : ''}><i class="d-${kind}"></i>${words}</li>`).join('')}</ul></div>
+    ${outside ? '<p class="muted d-wide-only">Only the lines inside the product are drawn here. Lines to the outside are in <button type="button" class="d-link" data-specs-view="io" data-focus="view-io">What goes in and out?</button></p>' : ''}</aside>`;
+}
+
+/** Every line of the map in words, under the part that gives it, with the flow and the name of its step. */
+function wordsHtml(map, c) {
+  const part = (slug) => map.parts.find((p) => p.slug === slug);
+  const stepOf = (id) => {
+    for (const flow of map.flows) for (const step of flow.steps) if (step.id === id) return `${c.inl(flow.title)}: ${c.inl(step.title)}`;
+    return 'in no flow';
   };
-  const box = (p) => {
-    const children = grouped ? inside(p) : [];
-    if (children.length) {
-      return `<li class="v-box v-group"><strong>${esc(p.name)}</strong><span class="m-mini">${many(children.length, 'part')}: ${esc(children.map((x) => x.name).join(', '))}</span>${asks([p, ...children])}<button type="button" class="quiet" id="group-${esc(p.slug)}" data-specs-group="${esc(p.slug)}">Open this group<span class="visually-hidden">: ${esc(p.name)}</span></button></li>`;
-    }
-    const module = modules.has(p);
-    const held = module && !rows ? c.held(p) : null;
-    const counts = held ? [held.decided ? many(held.decided, 'decision') : '', held.tickets.length ? many(held.tickets.length, 'ticket') : ''].filter(Boolean).join(' · ') : '';
-    const of = p.parent && p.parent !== group?.slug ? map.parts.find((x) => x.slug === p.parent) : null;
-    return `<li class="v-box${module ? ' v-module' : ''}${p === c.chosen ? ' m-sel' : ''}">${c.link(p)}<span class="m-mini">${c.plain(firstSentence(p.about))}</span>${asks([p])}${
-      counts ? `<span class="m-mini">${counts}</span>` : ''}${module ? `<span class="m-mini">${talks(p)}</span>` : ''}${of && !modules.has(of) ? `<span class="m-mini">Part of ${esc(of.name)}</span>` : ''}</li>`;
-  };
-  const list = (parts, cls = '') => `<ul class="v-boxes${rows ? ' v-rows' : ''}${cls}">${parts.map(box).join('')}</ul>`;
-  const technical = shown.filter((p) => !modules.has(p));
-  const middle = !modules.size || grouped
-    ? list(shown, noGroups ? ' v-three' : '')
-    : `${isModule.length ? list(isModule, noGroups ? ' v-three' : '') : ''}${technical.length ? `<h4>Technical parts</h4>${list(technical, noGroups ? ' v-three' : '')}` : ''}`;
-  const sum = grouped ? `${many(leaves.length, 'part')} in ${many(groups.length, 'group')}` : modules.size ? `${many(isModule.length, 'module')} · ${many(technical.length, 'technical part')}` : many(shown.length, 'part');
-  const outside = (parts, title) => `<section class="v-side"><h3>${title}</h3>${parts.length ? `<ul class="v-boxes">${parts.map((p) => `<li class="v-box v-out${p === c.chosen ? ' m-sel' : ''}">${c.link(p)}<span class="m-mini">${c.plain(firstSentence(p.about))}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing on this side.</p>'}</section>`;
-  const out = map.parts.filter((p) => p.outside);
-  return `${modules.size ? '' : '<p class="muted">The map names no modules yet. The architect can mark them.</p>'}${noGroups ? '<p class="muted">The map has no groups.</p>' : ''}
-    <div class="v-cols">${outside(out.filter((p) => p.place === 'left'), 'Comes in from outside')}
-    <section class="v-product">${group ? `<p><button type="button" class="quiet" id="specs-all" data-specs-group="">← All of ${esc(c.name)}</button></p><h3 id="specs-group" tabindex="-1">${c.link(group)} <span class="muted">${sum}</span></h3>` : `<h3>${esc(c.name)} <span class="muted">${sum}</span></h3>`}${middle}</section>
-    ${outside(out.filter((p) => p.place !== 'left'), 'Goes out to outside')}</div>`;
+  const line = (l) => `<li>to <a href="${c.to(part(l.to))}">${esc(part(l.to).name)}</a>${l.text ? `: ${c.inl(l.text)}` : ''} <span class="muted">· ${stepOf(l.step)}</span></li>`;
+  const givers = map.parts.filter((p) => map.links.some((l) => l.from === p.slug));
+  if (!map.links.length) return '<p class="muted">The map has no lines yet.</p>';
+  const summary = map.links.length === 1 ? 'The 1 line in words' : `All ${map.links.length} lines in words`;
+  return `<details class="rest d-words" data-fold-id="specs/lines"${c.folds?.['specs/lines'] ? ' open' : ''}><summary>${summary}</summary><div class="d-cols">${
+    givers.map((p) => `<section><h4>${esc(p.name)} gives</h4><ul>${map.links.filter((l) => l.from === p.slug).map(line).join('')}</ul></section>`).join('')}</div></details>`;
+}
+
+/** The first view: the whole product as one drawing, with the lines inside it. */
+function madeHtml(map, c) {
+  if (!map.parts.length) return '<p class="muted">The map names no parts yet.</p>';
+  const modules = new Set(modulesOf(map).map((m) => m.part.slug));
+  const places = drawingOf(map, c.name);
+  const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
+  const inside = (road) => !outside.has(road.a) && !outside.has(road.b);
+  const lines = places.roads.filter(inside).length;
+  const drawing = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules), line: (road) => (inside(road) ? {} : null) });
+  return `<div class="d-wrap"><div class="d-main"><p class="d-cap"><strong>The whole product</strong> <span class="muted">${
+    many(map.parts.length - outside.size, 'part')} and ${lines === 0 ? 'no lines' : lines === 1 ? 'the 1 line' : `the ${lines} lines`} between them</span></p>${drawing}${wordsHtml(map, c)}</div>${panelHtml(map, modules)}</div>`;
 }
 
 /** Lines between parts as text, each with its kind and both ends: who gives what to whom. Sorted by kind, then as the map has them. */
@@ -126,10 +148,10 @@ function ioHtml(map, c) {
   return rows.length ? `<p class="muted">Everything the product gives to, or gets from, the outside.</p><ul class="v-io">${rows.join('')}</ul>` : '<p class="muted">The map names nobody and nothing outside the product yet.</p>';
 }
 
-/** The switch and the chosen view. `c`: { name, view, flow, group, chosen, link(p), to(p), plain, inl, badge, held(p), yours(question) }. */
+/** The switch and the chosen view. `c`: { name, view, flow, chosen, folds, link(p), to(p), plain, inl, badge }. */
 export function viewsHtml(map, c) {
   const view = VIEWS.some(([id]) => id === c.view) ? c.view : 'made';
   return `<div class="v-switch"><div class="seg" role="group" aria-label="View">${VIEWS.map(([id, name]) => `<button type="button" id="view-${id}" data-specs-view="${id}" aria-pressed="${id === view}">${name}</button>`).join('')}</div>
     <p class="part-filter"><label for="specs-view">View</label><select id="specs-view">${VIEWS.map(([id, name]) => `<option value="${id}"${id === view ? ' selected' : ''}>${name}</option>`).join('')}</select></p></div>
-    <section class="v-view" aria-label="${VIEWS.find(([id]) => id === view)[1]}">${{ made: madeHtml, when: whenHtml, io: ioHtml }[view](map, c)}</section>`;
+    <section class="v-view${view === 'made' ? ' d-view' : ''}" aria-label="${VIEWS.find(([id]) => id === view)[1]}">${{ made: madeHtml, when: whenHtml, io: ioHtml }[view](map, c)}</section>`;
 }

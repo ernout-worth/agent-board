@@ -149,7 +149,6 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
 - D149 Documenten: Bedenkt het bord zelf bij welke module iets hoort? Nee. Een document of ticket zegt het op één regel; zonder die regel zegt het bord dat er nog geen onderdeel is.
 - D150 Documenten: Is de korte versie een kopie die kan achterlopen? Nee. Het is de bovenkant van het bestand dat de agents lezen, en het bord zegt het als de details of de korte tekst na de controle zijn veranderd.
-- D155 Home en Specs: Toont Specs nog de hele kaart in één keer? Nee. Het toont drie weergaven, één tegelijk; de hele tekening staat ingeklapt eronder.
 - D144 Home en Specs: Waar lees ik wat het project is? Op Specs, boven de kaart, met het verhaal ingeklapt eronder; Home toont wat wacht, hoe ver elke epic is en wie aan zet is.
 - D145 Home en Specs: Betekent "geen open vragen" bij een brief dat er niets op me wacht? Nee. Die regel gaat alleen over de tekst van de brief; wat over het plan of de tickets wacht, staat bovenaan de brief met wie aan zet is.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
@@ -233,6 +232,9 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D75 Server van het bord: Wie zet auto-fix en auto-merge aan? Alleen jij, op het bord, per project en los van elkaar. Ze staan eerst uit en blijven na een herstart zoals ze waren. Geen sessie en geen commando verandert ze. Verandert hun bestand van buiten, dan zet het bord ze uit. Een project dat later op het bord komt, begint met beide uit, en haal je een project van het bord, dan gaan ze uit.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
 - D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.
+
+# Withdrawn
+- D155 Home en Specs: Toont Specs nog de hele kaart in één keer? Nee. Het toont drie weergaven, één tegelijk; de hele tekening staat ingeklapt eronder. Ingetrokken op 2026-12-28: Specs tekent nu het hele product in één tekening.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

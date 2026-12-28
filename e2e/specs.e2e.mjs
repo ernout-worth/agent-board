@@ -1,4 +1,5 @@
-// Specs with a part: where you land and what has the keyboard on the way in and out. On the demo project.
+// Specs: the drawing, and with a part where you land and what has the keyboard on the way in and out. On the demo project.
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 // The switch is buttons when there is room and a list when there is none.
@@ -91,4 +92,64 @@ test('a long word in a line that is in no step does not push the page sideways',
   await choose(page, 'when', 'What happens when?');
   await expect(page.locator('.v-view .m-plain')).toContainText(word);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+// The demo's project with the large invented map in place of its own.
+const withLargeMap = async (page, change = (text) => text) => {
+  const text = change(readFileSync(new URL('../test/large-map.md', import.meta.url), 'utf8'));
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({ response, json: { ...data, map: { ...data.map, text } } });
+  });
+};
+const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+test('in the drawing of a large map no text falls out of a block or the name of a frame', async ({ page }) => {
+  // One first sentence that is far too long for a block.
+  await withLargeMap(page, (text) => text.replace('Where a librarian helps a reader.', `Where a librarian helps a reader ${'and helps once more '.repeat(8)}all day.`));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#/demo/specs');
+  await expect(page.locator('.d-box')).toHaveCount(22);
+  await expect(page.locator('.d-name')).toHaveCount(3);
+  const out = await page.evaluate(() => {
+    const over = [...document.querySelectorAll('.d-box')].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.id);
+    // A frame's name ends above what the frame holds.
+    const low = [...document.querySelectorAll('.d-holder')].filter((li) => {
+      const name = li.querySelector(':scope > .d-name').getBoundingClientRect();
+      return [...li.querySelectorAll('.d-box')].some((box) => box.getBoundingClientRect().top < name.bottom);
+    }).map((li) => li.querySelector('.d-name').id);
+    return [...over, ...low];
+  });
+  expect(out).toEqual([]);
+  expect(await sideways(page)).toBe(0);
+});
+
+test('on a phone every part is in the list with what it talks to, and the page does not scroll sideways', async ({ page }) => {
+  await withLargeMap(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/demo/specs');
+  await expect(page.locator('.d-parts a')).toHaveCount(25);
+  for (const part of await page.locator('.d-parts a').all()) await expect(part).toBeVisible();
+  await expect(page.locator('#part-loans .d-talks')).toContainText('Talks to: ');
+  expect((await page.locator('#part-loans .d-talks').boundingBox()).width).toBeGreaterThan(100);
+  await expect(page.locator('.d-svg')).toBeHidden();
+  await page.locator('.d-words summary').click();
+  expect(await sideways(page)).toBe(0);
+});
+
+test('a block opens its part, and back the keyboard is on that block', async ({ page }) => {
+  await page.goto('/#/demo/specs');
+  await page.locator('#part-orders-and-stock').click();
+  await expect(page.locator('#detail-title')).toBeFocused();
+  await page.locator('.m-back').click();
+  await expect(page.locator('#part-orders-and-stock')).toBeFocused();
+});
+
+test('the button under the drawing opens what goes in and out, with the keyboard on the switch', async ({ page }) => {
+  // Narrow, there is no drawing and no button under it.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#/demo/specs');
+  await page.locator('.d-panel').getByRole('button', { name: 'What goes in and out?' }).click();
+  await expect(control(page, 'io')).toBeFocused();
 });

@@ -6,7 +6,7 @@ import { topHtml, viewsHtml } from './specs-views.js';
 import { esc, markdown } from './markdown.js';
 import { decisionRequestHtml, requestsOnQuestion } from './request.js';
 import { questionsHtml } from './questions.js';
-import { heldBy, partPageHtml } from './part-page.js';
+import { partPageHtml } from './part-page.js';
 import { screenHeadHtml } from './screen-head.js';
 
 const READ = new Map(); // text -> parsed map, so a refresh doesn't read the same text again
@@ -159,7 +159,7 @@ export function specsHtml(d, r, item, ui) {
     };
   };
   const mistakes = map.problems.length
-    ? `<div class="notice m-notice"><p><strong>The map’s text has ${plural(map.problems.length, 'mistake')}.</strong> What could be read is drawn.</p><ul>${map.problems.map((p) => `<li>${p.file ? `${esc(p.file)} line` : 'Line'} ${p.line}: ${esc(p.text)}</li>`).join('')}</ul></div>`
+    ? `<div class="notice m-notice"><p><strong>The map’s text has ${plural(map.problems.length, 'mistake')}.</strong> What could be read is drawn.</p><ul>${map.problems.map((p) => `<li>${p.file ? `${esc(p.file)} line` : 'Line'} ${p.line}: ${esc(p.text)}${p.lost ? ' This line is not drawn.' : ''}</li>`).join('')}</ul></div>`
     : '';
   const draft = d.map.draft
     ? `<div class="m-draft"><p><strong>This map is a draft.</strong> ${d.repo ? 'It is only on this computer. Let the architect check it and put it in the repository.' : 'It goes into the repository once there is one.'}</p>${d.repo ? ui.say(`/team ${d.code ?? d.id} check the specs map and put it in the repository`) : ''}</div>`
@@ -185,10 +185,8 @@ export function specsHtml(d, r, item, ui) {
 
   const technical = map.parts.filter((p) => p.technical.length);
   const views = viewsHtml(map, {
-    name: d.name, view: ui.view, flow: ui.flow ?? 0, group: ui.group, chosen, to, plain, inl, badge,
-    link: (p) => `<a class="v-name" id="part-${esc(p.slug)}" href="${to(p)}"${p === chosen ? ' aria-current="true"' : ''}>${esc(p.name)}</a>`,
-    held: (p) => heldBy(d, map, p),
-    yours: (q) => q.options.length > 0 && !d.map.draft && !waiting(q),
+    name: d.name, view: ui.view, flow: ui.flow ?? 0, chosen, folds: ui.folds, to, plain, inl, badge,
+    link: (p) => `<a id="part-${esc(p.slug)}" href="${to(p)}"${p === chosen ? ' aria-current="true"' : ''}>${esc(p.name)}</a>`,
   });
   return `<div class="m-page">${screenHeadHtml('specs', d)}${topHtml(d, specQuestionsOf({ ...d, requests: ui.requests }), ui)}
     <p class="muted">${plural(map.parts.length, 'part')} on the map · ${plural(map.flows.length, 'flow')} · ${plural(map.decisions.length, 'decision')}</p>

@@ -1,0 +1,64 @@
+/* The drawing of Specs (public/drawing-view.js): blocks and lines where there is room, the same parts as a list
+   when narrow. Every place comes in as a custom property, so the narrow rules don't have to fight it. The colours are
+   those of style.css. */
+.d-view { container-type: inline-size; min-width: 0; }
+.d-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+@container (min-width: 72rem) { .d-wrap { grid-template-columns: minmax(0, 880px) minmax(0, 1fr); } }
+.d-main { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+.d-cap { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; }
+.d-scroll { overflow-x: auto; padding: 4px 0; }
+.d-draw { position: relative; width: var(--w); height: var(--h); margin: 0 auto; }
+.d-svg { position: absolute; inset: 0; overflow: visible; }
+.d-product { fill: var(--col); stroke: var(--edge); stroke-width: 1.5; }
+.d-frame { fill: none; stroke: var(--edge); stroke-width: 1; }
+.d-road { fill: none; stroke: var(--edge); stroke-width: 1.25; }
+.d-tip { fill: var(--edge); }
+
+.m-page .d-parts, .m-page .d-parts ul { list-style: none; margin: 0; padding: 0; }
+.d-head, .d-name, .d-box { position: absolute; left: var(--x); top: var(--y); width: var(--w); box-sizing: border-box; overflow-wrap: anywhere; }
+.d-head { font-size: .82rem; font-weight: 600; color: var(--soft); line-height: 16px; }
+.d-narrow { display: none; }
+.d-name { width: auto; max-width: var(--w); background: var(--col); border-radius: 4px; padding: 0 .3rem; font-size: .82rem; line-height: 16px; color: var(--ink); text-decoration: none; }
+.d-box { height: var(--h); display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; font-size: .8rem; line-height: 1.28; color: var(--ink); text-decoration: none; background: var(--paper); border: 1px solid var(--edge); border-radius: 8px; padding: .35rem .5rem; }
+.d-box strong { font-size: .92rem; line-height: 1.22; }
+.d-box:hover, .d-name:hover strong { border-color: var(--link); text-decoration: none; }
+.d-box:hover strong, .d-name:hover strong { text-decoration: underline; }
+.d-box.d-outside { border: 1.5px dashed var(--edge); background: var(--ground); }
+.d-box.d-technical { border: 3px double var(--edge); padding: .25rem .4rem; }
+.d-box[aria-current], .d-name[aria-current] { outline: 3px solid var(--link); outline-offset: 2px; }
+.d-about { color: var(--soft); }
+.d-cut { display: none; }
+/* In the drawing, what a part talks to is for a screen reader: the lines show it. */
+.d-talks { position: absolute; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.d-panel { display: grid; gap: .75rem; background: var(--paper); border-radius: 12px; padding: .95rem 1.1rem 1.1rem; min-width: 0; line-height: 1.42; }
+.m-page .d-panel ul.d-key { display: grid; gap: .35rem; }
+.d-key li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: .6rem; align-items: center; }
+.d-key i { height: 1.25rem; border-radius: 5px; border: 1px solid var(--edge); background: var(--paper); }
+.d-key .d-outside { border: 1.5px dashed var(--edge); background: var(--ground); }
+.d-key .d-technical { border: 3px double var(--edge); }
+.d-key .d-line { height: 0; border: 0; border-top: 1.5px solid var(--edge); border-radius: 0; }
+button.d-link { font: inherit; background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; text-align: left; white-space: normal; }
+
+.d-words { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .95rem; overflow-wrap: anywhere; }
+.d-words summary { font-weight: 600; }
+.d-cols { columns: 2 20rem; column-gap: 2rem; margin-top: .5rem; }
+.d-cols section { break-inside: avoid; margin-bottom: .6rem; }
+.m-page .d-cols h4 { margin: 0; }
+
+@media (max-width: 60rem) {
+  .d-scroll { overflow: visible; }
+  .d-draw { width: auto; height: auto; }
+  .d-svg { display: none; }
+  .d-parts, .d-parts ul, .d-parts li { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; align-content: start; }
+  /* No lines are drawn here, so nothing says how to read one. */
+  .d-panel .d-wide-only { display: none; }
+  .d-head, .d-name, .d-box { position: static; width: auto; max-width: none; height: auto; }
+  .d-head { font-size: .95rem; margin-top: .4rem; }
+  .d-narrow { display: inline; }
+  .d-box, .d-name { display: flex; flex-direction: column; gap: .15rem; min-height: 44px; justify-content: center; font-size: .9rem; line-height: 1.4; }
+  .d-name { background: none; padding: 0; }
+  .m-page .d-parts .d-holder > ul { border-left: 2px solid var(--edge); padding-left: .7rem; }
+  .d-cut { display: inline; }
+  .d-talks { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; color: var(--soft); }
+}
