@@ -241,6 +241,8 @@ node team.mjs install
 
 This makes `/team` available in every project. Type it in a new session, with the code of a project, for example `/team K7QF`. It starts only when you type it.
 
+With a new project the lead asks what it needs, one question at a time and with advice, at three moments: after you approve the brief, when there is a repository, and after the first finished epic. A project that already has tickets is not asked, unless it got these questions when it started.
+
 | Role | Does | File |
 |---|---|---|
 | Lead | Thinks along, writes briefs, starts the others | `team/roles/lead.md` |

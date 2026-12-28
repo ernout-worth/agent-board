@@ -44,7 +44,13 @@ export async function saveSetupAnswer(root, id, point, answer, moment, now = new
   checkSetupAnswer(point, answer);
   if (answer === 'open') throw new Error('open is not saved: it takes the answer away.');
   await mkdir(dirOf(root, id), { recursive: true });
-  await saveJson(fileOf(root, id, point), { answer, at: now.toISOString(), moment }, { newline: true });
+  // That the questions were asked at the start of the project stays, also when this point is answered again later.
+  const before = await readFile(fileOf(root, id, point), 'utf8').then(JSON.parse).catch((e) => {
+    if (e.code === 'ENOENT' || e instanceof SyntaxError) return null;
+    throw e;
+  });
+  const start = moment !== 'start' && (before?.start || before?.moment === 'start');
+  await saveJson(fileOf(root, id, point), { answer, at: now.toISOString(), moment, ...(start && { start: true }) }, { newline: true });
 }
 
 /** Takes the answer to one point away. */

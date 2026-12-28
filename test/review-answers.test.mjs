@@ -252,7 +252,7 @@ const here = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '
 test('watch prints an answer that asks nothing or later once, review-answer-done ends it, and nothing goes to GitHub', async () => {
   const root = await mkdtemp(join(tmpdir(), 'board-review-watch-'));
   try {
-    for (const n of ['team.mjs', 'src', 'public']) await cp(join(here, n), join(root, n), { recursive: true });
+    for (const n of ['team.mjs', 'src', 'public', 'team/settings.json']) await cp(join(here, n), join(root, n), { recursive: true });
     await writeFile(join(root, 'package.json'), '{"type":"module"}');
     await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo' }] }));
     await mkdir(join(root, 'bin'));

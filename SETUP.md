@@ -62,7 +62,7 @@ Ask whether they want to start something new or add a project they already have.
 - **New:** on the board, **+**, then **Start a new project**, then **Start project**.
 - **Existing:** on the board, **+**, then **Add** next to the project. They choose the GitHub account themselves.
 
-Every project has a code. It is on Home, as a line such as `/team K7QF`.
+Every project has a code. It is on Home, as a line such as `/team K7QF`. With a new project the lead then asks what it needs, and you may skip all of it.
 
 ## 9. Tell them how to go on
 Close with exactly this, and nothing more:
