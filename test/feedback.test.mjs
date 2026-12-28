@@ -60,8 +60,8 @@ test('the page shows the groups, Done and Rejected folded, and a report in full'
   const ui = { href: (r) => `#/${r.project}/${r.view}/${r.item ?? ''}`, ic: () => '', ago: () => 'then' };
   const html = inputHtml({ repo: 'example/demo' }, { project: 'demo', view: 'feedback' }, f, null, {}, ui);
   for (const t of ['New', 'Accepted and on its way']) assert.ok(html.includes(`aria-label="${t}"`), t);
-  assert.match(html, /<details class="in-group in-done"><summary><h2>Done /);
-  assert.match(html, /<details class="in-group in-rejected"><summary><h2>Rejected /);
+  assert.match(html, /<details class="in-group in-done" data-in-fold="done"><summary id="input-fold-done"><h2>Done /);
+  assert.match(html, /<details class="in-group in-rejected" data-in-fold="rejected"><summary id="input-fold-rejected"><h2>Rejected /);
   const open = inputHtml({ repo: 'example/demo' }, { project: 'demo', view: 'feedback' }, f, '9', {}, ui);
   assert.match(open, /half hidden on a small phone/);
   assert.match(open, /issues\/9/);

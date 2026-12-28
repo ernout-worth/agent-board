@@ -231,7 +231,7 @@ const page = (items) => inputHtml({ repo: 'o/r' }, { project: 'demo', view: 'fee
 
 test('on the page a half-done rejection has a Reject button outside the fold, and a finished one has none', () => {
   const html = page([report({ number: 5, column: 'rejected' }), report({ number: 6, column: 'rejected', closedAt: '2026-12-20T10:00:00Z' })]);
-  const [before, fold] = html.split('<details class="in-group in-rejected">');
+  const [before, fold] = html.split('<details class="in-group in-rejected"');
   assert.match(before, /Rejection not finished <span class="count">1<\/span>/);
   assert.match(before, /data-fb="reject" data-n="5"[^>]*>Reject it again</);
   assert.doesNotMatch(before, /data-n="6"/);
