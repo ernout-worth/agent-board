@@ -9,8 +9,10 @@ import { promisify } from 'node:util';
 import { answerRequest } from '../src/actions.mjs';
 import { writeAnswer } from '../src/answers.mjs';
 import { parseBrief } from '../src/board.mjs';
+import { feedbackHtml } from '../public/feedback.js';
 import { feedbackBlocks } from '../src/feedback.mjs';
 import { decideFeedback } from '../src/github.mjs';
+import { isGitHubTrouble } from '../src/team.mjs';
 import { writeIdeaRequest } from '../src/idea-requests.mjs';
 
 const run = promisify(execFile);
@@ -22,13 +24,13 @@ const BRIEF = '# Returns\nStatus: draft\n\n## Open questions\n- How long?\n  - A
  * `fail` is the first words of a call that fails once (e.g. "issue comment"); `failAlways` makes every call fail.
  * A call to the API (the board's own reading) is logged with whether the file `watchFor` exists at that moment.
  */
-async function statefulGh({ fail = null, failAlways = false, watchFor = null, isPrivate = true } = {}) {
+async function statefulGh({ fail = null, failAlways = false, watchFor = null, isPrivate = true, issues = [], prs = [], start = {} } = {}) {
   const bin = await mkdtemp(join(tmpdir(), 'trouble-gh-'));
   const state = join(bin, 'state.json');
   const log = join(bin, 'calls.log');
-  await writeFile(state, JSON.stringify({ labels: [], comments: [], state: 'OPEN', fail }));
-  const page = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
-  const api = JSON.stringify({ data: { repository: { isPrivate, issues: page, pullRequests: page } } });
+  await writeFile(state, JSON.stringify({ labels: start.labels ?? [], comments: [], state: 'OPEN', fail }));
+  const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
+  const api = JSON.stringify({ data: { repository: { isPrivate, issues: page(issues), pullRequests: page(prs) } } });
   const script = `#!${process.execPath}
 const fs = require('node:fs');
 const a = process.argv.slice(2);
@@ -196,6 +198,75 @@ test('a new idea: the note for the lead is there before the board reads GitHub a
     assert.ok(after.length >= 1, 'the board read GitHub again');
     assert.ok(after.every((c) => c.seen), 'the note was there before that read');
     assert.equal(JSON.parse(await readFile(note, 'utf8')).number, 7);
+  } finally {
+    server.kill();
+    await rm(dir, { recursive: true, force: true });
+    await rm(fake.bin, { recursive: true, force: true });
+  }
+});
+
+test('only an answer of GitHub counts as "GitHub can\'t be read": a bug in the board\'s own code does not', () => {
+  const cli = Object.assign(new Error('Command failed: gh api'), { stderr: 'HTTP 502: bad gateway' });
+  assert.equal(isGitHubTrouble(cli), true);
+  assert.equal(isGitHubTrouble(new Error('GitHub could not be read: HTTP 502')), true);
+  assert.equal(isGitHubTrouble(new Error('The GitHub CLI is not signed in as me. Run: gh auth login')), true);
+  assert.equal(isGitHubTrouble(new TypeError("Cannot read properties of undefined (reading 'x')")), false);
+  assert.equal(isGitHubTrouble(new Error('Unexpected end of JSON input')), false);
+  assert.equal(isGitHubTrouble(undefined), false);
+});
+
+test('watch stops and shows the error when its own code breaks while GitHub answers', async () => {
+  const dir = await sandbox({ repo: 'o/r' });
+  // GitHub answers, but with a pull request the board cannot read: a TypeError of the board, not a failing gh.
+  const fake = await statefulGh({ prs: [null] });
+  try {
+    await writeIdeaRequest(dir, 'demo', { number: 7, title: 'Gift wrapping', url: 'https://example.test/o/r/issues/7' });
+    const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') };
+    await assert.rejects(run('node', ['team.mjs', 'watch', 'demo'], { cwd: dir, env, timeout: 15_000 }), (e) => /Cannot destructure property 'headRefName'/.test(e.stderr) && !/can't be read/.test(e.stderr));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await rm(fake.bin, { recursive: true, force: true });
+  }
+});
+
+const ui = { href: () => '#', ic: () => '', fb: {} };
+const report = (over) => ({ number: 5, name: 'Sample', column: 'new', kind: null, level: null, env: null, closedAt: null, ticket: null, ...over });
+const columns = [{ id: 'new', title: 'New', hint: '' }, { id: 'accepted', title: 'Accepted', hint: '' }];
+const rejected = { id: 'rejected', title: 'Rejected', hint: 'Closed as not planned' };
+const page = (items) => feedbackHtml({ repo: 'o/r' }, { project: 'demo', view: 'feedback' }, { columns, rejected, items, ideas: [] }, null, {}, ui);
+
+test('on the page a half-done rejection has a Reject button outside the fold, and a finished one has none', () => {
+  const html = page([report({ number: 5, column: 'rejected' }), report({ number: 6, column: 'rejected', closedAt: '2026-12-20T10:00:00Z' })]);
+  const [before, fold] = html.split('<details class="fb-rejected">');
+  assert.match(before, /Rejection not finished <span class="count">1<\/span>/);
+  assert.match(before, /data-fb="reject" data-n="5"[^>]*>Reject it again</);
+  assert.doesNotMatch(before, /data-n="6"/);
+  assert.match(fold, /data-n="6"/);
+  assert.doesNotMatch(fold, /data-n="5"|data-fb=/);
+  assert.match(fold, /<span class="count">1<\/span>/);
+  assert.doesNotMatch(page([report({ number: 6, column: 'rejected', closedAt: '2026-12-20T10:00:00Z' })]), /Rejection not finished|data-fb="reject"/);
+});
+
+test('the route: a half-done rejection is finished from the board, with no second label', async () => {
+  const issue = { number: 5, title: 'FB-5 · Sample', url: 'https://example.test/o/r/issues/5', state: 'OPEN', stateReason: null, body: '', createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', closedAt: null, labels: { nodes: [{ name: 'feedback' }, { name: 'status:rejected' }] }, subIssues: { nodes: [] } };
+  const dir = await sandbox({ repo: 'o/r' });
+  const fake = await statefulGh({ issues: [issue], start: { labels: ['feedback', 'status:rejected'] } });
+  const port = 4900 + Math.floor(Math.random() * 90);
+  const server = spawn('node', ['server.mjs'], { cwd: dir, env: { ...process.env, PATH: fake.path, PORT: String(port), AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') } });
+  try {
+    let stderr = '';
+    server.stderr.on('data', (c) => (stderr += c));
+    await new Promise((resolve, reject) => {
+      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
+      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
+    });
+    const shown = (await (await fetch(`http://localhost:${port}/api/projects/demo`)).json()).feedback.items.find((x) => x.number === 5);
+    assert.deepEqual([shown.column, shown.closedAt], ['rejected', null]); // what the page draws the button from
+    const res = await fetch(`http://localhost:${port}/api/projects/demo/feedback/5/reject`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}` }, body: JSON.stringify({ reason: 'Not now' }) });
+    assert.equal(res.status, 200, await res.text());
+    const now = await fake.issue();
+    assert.deepEqual([now.labels, now.comments, now.state], [['feedback', 'status:rejected'], ['Afgewezen: Not now'], 'CLOSED']);
+    assert.equal(await count(fake, 'issue edit'), 0);
   } finally {
     server.kill();
     await rm(dir, { recursive: true, force: true });

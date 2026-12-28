@@ -18,7 +18,7 @@ import { privateOnly } from './src/private-only.mjs';
 import { readProject } from './src/project.mjs';
 import { findProject, newProject, put, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, openText, waitingAnswers, waitingIdeas, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
+import { findCard, isGitHubTrouble, openText, waitingAnswers, waitingIdeas, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -207,6 +207,7 @@ async function main() {
           failing.delete(project.id);
           return found;
         } catch (e) {
+          if (!isGitHubTrouble(e)) throw e; // a bug in the board's own code is not GitHub's fault: it stops here and says so
           if (!failing.has(project.id)) console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`);
           failing.add(project.id);
           return [];

@@ -5,6 +5,9 @@ const tags = (x) => [x.kind, x.level, x.env].filter(Boolean).map((t) => `<span c
 
 const MAX_REASON = 300;
 
+/** A report with the rejected label that GitHub has not closed yet: its rejection stopped halfway. */
+export const unfinished = (x) => x.column === 'rejected' && !x.closedAt;
+
 const MAX_IDEA = 2000;
 
 /** `f`: { columns, rejected, items }. `ticketColumns`: board column titles by id. `ui`: href(route), ic(name), fb: { rejecting, reason, error, busy }, idea: { text, error, notice, busy }. */
@@ -22,6 +25,8 @@ export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
   };
   const actions = (x) => {
     if (x.column === 'new') return `${btn('accept', x, 'Accept')}${btn('reject', x, 'Reject')}`;
+    // A rejection that stopped halfway has its label but is still open: it can be rejected again, to finish it.
+    if (unfinished(x)) return btn('reject', x, 'Reject it again');
     if (x.column === 'accepted') return `${move(x, 'up')}${move(x, 'down')}${btn('ticket', x, 'Make ticket')}${btn('reject', x, 'Reject')}`;
     return '';
   };
@@ -38,6 +43,7 @@ export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
   const of = (id) => f.items.filter((x) => x.column === id);
   const cols = f.columns.map((c) => `<section class="fb-col" aria-label="${esc(c.title)}"><h2>${esc(c.title)} <span class="count">${of(c.id).length}</span></h2><p class="hint">${esc(c.hint)}</p><ul class="cards"${c.id === 'accepted' ? ' data-fb-list' : ''}>${of(c.id).map(card).join('')}</ul></section>`);
   const no = of(f.rejected.id);
+  const half = no.filter(unfinished);
   const idea = (x) => `<li class="idea-item"><a class="card" href="${esc(ui.href({ project: r.project, view: 'feedback', item: String(x.number) }))}"><span class="name">${esc(x.name)}</span></a>
     <div class="fb-actions">${ideaTicketButton(x, fb)}</div></li>`;
   const groups = (f.ideas ?? []).map((g) => `<h3>${g.epic ? `${esc(g.epic.name)} <span class="muted">#${g.epic.number}</span>` : 'No epic'}</h3><ul class="cards">${g.items.map(idea).join('')}</ul>`);
@@ -52,9 +58,10 @@ export function feedbackHtml(d, r, f, item, ticketColumns, ui) {
       <div class="fb-actions"><button type="submit"${typed.busy ? ' disabled' : ''}>Add idea</button></div></form>`;
   const ideas = `<section class="fb-ideas" aria-label="Ideas"><h2>Ideas <span class="count">${ideaCount}</span></h2><p class="hint">Your own ideas, by epic</p>${ideaForm}${groups.join('') || '<p class="muted">No ideas yet.</p>'}</section>`;
   const reports = f.items.length ? `<div class="fb-cols">${cols.join('')}</div>` : '<p class="muted">No reports from the app yet.</p>';
-  return `<div class="feedback">${fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}${reports}
+  const halfway = half.length ? `<section class="fb-halfway" aria-label="Rejection not finished"><h2>Rejection not finished <span class="count">${half.length}</span></h2><p class="hint">GitHub stopped halfway. Reject it again to finish.</p><ul class="cards">${half.map(card).join('')}</ul></section>` : '';
+  return `<div class="feedback">${fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}${halfway}${reports}
     ${ideas}
-    ${f.items.length ? `<details class="fb-rejected"><summary>${esc(f.rejected.title)} <span class="count">${no.length}</span></summary>${no.length ? `<ul class="cards">${no.map(card).join('')}</ul>` : '<p class="muted">Nothing was rejected.</p>'}</details>` : ''}</div>`;
+    ${f.items.length ? `<details class="fb-rejected"><summary>${esc(f.rejected.title)} <span class="count">${no.length - half.length}</span></summary>${no.length - half.length ? `<ul class="cards">${no.filter((x) => !unfinished(x)).map(card).join('')}</ul>` : '<p class="muted">Nothing was rejected.</p>'}</details>` : ''}</div>`;
 }
 
 /** One click, no second question, like Make ticket on a report. */
