@@ -62,6 +62,8 @@ test('Escape keeps the keyboard where it was, and in the field of an answer it c
   await page.keyboard.press('Escape');
   await expect(panel(page)).toBeVisible();
   // While a panel of the board is open, Escape is for that panel: it closes, and the part stays chosen.
+  // Only once the overview is read, the number at "Overview": the redraw that follows it closes a panel the address does not name.
+  await expect(page.locator('#projects .bar-count')).toBeVisible();
   await page.evaluate(() => { document.activeElement.blur(); document.getElementById('panel').showModal(); });
   await page.keyboard.press('Escape');
   await expect(page.locator('#panel')).toBeHidden();
