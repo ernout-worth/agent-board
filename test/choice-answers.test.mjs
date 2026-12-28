@@ -1,0 +1,243 @@
+// Answering a choice of the lead on the board: the check, the file, what waits, the route, `watch` and `choice-done`. Invented choices only.
+// The page files touch the document when they load, so it is faked first.
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { choiceAnswerRequest, choiceInstructions } from '../src/actions.mjs';
+import { answeredLines, choiceFrom, choiceLines, choicesOnPage, finishChoice, giveChoiceAnswer, readChoiceFiles, readChoices, writeChoice, writeChoiceAnswer } from '../src/choices.mjs';
+import { answeredChoices, waitingOf } from '../public/decision.js';
+
+const element = () => ({ addEventListener() {}, focus() {}, textContent: '' });
+globalThis.document = { getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
+globalThis.location = { hash: '' };
+globalThis.window = globalThis;
+const { homeHtml } = await import('../public/home.js');
+const { overviewHtml, countOf } = await import('../public/overview.js');
+const { answerClick } = await import('../public/brief-view.js');
+const { hooks } = await import('../public/shared.js');
+const { waitingPart } = await import('../src/overview.mjs');
+
+const GOOD = '- **Which tab first?** Both are small.\n  - Advies: Specs\n    - It is the busier one.\n  - Board';
+const ITEM = choiceFrom(GOOD).item;
+const open = (over = {}) => ({ n: 1, ...choiceFrom(GOOD), ...over });
+const give = (over = {}) => choiceAnswerRequest({ choice: open(), question: ITEM, picked: 'Specs', ...over });
+
+async function inFolder(fn) {
+  const root = await mkdtemp(join(tmpdir(), 'board-answers-'));
+  try { await fn(root); } finally { await rm(root, { recursive: true, force: true }); }
+}
+const answersDir = (root, n = 1) => join(root, 'data', 'demo', 'choice-answers', String(n));
+const click = (root, body, n = 1) => giveChoiceAnswer({ project: 'demo', n, body, list: () => readChoices(root, 'demo'), save: (a) => writeChoiceAnswer(root, 'demo', n, a) });
+
+test('an answer that does not fit is refused with a sentence', () => {
+  const refused = [
+    [{ picked: 'Feedback' }, /not one of the options/],
+    [{ choice: open({ status: 'done' }) }, /took this choice off the board/],
+    [{ choice: undefined }, /not there any more/],
+    [{ question: 'Which tab second?' }, /question changed/],
+    [{ choice: open({ answer: { n: 1, question: ITEM, status: 'new' } }) }, /answered this choice already/],
+    [{ picked: undefined, own: '   ' }, /Choose an option, or write your own answer first/],
+    [{ picked: undefined, own: 'x'.repeat(2001) }, /longer than 2000/],
+    [{ own: 'both' }, /not both/],
+  ];
+  for (const [over, says] of refused) assert.throws(() => give(over), says, JSON.stringify(over).slice(0, 60));
+  assert.deepEqual({ ...give(), at: 'x' }, { n: 1, question: ITEM, choice: 'Specs', advised: true, own: '', at: 'x', status: 'new' });
+  assert.equal(give({ picked: undefined, own: ' Later. ' }).own, 'Later.');
+  assert.equal(give({ picked: 'Board' }).advised, false);
+});
+
+test('a good answer is a file next to the choice, which itself stays as it was', () => inFolder(async (root) => {
+  await writeChoice(root, 'demo', choiceFrom(GOOD));
+  const before = await readFile(join(root, 'data', 'demo', 'choices', '1.json'), 'utf8');
+  await click(root, { question: ITEM, choice: 'Board' });
+  const saved = JSON.parse(await readFile(join(answersDir(root), '1.json'), 'utf8'));
+  assert.deepEqual([saved.choice, saved.status, saved.question, saved.advised], ['Board', 'new', ITEM, false]);
+  assert.equal(await readFile(join(root, 'data', 'demo', 'choices', '1.json'), 'utf8'), before);
+  assert.equal((await readChoices(root, 'demo'))[0].answer.choice, 'Board');
+  await assert.rejects(click(root, { question: ITEM, choice: 'Specs' }), /answered this choice already/);
+  assert.deepEqual(await readdir(answersDir(root)), ['1.json']);
+}));
+
+test('two clicks at the same time give one answer and one refusal', () => inFolder(async (root) => {
+  await writeChoice(root, 'demo', choiceFrom(GOOD));
+  const results = await Promise.allSettled([click(root, { question: ITEM, choice: 'Specs' }), click(root, { question: ITEM, own: 'Neither' })]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+  assert.match(results.find((r) => r.status === 'rejected').reason.message, /still being saved/);
+  assert.equal((await readdir(answersDir(root))).length, 1);
+}));
+
+test('an answer file is never replaced', () => inFolder(async (root) => {
+  const [a, b] = await Promise.all([writeChoiceAnswer(root, 'demo', 1, give()), writeChoiceAnswer(root, 'demo', 1, give({ picked: 'Board' }))]);
+  assert.deepEqual([a.n, b.n].sort(), [1, 2]);
+  assert.equal((await readdir(answersDir(root))).length, 2);
+}));
+
+test('choice-done sets the choice and the answer that waited to done, and keeps their words', () => inFolder(async (root) => {
+  await writeChoice(root, 'demo', choiceFrom(GOOD));
+  await click(root, { question: ITEM, own: 'Next week' });
+  await finishChoice(root, 'demo', 1);
+  const answer = JSON.parse(await readFile(join(answersDir(root), '1.json'), 'utf8'));
+  assert.deepEqual([answer.status, answer.own, Boolean(answer.doneAt)], ['done', 'Next week', true]);
+  const [choice] = await readChoices(root, 'demo');
+  assert.deepEqual([choice.status, 'answer' in choice], ['done', false]);
+  const onDisk = JSON.parse(await readFile(join(root, 'data', 'demo', 'choices', '1.json'), 'utf8'));
+  assert.equal('answer' in onDisk, false);
+}));
+
+test('an answer of another question is not taken for this choice, and one that cannot be read is said, without stopping the buttons', () => inFolder(async (root) => {
+  await writeChoice(root, 'demo', choiceFrom(GOOD));
+  await writeChoiceAnswer(root, 'demo', 1, { ...give(), question: 'Something else?' });
+  assert.equal((await readChoices(root, 'demo'))[0].answer, undefined);
+  await writeFile(join(answersDir(root), '5.json'), '{ broken');
+  const read = await readChoiceFiles(root, 'demo');
+  assert.deepEqual(read.problems, []);
+  assert.deepEqual(read.notices, ['Your answer 5.json to choice 1 could not be read, so the lead does not get it']);
+  const was = process.env.AGENT_BOARD_SESSIONS;
+  process.env.AGENT_BOARD_SESSIONS = join(root, 'no-sessions');
+  try {
+    const { readLocal } = await import('../src/project.mjs');
+    const local = await readLocal({ id: 'demo', name: 'Demo', dir: join(root, 'nowhere') }, root);
+    assert.deepEqual(local.problems, []);
+    assert.deepEqual(local.notices, read.notices);
+  } finally {
+    if (was === undefined) delete process.env.AGENT_BOARD_SESSIONS; else process.env.AGENT_BOARD_SESSIONS = was;
+  }
+}));
+
+const chat = (id) => ({ id, title: `Chat ${id}`, line: 'Which one?', link: `claude://x/${id}`, lastActivityAt: 1 });
+const answer = { n: 1, question: ITEM, choice: 'Specs', own: '', at: new Date(Date.now() - 300e3).toISOString(), status: 'new' };
+const project = (choices, over = {}) => ({ id: 'demo', name: 'Demo', cards: [], briefs: [], chats: [chat('local_a')], choices, epics: [], plans: [], reviewStats: { prs: [] }, readme: null, docs: [], releases: null, repo: null, steps: null, columns: [], ...over });
+
+test('an answered choice no longer waits or counts, and its chat stays away until choice-done', () => {
+  const answered = choicesOnPage([open({ chat: 'local_a', answer })]);
+  assert.deepEqual(answered[0].answer, { choice: 'Specs', own: '', at: answer.at });
+  const d = project(answered);
+  assert.deepEqual(waitingOf(d), []);
+  assert.equal(countOf(waitingPart(d)), 0);
+  assert.match(overviewHtml({ projects: [waitingPart(d)] }), /Nothing is waiting for you/);
+  assert.equal(answeredChoices(d).length, 1);
+  // The lead is done with it: the choice is off the page, and a chat that still waits has its row again.
+  assert.equal(waitingOf(project(choicesOnPage([open({ chat: 'local_a', status: 'done' })]))).length, 1);
+});
+
+test('the lead is told what was answered, and no longer that the choice waits for the user', () => {
+  const choices = [open({ answer }), open({ n: 2, answer: { ...answer, choice: null, own: 'Not\nnow' } }), open({ n: 3 })];
+  assert.deepEqual(choiceLines(choices).map((l) => l.slice(0, 2)), ['3:']);
+  assert.deepEqual(answeredLines(choices), [`Choice 1: "${ITEM}" chose "Specs"`, `Choice 2: "${ITEM}" wrote "Not now"`]);
+});
+
+test('the message for the lead keeps own words in their own field', () => {
+  const base = { project: { id: 'demo' }, choice: { n: 4 }, boardDir: '/b' };
+  const own = choiceInstructions({ ...base, answer: { question: ITEM, choice: null, own: 'ZZ only on Friday', advised: false } });
+  assert.deepEqual([own.kind, own.number, own.chose, own.own, own.after], ['choice', 4, null, 'ZZ only on Friday', 'node team.mjs choice-done demo 4']);
+  assert.doesNotMatch(own.message, /ZZ/);
+  assert.match(own.message.split('\n').at(-1), /not a go for anything else.*What a click allows.*\/b\/team\/roles\/lead\.md/);
+  assert.match(choiceInstructions({ ...base, answer: { question: ITEM, choice: 'Specs', own: '', advised: true } }).message, /chose "Specs" \(the option the lead advised\)/);
+  assert.doesNotMatch(choiceInstructions({ ...base, answer: { question: ITEM, choice: 'Board', own: '', advised: false } }).message, /advised/);
+});
+
+test('Home: an open choice has buttons and a field; an answered one is under "With the lead" with what was chosen', () => {
+  const html = homeHtml(project(choicesOnPage([open({ n: 1 }), open({ n: 2, answer })]), { chats: [] }), { project: 'demo' });
+  const [waiting, rest] = html.split('<h2>With the lead</h2>');
+  assert.match(waiting, /data-to="demo\/choices\/1"/);
+  assert.match(waiting, /data-answer-choice="Specs"/);
+  assert.match(waiting, /id="choice-1-own-/);
+  assert.doesNotMatch(waiting, /demo\/choices\/2/);
+  assert.match(rest, /data-to="demo\/choices\/2"/);
+  assert.match(rest, /You chose “Specs”<\/strong>, 5 min ago\. The lead gets it\./);
+  assert.match(rest, /id="choice-2-said-/);
+  assert.doesNotMatch(rest.split('</section>')[0], /data-answer-choice|<textarea/);
+});
+
+test('a click sends the answer to the route of the choice and reads the overview again', async () => {
+  const sent = [];
+  let overviews = 0;
+  const was = { fetch: globalThis.fetch, overview: hooks.overview };
+  globalThis.fetch = async (url, options) => { sent.push([url, JSON.parse(options.body)]); return { ok: true, json: async () => ({ message: 'ok' }) }; };
+  hooks.overview = async () => { overviews += 1; };
+  try {
+    const qa = { dataset: { to: 'demo/choices/3', q: ITEM, scope: 'choice-3-', key: 'k' } };
+    const reply = { dataset: { answerChoice: 'Board' }, closest: () => qa };
+    answerClick({ target: { closest: (selector) => (selector.includes('data-answer') ? reply : null) } });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(sent, [['/api/projects/demo/choices/3/answer', { question: ITEM, choice: 'Board' }]]);
+    assert.equal(overviews, 1);
+  } finally {
+    globalThis.fetch = was.fetch;
+    hooks.overview = was.overview;
+  }
+});
+
+// ---- the server and the lead's tool, in a copy of the code with its own data, invented settings and a `gh` that only notes that it was called
+
+const freePort = () => new Promise((resolve) => {
+  const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+const post = (port, path, body, headers = {}) => new Promise((resolve, reject) => {
+  const req = request({ host: '127.0.0.1', port, path, method: 'POST', headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json', ...headers } }, (res) => {
+    let text = '';
+    res.on('data', (c) => (text += c));
+    res.on('end', () => resolve([res.statusCode, text]));
+  });
+  req.on('error', reject);
+  req.end(JSON.stringify(body));
+});
+
+test('the route takes a click only from the board itself and calls no gh; `watch` wakes until `choice-done`', { timeout: 30_000 }, () => inFolder(async (root) => {
+  const here = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  for (const name of ['server.mjs', 'team.mjs', 'src', 'public']) await cp(join(here, name), join(root, name), { recursive: true });
+  await writeFile(join(root, 'package.json'), '{"type":"module"}');
+  const port = await freePort();
+  await writeFile(join(root, 'config.json'), JSON.stringify({ port, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'o/r', dir: join(root, 'nowhere') }] }));
+  const bin = join(root, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> "${join(root, 'gh.log')}"\nexit 1\n`);
+  await chmod(join(bin, 'gh'), 0o755);
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, PORT: String(port), AGENT_BOARD_SESSIONS: join(root, 'no-sessions'), CLAUDE_CODE_HOST_SESSION_ID: '' };
+  await writeChoice(root, 'demo', choiceFrom(GOOD));
+  const run = (args) => new Promise((resolve) => execFile('node', ['team.mjs', ...args], { cwd: root, env, timeout: 15_000 }, (e, out, err) => resolve({ code: e?.code ?? 0, out, err })));
+  const server = spawn('node', ['server.mjs'], { cwd: root, env, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 50; i++) {
+      if (await fetch(`http://127.0.0.1:${port}/api/projects`).then((r) => r.ok, () => false)) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    const path = '/api/projects/demo/choices/1/answer';
+    const body = { question: ITEM, own: 'Only after lunch' };
+    assert.equal((await post(port, path, body, { host: 'evil.example' }))[0], 403);
+    assert.equal((await post(port, path, body, { origin: 'http://evil.example' }))[0], 403);
+    assert.equal((await post(port, path, body, { 'content-type': 'text/plain' }))[0], 403);
+    assert.deepEqual(await readdir(answersDir(root)).catch(() => []), []);
+    assert.equal((await post(port, '/api/projects/other/choices/1/answer', body))[0], 404);
+    assert.deepEqual(await post(port, '/api/projects/demo/choices/9/answer', body), [409, 'That choice is not there any more. Reload the page.']);
+    assert.equal((await post(port, path, body))[0], 200);
+    assert.equal((await post(port, path, body))[0], 409);
+    assert.equal((await readdir(answersDir(root))).length, 1);
+  } finally {
+    server.kill();
+  }
+  await assert.rejects(readFile(join(root, 'gh.log'), 'utf8'), 'gh was not called');
+
+  // `open` and `status` read GitHub for a project with a repository, so the lead's part goes on without one.
+  await writeFile(join(root, 'config.json'), JSON.stringify({ port, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0' }] }));
+  const woken = await run(['watch', 'demo']);
+  assert.equal(woken.code, 0, woken.err);
+  const [found, ...more] = JSON.parse(woken.out);
+  assert.deepEqual([found.kind, found.number, found.own, found.chose, found.after, more.length], ['choice', 1, 'Only after lunch', null, 'node team.mjs choice-done demo 1', 0]);
+  for (const command of ['open', 'status']) assert.match((await run([command, 'demo'])).out, /board[^\n]*not handled yet\n- Choice 1: "\*\*Which tab first\?\*\*[^\n]*wrote "Only after lunch"/, command);
+
+  assert.equal((await run(found.after.split(' ').slice(2))).code, 0);
+  for (const dir of [['choices'], ['choice-answers', '1']]) assert.equal(JSON.parse(await readFile(join(root, 'data', 'demo', ...dir, '1.json'), 'utf8')).status, 'done', dir[0]);
+  // Nothing wakes it any more: a `watch` is still waiting after some rounds.
+  const waiting = spawn('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let said = '';
+  waiting.stdout.on('data', (c) => (said += c));
+  const ended = new Promise((resolve) => waiting.on('exit', () => resolve('ended')));
+  assert.equal(await Promise.race([ended, new Promise((r) => setTimeout(() => r('waiting'), 2500))]), 'waiting', said);
+  waiting.kill();
+}));

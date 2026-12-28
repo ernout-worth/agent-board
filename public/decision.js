@@ -126,8 +126,10 @@ export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
  */
 export function waitingOf(d) {
   const cards = (column) => d.cards.filter((c) => c.column === column);
-  const choices = (d.choices ?? []).filter((c) => c.status !== 'done');
-  const asked = new Set(choices.map((c) => c.chat).filter(Boolean));
+  const open = (d.choices ?? []).filter((c) => c.status !== 'done');
+  // An answered choice waits for the lead, not for the user; its chat stays away until the lead has handled it.
+  const asked = new Set(open.map((c) => c.chat).filter(Boolean));
+  const choices = open.filter((c) => !c.answer);
   return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card }))];
 }
 
@@ -145,16 +147,20 @@ export function waitingChatHtml(chat, when) {
     <span class="actions"><a class="button quiet" href="${esc(chat.link)}">Open in Claude<span class="visually-hidden">: ${esc(chat.title)}</span></a></span></li>`;
 }
 
+/** The choices the user answered and the lead has not handled yet. */
+export const answeredChoices = (d) => (d.choices ?? []).filter((c) => c.status !== 'done' && c.answer);
+
 /**
  * A choice of the lead on Home: the question as in a brief, with its options and his advice marked, how long ago he asked it, and, when he asked it in a chat, the button to that chat.
- * No buttons to answer here. `inline` turns the Markdown of the question into inline HTML and must escape text; `to` is where the row goes on the overview, where nothing is decided.
+ * With `answer` (as `questionsHtml` takes it) it has a button per option and a field for own words, or, when `answer.given` has one, what the user chose.
+ * Without it there is nothing to answer with. `inline` turns the Markdown of the question into inline HTML and must escape text; `to` is where the row goes on the overview, where nothing is decided.
  */
-export function waitingChoiceHtml(choice, when, { inline = esc, to = null } = {}) {
+export function waitingChoiceHtml(choice, when, { inline = esc, to = null, answer = null } = {}) {
   const items = [{ item: choice.item, q: choice.q, advice: choice.advice, options: choice.options }];
   const chat = choice.href ? `<a class="button quiet" href="${esc(choice.href)}">Open in Claude</a>` : '';
   const go = to ? `<a class="button quiet" href="${esc(to)}">Go to the project</a>` : '';
   return `<li class="verdict choice"><span class="chat-title"><span class="tag waits">Choice</span></span>
-    ${questionsHtml(items, { inline, large: false })}
+    ${questionsHtml(items, { inline, large: false, answer })}
     <span class="muted">Asked ${esc(when)}</span>${chat || go ? `
     <span class="actions">${chat}${go}</span>` : ''}</li>`;
 }

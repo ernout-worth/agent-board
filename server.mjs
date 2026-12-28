@@ -26,7 +26,7 @@ import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
-import { choicesOnPage } from './src/choices.mjs';
+import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
 
@@ -372,6 +372,20 @@ async function changeFiles(project, slug, action, body) {
   return { message: `${body.name} is ${action === 'add' ? 'added' : 'removed'}.` };
 }
 
+/** One answer to a choice of the lead. Checked against the choice as it is on disk now; nothing goes to GitHub. */
+async function answerChoice(project, n, body) {
+  try {
+    await giveChoiceAnswer({
+      project: project.id, n, body,
+      list: async () => (demo ? demo.choices() : await readChoices(here, project.id)),
+      save: async (answer) => (demo ? demo.answerChoice(n, answer) : await writeChoiceAnswer(here, project.id, n, answer)),
+    });
+  } catch (e) {
+    throw new Refused(e.message);
+  }
+  return { message: 'The lead gets your answer.' };
+}
+
 const answering = new Set();
 
 /** One answer to an open question of a brief. The brief itself is never changed here. */
@@ -503,8 +517,11 @@ const server = createServer(async (req, res) => {
       const asked = ans && projects.find((p) => p.id === ans[1]);
       const rq = /^\/api\/projects\/([\w-]+)\/requests$/.exec(path);
       const wanter = rq && projects.find((p) => p.id === rq[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter) return send(res, 404, 'Not found');
+      const pick = /^\/api\/projects\/([\w-]+)\/choices\/(\d+)\/answer$/.exec(path);
+      const picker = pick && projects.find((p) => p.id === pick[1]);
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker) return send(res, 404, 'Not found');
       try {
+        if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
         if (typer) return send(res, 200, await typeIdea(typer, await readBody(req, 13_000)));

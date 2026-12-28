@@ -4,7 +4,7 @@ import { kindOf } from './diagrams.js';
 import { approveHtml } from './approve.js';
 import { questionsHtml, strayHtml } from './questions.js';
 import { esc, markdown } from './markdown.js';
-import { $, ago, foldsOf, href, ic, inlineMd, load, refTo, render, sayHtml, state, textOfFile } from './shared.js';
+import { $, ago, foldsOf, href, ic, inlineMd, load, loadOverview, refTo, render, sayHtml, state, textOfFile } from './shared.js';
 
 export const fileItem = (b, f) => `file/${b.slug}/${f.name}`;
 export const briefTag = (b) => `<span class="tag ${b.status === 'approved' ? 'state-done' : 'waits'}">${b.status === 'approved' ? 'Approved' : 'Draft'}</span>`;
@@ -153,6 +153,8 @@ async function answerAct(qa, choice, own) {
   answerDraft.busy = false;
   await load();
   render();
+  // A choice that is answered no longer counts, so the number at "Overview" is read again.
+  if (sent) loadOverview();
   // The line that says what you chose gets the focus, so a keyboard user hears it.
   if (sent) $(`${qa.dataset.scope}said-${qa.dataset.key}`)?.focus();
 }

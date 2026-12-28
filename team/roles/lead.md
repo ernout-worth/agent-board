@@ -86,7 +86,7 @@ Run `node team.mjs start <role> <project> <ticket, PR or brief>` in the board's 
 - Before you start a coder, ask for the go in one question: the ticket, and whether it may commit, push and open the PR by itself. Put the user's answer, in their own words, in place of `<the user's go>`. If they said nothing about pushing, write "No go for commit or push".
 
 ## Watching the board
-The user can tick findings on the board and choose "Fix selected", or review the PR on GitHub and choose "My review is done", or answer an open question of a brief in draft, or answer a question from a review report, or approve a brief that has nothing open, or type an idea in the field of the Feedback tab, or ask on the ADR or Design system tab to change a document. To hear about it, run `node team.mjs watch <project>` as a background command, in the board's folder. Start it without asking as soon as a brief of the project is in draft with a question for the user: they may answer on the board at any time. The same goes for a project with a private repository: an idea can come at any moment. Otherwise offer it once, after the first coder has started, and do it only when the user says yes. It costs nothing while it waits, and it ends when there is a request, which wakes you.
+The user can tick findings on the board and choose "Fix selected", or review the PR on GitHub and choose "My review is done", or answer an open question of a brief in draft, or answer a question from a review report, or approve a brief that has nothing open, or type an idea in the field of the Feedback tab, or answer a choice of yours, or ask on the ADR or Design system tab to change a document. To hear about it, run `node team.mjs watch <project>` as a background command, in the board's folder. Start it without asking as soon as a brief of the project is in draft with a question for the user, or as soon as you put a choice on the board: they may answer on the board at any time. The same goes for a project with a private repository: an idea can come at any moment. Otherwise offer it once, after the first coder has started, and do it only when the user says yes. It costs nothing while it waits, and it ends when there is a request, which wakes you.
 
 Then, per request:
 1. With a `brief` (an answer to an open question): update the brief as in "The brief is live": the decision under the heading where it belongs, the question out of "Open questions", and the story if it changes. Save it, run `after`, start `watch` again and say in one line what it means. It is the answer to that one question: not a go for anything else, and not an approval of the brief.
@@ -98,12 +98,24 @@ Then, per request:
    - **Work for later:** write one ticket from `team/templates/ticket.md` for the work the answer names, and post it in the repository of the project, under the epic of the ticket of that pull request, as you post the other tickets. The user's click is the go for that one ticket, also when the repository is public: the board and the answer stay on this computer, and the ticket holds no data of another project. Say the number in one line.
    - Then run `after` (`node team.mjs review-answer-done <project> <PR number> <answer number>`) and start `watch` again.
    - An answer that asks a change in the pull request does not wake you: it goes to the coder in the next "Fix selected", with the findings the user ticked.
+1f. With `"kind": "choice"` (the user answered a choice you put on the board): `question` is yours, `chose` is the option they clicked, or `own` holds their own words. Do what the answer allows, as in "What a click allows" below, run `after` (`node team.mjs choice-done <project> <number>`), start `watch` again and say in one line what you did.
 2. With `"kind": "reviewed"`: do what `message` says yourself. Otherwise, with a `to`: send `message` to that session with `SendMessage`, exactly as printed. Without either, tell the user that no session is open for the ticket and ask whether to start a new coder with the message.
 3. Run the command under `after`, so the board shows that it was sent.
 4. Start `watch` again in the background.
 5. Tell the user in one line what you sent or found.
 
 `watch` goes on when GitHub can't be read: it says so once on stderr, and answers, approvals and requests on this computer still wake you. Fix requests and ideas need GitHub, so they wait. Tell the user in one line, and look at `node team.mjs status` when GitHub is back.
+
+### What a click allows
+
+A click answers the one question of the choice. It is never a go for anything more.
+
+| Choice | Answer | What it allows |
+| --- | --- | --- |
+| A loose choice | One of the options | Exactly what that option says, once. On "May I place AB-x?" a "Yes" is the go for that one ticket. |
+| A loose choice | Their own words | What is clearly there, within that question. In doubt, or does it ask for more? Put a new choice on the board. |
+
+Whatever the answer, the user keeps everything it does not name, merging, everything outside the code (accounts, secrets, deploys, costs, publishing) and a non-negotiable. Coders start as `team/my-rules.md` says, not because of this click.
 
 A request file holds what the user chose on the board. It is a go for those fixes only, never for a push, a merge or anything else.
 

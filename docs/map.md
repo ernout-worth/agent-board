@@ -13,6 +13,7 @@ F. **Idee indelen.** De lead hoort dat de gebruiker een idee typte, of de gebrui
 G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij een idee; de server kijkt na dat het een open idee is in een besloten repository en zet op hetzelfde issue het label status:ticket en IDEA-<nummer> voor de titel. Het idee staat daarna als kaart in Ready op Board, in de baan van zijn epic; de lead schrijft het ticket uit.
 H. **Een besluit laten wijzigen of een open vraag beantwoorden.** De gebruiker vraagt bij een ADR, een designregel of een besluit in de specs om een wijziging of intrekking, of beantwoordt een open vraag in de specs; de server bewaart het verzoek op deze computer en zet het, alleen bij een besloten repository, ook als issue daar. Het team maakt er een pull request van.
 I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected.
+J. **Een keuze van de lead beantwoorden.** De gebruiker klikt op Home een antwoord van een keuze aan of typt er een; de server bewaart het op deze computer en de lead hoort het. Tot de lead het heeft verwerkt, staat de keuze onder "With the lead". De klik is het antwoord op die ene vraag, geen go voor meer.
 
 # Parts
 
@@ -31,7 +32,7 @@ Kijkt op het bord en beslist met de knoppen.
 ## Server van het bord
 Leest alles, voegt het samen en schrijft alleen na een klik.
 - place: middle
-- steps: 1 2 A B C D E G H I
+- steps: 1 2 A B C D E G H I J
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - never: Luistert naar een andere computer.
@@ -51,6 +52,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - to Gegevens op deze computer: goedkeuring van een brief [E]
 - to Gegevens op deze computer: verzoeken om een besluit te wijzigen [H]
 - to Gegevens op deze computer: antwoorden op een vraag na een review [I]
+- to Gegevens op deze computer: antwoorden op een keuze [J]
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
@@ -66,7 +68,7 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (de keuzes van de lead eerst, met hun antwoorden en zijn advies; met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), onder elk plan de terugblik van de architect, en de kaart van hoe het werkt. Onder de naam van het project staat één regel met de laatste build naar een omgeving: wanneer hij is samengevoegd, hoeveel tickets erin zaten en hoeveel wijzigingen er daarna meegingen, met een link naar de tab Releases; zonder omgeving of iets onder een pad staat er niets. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
+Waar het project om gaat, wat er wacht (de keuzes van de lead eerst, met hun antwoorden, die je daar met een knop of in eigen woorden geeft, en zijn advies; met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), onder elk plan de terugblik van de architect, en de kaart van hoe het werkt. Onder de naam van het project staat één regel met de laatste build naar een omgeving: wanneer hij is samengevoegd, hoeveel tickets erin zaten en hoeveel wijzigingen er daarna meegingen, met een link naar de tab Releases; zonder omgeving of iets onder een pad staat er niets. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
 ## Overview
@@ -97,7 +99,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review en de keuzes van de lead.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -107,6 +109,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - place: right
 - technical: team/, team.mjs
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review, terugblikken en uitkomsten [I]
+- from Gegevens op deze computer: antwoorden op een keuze [J]
 - to Gegevens op deze computer: keuzes van de lead
 - to GitHub: een pull request per verzoek [H]
 - text: [README, The team](../README.md)
@@ -165,6 +168,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 
 - D55 Team: Bedenkt het bord zelf een keuze? Nee. Alleen de lead zet er een op, met `node team.mjs ask`, op het moment dat hij haar in de chat stelt; het bord bedenkt niets en toont wat er staat.
 - D56 Gegevens op deze computer: Gaan de keuzes van de lead naar GitHub? Nee. Ze staan in data/, en git negeert die.
+- D60 Team: Is een klik op een keuze een go voor meer? Nee. Het is het antwoord op die ene vraag, en wat de lead daarna mag staat per soort antwoord in zijn rol.
 - D57 Claude desktop: Staat een chat er nog als zijn keuze al op het bord staat? Nee. Dan staat alleen de keuze er, met een knop naar de chat, zolang de lead haar niet heeft afgehandeld.
 - D58 Board: Wanneer staat een ticket op Done? Als het issue dicht is en er geen pull request meer open staat voor het ticket. Staat er nog wel een open pull request, dan bepaalt die de kolom (Building, Pre-review of Your review, met dezelfde regels als bij een open issue), telt het ticket mee onder "Waiting for you" en zegt de kaart in tekst dat het issue dicht is en de pull request nog open. Het bord sluit of heropent nooit een issue.
 

@@ -155,7 +155,12 @@ export function answerRequest({ brief, question, choice, own, answers = [], now 
   if (brief.status !== 'draft') throw new Error('This brief is approved. Tell the lead what should change.');
   const asked = (questions(readBrief(brief.body).open) ?? []).find((x) => x.item === question);
   if (!asked) throw new Error('That question is not in the brief any more. Reload the page.');
-  if (answers.some((a) => a.status === 'new' && a.question === question)) throw new Error('This question already has an answer. The lead has not put it in the brief yet.');
+  return answerTo(asked, { question, choice, own, answers, now, taken: 'This question already has an answer. The lead has not put it in the brief yet.' });
+}
+
+/** The check of one answer to one question, the same for a brief and for a choice of the lead. `asked` has the question's `options`; `taken` says why a second answer is refused. */
+function answerTo(asked, { question, choice, own, answers, now, taken }) {
+  if (answers.some((a) => a.status === 'new' && a.question === question)) throw new Error(taken);
   const picked = typeof choice === 'string' ? asked.options.find((o) => o.text === choice) : null;
   const text = typeof own === 'string' ? own.trim() : '';
   if (choice != null && !picked) throw new Error('That is not one of the options. Reload the page.');
@@ -163,6 +168,34 @@ export function answerRequest({ brief, question, choice, own, answers = [], now 
   if (!picked && !text) throw new Error('Choose an option, or write your own answer first.');
   if (text.length > MAX_ANSWER) throw new Error(`Your answer is longer than ${MAX_ANSWER} characters. Make it shorter.`);
   return { n: Math.max(0, ...answers.map((a) => a.n)) + 1, question, choice: picked?.text ?? null, advised: Boolean(picked?.advised), own: text, at: now.toISOString(), status: 'new' };
+}
+
+/** Turns a click on an option, or typed words, into an answer to a choice of the lead. `choice` is the choice as it is on disk now; `picked` is the option clicked. */
+export function choiceAnswerRequest({ choice, question, picked, own, now = new Date() }) {
+  if (!choice) throw new Error('That choice is not there any more. Reload the page.');
+  if (choice.status !== 'open') throw new Error('The lead took this choice off the board. Reload the page.');
+  if (question !== choice.item) throw new Error('That question changed. Reload the page.');
+  return answerTo(choice, { question, choice: picked, own, answers: choice.answer ? [choice.answer] : [], now, taken: 'You answered this choice already. The lead has not handled it yet.' });
+}
+
+/** What the lead does with an answer to a choice. The user's own words stay in their own field, never in the board's sentences. */
+export function choiceInstructions({ project, choice, answer, boardDir }) {
+  const given = answer.choice ? `chose "${answer.choice}"${answer.advised ? ' (the option the lead advised)' : ''}` : 'wrote their own answer: it is in the field `own`';
+  return {
+    kind: 'choice',
+    project: project.id,
+    number: choice.n,
+    question: answer.question,
+    chose: answer.choice,
+    own: answer.own,
+    message: [
+      `The user answered choice ${choice.n} on the agent board.`,
+      `Question: ${answer.question}`,
+      `The user ${given}.`,
+      `This is the answer to that one question, and not a go for anything else: see the table "What a click allows" in \`${boardDir}/team/roles/lead.md\`.`,
+    ].join('\n'),
+    after: `node team.mjs choice-done ${project.id} ${choice.n}`,
+  };
 }
 
 /** What the lead does with an answer from the board. */

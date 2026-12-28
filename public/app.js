@@ -44,7 +44,7 @@ function render() {
   if (html !== viewHtml) {
     viewHtml = html;
     // A redraw while the reason is being typed keeps the cursor where it was.
-    const typing = /^(fb-reason|idea-text|req-text|(panel-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
+    const typing = /^(fb-reason|idea-text|req-text|(panel-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
     $('view').innerHTML = html;
@@ -181,6 +181,7 @@ addEventListener('popstate', navigate);
 
 hooks.render = render;
 hooks.load = load;
+hooks.overview = loadOverview;
 hooks.navigate = navigate;
 
 state.projects = await fetch('/api/projects').then((r) => r.json());
