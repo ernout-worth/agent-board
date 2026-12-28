@@ -78,6 +78,7 @@ The brief is approved and has a plan. Read the plan and the tickets against the 
 ## A change
 Work as the reviewer does in steps 2, 4 and 5 of `team/roles/reviewer.md`, but look only at security. The first time, the ordinary reviewer has already reported on the newest commit; after a fix you look at the same time as the reviewer. Write the report as `team/templates/review.json`, to the file your brief names, and run the check command from your brief. Your findings have a `kind` too, from the list in `team/roles/reviewer.md`: mostly `security`, but a missing test for a security rule is `test`. A second round works as the reviewer's. Leave `part`, `about` and `verdictLine` out of your report: the reviewer writes what it is about.
 - What the user reads at a tick box (`title`, `plain`, `ifLeft` and `advice`) is written as "What the user reads at a tick box" in `team/roles/reviewer.md` says, for every open finding of yours, a question too.
+- With auto-fix on, your important findings, and the minor ones with the advice `now`, go to the coder without the user looking first. Write `comment` so a coder can go on with it, and give `now` to a minor finding only when it is worth a whole round.
 - A broken hard requirement of the project is always `important`.
 - The OWASP item, if there is one, goes in `why`. There is no field for it.
 - No findings is a good result.

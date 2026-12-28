@@ -13,7 +13,14 @@ export const later = (s = 0) => new Date(Date.parse('2026-06-01T10:00:00Z') + s 
 export async function board(t, { start = {}, refreshSeconds = 60, account, clickWait } = {}) {
   const fake = await fakeGitHub(start);
   const dir = await mkdtemp(join(tmpdir(), 'board-memory-'));
+  let running;
   t.after(async () => {
+    // First the server: one that still writes would keep its folder from going.
+    if (running && running.exitCode === null && running.signalCode === null) {
+      const gone = new Promise((resolve) => running.once('exit', resolve));
+      running.kill();
+      await gone;
+    }
     await rm(dir, { recursive: true, force: true });
     await rm(fake.bin, { recursive: true, force: true });
   });
@@ -25,6 +32,7 @@ export async function board(t, { start = {}, refreshSeconds = 60, account, click
   await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds, projects: [{ id: 'p', name: 'Invented', code: 'P1AB', repo: 'o/r', ...(account && { account }) }] }));
   const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(dir, 'sessions'), AGENT_BOARD_RECORD_MS: '600000', ...(clickWait && { AGENT_BOARD_CLICK_WAIT_MS: String(clickWait) }) };
   const { server, port } = await startServer({ cwd: dir, env });
+  running = server;
   const base = `http://127.0.0.1:${port}`;
   const get = async (query = '') => (await fetch(`${base}/api/projects/p${query}`)).json();
   const post = async (path, body) => {

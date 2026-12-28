@@ -14,7 +14,7 @@ G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij een ide
 H. **Een besluit laten wijzigen of een open vraag beantwoorden.** De gebruiker vraagt bij een ADR, een designregel of een besluit in de specs om een wijziging of intrekking, of beantwoordt een open vraag in de specs; de server bewaart het verzoek op deze computer en zet het, alleen bij een besloten repository, ook als issue daar. Het team maakt er een pull request van; een antwoord gaat mee met de pull request van een ticket dat de kaart toch wijzigt.
 I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected of Fix recommended.
 J. **Een keuze van de lead beantwoorden.** De gebruiker klikt op Home een antwoord van een keuze aan of typt er een; de server bewaart het op deze computer en de lead hoort het. Tot de lead het heeft verwerkt, staat de keuze onder "With the lead". De klik is het antwoord op die ene vraag, geen go voor meer.
-K. **Auto-fix of auto-merge aan- of uitzetten.** De gebruiker zet op Board per project een van de twee schakelaars; aanzetten vraagt eerst of je het zeker weet. De server bewaart de stand op deze computer. Het werk achter de schakelaars is er nog niet, dus aanzetten kan alleen in de demo.
+K. **Auto-fix of auto-merge aan- of uitzetten.** De gebruiker zet op Board per project een van de twee schakelaars; aanzetten vraagt eerst of je het zeker weet. De server bewaart de stand op deze computer. Het werk achter auto-merge is er nog niet, dus dat kan alleen in de demo aan.
 
 # Wanneer de tester test
 4. **Starten.** Na de laatste merge van een epic, of als de gebruiker het vraagt, start de lead de tester.
@@ -43,7 +43,7 @@ Leest alles, voegt het samen en doet zonder klik niets op GitHub.
 - does: Neemt een reviewrapport dat klaar is zelf over uit de eigen map van de reviewer, en zet op de kaart of die nog werkt of waarom het niet is overgenomen.
 - does: Vindt de ontwerpen van een project zelf: elke map met schetsen onder data/<project>/designs/ is één ontwerp, net als de map uit config.json en elke map daaronder.
 - never: Luistert naar een andere computer.
-- never: Verandert iets op GitHub zonder klik, of iets in de map van een sessie.
+- never: Verandert iets op GitHub zonder klik, behalve wat je met een schakelaar hebt aangezet, of iets in de map van een sessie.
 - never: Schrijft een melding, een idee of een verzoek naar een openbare repository.
 - from GitHub: issues, pull requests, documenten, wat er onder het pad van een omgeving is samengevoegd, of de repository besloten is [1]
 - from Claude desktop: sessies [2]
@@ -130,7 +130,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 
 # Decisions
 - D1 Server van het bord: Kan iemand anders bij het bord? Nee. De server luistert alleen op deze computer en weigert andere hostnamen en klikken van andere pagina's.
-- D2 Server van het bord: Verandert het bord iets zonder dat ik klik? Nee. Alleen na een klik, en de server kijkt eerst alles opnieuw na.
+- D2 Server van het bord: Verandert het bord iets zonder dat ik klik? Alleen als je auto-fix hebt aangezet: dan vraagt het de coder zelf om op te lossen wat nu moet worden opgelost. Al het andere pas na een klik, en de server kijkt eerst alles opnieuw na.
 - D3 Gegevens op deze computer: Komen mijn briefs, plannen en rapporten op GitHub? Nee. Ze staan in data/ en config.json, en git negeert die.
 - D4 Board: Kan het bord mergen als een check faalt? Nee. Alleen als het rapport over de nieuwste commit gaat, alle checks slagen en er geen conflict is.
 - D9 Documenten: Waar komen de ADR's en designregels vandaan? Van de standaardbranch op GitHub: docs/adr/ en docs/design/, één bestand per besluit of regel.
@@ -211,7 +211,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D66 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests niet; het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
 - D68 Team: Hoe weet de tester hoe hij een project start? Uit docs/testing.md in de repository van het project: start met verzonnen gegevens, breedtes, commando's en wat hij nooit opent. Zonder dat document test hij niet.
 - D67b Team: Start het bord een test? Nee. De lead start de tester, na de laatste merge van een epic en als jij het vraagt. Hij test alleen op deze computer, met verzonnen gegevens, en lost niets op.
-- D86 Team: Hoe weet ik of een punt de moeite waard is? Bij elk punt staat wat ik ervan merk en wat er gebeurt als ik het laat, in gewone woorden, en wat de reviewer zou doen, met de reden. Dat geldt ook voor een klein punt en voor een punt van security. Het advies vinkt niets aan: ik kies.
+- D86 Team: Hoe weet ik of een punt de moeite waard is? Bij elk punt staat wat ik ervan merk en wat er gebeurt als ik het laat, in gewone woorden, en wat de reviewer zou doen, met de reden. Dat geldt ook voor een klein punt en voor een punt van security. Het advies vinkt niets aan: ik kies. Alleen met auto-fix aan gaat een klein punt met het advies om het nu te doen vanzelf mee.
 - D81 Team: Wie schrijft waar een pull request over gaat? De reviewer, in zijn rapport, in twee of drie zinnen voor iemand die het ticket niet kent. Het bord neemt niets over uit het ticket; bij een ouder rapport zegt het dat er nog geen samenvatting is.
 - D80 Team: Welke tickets gaan nooit vanzelf door? De gevoelige: ze raken inloggen, rechten, gegevens, koppelingen of de regels voor samenvoegen, of heel veel bestanden. De architect markeert ze in elk project.
 - D218 Team: Met welk gereedschap worden de schermen van een project getest? Met Playwright, tenzij het project al een ander gereedschap heeft dat werkt, of Playwright het niet kan.

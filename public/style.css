@@ -469,6 +469,8 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .review-questions .q.large { font-size: 1.2rem; }
 .tags .verdict-yes, .tags .verdict-no { justify-self: start; }
 .card .verdict-why { font-size: .8rem; }
+.card .auto-held, .bundle-foot .auto-held, .tag + .auto-held { font-size: .8rem; }
+.attempts > li { margin-bottom: .4rem; }
 .own { display: grid; gap: .3rem; justify-items: start; margin-top: .3rem; }
 .own textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .qa.stray { border-top: 1px solid var(--edge); padding-top: .5rem; }

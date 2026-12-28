@@ -34,7 +34,7 @@ export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: 
 /**
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
- * `limitOn`, and the lists take `slow` ms, with what "GitHub" held when they were asked. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
+ * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
  * without them there is none. `baselines` is the text of docs/security-baselines.md and `conventions` that of docs/conventions.md. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
@@ -129,6 +129,7 @@ export async function answer(stateFile, logFile) {
   }
   if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));
+  if (s.slowPull && q.includes('pullRequest(number:$n)')) await new Promise((r) => setTimeout(r, s.slowPull));
   const repository = { isPrivate: s.isPrivate };
   for (const [, as, field, args] of q.matchAll(/(?:(\w+): )?\b(issues|pullRequests)\(([^)]*)\)/g)) {
     let list = field === 'issues' ? s.issues : s.prs;

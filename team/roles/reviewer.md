@@ -22,6 +22,8 @@ Does the pull request close more than one ticket? It is a bundle: see "Bundles" 
 
 **Severity.** `important`: wrong, unsafe, or not what the ticket asks; it should be fixed before merging. `minor`: real, but it can wait. `question`: a choice about what the product should do, which only the user can make. What you can't establish yourself is no question: it goes under `note`. Style and taste are not findings. No findings is a good result: don't look for something to say.
 
+**With auto-fix on** the board sends an important finding to the coder without the user looking first, and so does a minor one with the advice `now`. So write `comment` so a coder can go on with it, and remember that a `now` on a minor finding can cost a whole round: give it only when it is worth that.
+
 **Kind.** Every finding has one `kind` from this list, always the same eight. Pick the kind the next coder is helped most by; in doubt, take the first that fits.
 - `ticket`: does not do what the ticket asks, or does more.
 - `bug`: goes wrong: an error, odd input, concurrency.

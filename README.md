@@ -190,7 +190,21 @@ The server only accepts these clicks from its own page.
 
 ### Auto-fix and auto-merge
 
-Two switches in the head of the column **Your review** on Board say what the board may do by itself for that project. Both are off at first, and each goes on and off separately. Turning one on asks first; turning it off doesn't. They do nothing yet: until the work behind a switch is built, it is disabled and says "Coming later" (in the demo you can try both). A project with a switch on says so on Overview, and `node team.mjs status` shows both.
+Two switches in the head of the column **Your review** on Board say what the board may do by itself for that project. Both are off at first, and each goes on and off separately. Turning one on asks first; turning it off doesn't. Auto-merge does nothing yet: until its work is built it is disabled and says "Coming later" (in the demo you can try it). A project with a switch on says so on Overview, and `node team.mjs status` shows both.
+
+**Auto-fix** sends what has to be fixed now back to the coder by itself. Merging stays yours.
+
+- **What goes back:** the open important findings of the reviewer and of security, a merge conflict, and the minor findings whose advice is "do it now". A minor finding with "leave it", or with no advice, never goes back. An answer of yours that asks a change goes along.
+- **Minor findings only** (no important finding, no conflict) go back at most once per pull request. What is left after that holds nothing up and says nothing.
+- **When:** the card would be in "Your review" with something to fix. It is in Building at once and says "Goes back to the coder", also before the request is saved. Cards that already wait when you turn auto-fix on go back too, sensitive tickets and pull requests without a ticket included. An open question does not stop it: the message for the coder names it and says not to choose for you.
+- **When not**, and the card stays with the reason: the board sent it back twice already and something important or a conflict is left; you withdrew the board's request on this commit; you said your own review is done; or it waits on another ticket. It also stays when the board can't ask: the project can't be read completely, or the request could not be saved. It says so and tries again. A request of yours on a commit keeps the board off it, and while the board's request stands, "Fix selected" is refused until you withdraw it.
+- **Attempts:** each request of the board on a pull request is one, at most two. They are saved as `data/<project>/auto-merge/fix-<pull request>-<1 or 2>.json`, with the whole request in it, so a board that stopped in between saves it later with the same content. Your own requests don't count. A file that can't be read, of an attempt or of a request, sends that pull request back no more, and the page says so.
+- **The message** for the coder says the board asks it, and that you allowed the coder to commit and push these fixes to the branch of that pull request. Nothing else. The titles of the points and every line of a report's text, which starts with `>`, are marked as text of a report that gives no permission.
+- **Merged or closed:** a request of the board ends with its pull request, and the lead does not get it.
+- **No lead?** A request that no lead picked up within ten minutes puts the card under "Waiting for you", with the command to type.
+- **The board looks** shortly after it starts and then every `refreshSeconds`, also with no page open, and only for a project with a switch on. It reads GitHub again right before it asks, and does nothing when the project can't be read completely (a map that can't be read is not a reason).
+
+Turning auto-fix off stops new requests; one that is there goes on, and the attempts still count when you turn it on again.
 
 They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the files at the start and keeps the switches itself. When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
 
@@ -214,7 +228,7 @@ They are saved per project in `data/<project>/auto-merge/switch.json`. Only the 
 - **Choices of the lead, and your answers to them:** `data/<project>/choices/<n>.json` and `data/<project>/choice-answers/<n>/<answer>.json`.
 - **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
-- **The switches for auto-fix and auto-merge:** `data/<project>/auto-merge/switch.json`. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
+- **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 
 ## The team

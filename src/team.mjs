@@ -2,7 +2,7 @@
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
-import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
+import { autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
 import { cutTitle, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -739,12 +739,15 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     const b = c.column === 'brief' && briefs.find((x) => `brief-${x.slug}` === c.id);
     return b ? !briefWaitsForUser(b, c.turn) : c.column === 'brief' && c.brief?.status === 'approved';
   };
+  // Which attempt of auto-fix a ticket is at, in the words of the board (D90).
+  const attempt = (c) => (c.autoFix ? ` ${autoFixText(c)}.` : '');
   add('Waiting for the user', [
+    ...rows(active.filter((c) => c.noLead)).map((c) => `${all(c)}:${attempt(c)} ${c.noLead} ${c.pr.url}`),
     ...rows(active.filter((c) => c.column === 'review' && !waitsLater(c))).map((c) => {
       // What security does to the verdict, in the words the board shows.
       const why = verdictOf(c)?.why;
       const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${c.advisedWait.reason}` : '';
-      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${why ? ` Would not merge yet. ${why}` : ''}${advised} ${c.pr.url}`;
+      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${why ? ` Would not merge yet. ${why}` : ''}${advised} ${c.pr.url}`;
     }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
@@ -766,9 +769,11 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   if (before) {
     add('Changed since last time', cards.filter((c) => before[c.id] !== c.column).map((c) => `${label(c)}: ${before[c.id] ? `${title[before[c.id]]} -> ` : 'new in '}${title[c.column]}`));
   }
+  add('Auto-fix', rows(active.filter((c) => c.goesBack || (c.autoFix && c.column !== 'review'))).map((c) => `${all(c)}:${c.goesBack ? ' goes back to the coder.' : ''}${attempt(c)} ${c.pr.url}`));
   add('The user finished their own review, not picked up yet', rows(active.filter((c) => c.fix?.kind === 'reviewed' && c.fix.status === 'new')).map((c) => `${all(c)}: ${c.pr.url}`));
   const conflictOnly = (f) => f.conflict && !f.note && !f.findings?.length && !f.securityFindings?.length && !f.answers?.length;
-  add('Fix asked for by the user, not sent yet', rows(active.filter((c) => c.fix?.status === 'new' && c.fix.kind !== 'reviewed')).map((c) => `${all(c)}: ${conflictOnly(c.fix) ? 'conflict only. ' : ''}${c.pr.url}`));
+  add('Fix asked for by the user, not sent yet', rows(active.filter((c) => c.fix?.status === 'new' && c.fix.kind !== 'reviewed' && c.fix.by !== 'board')).map((c) => `${all(c)}: ${conflictOnly(c.fix) ? 'conflict only. ' : ''}${c.pr.url}`));
+  add('Fix asked for by auto-fix, not sent yet', rows(active.filter((c) => c.fix?.status === 'new' && c.fix.by === 'board')).map((c) => `${all(c)}:${attempt(c)} ${c.pr.url}`));
   add('Needs a pre-review', rows(active.filter((c) => c.column === 'prereview')).map((c) => `${all(c)}: checks ${c.pr.checksState}${c.pr.mergeable === 'CONFLICTING' ? `, conflicts with ${c.pr.baseRefName}` : ''}.${securityRow(c)} ${c.pr.url}`));
   add('GitHub hasn’t said yet whether it conflicts', rows(active.filter((c) => c.pr?.state === 'OPEN' && c.pr.mergeable === 'UNKNOWN')).map((c) => `${all(c)}: with ${c.pr.baseRefName}. ${c.pr.url}`));
   add('Merged, ticket still open', active.filter((c) => c.leftOpen).map((c) => `${label(c)}: PR #${c.pr.number} is merged and the issue is still open. The lead closes the ticket, or writes a new one for what is left. ${c.pr.url}`));

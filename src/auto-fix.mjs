@@ -1,0 +1,131 @@
+// Auto-fix (D90): what goes back to the coder by itself, and why something else doesn't. Pure: no disk, no network.
+// The server's timer makes the requests; `src/auto.mjs` saves the attempts. A request of the board is at most one per commit
+// and at most two per pull request, and at most one of those is for minor findings only.
+import { fixRequest } from './actions.mjs';
+import { ticketTurn } from './turns.mjs';
+import { conflictBase, placeOf, securityPicksOf } from '../public/review.js';
+
+export const OF = 2;
+/** A request of the board that no lead picked up in this time asks for the user. */
+export const NO_LEAD_AFTER = 10 * 60_000;
+
+export const HELD = {
+  twice: 'The board sent this back twice and it isn’t solved. It waits for you.',
+  withdrawn: 'You withdrew the board’s request on this commit.',
+  reviewed: 'You said your own review is done. The lead reads your comments first.',
+  waits: (keys) => `Waits on ${keys}, so the board doesn’t send this back yet.`,
+  unread: 'The board can’t read everything of this project, so it doesn’t send this back. It waits for you.',
+  failed: 'The board could not send this back to the coder, so it waits for you. It tries again.',
+};
+
+export const noLeadText = (code) => `No lead has picked this up. Type /team ${code} in Claude.`;
+
+/** An important finding always goes back; a minor one only when its writer would fix it now. A question never does. */
+const goesNow = ({ f }) => f.severity === 'important' || (f.severity === 'minor' && f.advice?.do === 'now');
+
+/**
+ * What has to be fixed now on a card whose reports are about the newest commit: the numbers of the findings in each report
+ * and whether there is a conflict. `count` is 0 when there is nothing. `minorOnly`: no important finding and no conflict.
+ */
+export function pointsNow(card) {
+  const mine = (card.report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, card.reviewAnswers ?? []) === 'plain').filter(goesNow);
+  const theirs = securityPicksOf(card.securityReport, card.securityCurrent).filter(goesNow);
+  const conflict = Boolean(conflictBase(card.pr));
+  const points = [...mine, ...theirs];
+  return {
+    findings: mine.map(({ i }) => i),
+    securityFindings: theirs.map(({ i }) => i),
+    conflict,
+    minorOnly: !conflict && !points.some(({ f }) => f.severity === 'important'),
+    count: points.length + (conflict ? 1 : 0),
+  };
+}
+
+/**
+ * What the board does with a card that would be in "Your review": null (nothing to fix, or nothing to say),
+ * { held } (why it stays with the user) or { send: the attempt to save the request of, or null for a new one, attempt, points }.
+ * `attempts` are those of this pull request, oldest first; `request` is the request on disk for it, about any commit.
+ */
+export function decide(card, attempts = [], request = null) {
+  const points = pointsNow(card);
+  if (!points.count) return null;
+  // Saved but with no request: the board stopped in between, or the request is for this commit and would have the card in Building.
+  const here = attempts.find((a) => a.headSha === card.pr.headSha);
+  if (here?.withdrawn) return { held: HELD.withdrawn };
+  // By the highest number, not by how many files there are: a number is never used again.
+  const used = Math.max(0, ...attempts.map((a) => a.n));
+  if (!here && points.minorOnly && (attempts.some((a) => a.minorOnly) || used >= OF)) return null;
+  if (card.fix?.kind === 'reviewed') return { held: HELD.reviewed };
+  // A newer request on disk says that this attempt was saved already, and that the branch went back to its commit.
+  if (here && request && !(Date.parse(request.requestedAt) < Date.parse(here.requestedAt))) return null;
+  if (!here && used >= OF) return { held: HELD.twice };
+  const waits = (card.waitsOn ?? []).map((d) => d.key ?? d.ref);
+  if (waits.length) return { held: HELD.waits(waits.join(', ')) };
+  return { send: here ?? null, attempt: here?.n ?? used + 1, points };
+}
+
+/** The request the board saves for a card that goes back: the same as "Fix selected" makes, marked as the board's. */
+export function boardRequest(card, { attempt, points }, now = new Date()) {
+  const fix = fixRequest({
+    pr: card.pr, report: card.report, picked: points.findings, note: '', answers: card.reviewAnswers ?? [],
+    pickedSecurity: points.securityFindings, securityReport: card.securityReport, conflict: points.conflict, now,
+  });
+  return { ...fix, by: 'board', attempt, of: OF };
+}
+
+/** An attempt as the page shows it: what was asked, and when. */
+const attemptView = (a) => ({
+  n: a.n,
+  at: a.requestedAt,
+  minorOnly: Boolean(a.minorOnly),
+  withdrawn: Boolean(a.withdrawn),
+  points: [
+    ...(a.request?.conflict ? [`Fix the conflict with ${a.request.conflict.base}`] : []),
+    ...[...(a.request?.findings ?? []), ...(a.request?.securityFindings ?? [])].map((f) => f.title),
+    ...(a.request?.answers ?? []).map((x) => x.question),
+  ],
+});
+
+/**
+ * Sets what auto-fix does on each card, the one place for the page and for `status`: after `buildBoard`, on the board of one project.
+ * A card that goes back is in Building at once. `on` is the switch, `attempts` what is saved per pull request, `fixes` the requests on disk.
+ * Gives the decisions that need a request, by pull request.
+ * A card only says it goes back when the board can ask: not when the project can't be read (`blocked`), and not after a try
+ * that failed (`failed`, 'unread' or 'failed' per pull request). Then it stays, with the reason, and the board tries again.
+ * A pull request in `broken` has a file that can't be read: nothing goes back.
+ */
+export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, code = '', now = Date.now(), blocked = false, failed = {}, broken = new Set() } = {}) {
+  const send = new Map();
+  for (const card of cards) {
+    const { pr } = card;
+    if (!pr) continue;
+    // A request of the board ends with its pull request: nothing of it is sent, said or copied after that.
+    // One that was marked outdated (a reopened pull request) reaches nobody either, so the card goes by its reports again.
+    if (card.fix?.by === 'board' && (pr.state !== 'OPEN' || card.fix.status === 'outdated')) {
+      const asked = card.turn?.line === 'a fix was asked for';
+      card.fix = null;
+      if (pr.state === 'OPEN' && card.column === 'building' && !pr.isDraft) card.column = card.reportCurrent ? 'review' : 'prereview';
+      if (asked) card.turn = ticketTurn(card);
+    }
+    const { fix } = card;
+    const mine = attempts[pr.number] ?? [];
+    if (mine.length && pr.state !== 'MERGED') card.autoFix = { n: mine.at(-1).n, of: OF, attempts: mine.map(attemptView) };
+    if (fix?.by === 'board' && fix.status === 'new' && now - Date.parse(fix.requestedAt) >= NO_LEAD_AFTER) card.noLead = noLeadText(code);
+    if (!on || card.column !== 'review' || broken.has(pr.number)) continue;
+    const what = decide(card, mine, fixes[pr.number] ?? null);
+    if (what?.held) card.autoHeld = what.held;
+    else if (what) {
+      send.set(pr.number, what);
+      const why = blocked ? 'unread' : failed[pr.number];
+      if (why) {
+        card.autoHeld = HELD[why === 'unread' ? 'unread' : 'failed'];
+        continue;
+      }
+      card.column = 'building';
+      card.goesBack = true;
+      // Since the report that sends it back, so Home does not put it behind everything else.
+      card.turn = { who: 'coder', line: 'goes back to the coder', since: card.report?.createdAt ?? null };
+    }
+  }
+  return send;
+}

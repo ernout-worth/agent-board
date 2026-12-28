@@ -1,22 +1,26 @@
-// The two switches per project: auto-fix and auto-merge, in data/<project>/auto-merge/switch.json on this computer.
+// The two switches per project: auto-fix and auto-merge, in data/<project>/auto-merge/switch.json on this computer,
+// and next to it each attempt of auto-fix, fix-<pr>-<n>.json: n is 1 or 2, a file is never replaced by another attempt.
 // Only this module writes there, through src/store.mjs. Only a click of the user on the page sets a switch: there is no
 // command for it. The server reads the files of its projects at the start and keeps the switches itself after that, so
 // whatever changes a file while it runs never turns anything on: it turns both off. The same goes for a project that
 // joins later, and one that leaves the board has both off.
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { OF } from './auto-fix.mjs';
+import { writeFix } from './fixes.mjs';
 import { Refused } from './requests.mjs';
-import { saveJson } from './store.mjs';
+import { createJson, saveJson } from './store.mjs';
 
 const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
 const KEYS = Object.keys(NAMES);
 
 /** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. */
-export const BUILT = Object.freeze({ fix: false, merge: false });
+export const BUILT = Object.freeze({ fix: true, merge: false });
 // Nothing is real in the demo, so there both can be tried.
 const ALL = Object.freeze({ fix: true, merge: true });
 
-export const CHANGED_OUTSIDE = 'Auto-fix and auto-merge were turned off: their file was changed outside the board. Turn them on here if you want them.';
+const TURN_ON = ' Turn them on here if you want them.';
+export const CHANGED_OUTSIDE = `Auto-fix and auto-merge were turned off: their file was changed outside the board.${TURN_ON}`;
 const cantRead = (id) => `The board could not read data/${id}/auto-merge/switch.json, so auto-fix and auto-merge are off.`;
 
 const dirOf = (root, id) => join(root, 'data', id, 'auto-merge');
@@ -59,7 +63,8 @@ const viewOf = (state, built, notice) => ({
     const on = built[key] && state[key].on;
     return [key, { on, since: on ? state[key].changedAt : null, built: built[key] }];
   })),
-  notice,
+  // Only asks for a click while there is a switch to click.
+  notice: KEYS.some((key) => built[key]) ? notice : notice?.replace(TURN_ON, '') ?? null,
 });
 
 /** The switches of a project as its file has them, for a command that only shows them. It writes nothing. */
@@ -183,4 +188,85 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       return `${name} is ${on ? 'on' : 'off'}.`;
     }),
   };
+}
+
+const attemptName = /^fix-(\d+)-(\d+)\.json$/;
+const attemptFile = (root, id, attempt) => join(dirOf(root, id), `fix-${Number(attempt.pr)}-${Number(attempt.n)}.json`);
+const isAttempt = (a, pr, n) => Boolean(a) && a.pr === pr && a.n === n && typeof a.headSha === 'string' && !Number.isNaN(Date.parse(a.requestedAt)) && typeof a.request === 'object' && a.request !== null;
+
+/**
+ * The attempts of a project by pull request, oldest first, and what could not be read. A pull request with a file that
+ * can't be read is `broken`: the board can't tell how often it was sent back, so it sends it back no more.
+ */
+export async function readAttempts(root, id) {
+  const attempts = {};
+  const broken = new Set();
+  const notices = [];
+  let names;
+  try {
+    names = await readdir(dirOf(root, id));
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    return { attempts, broken, notices };
+  }
+  for (const name of names) {
+    const m = attemptName.exec(name);
+    if (!m) continue;
+    const [pr, n] = [Number(m[1]), Number(m[2])];
+    const file = await readText(join(dirOf(root, id), name));
+    let value = null;
+    try {
+      value = JSON.parse(file.text);
+    } catch (e) {
+      if (!(e instanceof SyntaxError)) throw e;
+    }
+    if (n >= 1 && n <= OF && isAttempt(value, pr, n)) (attempts[pr] ??= []).push(value);
+    else {
+      broken.add(pr);
+      notices.push(`The board can’t read data/${id}/auto-merge/${name}, so it sends PR #${pr} back no more by itself.`);
+    }
+  }
+  for (const list of Object.values(attempts)) list.sort((a, b) => a.n - b.n);
+  return { attempts, broken, notices };
+}
+
+/** Saves an attempt before its request. False when this number is taken already. */
+export async function createAttempt(root, id, attempt) {
+  await mkdir(dirOf(root, id), { recursive: true });
+  return createJson(attemptFile(root, id, attempt), attempt);
+}
+
+/** Writes in the attempt of this commit that the user withdrew it. It still counts. */
+export async function withdrawAttempt(root, id, pr, headSha, now = new Date()) {
+  const { attempts } = await readAttempts(root, id);
+  const attempt = (attempts[pr] ?? []).find((a) => a.headSha === headSha);
+  if (attempt) await saveJson(attemptFile(root, id, attempt), { ...attempt, withdrawn: now.toISOString() });
+}
+
+/**
+ * Saves a request of the board: the attempt first, so a board that stops in between saves the request from it later.
+ * `attempt` is null when it is saved already. False when its number is taken: then nothing is written.
+ */
+export async function saveBoardRequest(root, id, attempt, fix) {
+  if (attempt && !(await createAttempt(root, id, attempt))) return false;
+  await writeFix(root, id, fix);
+  return true;
+}
+
+/** Why the last try for a pull request made no request: { [pr]: 'unread' or 'failed' }. Next to the folders, which may be what fails. */
+const stuckFile = (root, id) => join(root, 'data', id, 'auto-fix-stuck.json');
+
+export async function readStuck(root, id) {
+  const file = await readText(stuckFile(root, id));
+  try {
+    return { ...JSON.parse(file.text) };
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    return {};
+  }
+}
+
+export async function saveStuck(root, id, stuck) {
+  await mkdir(join(root, 'data', id), { recursive: true });
+  await saveJson(stuckFile(root, id), stuck);
 }
