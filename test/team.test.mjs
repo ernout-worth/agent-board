@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { buildBoard, parseBrief } from '../src/board.mjs';
 import { parseMap } from '../public/map.js';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
-import { findingHtml } from '../public/report-view.js';
+import { findingHtml, securitySection } from '../public/report-view.js';
 import { findCard, mapSummary, reportProblems, settingsProblems, startInstructions, statusText } from '../src/team.mjs';
 import { issue, pull, session } from './demo.mjs';
 
@@ -258,12 +258,22 @@ test('the security specialist starts only where the role is on, with the right j
   assert.throws(() => go({ target: { card: { ...card, pr: null } }, securityDoc: true }), /pull request/);
 });
 
-test('the architect hears about Sensitive only when the security role is on', () => {
-  const line = /\*\*Sensitive:\*\* yes, <reason>/;
+test('the architect puts Sensitive and Touches in every ticket, with or without a security specialist', () => {
   const plan = (p) => message(start({ role: 'architect', project: p, target: { brief: brief('approved') } }));
-  assert.match(plan({ ...project, roles: ['security'] }), line);
-  assert.doesNotMatch(plan(project), /Sensitive/);
-  assert.doesNotMatch(plan({ ...project, roles: [] }), /Sensitive/);
+  for (const p of [project, { ...project, roles: [] }]) {
+    assert.match(plan(p), /\*\*Sensitive:\*\* yes, <reason>[\s\S]+rules for merging[\s\S]+\*\*Sensitive:\*\* no[\s\S]+A sensitive ticket never merges by itself\.[\s\S]+\*\*Touches:\*\*[\s\S]+ends in `\/`/);
+    assert.doesNotMatch(plan(p), /security specialist/);
+  }
+  const on = plan({ ...project, roles: ['security'] });
+  assert.match(on, /\*\*Sensitive:\*\* yes, <reason>[\s\S]+This project has a security specialist[\s\S]+\*\*Touches:\*\*/);
+});
+
+test('a sensitive ticket without the security role waits for no security report', () => {
+  const ticket = issue(1, 'A-1 · One', { body: '**Depends on:** none\n**Sensitive:** yes, login' });
+  const { cards: [card] } = board({ issues: [ticket], prs: [pull(5, 'A-1 · One', { closes: [1] })], reports: { 5: { headSha: 'a'.repeat(40), findings: [] } } });
+  assert.equal(card.sensitive, true);
+  assert.equal(card.column, 'review');
+  assert.equal(securitySection(card, () => 'now', (m) => m, () => '', Boolean(project.roles?.includes('security'))), '');
 });
 
 test('`start security` runs from the command line, and is refused where the role is off', async () => {

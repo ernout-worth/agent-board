@@ -60,6 +60,12 @@ test('the template shows two modules and a part inside the same part that is non
   }
 });
 
+test('a decision with the number of its ticket, a letter after it, and not at the bottom is right', () => {
+  const map = parseMap('# Parts\n## Till\n- place: middle\n## Stock\n- place: right\n# Decisions\n- D76 Till: Twice? No.\n- D76b Till: Later? Yes.\n- D80 Till: Open? Yes.\n- D12 Stock: Full? No.\n# Open questions\n- Till: Why? [D76b]');
+  assert.deepEqual(map.problems, []);
+  assert.deepEqual(map.decisions.map((d) => d.id), ['d76', 'd76b', 'd80', 'd12']);
+});
+
 test('a mistake is reported with its line, and the rest is still there', () => {
   const map = parseMap('# Go\n1. **A.** b\n1. **C.** d\nloose\n# Parts\n## One\n- place: up\n- form Two: x\n- to Nobody: x [9]\n## Two\n- place: right\n- steps: 7\n# Decisions\n- One: no number\n# Open questions\n- One: Why? [0009]\n- Three: Why?');
   assert.deepEqual(map.problems.map((p) => p.line), [3, 4, 6, 7, 8, 9, 12, 14, 16, 17]);

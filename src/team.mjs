@@ -33,6 +33,12 @@ const CONVENTIONS_LINE = {
   reviewer: 'The project may have `docs/conventions.md` ("Zo doen we het hier"). Read it before you begin and say in the `conventions` field of your report that you read it.',
 };
 
+/** The two lines the architect puts in every ticket, or in every ticket draft of a look-back. */
+function ticketLines(project, what) {
+  const who = project.roles?.includes('security') ? 'This project has a security specialist, who looks along at a sensitive ticket.' : 'A sensitive ticket never merges by itself.';
+  return `Put under **Depends on:** in every ${what} two lines. First \`**Sensitive:** yes, <reason>\` when it touches login, rights, data, integrations or the rules for merging, otherwise \`**Sensitive:** no\`. ${who} Then \`**Touches:**\` with the files it changes or creates, each between backticks, from the root of the repository. A whole folder ends in \`/\`. Paths only, no names of functions.`;
+}
+
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect.
  * `parent` is the brief that a ticket comes from, if there is one. */
 export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [] }) {
@@ -104,7 +110,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     if (brief.status !== 'approved') throw new Error(`The brief "${brief.name}" is not approved yet.`);
     title = `Plan: ${brief.name}`;
     lines.push(`Brief: \`${brief.path}\``, `Write the plan and the tickets in: \`${boardDir}/data/${project.id}/plans/${brief.slug}/\``, `Ticket format: \`${boardDir}/team/templates/ticket.md\``, `Map of the specs: \`${project.repo ? 'docs/map.md' : `${boardDir}/data/${project.id}/map.md`}\`, format \`${boardDir}/team/templates/map.md\``);
-    if (project.roles?.includes('security')) lines.push('This project has a security specialist. Put under **Depends on:** in every ticket `**Sensitive:** yes, <reason>` when it touches rights, login, data or integrations, otherwise `**Sensitive:** no`.');
+    lines.push(ticketLines(project, 'ticket'));
   } else if (role === 'security') {
     const go = 'The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security.md)';
     if (brief) {
@@ -469,6 +475,7 @@ function lookbackLines({ lines, project, boardDir, waiting, stats, briefs }) {
     ...slugs.flatMap((slug) => [`Plan ${slug}: outcomes \`${data}/plans/${slug}/outcomes.json\` (format \`${boardDir}/team/templates/outcomes.json\`), look-back \`${data}/plans/${slug}/lookback.md\` (format \`${boardDir}/team/templates/lookback.md\`). Check the outcomes, in \`${boardDir}\`: \`node team.mjs check-lookback ${project.id} ${slug}\``]),
     `The agreements of the project: \`docs/conventions.md\` in \`${project.repo}\` (format \`${boardDir}/team/templates/conventions.md\`). You propose; the lead asks the user.`,
     'Outcomes, look-backs and drafts stay in the folder above on this computer, never in the repository. A ticket or an agreement for a public repository names no other project, quotes no report, and describes the work, not how to use a weak spot.',
+    ticketLines(project, 'ticket draft'),
     ...(project.roles?.includes('security') ? ['This project has a security specialist: a draft for a point of a security report gets `**Sensitive:** yes, <reason>`.'] : []),
   );
   const must = [...new Set(slugs.flatMap((slug) => { const b = briefs.find((x) => x.slug === slug); return b ? [readBrief(b.body).must].filter(Boolean) : []; }))];

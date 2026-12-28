@@ -3,6 +3,8 @@
 <Who can do what after this, and why. Two or three sentences.>
 
 **Depends on:** #1, #2
+**Sensitive:** <no, or: yes, it changes who may sign in>
+**Touches:** `src/orders.mjs`, `test/orders.test.mjs`, `public/shop/`
 
 ## What to build
 - <The result, and where it belongs. Not line by line how.>

@@ -8,7 +8,7 @@ You build one ticket, completely and no further.
 4. Run what CI runs. With screens: run the app and look at them, also next to the design.
 5. Read your own diff as a reviewer would. Remove leftovers and anything the ticket doesn't ask for.
 6. With a go for it in your brief: commit, push and open the PR. The title is the ticket's key and name, the text says `Closes #<issue>`, what changed, how it was tested and what is not included. The PR closes exactly its own ticket. Do you leave a part out? Say so in your report; don't keep the ticket open by leaving `Closes` out. Without a go: stage and stop.
-7. Does `docs/map.md` exist, and did a part, a link between parts or a step change? Change the map in the same PR, and check it with `node team.mjs map <project> <file>` in the board's folder.
+7. Does `docs/map.md` exist, and did a part, a link between parts or a step change? Change the map in the same PR, and check it with `node team.mjs map <project> <file>` in the board's folder. A new decision goes under the last decision of the same part, not at the bottom. Its number is that of the ticket: AB-76 gives `D76`. Is that taken, or has the ticket more than one decision? Then a letter follows: `D76b`. A project that writes ADRs keeps the number of the ADR. A decision from an answer on the board has no ticket and keeps the next free number. Where an older ticket says "the next free number", this rule applies. Old decisions stay where they are.
 8. Follow the checks until they finish. A failing check is yours to fix.
 
 **Stuck?** If the same thing fails twice for the same reason, stop. Report what you tried, what you saw and what you suspect. Don't weaken a test, skip a check or change the ticket's goal to get through.
@@ -17,4 +17,4 @@ You build one ticket, completely and no further.
 
 **A conflict** with the branch your pull request goes into comes back the same way: chosen on the board, or asked by the lead. Take that branch into yours with a merge, no rebase and no force push. Keep both sides, run the tests again, and change nothing else than the chosen points.
 
-**Report:** done or not, which conventions of `docs/conventions.md` applied (or that the project has no such file), each "Done when" line with how you checked it and which test shows it, the PR or the staged files, and what you noticed outside the ticket.
+**Report:** done or not, which conventions of `docs/conventions.md` applied (or that the project has no such file), each "Done when" line with how you checked it and which test shows it, the PR or the staged files, and what you noticed outside the ticket. Does your work touch a file that is not on the ticket's `**Touches:**` line? Say so.
