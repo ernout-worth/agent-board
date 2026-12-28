@@ -1,7 +1,6 @@
 /* The screen Input: one list of ideas, feedback and bug reports, and the panel "Add" (public/input.js). */
 .input { display: grid; gap: 1rem; min-width: 0; }
-.input > .bar > button { flex: none; }
-.input .bar .part-filter { margin: 0; }
+.input > .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.25rem; }
 .input > .notice, .input > .none-line { margin: 0; }
 .in-group { display: grid; gap: .5rem; min-width: 0; }
 .in-group h2 { display: inline-flex; gap: .5rem; align-items: baseline; margin: 0; font-size: 1.15rem; }
@@ -45,4 +44,7 @@ details.in-group > .in-list, details.in-group > p { margin-top: .5rem; }
   .in-row { grid-template-columns: minmax(0, 1fr); }
   .in-end { justify-content: flex-start; }
   .input > .bar > button { width: 100%; }
+  .input .bar-left, .input .seg { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
+  .input .seg button { display: flex; justify-content: space-between; border-radius: 0; }
+  .input .seg button + button { border-left: 0; border-top: 1px solid var(--line); }
 }
