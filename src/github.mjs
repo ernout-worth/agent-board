@@ -205,6 +205,15 @@ export async function sortIdea({ account }, { label, edit }) {
   }
 }
 
+/** The commit the default branch is at now. */
+export async function readHead(repo, account) {
+  try {
+    return (await gh(['api', `repos/${repo}/commits/HEAD`, '--jq', '.sha'], account)).trim();
+  } catch (e) {
+    throw new Error(`GitHub could not be read: ${lastLine(e)}`);
+  }
+}
+
 /** The README as GitHub has it on the default branch, or null. */
 export async function readReadme(repo, account) {
   try {

@@ -179,6 +179,7 @@ This makes `/team` available in every project. Type it in a new session, with th
 | Coder | Builds one ticket | `team/roles/coder.md` |
 | Reviewer | Does the pre-review and writes the report | `team/roles/reviewer.md` |
 | Security specialist | Looks at plans and changes for security, and writes `docs/security.md`. Only for a project with a private repository where you turned him on | `team/roles/security.md` |
+| Tester | Walks through the screens of a finished epic with invented data and writes a test report | `team/roles/tester.md` |
 | Scrum assistant | Says where the work stands | `team/roles/scrum.md` |
 
 Every change to the code has a unit test that fails without it, and the reviewer checks that.
