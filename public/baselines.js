@@ -74,16 +74,18 @@ export function parseBaselines(text, { risks = null } = {}) {
       list = null;
       if (inGaps) return;
       const m = HEADING.exec(h2[1]);
-      list = { line: n, name: m ? m[1] : h2[1], url: m?.[2] ?? null, edition: m?.[4] ?? null, reason: null, items: [] };
+      list = { line: n, name: m ? m[1] : h2[1], url: m?.[2] ?? null, label: m?.[3].toLowerCase() ?? null, edition: m?.[4] ?? null, reason: null, items: [] };
       if (!m) wrong(n, 'A list starts with "## [<name>](<link>), edition <year>" or "version <number>".');
       else if (model.lists.some((l) => l.name.toLowerCase() === list.name.toLowerCase())) wrong(n, `"${list.name}" is there twice.`);
       model.lists.push(list);
       return;
     }
     if (!list && !inGaps) {
-      const date = /^Compared:\s*([^,\s]+?)\.?(?:,.*)?$/i.exec(line);
+      const date = /^Compared:\s*([^,\s]+?)\.?(?:,(.*))?$/i.exec(line);
       if (date && !dated) {
         dated = true;
+        const by = /^\s*by\s+(.*?)\.?\s*$/i.exec(date[2] ?? '')?.[1];
+        if (by) model.by = by;
         if (isDate(date[1])) model.compared = date[1];
         else wrong(n, 'Write this line as "Compared: <YYYY-MM-DD>, by the security specialist".');
       } else if (!titled && /^#\s+/.test(line)) titled = true;

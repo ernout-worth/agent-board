@@ -188,7 +188,7 @@ async function projectData(project, force, wait, asked = null) {
   const mapUnread = gh.data?.mapUnread ?? null;
   if (mapUnread) problems.push(mapUnread);
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
-  const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], releases = null } = gh.data ?? {};
+  const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], baselines = null, releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
@@ -220,6 +220,7 @@ async function projectData(project, force, wait, asked = null) {
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
     docs,
+    baselines,
     // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
     // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
     // The same when only the releases document could not be read.

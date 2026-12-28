@@ -6,7 +6,7 @@ import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
-import { groupsOf, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
+import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
 
@@ -158,6 +158,68 @@ const SECURITY = [
   '- May the warehouse see the text on a gift card?',
   '',
 ].join('\n');
+
+// An invented comparison of the demo shop with the baselines: every outcome, three gaps and one list that is not used.
+const BASELINES = [
+  '# Security baselines of the demo shop',
+  '',
+  'Compared: 2026-12-12, by the security specialist.',
+  '',
+  '## [OWASP Top 10](https://top10.owasp.org/2025/), edition 2025',
+  '- A01 [Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/): covered. Risk 2',
+  '- A02 [Security Misconfiguration](https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/): partly. ADR-0006',
+  '- A03 [Software Supply Chain Failures](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/): not looked at',
+  '- A04 [Cryptographic Failures](https://top10.owasp.org/2025/A04_2025-Cryptographic_Failures/): covered. Risk 3',
+  '- A05 [Injection](https://top10.owasp.org/2025/A05_2025-Injection/): covered. Risk 6',
+  '- A06 [Insecure Design](https://top10.owasp.org/2025/A06_2025-Insecure_Design/): partly. Risk 1, ticket #3',
+  '- A07 [Authentication Failures](https://top10.owasp.org/2025/A07_2025-Authentication_Failures/): gap. Risk 4',
+  '- A08 [Software or Data Integrity Failures](https://top10.owasp.org/2025/A08_2025-Software_or_Data_Integrity_Failures/): covered. ADR-0005',
+  '- A09 [Security Logging and Alerting Failures](https://top10.owasp.org/2025/A09_2025-Security_Logging_and_Alerting_Failures/): gap',
+  '- A10 [Mishandling of Exceptional Conditions](https://top10.owasp.org/2025/A10_2025-Mishandling_of_Exceptional_Conditions/): partly. Risk 5, ticket #2',
+  '',
+  '## [OWASP API Security Top 10](https://api-security.owasp.org/editions/2023/en/0x11-t10/), edition 2023',
+  '- API1 [Broken Object Level Authorization](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/): covered. Risk 2',
+  '- API2 [Broken Authentication](https://api-security.owasp.org/editions/2023/en/0xa2-broken-authentication/): gap. Risk 4',
+  '- API3 [Broken Object Property Level Authorization](https://api-security.owasp.org/editions/2023/en/0xa3-broken-object-property-level-authorization/): covered. Risk 1',
+  '- API4 [Unrestricted Resource Consumption](https://api-security.owasp.org/editions/2023/en/0xa4-unrestricted-resource-consumption/): gap. Ticket #2',
+  '- API5 [Broken Function Level Authorization](https://api-security.owasp.org/editions/2023/en/0xa5-broken-function-level-authorization/): partly. Risk 9',
+  '- API6 [Unrestricted Access to Sensitive Business Flows](https://api-security.owasp.org/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/): partly. Risk 5',
+  '- API7 [Server Side Request Forgery](https://api-security.owasp.org/editions/2023/en/0xa7-server-side-request-forgery/): does not apply. The shop fetches no address that a visitor gives.',
+  '- API8 [Security Misconfiguration](https://api-security.owasp.org/editions/2023/en/0xa8-security-misconfiguration/): partly. ADR-0006',
+  '- API9 [Improper Inventory Management](https://api-security.owasp.org/editions/2023/en/0xa9-improper-inventory-management/): not looked at',
+  '- API10 [Unsafe Consumption of APIs](https://api-security.owasp.org/editions/2023/en/0xaa-unsafe-consumption-of-apis/): covered. Risk 3',
+  '',
+  '## [OWASP Top 10 for LLM Applications](https://genai.owasp.org/top-10-for-llm-applications-2026/), edition 2026',
+  'Not compared: the shop works with no AI model, so this list does not fit.',
+  '',
+  '## [OWASP ASVS](https://asvs.owasp.org/), version 5.0.0',
+  '- V1 [Encoding and Sanitization](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x10-V1-Encoding-and-Sanitization.md): covered',
+  '- V2 [Validation and Business Logic](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x11-V2-Validation-and-Business-Logic.md): partly',
+  '- V3 [Web Frontend Security](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x12-V3-Web-Frontend-Security.md): covered',
+  '- V4 [API and Web Service](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x13-V4-API-and-Web-Service.md): covered',
+  '- V5 [File Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x14-V5-File-Handling.md): does not apply. Nobody uploads a file.',
+  '- V6 [Authentication](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md): gap. Risk 4',
+  '- V7 [Session Management](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x16-V7-Session-Management.md): partly',
+  '- V8 [Authorization](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md): covered',
+  '- V9 [Self-contained Tokens](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x18-V9-Self-contained-Tokens.md): does not apply. The shop uses none.',
+  '- V10 [OAuth and OIDC](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x19-V10-OAuth-and-OIDC.md): does not apply. Nobody signs in through another service.',
+  '- V11 [Cryptography](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x20-V11-Cryptography.md): covered',
+  '- V12 [Secure Communication](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x21-V12-Secure-Communication.md): covered',
+  '- V13 [Configuration](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md): not looked at',
+  '- V14 [Data Protection](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x23-V14-Data-Protection.md): covered',
+  '- V15 [Secure Coding and Architecture](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x24-V15-Secure-Coding-and-Architecture.md): not looked at',
+  '- V16 [Security Logging and Error Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md): gap',
+  '- V17 [WebRTC](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x26-V17-WebRTC.md): does not apply. The shop has no calls.',
+  '',
+  '## Gaps',
+  '- Shop staff log in with a password only. Items: A07, API2, V6. Follow-up: Risk 4',
+  '- Nothing limits how often someone can try to sign in. Items: API4. Follow-up: ticket #2',
+  '- Nobody is warned when signing in or paying fails many times in a row. Items: A09, V16. Follow-up: no risk yet',
+  '',
+].join('\n');
+
+const shopBaselines = () =>
+  readBaselines({ defaultBranchRef: { name: 'main' }, baselines: { oid: createHash('sha1').update(BASELINES).digest('hex'), byteSize: BASELINES.length, isBinary: false, isTruncated: false, text: BASELINES } }, REPO);
 
 // A file in the form of before the threat model, for the second project: one line per risk.
 const OLD_SECURITY = [
@@ -506,11 +568,12 @@ export function demoProject() {
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n\n## The story\n\nSam orders two loaves on Friday evening. On Saturday morning the box is at the door, with a note that says what is in it.\n' },
       map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: mapText(), version: createHash('sha1').update(mapText()).digest('hex') },
       docs: docsOf(applied()),
+      baselines: shopBaselines(),
       releases: shop().releases,
       isPrivate: true,
       external: {},
       issues: [
-        issue(1, 'DEMO-1 · Project skeleton', CLOSED),
+        issue(1, 'DEMO-1 · Project skeleton', { ...CLOSED, body: '**Sensitive:** yes, the first sign-in and its secrets' }),
         issue(2, 'DEMO-2 · Sign-in page', { body: '**Depends on:** #1\n**Part:** Accounts\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
         issue(3, 'DEMO-3 · Order overview', { body: '**Depends on:** #1\n**Part:** Checkout, Cart\n**Sensitive:** yes, shows other people’s orders' }),
         issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3\n**Part:** Whole product' }),

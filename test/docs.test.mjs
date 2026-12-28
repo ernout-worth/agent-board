@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { docsHtml, filterDocs } from '../public/docs.js';
 import { tabsOf } from '../public/tabs.js';
-import { DOC_TABS, docsQuery, groupsOf, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
+import { DOC_TABS, docsQuery, groupsOf, readDocs, statusKind, statusOf, summaryOf, titleOf, readBaselines } from '../src/docs.mjs';
 import { demoProject } from './demo.mjs';
 
 const blob = (text, over = {}) => ({ oid: 'abc', byteSize: text?.length ?? 0, isBinary: false, isTruncated: false, text, ...over });
@@ -308,4 +308,15 @@ test('every mark of a card is in the demo', () => {
   const requests = demoProject().requests().map((r) => ({ ...r, state: r.status }));
   const html = d.docs.slice(0, 2).map((t) => docsHtml(d, { project: 'demo' }, t, null, '', { ...uiOf({}), requests })).join('');
   for (const mark of ['In force', 'Withdrawn', 'Being changed', 'Waits for you', '>Proposed<']) assert.ok(html.includes(mark), mark);
+});
+
+test('the comparison with the baselines is read as a document; one that is too large, or no file at all, has no text', () => {
+  const read = (baselines) => readBaselines({ defaultBranchRef: { name: 'main' }, baselines }, 'o/r');
+  assert.equal(read(null), null);
+  assert.equal(read(undefined), null);
+  assert.equal(read({ oid: 'a', byteSize: 3, isBinary: false, isTruncated: false, text: 'abc' }).text, 'abc');
+  assert.equal(read({ oid: 'a', byteSize: 900_000, isBinary: false, isTruncated: false, text: 'abc' }).text, null);
+  assert.equal(read({ oid: 'a', byteSize: 3, isBinary: false, isTruncated: true, text: 'a' }).text, null);
+  // Something of that name that is not a file, such as a folder, is there but cannot be read.
+  assert.equal(read({ entries: [] }).text, null);
 });

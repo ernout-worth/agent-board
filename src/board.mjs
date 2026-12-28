@@ -255,7 +255,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         waitsOn: column === 'done' ? [] : dependsOn.filter((d) => d.state !== 'CLOSED'),
         movedAt: issue.closedAt ?? pr?.updatedAt ?? issue.updatedAt,
         pr: pr && { ...pr, checksState: checksState(pr.checks) },
-        otherPrs: mine.slice(1).map((p) => ({ number: p.number, url: p.url, state: p.state, title: p.title })),
+        otherPrs: mine.slice(1).map((p) => ({ number: p.number, url: p.url, state: p.state, title: p.title, mergedAt: p.mergedAt })),
         sessions: own,
         reviewers: reviewersOf(pr),
         fix: fixFor(pr),
