@@ -7,6 +7,7 @@
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { OF } from './auto-fix.mjs';
+import { writeFix } from './fixes.mjs';
 import { Refused } from './requests.mjs';
 import { createJson, saveJson } from './store.mjs';
 
@@ -240,4 +241,32 @@ export async function withdrawAttempt(root, id, pr, headSha, now = new Date()) {
   const { attempts } = await readAttempts(root, id);
   const attempt = (attempts[pr] ?? []).find((a) => a.headSha === headSha);
   if (attempt) await saveJson(attemptFile(root, id, attempt), { ...attempt, withdrawn: now.toISOString() });
+}
+
+/**
+ * Saves a request of the board: the attempt first, so a board that stops in between saves the request from it later.
+ * `attempt` is null when it is saved already. False when its number is taken: then nothing is written.
+ */
+export async function saveBoardRequest(root, id, attempt, fix) {
+  if (attempt && !(await createAttempt(root, id, attempt))) return false;
+  await writeFix(root, id, fix);
+  return true;
+}
+
+/** Why the last try for a pull request made no request: { [pr]: 'unread' or 'failed' }. Next to the folders, which may be what fails. */
+const stuckFile = (root, id) => join(root, 'data', id, 'auto-fix-stuck.json');
+
+export async function readStuck(root, id) {
+  const file = await readText(stuckFile(root, id));
+  try {
+    return { ...JSON.parse(file.text) };
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    return {};
+  }
+}
+
+export async function saveStuck(root, id, stuck) {
+  await mkdir(join(root, 'data', id), { recursive: true });
+  await saveJson(stuckFile(root, id), stuck);
 }

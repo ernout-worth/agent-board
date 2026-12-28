@@ -38,7 +38,7 @@ import { withTickets } from './src/releases.mjs';
 import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
-import { createAttempt, createSwitches, withdrawAttempt } from './src/auto.mjs';
+import { createSwitches, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { autoFix, buildWithReports, designPlaces, mapOf, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
@@ -197,7 +197,8 @@ async function projectData(project, force, wait, asked = null, send = new Map())
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
   // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
-  const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null });
+  const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null,
+    blocked: !demo && unreadFor({ problems, mapUnread }), failed: await stuckOf(project) });
   notices.push(...fixing.notices);
   for (const [number, what] of fixing.send) send.set(number, what);
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
@@ -335,26 +336,49 @@ function inLine(key, click) {
 /** What could not be read and stops a request of the board, as it stops a click: a map that can't be read does not (as in `act`). */
 const unreadFor = (data) => data.problems.some((p) => p !== data.mapUnread);
 
+// Why the last try for a pull request made no request, per project. Kept here, and on disk for `status`.
+const stuck = new Map();
+async function stuckOf(project) {
+  if (!stuck.has(project.id)) stuck.set(project.id, demo ? {} : await readStuck(here, project.id));
+  return stuck.get(project.id);
+}
+async function setStuck(project, number, why) {
+  const all = await stuckOf(project);
+  if ((all[number] ?? null) === why) return;
+  if (why) all[number] = why;
+  else delete all[number];
+  // The page goes by the memory, so a disk that refuses this too only keeps it from `status`.
+  if (!demo) await saveStuck(here, project.id, all).catch((e) => console.error(`The board could not save why PR #${number} of ${project.id} stays:`, e.message));
+}
+
 /**
  * Saves the request of auto-fix for one pull request. Only in the line of that pull request: it reads GitHub and the disk
  * again there, so a click of the user that came first counts.
  */
 async function sendBack(project, number) {
+  try {
+    await setStuck(project, number, await askBack(project, number));
+  } catch (e) {
+    await setStuck(project, number, 'failed');
+    throw e;
+  }
+}
+
+/** Gives null when the request is there or nothing has to go back, and otherwise why it isn't. */
+async function askBack(project, number) {
   const asked = demo ? null : await askFresh(project, (repo, account) => readPull(repo, account, number));
   const send = new Map();
   const data = await projectData(project, false, false, asked, send);
   const what = send.get(number);
-  if (!what || (!demo && unreadFor(data))) return;
+  if (!demo && unreadFor(data)) return 'unread';
+  if (!what) return null;
   const card = data.cards.find((c) => c.pr?.number === number);
   const fix = what.send?.request ?? boardRequest(card, what);
-  // The attempt first: with a board that stops here, the next look saves the request from it.
-  if (!what.send) {
-    const attempt = { pr: number, n: what.attempt, of: OF, headSha: fix.headSha, requestedAt: fix.requestedAt, minorOnly: what.points.minorOnly, request: fix };
-    if (demo) demo.attempt(attempt);
-    else if (!(await createAttempt(here, project.id, attempt))) return;
-  }
-  if (demo) demo.fixes[number] = fix;
-  else await writeFix(here, project.id, fix);
+  const attempt = what.send ? null : { pr: number, n: what.attempt, of: OF, headSha: fix.headSha, requestedAt: fix.requestedAt, minorOnly: what.points.minorOnly, request: fix };
+  if (!demo) return (await saveBoardRequest(here, project.id, attempt, fix)) ? null : 'failed';
+  if (attempt) demo.attempt(attempt);
+  demo.fixes[number] = fix;
+  return null;
 }
 
 let autoRunning = false;
@@ -371,6 +395,8 @@ async function autoRound() {
         const send = new Map();
         const data = await projectData(project, false, true, null, send);
         if (!demo && unreadFor(data)) continue;
+        // What has nothing to send any more stays for no reason.
+        for (const number of Object.keys(await stuckOf(project))) if (!send.has(Number(number))) await setStuck(project, number, null);
         for (const number of send.keys()) await inLine(`${project.id}/${number}`, () => sendBack(project, number)).catch((e) => console.error(`The board could not send PR #${number} of ${project.id} back:`, e.message));
       } catch (e) {
         console.error(`The board could not look at ${project.id} by itself:`, e);

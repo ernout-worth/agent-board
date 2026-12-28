@@ -2,6 +2,7 @@
 // The server's timer makes the requests; `src/auto.mjs` saves the attempts. A request of the board is at most one per commit
 // and at most two per pull request, and at most one of those is for minor findings only.
 import { fixRequest } from './actions.mjs';
+import { ticketTurn } from './turns.mjs';
 import { conflictBase, placeOf, securityPicksOf } from '../public/review.js';
 
 export const OF = 2;
@@ -13,6 +14,8 @@ export const HELD = {
   withdrawn: 'You withdrew the board’s request on this commit.',
   reviewed: 'You said your own review is done. The lead reads your comments first.',
   waits: (keys) => `Waits on ${keys}, so the board doesn’t send this back yet.`,
+  unread: 'The board can’t read everything of this project, so it doesn’t send this back. It waits for you.',
+  failed: 'The board could not send this back to the coder, so it waits for you. It tries again.',
 };
 
 export const noLeadText = (code) => `No lead has picked this up. Type /team ${code} in Claude.`;
@@ -49,14 +52,16 @@ export function decide(card, attempts = [], request = null) {
   // Saved but with no request: the board stopped in between, or the request is for this commit and would have the card in Building.
   const here = attempts.find((a) => a.headSha === card.pr.headSha);
   if (here?.withdrawn) return { held: HELD.withdrawn };
-  if (!here && points.minorOnly && (attempts.some((a) => a.minorOnly) || attempts.length >= OF)) return null;
+  // By the highest number, not by how many files there are: a number is never used again.
+  const used = Math.max(0, ...attempts.map((a) => a.n));
+  if (!here && points.minorOnly && (attempts.some((a) => a.minorOnly) || used >= OF)) return null;
   if (card.fix?.kind === 'reviewed') return { held: HELD.reviewed };
   // A newer request on disk says that this attempt was saved already, and that the branch went back to its commit.
   if (here && request && !(Date.parse(request.requestedAt) < Date.parse(here.requestedAt))) return null;
-  if (!here && attempts.length >= OF) return { held: HELD.twice };
+  if (!here && used >= OF) return { held: HELD.twice };
   const waits = (card.waitsOn ?? []).map((d) => d.key ?? d.ref);
   if (waits.length) return { held: HELD.waits(waits.join(', ')) };
-  return { send: here ?? null, attempt: here?.n ?? attempts.length + 1, points };
+  return { send: here ?? null, attempt: here?.n ?? used + 1, points };
 }
 
 /** The request the board saves for a card that goes back: the same as "Fix selected" makes, marked as the board's. */
@@ -85,24 +90,41 @@ const attemptView = (a) => ({
  * Sets what auto-fix does on each card, the one place for the page and for `status`: after `buildBoard`, on the board of one project.
  * A card that goes back is in Building at once. `on` is the switch, `attempts` what is saved per pull request, `fixes` the requests on disk.
  * Gives the decisions that need a request, by pull request.
+ * A card only says it goes back when the board can ask: not when the project can't be read (`blocked`), and not after a try
+ * that failed (`failed`, 'unread' or 'failed' per pull request). Then it stays, with the reason, and the board tries again.
+ * A pull request in `broken` has a file that can't be read: nothing goes back.
  */
-export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, code = '', now = Date.now() } = {}) {
+export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, code = '', now = Date.now(), blocked = false, failed = {}, broken = new Set() } = {}) {
   const send = new Map();
   for (const card of cards) {
-    const { pr, fix } = card;
+    const { pr } = card;
     if (!pr) continue;
+    // A request of the board ends with its pull request: nothing of it is sent, said or copied after that.
+    // One that was marked outdated (a reopened pull request) reaches nobody either, so the card goes by its reports again.
+    if (card.fix?.by === 'board' && (pr.state !== 'OPEN' || card.fix.status === 'outdated')) {
+      const asked = card.turn?.line === 'a fix was asked for';
+      card.fix = null;
+      if (pr.state === 'OPEN' && card.column === 'building' && !pr.isDraft) card.column = card.reportCurrent ? 'review' : 'prereview';
+      if (asked) card.turn = ticketTurn(card);
+    }
+    const { fix } = card;
     const mine = attempts[pr.number] ?? [];
     if (mine.length && pr.state !== 'MERGED') card.autoFix = { n: mine.at(-1).n, of: OF, attempts: mine.map(attemptView) };
     if (fix?.by === 'board' && fix.status === 'new' && now - Date.parse(fix.requestedAt) >= NO_LEAD_AFTER) card.noLead = noLeadText(code);
-    if (!on || card.column !== 'review') continue;
+    if (!on || card.column !== 'review' || broken.has(pr.number)) continue;
     const what = decide(card, mine, fixes[pr.number] ?? null);
     if (what?.held) card.autoHeld = what.held;
     else if (what) {
+      send.set(pr.number, what);
+      const why = blocked ? 'unread' : failed[pr.number];
+      if (why) {
+        card.autoHeld = HELD[why === 'unread' ? 'unread' : 'failed'];
+        continue;
+      }
       card.column = 'building';
       card.goesBack = true;
       // Since the report that sends it back, so Home does not put it behind everything else.
       card.turn = { who: 'coder', line: 'goes back to the coder', since: card.report?.createdAt ?? null };
-      send.set(pr.number, what);
     }
   }
   return send;
