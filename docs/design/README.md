@@ -13,7 +13,7 @@ The rules every screen of the board follows. A new screen reads them first; the 
 - [One card per decision or rule, one row per ticket](cards-and-rows.md)
 - [A dotted line joins what moves as one](dotted-line.md)
 - [One design, one status](one-design-one-status.md)
-- [Specs shows one view at a time](specs-views.md)
+- [Specs is one drawing](specs-views.md)
 - [The second row of tabs never looks like the first](second-tabs.md)
 - [A filter you use every day is two buttons next to each other](filters.md)
 - [A picture is a list you can read](picture-as-list.md)

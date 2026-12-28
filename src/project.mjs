@@ -77,6 +77,7 @@ export async function readFiles({ repo, account }) {
     readReleases(repo, account).catch(orElse(null, (m) => (releasesUnread = m))),
   ]);
   const docs = asked?.docs ?? [];
+  const baselines = asked?.baselines ?? null;
   let map = file;
   if (file) {
     // The pieces of the map come with the documents. That question failed? Then the folder is asked alone: never half a map.
@@ -88,11 +89,11 @@ export async function readFiles({ repo, account }) {
   }
   if (releases?.error || releases?.incomplete) complete = false;
   // Null also when the question failed: `docsUnread` says that.
-  return { readme, map, mapUnread, docs, docsUnread, conventions: asked?.conventions ?? null, releases, releasesUnread, complete };
+  return { readme, map, mapUnread, docs, baselines, docsUnread, conventions: asked?.conventions ?? null, releases, releasesUnread, complete };
 }
 
 export async function readGitHub({ repo, account }) {
-  if (!repo) return { issues: [], prs: [], isPrivate: false, external: {}, readme: null, map: null, docs: [], releases: null };
+  if (!repo) return { issues: [], prs: [], isPrivate: false, external: {}, readme: null, map: null, docs: [], baselines: null, releases: null };
   const [{ issues, prs, isPrivate }, { complete, ...files }] = await Promise.all([readRepo(repo, account), readFiles({ repo, account })]);
   return { issues, prs, isPrivate, ...files, external: await readExternal(externalRefs(issues, repo), account) };
 }

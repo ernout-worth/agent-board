@@ -11,7 +11,7 @@ import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
 import { advisedPicks, afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { adviceOf, coderPartHtml, findingHtml, fromText, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml, workHtml } from './report-view.js';
-import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
+import { $, ago, checksTag, conflictTag, href, keeps, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
 /** The verdict as a mark and the reviewer's conclusion, with a notice when the report is about an older commit. */
 const staleHtml = (card) => (!card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(card.report.headSha?.slice(0, 7))}.</p>` : '');
@@ -55,6 +55,8 @@ function reportHtml(card) {
 
 /* What you ticked and typed for the open ticket. Gone when the PR gets a new commit. */
 let draft = { id: null };
+// The question before a merge, your note, a tick you changed, or what a click asked and is still on its way.
+keeps(() => Boolean(draft.id && (draft.confirm || draft.touched || draft.note.trim() || draft.busy)));
 /** The security ticks are set again when a new security report arrives; the rest of the draft stays. */
 const importantOf = (card) => new Set(securityPicksOf(card.securityReport, card.securityCurrent).flatMap(({ f, i }) => (f.severity === 'important' ? [i] : [])));
 function draftFor(card) {
@@ -516,6 +518,7 @@ $('panel').addEventListener('input', (e) => {
   if (e.target.id === 'fix-note') draft.note = e.target.value;
   const pick = e.target.dataset.pick;
   if (e.target.dataset.pickConflict != null) draft.conflict = e.target.checked;
+  if (e.target.dataset.pickConflict != null || pick != null || e.target.dataset.pickSecurity != null) draft.touched = true;
   if (pick != null) draft.picked[e.target.checked ? 'add' : 'delete'](Number(pick));
   const pickSecurity = e.target.dataset.pickSecurity;
   if (pickSecurity != null) draft.pickedSecurity[e.target.checked ? 'add' : 'delete'](Number(pickSecurity));

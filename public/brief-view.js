@@ -6,7 +6,7 @@ import { approveHtml } from './approve.js';
 import { questionsHtml, strayHtml } from './questions.js';
 import { esc, markdown } from './markdown.js';
 import { choicePlace, focusNextRow, rowLeft, rowPlace } from './merged.js';
-import { $, ago, foldsOf, href, ic, inlineMd, load, loadOverview, refTo, render, route, sayHtml, state, textOfFile } from './shared.js';
+import { $, ago, foldsOf, href, ic, inlineMd, keeps, load, loadOverview, refTo, render, route, sayHtml, state, textOfFile } from './shared.js';
 
 export const fileItem = (b, f) => `file/${b.slug}/${f.name}`;
 export const briefTag = (b) => `<span class="tag ${b.status === 'approved' ? 'state-done' : 'waits'}">${b.status === 'approved' ? 'Approved' : 'Draft'}</span>`;
@@ -51,6 +51,7 @@ let answerDraft = { texts: {}, busy: false, errors: {}, inRow: null };
 export const justAnswered = { to: null, item: null };
 // The same for "Approve the brief": which brief is being asked about, and what went wrong.
 let approveDraft = { asking: null, busy: false, errors: {} };
+keeps(() => Boolean(answerDraft.busy || approveDraft.asking || approveDraft.busy) || Object.values(answerDraft.texts).some((x) => x.trim()));
 
 /** What `questionsHtml` needs to draw buttons for the questions at `to`: the typed text, the error and whether something is being sent. */
 export const answerParams = (to, scope, given, extra = {}) => ({ to, scope, given, ago, text: (x) => answerDraft.texts[`${to}|${x.item}`] ?? '', error: (x) => answerDraft.errors[`${to}|${x.item}`] ?? '', busy: answerDraft.busy, ...extra });

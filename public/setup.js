@@ -1,8 +1,10 @@
 // The window for projects: add one, connect a repository, start a new one, or take one off the board.
 import { esc } from './markdown.js';
-import { $, href, load, navigate, state, textOfFile } from './shared.js';
+import { $, href, keeps, load, navigate, state, textOfFile } from './shared.js';
 
 const setup = { data: null, chosen: null, connect: null, fresh: null, busy: false, error: null, removing: null };
+// The window of the projects, while you are in it: what you fill in there is only in its fields.
+keeps(() => Boolean($('setup')?.open));
 
 const folderName = (dir) => dir.split('/').at(-1);
 function setupHtml() {

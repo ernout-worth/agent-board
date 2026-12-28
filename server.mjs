@@ -43,6 +43,7 @@ import { boardRequest, OF } from './src/auto-fix.mjs';
 import { autoFix, buildWithReports, designPlaces, mapOf, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
+import { boardVersion } from './src/version.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -52,6 +53,9 @@ const port = Number(process.env.PORT ?? config.port) + (demo && !process.env.POR
 let projects = demo ? demo.projects : usable(config.projects);
 // A project from before there were codes gets one now.
 if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects(join(here, 'config.json'), (list) => list));
+
+// Read at the start: the mark of the code this server runs, which travels with what the page asks for.
+const versionHeaders = await boardVersion(here);
 
 // Read at the start and kept here after that.
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
@@ -186,7 +190,7 @@ async function projectData(project, force, wait, asked = null, send = new Map())
   const mapUnread = gh.data?.mapUnread ?? null;
   if (mapUnread) problems.push(mapUnread);
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
-  const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], releases = null } = gh.data ?? {};
+  const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], baselines = null, releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
@@ -223,6 +227,7 @@ async function projectData(project, force, wait, asked = null, send = new Map())
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
     docs,
+    baselines,
     // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
     // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
     // The same when only the releases document could not be read.
@@ -235,7 +240,7 @@ async function projectData(project, force, wait, asked = null, send = new Map())
     plans: local.plans,
     reviewStats: reviewStats(local),
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
-    requests: requestsOnPage(local.requests, prs, project.repo),
+    requests: requestsOnPage(local.requests, prs, project.repo, board.cards),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
@@ -749,9 +754,9 @@ async function sendFile(res, root, path, headers = {}) {
   }
 }
 
-function send(res, status, body) {
+function send(res, status, body, headers = {}) {
   const json = typeof body !== 'string';
-  res.writeHead(status, { 'content-type': json ? TYPES['.json'] : 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+  res.writeHead(status, { 'content-type': json ? TYPES['.json'] : 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...headers });
   res.end(json ? JSON.stringify(body) : body);
 }
 
@@ -814,12 +819,12 @@ const server = createServer(async (req, res) => {
     if (path === '/api/guide') return send(res, 200, { text: await readFile(join(here, 'GUIDE.md'), 'utf8') });
     if (path === '/api/setup' && !demo) return send(res, 200, await setup());
     // What waits for the user in every project. Each project is read as its own page reads it, side by side.
-    if (path === '/api/overview') return send(res, 200, await overviewOf(projects, (p) => projectData(p, url.searchParams.has('refresh'))));
-    if (path === '/api/projects') return send(res, 200, projects.map(({ id, name }) => ({ id, name })));
+    if (path === '/api/overview') return send(res, 200, await overviewOf(projects, (p) => projectData(p, url.searchParams.has('refresh'))), await versionHeaders());
+    if (path === '/api/projects') return send(res, 200, projects.map(({ id, name }) => ({ id, name })), await versionHeaders());
     const api = /^\/api\/projects\/([\w-]+)$/.exec(path);
     if (api) {
       const project = projects.find((p) => p.id === api[1]);
-      return project ? send(res, 200, await projectData(project, url.searchParams.has('refresh'))) : send(res, 404, 'Unknown project');
+      return project ? send(res, 200, await projectData(project, url.searchParams.has('refresh')), await versionHeaders()) : send(res, 404, 'Unknown project');
     }
     const file = /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/([^/]+)$/.exec(path);
     if (file) {
@@ -841,7 +846,9 @@ const server = createServer(async (req, res) => {
       if (!file) return send(res, 404, 'Not found');
       return sendFile(res, file.root, file.path, { 'content-security-policy': DESIGN_CSP });
     }
-    return sendFile(res, join(here, 'public'), path === '/' ? 'index.html' : path.slice(1), { 'content-security-policy': APP_CSP });
+    // Never from the browser's copy: on Back and in a tab it reopens, Chrome would run an old page without asking, and that
+    // page would take the mark of the new board for its own (public/version.js).
+    return sendFile(res, join(here, 'public'), path === '/' ? 'index.html' : path.slice(1), { 'content-security-policy': APP_CSP, 'cache-control': 'no-store' });
   } catch (e) {
     console.error(e);
     if (!res.headersSent) send(res, 500, 'The board hit an error. See the window it runs in.');

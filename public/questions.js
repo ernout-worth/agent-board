@@ -13,9 +13,9 @@ const noLinks = (html) => html.replace(/<\/?a\b[^>]*>/g, '');
 const BRIEF_SAYS = 'The lead puts it in the brief. A lead that watches the board hears it now; otherwise at the next /team.';
 
 /** What the user answered, and who hears it. Words as in "My review is done". `says` is what happens now; a brief says it as above. */
-export function givenHtml(a, { ago, id = '', says = BRIEF_SAYS }) {
+export function givenHtml(a, { ago, id = '', says = BRIEF_SAYS, saysHtml = null }) {
   const what = a.choice ? `<strong>You chose “${esc(a.choice)}”</strong>` : `<strong>You answered</strong>: “${esc(a.own)}”`;
-  return `<p class="signal" id="${esc(id)}" tabindex="-1">${what}, ${esc(ago(a.at))}. ${esc(says)}</p>`;
+  return `<p class="signal" id="${esc(id)}" tabindex="-1">${what}, ${esc(ago(a.at))}. ${saysHtml ?? esc(says)}</p>`;
 }
 
 /** An answer whose question is no longer on the screen, because the lead changed it. */
@@ -27,7 +27,7 @@ export const strayHtml = (answers, { ago }) =>
  * `by` is who gave the advice. An item may have `about`, a line of explanation under the question, and an option may have `line`, a short line under its detail.
  * `answer` is where the answers go and what is known about them, and comes from outside, so any document can use this:
  * { to, scope (a prefix for ids, when the same questions are on the page twice), kind and tab (what the click sends, when it is not an answer to a brief), hint (a line under the field), given(x) -> the waiting answer or null, ago, text(x) -> what is typed, error(x), busy, off (no answer can be given while something else is on its way),
- *   says(answer) -> what happens now, when it is not the brief's words, head -> the commit the page shows, which goes along with the answer }
+ *   says(answer) -> what happens now, when it is not the brief's words (saysHtml(answer): the same as markup, for a link), head -> the commit the page shows, which goes along with the answer }
  */
 export function questionsHtml(items, { inline, tag = () => '', more = () => '', answer = null, by = 'lead', large = true }) {
   return items
@@ -49,7 +49,7 @@ export function questionsHtml(items, { inline, tag = () => '', more = () => '', 
           <button type="button" data-answer-send${locked}>${answer.busy ? 'Sending…' : 'Send'}</button>${answer.error(x) ? `<p class="notice" role="alert">${esc(answer.error(x))}</p>` : ''}</div>`
         : '';
       const attrs = answer ? ` data-q="${esc(x.item)}" data-to="${esc(answer.to)}" data-key="${keyOf(x.item)}" data-scope="${esc(answer.scope)}"${answer.kind ? ` data-kind="${esc(answer.kind)}" data-tab="${esc(answer.tab)}"` : ''}${answer.head ? ` data-head="${esc(answer.head)}"` : ''}` : '';
-      return `<div class="qa"${attrs}><p class="q${size}">${inline(x.q)}${tag(x)}</p>${x.about ? `<p class="about">${inline(x.about)}</p>` : ''}${more(x)}${given ? givenHtml(given, { ago: answer.ago, id: `${answer.scope}said-${keyOf(x.item)}`, ...(answer.says ? { says: answer.says(given) } : {}) }) : options + own}${advice}</div>`;
+      return `<div class="qa"${attrs}><p class="q${size}">${inline(x.q)}${tag(x)}</p>${x.about ? `<p class="about">${inline(x.about)}</p>` : ''}${more(x)}${given ? givenHtml(given, { ago: answer.ago, id: `${answer.scope}said-${keyOf(x.item)}`, ...(answer.says ? { says: answer.says(given) } : {}), ...(answer.saysHtml ? { saysHtml: answer.saysHtml(given) } : {}) }) : options + own}${advice}</div>`;
     })
     .join('');
 }

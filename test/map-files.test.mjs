@@ -91,7 +91,7 @@ test('a mistake across files names the file and the line in it, and both files w
     { line: 5, text: 'Step 1 is in two files: docs/map.md and docs/map/AB-2.md.', file },
     { line: 8, text: '"Team" has a different place in docs/map.md and in docs/map/AB-2.md.', file },
     { line: 9, text: '"Ghost" has no place. It is drawn in the middle.', file },
-    { line: 10, text: 'There is no part called "Nowhere".', file },
+    { line: 10, text: 'There is no part called "Nowhere".', lost: true, file },
     { line: 12, text: 'Decision 0001 is in two files: docs/map.md and docs/map/AB-2.md.', file },
     { line: 13, text: 'There is no part called "Nobody".', file },
   ]);
@@ -170,7 +170,7 @@ test('the instructions for changing, withdrawing and answering name the file the
   assert.equal(answer.path, 'docs/map/AB-100.md');
   assert.match(told(answer), /whose line is `Shop: How late\?`.*in a new file in `docs\/map\/`, named after its number \(D230 goes in `docs\/map\/D230\.md`\)/s);
   assert.match(told(answer), /in `docs\/map\/AB-100\.md`/);
-  assert.match(requestInstructions({ project, request: answer, boardDir: '/b' }).message, /new file in `docs\/map\/`/);
+  assert.doesNotMatch(requestInstructions({ project, request: answer, boardDir: '/b' }).message, /new file/);
 });
 
 test('in a project with one map file a request is what it was', () => {

@@ -11,7 +11,7 @@ D. **Idee typen.** De gebruiker typt een idee; de server zet het als issue in de
 E. **Een brief goedkeuren.** De gebruiker keurt een brief zonder open vragen goed; de server bewaart het op deze computer, de lead zet de brief op goedgekeurd en start de architect.
 F. **Idee indelen.** De lead hoort dat de gebruiker een idee typte, of de gebruiker zegt het in de chat; de lead deelt het in bij een open epic of laat het onder Geen epic. Het commando schrijft alleen het label epic:<nummer> naar GitHub, in een besloten repository.
 G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij een idee; de server kijkt na dat het een open idee is in een besloten repository en zet op hetzelfde issue het label status:ticket en IDEA-<nummer> voor de titel. Het idee staat daarna als kaart in Ready op Board, in de baan van zijn epic; de lead schrijft het ticket uit.
-H. **Een besluit laten wijzigen of een open vraag beantwoorden.** De gebruiker vraagt bij een ADR, een designregel of een besluit in de specs om een wijziging of intrekking, of beantwoordt een open vraag in de specs; de server bewaart het verzoek op deze computer en zet het, alleen bij een besloten repository, ook als issue daar. Het team maakt er een pull request van.
+H. **Een besluit laten wijzigen of een open vraag beantwoorden.** De gebruiker vraagt bij een ADR, een designregel of een besluit in de specs om een wijziging of intrekking, of beantwoordt een open vraag in de specs; de server bewaart het verzoek op deze computer en zet het, alleen bij een besloten repository, ook als issue daar. Het team maakt er een pull request van; een antwoord gaat mee met de pull request van een ticket dat de kaart toch wijzigt.
 I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected of Fix recommended.
 J. **Een keuze van de lead beantwoorden.** De gebruiker klikt op Home een antwoord van een keuze aan of typt er een; de server bewaart het op deze computer en de lead hoort het. Tot de lead het heeft verwerkt, staat de keuze onder "With the lead". De klik is het antwoord op die ene vraag, geen go voor meer.
 K. **Auto-fix of auto-merge aan- of uitzetten.** De gebruiker zet op Board per project een van de twee schakelaars; aanzetten vraagt eerst of je het zeker weet. De server bewaart de stand op deze computer. Het werk achter auto-merge is er nog niet, dus dat kan alleen in de demo aan.
@@ -149,7 +149,6 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
 - D149 Documenten: Bedenkt het bord zelf bij welke module iets hoort? Nee. Een document of ticket zegt het op één regel; zonder die regel zegt het bord dat er nog geen onderdeel is.
 - D150 Documenten: Is de korte versie een kopie die kan achterlopen? Nee. Het is de bovenkant van het bestand dat de agents lezen, en het bord zegt het als de details of de korte tekst na de controle zijn veranderd.
-- D155 Home en Specs: Toont Specs nog de hele kaart in één keer? Nee. Het toont drie weergaven, één tegelijk; de hele tekening staat ingeklapt eronder.
 - D144 Home en Specs: Waar lees ik wat het project is? Op Specs, boven de kaart, met het verhaal ingeklapt eronder; Home toont wat wacht, hoe ver elke epic is en wie aan zet is.
 - D145 Home en Specs: Betekent "geen open vragen" bij een brief dat er niets op me wacht? Nee. Die regel gaat alleen over de tekst van de brief; wat over het plan of de tickets wacht, staat bovenaan de brief met wie aan zet is.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
@@ -233,6 +232,9 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D75 Server van het bord: Wie zet auto-fix en auto-merge aan? Alleen jij, op het bord, per project en los van elkaar. Ze staan eerst uit en blijven na een herstart zoals ze waren. Geen sessie en geen commando verandert ze. Verandert hun bestand van buiten, dan zet het bord ze uit. Een project dat later op het bord komt, begint met beide uit, en haal je een project van het bord, dan gaan ze uit.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
 - D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.
+
+# Withdrawn
+- D155 Home en Specs: Toont Specs nog de hele kaart in één keer? Nee. Het toont drie weergaven, één tegelijk; de hele tekening staat ingeklapt eronder. Ingetrokken op 2026-12-28: Specs tekent nu het hele product in één tekening.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

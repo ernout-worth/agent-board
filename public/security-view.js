@@ -1,6 +1,7 @@
 // The screen Security: the attacks of the threat model in docs/security.md, the heaviest first, with what is done
 // against each. Text in, text out, so a test can read the markup. It never says that something is safe when nobody
 // looked: without a threat model, or in a project without the specialist, no attack gets a mark.
+import { baselinesFact, baselinesHtml, baselinesOf } from './baselines-view.js';
 import { markdown, esc, safeUrl } from './markdown.js';
 import { markHtml } from './marks.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, partTagsHtml, WHOLE } from './parts.js';
@@ -183,7 +184,7 @@ const fact = (cls, head, text) => `<li${cls ? ` class="${cls}"` : ''}><b>${head}
 const goto = (id, text) => `<button type="button" class="link-like" data-goto="${id}">${text}</button>`;
 
 /** The row of counts. They are of the whole list, whatever the filter shows. `unread`: lines of the file were not read. */
-function factsHtml(d, risks, questions, unread) {
+function factsHtml(d, risks, questions, unread, baselines) {
   const marks = risks.filter((r) => r.against === null).map((r) => [r, attackMark(r)]);
   const hot = marks.filter(([r]) => isHot(r));
   const of = (list, mark) => list.filter(([, m]) => m === mark).length;
@@ -211,6 +212,7 @@ function factsHtml(d, risks, questions, unread) {
     ${fact(hot.length ? 'hot' : unrated || unread ? 'unknown' : '', first, rest.filter(Boolean).join(' '))}
     ${fact('', many(risks.length, 'attack'), `${of(marks, 'covered')} covered, ${of(marks, 'partly')} partly, ${of(marks, 'open')} open${other ? `, ${other} without a mark` : ''}`)}
     ${fact('', many(measures.length, 'measure'), measures.length ? stands : 'None named.')}
+    ${baselinesFact(baselines)}
     ${questions ? fact('asks', many(questions, 'open question'), `for you, ${goto('security-open', 'at the bottom of this screen')}`) : ''}
   </ul>`;
 }
@@ -276,7 +278,10 @@ export function securityHtml(d, r, ui, file) {
     ? `<header class="screen-head"><h1>Security</h1><p>Each row is one attack someone could try on ${name}, thought up by the security specialist from the specs, with what is done against it. What has the highest chance and impact stands first; the agents build against this list.</p></header>`
     : screenHeadHtml('security', d);
   const whole = out(doc.url, 'Open the whole file');
-  if (mode === 'unread') return `<div class="docs docs-security">${head}<p class="not-read" role="status">Security could not be read: docs/security.md is too large, or is not text, to show here. ${whole}</p></div>`;
+  // Without a risk file that can be read the numbers of the risks are not known, so none is checked against it.
+  const baselines = baselinesOf(d, mode === 'unread' ? null : model.risks);
+  const compared = baselinesHtml(d, baselines, ui);
+  if (mode === 'unread') return `<div class="docs docs-security">${head}<p class="not-read" role="status">Security could not be read: docs/security.md is too large, or is not text, to show here. ${whole}</p>${compared}</div>`;
 
   const { sections } = model;
   const questions = openCount(sections.open);
@@ -295,18 +300,17 @@ export function securityHtml(d, r, ui, file) {
   if (mode === 'none') {
     const n = model.risks.length;
     return `<div class="docs docs-security">${head}
-      <ul class="facts">${fact('unknown', 'No threat model', 'Chance and impact are not estimated.')}${n ? fact('', many(n, 'risk'), 'as docs/security.md lists them today') : ''}${questions ? fact('asks', many(questions, 'open question'), `for you, ${goto('security-open', 'at the bottom of this screen')}`) : ''}</ul>
+      <ul class="facts">${fact('unknown', 'No threat model', 'Chance and impact are not estimated.')}${n ? fact('', many(n, 'risk'), 'as docs/security.md lists them today') : ''}${baselinesFact(baselines)}${questions ? fact('asks', many(questions, 'open question'), `for you, ${goto('security-open', 'at the bottom of this screen')}`) : ''}</ul>
       <div class="empty-state"><strong>No threat model yet.</strong>
         <p>Nobody has worked out how ${name} could be attacked, so the board cannot say what is high. That does not mean there is nothing to attack.${n ? ` Below ${n === 1 ? 'is the risk' : `are the ${n} risks`} that docs/security.md lists today, in the order of the file.` : ''}</p>
         <p class="muted">The security specialist makes the threat model as a job of its own, from the specs, the map, the decisions and the code. Ask the lead to start it. ${whole}</p></div>
-      ${problems}${nothing}${asWritten()}${folds}</div>`;
+      ${problems}${nothing}${asWritten()}${compared}${folds}</div>`;
   }
   const updated = model.updated ? `The threat model was last updated on <strong>${esc(day(model.updated.date))}</strong>, because ${esc(model.updated.reason)}.` : 'The file does not say when the threat model was last updated, or why.';
   const source = `<p class="source-line">The list is the top of <strong>docs/security.md</strong>, the file the agents read. ${updated} Chance and impact are the specialist’s estimate, not a measurement. ${whole}</p>`;
   return `<div class="docs docs-security">${head}${source}${problems}${nothing}
-    ${model.risks.length ? `${factsHtml(d, model.risks, questions, model.problems.length > 0)}${listHtml(d, r, sec, { ...ui, updated: model.updated?.date })}` : ''}
-    ${folds}</div>`;
-  // AB-172 puts the comparison with the baselines between the list and the open questions.
+    ${model.risks.length ? `${factsHtml(d, model.risks, questions, model.problems.length > 0, baselines)}${listHtml(d, r, sec, { ...ui, updated: model.updated?.date })}` : ''}
+    ${compared}${folds}</div>`;
 }
 
 /** The block "Risks" on the page of a module: one row per attack that names it. Gives '' and 0 when none does. */

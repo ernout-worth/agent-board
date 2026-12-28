@@ -1,11 +1,12 @@
 // The tab Feedback: accept, reject, order and make a ticket of a report. What it draws is in feedback.js.
 import { feedbackHtml } from './feedback.js';
-import { $, href, ic, load, render, route, state } from './shared.js';
+import { $, href, ic, keeps, load, render, route, state } from './shared.js';
 
 // The report that is being rejected, with the reason typed so far.
 let fbDraft = { rejecting: null, reason: '', error: null, busy: false };
 // The idea that is being typed.
 let ideaDraft = { text: '', error: null, notice: null, busy: false };
+keeps(() => Boolean(fbDraft.busy || ideaDraft.busy || fbDraft.reason.trim() || ideaDraft.text.trim()));
 export const drawFeedback = (d, r) => feedbackHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, fb: fbDraft, idea: ideaDraft });
 
 /** Add the idea in the field. The server checks everything again on fresh GitHub data. */
