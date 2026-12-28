@@ -127,9 +127,29 @@ const givenBefore = () => {
   return reviewAnswerRequest({ pr: addressPull(), report, headSha: report.headSha, question: report.findings[0].title, choice: 'Ten', answers: [] });
 };
 
-// An invented design of the demo shop, held here: the demo writes and reads no design folder.
-const DESIGNS = [{ file: 'checkout.html', title: 'Checkout on a phone', w: 390, h: 760, x: 0, y: 0 }];
-const DESIGN_FILES = { 'checkout.html': '<!doctype html><meta charset="utf-8"><title>Checkout on a phone</title><body style="margin:0;padding:24px;font:16px system-ui;background:#fff;color:#222"><h1>Checkout</h1><p>Invented screen of the demo shop.</p><p>Total: 24.00</p><p style="padding:14px;background:#222;color:#fff;text-align:center">Pay now</p></body>' };
+// Invented designs, held here: the demo writes and reads no design folder. The shop has three, one of them for a brief;
+// the small project has one flat folder, so its sketches have no design in their address.
+const page = (title, ...lines) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="margin:0;padding:24px;font:16px system-ui;background:#fff;color:#222"><h1>${title}</h1>${lines.map((l) => `<p>${l}</p>`).join('')}</body>`;
+const sketch = (folder, file, title, x, w = 390, h = 760) => ({ key: folder ? `${folder}/${file}` : file, file, title, w, h, x, y: 0 });
+const design = (id, title, screens, brief = null) => ({ id, title, brief, replaces: null, screens });
+const DESIGNS = [
+  design('account', 'Account', [sketch('account', 'sign-in.html', 'Sign in on a phone', 0)]),
+  design('checkout', 'Checkout', [sketch('checkout', 'checkout.html', 'Checkout on a phone', 0), sketch('checkout', 'paid.html', 'Paid', 1)]),
+  design('returns', 'Returns', [sketch('returns', 'form.html', 'The return form', 0)], 'returns'),
+];
+const SMALL_DESIGNS = [design('sketches', 'sketches', [sketch(null, 'beds.html', 'The beds', 0, 1100, 800), sketch(null, 'watering.html', 'Watering', 1, 1100, 800)])];
+const DESIGN_FILES = {
+  demo: {
+    'account/sign-in.html': page('Sign in', 'Invented screen of the demo shop.', 'Your e-mail address'),
+    'checkout/checkout.html': page('Checkout on a phone', 'Invented screen of the demo shop.', 'Total: 24.00', 'Pay now'),
+    'checkout/paid.html': page('Paid', 'Invented screen of the demo shop.', 'Thank you. Your order is on its way.'),
+    'returns/form.html': page('Return an order', 'Invented screen of the demo shop.', 'What do you send back?'),
+  },
+  greenhouse: {
+    'beds.html': page('The beds', 'Invented screen of the demo greenhouse.', 'Tomatoes, basil, lettuce'),
+    'watering.html': page('Watering', 'Invented screen of the demo greenhouse.', 'Water the plants at eight.'),
+  },
+};
 
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
@@ -267,8 +287,8 @@ export function demoProject() {
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project],
     fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
-    designs: (id) => (id === SHOP.id ? DESIGNS : []),
-    designFile: (id, name) => (id === SHOP.id && Object.hasOwn(DESIGN_FILES, name) ? DESIGN_FILES[name] : null),
+    designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
+    designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
     reviewAnswers: () => reviewGiven,
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),

@@ -178,6 +178,9 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .designs a { color: inherit; text-decoration: none; display: grid; gap: .4rem; }
 .designs .name { font-weight: 600; }
 .designs a:hover .name { text-decoration: underline; }
+.design-set { display: grid; gap: .75rem; }
+.design-set + .design-set { margin-top: 2rem; }
+.design-set h2 { font-size: 1.25rem; }
 .thumb { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .thumb iframe { border: 0; transform-origin: 0 0; pointer-events: none; display: block; }
 

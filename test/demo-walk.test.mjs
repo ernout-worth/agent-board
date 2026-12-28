@@ -133,7 +133,7 @@ const PARTS = {
   steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
   problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
   notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],
-  designs: ['demo', (d, p) => has(p.designs, d.designs[0].title, `/designs/demo/${d.designs[0].file}`)],
+  designs: ['demo', (d, p) => has(p.designs, `<h2>${escaped(d.designs[0].title)}</h2>`, `/designs/demo/${d.designs[0].screens[0].key}`)],
   choices: ['demo', (d, p) => has(p.home, 'Which payment provider should the shop start with?', 'class="verdict choice"')],
   chats: ['demo', (d, p) => has(p.home, escaped(d.chats[1].title), 'class="verdict chat"')],
   columns: ['demo', (d, p) => d.columns.every((c) => has(p.board, `<h2>${c.title} `))],
@@ -295,7 +295,7 @@ test('the list of reviews on Home is in order of date, and the reviews of the de
 
 /* ---------- what the demo serves and keeps ---------- */
 test('the demo serves the design and the file of a brief that the page links to', async () => {
-  assert.match(await (await fetch('/designs/demo/checkout.html')).text(), /Invented screen of the demo shop/);
+  assert.match(await (await fetch('/designs/demo/checkout/checkout.html')).text(), /Invented screen of the demo shop/);
   assert.equal((await (await fetch('/api/projects/library/files/library/lending.txt')).json()).text, 'Ask, borrow, bring back.');
 });
 
