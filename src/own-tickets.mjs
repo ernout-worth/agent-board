@@ -102,6 +102,8 @@ export function ownTicketRefusal({ card, on, request = null, records = {}, cards
   const small = smallTickets(records);
   if (own.some((n) => small.has(n))) return REFUSED.chain;
   if (ticket === undefined) return null;
+  // A brief, or a pull request without a ticket, is a card without a number.
+  if (!Number.isInteger(ticket)) return REFUSED.ticket;
   if (own.includes(ticket)) return REFUSED.itself;
   const target = cards.find((c) => c.number === ticket);
   if (!target || target.column === 'done') return REFUSED.ticket;
@@ -112,7 +114,8 @@ export function ownTicketRefusal({ card, on, request = null, records = {}, cards
 function droppedBy(card, request, attempts) {
   const here = request && request.headSha === card.pr.headSha && request.status !== 'outdated' ? request : null;
   if (here) return here.by === 'board' && here.status === 'new' ? here : null;
-  return attempts.find((a) => a.headSha === card.pr.headSha && !a.withdrawn) ?? null;
+  // As in `decide`: a newer request on disk says that this attempt was saved already, so it did reach somebody.
+  return attempts.find((a) => a.headSha === card.pr.headSha && !a.withdrawn && !(request && !(Date.parse(request.requestedAt) < Date.parse(a.requestedAt)))) ?? null;
 }
 
 /** The record the command saves, and `removes`: whether the request on disk goes. */

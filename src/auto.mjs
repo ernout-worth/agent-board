@@ -235,10 +235,10 @@ export async function createAttempt(root, id, attempt) {
   return createJson(attemptFile(root, id, attempt), attempt);
 }
 
-/** Writes in the attempt of this commit that the user withdrew it. It still counts. */
+/** Writes in the newest attempt of this commit that the user withdrew it: an older one of the same commit never happened (D95). It still counts. */
 export async function withdrawAttempt(root, id, pr, headSha, now = new Date()) {
   const { attempts } = await readAttempts(root, id);
-  const attempt = (attempts[pr] ?? []).find((a) => a.headSha === headSha);
+  const attempt = (attempts[pr] ?? []).findLast((a) => a.headSha === headSha);
   if (attempt) await saveJson(attemptFile(root, id, attempt), { ...attempt, withdrawn: now.toISOString() });
 }
 

@@ -570,7 +570,7 @@ export function demoProject() {
     attempts: (id) => (id === SHOP.id ? attempts : {}),
     attempt: (a) => (attempts[a.pr] ??= []).push(a),
     ownTickets: (id) => (id === SHOP.id ? demoOwnTickets() : {}),
-    withdrawAttempt: (pr, headSha) => Object.assign(attempts[pr]?.find((a) => a.headSha === headSha) ?? {}, { withdrawn: new Date().toISOString() }),
+    withdrawAttempt: (pr, headSha) => Object.assign(attempts[pr]?.findLast((a) => a.headSha === headSha) ?? {}, { withdrawn: new Date().toISOString() }),
     reviewAnswers: () => reviewGiven,
     // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
     waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),

@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { applyAutoFix, boardRequest, OF } from '../src/auto-fix.mjs';
 import { buildBoard } from '../src/board.mjs';
+import { createAttempt, readAttempts, withdrawAttempt } from '../src/auto.mjs';
 import { applyOwnTickets, ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from '../src/own-tickets.mjs';
 import { startInstructions, statusText } from '../src/team.mjs';
 import { board, sleep } from './board-on-fake.mjs';
@@ -88,6 +89,12 @@ for (const [rule, made, more, sentence] of [
   test(`the command refuses unless ${rule}`, () => assert.equal(refusal(boardOf(made), more), sentence));
 }
 
+test('a card without a number is no ticket: a brief, a pull request without one, or a name nothing has', () => {
+  const made = boardOf();
+  const cards = [...made.cards, { id: 'brief-x', number: null, column: 'brief' }];
+  assert.equal(refusal({ ...made, cards }, { ticket: null }), REFUSED.ticket);
+});
+
 test('it also works after the round for minor findings, and after the merge', () => {
   const after = boardOf({ over: { headSha: NEXT } });
   applyAutoFix([after.card], { on: true, attempts: { 5: [attempt(1, HEAD)] } });
@@ -117,6 +124,22 @@ test('an attempt that was saved without its request is dropped too, and one that
   const { card } = boardOf();
   assert.equal(ownTicketChoice(card, 2, { attempts: [attempt(1, HEAD)] }).record.dropped, attempt(1, HEAD).requestedAt);
   assert.equal(ownTicketChoice(card, 2, { request: boardFix({ status: 'sent' }), attempts: [attempt(1, HEAD)] }).record.dropped, undefined);
+});
+
+test('an attempt that was sent before a newer request is not dropped after the branch went back', () => {
+  const later = { ...boardFix(), headSha: NEXT, status: 'sent', requestedAt: '2026-01-03T00:00:00Z' };
+  const { record: made } = ownTicketChoice(boardOf().card, 2, { request: later, attempts: [attempt(1, HEAD)] });
+  assert.equal(made.dropped, undefined);
+});
+
+test('a withdrawal is written in the newest attempt of the commit, not in one that never happened', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'own-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await createAttempt(root, 'p', attempt(1, HEAD));
+  await createAttempt(root, 'p', attempt(2, HEAD, { minorOnly: false }));
+  await withdrawAttempt(root, 'p', 5, HEAD);
+  const { attempts } = await readAttempts(root, 'p');
+  assert.deepEqual(attempts[5].map((a) => Boolean(a.withdrawn)), [false, true]);
 });
 
 test('a request that the board left on disk after the choice reaches nobody', () => {
@@ -233,6 +256,10 @@ test('watch gives the command, the command takes the request away, and the board
   const { b, run, fix, head, woken } = await asked(t, [minor()]);
   assert.equal(woken.ownTicket, 'node team.mjs own-ticket p 5 <ticket>');
   await assert.rejects(run('own-ticket', 'p', '5', '1'), (e) => e.stderr.includes(REFUSED.itself));
+  const whole = await readFile(join(b.dir, 'data', 'p', 'fixes', '5.json'), 'utf8');
+  await writeFile(join(b.dir, 'data', 'p', 'fixes', '5.json'), whole.slice(0, 20));
+  await assert.rejects(run('own-ticket', 'p', '5', '2'), (e) => e.stderr.includes(REFUSED.unread) && e.stderr.includes('fixes/5.json'));
+  await writeFile(join(b.dir, 'data', 'p', 'fixes', '5.json'), whole);
   assert.ok(await fix(), 'a refused command changes nothing');
   await assert.rejects(readdir(join(b.dir, 'data', 'p', 'own-tickets')), { code: 'ENOENT' });
   const switches = await readdir(join(b.dir, 'data', 'p', 'auto-merge'));
