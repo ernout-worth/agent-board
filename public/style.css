@@ -650,6 +650,16 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .docs-group > summary:hover h2 { text-decoration: underline; }
 .docs-group h2 { margin: 0; font-size: 1.15rem; }
 .docs-meta { margin: 0; }
+/* The part of the product: the filter first under the head of a screen, the tags on a card and a ticket (public/parts.js). */
+.part-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+.part-filter select { font: inherit; max-width: 100%; padding: .4rem .5rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.part-on, .part-also { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; }
+.parts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; min-width: 0; }
+.part-link { position: relative; z-index: 1; color: inherit; text-decoration: none; }
+.part-link:hover .tag { border-color: var(--link); }
+.part-unknown { font-size: .8rem; }
+.rule-top .parts { margin-right: auto; }
+.rule-top .ref:has(+ .parts) { margin-right: 0; }
 
 /* Feedback */
 .feedback { display: grid; gap: 1rem; }

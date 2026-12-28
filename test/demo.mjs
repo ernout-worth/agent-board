@@ -34,7 +34,7 @@ export function session(id, title, over = {}) {
   };
 }
 
-const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n- Customer: May someone order without giving a phone number?\n  - Recommendation: Yes, the number is optional.\n  - No, the courier needs it.\n- Shop: Which countries do we send to?\n';
+const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Catalogue\nKeeps the products.\n- place: in Shop, module\n\n## Cart\nHolds what a customer picked.\n- place: in Shop, module\n\n## Checkout\nTakes the order and the payment.\n- place: in Shop, module\n\n## Accounts\nSigns a customer in.\n- place: in Shop, module\n\n## Mail\nSends the mails.\n- place: in Shop, module\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n- Customer: May someone order without giving a phone number?\n  - Recommendation: Yes, the number is optional.\n  - No, the courier needs it.\n- Shop: Which countries do we send to?\n';
 // An answer that is on its way, so the row under "Waiting for you" counts two of the three questions with options.
 const ASKED_BEFORE = { n: 1, kind: 'answer', tab: 'specs', path: 'docs/map.md', question: 'Customer: May someone order without giving a phone number?', title: 'May someone order without giving a phone number?', choice: 'Yes, the number is optional.', advised: true, own: '', text: 'Yes, the number is optional.', issue: 199, status: 'taken' };
 
@@ -53,16 +53,16 @@ let shopReleases;
 
 const RAW_DOCS = [
   { id: 'adr', name: 'ADR', readme: '# Decisions\n\n## Accounts\n- [Use the email address to sign in](0001-use-email-for-sign-in.md)\n- [Customers sign in with a password](0004-password-sign-in.md)\n- [Mail goes out through one service](0006-one-mail-service.md)\n\n## Orders\n| Decision | Status |\n|---|---|\n| [Orders are never deleted](0002-orders-are-never-deleted.md) | Proposed |\n| [Delivery days come from one calendar](0005-one-delivery-calendar.md) | - |\n| [Gone](0099-missing.md) | - |\n', docs: [
-    ['0001-use-email-for-sign-in.md', '# ADR-0001 · Use the email address to sign in\n\nStatus: Accepted\n\n## Decision\nA customer signs in with an email address. No separate user name.\n\n## Why\nPeople forget user names. See [the shop docs](../api.md).', 'Accepted'],
-    ['0002-orders-are-never-deleted.md', '# ADR-0002 · Orders are never deleted\n\n**Status:** Proposed\n\n## Decision\nAn order is marked cancelled; its row stays.', 'Proposed'],
-    ['0003-prices-in-cents.md', '# ADR-0003 · Prices are whole cents\n\nStatus: Accepted\n\nA price is stored as a whole number of cents, so that a total never has a rounding error.', 'Accepted'],
+    ['0001-use-email-for-sign-in.md', '# ADR-0001 · Use the email address to sign in\n\nStatus: Accepted\nPart: Accounts\n\n## Decision\nA customer signs in with an email address. No separate user name.\n\n## Why\nPeople forget user names. See [the shop docs](../api.md).', 'Accepted'],
+    ['0002-orders-are-never-deleted.md', '# ADR-0002 · Orders are never deleted\n\n**Status:** Proposed\n**Part:** Checkout, Cart\n\n## Decision\nAn order is marked cancelled; its row stays.', 'Proposed'],
+    ['0003-prices-in-cents.md', '# ADR-0003 · Prices are whole cents\n\nStatus: Accepted\nPart: Whole product\n\nA price is stored as a whole number of cents, so that a total never has a rounding error.', 'Accepted'],
     ['0004-password-sign-in.md', '# ADR-0004 · Customers sign in with a password\n\nStatus: Superseded by ADR-0001\n\nA customer chooses a password when they first order.', 'Superseded by ADR-0001'],
-    ['0005-one-delivery-calendar.md', '# ADR-0005 · Delivery days come from one calendar\n\nStatus: Accepted\n\nThe shop offers the next five working days, minus the holidays the shop staff keep.', 'Accepted'],
-    ['0006-one-mail-service.md', '# ADR-0006 · Mail goes out through one service\n\nEvery mail to a customer is sent by the mail service, never by the shop itself.', null],
+    ['0005-one-delivery-calendar.md', '# ADR-0005 · Delivery days come from one calendar\n\nStatus: Accepted\nPart: Checkout\n\nThe shop offers the next five working days, minus the holidays the shop staff keep.', 'Accepted'],
+    ['0006-one-mail-service.md', '# ADR-0006 · Mail goes out through one service\n\nPart: Post office\n\nEvery mail to a customer is sent by the mail service, never by the shop itself.', null],
   ] },
   { id: 'design', name: 'Design system', readme: '# Design\n\n## Actions\n- [Buttons](buttons.md)\n\n## Look\n- [Colour](colour.md)\n', docs: [
-    ['buttons.md', '# Buttons\n\nStatus: Accepted\n\nOne main button per screen. Its text says what happens next.\n\n- Never grey out a button without saying why.', null],
-    ['colour.md', '# Colour\n\nColour is never the only way to tell things apart.', null],
+    ['buttons.md', '# Buttons\n\nStatus: Accepted\nPart: Checkout, Cart\n\nOne main button per screen. Its text says what happens next.\n\n- Never grey out a button without saying why.', null],
+    ['colour.md', '# Colour\n\nPart: Whole product\n\nColour is never the only way to tell things apart.', null],
     ['spacing.md', '# Spacing\n\nSpace comes in steps of **eight pixels**, so that a screen has a rhythm.', null],
   ] },
   { id: 'security', name: 'Security', single: true, file: 'docs/security.md', docs: [
@@ -329,13 +329,13 @@ export function demoProject() {
       external: {},
       issues: [
         issue(1, 'DEMO-1 · Project skeleton', CLOSED),
-        issue(2, 'DEMO-2 · Sign-in page', { body: '**Depends on:** #1\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
-        issue(3, 'DEMO-3 · Order overview', { body: '**Depends on:** #1\n**Sensitive:** yes, shows other people’s orders' }),
-        issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3' }),
+        issue(2, 'DEMO-2 · Sign-in page', { body: '**Depends on:** #1\n**Part:** Accounts\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
+        issue(3, 'DEMO-3 · Order overview', { body: '**Depends on:** #1\n**Part:** Checkout, Cart\n**Sensitive:** yes, shows other people’s orders' }),
+        issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3\n**Part:** Whole product' }),
         issue(5, 'DEMO-5 · Search in orders', { body: '**Depends on:** #1' }),
         issue(6, 'DEMO-6 · Email notifications', { labels: ['brief'], body: 'What it is: one email per new order.\n\nWhat it is not: a template editor.' }),
         issue(11, 'DEMO-11 · Product photos', { body: '## Done when\n\n- [ ] A product shows its photos.' }),
-        issue(12, 'DEMO-12 · Gift cards', { body: '**Depends on:** #3, #5\n\n## Done when\n\n- [ ] A customer can buy a gift card.' }),
+        issue(12, 'DEMO-12 · Gift cards', { body: '**Depends on:** #3, #5\n**Part:** Chekout\n\n## Done when\n\n- [ ] A customer can buy a gift card.' }),
         issue(50, 'DEMO-13 · Order receipts', { ...CLOSED, body: 'Closed by hand, before its pull request was merged.' }), // issue closed, pull request still open
         issue(7, 'DEMO-7 · Audit log', { body: '**Depends on:** #2, #3' }),
         // Two small tickets built together: one pull request closes both.

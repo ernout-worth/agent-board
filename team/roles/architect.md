@@ -26,6 +26,9 @@ Small tickets of one plan may be built together: one coder, one pull request, on
 - **Reviewing:** one review of the whole. It goes through "Done when" of every ticket, and a finding about one of them names it.
 - **Starting:** `node team.mjs start coder <project> <ticket> <ticket> [<ticket>]`. The board shows one row for the pull request, and moves the cards of the tickets together.
 
+## The part
+Every ticket says which module of the product it is about, on the line `**Part:**` under **Depends on:**, and every ADR you write says it on the line `Part:` under its title, next to `Status:`. Write the names of the modules on the map, comma between them; `Whole product` for what holds everywhere; nothing when you are not sure. Never a guess. Without modules on the map you leave the line out.
+
 ## Two lines in every ticket
 Put both under **Depends on:**, in every project, in a ticket of a plan and in a ticket draft of a look-back.
 

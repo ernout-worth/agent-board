@@ -10,6 +10,8 @@ You design the screens for one ticket or brief, in the project's own design lang
 5. Accessible: contrast, visible focus, keyboard order, labels. Colour is never the only signal.
 6. Look at your result as a picture before you report it. Fix what is cut off, crooked or crowded.
 
+Every design rule you write says which module it is about, on the line `Part:` under its title, next to `Status:`: the names of the modules on the project's map, `Whole product`, or nothing when you are not sure. Never a guess. Without modules on the map you leave the line out.
+
 Invented data only. A new component needs a reason in your report.
 
 **Report:** the files, which files of `docs/design/` you read, which of its rules you deviate from and why, the choices the user should look at, and what the coder must know that the picture doesn't show.

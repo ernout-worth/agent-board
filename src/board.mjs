@@ -2,6 +2,7 @@
 // Pure functions only: no network, no disk. The tests cover this file.
 import { isLoneFeedback, isTicket } from './feedback.mjs';
 import { isIdea, isLoneIdea } from './ideas.mjs';
+import { mapWithModules, partsOf } from '../public/parts.js';
 
 export const COLUMNS = [
   { id: 'brief', title: 'Brief', hint: 'Agree what it is, and what it is not' },
@@ -162,7 +163,8 @@ const securityPr = (s) => Number(/^Security review of PR #(\d+)\b/i.exec(s.title
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {} }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, mapText = null }) {
+  const about = mapWithModules(mapText);
   const sessions = all.filter((s) => !reviewedPr(s) && !securityPr(s));
   const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
   const reviewersOf = (pr) => all.filter((s) => pr && reviewedPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
@@ -241,6 +243,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         reviewAnswers: pr ? reviewAnswers[pr.number] ?? [] : [],
         outcomes: pr ? outcomes[pr.number] ?? [] : [],
         sensitive: isSensitive(issue),
+        // Only on a project with modules on its map.
+        ...(about && { parts: partsOf(issue.body, about.map) }),
         securityReport: pr ? security[pr.number] ?? null : null,
         securityCurrent: reportIsCurrent(pr ? security[pr.number] : null, pr),
         securitySessions: securityOf(pr),

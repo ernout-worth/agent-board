@@ -149,6 +149,7 @@ const CARD_PARTS = {
   key: someCard('key', (c, panel) => has(panel, `<span class="ref">${c.key}</span>`)),
   name: someCard('name', (c, panel) => has(panel, `<h2 id="panel-title">${escaped(c.name)}</h2>`)),
   url: someCard('url', (c, panel) => has(panel, `href="${c.url}"`)),
+  parts: someCard('parts', (c, panel) => has(panel, '<a class="part-link" href="#/demo/specs/', 'class="tag part"') && c.parts.parts.length > 0),
   body: someCard('body', (c, panel) => has(panel, 'A customer keeps the addresses they send to.')),
   labels: null,
   column: someCard('column', (c, panel, p, d) => has(panel, `<span class="tag state-${c.column}">${d.columns.find((x) => x.id === c.column).title}</span>`)),

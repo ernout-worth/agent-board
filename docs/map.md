@@ -88,7 +88,7 @@ De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In beh
 - stories: AB
 
 ## Documenten
-De tabs ADR, Design system en Security: de besluiten, designregels en het beeld van de beveiliging van het project. Security is één bestand, alleen lezen, en toont dat document meteen. Elk scherm onder Context begint met wat het is en waarvoor de agents het gebruiken. Een besluit of designregel is een kaart met een van vier merktekens (van kracht, ingetrokken, wordt gewijzigd, wacht op jou). De groepen komen uit de README.md van de map; de tekst op een kaart is de eerste alinea van het document. Bij een ADR of designregel kan de gebruiker vragen om een wijziging of intrekking; het bord past zelf niets aan.
+De tabs ADR, Design system en Security: de besluiten, designregels en het beeld van de beveiliging van het project. Security is één bestand, alleen lezen, en toont dat document meteen. Elk scherm onder Context begint met wat het is en waarvoor de agents het gebruiken. Een besluit of designregel is een kaart met een van vier merktekens (van kracht, ingetrokken, wordt gewijzigd, wacht op jou). De groepen komen uit de README.md van de map; de tekst op een kaart is de eerste alinea van het document. Een besluit, designregel of ticket zegt op de regel `Part:` over welke module het gaat; ADR en Design system tonen dat als label en hebben een filter op module, en zonder die regel zegt het bord dat er nog geen onderdeel is. Bij een ADR of designregel kan de gebruiker vragen om een wijziging of intrekking; het bord past zelf niets aan.
 - place: in Pagina van het bord
 - stories: AB
 
@@ -137,6 +137,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D20 Feedback: Krijgt de lead een bericht als een idee een ticket wordt? Nee. Het idee staat op Board in Ready, en de lead schrijft het uit zoals een ticket uit een melding.
 - D22 Documenten: Past het bord een besluit zelf aan als ik op wijzigen klik? Nee. Je klik wordt een verzoek; het team maakt een pull request, en het besluit verandert pas als jij samenvoegt.
 - D23 Documenten: Wat als een project zijn ADR's uit een ander document maakt? Dan vraagt de lead je eerst waar de wijziging heen moet. Het bord toont alleen wat er na het samenvoegen op GitHub staat.
+- D149 Documenten: Bedenkt het bord zelf bij welke module iets hoort? Nee. Een document of ticket zegt het op één regel; zonder die regel zegt het bord dat er nog geen onderdeel is.
 - D24 Board: Houdt de security specialist een merge tegen? Nee. Zijn verslag staat op het ticket naast het gewone verslag; de gebruiker beslist.
 - D25 Board: Houdt een rood oordeel van de reviewer het samenvoegen tegen? Nee. Groen "zou samenvoegen" of rood "zou nog niet samenvoegen" is zijn advies; de knop kijkt alleen naar het rapport, de checks en conflicten.
 - D69 Board: Is een conflict een punt dat je kunt laten fixen? Ja, vanzelf, en aangevinkt. Het komt niet in het rapport van de reviewer en telt niet mee bij de open punten, en het bord lost zelf niets op.
