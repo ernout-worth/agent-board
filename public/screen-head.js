@@ -1,0 +1,33 @@
+// The head every screen under Context starts with: its title, two sentences on what it is, and where it reads from.
+// The words are the board's own; a project does not write them.
+import { esc } from './markdown.js';
+
+const HEADS = {
+  adr: {
+    title: 'ADR',
+    text: (name) => `Each card is one decision about how ${name} is built. The agents read the whole file behind it before they build, and the reviewer checks every pull request against it.`,
+    source: 'Source: the files in docs/adr/.',
+  },
+  design: {
+    title: 'Design system',
+    text: (name) => `Each card is one rule for how ${name} looks and behaves on the screen. The designer and the coders read the whole file before they draw or build.`,
+    source: 'Source: docs/design/.',
+  },
+  security: {
+    title: 'Security',
+    text: (name) => `What can go wrong in ${name} and what is done against it, written by the security specialist. The agents build against it; you decide what changes.`,
+    source: 'Source: docs/security.md.',
+  },
+  specs: {
+    title: 'Specs',
+    text: (name) => `How ${name} works, drawn from its map. The agents read the whole map before they plan and build.`,
+    source: 'Source: docs/map.md.',
+  },
+};
+
+/** `screen`: the id of a screen; `d`: the project. A screen without a text gives nothing. */
+export function screenHeadHtml(screen, d) {
+  if (!Object.hasOwn(HEADS, screen)) return '';
+  const { title, text, source } = HEADS[screen];
+  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name))}</p><p class="muted">${esc(source)}</p></header>`;
+}

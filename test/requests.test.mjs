@@ -147,12 +147,12 @@ test('the form: the question per kind, one required field, Send and Cancel, and 
   assert.doesNotMatch(requestHtml(doc('security.md'), 'security', ui()), /data-req/);
 });
 
-test('the list says "Request open" on a document that has a request, and nothing else changes', () => {
+test('the list marks a document that has a request "Being changed", and nothing else changes', () => {
   const list = docsHtml({ repo: 'x' }, { project: 'demo' }, tab, null, '', ui({ requests: [asked(), asked({ n: 2, path: 'docs/adr/0004.md', state: 'closed' })] }));
-  assert.equal((list.match(/Request open/g) ?? []).length, 1);
-  assert.match(list, /0001[\s\S]*Request open[\s\S]*0002/);
+  assert.equal((list.match(/Being changed/g) ?? []).length, 1);
+  assert.match(list, /0001[\s\S]*Being changed[\s\S]*0002/);
   assert.match(list, /data-fold-id|docs-group/);
-  assert.equal((docsHtml({ repo: 'x' }, { project: 'demo' }, tab, null, '', ui()).match(/Request open/g) ?? []).length, 0);
+  assert.equal((docsHtml({ repo: 'x' }, { project: 'demo' }, tab, null, '', ui()).match(/Being changed/g) ?? []).length, 0);
 });
 
 test('requests are files, one per request, next free number, never replaced', async () => {

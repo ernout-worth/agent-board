@@ -19,7 +19,8 @@ import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from '.
 import { addIdea, addRequestIssue, commitMessages, decideFeedback, ideaToTicket, mergePr, readAccounts } from './src/github.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
-import { readBriefs, readDesigns } from './src/local.mjs';
+import { readBriefs } from './src/local.mjs';
+import { designFile } from './src/designs.mjs';
 import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder, writeOrder } from './src/order.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
@@ -28,7 +29,7 @@ import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
-import { mapOf, readGitHub, readLocal } from './src/project.mjs';
+import { designPlaces, mapOf, readGitHub, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
@@ -92,11 +93,11 @@ async function fromGitHub(project, force, wait = false) {
 
 async function projectData(project, force, wait) {
   const startedAt = Date.now();
-  const [gh, local, designs] = await Promise.all([
+  const [gh, local] = await Promise.all([
     fromGitHub(project, force, wait),
     demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices() } : readLocal(project, here, projects),
-    demo ? demo.designs(project.id) : project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
+  const designs = demo ? demo.designs(project.id) : local.designs;
   const problems = [...local.problems];
   const notices = [...(local.notices ?? [])];
   // A second review overwrites the report, and a second request the first, so each one that is read gets a copy of its own.
@@ -603,8 +604,9 @@ const server = createServer(async (req, res) => {
         return res.end(html);
       }
       const project = projects.find((p) => p.id === design[1]);
-      if (!project?.designs) return send(res, 404, 'Not found');
-      return sendFile(res, join(project.dir, project.designs), design[2], { 'content-security-policy': DESIGN_CSP });
+      const file = project && (await designFile(designPlaces(project, here), design[2]));
+      if (!file) return send(res, 404, 'Not found');
+      return sendFile(res, file.root, file.path, { 'content-security-policy': DESIGN_CSP });
     }
     return sendFile(res, join(here, 'public'), path === '/' ? 'index.html' : path.slice(1), { 'content-security-policy': APP_CSP });
   } catch (e) {
