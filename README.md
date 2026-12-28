@@ -206,6 +206,7 @@ node team.mjs check-report web-shop 27
 node team.mjs role web-shop security on
 node team.mjs start architect web-shop map
 node team.mjs start architect web-shop lookback   # one look-back over what status lists under "For the architect"
+node team.mjs start architect web-shop prototype-stories   # the stories of the prototype, see "Prototype"
 node team.mjs start designer web-shop request 3   # a request from the board: architect for an ADR, designer for a design rule
 node team.mjs map web-shop
 node team.mjs new
@@ -300,7 +301,10 @@ A project can start with a prototype: an app you start, or loose screens. The bo
 node team.mjs prototype web-shop prototype        # this folder holds the prototype
 node team.mjs prototype web-shop none             # it has none
 node team.mjs check-prototype web-shop            # checks the newest stories, or a file you name after the project
+node team.mjs start architect web-shop prototype-stories   # the architect writes the stories
 ```
+
+The architect writes the stories: it reads the prototype on the last commit of its folder, so what is not committed does not count (a folder that is not in Git it reads as it is), and says per story what it does, where you find it and what the product already has. It changes nothing in the prototype or the project. You read them; is something not right, you tell the lead, and the architect writes a new version.
 
 The stories are in `data/<project>/prototype/stories/<n>.json`. Every version is a new file, the highest number counts and an older file never changes. Git ignores `data/`: the stories never go into a repository, also not a private one. The form, with invented values, is in `team/templates/prototype-stories.json`:
 

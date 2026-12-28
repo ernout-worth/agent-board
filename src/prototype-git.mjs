@@ -76,3 +76,21 @@ export async function lookInGit(dir, folder, commit) {
     return { prefix, failed: firstLine(e) };
   }
 }
+
+/**
+ * The last commit of `folder` of the project in `dir`, and whether something in it is not committed. Only reads.
+ * { prefix, commit, dirty }: `commit` is null when the folder is not in Git. { failed } when Git can't be asked.
+ */
+export async function lastCommitOf(dir, folder) {
+  const { prefix, tracked, failed } = await lookInGit(dir, folder, null);
+  if (failed) return { failed };
+  if (!tracked) return { prefix, commit: null, dirty: false };
+  try {
+    const commit = (await git(dir, ['log', '-1', '--no-show-signature', '--format=%H', 'HEAD', '--', folder])).trim();
+    // --no-optional-locks: looking does not write the index. --untracked-files: whatever the user's settings say.
+    const dirty = (await git(dir, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all', '--', folder])).trim() !== '';
+    return { prefix, commit, dirty };
+  } catch (e) {
+    return { failed: firstLine(e) };
+  }
+}

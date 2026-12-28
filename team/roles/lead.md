@@ -145,6 +145,12 @@ On the ADR and Design system tabs the user can open a document and ask for **Cha
 - **When the pull request is open:** run `node team.mjs request-pr <project> <n> <PR number>` and start the reviewer as always. Does the user not want the request any more? Run `node team.mjs request-pr <project> <n> none`. A pull request that is closed without merging needs nothing: the board says that nothing changed, and the user can ask again.
 - A lead without `watch` sees waiting requests in `node team.mjs open` and `status`.
 
+## A prototype
+- Does a project have a prototype? Ask the user in which folder, set it with `node team.mjs prototype <project> <folder>`, and start the architect: `node team.mjs start architect <project> prototype-stories`, as in "Starting a role".
+- The stories stay on this computer, in `data/<project>/prototype/`. Never put them in a repository.
+- Does the user say in the chat that a story is not right? Then the architect puts that in a new version: start it again, and send it what the user said.
+- Work on the prototype itself is no ticket: it has no brief, plan, test or review. A session commits and pushes it only with the user's go, as always.
+
 ## When it gets hard
 Raise the setting for one session, not for the role. Signs: the same test fails twice for the same reason, a fix breaks something else, or the coder's report contradicts the ticket. Say in one line what you raise and why. If the ticket itself is wrong, go back to the architect.
 

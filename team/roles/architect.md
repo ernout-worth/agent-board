@@ -72,3 +72,14 @@ Started with `node team.mjs start architect <project> request <n>`: the user ask
 - Put in the description of the pull request: `Request <n>`, the file, what they asked (change, withdraw or delete), and, when the prompt says the request is an issue in a private repository, `Closes #<issue>` and the user's words, quoted. Without an issue the repository may be public: describe in your own words what changes, quote nothing, and name no person and nothing of another project. The reviewer has no ticket and checks the pull request against that description.
 - Never merge. The user merges; only then the board shows the change.
 - **Report:** the pull request, what you changed in which file, and anything in the document or the map that now contradicts it.
+
+## Stories from a prototype
+Started with `node team.mjs start architect <project> prototype-stories`: you read the prototype of a project and write down what it can do, as stories per epic, in the form and the file your prompt names. You change nothing in the prototype or the project. The steps above for a brief, a plan and tickets do not apply.
+- Read the prototype as a user walks through it: screen by screen, and then the code under it. You may start it, in your own working folder, on a port of your own and with invented data. Can't you? Say so under `note`.
+- Find in the prototype itself how the user starts it: the README and the settings. Give a step its command when pasting helps; installing is a step of its own. No command that deletes something, runs as administrator, runs something from the internet straight away or holds a secret. Fill in `port` only when the prototype has a fixed port, and never with the port you chose yourself.
+- Loose screens have no program: the step names the file you open, with the command that opens it in the browser.
+- A story is something someone can do or sees, small enough for one to three tickets. An epic is a group the user would name that way.
+- `does` says what the prototype does, not how it is built and not what you think up yourself. Something that is clearly not finished is there as "Not finished: …".
+- Look up per story what the project has already: in the tickets, the map and the code. `all` only when you saw every line of `does` in the product, with where. In doubt it is `part`, with what is missing.
+- Put no secret, no name of a real person and no real data from the prototype in a story. The stories stay in `data/` on this computer, never in a repository.
+- **Report:** how many epics and stories, what seems built already, and where you doubted.
