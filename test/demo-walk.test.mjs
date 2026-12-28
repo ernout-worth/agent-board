@@ -352,19 +352,23 @@ test('a ticket of the demo shop explains each finding at its tick box and in the
 });
 
 test('the card, the row on Home, the row on the overview and the panel give one verdict, red for an important security finding', () => {
-  const ticket = answers.demo.cards.find((c) => c.key === 'DEMO-13');
-  assert.equal(ticket.report.wouldMerge, true);
-  const verdict = verdictHtml(ticket);
-  assert.match(verdict, /Would not merge yet.*Security: 1 important finding is still open\./);
+  // Home draws only the first rows, so the four places are compared on DEMO-2, which stands near the top.
+  const of = (key) => answers.demo.cards.find((c) => c.key === key);
   const piece = (html, start) => html.split(start).slice(1).map((s) => s.slice(0, s.indexOf('</li>'))).join('');
-  const places = {
-    card: piece(pages.demo.board, `href="#/demo/board/${ticket.id}">`),
-    home: piece(pages.demo.home, `<li class="verdict"><a href="#/demo/home/${ticket.id}">`),
-    overview: piece(overviewPage.view, `<li class="verdict"><a href="#/demo/home/${ticket.id}">`),
-    panel: pages.demo.tickets[ticket.id],
+  const onBoard = (c) => piece(pages.demo.board, `href="#/demo/board/${c.id}">`);
+  const row = (html, c) => piece(html, `<li class="verdict"><a href="#/demo/home/${c.id}">`);
+  const same = (ticket, places) => {
+    const verdict = verdictHtml(ticket);
+    assert.match(verdict, /Would not merge yet.*Security: 1 important finding is still open\./);
+    for (const [name, html] of Object.entries(places)) {
+      assert.ok(html.includes(verdict), `${ticket.key} ${name}`);
+      assert.ok(!html.includes('verdict-yes'), `${ticket.key} ${name}`);
+    }
   };
-  for (const [name, html] of Object.entries(places)) {
-    assert.ok(html.includes(verdict), name);
-    assert.ok(!html.includes('verdict-yes'), name);
-  }
+  const first = of('DEMO-2');
+  same(first, { card: onBoard(first), home: row(pages.demo.home, first), overview: row(overviewPage.view, first), panel: pages.demo.tickets[first.id] });
+  // Here the reviewer would merge: security alone turns it red.
+  const would = of('DEMO-13');
+  assert.equal(would.report.wouldMerge, true);
+  same(would, { card: onBoard(would), panel: pages.demo.tickets[would.id] });
 });

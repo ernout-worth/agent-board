@@ -1,7 +1,7 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { MERGED_HERE, approveButton, conflictPickHtml, conflictUnknownHtml, explainHtml, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, approveButton, conflictPickHtml, conflictUnknownHtml, explainHtml, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, verdictOf, waitsLineHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -67,8 +67,11 @@ function decisionHtml(card, r, d) {
     const left = count ? ` ${count === 1 ? 'One finding is' : `${count} findings are`} still open.` : '';
     const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected.` : ''}`;
     const stays = staysOpenText(card);
+    // What security does to the verdict is said again here: the mark above may be scrolled out of view.
+    const why = verdictOf(card)?.why;
+    const warning = why ? ` ${esc(why)}` : '';
     const waits = card.waitsOn.length ? ` The ticket still waits on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}.` : '';
-    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
+    return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${warning}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
   const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span>${esc(f.title)}</span></label>${explainHtml(f, i)}</li>`).join('');

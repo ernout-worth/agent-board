@@ -227,3 +227,19 @@ test('the page stays where it was scrolled to when the sentence comes and goes',
     delete document.body;
   }
 });
+
+test('the question before a merge says why security turns the verdict red', () => {
+  const asked = (over) => {
+    justMerged.clear();
+    state.data = project();
+    const card = Object.assign(state.data.cards.find((c) => c.key === 'DEMO-13'), over);
+    location.hash = `#/demo/home/${card.id}`;
+    askMerge(card);
+    draw();
+    return /<p id="confirm-text">(.*?)<\/p>/s.exec(element('panel').innerHTML)[1];
+  };
+  assert.match(asked({}), /Security: 1 important finding is still open\./);
+  assert.match(asked({ securityCurrent: false }), /The security report is about an older commit, so the board can’t tell if its important finding is fixed\./);
+  assert.match(asked({ securityReport: null, securityCurrent: false, securityUnreadable: true }), /The security report can’t be read/);
+  assert.doesNotMatch(asked({ securityReport: null, securityCurrent: false }), /ecurity/);
+});
