@@ -9,12 +9,16 @@ import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests, requestsOnPage } from './requests.mjs';
 import { readChoiceFiles } from './choices.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
+import { readDesigns } from './designs.mjs';
 import { readPlans } from './start.mjs';
 import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.mjs';
 import { reviewStats } from './review-stats.mjs';
 
 /** A project that has no repository yet works from its own folder in data/. */
 export const dirOf = (project, root) => project.dir ?? join(root, 'data', project.id);
+
+/** Where the designs of a project are: its own folder in data/, and the one config.json names, if any. */
+export const designPlaces = (project, root) => ({ own: join(root, 'data', project.id, 'designs'), configured: project.designs ? join(dirOf(project, root), project.designs) : null });
 
 /** A map that is not in the repository yet. */
 export const mapFile = (root, id) => join(root, 'data', id, 'map.md');
@@ -41,7 +45,8 @@ export async function readGitHub({ repo, account }) {
 export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
   const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id), readApprovals(root, project.id), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id), readReviewAnswers(root, project.id), readChoiceFiles(root, project.id)]);
-  return { ...sessions, reports: review.reports, security: review.security, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices], briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  const found = await readDesigns(designPlaces(project, root), briefs);
+  return { ...sessions, designs: found.designs, reports: review.reports, security: review.security, unreadableSecurity: review.unreadableSecurity, problems: [...review.problems, ...choices.problems], notices: [...review.notices, ...outcomeProblems(plans), ...choices.notices, ...found.notices], briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 export async function readProject(project, root) {
