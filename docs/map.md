@@ -99,7 +99,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -176,6 +176,8 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 
 - D61 Team: Wanneer kijkt de architect terug? Na elk plan waarvan alle tickets dicht zijn, en meteen bij een punt dat belangrijk is of terugkomt (dezelfde soort in hetzelfde bestand als in een eerdere pull request) en nog geen uitkomst heeft. `node team.mjs status` zegt het onder "For the architect"; de lead start dan één terugblik over alles wat wacht, nooit meer dan één tegelijk. Weet het bord iets niet te lezen, dan zegt het dat, en telt dat niet als "niets".
 - D62 Team: Wie kijkt of een punt uit het securityrapport ook elders speelt? Dezelfde terugblik: de architect, met dezelfde uitkomsten. Heeft het project een security specialist, dan leest die een breed ticket met `**Sensitive:** yes` voor het geplaatst wordt, en zet hij het risico in `docs/security.md`.
+- D63 Gegevens op deze computer: Komen testrapporten in de repository? Nee. Ze staan met hun schermafdrukken in data/, ook bij een openbare repository.
+- D64 Team: Wanneer is de tester zeker van een bug? Als iets echt niet werkt of de layout kapot is, volgens een bron die hij noemt, hij het twee keer zag na een verse start, en hij de stappen en het bewijs geeft. Anders kies jij.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]
