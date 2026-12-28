@@ -126,6 +126,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   const { storiesJob } = target;
 
   if (request) {
+    if (request.kind === 'ticket') throw new Error(`Request ${request.n} asks for a ticket. No role is started for it: you write the ticket and show it to the user. See "A request from the board" in team/roles/lead.md.`);
     const who = { adr: 'architect', design: 'designer', specs: 'architect' }[request.tab];
     const tabName = { adr: 'ADR', design: 'Design system', specs: 'Specs' }[request.tab];
     const decision = request.tab === 'specs';

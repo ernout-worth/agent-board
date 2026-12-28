@@ -67,12 +67,12 @@ test('the Security tab is one file: docs/security.md, after Design system; witho
 });
 
 test('a tab of one file shows the document at once, without a list, search field or back link', () => {
-  const d = { repo: 'example/demo', ...demoProject().github() };
+  const d = { repo: 'example/demo' };
   const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}` };
-  const tab = d.docs.find((t) => t.id === 'security');
+  const [tab] = readDocs({ defaultBranchRef: { name: 'main' }, rules: blob('# Rules\n\n## One part\n\nText.') }, 'example/demo', [{ id: 'rules', name: 'Rules', path: 'docs/rules.md' }]);
   const html = docsHtml(d, { project: 'demo' }, tab, null, '', ui);
-  for (const part of ['How security works', 'Risks and what we do about them', 'Sensitive data', 'Open']) assert.match(html, new RegExp(part));
-  assert.match(html, /blob\/main\/docs\/security\.md/);
+  assert.match(html, /One part/);
+  assert.match(html, /blob\/main\/docs\/rules\.md/);
   assert.doesNotMatch(html, /doc-q|m-back|docs-groups/);
 });
 
@@ -299,7 +299,7 @@ test('the list and the Security file start with the head of their screen', () =>
   const d = { repo: 'example/demo', name: 'Demo', ...demoProject().github() };
   const [adr, , security] = d.docs;
   assert.match(docsHtml(d, { project: 'demo' }, adr, null, '', uiOf({})), /^<div class="docs docs-cards"><header class="screen-head"><h1>ADR<\/h1>/);
-  assert.match(docsHtml(d, { project: 'demo' }, security, null, '', uiOf({})), /^<div class="docs"><header class="screen-head"><h1>Security<\/h1>/);
+  assert.match(docsHtml(d, { project: 'demo' }, security, null, '', uiOf({})), /^<div class="docs docs-security"><header class="screen-head"><h1>Security<\/h1>/);
   assert.doesNotMatch(docsHtml(d, { project: 'demo' }, adr, adr.docs[0].name, '', uiOf({})), /screen-head/);
 });
 

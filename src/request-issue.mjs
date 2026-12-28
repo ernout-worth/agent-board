@@ -28,6 +28,13 @@ export function requestBody({ repo, request }) {
       `Map: [\`${request.path}\`](${blob(repo, request.path)})`,
     ].join('\n\n');
   }
+  if (request.kind === 'ticket') {
+    return [
+      'A request from the agent board: make a ticket for a measure in the threat model.',
+      request.text,
+      `Threat model: [\`${request.path}\`](${blob(repo, request.path)})`,
+    ].join('\n\n');
+  }
   if (request.tab === 'specs') {
     return [
       `A request from the agent board: ${ASKS[request.kind].verb} a decision on the Specs tab.`,

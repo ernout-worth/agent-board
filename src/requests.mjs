@@ -5,6 +5,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseMap } from '../public/map.js';
+import { parseSecurity } from '../public/security.js';
 import { readJsonDir, saveJson, saveNext } from './store.mjs';
 import { privateOnly } from './private-only.mjs';
 import { ASKS, isWithdrawn, linkedAdr, MAX_REQUEST, RUNNING, TAB_KINDS } from '../public/request.js';
@@ -55,7 +56,7 @@ export function requestsOnPage(requests, prs = [], repo = null) {
     const state = requestState(r, prs);
     if (state === 'merged' || state === 'dropped') return [];
     const pr = prs.find((p) => p.number === r.pr);
-    return [{ n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, choice: r.choice ?? null, advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: r.pr ? { number: r.pr, url: pr?.url ?? null } : null }];
+    return [{ n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: r.pr ? { number: r.pr, url: pr?.url ?? null } : null }];
   });
 }
 
@@ -97,6 +98,27 @@ function answerFrom({ map, requests, running, body, now }) {
   return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'answer', tab: 'specs', path: asked.file ?? MAP_FILE, ...(map.folder && { folder: true }), version: map.version ?? null, question: asked.item, title, choice: picked?.text ?? null, advised: Boolean(picked?.advised), own, text: picked?.text ?? own, at: now.toISOString(), issue: null, pr: null, status: 'new' };
 }
 
+/** The text of a file of the project, made safe to put in an issue or a message: no HTML, no code marks, and no name that is told. */
+const plain = (s) => String(s).replace(/[<>`]/g, '').replace(/@(?=\w)/g, '@\u200b').replace(/\s+/g, ' ').trim();
+
+const SECURITY_FILE = 'docs/security.md';
+
+/** A click on "Make ticket": the measure is in the threat model as the page showed it, has no ticket, and nobody asked for one already. */
+function ticketFrom({ docs, requests, running, body, now }) {
+  const doc = docs.find((t) => t.id === 'security')?.docs[0];
+  if (!doc?.text) throw new Error('docs/security.md is not there any more, or could not be read. Read the page again.');
+  if (doc.version !== body.version) throw new Error('The threat model changed since you opened it. Read it again.');
+  const risk = parseSecurity(doc.text).risks.find((r) => r.number !== null && r.number === body.risk);
+  const measure = risk?.measures.find((m) => m.text === body.measure);
+  if (!measure) throw new Error('This measure is not in the threat model any more. Read the page again.');
+  if (measure.odd) throw new Error('The board could not read the state of this measure. Fix its line in docs/security.md first.');
+  if (measure.state !== null) throw new Error('This measure has a ticket or is built already. Read the page again.');
+  if (requests.some((r) => r.kind === 'ticket' && r.risk === risk.number && r.measure === measure.text && running(r))) throw new Error('A ticket for this measure is asked already.');
+  const title = `Risk ${risk.number}: ${plain(measure.text)}`.slice(0, 200);
+  const text = `Write a ticket for this measure against risk ${risk.number} (“${plain(risk.title)}”): ${plain(measure.text)}`;
+  return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'ticket', tab: 'security', path: SECURITY_FILE, version: doc.version, risk: risk.number, measure: measure.text, title, text, at: now.toISOString(), issue: null, pr: null, status: 'new' };
+}
+
 /** A click on "Ask for a short version": the document is as the page showed it, has none, and nobody is at it already. */
 function shortFrom({ docs, requests, running, body, now }) {
   const { tab, path, version } = body;
@@ -114,12 +136,14 @@ function shortFrom({ docs, requests, running, body, now }) {
  * Checks a click on fresh data and makes the request to save, or throws with the reason in plain words.
  * `docs` are the tabs of the project as GitHub has them now; `map` is its docs/map.md; `requests` the ones on disk; `prs` the pull requests.
  * A click on a decision in the specs is `{ kind, tab: 'specs', decision, line, text }`; on a document `{ kind, tab, path, version, text }`;
- * an answer to an open question in the specs `{ kind: 'answer', tab: 'specs', question, choice, own }`.
+ * an answer to an open question in the specs `{ kind: 'answer', tab: 'specs', question, choice, own }`; a ticket for a measure
+ * `{ kind: 'ticket', tab: 'security', risk, measure, version }`.
  */
 export function requestFrom({ docs = [], map = null, requests = [], prs = [], body = {}, now = new Date() }) {
   const { kind, tab, path, version } = body;
   const running = (r) => RUNNING.includes(requestState(r, prs));
   if (kind === 'answer') return answerFrom({ map, requests, running, body, now });
+  if (kind === 'ticket') return ticketFrom({ docs, requests, running, body, now });
   if (kind === 'short') return shortFrom({ docs, requests, running, body, now });
   if (!TAB_KINDS[tab]) throw new Error('Open a document on the ADR or Design system tab, or a decision on the Specs tab, first.');
   if (kind === 'withdraw' && tab === 'design') throw new Error('A design rule can be changed or deleted, not withdrawn.');
@@ -171,6 +195,20 @@ export function requestInstructions({ project, request, boardDir }) {
         request.choice ? `They chose "${request.choice}"${request.advised ? ' (the option the team advised)' : ' (not the option the team advised)'}.` : `They wrote their own answer, in their words: ${request.own}`,
         ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
         `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that moves this question to the decisions, and for nothing else.`,
+      ].join('\n'),
+      after: `node team.mjs request-taken ${project.id} ${request.n}`,
+    };
+  }
+  if (request.kind === 'ticket') {
+    return {
+      kind: 'request',
+      project: project.id,
+      n: request.n,
+      message: [
+        `The user asked on the agent board for a ticket for a measure in the threat model: ${request.text}`,
+        `File: \`${request.path}\`${link(request.path)}.`,
+        ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
+        `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. Write the ticket and show it to the user before you place it. This is not the go to place it, and not a go to merge.`,
       ].join('\n'),
       after: `node team.mjs request-taken ${project.id} ${request.n}`,
     };
@@ -237,14 +275,17 @@ const asking = new Set();
  * Whether it also becomes an issue is decided here, on that same fresh read: only when GitHub says `isPrivate` is exactly `true`.
  * Unknown, `false` or anything else stays on this computer. Nothing in `body` can choose it: only the fields checked by `requestFrom` are read.
  * `load` reads GitHub, `create` makes the issue (and gives its number), `save` writes the file.
+ * `securityRole`: the security specialist works on this project. Without that, or with a repository that is not private,
+ * there is no threat model and so no ticket for a measure.
  */
-export async function askAbout({ project, body, load, list, save, create }) {
+export async function askAbout({ project, body, load, list, save, create, securityRole = false }) {
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
   const entry = await load();
   if (entry.error) throw new Refused(entry.error);
   const { docs = [], prs = [], isPrivate, map = null, mapUnread = null } = entry.data ?? {};
   // Both kinds of click on the Specs tab are checked against the map: unread is not the same as not there.
   if (body.tab === 'specs' && mapUnread) throw new Refused(mapUnread);
+  if (body.kind === 'ticket' && !(securityRole && isPrivate === true)) throw new Refused('A ticket for a measure is only asked for a project with a private repository and the security specialist on.');
   // A decision and the ADR it links to hold each other, so a click on either waits for the other one that is being saved.
   const key = `${project.id}/${body.tab === 'specs' ? 'adr' : body.tab}/${body.tab === 'adr' || body.tab === 'specs' ? '' : body.path}`;
   if (asking.has(key)) throw new Refused('Your other request is still being saved. Try again in a moment.');

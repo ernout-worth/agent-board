@@ -615,6 +615,7 @@ const askForChange = (project, body) =>
   askAbout({
     project,
     body,
+    securityRole: roleOn(project, 'security'),
     load: () => fromGitHub(project, true),
     list: async () => (demo ? demo.requests() : await readRequests(here, project.id)),
     save: async (request) => (demo ? demo.request(request) : await writeRequest(here, project.id, request)),
