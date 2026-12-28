@@ -19,6 +19,7 @@ const element = (id) => {
       querySelectorAll: () => [],
       focus() {},
       click() {},
+      getBoundingClientRect: () => ({ top: 0, height: 0 }),
     };
     elements.set(id, at);
   }
@@ -163,7 +164,7 @@ const rowsOf = (...rows) => {
   };
   const items = rows.map(([own, waitsOn]) => {
     const links = [link(own, true), ...(waitsOn ? [link(waitsOn, false)] : [])];
-    return { links, querySelector: (selector) => find(links, selector) };
+    return { links, querySelector: (selector) => find(links, selector), getBoundingClientRect: () => ({ top: 0, height: 0 }) };
   });
   const view = element('view');
   const before = { querySelector: view.querySelector, querySelectorAll: view.querySelectorAll };

@@ -4,7 +4,8 @@ import { kindOf } from './diagrams.js';
 import { approveHtml } from './approve.js';
 import { questionsHtml, strayHtml } from './questions.js';
 import { esc, markdown } from './markdown.js';
-import { $, ago, foldsOf, href, ic, inlineMd, load, loadOverview, refTo, render, sayHtml, state, textOfFile } from './shared.js';
+import { choicePlace, focusNextRow, rowLeft, rowPlace } from './merged.js';
+import { $, ago, foldsOf, href, ic, inlineMd, load, loadOverview, refTo, render, route, sayHtml, state, textOfFile } from './shared.js';
 
 export const fileItem = (b, f) => `file/${b.slug}/${f.name}`;
 export const briefTag = (b) => `<span class="tag ${b.status === 'approved' ? 'state-done' : 'waits'}">${b.status === 'approved' ? 'Approved' : 'Draft'}</span>`;
@@ -134,6 +135,8 @@ export async function changeFile(slug, action, body) {
 async function answerAct(qa, choice, own) {
   if (answerDraft.busy) return;
   const key = `${qa.dataset.to}|${qa.dataset.q}`;
+  // Of what is answered here only a choice is a row that leaves: a question of a brief, a review or the map stays where it is.
+  const place = qa.dataset.to.includes('/choices/') ? choicePlace(qa.dataset.to) : -1;
   answerDraft.busy = true;
   answerDraft.errors = {};
   answerDraft.inRow = null;
@@ -158,8 +161,26 @@ async function answerAct(qa, choice, own) {
   render();
   // A choice that is answered no longer counts, so the number at "Overview" is read again.
   if (sent) loadOverview();
-  // The line that says what you chose gets the focus, so a keyboard user hears it.
-  if (sent) $(`${qa.dataset.scope}said-${qa.dataset.key}`)?.focus();
+  if (!sent) return backTo(qa.dataset, choice);
+  // A choice that left "Waiting for you" doesn't take you along. An answer that stays in its place gets the focus, so a keyboard user hears it.
+  if (!movedOn(qa.dataset.to, place, () => choicePlace(qa.dataset.to))) $(`${qa.dataset.scope}said-${qa.dataset.key}`)?.focus();
+}
+
+/** When the row at `place` of "Waiting for you" on Home is gone, the keyboard goes on as after a merge. Says whether it did. */
+function movedOn(to, place, placeNow) {
+  if (place < 0) return false;
+  const r = route();
+  if (r.view !== 'home' || r.item || r.project !== to.split('/')[0] || placeNow() >= 0) return false;
+  focusNextRow(place);
+  return true;
+}
+
+/** A refused answer: the redraw took the keyboard off the control that sent it, so it goes back there, and the page does not move. */
+function backTo({ to, q, scope }, choice) {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const qa = [...document.querySelectorAll('.qa[data-to]')].find((x) => x.dataset.to === to && x.dataset.q === q && x.dataset.scope === scope);
+  const control = choice === undefined ? qa?.querySelector('textarea') : [...(qa?.querySelectorAll('[data-answer-choice]') ?? [])].find((x) => x.dataset.answerChoice === choice);
+  control?.focus({ preventScroll: true });
 }
 
 /** Is the choice at `to` (`project/choices/n`), with this question, among what was read of project `d`? */
@@ -197,6 +218,9 @@ async function approveAct(box, step) {
     $(step === 'ask' ? `${id}-yes` : id)?.focus();
     return;
   }
+  // Only a brief's own window has a scope. Its row on Home, under the window, leaves all the same.
+  const url = href({ project: to.split('/')[0], view: 'home', item: `brief-${to.split('/').pop()}` });
+  const place = box.dataset.scope ? rowPlace(url) : -1;
   approveDraft.busy = true;
   approveDraft.errors = {};
   render();
@@ -213,8 +237,11 @@ async function approveAct(box, step) {
   approveDraft.asking = null;
   await load();
   render();
-  // Say where it went: the line that says you approved it, or the button again with what went wrong.
-  $(sent ? `${id}-said` : id)?.focus();
+  // What you approved stays where the button was, on Home too, so the keyboard goes to the line that says so, or back to the button.
+  if (!sent) return $(id)?.focus();
+  // A row that left under the window counts when the window closes.
+  if (place >= 0 && rowPlace(url) < 0) rowLeft(url, place);
+  $(`${id}-said`)?.focus();
 }
 
 // Answers are given on Home and in a brief's own window, so both listen.
