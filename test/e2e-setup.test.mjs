@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import config from '../playwright.config.mjs';
-import { checkChrome, e2ePort, NO_CHROME } from '../e2e/setup.mjs';
+import { checkChrome, e2ePort, LOCAL_ONLY, NO_CHROME } from '../e2e/setup.mjs';
 import { demoProject } from './demo.mjs';
 
 test('the demo of the tests has a port of its own, never one of a board', () => {
@@ -33,7 +33,7 @@ test('without Chrome one sentence says so', async () => {
 test('another failure to start Chrome is passed on, and a browser that starts is closed', async () => {
   await assert.rejects(checkChrome(async () => { throw new Error('crashed'); }), /crashed/);
   let closed = false;
-  await checkChrome(async (options) => (assert.deepEqual(options, { channel: 'chrome' }), { close: async () => (closed = true) }));
+  await checkChrome(async (options) => (assert.deepEqual(options, { channel: 'chrome', args: LOCAL_ONLY }), { close: async () => (closed = true) }));
   assert.ok(closed);
 });
 

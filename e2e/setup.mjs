@@ -19,7 +19,7 @@ export const NO_CHROME = 'Google Chrome is not on this computer: install it your
 export async function checkChrome(launch) {
   let browser;
   try {
-    browser = await launch({ channel: 'chrome' });
+    browser = await launch({ channel: 'chrome', args: LOCAL_ONLY });
   } catch (e) {
     if (!/distribution 'chrome' is not found/i.test(e.message)) throw e;
     const error = new Error(NO_CHROME);
