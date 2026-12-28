@@ -10,6 +10,7 @@ The rules every screen of the board follows. A new screen reads them first; the 
 ## Screens
 - [Every screen starts with its title and two sentences on what it is](screen-head.md)
 - [One card per decision or rule, one row per ticket](cards-and-rows.md)
+- [One design, one status](one-design-one-status.md)
 - [The second row of tabs never looks like the first](second-tabs.md)
 - [Every screen works narrow and dark](narrow-and-dark.md)
 

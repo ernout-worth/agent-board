@@ -147,14 +147,14 @@ test('a path out of the folder of a design is refused, also by way of a link', a
 test('the tab shows each design with its name and sketches, and an address with a design opens its sketch', async (t) => {
   const own = await folder(t, { 'a & b #1?/x y%.html': 'x', 'other/x y%.html': 'y' });
   const { designs } = await readDesigns({ own, configured: null });
-  const d = { id: 'shop', designs };
-  const page = designsHtml(d, { project: 'shop', view: 'designs' });
-  assert.match(page, /<h2>a &amp; b #1\?<\/h2>[\s\S]*<h2>other<\/h2>/);
+  const d = { id: 'shop', name: 'Shop', designs };
+  const show = (item) => designsHtml(d, { project: 'shop', view: 'designs', item });
+  const page = show('a & b #1?');
+  for (const title of ['<strong>a &amp; b #1?</strong>', '<strong>other</strong>']) assert.ok(page.includes(title), title);
   assert.ok(page.includes('src="/designs/shop/a%20%26%20b%20%231%3F/x%20y%25.html"'), page);
-  assert.ok(page.includes('href="#/shop/designs/other%2Fx%20y%25.html"'), page);
+  assert.ok(show('other').includes('href="#/shop/designs/other%2Fx%20y%25.html"'), show('other'));
   const open = screenOf(d, 'other/x y%.html');
   assert.ok(designHtml(open, d).includes('src="/designs/shop/other/x%20y%25.html"'));
-  assert.match(designsHtml({ id: 'shop', designs: [] }, {}), /data\/shop\/designs\//);
 });
 
 test('a sketch opens in the panel of the tab, in whichever design it is', async (t) => {
@@ -192,6 +192,9 @@ test('the server finds the designs by itself and serves a sketch from its own fo
     await put('data/shop/briefs/returns.md', '# Returns\n');
     await put('data/shop/designs/returns/canvas.json', '{ not json');
     await put('data/shop/answers.html', 'not a sketch');
+    await put('data/shop/designs/returns/proposal.md', '# Why returns\n');
+    // A designer of the team at work: the design says so.
+    await put('sessions/a/local_designer.json', JSON.stringify({ sessionId: 'local_designer', title: 'Design: Returns', cwd: join(root, 'shop'), isArchived: false }));
     await put('shop/ux/home.html', '<h1>Home</h1>');
     await put('secret.html', 'secret');
     await symlink(join(root), join(root, 'data/shop/designs/returns/up'));
@@ -210,6 +213,9 @@ test('the server finds the designs by itself and serves a sketch from its own fo
     });
     const data = JSON.parse((await get(port, '/api/projects/shop')).body);
     assert.deepEqual(data.designs.map((d) => [d.id, d.brief, d.screens.map((s) => s.key)]), [['ux', null, ['home.html']], ['returns', 'returns', ['returns/form.html']]]);
+    assert.deepEqual(data.designs.map((d) => [d.id, d.proposal, d.designer]), [['ux', null, false], ['returns', 'proposal.md', true]]);
+    const proposal = await get(port, '/designs/shop/returns/proposal.md');
+    assert.deepEqual([proposal.status, proposal.headers['content-type'], proposal.body], [200, 'text/plain; charset=utf-8', '# Why returns\n']);
     assert.ok(data.notices.some((n) => /canvas\.json of the design returns can’t be read/.test(n)), data.notices.join(' | '));
     const strict = "default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'self'; sandbox";
     for (const [path, text] of [['/designs/shop/home.html', 'Home'], ['/designs/shop/returns/form.html', 'Return form']]) {

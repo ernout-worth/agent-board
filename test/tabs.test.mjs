@@ -5,7 +5,7 @@ import { route, state, viewsOf } from '../public/shared.js';
 import { TABS, tabRows, tabsOf } from '../public/tabs.js';
 
 const DOCS = ['adr', 'design', 'security'].map((id) => ({ id, name: id, docs: id === 'security' ? [{}] : [{}, {}] }));
-const all = { id: 'p', docs: DOCS, feedback: {}, releases: {}, tests: {} };
+const all = { id: 'p', docs: DOCS, feedback: {}, releases: {}, tests: {}, designs: [{}] };
 const bare = { id: 'p', docs: [], feedback: null, releases: null };
 const shape = (tabs) => tabs.map((t) => [t.name, t.screens.map((s) => s.id)]);
 const hrefOf = (view) => `#/p/${view}`;
@@ -23,8 +23,8 @@ test('a project with everything has the six tabs in order, each with its screens
   ]);
 });
 
-test('without documents, feedback and releases there are four tabs, and Context has no second row', () => {
-  assert.deepEqual(shape(tabsOf(bare)), [['Home', ['home']], ['Context', ['specs']], ['Board', ['board', 'stories']], ['Designs', ['designs']]]);
+test('without documents, feedback, designs and releases there are three tabs, and Context has no second row', () => {
+  assert.deepEqual(shape(tabsOf(bare)), [['Home', ['home']], ['Context', ['specs']], ['Board', ['board', 'stories']]]);
   assert.deepEqual(shape(tabsOf(undefined)), shape(tabsOf(bare)));
   assert.equal(tabRows(tabsOf(bare), 'specs', hrefOf).second, '');
 });
@@ -74,7 +74,7 @@ test('every old address opens the same screen, with its tab marked as current', 
     globalThis.location = { hash: `#/p/${address}` };
     assert.equal(route().view, 'home', address);
   }
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'designs']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories']);
 });
 
 test('the link to the page you are on is "page", the tab of another of its screens is "true"', () => {

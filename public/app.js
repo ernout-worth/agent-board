@@ -3,7 +3,7 @@
 import { esc } from './markdown.js';
 import { noteNew } from './brief-view.js';
 import { boardHtml } from './board.js';
-import { designsHtml, fit } from './designs.js';
+import { designsHtml, fit, keepFocus } from './designs.js';
 import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
 import { drawFeedback } from './feedback-tab.js';
 import { homeHtml } from './home.js';
@@ -74,6 +74,7 @@ function render() {
   const html = drawView(d, base);
   if (html !== viewHtml) {
     viewHtml = html;
+    const keepOnDesigns = keepFocus();
     // A redraw while the reason is being typed keeps the cursor where it was.
     const typing = /^(fb-reason|idea-text|req-text|(panel-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
@@ -84,6 +85,7 @@ function render() {
       $(typingId)?.setSelectionRange(...caret);
     }
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
+    keepOnDesigns();
     fit.disconnect();
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }
