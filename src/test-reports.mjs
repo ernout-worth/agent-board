@@ -7,6 +7,9 @@ import { TEST_KINDS } from '../public/kinds.js';
 
 const WIDTHS = [1280, 390];
 const PROOF = ['error', 'test', 'screenshot'];
+// A date alone counts as midnight, so the board would take the report as older than a merge of that day.
+const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/;
+const CLOCK_SLACK = 5 * 60_000;
 const filled = (x) => typeof x === 'string' && x.trim() !== '';
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 
@@ -89,7 +92,9 @@ export function testReportProblems(report, { boardPort = 4317, folder }) {
   for (const k of ['model', 'summary', 'note']) text(report, k);
   if (!noScreens) text(report, 'browser');
   if (!/^[0-9a-f]{40}$/i.test(report.commit)) p.push('"commit" must be a full commit: 40 characters');
-  if (Number.isNaN(Date.parse(report.createdAt))) p.push('"createdAt" must be a date and time');
+  const at = MOMENT.test(report.createdAt) ? Date.parse(report.createdAt) : NaN;
+  if (Number.isNaN(at)) p.push('"createdAt" must be a date and time with a time zone, such as 2026-12-16T10:00:00Z');
+  else if (at > Date.now() + CLOCK_SLACK) p.push('"createdAt" is in the future: take it from the clock of this computer');
   const url = noScreens ? null : urlProblem(report.url, boardPort);
   if (url) p.push(url);
 

@@ -123,8 +123,8 @@ A request file holds what the user chose on the board. It is a go for those fixe
 
 ## Testing
 The tester walks through the screens of a finished epic with invented data and writes a test report. It changes nothing.
-- Start it without asking when `node team.mjs status <project>` names a plan under "For the tester" (the approved brief says that it then tests), with `node team.mjs start tester <project> <brief>`, as in "Starting a role".
-- Start it too when the user asks: without a brief, `node team.mjs start tester <project>`, and put the user's words in place of `<the user's words>`.
+- Start it without asking when `node team.mjs status <project>` names a plan under "For the tester" (the approved brief says that it then tests), with `node team.mjs start tester <project> <brief>`, as in "Starting a role". Plans that were finished before the tester existed are not listed there.
+- Start it too when the user asks: for a plan, older ones too, `node team.mjs start tester <project> <brief>`; otherwise without a brief, `node team.mjs start tester <project>`, and put the user's words in place of `<the user's words>`.
 - One tester at a time per project.
 - After its report, say in one line how many points there are and how many sure bugs stand on Ideas, and that the rest can be picked on the Tests tab.
 - A tester never starts from the board.

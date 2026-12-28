@@ -259,8 +259,11 @@ function testerLines({ lines, project, boardDir, card, brief, cards, commit, tes
   return brief ? `Test: ${brief.name}` : `Test ${testNumber}: ${project.name}`;
 }
 
+/** Only plans that finish from now on wait for the tester; one that was finished before he existed is tested when the user asks. */
+const TESTER_SINCE = Date.parse('2026-12-28T13:36:00Z');
+
 /**
- * What waits for the tester: every plan whose tickets are all closed and that has no test report from after its last merge.
+ * What waits for the tester: every plan whose tickets are all closed, the last of them after `TESTER_SINCE`, and that has no test report from after its last merge.
  * `tests` is what `readTests` gives. A dropped ticket was not built, and a plan without a merge has nothing to walk through.
  */
 export function testerWaiting({ project, cards = [], briefs = [], plans = [], tests = { reports: [], problems: [] } }) {
@@ -268,6 +271,8 @@ export function testerWaiting({ project, cards = [], briefs = [], plans = [], te
     const brief = briefs.find((b) => b.slug === plan.slug && b.epic);
     const tickets = brief ? cards.filter((c) => c.epic === brief.epic && c.number != null) : [];
     if (!tickets.length || tickets.some((c) => c.column !== 'done')) return [];
+    // `movedAt` of a closed ticket is when it was closed.
+    if (!(Math.max(...tickets.map((c) => Date.parse(c.movedAt))) > TESTER_SINCE)) return [];
     const merged = tickets.filter((c) => !c.dropped && c.pr?.state === 'MERGED').map((c) => Date.parse(c.pr.mergedAt));
     const last = Math.max(...merged);
     if (!merged.length || tests.reports.some((r) => r.brief === plan.slug && Date.parse(r.createdAt) > last)) return [];

@@ -16,7 +16,7 @@ const project = { id: 'shop', name: 'Shop', repo: 'example/shop', dir: '/shop' }
 const commit = 'c'.repeat(40);
 const brief = { slug: 'gifts', name: 'Gift cards', status: 'approved', epic: 9, path: '/board/data/shop/briefs/gifts.md', dir: '/board/data/shop/briefs/gifts', body: '## Non-negotiables\n- No real money' };
 const epic = issue(9, 'Epic: gifts', { labels: ['epic'], body: '## Tickets\n- [ ] #1\n- [ ] #2\n- [ ] #3' });
-const closed = (n, title, over) => issue(n, title, { state: 'CLOSED', stateReason: 'COMPLETED', ...over });
+const closed = (n, title, over) => issue(n, title, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: '2027-03-05T10:00:00Z', ...over });
 const merged = (n, at) => pull(10 + n, `S-${n}`, { closes: [n], state: 'MERGED', mergedAt: at });
 const cardsOf = (issues, prs = []) => buildBoard({ repo: 'example/shop', issues: [epic, ...issues], prs, sessions: [], reports: {} }).cards;
 const start = (over) => startInstructions({ role: 'tester', project, target: {}, settings, boardDir: '/board', commit, testNumber: 3, ...over });
@@ -60,30 +60,36 @@ test('the tester is refused without a repository, for a draft brief and for a ti
 });
 
 test('a plan with all tickets closed waits for the tester until there is a report from after the last merge', () => {
-  const cards = cardsOf([closed(1, 'S-1 · One'), closed(2, 'S-2 · Two')], [merged(1, '2026-03-01T10:00:00Z'), merged(2, '2026-03-05T10:00:00Z')]);
+  const cards = cardsOf([closed(1, 'S-1 · One'), closed(2, 'S-2 · Two')], [merged(1, '2027-03-01T10:00:00Z'), merged(2, '2027-03-05T10:00:00Z')]);
   const waits = (reports, over = {}) => testerWaiting({ project: 'shop', cards, briefs: [brief], plans: [{ slug: 'gifts' }], tests: { reports, problems: [] }, ...over });
   const text = statusText({ name: 'Shop', cards, columns: [], tester: waits([]) });
   assert.match(text, /## For the tester\n- Plan Gift cards \(gifts\): all 2 tickets are closed .*node team\.mjs start tester shop gifts/);
   // A report from before the last merge, or about something else, does not count.
-  assert.equal(waits([{ brief: 'gifts', createdAt: '2026-03-03T10:00:00Z' }, { brief: null, createdAt: '2026-03-09T10:00:00Z' }]).length, 1);
-  const tested = waits([{ brief: 'gifts', createdAt: '2026-03-06T10:00:00Z' }]);
+  assert.equal(waits([{ brief: 'gifts', createdAt: '2027-03-03T10:00:00Z' }, { brief: null, createdAt: '2027-03-09T10:00:00Z' }]).length, 1);
+  const tested = waits([{ brief: 'gifts', createdAt: '2027-03-06T10:00:00Z' }]);
   assert.deepEqual(tested, []);
   assert.doesNotMatch(statusText({ name: 'Shop', cards, columns: [], tester: tested }), /For the tester/);
   // Not while a ticket is open, and not for a plan of which nothing was merged.
-  assert.deepEqual(waits([], { cards: cardsOf([closed(1, 'S-1 · One'), issue(2, 'S-2 · Two')], [merged(1, '2026-03-01T10:00:00Z')]) }), []);
+  assert.deepEqual(waits([], { cards: cardsOf([closed(1, 'S-1 · One'), issue(2, 'S-2 · Two')], [merged(1, '2027-03-01T10:00:00Z')]) }), []);
   assert.deepEqual(waits([], { cards: cardsOf([closed(1, 'S-1 · One')]) }), []);
+});
+
+test('a plan that was finished before the tester existed does not wait, one that finishes later does', () => {
+  const at = (first, last) => testerWaiting({ project: 'shop', briefs: [brief], plans: [{ slug: 'gifts' }], cards: cardsOf([closed(1, 'S-1 · One', { closedAt: first }), closed(2, 'S-2 · Two', { closedAt: last })], [merged(1, first), merged(2, last)]) }).length;
+  assert.equal(at('2026-11-01T10:00:00Z', '2026-12-28T10:00:00Z'), 0);
+  assert.equal(at('2026-11-01T10:00:00Z', '2026-12-29T10:00:00Z'), 1);
 });
 
 test('the number is the first free one, and a report that can not be read is said', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'tests-'));
   try {
     assert.deepEqual(await readTests(join(dir, 'none')), { next: 1, reports: [], problems: [] });
-    await writeFile(join(dir, '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2026-03-06T10:00:00Z' }));
+    await writeFile(join(dir, '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2027-03-06T10:00:00Z' }));
     await mkdir(join(dir, '2'));
     await writeFile(join(dir, '4.json'), '{ broken');
     const found = await readTests(dir);
     assert.equal(found.next, 3);
-    assert.deepEqual(found.reports, [{ n: 1, brief: 'gifts', createdAt: '2026-03-06T10:00:00Z' }]);
+    assert.deepEqual(found.reports, [{ n: 1, brief: 'gifts', createdAt: '2027-03-06T10:00:00Z' }]);
     assert.match(testerWaiting({ project: 'shop', tests: found })[0], /Cannot tell for sure.*4\.json/);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -99,7 +105,7 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
       { ...epic, body: '## Tickets\n- [ ] #1', labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: [] } },
       { ...closed(1, 'S-1 · One', { body: '## Click through\n- Open the cart.' }), labels: { nodes: [] }, subIssues: { nodes: [] } },
     ],
-    prs: [{ number: 11, title: 'S-1', url: 'u', state: 'MERGED', body: '', mergedAt: '2026-03-01T10:00:00Z', headRefName: 'b', headRefOid: 'a', closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'example/shop' } }] }, commits: { nodes: [] } }],
+    prs: [{ number: 11, title: 'S-1', url: 'u', state: 'MERGED', body: '', mergedAt: '2027-03-01T10:00:00Z', headRefName: 'b', headRefOid: 'a', closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'example/shop' } }] }, commits: { nodes: [] } }],
   });
   try {
     for (const f of ['team.mjs', 'src', 'public', 'team']) await cp(new URL(`../${f}`, import.meta.url), join(dir, f), { recursive: true, filter: (from) => !from.endsWith('my-rules.md') });
@@ -108,7 +114,7 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
     for (const d of ['briefs', 'plans/gifts', 'tests', 'none']) await mkdir(join(data, d), { recursive: true });
     await writeFile(join(data, 'briefs', 'gifts.md'), '# Gift cards\n\nStatus: approved\nEpic: #9\n');
     await writeFile(join(data, 'plans', 'gifts', 'plan.md'), '# Plan\n');
-    await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2026-02-01T10:00:00Z' }));
+    await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2027-02-01T10:00:00Z' }));
     const env = { ...process.env, PATH: gh.path, AGENT_BOARD_SESSIONS: join(data, 'none') };
     const run = (...args) => new Promise((resolve, reject) => execFile(process.execPath, ['team.mjs', ...args], { cwd: dir, env, timeout: 30_000 }, (e, out, err) => (e ? reject(new Error(err)) : resolve(out))));
     assert.match(await run('status', 'shop'), /## For the tester\n- Plan Gift cards \(gifts\)/);
@@ -117,6 +123,12 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
     assert.match(prompt, /S-1 · One: \S+\n  - Open the cart\./);
     assert.match(prompt, /tests\/2\.json/);
     assert.match(prompt, /port 4999 or 4317/);
+    await writeFile(join(data, 'tests', '2.json'), JSON.stringify({ brief: 'gifts', createdAt: '2027-03-06T10:00:00Z' }));
+    assert.doesNotMatch(await run('status', 'shop'), /For the tester/);
+    const silent = await fakeGh({ isPrivate: false });
+    env.PATH = silent.path;
+    await assert.rejects(run('start', 'tester', 'shop'), /GitHub could not be read/);
+    await rm(silent.bin, { recursive: true, force: true });
   } finally {
     await rm(dir, { recursive: true, force: true });
     await rm(gh.bin, { recursive: true, force: true });
