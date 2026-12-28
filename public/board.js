@@ -12,7 +12,7 @@ function cardHtml(card, r) {
   if (card.column === 'prereview' && card.reviewers[0] && !card.reviewers[0].isArchived) bits.push('<span class="tag">Reviewer started</span>');
   if (card.waitsOn.length) bits.push(`<span class="tag waits">Waits on ${esc(card.waitsOn.map((d) => d.key ?? d.ref).join(', '))}</span>`);
   if (card.fix && card.column === 'building') bits.push(`<span class="tag waits">${card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for'}</span>`);
-  if (card.leftOpen || card.wontClose) bits.push(openMarksHtml(card));
+  if (card.leftOpen || card.wontClose || card.closedOpenPr) bits.push(openMarksHtml(card));
   if (card.dropped) bits.push('<span class="tag">Not planned</span>');
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
   if (quiet > 86_400_000) bits.push(`<span class="tag waits">Agent last active ${esc(ago(agent.lastActivityAt))}</span>`);
