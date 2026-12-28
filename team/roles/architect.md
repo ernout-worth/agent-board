@@ -104,6 +104,7 @@ Started with `node team.mjs start architect <project> lookback`: a plan is finis
 
 ## A request from the board
 Started with `node team.mjs start architect <project> request <n>`: the user asked on the board to change, withdraw or delete one document, to write a short version for one (kind `short`), or answered an open question. An ADR request comes to you, and so does a request on a decision in the specs (`docs/map.md` or a file in `docs/map/`: the request names it) and an answer to an open question there.
+- An answer often goes along with a ticket instead: then its coder moves the question to the decisions, and you are not started for it. The user's click is still the go for that one line in the map only.
 - This is one pull request on that document, nothing more. The steps above for a brief, a plan and tickets do not apply, and "You don't build" does not stop you here: you make the change.
 - Do what the prompt says the request is, in the document's own language and style, and change nothing else. Does the map link to it? Then change the map in the same pull request.
 - A decision in the specs: **Change** rewrites its line under `# Decisions`; **Withdraw** moves the line to `# Withdrawn`, with "Ingetrokken op <date>: <reason>." at the end (see "The map"). Does the decision link to an ADR? Then that ADR changes in the same pull request, withdrawn the same way for a withdrawal. Check the map with `node team.mjs map` before you push.

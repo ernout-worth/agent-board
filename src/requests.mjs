@@ -42,6 +42,12 @@ export async function markRequest(root, id, n, patch) {
  * number or "none"; whether it was merged is what GitHub says (`prs` are the pull requests the board reads).
  */
 export function requestState(request, prs = []) {
+  const state = storedState(request, prs);
+  // An answer that went along with a ticket is not asked again when that pull request is closed without a merge: it waits for the next one.
+  return state === 'closed' && request.kind === 'answer' && request.ticket ? 'taken' : state;
+}
+
+function storedState(request, prs) {
   if (request.status === 'dropped') return 'dropped';
   if (request.status !== 'pr') return request.status === 'taken' ? 'taken' : 'new';
   const pr = prs.find((p) => p.number === request.pr);
@@ -50,13 +56,27 @@ export function requestState(request, prs = []) {
   return 'pr';
 }
 
+/**
+ * The card of the ticket an answer goes along with, while that ticket can still carry it, or null. A closed ticket carries nothing:
+ * the answer waits again. Without any ticket on the board (GitHub was not read) the link stays, with the number only.
+ */
+export function carrierOf(request, cards = []) {
+  if (request.kind !== 'answer' || !request.ticket) return null;
+  const card = cards.find((c) => c.number === request.ticket);
+  if (card) return card.column === 'done' ? null : card;
+  return cards.some((c) => c.number != null) ? null : { number: request.ticket };
+}
+
 /** What the page gets: the requests that matter for it, each with its state and its pull request. */
-export function requestsOnPage(requests, prs = [], repo = null) {
+export function requestsOnPage(requests, prs = [], repo = null, cards = []) {
   return requests.flatMap((r) => {
     const state = requestState(r, prs);
     if (state === 'merged' || state === 'dropped') return [];
     const pr = prs.find((p) => p.number === r.pr);
-    return [{ n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: r.pr ? { number: r.pr, url: pr?.url ?? null } : null }];
+    const card = state === 'taken' ? carrierOf(r, cards) : null;
+    // A pull request that did not carry the answer to a merge is not shown with it.
+    const linked = state !== 'taken' && r.pr;
+    return [{ ...(card && { ticket: { number: card.number, id: card.id ?? null, key: card.key ?? null, name: card.name ?? null } }), n: r.n, kind: r.kind, tab: r.tab, path: r.path, version: r.version, decision: r.decision ?? null, line: r.line ?? null, linked: r.linked ?? null, question: r.question ?? null, ...(r.kind === 'ticket' && { risk: r.risk, measure: r.measure }), choice: r.choice ?? null, advised: r.advised ?? false, own: r.own ?? '', title: r.title, text: r.text, at: r.at, state, issue: r.issue ? { number: r.issue, url: repo ? `https://github.com/${repo}/issues/${r.issue}` : null } : null, pr: linked ? { number: r.pr, url: pr?.url ?? null } : null }];
   });
 }
 
@@ -250,6 +270,31 @@ export function takenPatch(request, now = new Date()) {
   return { status: 'taken', takenAt: now.toISOString() };
 }
 
+/**
+ * The patch for `answer-ticket`: a taken answer goes along with one ticket that is not started yet. `card` is that ticket on the board,
+ * or `none` to take the answer off its ticket. `prs` and `cards` are what the board reads now.
+ */
+export function ticketPatch(request, card, cards = []) {
+  if (!request) throw new Error('There is no such request.');
+  if (request.kind !== 'answer') throw new Error(`Request ${request.n} is not an answer to an open question, so it goes along with no ticket.`);
+  const state = requestState(request, prsOf(cards));
+  if (state !== 'taken') throw new Error(`Only an answer that is taken can go along with a ticket. Request ${request.n} is ${state}.`);
+  const off = { status: 'taken', ticket: null, pr: null };
+  if (card === 'none') {
+    if (!request.ticket) throw new Error(`Request ${request.n} goes along with no ticket.`);
+    return off;
+  }
+  const held = carrierOf(request, cards);
+  if (held) throw new Error(`Request ${request.n} goes along with ${held.key ?? `#${held.number}`} already. An answer goes along with one ticket. To move it, first: node team.mjs answer-ticket <project> ${request.n} none`);
+  if (card?.number == null) throw new Error('That is not a ticket.');
+  if (card.column !== 'ready') throw new Error(`${card.key ?? `#${card.number}`} is started or done already. An answer goes along with a ticket that is still to be started.`);
+  return { ...off, ticket: card.number };
+}
+
+/** The answers that go along with one of these tickets (their numbers), or with this pull request. */
+export const answersAlong = (requests, numbers, pr = null) => requests
+  .filter((r) => r.kind === 'answer' && r.status !== 'dropped' && (numbers.includes(r.ticket) || (pr != null && r.pr === pr)));
+
 /** The patch for `request-pr`: a pull request number, or `none` when the user does not want it any more. */
 export function prPatch(request, arg, now = new Date()) {
   if (!request) throw new Error('There is no such request.');
@@ -260,10 +305,28 @@ export function prPatch(request, arg, now = new Date()) {
   return { status: 'pr', pr: Number(arg) };
 }
 
-/** One line per request that waits for the lead, for `open` and `status`. */
-export const waitingRequests = (requests) => requests
-  .filter((r) => r.status === 'new' || r.status === 'taken')
-  .map((r) => `#${r.n} ${ASKS[r.kind].button} "${r.title}" (${r.kind === 'answer' ? `open question in ${r.path}` : r.tab === 'specs' ? `decision ${r.decision} in ${r.path}` : r.path}): ${r.status === 'new' ? 'not picked up yet' : 'taken, no pull request yet'}`);
+/** Every pull request the cards of the board name. */
+export const prsOf = (cards) => cards.flatMap((c) => [c.pr, ...(c.otherPrs ?? [])]).filter(Boolean);
+
+/** Where a waiting request stands, in the words of `status`, or null when there is nothing for the lead to do. */
+function waitingFor(r, cards) {
+  // A pull request that carried an answer is on the card of its ticket.
+  const state = requestState(r, prsOf(cards));
+  if (state === 'new') return 'not picked up yet';
+  if (state !== 'taken') return null;
+  if (r.kind !== 'answer') return 'taken, no pull request yet';
+  const card = carrierOf(r, cards);
+  if (card) return card.pr?.state === 'OPEN' ? `${card.key ?? `#${card.number}`} has PR #${card.pr.number} open: node team.mjs request-pr <project> ${r.n} ${card.pr.number}` : null;
+  return r.ticket
+    ? `its ticket #${r.ticket} is closed or gone, so it goes along with no ticket: look whether the map has it. If not: node team.mjs answer-ticket <project> ${r.n} <ticket>`
+    : 'taken, goes along with no ticket yet';
+}
+
+/** One line per request that waits for the lead, for `open` and `status`. `cards` and `prs` are what the board reads. */
+export const waitingRequests = (requests, cards = []) => requests.flatMap((r) => {
+  const waits = waitingFor(r, cards);
+  return waits ? [`#${r.n} ${ASKS[r.kind].button} "${r.title}" (${r.kind === 'answer' ? `open question in ${r.path}` : r.tab === 'specs' ? `decision ${r.decision} in ${r.path}` : r.path}): ${waits}`] : [];
+});
 
 /** Said to the user in plain words; the server answers it with a 409. */
 export class Refused extends Error {}

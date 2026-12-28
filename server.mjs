@@ -228,7 +228,7 @@ async function projectData(project, force, wait, asked = null) {
     plans: local.plans,
     reviewStats: reviewStats(local),
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
-    requests: requestsOnPage(local.requests, prs, project.repo),
+    requests: requestsOnPage(local.requests, prs, project.repo, board.cards),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),

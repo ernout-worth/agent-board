@@ -86,13 +86,21 @@ export function signalHtml(r, ago, { id = 'req-said', about = 'this' } = {}) {
   return `<p class="signal" id="${esc(id)}" tabindex="-1">${asked} ${rest}</p>`;
 }
 
-/** After the click on an answer: what the team does now, as plain text. It goes in the line "You chose …", which says what you chose and when. */
-export function answerSays(r) {
+/**
+ * After the click on an answer: where the answer is, as markup. It goes in the line "You chose …", which says what you chose and when.
+ * `ticketHref` gives the address of a card, for an answer that goes along with a ticket (`r.ticket`).
+ */
+export function answerSaysHtml(r, ticketHref) {
   const issue = r.issue ? ` Issue #${r.issue.number} holds it on GitHub.` : '';
+  const waits = 'Your answer is noted. It goes along with the next pull request that changes the specs.';
+  const carrier = () => {
+    const name = esc([r.ticket.key, r.ticket.name].filter(Boolean).join(' · ') || `#${r.ticket.number}`);
+    return `Your answer is noted. It goes along with ticket ${r.ticket.id && ticketHref ? `<a href="${esc(ticketHref(r.ticket.id))}">${name}</a>` : name}.`;
+  };
   const rest = {
-    new: 'The team makes a pull request that moves it to the decisions. A lead that watches the board hears it now; otherwise at the next /team.',
-    taken: 'The team is making a pull request that moves it to the decisions.',
-    pr: `PR #${r.pr?.number} waits for you. The question moves to the decisions once you merge it.`,
+    new: `${waits} A lead that watches the board hears it now; otherwise at the next /team.`,
+    taken: r.ticket ? carrier() : waits,
+    pr: `PR #${esc(r.pr?.number)} waits for you. The question moves to the decisions once you merge it.`,
   }[r.state] ?? '';
   return `${rest}${issue}`;
 }

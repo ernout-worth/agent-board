@@ -374,6 +374,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
  */
 function holdTogether(cards) {
   const builtBy = (card) => {
+    // The issue of a request is no ticket: a pull request that closes it too, for an answer that went along, makes no bundle of it.
+    if (card.labels?.includes('board-request')) return null;
     if (card.pr && card.pr.state !== 'CLOSED') return `pr-${card.pr.number}`;
     // The newest session that is named after this ticket: one started for it alone takes it out of the bundle.
     const session = card.key && card.sessions.find((s) => !s.isArchived && startKeys(s.title).has(card.key.toUpperCase()));
