@@ -9,7 +9,12 @@ import { buildBoard, parseBrief } from '../src/board.mjs';
 import { parseMap } from '../public/map.js';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { findingHtml, securitySection } from '../public/report-view.js';
-import { findCard, mapSummary, reportProblems, settingsProblems, startInstructions, statusText } from '../src/team.mjs';
+import { execFile } from 'node:child_process';
+import { chmod, mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { roleOf } from '../src/session-titles.mjs';
+import { documentRows, findCard, mapSummary, reportProblems, settingsProblems, startInstructions, statusText } from '../src/team.mjs';
 import { issue, pull, session } from './demo.mjs';
 
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -448,5 +453,51 @@ test('`start security <project> threat-model` runs from the command line', async
     assert.match(got.err, /On has no docs\/security\.md on its default branch yet/);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the job "context" of the architect names its four steps, the map and that open tickets are only listed', () => {
+  const r = startInstructions({ role: 'architect', project: { id: 'x', name: 'Invented', repo: 'o/r' }, target: {}, contextJob: true, settings, boardDir: '/board' });
+  const prompt = message(r);
+  assert.equal(r.title, 'Context: Invented');
+  for (const re of [/1\. Mark the modules on the map, `docs\/map\.md`, by the project's own agreement.*No agreement: mark none/, /2\. Give every ADR and design rule its line `Part:`.*Never a guess/, /3\. Write `## In short`.*node team\.mjs short x/, /4\. List in your report, for every open ticket.*Only list them: change no issue/]) assert.match(prompt, re);
+});
+
+test('the title "Context: <project>" is read back as a session of the architect', () => {
+  assert.deepEqual(roleOf({ title: 'Context: Invented' }), { role: 'architect', job: 'context', about: { name: 'Invented' } });
+});
+
+test('status counts the documents without a short version and without a part, and says nothing without them', () => {
+  const doc = (text, state) => ({ text, short: state ? { state } : null });
+  const tabs = [{ id: 'adr', docs: [doc('# A\n\nPart: Cart\n\nx', 'none'), doc('# B\n\nx', 'step')] }, { id: 'design', docs: [doc('# C\n\nx', 'none'), doc(null, null)] }, { id: 'security', docs: [doc('# S', 'none')] }];
+  const rows = documentRows(tabs, '# Parts\n\n## Cart\n- place: middle, module\n');
+  assert.deepEqual(rows, ['2 of 4 ADRs and design rules have no short version', '2 of 4 ADRs and design rules say no part', '1 of 4 ADRs and design rules could not be read']);
+  const stands = (documents) => statusText({ name: 'Invented', cards: [], columns: [], documents });
+  assert.match(stands(rows), /## Documents without a short version or a part\n- 2 of 4/);
+  assert.doesNotMatch(stands(documentRows([{ id: 'security', docs: [doc('# S', 'none')] }], '')), /Documents without/);
+  assert.match(documentRows([], '', 'GitHub did not answer')[0], /Could not read the documents.*GitHub did not answer/);
+});
+
+test('the commands: "start architect <project> context" and "status" with the documents on GitHub', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'board-context-'));
+  try {
+    const here = fileURLToPath(new URL('..', import.meta.url));
+    for (const n of ['team.mjs', 'src', 'public', 'team']) await cp(join(here, n), join(root, n), { recursive: true });
+    await writeFile(join(root, 'package.json'), '{"type":"module"}');
+    await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', repo: 'o/r' }] }));
+    // A GitHub CLI that only knows an empty repository with one ADR.
+    const bin = join(root, 'bin');
+    await mkdir(bin);
+    const page = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
+    const adr = { entries: [{ name: '0001-a.md', path: 'docs/adr/0001-a.md', type: 'blob', object: { oid: 'a', byteSize: 3, isBinary: false, isTruncated: false, text: '# A' } }] };
+    const repo = JSON.stringify({ data: { repository: { isPrivate: true, issues: page, pullRequests: page, defaultBranchRef: { name: 'main' }, adr } } });
+    await writeFile(join(bin, 'gh'), `#!${process.execPath}\nconst a = process.argv.slice(2).join(' ');\nif (a.startsWith('api graphql')) console.log(${JSON.stringify(repo)});\nelse { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }\n`);
+    await chmod(join(bin, 'gh'), 0o755);
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, AGENT_BOARD_SESSIONS: join(root, 'no-sessions') };
+    const run = async (...args) => (await promisify(execFile)('node', ['team.mjs', ...args], { cwd: root, env })).stdout;
+    assert.match(await run('status', 'demo'), /1 of 1 ADRs and design rules has no short version\n- 1 of 1 ADRs and design rules says no part/);
+    assert.equal(JSON.parse(await run('start', 'architect', 'demo', 'context')).title, 'Context: Demo');
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

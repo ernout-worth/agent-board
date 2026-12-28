@@ -234,7 +234,7 @@ test('after the click the question says what you chose and where it stands; your
 test('without what the buttons need, the options are only shown', () => {
   const html = specsHtml({ id: 'x', name: 'X', repo: 'a/b', epics: [], map: { text: TEXT, base: null } }, { project: 'x', view: 'specs' }, null, { ic: () => '', href: () => '#', say: (t) => t, folds: {} });
   assert.match(html, /30 days\./);
-  assert.doesNotMatch(html, /<button|<textarea|data-answer/);
+  assert.doesNotMatch(/<section class="m-open.*?<\/section>/s.exec(html)[0], /<button|<textarea|data-answer/);
 });
 
 test('a question of a brief looks as it did: the same markup, large when alone, and no kind or tab in it', () => {

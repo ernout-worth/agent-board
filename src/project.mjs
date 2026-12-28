@@ -15,7 +15,7 @@ import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.m
 import { reviewStats } from './review-stats.mjs';
 import { momentReached, setupOf } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
-import { isGitHubTrouble, partNames, roleOn, testerWaiting } from './team.mjs';
+import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
 import { takeReports } from './found-reports.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
@@ -105,7 +105,8 @@ export async function readProject(project, root) {
   let tester = testerWaiting({ project: project.id, cards: board.cards, briefs: local.briefs, plans: local.plans, tests: local.tests });
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];
-  return { tester, adviceRound, securityRole: roleOn(project, 'security'), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft, gh.mapUnread), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  const shownMap = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
+  return { tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */

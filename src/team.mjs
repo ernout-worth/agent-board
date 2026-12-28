@@ -1,6 +1,7 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
+import { partsOf } from '../public/parts.js';
 import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
 import { cutTitle, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
@@ -102,7 +103,7 @@ const ownReport = (project, name) => `Write the report to: \`<your own folder>/d
 
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317 }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317 }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -173,6 +174,20 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       `A draft, if there is one: \`${boardDir}/data/${project.id}/map.md\`. Check every line of it against the repository's docs.`,
       'Write it as `docs/map.md` on a branch of its own.',
       `Check it, in \`${boardDir}\`: \`node team.mjs map ${project.id} <the full path of your docs/map.md>\``,
+      'The user said about commit, push and PR: "<the user\'s go>"',
+    );
+  } else if (role === 'architect' && contextJob) {
+    if (!project.repo) throw new Error('The proposal for modules and short versions goes in the repository, and there is none yet.');
+    title = titleOf('context', project.name);
+    lines.push(
+      'Your job now is one proposal for what the project already has: its modules and short versions. No plan, no tickets.',
+      `1. Mark the modules on the map, \`docs/map.md\`, by the project's own agreement ("The map" in your role file; format \`${boardDir}/team/templates/map.md\`). No agreement: mark none and report it.`,
+      '2. Give every ADR and design rule its line `Part:`, where the file itself makes clear what it is about. Not sure: leave it out and list it in your report. Never a guess.',
+      `3. Write \`## In short\` for every ADR and design rule, from that file and nothing else, then run \`node team.mjs short ${project.id} <the full path of the file>\` in \`${boardDir}\`. A short text says nothing the details do not say.`,
+      '4. List in your report, for every open ticket, which module it belongs to. Only list them: change no issue. The lead adds the line `**Part:**` after the user\'s go. A ticket that is done stays as it is.',
+      '',
+      'One branch and one pull request with all of it, in the project\'s repository. It counts when the user merges it.',
+      `Check the map, in \`${boardDir}\`: \`node team.mjs map ${project.id} <the full path of your docs/map.md>\``,
       'The user said about commit, push and PR: "<the user\'s go>"',
     );
   } else if (role === 'architect' && lookbackJob) {
@@ -280,7 +295,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(`Run in \`${boardDir}\`: \`node team.mjs status ${project.id}\``);
   }
 
-  const own = bundle ? bundle.map(ticketName).join('-') : handoffName({ role, card, brief, mapJob, lookbackJob, storiesJob, request, testNumber });
+  const own = bundle ? bundle.map(ticketName).join('-') : handoffName({ role, card, brief, mapJob, contextJob, lookbackJob, storiesJob, request, testNumber });
   if (own) {
     const tickets = card ? (bundle ?? [card]).flatMap((c) => [c, ...c.dependsOn]) : [];
     const wanted = [own, ...tickets.flatMap((c) => [ticketName(c), `${ticketName(c)}-design`]), ...(parent ? [`plan-${parent.slug}`] : [])];
@@ -517,9 +532,10 @@ export function reportProblems(report, pr, { security = false, parts } = {}) {
 
 const ticketName = (c) => String(c.key ?? c.number ?? c.ref ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /** The file an agent leaves for the next one. The reviewer and the scrum assistant have none. */
-export function handoffName({ role, card, brief, mapJob, lookbackJob, storiesJob, request, testNumber }) {
+export function handoffName({ role, card, brief, mapJob, contextJob, lookbackJob, storiesJob, request, testNumber }) {
   if (request) return `request-${request.n}`;
   if (mapJob) return 'map';
+  if (contextJob) return 'context';
   if (lookbackJob) return 'lookback';
   if (storiesJob) return 'prototype-stories';
   if (role === 'architect') return `plan-${brief.slug}`;
@@ -590,6 +606,20 @@ export const waitingAnswers = (briefs, bySlug, approvals = {}) => [
 const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
+/** How many ADRs and design rules have no short version, and how many say no part. Nothing for a project without them. */
+export function documentRows(tabs = [], mapText = '', unread = null) {
+  if (unread) return [`Could not read the documents, so it is not known which lack a short version or a part: ${unread}`];
+  const docs = tabs.filter((t) => t.id === 'adr' || t.id === 'design').flatMap((t) => t.docs);
+  const map = parseMap(mapText);
+  const noPart = (p) => !p.parts.length && !p.whole && !p.unknown.length;
+  const counts = [
+    [docs.filter((x) => x.short?.state === 'none').length, 'have no short version', 'has no short version'],
+    [docs.filter((x) => x.text != null && noPart(partsOf(x.text, map))).length, 'say no part', 'says no part'],
+    [docs.filter((x) => x.text == null).length, 'could not be read', 'could not be read'],
+  ];
+  return counts.filter(([n]) => n).map(([n, some, one]) => `${n} of ${docs.length} ADRs and design rules ${n === 1 ? one : some}`);
+}
+
 /** What a row under "Needs a pre-review" adds about a security review (D59b): what is still to come, and where the specialist is. */
 function securityRow(c) {
   const wait = securityWaitOf(c);
@@ -605,7 +635,7 @@ function securityRow(c) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   const add = (head, rows, max = 12) => {
@@ -663,6 +693,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   }));
   add('For the architect', architectRows(architect));
   add('For the tester', tester);
+  add('Documents without a short version or a part', documents);
   const free = active.filter((c) => c.column === 'ready' && !c.waitsOn.length);
   // Of the open tickets only: finished ones are no longer held up.
   const holds = (c) => c.unblocks.filter((u) => active.some((x) => x.id === u.id)).length;
