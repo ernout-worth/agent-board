@@ -7,6 +7,7 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, join, resolve, sep } from 'node:path';
 import { keysInTitle } from './board.mjs';
+import { isFor, roleOf } from './session-titles.mjs';
 
 /** What a path that is not there looks like. Every other error is a real one. */
 const GONE = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP']);
@@ -135,10 +136,10 @@ async function changedAt({ dir, sketches }) {
  * Says which designs a designer works on: a session of the team that is not archived is called "Design: <the brief, the design or the ticket>".
  */
 export function withDesigner(designs, briefs, sessions) {
-  const at = sessions.filter((s) => !s.isArchived).flatMap((s) => /^design:\s*(.+)$/i.exec(s.title)?.[1].trim() ?? []);
+  const at = sessions.filter((s) => !s.isArchived && roleOf(s).job === 'design');
   return designs.map((d) => {
     const names = [d.id, d.title, briefs.find((b) => b.slug === d.brief?.toLowerCase())?.name].filter(Boolean).map((n) => n.toLowerCase());
-    return { ...d, designer: at.some((t) => names.includes(t.toLowerCase()) || keysInTitle(t).has(d.id.toUpperCase())) };
+    return { ...d, designer: at.some((s) => names.some((n) => isFor(s, 'design', n)) || keysInTitle(roleOf(s).about.name).has(d.id.toUpperCase())) };
   });
 }
 

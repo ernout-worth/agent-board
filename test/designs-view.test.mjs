@@ -157,6 +157,12 @@ test('a designer works on a design when a session that is not archived is called
   assert.deepEqual(found.map((x) => [x.id, x.designer]), [['returns', true], ['ab-12', true], ['gifts', false], ['quiet', false]]);
 });
 
+test('a brief with a name longer than the title can hold still finds its designer', () => {
+  const name = 'A customer can send back every single thing they ever ordered';
+  const sessions = [{ title: `Design: ${name}`.slice(0, 59), isArchived: false }];
+  assert.equal(withDesigner([design('returns', { brief: 'returns' })], [{ slug: 'returns', name }], sessions)[0].designer, true);
+});
+
 test('Find a design is there with more than eight, finds a title under Earlier and makes titles safe', () => {
   const many = Array.from({ length: 7 }, (_, i) => design(`d${i}`));
   const old = design('old', { title: 'Old "checkout" <b>' });

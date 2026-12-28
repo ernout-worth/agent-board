@@ -30,6 +30,8 @@ test('every title src/team.mjs makes is read back to its role and its subject', 
     [start('security', { card }, { securityDoc: true }), 'security', { pr: 7 }],
     [start('security', {}), 'security', { name: 'Demo shop' }],
     [start('reviewer', { card }), 'reviewer', { pr: 7 }],
+    [start('tester', { brief: brief(LONG) }, { commit: 'b'.repeat(40), testNumber: 3, cards: [], boardPort: 4317 }), 'tester', cut('Test: ')],
+    [start('tester', {}, { commit: 'b'.repeat(40), testNumber: 3, cards: [], boardPort: 4317 }), 'tester', { n: 3, name: 'Demo shop' }],
     // These have no role of their own here.
     [start('coder', { card }), null, null],
     [start('coder', { cards: [card, { ...card, id: '2', number: 2, key: 'DEMO-2' }] }), null, null],
@@ -43,8 +45,16 @@ test('every title src/team.mjs makes is read back to its role and its subject', 
 });
 
 test('the security specialist writing the whole threat model is read too', () => {
-  assert.deepEqual(roleOf({ title: titleOf('threatModel', 'Demo shop') }), { role: 'security', job: 'threatModel', about: { name: 'Demo shop' } });
-  assert.equal(titleOf('threatModel', 'Demo shop'), 'Threat model: Demo shop');
+  const title = start('security', { threatModel: true }, { securityDoc: true });
+  assert.equal(title, 'Threat model: Demo shop');
+  assert.deepEqual(roleOf({ title }), { role: 'security', job: 'threatModel', about: { name: 'Demo shop' } });
+});
+
+test('a long project name is cut in every title, also the kinds with the project in them', () => {
+  const long = { ...project, name: LONG };
+  for (const [role, over] of [['security', {}], ['tester', { commit: 'b'.repeat(40), testNumber: 3, cards: [], boardPort: 4317 }], ['scrum', {}]]) {
+    assert.equal(startInstructions({ role, project: long, target: {}, settings, boardDir: '/work/board', ...over }).title.length, 59, role);
+  }
 });
 
 test('a brief with a name longer than the cut is still its own', () => {

@@ -50,16 +50,14 @@ const WORK = { designer: ['design', 'Drawing the screens'], architect: ['plan', 
 export function briefTurn(brief, { sessions = [], planned = false, read = true, now = Date.now() } = {}) {
   const state = briefState(brief);
   if (state.kind === 'questions') return turn('you', `${state.n} open question${state.n === 1 ? '' : 's'}`, brief.updatedAt);
+  // A session keeps a brief for a day after its last activity. Longer quiet, or no time at all: the brief itself says, so in doubt it is yours.
   const session = newest(sessions.filter((s) => {
     const { role } = roleOf(s);
-    return Object.hasOwn(WORK, role) && isFor(s, WORK[role][0], brief.name);
+    return Object.hasOwn(WORK, role) && isFor(s, WORK[role][0], brief.name) && s.lastActivityAt > 0 && now - s.lastActivityAt <= DAY;
   }));
   if (session) {
     const { role } = roleOf(session);
-    const days = Math.floor((now - session.lastActivityAt) / DAY);
-    const quiet = now - session.lastActivityAt > DAY;
-    const line = quiet ? `${WORK[role][1]}, last active ${days} day${days === 1 ? '' : 's'} ago` : WORK[role][1];
-    return { ...turn(role, line, session.lastActivityAt), ...(quiet && { quiet }) };
+    return turn(role, WORK[role][1], session.lastActivityAt);
   }
   if (!read) return notKnown();
   if (state.kind === 'working') return turn('lead', 'working in your answers', Math.max(0, ...brief.answers.map((a) => Date.parse(a.at) || 0)));

@@ -213,8 +213,7 @@ export function briefTurnHtml(card) {
   if (!t) return '';
   if (t.unknown) return markHtml('later', 'Not known who is on it');
   if (t.who === 'you') return markHtml('you', `${t.line[0].toUpperCase()}${t.line.slice(1)}`);
-  // A session that has been quiet keeps its role, and says for how long.
-  return `${markHtml('turn', `With the ${t.who}`)}${t.quiet ? ` <span class="muted">${esc(t.line)}</span>` : ''}`;
+  return markHtml('turn', `With the ${t.who}`);
 }
 
 /** What a brief on Home waits for, in plain words. */

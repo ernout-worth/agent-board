@@ -75,11 +75,25 @@ test('2: a session for the brief comes before what the brief says', () => {
   for (const other of ['Design: Returns by post', 'Security plan: Returns', 'Review of PR #7', 'Returns']) assert.equal(turnAt(brief(), { sessions: [session(other)] })[0], 'you', other);
 });
 
-test('2: a session that was quiet for more than a day keeps its role and says for how long', () => {
-  const quiet = built(brief(), { sessions: [session('Design: Returns', { lastActivityAt: ago(49) })] }).turn;
-  assert.deepEqual([quiet.who, quiet.line, quiet.quiet], ['designer', 'Drawing the screens, last active 2 days ago', true]);
-  const recent = built(brief(), { sessions: [session('Design: Returns', { lastActivityAt: ago(23) })] }).turn;
-  assert.deepEqual([recent.line, recent.quiet], ['Drawing the screens', undefined]);
+test('2: a session keeps a brief for a day: just under counts, just over does not', () => {
+  const at = (hoursAgo, b = brief()) => turnAt(b, { sessions: [session('Design: Returns', { lastActivityAt: ago(hoursAgo) })] });
+  assert.deepEqual(at(23.99), ['designer', 'Drawing the screens']);
+  assert.deepEqual(at(24.01), ['you', 'ready for your approval']);
+  assert.deepEqual(at(72, brief({ status: 'approved' })), ['lead', 'approved, the architect has not started']);
+});
+
+test('2: a session whose last activity is not known keeps no brief', () => {
+  for (const lastActivityAt of [0, undefined]) assert.equal(turnAt(brief(), { sessions: [session('Design: Returns', { lastActivityAt })] })[0], 'you', String(lastActivityAt));
+});
+
+test('after a quiet day the brief is back on Home, the overview and in the status', () => {
+  const b = brief();
+  const { cards, columns } = buildBoard({ repo: 'example/demo', issues: [], prs: [], sessions: [session('Design: Returns', { lastActivityAt: ago(25) })], reports: {}, briefs: [b], now: NOW });
+  const d = { cards, briefs: [b], chats: [] };
+  assert.equal(waitingOf(d).length, 1);
+  assert.equal(countOf(waitingPart(d)), 1);
+  assert.match(statusText({ name: 'Demo', cards, columns, briefs: [b] }), /Waiting for the user\n- Returns/);
+  assert.equal(briefTurnHtml(cards[0]), '<span class="tag waits">Ready for your approval</span>');
 });
 
 test('an archived session counts as no session', () => {
@@ -147,10 +161,9 @@ test('the status says who is on a brief, so nobody starts a second one', () => {
   assert.match(other, /Returns: with the designer: drawing the screens/);
 });
 
-test('Board marks a brief with its turn, and shows a quiet session in words', () => {
+test('Board marks a brief with its turn', () => {
   assert.match(briefTurnHtml(built(brief())), /<span class="tag waits">Ready for your approval<\/span>/);
   assert.equal(briefTurnHtml(built(brief(), { sessions: [designer] })), '<span class="tag turn">With the designer</span>');
-  assert.match(briefTurnHtml(built(brief(), { sessions: [session('Design: Returns', { lastActivityAt: ago(72) })] })), /With the designer.*last active 3 days ago/);
 });
 
 test('Home says who a brief under "With the lead" is with', async () => {
@@ -178,7 +191,7 @@ test('only the server\'s own readings decide whether the sessions were read', as
   const was = process.env.AGENT_BOARD_SESSIONS;
   process.env.AGENT_BOARD_SESSIONS = dir;
   try {
-    const { readSessions } = await import(`../src/local.mjs?${Math.random()}`);
+    const { readSessions } = await import('../src/local.mjs?turns');
     assert.equal((await readSessions('/work/demo')).found, false);
     await writeFile(join(dir, 'local_bad.json'), '{ not json');
     assert.equal((await readSessions('/work/demo')).found, false);

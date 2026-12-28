@@ -2,7 +2,7 @@
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, ticketsText, verdictOf, withRoleText } from '../public/decision.js';
-import { titleOf } from './session-titles.mjs';
+import { cutTitle, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
@@ -160,7 +160,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     const go = 'The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security.md)';
     if (threatModel) {
       if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
-      title = `Threat model: ${project.name}`;
+      title = titleOf('threatModel', project.name);
       lines.push(
         `Your job now is the threat model: "The threat model" in your role file. Format: \`${boardDir}/team/templates/security.md\``,
         'Write it in `docs/security.md` on a branch of its own.',
@@ -278,7 +278,8 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   const clicks = Object.keys(up).length;
   const prompt = lines.join('\n');
   const base = {
-    title,
+    // One cut for every kind of title, so a new kind can't miss it.
+    title: cutTitle(title),
     // Claude desktop refuses a Windows folder that is written with forward slashes.
     cwd: (project.dir ?? `${boardDir}/data/${project.id}`).replace(/^[a-z]:.*/i, (d) => d.replaceAll('/', '\\')),
     use_worktree: Boolean(project.repo) && role !== 'scrum',
@@ -327,7 +328,7 @@ function testerLines({ lines, project, boardDir, card, brief, cards, commit, tes
     `Then check it, in \`${boardDir}\`: \`node team.mjs check-test-report ${project.id} ${testNumber}\``,
     `Test on this computer only, with invented data, on a port of your own: ${Number(boardPort) === 4400 ? 4401 : 4400}, or another free one. Never open port ${forbidden.join(' or ')} (the user's real board), a test environment or production.`,
   );
-  return brief ? `Test: ${brief.name}` : `Test ${testNumber}: ${project.name}`;
+  return brief ? titleOf('test', brief.name) : titleOf('numberedTest', { n: testNumber, name: project.name });
 }
 
 /** Only plans that finish from now on wait for the tester; one that was finished before he existed is tested when the user asks. */
