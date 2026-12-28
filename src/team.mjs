@@ -284,13 +284,14 @@ export function handoffName({ role, card, brief, mapJob, lookbackJob, request })
 }
 
 /** What `/team <code>` starts with: where the project is and what the last lead left. */
-export function openText({ answers = [], requests = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir }) {
+export function openText({ answers = [], requests = [], choices = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir }) {
   const data = `${boardDir}/data/${project.id}`;
   const out = [`# ${project.name}`, `Code ${project.code ?? '-'}, project ${project.id}, ${project.repo ? `repository ${project.repo} in ${project.dir}` : 'no repository yet'}`, `Data: ${data}`];
   const now = steps?.find((s) => s.current);
   if (now) out.push('', '## Stage', `${steps.map((s) => `${s.done ? '[done]' : s.current ? '[now]' : '[later]'} ${s.short}`).join('  ')}`, `Now: ${now.title}. See "A new project" in team/roles/lead.md.`);
   if (briefs.length) out.push('', '## Briefs', ...briefs.map((b) => `- ${b.name} (${b.status}): ${b.path}`));
   if (answers.length) out.push('', '## Answers and approvals from the board, not handled yet', ...answers.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions.')
+  if (choices.length) out.push('', '## Choices on the board, waiting for the user', ...choices.map((c) => `- ${c}`), 'When the user answers in the chat, or it no longer applies: `node team.mjs choice-done <project> <number>`.');
   if (requests.length) out.push('', '## Requests from the board to change a decision, not handled yet', ...requests.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions. See "A request from the board" in team/roles/lead.md.');
   if (plans.length) out.push('', '## Plans', ...plans.map((p) => `- ${p.slug}: ${data}/plans/${p.slug}/plan.md, ${p.tickets} tickets`));
   if (mapProblems?.length) out.push('', '## Mistakes in the specs map', ...mapProblems.map((p) => `- Line ${p.line}: ${p.text}`));
@@ -309,7 +310,7 @@ const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], briefs = [], stats = null, architect = null, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   const add = (head, rows, max = 12) => {
@@ -330,6 +331,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     const approved = !b || briefState(b).kind === 'approved';
     return `${label(c)}: ${approved ? 'approved by the user, it has no tickets yet: the architect can start' : briefWaitsFor(b)}`;
   }));
+  add('Choices on the board, waiting for the user', choices);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
   add('Ideas to sort', ideas);
   add('Requests from the board to change a decision, not handled yet', requests);

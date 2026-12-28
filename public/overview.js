@@ -23,7 +23,7 @@ const nameList = (list) => list.map((p) => esc(p.name)).join(', ');
 
 const projectLink = (p) => `<a href="${esc(href({ project: p.id, view: 'home' }))}">${esc(p.name)}</a>`;
 
-/** `o` is the answer of /api/overview: { projects: [{ id, name, cards, briefs, chats, problem } or { id, name, error }] }. */
+/** `o` is the answer of /api/overview: { projects: [{ id, name, cards, briefs, chats, choices, problem } or { id, name, error }] }. */
 export function overviewHtml(o) {
   const projects = o?.projects ?? [];
   const total = totalOf(o);

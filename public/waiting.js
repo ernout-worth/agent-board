@@ -1,7 +1,7 @@
 // The rows of "Waiting for you", for Home and for the overview. Text in, text out: the project is the one the rows belong to.
-import { waitingBriefHtml, waitingChatHtml, waitingReviewHtml } from './decision.js';
+import { waitingBriefHtml, waitingChatHtml, waitingChoiceHtml, waitingReviewHtml } from './decision.js';
 import { esc } from './markdown.js';
-import { ago, href, openFindings } from './shared.js';
+import { ago, href, inlineMd, openFindings } from './shared.js';
 
 /** One ticket as a row: its key and name as a link to the ticket, with a note after it. */
 export const cardRowHtml = (project, c, note) => `<li><a href="${esc(href({ project, view: 'board', item: c.id }))}">${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}</a>${note ? `<span class="muted">${esc(note)}</span>` : ''}</li>`;
@@ -27,11 +27,17 @@ export function waitRowHtml(d, c, { buttons = true } = {}) {
 }
 
 /**
- * The list of what waits (`waitingOf(d)`), `max` rows of it. A chat has no page on the board, so when a chat is cut off,
- * "and n more" has no link. `buttons: false` leaves out the buttons that decide.
+ * The list of what waits (`waitingOf(d)`), `max` rows of it. A choice of the lead is never cut off: `max` counts the other rows.
+ * A chat has no page on the board, so when a chat is cut off, "and n more" has no link. `buttons: false` leaves out the buttons that decide.
  */
 export function waitListHtml(d, items, { max = items.length, buttons = true } = {}) {
-  const rest = items.slice(max);
+  const others = items.filter((x) => !x.choice);
+  const rest = others.slice(max);
   const more = rest.some((x) => x.chat) ? `<p class="muted">and ${rest.length} more</p>` : toBoardHtml(d.id, rest.length);
-  return `<ul class="rows">${items.slice(0, max).map((x) => (x.chat ? waitingChatHtml(x.chat, ago(x.chat.lastActivityAt)) : waitRowHtml(d, x.card, { buttons }))).join('')}</ul>${more}`;
+  const shown = [...items.filter((x) => x.choice), ...others.slice(0, max)];
+  const row = (x) => {
+    if (x.choice) return waitingChoiceHtml(x.choice, ago(x.choice.at), { inline: (t) => inlineMd(t, d), to: buttons ? null : href({ project: d.id, view: 'home' }) });
+    return x.chat ? waitingChatHtml(x.chat, ago(x.chat.lastActivityAt)) : waitRowHtml(d, x.card, { buttons });
+  };
+  return `<ul class="rows">${shown.map(row).join('')}</ul>${more}`;
 }

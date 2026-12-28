@@ -66,11 +66,11 @@ De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont
 - technical: src/board.mjs
 
 ## Home en Specs
-Waar het project om gaat, wat er wacht (met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), onder elk plan de terugblik van de architect, en de kaart van hoe het werkt. Onder de naam van het project staat één regel met de laatste build naar een omgeving: wanneer hij is samengevoegd, hoeveel tickets erin zaten en hoeveel wijzigingen er daarna meegingen, met een link naar de tab Releases; zonder omgeving of iets onder een pad staat er niets. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
+Waar het project om gaat, wat er wacht (de keuzes van de lead eerst, met hun antwoorden en zijn advies; met per review het oordeel van de reviewer, de samenvatting en de knoppen Kies wat te herstellen en Goedkeuren en mergen), een blok Reviews (hoeveel punten elke review vond, en welke soort terugkomt), onder elk plan de terugblik van de architect, en de kaart van hoe het werkt. Onder de naam van het project staat één regel met de laatste build naar een omgeving: wanneer hij is samengevoegd, hoeveel tickets erin zaten en hoeveel wijzigingen er daarna meegingen, met een link naar de tab Releases; zonder omgeving of iets onder een pad staat er niets. Bij een besluit kan de gebruiker vragen om het te wijzigen of in te trekken.
 - place: in Pagina van het bord
 
 ## Overview
-Een eigen plek op het bord, boven de projecten, met in de balk het getal van wat wacht. Per project staat wat Home onder Waiting for you toont: chats, tickets in review en briefs, met dezelfde rijen. Een rij brengt de gebruiker naar het ticket, de brief of de chat in zijn eigen project; er staat geen knop om samen te voegen of goed te keuren. Projecten waar niets wacht staan in één regel, een project dat niet te lezen is geeft zijn reden en houdt de rest niet tegen. Het bord opent hier als het adres leeg is en er meer dan één project is.
+Een eigen plek op het bord, boven de projecten, met in de balk het getal van wat wacht. Per project staat wat Home onder Waiting for you toont: keuzes van de lead, chats, tickets in review en briefs, met dezelfde rijen. Een rij brengt de gebruiker naar het ticket, de brief of de chat in zijn eigen project; er staat geen knop om samen te voegen of goed te keuren. Projecten waar niets wacht staan in één regel, een project dat niet te lezen is geeft zijn reden en houdt de rest niet tegen. Het bord opent hier als het adres leeg is en er meer dan één project is.
 - place: in Pagina van het bord
 - technical: src/overview.mjs, public/overview.js, public/waiting.js
 - never: Voegt samen of keurt goed.
@@ -97,7 +97,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen en antwoorden op een vraag na een review.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review en de keuzes van de lead.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -107,6 +107,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - place: right
 - technical: team/, team.mjs
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review, terugblikken en uitkomsten [I]
+- to Gegevens op deze computer: keuzes van de lead
 - to GitHub: een pull request per verzoek [H]
 - text: [README, The team](../README.md)
 - text: [Zo doen we het hier](conventions.md)
@@ -160,6 +161,9 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 
 - D51 Team: Waar staat wat we van reviews leren? In `docs/conventions.md`, "Zo doen we het hier", in de repository van het project: kort, en de coder en de reviewer melden dat ze het lazen. Een nieuwe afspraak telt pas als je de pull request samenvoegt.
 - D52 Server van het bord: Wie beslist dat een actie alleen in een privé-repository mag? Eén controle, in `src/private-only.mjs`. Elke plek die iets van een project naar een repository schrijft (feedback afhandelen, een idee toevoegen, sorteren of ticket maken, een issue voor een verzoek, de security specialist aanzetten en starten) vraagt die functie, met wat GitHub op dat moment over de repository zei. Alleen `true` laat door; weet het bord het niet, dan is het antwoord nee.
+- D55 Team: Bedenkt het bord zelf een keuze? Nee. Alleen de lead zet er een op, met `node team.mjs ask`, op het moment dat hij haar in de chat stelt; het bord bedenkt niets en toont wat er staat.
+- D56 Gegevens op deze computer: Gaan de keuzes van de lead naar GitHub? Nee. Ze staan in data/, en git negeert die.
+- D57 Claude desktop: Staat een chat er nog als zijn keuze al op het bord staat? Nee. Dan staat alleen de keuze er, met een knop naar de chat, zolang de lead haar niet heeft afgehandeld.
 - D58 Board: Wanneer staat een ticket op Done? Als het issue dicht is en er geen pull request meer open staat voor het ticket. Staat er nog wel een open pull request, dan bepaalt die de kolom (Building, Pre-review of Your review, met dezelfde regels als bij een open issue), telt het ticket mee onder "Waiting for you" en zegt de kaart in tekst dat het issue dicht is en de pull request nog open. Het bord sluit of heropent nooit een issue.
 
 - D53 Gegevens op deze computer: Komt de terugblik in de repository? Nee. De terugblik en de uitkomst per punt staan bij het plan in data/, ook bij een openbare repository. Het ticket toont bij elk punt de uitkomst (alleen hier, in de hele oplossing aangepakt, of ervan geleerd); Home toont het geheel onder het plan.

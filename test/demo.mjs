@@ -1,6 +1,7 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
 // The demo moves one ticket every 20 seconds, to show cards changing column.
 import { createHash } from 'node:crypto';
+import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
@@ -112,7 +113,7 @@ function quietProject() {
       issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }],
       prs: [],
     }),
-    local: () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {} }),
+    local: () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] }),
   };
 }
 
@@ -289,6 +290,11 @@ export function demoProject() {
       lastActivityAt: now - (25 + i * 7) * 60e3,
       line: i ? `Which of the two layouts should ${i + 1} use?` : 'Which payment provider should the shop start with: the cheaper one or the one with a Dutch bank?',
     })),
+    // Two invented choices of the lead, as `node team.mjs ask` keeps them (AGENT_BOARD_DEMO_CHOICES=0 for none). The first was asked in the invented waiting chat, so that chat has no row of its own.
+    choices: () => (process.env.AGENT_BOARD_DEMO_CHOICES === '0' ? [] : [
+      { n: 1, at: new Date(now - 25 * 60e3).toISOString(), chat: 'local_chat1', text: '- **Which payment provider should the shop start with?** Both work with the checkout we have.\n  - Advies: The one with a Dutch bank\n    - Customers know it and trust it.\n  - The cheaper one\n    - Lower fee per payment.' },
+      { n: 2, at: new Date(now - 4 * 3600e3).toISOString(), chat: null, text: '- **May DEMO-9 start now?** It shares one file with DEMO-5, which is still in review.\n  - Advies: Yes, start it\n  - Wait until DEMO-5 is merged\n  - Not this week\n    - Leave it in Ready.' },
+    ].map(({ text, ...c }) => ({ n: c.n, ...choiceFrom(text, { chat: c.chat, now: new Date(c.at) }), ...c }))),
     sessions: () => [
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #11', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),

@@ -15,6 +15,8 @@ The user types `/team <code>`. Run `node team.mjs open <code>` in the board's fo
 - Answer fast and short. Give a recommendation, not a list of options.
 - Push back when an idea is bigger than its goal, or when something simpler exists.
 - Don't ask what you can look up. Ask one question at a time.
+- **A question you need the user's answer to goes on the board at the moment you ask it in the chat**, in the same words and with the same options. Write it as a question in a brief: `- **<question>?** <one line of help>`, then two or three options indented under it, and `Advies:` in front of the one you advise. Pipe it in: `node team.mjs ask <project>` reads it from stdin. It then stands under "Waiting for you" on Home and Overview, with your advice marked. This holds also for a ticket that may be placed, a ticket that may start and a choice from a look back. Questions in a brief and after a review stay where they are.
+- The user answers in the chat, or the question no longer applies? Run `node team.mjs choice-done <project> <number>`. `open` and `status` list the choices that still wait, with their number.
 
 ## The brief is live
 The project's Home screen shows the brief and follows the file within seconds. The user watches it while you talk. So save the brief after every answer, before your next question, not at the end.
