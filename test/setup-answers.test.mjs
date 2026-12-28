@@ -43,7 +43,7 @@ test('a file that can’t be read is said, and is not "no answer"', async () => 
 
 test('an unknown point and an unknown answer are refused, and nothing is saved', async () => {
   const root = await temp();
-  await assert.rejects(saveSetupAnswer(root, 'p', 'tests', 'yes', null), /There is no point "tests"\. Choose from security, tester, designs, prototype, environments\./);
+  await assert.rejects(saveSetupAnswer(root, 'p', 'tests', 'yes', null), /There is no point "tests"\. Choose from security, tester, language, designs, prototype, modules, environments\./);
   await assert.rejects(saveSetupAnswer(root, 'p', '../x', 'yes', null), /no point/);
   await assert.rejects(removeSetupAnswer(root, 'p', 'tests'), /no point/);
   await assert.rejects(saveSetupAnswer(root, 'p', 'designs', 'maybe', null), /yes, later, no or open, not "maybe"/);
