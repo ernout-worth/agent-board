@@ -311,6 +311,7 @@ test('the threat model is a job of the security specialist, with the role file, 
   assert.equal(made.title, 'Threat model: Demo');
   assert.match(made.then.message, /C:\/board\/team\/roles\/security\.md[\s\S]+"The threat model"[\s\S]+C:\/board\/team\/templates\/security\.md[\s\S]+node team\.mjs security demo [\s\S]+The user said about commit, push and PR/);
   assert.doesNotMatch(made.then.message, /First job|handoff/);
+  assert.match(made.then.message, /Why now, and what to look at: "<the plan or the attack, and the part; or: the whole product>"/);
   assert.throws(() => go({ securityDoc: false }), /no docs\/security\.md/);
   assert.throws(() => go({ project }), /not on for Demo/);
 });

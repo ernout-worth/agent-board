@@ -3,9 +3,10 @@ import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** Makes a folder with a `gh` in it. Put `bin` first on PATH. `isPrivate` is what the repository "says", `map` the error on the question for docs/map.md (a 404: there is none). `security` is the text of docs/security.md, without it there is none. `calls()` gives the arguments of every call. */
+/** Makes a folder with a `gh` in it. Put `bin` first on PATH. `isPrivate` is what the repository "says", `map` the error on the question for docs/map.md (a 404: there is none). `security` is the text of docs/security.md, or `{ error }` for a question that fails; without it there is none. `calls()` gives the arguments of every call. */
 export async function fakeGh({ isPrivate, map = 'HTTP 404', security = null }) {
-  const doc = security === null ? `console.error('gh: invented (HTTP 404)'); process.exit(1);` : `console.log(${JSON.stringify(Buffer.from(security).toString('base64'))});`;
+  const failed = security === null ? 'HTTP 404' : security.error;
+  const doc = failed ? `console.error(${JSON.stringify(`gh: invented (${failed})`)}); process.exit(1);` : `console.log(${JSON.stringify(Buffer.from(security).toString('base64'))});`;
   const bin = await mkdtemp(join(tmpdir(), 'fake-gh-'));
   const log = join(bin, 'calls.log');
   const page = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };

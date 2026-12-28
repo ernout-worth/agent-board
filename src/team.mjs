@@ -119,6 +119,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       lines.push(
         `Your job now is the threat model: "The threat model" in your role file. Format: \`${boardDir}/team/templates/security.md\``,
         'Write it in `docs/security.md` on a branch of its own.',
+        'Why now, and what to look at: "<the plan or the attack, and the part; or: the whole product>"',
         `Check it, in \`${boardDir}\`: \`node team.mjs security ${project.id} <the full path of your docs/security.md>\``,
       );
     } else if (brief) {

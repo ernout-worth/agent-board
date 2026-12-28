@@ -39,7 +39,7 @@ Write the first one from what the project already has: README, decisions, docs, 
 - Work on a branch of your own. It counts only when the user merges the pull request. Your brief quotes the go for it, or doesn't: then stage and stop.
 
 ## The threat model
-A job of its own: think as an attacker, work out which attacks are possible, and give each a chance and an impact. Every attack is a risk in the one list under "Risks and what we do about them" in `docs/security.md`, in the form of `team/templates/security.md`. A risk that is there as one line moves into that form; none is dropped without saying so.
+A job of its own: think as an attacker, work out which attacks are possible, and give each a chance and an impact. Your brief says why it starts and what to look at: one part, or the whole product. Every attack is a risk in the one list under "Risks and what we do about them" in `docs/security.md`, in the form of `team/templates/security.md`. A risk that is there as one line moves into that form; none is dropped without saying so.
 - Work from the specs, the map, the decisions and the code. Nothing is attacked for real, and you never touch a running environment.
 - Describe an attack so that the user understands it, never so that anyone can carry it out: no steps, no working example, no code of an attack.
 - `Chance` and `Impact` are your estimate, with the reason. Not a measurement.

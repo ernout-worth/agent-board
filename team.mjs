@@ -122,7 +122,8 @@ async function main() {
     const file = rest[1];
     if (!file && !project.repo) throw new Error(`${project.name} has no repository on GitHub. Give the file: node team.mjs security ${project.id} <file>`);
     const text = file ? await readFile(file, 'utf8') : await readSecurityDoc(project.repo, project.account);
-    if (text === null) throw new Error(`${project.name} has no docs/security.md on its default branch yet.`);
+    // GitHub says "not found" for a missing file and for a repository this account may not see.
+    if (text === null) throw new Error(`GitHub gives no docs/security.md for ${project.name}: it is not on the default branch yet, or this account can't see the repository.`);
     // The map next to the file goes first: a branch may change both.
     let unread = '';
     const mapText = async () => {

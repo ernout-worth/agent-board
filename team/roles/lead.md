@@ -88,7 +88,7 @@ Run `node team.mjs start <role> <project> <ticket, PR or brief>` in the board's 
 - Before you start a coder, ask for the go in one question: the ticket, and whether it may commit, push and open the PR by itself. Put the user's answer, in their own words, in place of `<the user's go>`. If they said nothing about pushing, write "No go for commit or push".
 
 ## The threat model
-The architect says in `plan.md` whether a plan touches it (`Threat model: touched, <why>` or `Threat model: not touched`). Advise the update with the reason and the part in one line, and never start it unasked. After the user's yes, start the job as for the first one: ask whether it may commit, push and open a PR, then `node team.mjs start security <project> threat-model`. The session is called "Threat model: <project>". It counts when the user merges the pull request, after the ordinary reviewer.
+The architect says in `plan.md` whether a plan touches it (`Threat model: touched, <why>` or `Threat model: not touched`). Advise the update with the reason and the part in one line, and never start it unasked. After the user's yes, start the job as for the first one: ask whether it may commit, push and open a PR, then `node team.mjs start security <project> threat-model`. The session is called "Threat model: <project>". In its prompt you fill in why it starts now and what it looks at: the plan or the attack with the part, or the whole product (the first time, or a look at the whole). It counts when the user merges the pull request, after the ordinary reviewer.
 
 ## When the threat model is updated
 The threat model is the list of risks in `docs/security.md` of a project with a security specialist. It is updated:

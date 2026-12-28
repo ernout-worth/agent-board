@@ -27,6 +27,10 @@ const TAIL = ['', '## Sensitive data', '- Addresses, in the shop’s database.',
 const file = (...list) => [...HEAD, ...list, ...TAIL].join('\n');
 const at = (text, part) => text.split('\n').findIndex((l) => l.includes(part)) + 1;
 
+test('the lead is told to fill in why the model is updated', async () => {
+  assert.match(await read('team/roles/lead.md'), /you fill in why it starts now and what it looks at/);
+});
+
 test('the template reads without a problem, with every field of a risk and the three states of a measure', async () => {
   const model = parseSecurity(await read('team/templates/security.md'), { parts: [] });
   assert.deepEqual(model.problems, []);
@@ -157,7 +161,12 @@ test('`node team.mjs security` checks a file and the default branch, with the pa
     assert.match((await run(online, 'shop')).err, /"Chance" is low, medium or high/);
     assert.ok((await online.calls()).some((a) => a[1] === 'repos/example/shop/contents/docs/security.md'));
     const none = await fakeGh({ isPrivate: true, security: null });
-    assert.match((await run(none, 'shop')).err, /no docs\/security\.md on its default branch/);
+    assert.match((await run(none, 'shop')).err, /GitHub gives no docs\/security\.md for Shop: it is not on the default branch yet, or this account can't see the repository/);
+    // Any other failure says it could not read, never that there is no file.
+    const refused = await fakeGh({ isPrivate: true, security: { error: 'HTTP 403' } });
+    const failed = await run(refused, 'shop');
+    assert.ok(failed.failed);
+    assert.match(failed.err, /Couldn’t read docs\/security\.md on GitHub: gh: invented \(HTTP 403\)/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -170,4 +179,122 @@ test('the security specialist, the architect and the lead have the same sentence
   assert.match(await read('team/roles/architect.md'), /`Threat model: touched, <why>` or `Threat model: not touched`/);
   assert.match(await read('team/roles/lead.md'), /node team\.mjs start security <project> threat-model/);
   assert.match(await read('team/roles/security.md'), /## The threat model\n[\s\S]+never touch a running environment[\s\S]+no steps, no working example, no code of an attack/);
+});
+
+/** Every marked line is in the model or has a problem with its number. */
+function nothingLost(lines, name) {
+  const text = lines.join('\n');
+  const marked = lines.map((l, i) => ({ i, mark: /q\d+q/.exec(l)?.[0] })).filter((x) => x.mark);
+  const model = parseSecurity(text);
+  const read = JSON.stringify([model.updated, model.risks, model.sections]);
+  const named = new Set(model.problems.map((p) => p.line));
+  for (const { i, mark } of marked) assert.ok(read.includes(mark) || named.has(i + 1), `${name}: line ${i + 1} is gone: ${lines[i]}\n${text}`);
+  // A measure and a risk stand on their own, or are named: never inside another.
+  const measures = model.risks.flatMap((r) => r.measures);
+  lines.forEach((l, i) => {
+    if (/^\s*[-*] Measure:/.test(l)) assert.ok(measures.some((m) => m.line === i + 1) || named.has(i + 1), `${name}: the measure on line ${i + 1}\n${text}`);
+    if (/^\s*### Risk/.test(l)) assert.ok(model.risks.some((r) => r.line === i + 1) || named.has(i + 1), `${name}: the risk on line ${i + 1}\n${text}`);
+  });
+  return model;
+}
+
+test('no line of an odd file is skipped or joined without a word', () => {
+  const list = [
+    'Threat model: updated 2026-03-04, because q1q.',
+    '### Risk 1: q2q',
+    '- Who: q3q',
+    '- Wants: q4q',
+    '- Part: q5q',
+    '- Chance: low. q6q',
+    '- Impact: low. q7q',
+    '- Estimated: 2026-03-04',
+    '- Measure: q8q [built, seen 2026-03-05] Proof: q9q',
+    '- Measure: q10q',
+    '- A risk in the form of before, q11q. Against it: q12q',
+    'A line of prose q13q',
+  ];
+  const frame = (own) => ['# Security', '', '## Risks and what we do about them', ...own, '', '## Open', '- q99q'];
+  // Each line indented, without its "- ", with another mark, doubled, or moved above the first heading.
+  const changes = [(l) => ` ${l}`, (l) => `   ${l}`, (l) => `\t${l}`, (l) => l.replace(/^- /, ''), (l) => l.replace(/^- /, '+ '), (l) => l.replace(/^- /, '1. '), (l) => `<!-- ${l}`, (l) => `${l} <!-- x -->`];
+  for (const change of changes) {
+    for (let i = 0; i < list.length; i++) nothingLost(frame(list.map((l, j) => (j === i ? change(l) : l))), `${change} on ${list[i]}`);
+    nothingLost(frame(list.map(change)), `${change} on all`);
+  }
+  for (let i = 0; i < list.length; i++) {
+    nothingLost(frame(list.filter((_, j) => j !== i)), `without ${list[i]}`);
+    nothingLost(frame([...list.slice(0, i + 1), list[i], ...list.slice(i + 1)]), `twice ${list[i]}`);
+    const [moved, ...rest] = [list[i], ...list.filter((_, j) => j !== i)];
+    nothingLost(['# Security', moved, '## Risks and what we do about them', ...rest], `above the heading: ${moved}`);
+    nothingLost(['## Extra', moved, ...frame(rest)], `under another heading: ${moved}`);
+  }
+});
+
+test('an indented item is not glued to the line above it', () => {
+  const head = ['### Risk 1: A till stays open.', '- Who: a visitor', '- Wants: money', '- Part: Whole product', '- Chance: low. Rare.', '- Impact: low. Small.', '- Estimated: 2026-03-04'];
+  const states = (...own) => parseSecurity(file(...head, ...own)).risks[0].measures.map((m) => m.state);
+  // Neither takes over the state of the other.
+  assert.deepEqual(states('- Measure: a lock', '  - Measure: a bell [built, seen 2026-03-05] Proof: p'), [null, 'built']);
+  assert.deepEqual(states('- Measure: a lock [built, seen 2026-03-05] Proof: p', '  - Measure: a bell'), ['built', null]);
+  const under = parseSecurity(file(...head, '- Measure: a lock [built, seen 2026-03-05]', '  - Proof: p'));
+  assert.deepEqual([under.problems, under.risks[0].measures[0].proof], [[], 'p']);
+  // A list in today's form that is indented, by one space or by the same everywhere, is so many risks.
+  for (const own of [[' - a', ' - b', ' - c'], ['- a', ' - b', ' - c'], ['   - a', '   - b', '   - c']]) {
+    const model = parseSecurity(file(...own));
+    assert.deepEqual([model.problems, model.risks.map((r) => r.title)], [[], ['a', 'b', 'c']], own.join('|'));
+  }
+  const nested = parseSecurity(file('- A parcel is lost.', '  - on the way', '  Against it: we check.'));
+  assert.deepEqual([nested.problems, nested.risks.length, nested.risks[0].against], [[], 1, 'we check.']);
+  const second = parseSecurity(file('- A. Against it: x', '  - B. Against it: y'));
+  assert.equal(second.risks.length, 2);
+  const above = ['# Security', '', '### Risk 7: Above the list.', '', '## Risks and what we do about them', '- a'].join('\n');
+  assert.deepEqual(parseSecurity(above).problems.map((p) => p.line), [3]);
+});
+
+test('the other slips are read or named with what to do', () => {
+  const named = (own, line, message) => {
+    const text = file(...own);
+    const found = parseSecurity(text).problems.filter((p) => p.line === at(text, line));
+    assert.ok(found.some((p) => message.test(p.text)), `${line}: ${JSON.stringify(parseSecurity(text).problems)}`);
+  };
+  // A risk without its heading is not six risks.
+  const headless = RISK.slice(1);
+  assert.equal(parseSecurity(file(...headless)).risks.length, 0);
+  named(headless, '- Who:', /belongs under a "### Risk <number>:" heading/);
+  named(['- A till. Against it: a lock.', '- Who: someone'], '- Who:', /belongs under/);
+  named(['- Threat model: updated 2026-03-04, because x.'], '- Threat model', /without "- "/);
+  named(['Threat model: updated 2026-03-04, because one.', 'Threat model: updated 2026-03-05, because two.'], 'because two', /twice/);
+  assert.equal(parseSecurity(file('Threat model: updated 2026-03-04, because one.', 'Threat model: updated 2026-03-05, because two.')).updated.date, '2026-03-04');
+  named([...RISK, 'and on it goes'], 'and on it goes', /a line that runs on starts with more spaces/);
+  for (const level of ['low, medium or high. Why.', 'low, or high. Why.', 'medium, to high. Why.']) {
+    const own = RISK.map((l) => (l.startsWith('- Chance:') ? `- Chance: ${level}` : l));
+    named(own, '- Chance:', /"Chance" is low, medium or high/);
+    assert.equal(parseSecurity(file(...own)).risks[0].chance, null);
+  }
+  assert.equal(parseSecurity(file(...RISK.map((l) => (l.startsWith('- Chance:') ? '- Chance: low, high street shops see little of it.' : l)))).risks[0].chance.level, 'low');
+  const measures = (line) => parseSecurity(file(...RISK.slice(0, 7), line)).risks[0].measures[0];
+  assert.deepEqual([measures('- Measure: a lock [ticket #12](https://example.test/12)').ticket, measures('- Measure: a lock [ticket #12](https://example.test/12)').text], [12, 'a lock']);
+  assert.equal(measures('- Measure: a lock [built, seen 2026-03-05](src/a.js) Proof: p').state, 'built');
+  // A link in the proof, or one with other words, stays a link.
+  const linked = measures('- Measure: a [built-in check](x) [ticket #12] Proof: [ticket #12](https://example.test/12)');
+  assert.deepEqual([linked.state, linked.proof, linked.text], ['ticket', '[ticket #12](https://example.test/12)', 'a [built-in check](x)']);
+});
+
+
+test('only a real continuation is joined, and only a comment on its own lines is left out', () => {
+  const names = (own, line) => {
+    const text = file(...own);
+    const model = parseSecurity(text);
+    assert.ok(model.problems.some((p) => p.line === at(text, line)), `${line}: ${JSON.stringify(model.problems)}`);
+    return model;
+  };
+  // Further in, but it could stand on its own: a field or a date without "- ".
+  assert.equal(names([...RISK, '  Who: a stranger'], 'a stranger').risks[0].measures.at(-1).text, 'the shop says who looked at an order');
+  names([...RISK, '  Threat model: updated 2026-03-04, because x.'], 'because x');
+  // Not further in than the point it would belong to.
+  assert.equal(names([' - A till.', ' and more'], 'and more').risks[0].title, 'A till.');
+  assert.equal(names(['- A till.', '- Against it: a lock.'], 'a lock').risks.length, 1);
+  // A "<!--" in the middle of a line takes no risks with it.
+  const open = parseSecurity(file('- A tag reads <!-- in a name.', '- B.', '- A tag reads --> too.'));
+  assert.equal(open.risks.length, 3);
+  assert.equal(parseSecurity(file('<!--', '- Not yet.', '-->', '- B.')).risks.length, 1);
 });
