@@ -1,0 +1,345 @@
+// Small tickets built together, in one pull request (AB-199). Everything here is invented.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { issue, pull, session } from './demo.mjs';
+
+// Just enough of a page: the elements by their id and what listens on them.
+const elements = new Map();
+const element = (id) => {
+  if (!elements.has(id)) {
+    const at = {
+      id, open: false, hidden: true, textContent: '', innerHTML: '', value: '', scrollTop: 0, listeners: {},
+      addEventListener: (type, fn) => (at.listeners[type] ??= []).push(fn),
+      showModal: () => (at.open = true), close: () => (at.open = false), classList: { toggle() {} },
+      contains: () => false, querySelector: () => null, querySelectorAll: () => [], focus() {}, click() {},
+    };
+    elements.set(id, at);
+  }
+  return elements.get(id);
+};
+globalThis.document = { getElementById: element, activeElement: null };
+globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+globalThis.location = { hash: '' };
+globalThis.history = { pushState() {}, replaceState() {} };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+
+const { buildBoard } = await import('../src/board.mjs');
+const { fixInstructions, reviewedInstructions } = await import('../src/actions.mjs');
+const { startInstructions, statusText } = await import('../src/team.mjs');
+const { overviewOf } = await import('../src/overview.mjs');
+const { waitingOf } = await import('../public/decision.js');
+const { waitListHtml } = await import('../public/waiting.js');
+const { homeHtml } = await import('../public/home.js');
+const { boardHtml } = await import('../public/board.js');
+const { countOf, overviewHtml } = await import('../public/overview.js');
+const { hooks, state } = await import('../public/shared.js');
+const { applyDraft, askMerge, ticketClick, ticketHtml } = await import('../public/ticket.js');
+
+const settings = (await import('../team/settings.json', { with: { type: 'json' } })).default;
+const project = { id: 'demo', name: 'Demo', repo: 'example/demo', dir: 'C:/demo' };
+const sha = 'a'.repeat(40);
+
+/* ---------- invented tickets ---------- */
+const epic = issue(90, 'PL · A plan', { labels: ['epic'], body: '## All\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n- [ ] #4' });
+const otherEpic = issue(91, 'PM · Another plan', { labels: ['epic'], body: '## All\n\n- [ ] #5\n- [ ] #6' });
+const ticket = (n, body = '', over = {}) => issue(n, `AB-${n} · Thing ${n}`, { body, ...over });
+const tickets = (...over) => [epic, otherEpic, ...[1, 2, 3, 4, 5, 6].map((n) => over.find((t) => t.number === n) ?? ticket(n))];
+const build = ({ issues = tickets(), prs = [], sessions = [], reports = {}, fixes = {} } = {}) => buildBoard({ repo: 'example/demo', issues, prs, sessions, reports, fixes });
+const of = (board, n) => board.cards.find((c) => c.number === n);
+const page = (board) => ({ id: 'demo', name: 'Demo', repo: 'example/demo', ...board, briefs: [], chats: [], choices: [], requests: [], plans: [], problems: [] });
+
+const bundlePr = (over = {}) => pull(50, 'AB-1, AB-2, AB-3 · Three things', { closes: [1, 2, 3], branch: 'ab-1-ab-2-ab-3', headSha: sha, ...over });
+const report = (pr, findings = []) => ({ pr, headSha: sha, model: 'claude-opus-5-5', createdAt: '2026-01-01T00:00:00Z', summary: 'S', wouldMerge: true, findings });
+const coder = (title = 'AB-1, AB-2, AB-3 · Thing 1', over = {}) => session('coder', title, over);
+
+/* ---------- starting ---------- */
+const start = (board, numbers, over = {}) => startInstructions({ role: 'coder', project, settings, boardDir: '/board', target: { card: of(board, numbers[0]), ...(numbers.length > 1 ? { cards: numbers.map((n) => of(board, n)) } : {}) }, ...over });
+
+test('the instructions for two and for three tickets name each issue, all keys in the title and the Closes line for each', () => {
+  const board = build();
+  for (const numbers of [[1, 2], [1, 2, 3]]) {
+    const r = start(board, numbers);
+    const keys = numbers.map((n) => `AB-${n}`).join(', ');
+    assert.equal(r.title, `${keys} · Thing 1`);
+    for (const n of numbers) {
+      assert.ok(r.prompt.includes(`Ticket: https://github.com/example/demo/issues/${n} (AB-${n} · Thing ${n})\n`), `ticket ${n}`);
+      assert.ok(r.prompt.includes(`\`Closes #${n}\``), `closes ${n}`);
+    }
+    assert.ok(r.prompt.includes(`start with all keys: \`${keys}\`.`));
+    assert.match(r.prompt, /each in at least one commit of its own\. Start the next only when the tests of the one before pass/);
+    assert.match(r.prompt, /Does one ticket get stuck\? Stop and say so/);
+    assert.match(r.prompt, /"Bundles" in `\/board\/team\/roles\/architect\.md`/);
+    assert.match(r.prompt, new RegExp(`handoffs/${numbers.map((n) => `ab-${n}`).join('-')}\\.md`));
+  }
+});
+
+test('the tickets of a bundle come in the order to build them: what another one depends on first', () => {
+  const board = build({ issues: tickets(ticket(1, '**Depends on:** #3')) });
+  const r = start(board, [1, 2, 3]);
+  assert.deepEqual([...r.prompt.matchAll(/^Ticket: \S+\/issues\/(\d)/gm)].map((m) => m[1]), ['3', '1', '2']);
+  assert.equal(r.title, 'AB-3, AB-1, AB-2 · Thing 3');
+});
+
+test('each thing that can not be one bundle is refused with its own sentence', () => {
+  const issues = tickets(ticket(1, '**Sensitive:** yes, sign-in'), ticket(2, '**Depends on:** #4'), ticket(3, '**Depends on:** #2'));
+  const board = build({ issues });
+  const refused = (numbers, sentence) => assert.throws(() => start(board, numbers), { message: sentence });
+  refused([2, 3], 'AB-2 still waits on AB-4, which is not in this bundle.');
+  refused([1, 4], 'AB-1 is sensitive, so it is built alone.');
+  refused([2, 3, 4, 5], 'A bundle has at most 3 tickets, and these are 4. Start the others on their own.');
+  refused([4, 5], 'AB-4 and AB-5 are not tickets of one plan. A bundle stays within one plan.');
+  refused([4, 4], 'AB-4 is named twice.');
+  // Waiting only on another ticket of the bundle is not refused.
+  assert.doesNotThrow(() => start(board, [3, 2, 4]));
+});
+
+test('a ticket without a plan, or without a key, is no part of a bundle', () => {
+  const loose = [ticket(1), ticket(2), issue(7, 'No key here')];
+  const board = build({ issues: loose });
+  assert.throws(() => start(board, [1, 2]), { message: 'AB-1 and AB-2 are not tickets of one plan. A bundle stays within one plan.' });
+  assert.throws(() => start(board, [1, 7]), { message: '#7 has no key in its title, so it can\'t be part of a bundle.' });
+  assert.throws(() => startInstructions({ role: 'reviewer', project, settings, boardDir: '/board', target: { cards: [] } }), /Only the coder/);
+});
+
+test('starting one ticket gives the same instructions as before this ticket', () => {
+  const board = build();
+  assert.deepEqual(start(board, [1]), {
+    title: 'AB-1 · Thing 1',
+    cwd: 'C:\\demo',
+    use_worktree: true,
+    background: 'Part of the agent team for Demo. One session does one thing and reports back to the lead, who talks to the user. The board at /board shows the work.',
+    model: settings.roles.coder.model,
+    effort: settings.roles.coder.effort,
+    raise: false,
+    prompt: [
+      'You are the coder for Demo (`example/demo`). Read these first and follow them:',
+      '- `/board/team/rules.md`',
+      '- `/board/team/roles/coder.md`',
+      '',
+      'Ticket: https://github.com/example/demo/issues/1',
+      'The project may have `docs/conventions.md` ("Zo doen we het hier"). Read it before you begin and say in your report that you read it, and which agreements applied.',
+      'The user said about commit, push and PR: "<the user\'s go>"',
+      '',
+      'Before you stop, write your handoff: `/board/data/demo/handoffs/ab-1.md`, format `/board/team/templates/handoff.md`',
+    ].join('\n'),
+  });
+});
+
+test('the handoff of a bundle is read for each of its tickets', () => {
+  const board = build({ issues: tickets(ticket(4, '**Depends on:** #2')) });
+  const handoffs = ['ab-1-ab-2-ab-3', 'ab-5-ab-6'].map((slug) => ({ slug, path: `/h/${slug}.md` }));
+  const closed = build({ issues: tickets(ticket(2, '', { state: 'CLOSED' }), ticket(4, '**Depends on:** #2')) });
+  assert.match(start(closed, [4], { handoffs }).prompt, /\/h\/ab-1-ab-2-ab-3\.md/);
+  assert.doesNotMatch(start(closed, [4], { handoffs }).prompt, /ab-5-ab-6/);
+  assert.doesNotMatch(start(board, [1], { handoffs: [handoffs[1]] }).prompt, /Handoffs/);
+});
+
+test('the reviewer and the security specialist are told every ticket the pull request closes', () => {
+  const board = build({ prs: [bundlePr()], reports: { 50: report(50) } });
+  const r = start(board, [2], { role: 'reviewer' });
+  for (const n of [1, 2, 3]) assert.ok(r.prompt.includes(`/issues/${n} (AB-${n} · Thing ${n})`));
+  assert.match(r.prompt, /bundle of AB-1, AB-2 and AB-3\. Go through "Done when" of every ticket, and name the ticket/);
+  const secured = startInstructions({ role: 'security', project: { ...project, roles: ['security'] }, settings, boardDir: '/board', securityDoc: true, target: { card: of(board, 1) } });
+  assert.equal([...secured.prompt.matchAll(/^Ticket: /gm)].length, 3);
+  const alone = start(build({ prs: [pull(50, 'AB-1 · One', { closes: [1], headSha: sha })] }), [1], { role: 'reviewer' });
+  assert.doesNotMatch(alone.prompt, /bundle/);
+  assert.equal([...alone.prompt.matchAll(/^Ticket: /gm)].length, 1);
+});
+
+test('`start coder` takes the tickets of a bundle from the command line', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bundle-start-'));
+  try {
+    const repo = fileURLToPath(new URL('..', import.meta.url));
+    await cp(join(repo, 'team'), join(dir, 'team'), { recursive: true, filter: (f) => !f.endsWith('my-rules.md') });
+    for (const f of ['team.mjs', 'src', 'public']) await cp(join(repo, f), join(dir, f), { recursive: true });
+    // The board of the copy is invented here, so nothing asks GitHub. An empty PATH keeps the real gh out of reach.
+    await cp(join(dir, 'src', 'project.mjs'), join(dir, 'src', 'project-real.mjs'));
+    await writeFile(join(dir, 'src', 'project.mjs'), `export * from './project-real.mjs';\nexport const readProject = async () => (${JSON.stringify({ ...build(), briefs: [], plans: [], problems: [] })});\n`);
+    await mkdir(join(dir, 'empty'));
+    await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 4999, projects: [{ id: 'demo', name: 'Demo', code: 'D3MX' }] }));
+    const run = (...tickets) => new Promise((resolve) => execFile(process.execPath, ['team.mjs', 'start', 'coder', 'demo', ...tickets], { cwd: dir, env: { PATH: join(dir, 'empty') }, timeout: 30_000 }, (e, out, err) => resolve({ e, out, err })));
+    const two = await run('AB-1', 'AB-2');
+    assert.equal(two.err, '');
+    assert.equal(JSON.parse(two.out).title, 'AB-1, AB-2 · Thing 1');
+    assert.equal(JSON.parse((await run('AB-1', 'AB-2', 'AB-3')).out).title, 'AB-1, AB-2, AB-3 · Thing 1');
+    assert.equal(JSON.parse((await run('AB-1')).out).title, 'AB-1 · Thing 1');
+    assert.match((await run('AB-1', 'AB-9')).err, /Nothing called "AB-9" in Demo\./);
+    assert.match((await run('AB-4', 'AB-5')).err, /not tickets of one plan/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/* ---------- one row ---------- */
+const rows = (html) => [...html.matchAll(/<li class="verdict">/g)].length;
+
+test('a pull request that closes three tickets is one row with three names on Home and on Overview, and counts as one', async () => {
+  const d = page(build({ prs: [bundlePr()], reports: { 50: report(50) } }));
+  assert.equal(waitingOf(d).length, 1);
+  const o = await overviewOf([{ id: 'demo', name: 'Demo' }], async () => d);
+  assert.equal(countOf(o.projects[0]), 1);
+  const html = [waitListHtml(d, waitingOf(d)), homeHtml(d, { project: 'demo', view: 'home' }), overviewHtml(o)];
+  for (const h of html) {
+    assert.equal(rows(h), 1);
+    assert.match(h, /<a href="#\/demo\/home\/1"><span class="key">AB-1<\/span> Thing 1, <span class="key">AB-2<\/span> Thing 2, <span class="key">AB-3<\/span> Thing 3<\/a>/);
+  }
+  assert.match(html[2], /1 waiting for you/);
+});
+
+test('two pull requests with a ticket each stay two rows', () => {
+  const prs = [pull(51, 'AB-1 · One', { closes: [1], headSha: sha }), pull(52, 'AB-2 · Two', { closes: [2], headSha: sha })];
+  const d = page(build({ prs, reports: { 51: report(51), 52: report(52) } }));
+  assert.equal(waitingOf(d).length, 2);
+  assert.equal(rows(waitListHtml(d, waitingOf(d))), 2);
+});
+
+test('under "In progress" a bundle is one row too', () => {
+  const d = page(build({ prs: [bundlePr()] }));
+  const html = homeHtml(d, { project: 'demo', view: 'home' });
+  const busy = html.split('<h2>In progress</h2>')[1].split('</section>')[0];
+  assert.equal([...busy.matchAll(/<li>/g)].length, 1);
+  assert.match(busy, /AB-1<\/span> Thing 1, <span class="key">AB-2/);
+});
+
+test('the status names a bundle in one row, with every ticket', () => {
+  const at = (over) => statusText({ name: 'Demo', ...build(over), now: Date.now() });
+  const line = 'AB-1 · Thing 1, AB-2 · Thing 2, AB-3 · Thing 3';
+  const review = at({ prs: [bundlePr({ mergeable: 'UNKNOWN' })], reports: { 50: report(50) } });
+  assert.equal([...review.matchAll(/review report is in/g)].length, 1);
+  assert.ok(review.includes(`- ${line}: review report is in`));
+  assert.ok(review.includes(`- ${line}: with main.`));
+  const pre = at({ prs: [bundlePr({ checks: [{ name: 'build', result: 'FAILURE' }] })] });
+  assert.ok(pre.includes(`- ${line}: checks fail, `) || pre.includes(`- ${line}: checks fail. `));
+  assert.equal([...pre.matchAll(/checks fail/g)].length, 2);
+  assert.ok(pre.includes(`- ${line}: checks fail\n`));
+  const fix = { pr: 50, headSha: sha, status: 'new', note: 'x', findings: [] };
+  assert.ok(at({ prs: [bundlePr()], fixes: { 50: fix } }).includes(`## Fix asked for by the user, not sent yet\n- ${line}: https`));
+  assert.ok(at({ prs: [bundlePr()], fixes: { 50: { ...fix, kind: 'reviewed' } } }).includes(`## The user finished their own review, not picked up yet\n- ${line}: https`));
+});
+
+/* ---------- on the board ---------- */
+const together = (board) => [1, 2, 3].map((n) => of(board, n).together.map((t) => t.key).join(' '));
+const columns = (board) => [...new Set([1, 2, 3].map((n) => of(board, n).column))];
+const EACH = ['AB-2 AB-3', 'AB-1 AB-3', 'AB-1 AB-2'];
+
+test('three tickets move as one: with one session, then one open pull request, then merged, and each names the other two', () => {
+  const stages = [
+    [build({ sessions: [coder()] }), 'building'],
+    [build({ sessions: [coder()], prs: [bundlePr()] }), 'prereview'],
+    [build({ prs: [bundlePr()], reports: { 50: report(50) } }), 'review'],
+    [build({ issues: tickets(...[1, 2, 3].map((n) => ticket(n, '', { state: 'CLOSED' }))), prs: [bundlePr({ state: 'MERGED' })] }), 'done'],
+  ];
+  for (const [board, column] of stages) {
+    assert.deepEqual(columns(board), [column]);
+    assert.deepEqual(together(board), EACH, column);
+  }
+  const html = boardHtml({ ...page(stages[0][0]), id: 'demo' }, { project: 'demo', view: 'board' });
+  assert.match(html, /Together with AB-2 and AB-3/);
+});
+
+test('a ticket built alone names none', () => {
+  const board = build({ sessions: [session('one', 'AB-1 · Thing 1'), session('two', 'AB-2 · Thing 2')], prs: [pull(52, 'AB-3 · Three', { closes: [3] })] });
+  assert.deepEqual(together(board), ['', '', '']);
+  assert.ok(board.cards.every((c) => c.together.length === 0));
+  assert.doesNotMatch(boardHtml(page(board), { project: 'demo', view: 'board' }), /Together with/);
+});
+
+test('a ticket that is left out of the pull request, or started again on its own, is alone', () => {
+  const stuck = build({ sessions: [coder()], prs: [bundlePr({ closes: [1, 2], title: 'AB-1, AB-2 · Two things' })] });
+  assert.deepEqual(together(stuck), ['AB-2', 'AB-1', '']);
+  const again = build({ sessions: [coder('AB-1, AB-2, AB-3 · Thing 1', { lastActivityAt: 1 }), session('solo', 'AB-3 · Thing 3', { lastActivityAt: 2 })] });
+  assert.deepEqual(together(again), ['AB-2', 'AB-1', '']);
+  // A session that speaks of many tickets is no bundle, and an archived one builds nothing.
+  assert.deepEqual(together(build({ sessions: [coder('AB-1, AB-2, AB-3, AB-4 · Plan')] })), ['', '', '']);
+  assert.deepEqual(together(build({ sessions: [coder('AB-1, AB-2, AB-3 · Thing 1', { isArchived: true })] })), ['', '', '']);
+});
+
+test('what a ticket of a bundle waits on inside it holds nothing up; outside it holds them all', () => {
+  const issues = tickets(ticket(2, '**Depends on:** #1'), ticket(3, '**Depends on:** #4'));
+  const board = build({ issues, prs: [bundlePr()], reports: { 50: report(50) } });
+  for (const n of [1, 2, 3]) assert.deepEqual(of(board, n).waitsOn.map((d) => d.key), ['AB-4'], `AB-${n}`);
+});
+
+/* ---------- the panel ---------- */
+const draw = (d, card) => ticketHtml(card, d, { project: 'demo', view: 'board', item: card.id });
+const show = (d, n) => {
+  state.data = d;
+  location.hash = `#/demo/board/${n}`;
+  return of(d, n);
+};
+
+test('the question before merging names every ticket of the pull request', () => {
+  const d = page(build({ prs: [bundlePr()], reports: { 50: report(50) } }));
+  const card = show(d, 2);
+  askMerge(card);
+  assert.match(draw(d, card), /Merge PR #50 into main\?<\/strong> It is one pull request for AB-1, AB-2 and AB-3: all of them go along\./);
+  const alone = page(build({ prs: [pull(53, 'AB-4 · Four', { closes: [4], headSha: sha })], reports: { 53: report(53) } }));
+  const one = show(alone, 4);
+  askMerge(one);
+  assert.match(draw(alone, one), /into main\?<\/strong> The commits/);
+});
+
+test('a pull request found by its title only leaves every ticket of the bundle open, and the question says so', () => {
+  const d = page(build({ prs: [bundlePr({ closes: [] })], reports: { 50: report(50) } }));
+  const card = show(d, 2);
+  askMerge(card);
+  assert.match(draw(d, card), /doesn't say Closes #1 or Closes #2 or Closes #3, so those tickets stay open after the merge\./);
+});
+
+test('the panel links to the other tickets, and what you tick on one card stands on the others', async () => {
+  const finding = { severity: 'minor', title: 'A small thing', plain: 'P', why: 'W', comment: 'C', status: 'open' };
+  const d = page(build({ prs: [bundlePr()], reports: { 50: report(50, [finding]) } }));
+  assert.match(draw(d, show(d, 1)), /Together with <a href="#\/demo\/board\/2">AB-2 · Thing 2<\/a>, <a href="#\/demo\/board\/3">AB-3 · Thing 3<\/a>\. One pull request for all of them/);
+  element('panel').listeners.input.forEach((fn) => fn({ target: { id: 'pick-0', checked: true, dataset: { pick: '0' }, closest: () => null } }));
+  draw(d, show(d, 3));
+  const box = { dataset: { pick: '0' }, checked: false };
+  applyDraft({ querySelectorAll: (s) => (s === '[data-pick]' ? [box] : []) });
+  assert.equal(box.checked, true);
+});
+
+test('a fix asked from one card shows on the others, and names every ticket', () => {
+  const fix = { pr: 50, headSha: sha, status: 'new', note: 'Change the colour', findings: [] };
+  const board = build({ prs: [bundlePr()], reports: { 50: report(50) }, fixes: { 50: fix } });
+  const d = page(board);
+  for (const n of [1, 2, 3]) {
+    assert.equal(of(board, n).column, 'building');
+    assert.match(draw(d, show(d, n)), /Fix asked for[\s\S]*Change the colour/);
+  }
+  const card = of(board, 2);
+  assert.equal(fixInstructions({ project, card, fix, boardDir: '/b' }).ticket, 'AB-1, AB-2 and AB-3');
+  assert.equal(reviewedInstructions({ project, card, fix }).ticket, 'AB-1, AB-2 and AB-3');
+});
+
+test('after a merge the sentence names every ticket, and Home moves on from the row of the bundle', async () => {
+  const d = page(build({ prs: [bundlePr()], reports: { 50: report(50) } }));
+  // The ticket that is open is not the one the row on Home links to.
+  const card = show(d, 2);
+  const row = { querySelector: (s) => (s === ':scope > a[href="#/demo/home/1"]' ? {} : null) };
+  const looked = [];
+  element('view').querySelectorAll = (s) => (s === '.you .rows > li' ? [{ querySelector: (q) => (looked.push(q), row.querySelector(q)) }] : []);
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ message: 'Merged.' }) });
+  hooks.load = async () => {};
+  hooks.overview = async () => {};
+  await ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'merge' } } : null) } });
+  assert.equal(element('said').textContent, 'AB-1, AB-2 and AB-3 were merged');
+  assert.ok(looked.includes(':scope > a[href="#/demo/home/1"]'), 'looked for the row of the bundle');
+});
+
+/* ---------- the rule ---------- */
+test('the rule stands in full in the architect role, and the lead, the coder and the reviewer point to it', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const role = async (name) => readFile(new URL(`../team/roles/${name}.md`, import.meta.url), 'utf8');
+  const architect = await role('architect');
+  const section = architect.split('\n## Bundles\n')[1]?.split('\n## ')[0] ?? '';
+  for (const part of [/two or three tickets of the same plan/, /about twelve files of code/, /a sensitive ticket, a ticket that is large by itself/, /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
+  for (const name of ['lead', 'coder', 'reviewer']) {
+    const text = await role(name);
+    assert.match(text, /"Bundles" in `team\/roles\/architect\.md`/, name);
+    assert.doesNotMatch(text, /about twelve files of code \(tests|two or three tickets of the same plan/, `${name} points to the rule, and does not repeat it`);
+  }
+});
