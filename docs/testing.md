@@ -28,6 +28,7 @@ Op 1280 en op 390 breed.
 
 ## Tests
 - Unit tests: `npm test`. Ze hebben alleen Node nodig.
+- Een test krijgt zijn poort van de computer en start zijn server met `startServer` uit `test/free-port.mjs`, nooit op een zelf gekozen nummer.
 - End-to-end tests: eerst `npm ci`, daarna `npm run e2e`. Deze tests hebben de pakketten uit `package-lock.json` nodig en Google Chrome zoals het op deze computer staat, en starten zelf een demo op poort 4390. Zie de README.
 
 ## Never

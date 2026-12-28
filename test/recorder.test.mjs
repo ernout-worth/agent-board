@@ -1,7 +1,6 @@
 // The recorder writes what the board sees, and its clock reads the projects when no page is open. Every clock here is its own
 // or short, every folder is temporary and GitHub is a stand-in that writes down each call: nothing reaches the real one.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { buildBoard } from '../src/board.mjs';
 import { createRecorder, EVERY } from '../src/recorder.mjs';
 import { issue, pull } from './demo.mjs';
+import { startServer } from './free-port.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const start = Date.UTC(2026, 0, 1, 8);
@@ -234,16 +234,13 @@ async function board(t, { demo = false, every = 500, refreshSeconds = 60 } = {})
   await writeFile(join(dir, 'bin', 'package.json'), '{"type":"commonjs"}');
   await writeFile(join(dir, 'bin', 'gh'), `#!${process.execPath}\nconst a = process.argv.slice(2);\nrequire('node:fs').appendFileSync(${JSON.stringify(join(dir, 'calls.log'))}, JSON.stringify(a) + '\\n');\nif (a.includes('name=bad') || require('node:fs').existsSync(${JSON.stringify(join(dir, 'down'))})) process.exit(1);\n// While the file "slow" is there, the answer takes a second.\nif (require('node:fs').existsSync(${JSON.stringify(join(dir, 'slow'))})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);\nconst q = a.find((x) => x.startsWith('query=')) ?? '';\nif (q.includes('issues(first')) console.log(${JSON.stringify(issues)});\nelse if (q.includes('pullRequests(first')) console.log(${JSON.stringify(prs)});\nelse process.exit(1);\n`);
   await chmod(join(dir, 'bin', 'gh'), 0o755);
-  const port = 6100 + Math.floor(Math.random() * 400);
-  await writeFile(join(dir, 'config.json'), JSON.stringify({ port, refreshSeconds, projects: [{ id: 'bad', name: 'Bad', repo: 'x/bad', dir: join(dir, 'code-bad') }, { id: 'shop', name: 'Shop', repo: 'x/shop', dir: join(dir, 'code') }] }));
-  const env = { ...process.env, PORT: String(port), PATH: join(dir, 'bin'), GH_CONFIG_DIR: join(dir, 'no-gh-config'), GH_TOKEN: 'invented', AGENT_BOARD_SESSIONS: join(dir, 'sessions'), AGENT_BOARD_RECORD_MS: String(every) };
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds, projects: [{ id: 'bad', name: 'Bad', repo: 'x/bad', dir: join(dir, 'code-bad') }, { id: 'shop', name: 'Shop', repo: 'x/shop', dir: join(dir, 'code') }] }));
+  const env = { ...process.env, PATH: join(dir, 'bin'), GH_CONFIG_DIR: join(dir, 'no-gh-config'), GH_TOKEN: 'invented', AGENT_BOARD_SESSIONS: join(dir, 'sessions'), AGENT_BOARD_RECORD_MS: String(every) };
   // A test run that is killed runs no `t.after`. The server's input closes with it then, and that ends the server.
   const endWithUs = "data:text/javascript,process.stdin.on('end',()=>process.exit()).resume()";
-  server = spawn(process.execPath, ['--import', endWithUs, 'server.mjs', ...(demo ? ['--demo'] : [])], { cwd: dir, env });
-  await new Promise((resolve, reject) => {
-    server.stdout.once('data', resolve);
-    server.once('exit', (code) => reject(new Error(`The server stopped with ${code}`)));
-  });
+  const started = await startServer({ args: ['--import', endWithUs, 'server.mjs', ...(demo ? ['--demo'] : [])], cwd: dir, env });
+  server = started.server;
+  const { port } = started;
   return { dir, port, calls: async () => (await readFile(join(dir, 'calls.log'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l)) };
 }
 

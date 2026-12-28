@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
+import { parseSecurity } from './public/security.js';
 import { specQuestionsOf } from './public/decision.js';
 import { answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
@@ -12,14 +13,14 @@ import { markAnswers, markApproval, readAnswers, readApprovals } from './src/ans
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
-import { addIdea, readAccounts, readHead, readRepo, sortIdea } from './src/github.mjs';
+import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs, readReports } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
-import { readProject, readSetup } from './src/project.mjs';
+import { mapFile, readProject, readSetup } from './src/project.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, setRole, readConfig, saveProjects } from './src/setup.mjs';
@@ -47,6 +48,8 @@ node team.mjs start architect <project> lookback   one look-back over what waits
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
+node team.mjs security <project> [file]    checks the threat model in docs/security.md
+node team.mjs start security <project> threat-model
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs setup <project>              what the project has set up, and where each point stands
 node team.mjs setup <project> <point> yes|later|no|open   saves your answer; open takes it away. It turns nothing on
@@ -126,6 +129,27 @@ async function main() {
     const map = parseMap(text);
     if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- Line ${p.line}: ${p.text}`).join('\n')}`);
     console.log(mapSummary(map));
+  } else if (command === 'security') {
+    const project = projectOf(rest[0]);
+    const file = rest[1];
+    if (!file && !project.repo) throw new Error(`${project.name} has no repository on GitHub. Give the file: node team.mjs security ${project.id} <file>`);
+    const text = file ? await readFile(file, 'utf8') : await readSecurityDoc(project.repo, project.account);
+    // GitHub says "not found" for a missing file and for a repository this account may not see.
+    if (text === null) throw new Error(`GitHub gives no docs/security.md for ${project.name}: it is not on the default branch yet, or this account can't see the repository.`);
+    // The map next to the file goes first: a branch may change both.
+    let unread = '';
+    const mapText = async () => {
+      const beside = file ? await readFile(join(dirname(file), 'map.md'), 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return null; }) : null;
+      if (beside !== null) return beside;
+      const onGitHub = project.repo ? await readMap(project.repo, project.account) : null;
+      return onGitHub?.text ?? await readFile(mapFile(here, project.id), 'utf8').catch((e) => { if (e.code !== 'ENOENT') throw e; return null; });
+    };
+    const map = await mapText().catch((e) => { unread = e.message; return null; });
+    const model = parseSecurity(text, { parts: map === null ? null : parseMap(map).parts.map((p) => p.name) });
+    const unchecked = map === null ? `The parts of the risks could not be checked. ${unread || `${project.name} has no map yet.`}` : '';
+    if (model.problems.length) throw new Error([`docs/security.md is not right yet:`, ...model.problems.map((p) => `- Line ${p.line}: ${p.text}`), ...(unchecked ? [unchecked] : [])].join('\n'));
+    const estimated = model.risks.filter((r) => r.number !== null).length;
+    console.log([`docs/security.md is right: ${model.risks.length} ${model.risks.length === 1 ? 'risk' : 'risks'}, ${estimated} in the form of the threat model.`, ...(unchecked ? [unchecked] : [])].join('\n'));
   } else if (command === 'name') {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));
@@ -173,7 +197,8 @@ async function main() {
     const mapJob = role === 'architect' && ref?.toLowerCase() === 'map';
     const request = forRequest ? (await readRequests(here, project.id)).find((r) => r.n === Number(requestN)) ?? null : null;
     if (forRequest && !request) throw new Error(`There is no request ${requestN ?? ''} for ${project.name}. Use: node team.mjs start <architect|designer> <project> request <number>`);
-    const brief = ref && !forRequest && board.briefs.find((b) => b.slug === ref.toLowerCase());
+    const threatModel = role === 'security' && ref?.toLowerCase() === 'threat-model';
+    const brief = ref && !forRequest && !threatModel && board.briefs.find((b) => b.slug === ref.toLowerCase());
     const lookbackJob = role === 'architect' && !brief && ref?.toLowerCase() === 'lookback';
     // The coder can take the tickets of a bundle: two or three, one after the other.
     const together = role === 'coder' && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
@@ -181,14 +206,14 @@ async function main() {
       if (!found) throw new Error(`Nothing called "${r}" in ${project.name}.`);
       return found;
     }) : null;
-    const card = ref && !brief && !forRequest && !lookbackJob ? findCard(board.cards, ref) : null;
+    const card = ref && !brief && !forRequest && !lookbackJob && !threatModel ? findCard(board.cards, ref) : null;
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
-    if (ref && !brief && !card && !mapJob && !lookbackJob && !forRequest) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    if (ref && !brief && !card && !mapJob && !lookbackJob && !forRequest && !threatModel) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
     const testing = role === 'tester' && project.repo;
     const testNumber = testing ? (await readTests(join(here, 'data', project.id, 'tests'))).next : null;
     const commit = testing ? await readHead(project.repo, project.account) : null;
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);

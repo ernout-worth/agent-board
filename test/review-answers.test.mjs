@@ -14,6 +14,7 @@ import { countsText, reviewQuestions } from '../public/decision.js';
 import { questionsHtml } from '../public/questions.js';
 import { afterText, decisionQuestions, openFindingsOf, placeOf } from '../public/review.js';
 import { issue, pull, session } from './demo.mjs';
+import { startServer } from './free-port.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
 const SHA = 'a'.repeat(40);
@@ -296,18 +297,11 @@ test('watch prints an answer that asks nothing or later once, review-answer-done
 
 test('the board takes an answer only from its own page, and Fix selected carries it (demo server)', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'board-review-server-'));
-  const port = 4900 + Math.floor(Math.random() * 90);
   await mkdir(join(dir, 'bin'));
   await writeFile(join(dir, 'bin', 'gh'), `#!/bin/sh\necho "$@" >> "${join(dir, 'gh-calls.txt')}"\nexit 1\n`);
   await chmod(join(dir, 'bin', 'gh'), 0o755);
-  const server = spawn('node', ['server.mjs', '--demo'], { cwd: here, env: { ...process.env, PORT: String(port), PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
+  const { server, port } = await startServer({ args: ['server.mjs', '--demo'], cwd: here, env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
   try {
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
     const base = `http://localhost:${port}`;
     const url = `${base}/api/projects/demo/prs/423/answer`;
     const sha = 'b'.repeat(40);
@@ -327,10 +321,12 @@ test('the board takes an answer only from its own page, and Fix selected carries
     assert.equal((await post({ headSha: sha, question: title, choice: 'Never' })).status, 409);
     assert.equal((await post({ headSha: sha, question: title, choice: '90 days', own: 'also' })).status, 409);
     // Without any answer, Fix selected with nothing ticked is refused as before.
-    const fix = (to) => post({ headSha: sha, findings: [], note: '' }, {}, `${base}/api/projects/demo/prs/${to}/fix`);
-    assert.equal((await fix(423)).status, 409);
     const board = async () => (await (await fetch(`${base}/api/projects/demo`)).json());
     const card = async () => (await board()).cards.find((c) => c.pr?.number === 423);
+    // With the marks of the reports that are on the page, as the page sends them.
+    const shown = (c) => ({ report: c.reportSeen, securityReport: c.securitySeen });
+    const fix = async (to) => post({ headSha: sha, ...shown(await card()), findings: [], note: '' }, {}, `${base}/api/projects/demo/prs/${to}/fix`);
+    assert.equal((await fix(423)).status, 409);
     assert.equal((await card()).reviewAnswers.length, 0);
     assert.equal((await post({ headSha: sha, question: title, choice: '90 days' })).status, 200);
     assert.equal((await post({ headSha: sha, question: title, own: 'again' })).status, 409);
@@ -342,8 +338,8 @@ test('the board takes an answer only from its own page, and Fix selected carries
     assert.match(after.fixMessage, /Question 1: How long should a cancelled order stay in the overview\?/);
     // The server passes the tick of the conflict on (AB-60): with only that, the request is made.
     const exportCard = async () => (await board()).cards.find((c) => c.key === 'DEMO-4');
-    const { pr } = await exportCard();
-    const conflict = await post({ headSha: pr.headSha, findings: [], note: '', conflict: true }, {}, `${base}/api/projects/demo/prs/${pr.number}/fix`);
+    const { pr, ...marks } = await exportCard();
+    const conflict = await post({ headSha: pr.headSha, ...shown(marks), findings: [], note: '', conflict: true }, {}, `${base}/api/projects/demo/prs/${pr.number}/fix`);
     assert.equal(conflict.status, 200);
     assert.deepEqual((await exportCard()).fix.conflict, { base: 'main' });
     assert.equal(await readFile(join(dir, 'gh-calls.txt'), 'utf8').catch(() => ''), '');

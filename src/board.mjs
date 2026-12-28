@@ -311,6 +311,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       .filter((c) => card.number != null && c.dependsOn.some((d) => d.number === card.number))
       .map((c) => ({ id: c.id, key: c.key, name: c.name, number: c.number }));
   }
+  countHeldUp(cards);
   cards.sort((a, b) =>
     a.column === 'done' && b.column === 'done'
       ? Date.parse(b.movedAt) - Date.parse(a.movedAt)
@@ -367,6 +368,24 @@ function holdTogether(cards) {
       card.together = bundle.filter((c) => c !== card).sort((a, b) => a.number - b.number).map(({ id, key, name, number, url, wontClose }) => ({ id, key, name, number, url, wontClose }));
       card.waitsOn = card.column === 'done' ? [] : outside;
     }
+  }
+}
+
+/**
+ * How many open tickets wait for each card (`holdsUp`), also through another ticket, and each one once. A bundle holds up what waits
+ * for any of its tickets, and does not count its own. Tickets that wait for each other in a circle are walked once.
+ */
+function countHeldUp(cards) {
+  const waitingFor = new Map();
+  for (const c of cards.filter((x) => x.column !== 'done')) {
+    for (const d of c.waitsOn) if (d.number != null) waitingFor.set(d.number, [...(waitingFor.get(d.number) ?? []), c.number]);
+  }
+  for (const card of cards) {
+    const own = [card, ...card.together].map((c) => c.number).filter((n) => n != null);
+    const reached = new Set(own);
+    // A set also visits what is added to it while it is walked, and adds nothing twice.
+    for (const n of reached) for (const next of waitingFor.get(n) ?? []) reached.add(next);
+    card.holdsUp = reached.size - own.length;
   }
 }
 

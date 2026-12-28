@@ -2,7 +2,7 @@
 // folder only: the one of the newest "Review of PR #n" (or "Security review of PR #n") session. Nothing in that folder
 // is changed, and nothing in it is trusted. In doubt the board takes nothing and says why in one line.
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, readFile, realpath } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, realpath, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { atWork } from './local.mjs';
 import { keepReport, keepReports } from './rounds.mjs';
@@ -37,7 +37,7 @@ async function readFound(folder, parts, since, now) {
     const info = await handle.stat();
     if (!info.isFile()) return no('it is not a file');
     // Claude desktop gives a folder to a new session again, so an older file can lie there.
-    if (info.mtimeMs < since) return no('it was there before this session started');
+    if (info.mtimeMs < since) return { leftover: true, ...no('it was there before this session started') };
     if (now - info.mtimeMs < SETTLED) return no('it changed less than 30 seconds ago');
     const buffer = Buffer.alloc(MAX_REPORT + 1);
     let length = 0;
@@ -65,12 +65,12 @@ async function readOwn(file) {
   }
 }
 
-/** Why this session's folder is not read, or null. */
-function refusal(s, branch) {
+/** Why a report of this session is not taken, or null. `builders`: the ids of the sessions the board shows as building the pull request. */
+function refusal(s, branch, builders) {
   if (!s.ownFolder) return 'its session has no folder of its own';
   if (s.shares) return 'another session works in the same folder';
   if (branch && s.branches.includes(branch)) return 'its session worked on the branch of this pull request';
-  if (branch && s.spawnerBranches.includes(branch)) return 'its session was started by the one that builds this pull request';
+  if (s.starters.some((x) => builders.has(x.id) || (branch && x.branches.includes(branch)))) return 'its session was started by the one that builds this pull request';
   return null;
 }
 
@@ -90,10 +90,14 @@ function wrong(report, pr, { security, parts, now }) {
   return null;
 }
 
-/** Why `report` may not take the place of `own`, or null. */
+/**
+ * Why `report`, which is about the newest commit, may not take the place of `own`, or null. A report of an older commit
+ * makes way whatever its date: a reviewer types that date and it can be off. Between two of the same commit only the date
+ * can tell which is newer.
+ */
 function notBetter(report, own) {
   if (own === undefined) return 'the board’s own report can’t be read';
-  if (own && Date.parse(report.createdAt) <= Date.parse(own.createdAt)) return 'it is not newer than the report the board has';
+  if (own && own.headSha === report.headSha && Date.parse(report.createdAt) <= Date.parse(own.createdAt)) return 'it differs from the report the board has and is not dated later';
   return null;
 }
 
@@ -109,44 +113,52 @@ function inTurn(file, job) {
 
 /**
  * Looks at the newest session of one pull request and takes its report when it is right. Gives { report } when it was
- * taken, and `work`: what to say about the session, or nothing.
+ * taken, `work`: what to say about the session, and `notice`: what went wrong on this computer. Each only when there is one.
  */
-async function look({ root, id, s, pr, parts, now }) {
+async function look({ root, id, s, pr, builders, parts, now }) {
   const name = `${pr.number}${s.security ? '-security' : ''}.json`;
   const dir = join(root, 'data', id, 'reviews');
   const file = join(dir, name);
   const own = await readOwn(file);
   const current = own?.headSha === pr.headSha;
-  const busy = atWork(s, now);
   // While it works there is nothing wrong to show, and its file is not looked at: it may still change.
-  if (busy) return current ? {} : { work: { state: 'working', since: s.createdAt } };
-  // Stopped: what is said when the board has no report of this commit, or when a report was refused that is not an old one.
-  const stopped = (why, quiet = false) => (current && (quiet || !why) ? {} : { work: { state: 'stopped', why } });
+  if (atWork(s, now)) return current ? {} : { work: { state: 'working', since: s.createdAt } };
+  const say = (why) => ({ work: { state: 'stopped', why } });
 
-  const refused = refusal(s, pr.branch);
-  if (refused) return stopped(refused, true);
+  const refused = refusal(s, pr.branch, builders);
+  // Read also when refused, to tell whether anything is left behind. Nothing of a refused session is taken.
   const got = await readFound(s.cwd, ['data', id, 'reviews', name], s.createdAt, now);
-  if (!got) return stopped(null);
-  if (got.why) return stopped(got.why, true);
+  if (own && got?.report !== undefined && same(got.report, own)) return {};
+  // The board got a report of an earlier commit while this session was there: it is done with that round, and a new one
+  // has to start. Nothing is wrong.
+  if (own && !current && (!got || got.report?.headSha === own.headSha) && (await stat(file)).mtimeMs > s.createdAt) return {};
+  if (!got) return current ? {} : say(refused);
+  if (got.leftover) return current ? {} : say(refused ?? got.why);
+  if (refused) return say(refused);
+  if (got.why) return say(got.why);
   const { report } = got;
-  if (same(report, own)) return stopped(wrong(report, pr, { security: s.security, parts, now }));
   const bad = wrong(report, pr, { security: s.security, parts, now });
-  if (bad) return stopped(bad, current && Date.parse(report?.createdAt) <= Date.parse(own.createdAt));
+  // Beside a good report of the newest commit, one of an older commit is just what is left of an earlier round.
+  if (bad) return current && report?.headSha !== pr.headSha ? {} : say(bad);
 
   return inTurn(file, async () => {
     // Read again: another reader, or the lead, may have saved one meanwhile.
     const before = await readOwn(file);
     if (same(report, before)) return {};
     const worse = notBetter(report, before);
-    if (worse) return current ? {} : { work: { state: 'stopped', why: worse } };
+    if (worse) return say(worse);
     await mkdir(join(dir, 'found'), { recursive: true });
-    // The round before is kept, as `check-report` does.
-    if (before) await keepReports(root, id, { [s.security ? 'security' : 'reports']: { [pr.number]: before } });
+    // The round before is kept, as `check-report` does. No copy, no new report: it would be gone for good.
+    const unkept = before ? await keepReports(root, id, { [s.security ? 'security' : 'reports']: { [pr.number]: before } }) : [];
+    if (unkept.length) return { ...say('the earlier round could not be saved'), notice: unkept.join(' ') };
     // The note first: until the report is there, it matches nothing.
     await saveJson(join(dir, 'found', name), { headSha: report.headSha, createdAt: report.createdAt });
     await saveJson(file, report);
-    await keepReport(root, id, pr.number, report, s.security);
-    return { report };
+    const notice = await keepReport(root, id, pr.number, report, s.security).then(() => undefined, (e) => {
+      if (!e.code) throw e;
+      return `The board took over a report of PR #${pr.number} but could not keep a copy of it: ${e.message}`;
+    });
+    return { report, notice };
   });
 }
 
@@ -158,13 +170,20 @@ async function look({ root, id, s, pr, parts, now }) {
  */
 export async function takeReports({ root, id, cards, sessions = [], partsOf, now = Date.now() }) {
   const result = { reports: {}, security: {}, fromReviewer: {}, fromSpecialist: {}, atReview: {}, notices: [] };
-  const open = new Map(cards.filter((c) => c.pr?.state === 'OPEN').map((c) => [c.pr.number, c]));
+  const open = new Map(); // pr number -> { pr, builders }
+  for (const card of cards.filter((c) => c.pr?.state === 'OPEN')) {
+    const at = open.get(card.pr.number) ?? { pr: card.pr, builders: new Set() };
+    // A bundle has a card per ticket, each with the sessions that build it.
+    for (const x of card.sessions ?? []) at.builders.add(x.id);
+    open.set(card.pr.number, { ...at, card });
+  }
   for (const s of sessions) {
-    const card = open.get(s.pr);
-    if (!card) continue;
+    if (!open.has(s.pr)) continue;
+    const { pr, builders, card } = open.get(s.pr);
     const kind = s.security ? 'security' : 'review';
     try {
-      const { report, work } = await look({ root, id, s, pr: card.pr, parts: s.security ? undefined : partsOf(card), now });
+      const { report, work, notice } = await look({ root, id, s, pr, builders, parts: s.security ? undefined : partsOf(card), now });
+      if (notice) result.notices.push(notice);
       if (report) {
         result[s.security ? 'security' : 'reports'][s.pr] = report;
         result[s.security ? 'fromSpecialist' : 'fromReviewer'][s.pr] = true;

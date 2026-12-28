@@ -5,6 +5,7 @@
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
 // requests (src/rounds.mjs), and a review report it takes over from the reviewer's folder (src/found-reports.mjs).
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
@@ -118,6 +119,8 @@ async function projectData(project, force, wait) {
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !gh.error) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {
+    // Which report the page shows: a click for another one is refused.
+    if (card.pr) Object.assign(card, { reportSeen: seen(card.report), securitySeen: seen(card.securityReport) });
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
@@ -206,6 +209,9 @@ async function changeProjects(action, body) {
   return { message: `${project.name} is on the board.`, id: project.id };
 }
 
+/** A mark of one report as it is now, '' for none. */
+const seen = (report) => (report ? createHash('sha1').update(JSON.stringify(report)).digest('hex') : '');
+
 const merging = new Set();
 
 /** One click on the page. Everything is checked again here, on fresh GitHub data. */
@@ -225,6 +231,11 @@ async function act(project, number, action, body) {
     return { message: fix?.status === 'sent' && fix.kind !== 'reviewed' ? 'Withdrawn here. The agent already has the request, so tell it to stop if it should.' : 'Withdrawn.' };
   }
   if (body.headSha !== pr.headSha) throw new Refused('The PR has new commits since you opened it. Look at it again.');
+  // Reading for this click can bring in a newer report. Choosing fixes and merging count only for the one that was on the page.
+  if (action === 'fix' || action === 'merge') {
+    const changed = body.report !== card.reportSeen ? 'review' : body.securityReport !== card.securitySeen ? 'security' : null;
+    if (changed) throw new Refused(`The ${changed} report is not the one you were looking at. Look at it again.`);
+  }
   if (action === 'reviewed') {
     let signal;
     try {
@@ -514,6 +525,9 @@ const TYPES = {
   '.jpg': 'image/jpeg',
   '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
+  // The proposal next to the sketches of a design.
+  '.md': 'text/plain; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
 };
 
 async function sendFile(res, root, path, headers = {}) {

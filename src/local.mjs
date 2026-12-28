@@ -162,11 +162,22 @@ function byId(all) {
   return seen;
 }
 
+/** Every session above this one, as far as the files tell: [{ id, branches }]. */
+function startersOf(s, seen) {
+  const found = [];
+  const been = new Set([s.id]);
+  for (let id = s.spawnedBy; id && !been.has(id); id = seen.get(id)?.spawnedBy) {
+    been.add(id);
+    found.push({ id, branches: seen.get(id)?.work?.branches ?? [] });
+  }
+  return found;
+}
+
 /**
  * The newest "Review of PR #n" and "Security review of PR #n" session of each pull request of one project: the only
  * sessions whose folder a report is taken from. `shares`: another session that is not archived works in the same folder
  * (Claude desktop gives the folder of an archived session to a new one). `ownFolder`: it has a folder apart from the
- * project's. `branches` and `spawnerBranches`: what it, and the session that started it, worked on.
+ * project's. `branches` and `starters`: what it worked on, and the sessions above it with theirs.
  */
 export function reviewSessionsOf(all, projectDir) {
   const seen = byId(all);
@@ -197,7 +208,9 @@ export function reviewSessionsOf(all, projectDir) {
       ownFolder: Boolean(cwd) && norm(cwd) !== norm(originCwd || projectDir) && norm(cwd) !== norm(projectDir),
       shares: Boolean(cwd) && (folders.get(norm(cwd)) ?? []).some((id) => id !== s.id),
       branches: branches ?? [],
-      spawnerBranches: seen.get(s.spawnedBy)?.work?.branches ?? [],
+      id: s.id,
+      // The session that started it, the one that started that one, and so on: a helper in between hides nothing.
+      starters: startersOf(s, seen),
     };
   });
 }

@@ -38,14 +38,17 @@ let draft = { id: null };
 const importantOf = (card) => new Set(securityPicksOf(card.securityReport, card.securityCurrent).flatMap(({ f, i }) => (f.severity === 'important' ? [i] : [])));
 function draftFor(card) {
   const id = `${state.data.id}/${bundleOf(card)[0].id}/${card.pr.headSha}`;
-  const securityId = card.securityCurrent ? `${card.securityReport?.createdAt}` : '';
+  const securityId = card.securityCurrent ? `${card.securitySeen ?? card.securityReport?.createdAt}` : '';
+  const reportId = card.reportSeen ?? '';
   if (draft.id !== id) {
     const picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
     // The security report's findings are ticked by their number in that report, apart from the reviewer's.
-    draft = { id, securityId, picked, pickedSecurity: importantOf(card), conflict: true, note: '', confirm: false, busy: false, error: null };
-  } else if (draft.securityId !== securityId) {
-    draft.securityId = securityId;
-    draft.pickedSecurity = importantOf(card);
+    draft = { id, securityId, reportId, picked, pickedSecurity: importantOf(card), conflict: true, note: '', confirm: false, busy: false, error: null };
+  } else if (draft.reportId !== reportId || draft.securityId !== securityId) {
+    // Another report: its ticks are set again, and a question about merging is asked again.
+    if (draft.reportId !== reportId) draft.picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
+    if (draft.securityId !== securityId) draft.pickedSecurity = importantOf(card);
+    Object.assign(draft, { reportId, securityId, confirm: false });
   }
   return draft;
 }
@@ -176,7 +179,7 @@ async function act(card, action) {
     const res = await fetch(`/api/projects/${project}/prs/${card.pr.number}/${action}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ headSha: card.pr.headSha, findings: action === 'fix' ? [...draft.picked] : undefined, securityFindings: action === 'fix' ? [...draft.pickedSecurity] : undefined, note: action === 'fix' ? draft.note : undefined, conflict: action === 'fix' && draft.conflict && Boolean(conflictBase(card.pr)) }),
+      body: JSON.stringify({ headSha: card.pr.headSha, report: card.reportSeen, securityReport: card.securitySeen, findings: action === 'fix' ? [...draft.picked] : undefined, securityFindings: action === 'fix' ? [...draft.pickedSecurity] : undefined, note: action === 'fix' ? draft.note : undefined, conflict: action === 'fix' && draft.conflict && Boolean(conflictBase(card.pr)) }),
     });
     if (!res.ok) throw new Error(await res.text());
     const done = (await res.json()).message;

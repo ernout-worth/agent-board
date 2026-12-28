@@ -1,10 +1,10 @@
 // The panel on top of the page: which screen's panel is open, and what a click in it does.
 import { answerClick, fileItem, pickFile } from './brief-view.js';
-import { designHtml, fit, screenOf } from './designs.js';
+import { closesTo, designPanelHtml, fit, screenClick, screenKey } from './designs.js';
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
 import { focusRow, forgetMerged } from './merged.js';
 import { applyDraft, ticketClick, ticketHtml, want } from './ticket.js';
-import { $, href, render, route } from './shared.js';
+import { $, href, render, route, state } from './shared.js';
 
 let panelHtml = '';
 let panelItem = null;
@@ -13,10 +13,10 @@ let openedOn = null;
 export function renderPanel(d, r) {
   const panel = $('panel');
   const card = r.item && !['designs', 'specs'].includes(r.view) && d.cards.find((c) => c.id === r.item);
-  const design = r.item && r.view === 'designs' && screenOf(d, r.item);
+  const design = r.item && r.view === 'designs' && designPanelHtml(d, r.item);
   const owner = r.item && r.view === 'home' && d.briefs.find((b) => b.files.some((f) => fileItem(b, f) === r.item));
   const file = owner && owner.files.find((f) => fileItem(owner, f) === r.item);
-  const html = file ? fileHtml(owner, file, d) : card ? ticketHtml(card, d, r) : design ? designHtml(design, d) : '';
+  const html = file ? fileHtml(owner, file, d) : card ? ticketHtml(card, d, r) : design || '';
   if (!html) {
     panelItem = null;
     panelHtml = '';
@@ -63,16 +63,20 @@ export function renderPanel(d, r) {
 
 const closePanel = () => {
   const r = route();
-  if (r.item) history.pushState(null, '', href({ project: r.project, view: r.view }));
+  // On Designs the design stays the one that was open.
+  const item = r.view === 'designs' && state.data?.id === r.project ? closesTo(state.data, r.item) : null;
+  if (r.item) history.pushState(null, '', href({ project: r.project, view: r.view, item }));
   render();
 };
 
+$('panel').addEventListener('keydown', screenKey);
 $('panel').addEventListener('cancel', (e) => {
   e.preventDefault();
   closePanel();
 });
 $('panel').addEventListener('click', async (e) => {
   if (e.target === $('panel') || e.target.closest('[data-close]')) return closePanel();
+  if (screenClick(e)) return;
   if (answerClick(e)) return;
   const copy = e.target.closest('[data-copy]');
   if (copy) {
