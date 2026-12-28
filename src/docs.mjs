@@ -1,7 +1,8 @@
 import { isWithdrawn } from '../public/request.js';
 
 // The documents of a project that get a tab of their own (ADR, Design system), read from the default branch.
-// One table says which tab shows what. A path ending in `.md` is one file; any other path is a folder.
+// A kind of document is one line here and one in the table of public/tabs.js, which gives it its screen.
+// A path ending in `.md` is one file; any other path is a folder.
 export const DOC_TABS = [
   { id: 'adr', name: 'ADR', path: 'docs/adr/' },
   { id: 'design', name: 'Design system', path: 'docs/design/' },
