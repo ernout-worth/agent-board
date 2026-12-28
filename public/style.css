@@ -207,9 +207,6 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .designs a { color: inherit; text-decoration: none; display: grid; gap: .4rem; }
 .designs .name { font-weight: 600; }
 .designs a:hover .name { text-decoration: underline; }
-.design-set { display: grid; gap: .75rem; }
-.design-set + .design-set { margin-top: 2rem; }
-.design-set h2 { font-size: 1.25rem; }
 .thumb { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .thumb iframe { border: 0; transform-origin: 0 0; pointer-events: none; display: block; }
 
@@ -759,3 +756,40 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .rel-lines p { margin: 0; }
 .rel-lines > :first-child { margin-top: .1rem; }
 .rel-fold { margin-top: .3rem; }
+
+/* ---------- Designs: every design in one list, one of them open ---------- */
+.designs-page { max-width: 100rem; display: grid; gap: 1.1rem; grid-template-columns: minmax(0, 1fr); }
+.designs-wrap { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.design-list { background: var(--paper); border-radius: 12px; padding: .7rem; display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; }
+/* A long list scrolls by itself and stays beside the open design, so what a click opens is in sight. */
+.design-list { position: sticky; top: .75rem; max-height: calc(100vh - 1.5rem); overflow-y: auto; align-content: start; }
+.design-list input { font: inherit; color: inherit; background: var(--ground); border: 1px solid var(--edge); border-radius: 6px; padding: .25rem .5rem; width: 100%; }
+.design-list h2, .design-list summary { font-size: .87rem; color: var(--soft); font-weight: 600; margin: 0; padding: .7rem .55rem .2rem; }
+.design-list a { display: grid; gap: .1rem; justify-items: start; padding: .45rem .55rem; border-radius: 8px; color: inherit; text-decoration: none; line-height: 1.35; }
+.design-list a:hover strong { text-decoration: underline; }
+.design-list a[aria-current] { background: var(--tag); box-shadow: inset 4px 0 0 var(--link); }
+.design-list a .muted { font-size: .87rem; }
+.design-pick { display: none; }
+.design-open { scroll-margin-top: .75rem; display: grid; gap: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.design-head { display: grid; gap: .3rem; }
+.design-head h2 { font-size: 1.5rem; line-height: 1.25; margin: 0; }
+.design-state { display: flex; flex-wrap: wrap; gap: .35rem .5rem; align-items: baseline; }
+.design-about { background: var(--paper); border-radius: 10px; padding: .8rem 1rem; display: grid; gap: .45rem; }
+.design-about h3, .design-open > h3 { font-size: 1.05rem; margin: 0; }
+.design-about h4 { font-size: .87rem; color: var(--soft); margin: .35rem 0 0; }
+.ticket-states { list-style: none; padding: 0; display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .35rem .8rem; align-items: baseline; }
+.ticket-states .lbl { color: var(--soft); font-size: .87rem; }
+.ticket-states a { color: inherit; }
+.ticket-states .key { color: var(--link); }
+.shots .name { font-weight: 600; }
+/* The next and the one before stay at the foot of the panel, also with a long sketch. */
+.screen-steps { position: sticky; bottom: -2rem; display: flex; justify-content: space-between; gap: .5rem; background: var(--paper); padding: .75rem 0 1rem; margin: 0 0 -2rem; }
+.screen-steps button[aria-disabled] { opacity: .5; cursor: default; }
+@media (max-width: 60rem) {
+  .designs-wrap { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .design-list { display: none; }
+  .design-pick { display: grid; gap: .3rem; }
+  .design-pick select { max-width: 100%; }
+  .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .ticket-states { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+}

@@ -1,7 +1,7 @@
 // The tab Home: what a project is, what waits for you, and how far each part is. A new project gets its brief here.
 import { firstParagraph, questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
-import { $, ago, foldsOf, href, ic, link, refTo, sayHtml, state } from './shared.js';
+import { $, ago, foldsOf, hooks, href, ic, link, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
 import { answeredChoices, briefWaitsFor, leadsBrief, oneRowEach, unreadOf, waitingHeadHtml, waitingOf, withRoleText } from './decision.js';
 import { cardRowHtml, choiceRowHtml, toBoardHtml, waitListHtml } from './waiting.js';
@@ -74,9 +74,21 @@ function partsHtml(d, r) {
 const choiceAnswer = (d) => (c) =>
   answerParams(`${d.id}/choices/${c.n}`, `choice-${c.n}-`, () => c.answer ?? null, { says: () => 'The lead gets it.' });
 
+/** The projects whose whole list is open. It lives as long as the page, so a redraw, a merge and an answer leave it open. */
+const openedLists = new Set();
+
 /** What Home lists under "Waiting for you": the heading, a refused answer and the rows. The overview counts the same rows. */
 const waitingListHtml = (d, waiting, unread) =>
-  `${waitingHeadHtml(waiting.length, ic('check'), unread)}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d) }) : ''}`;
+  `${waitingHeadHtml(waiting.length, ic('check'), unread)}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d), opened: openedLists.has(d.id) }) : ''}`;
+
+/** "Show n more" and "Show fewer". The keyboard goes to the first row that was opened, and stays on the button when the list closes. */
+function toggleWaiting(first) {
+  const opening = !openedLists.delete(state.data.id);
+  if (opening) openedLists.add(state.data.id);
+  hooks.render();
+  if (opening) $('view').querySelector('.you .rows')?.children[first]?.querySelector('a, button')?.focus();
+  else $('waiting-more')?.focus();
+}
 
 /** "With the lead": the choices you answered and he has not handled yet, then `more` rows. Empty without any. */
 function withLeadHtml(d, answered, more = []) {
@@ -102,7 +114,7 @@ function runningHtml(d, r, intro) {
   const toCard = (c, note) => cardRowHtml(r.project, c, note);
   const list = (cards, note, max) => `<ul class="rows">${cards.slice(0, max).map((c) => toCard(c, note(c))).join('')}</ul>${toBoardHtml(r.project, cards.length - max)}`;
   const on = (...ids) => d.cards.filter((c) => ids.includes(c.column));
-  const holds = (c) => c.unblocks.filter((u) => d.cards.some((x) => x.id === u.id && x.column !== 'done')).length;
+  const holds = (c) => c.holdsUp ?? 0;
 
   const waiting = waitingOf(d);
   const unread = unreadOf(d) != null;
@@ -160,5 +172,7 @@ $('view').addEventListener('click', (e) => {
     askMerge(target);
     location.hash = href({ project: state.data.id, view: 'home', item: target.id });
   }
+  const more = e.target.closest('[data-waiting-more]');
+  if (more) toggleWaiting(Number(more.dataset.waitingMore));
   if (e.target.closest('[data-connect]')) openSetup({ connect: { id: state.data.id, name: state.data.name } });
 });

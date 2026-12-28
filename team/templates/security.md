@@ -11,7 +11,25 @@ Updated: <date>, by the security specialist. Counts when the user has merged it.
 - Integrations: <what talks to what, and with which keys: link>
 
 ## Risks and what we do about them
-- <What can go wrong, for whom. May name the OWASP item: list, year, item.> Against it: <what we do, with a link to the hard requirement, decision or test.>
+<!--
+The board reads this list: check it with "node team.mjs security <project> <this file>". The dates, the levels
+and the ticket number below only show the form: put your own. The two lines above the list belong to the threat
+model: leave them out until you have made one. A measure's state is "[built, seen <date>]", only after you saw
+it in the code yourself, "[ticket #<number>]", or nothing.
+-->
+Threat model: updated 2000-01-01, because <reason>
+Looked at as a whole: 2000-01-01
+
+### Risk 1: <What happens, in one sentence.>
+- Who: <who attacks>
+- Wants: <what that one is after>
+- Part: Whole product
+- Chance: low. <The reason, in one sentence.>
+- Impact: low. <The reason, in one sentence.>
+- Estimated: 2000-01-01
+- Measure: <what makes it smaller> [built, seen 2000-01-01] Proof: <a decision, a file in the code or a test>
+- Measure: <what makes it smaller> [ticket #1] Proof: <the ticket>
+- Measure: <what makes it smaller> Proof: <a decision, or leave "Proof:" out>
 
 ## Sensitive data
 - <Which data, where it is, and who may see it. No real values.>

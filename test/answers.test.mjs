@@ -11,6 +11,7 @@ import { parseBrief } from '../src/board.mjs';
 import { readBriefs } from '../src/local.mjs';
 import { givenHtml, keyOf, questionsHtml, strayHtml } from '../public/questions.js';
 import { questions } from '../public/brief.js';
+import { startServer } from './free-port.mjs';
 
 const TEXT = '# Returns\nStatus: draft\n\n## Open questions\n- How long?\n  - Advies: 30 days.\n    - Most shops do this.\n  - 14 days.\n- Who pays? Advies: the customer.\n';
 const brief = (text = TEXT) => ({ slug: 'returns', path: 'data/demo/briefs/returns.md', ...parseBrief(text, 'returns') });
@@ -153,15 +154,8 @@ test('watch prints a waiting answer with what to run after it, and brief-done en
 });
 
 test('the board answers only from its own page, for a brief it knows, and changes nothing else', async () => {
-  const port = 4600 + Math.floor(Math.random() * 300);
-  const server = spawn('node', ['server.mjs', '--demo'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: String(port) } });
+  const { server, port } = await startServer({ args: ['server.mjs', '--demo'], cwd: new URL('..', import.meta.url).pathname });
   try {
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
     const url = `http://localhost:${port}/api/projects/demo/briefs/returns/answer`;
     const post = (body, headers = {}, to = url) => fetch(to, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}`, ...headers }, body: JSON.stringify(body) });
     const question = '**How long may a customer send something back?** Counted from the day it arrives.';

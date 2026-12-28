@@ -34,7 +34,7 @@ export function session(id, title, over = {}) {
   };
 }
 
-const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n- Customer: May someone order without giving a phone number?\n  - Recommendation: Yes, the number is optional.\n  - No, the courier needs it.\n- Shop: Which countries do we send to?\n';
+const MAP = '# When someone orders\n1. **Order.** A customer orders in the shop.\n2. **Pack.** The order goes to the warehouse.\n\n# Parts\n\n## Customer\nBuys things.\n- place: left, outside\n\n## Shop\nShows the products and takes the order.\n- place: middle, module\n- from Customer: order [1]\n- to Warehouse: what to pack [2]\n- stories: DEMO\n\n## Warehouse\nPacks the order.\n- place: right, outside\n\n# Decisions\n- [0001](adr/0001-use-email-for-sign-in.md) Shop: Do I need an account to order? No. An email address is enough.\n- 0004 Warehouse: Can an order still change once it is packed? No. A packed order is final.\n\n# Open questions\n- Shop: How long may a customer send something back?\n  - Recommendation: 30 days.\n  - 14 days, what the law asks.\n- Warehouse: How does it say that something is sold out? [gap]\n  1. It shows “sold out” on the page.\n  2. It sends the buyer an e-mail.\n- Customer: May someone order without giving a phone number?\n  - Recommendation: Yes, the number is optional.\n  - No, the courier needs it.\n- Shop: Which countries do we send to?\n';
 // An answer that is on its way, so the row under "Waiting for you" counts two of the three questions with options.
 const ASKED_BEFORE = { n: 1, kind: 'answer', tab: 'specs', path: 'docs/map.md', question: 'Customer: May someone order without giving a phone number?', title: 'May someone order without giving a phone number?', choice: 'Yes, the number is optional.', advised: true, own: '', text: 'Yes, the number is optional.', issue: 199, status: 'taken' };
 
@@ -131,11 +131,14 @@ const givenBefore = () => {
 // the small project has one flat folder, so its sketches have no design in their address.
 const page = (title, ...lines) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="margin:0;padding:24px;font:16px system-ui;background:#fff;color:#222"><h1>${title}</h1>${lines.map((l) => `<p>${l}</p>`).join('')}</body>`;
 const sketch = (folder, file, title, x, w = 390, h = 760) => ({ key: folder ? `${folder}/${file}` : file, file, title, w, h, x, y: 0 });
-const design = (id, title, screens, brief = null) => ({ id, title, brief, replaces: null, screens });
+const design = (id, title, screens, brief = null, more = {}) => ({ id, title, brief, replaces: null, screens, proposal: null, changedAt: hours(2), ...more });
 const DESIGNS = [
-  design('account', 'Account', [sketch('account', 'sign-in.html', 'Sign in on a phone', 0)]),
-  design('checkout', 'Checkout', [sketch('checkout', 'checkout.html', 'Checkout on a phone', 0), sketch('checkout', 'paid.html', 'Paid', 1)]),
-  design('returns', 'Returns', [sketch('returns', 'form.html', 'The return form', 0)], 'returns'),
+  design('account', 'Account', [sketch('account', 'sign-in.html', 'Sign in on a phone', 0)], null, { changedAt: hours(90) }),
+  design('checkout', 'Checkout', [sketch('checkout', 'checkout.html', 'Checkout on a phone', 0), sketch('checkout', 'paid.html', 'Paid', 1)], 'ordering', { replaces: 'checkout-first', changedAt: hours(30) }),
+  design('returns', 'Returns', [sketch('returns', 'form.html', 'The return form', 0), sketch('returns', 'label.html', 'The label to print', 1), sketch('returns', 'sent.html', 'Sent: what happens next', 2)], 'returns', { designer: true, proposal: 'proposal.md' }),
+  // Replaced by the Checkout above, and one whose brief has only finished tickets: both stand under "Earlier".
+  design('checkout-first', 'Checkout, first version', [sketch('checkout-first', 'one-page.html', 'Everything on one page', 0)], null, { changedAt: hours(900) }),
+  design('skeleton', 'The first screens', [sketch('skeleton', 'start.html', 'An empty shop', 0)], 'skeleton', { changedAt: hours(1200) }),
 ];
 const SMALL_DESIGNS = [design('sketches', 'sketches', [sketch(null, 'beds.html', 'The beds', 0, 1100, 800), sketch(null, 'watering.html', 'Watering', 1, 1100, 800)])];
 const DESIGN_FILES = {
@@ -144,6 +147,11 @@ const DESIGN_FILES = {
     'checkout/checkout.html': page('Checkout on a phone', 'Invented screen of the demo shop.', 'Total: 24.00', 'Pay now'),
     'checkout/paid.html': page('Paid', 'Invented screen of the demo shop.', 'Thank you. Your order is on its way.'),
     'returns/form.html': page('Return an order', 'Invented screen of the demo shop.', 'What do you send back?'),
+    'returns/label.html': page('Your label', 'Invented screen of the demo shop.', 'Print it and put it on the parcel.'),
+    'returns/sent.html': page('Sent', 'Invented screen of the demo shop.', 'We tell you when it arrives.'),
+    'returns/proposal.md': '# Returns\n\nAn invented proposal of the demo shop.\n\n- A customer chooses what goes back.\n- The shop gives a label.\n',
+    'checkout-first/one-page.html': page('Checkout, first version', 'Invented screen of the demo shop.', 'Everything on one page'),
+    'skeleton/start.html': page('An empty shop', 'Invented screen of the demo shop.', 'Nothing for sale yet.'),
   },
   greenhouse: {
     'beds.html': page('The beds', 'Invented screen of the demo greenhouse.', 'Tomatoes, basil, lettuce'),
@@ -356,6 +364,7 @@ export function demoProject() {
         issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
         issue(51, 'DEMO-51 · Address book', { body: 'A customer keeps the addresses they send to.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
+        issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
         // Finished some days ago, so Done has tickets to fold under "older".
         ...['Price list', 'Stock count', 'Shop opening hours', 'Contact page'].map((name, i) => issue(31 + i, `DEMO-${31 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (3 + i * 2)) })),
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7\n- [ ] #23\n- [ ] #24\n\n## Finished\n\n- [ ] #31\n- [ ] #32\n- [ ] #33\n- [ ] #34' }),
@@ -393,10 +402,14 @@ export function demoProject() {
       const body = `## What it is\n\n${decided.length ? decided.join('\n') : '- Customers can send something back.'}\n\n## What it is not\n\n- A refund system.\n\n## Open questions\n\n${left.join('\n')}\n\n## For the architect\n\n- Can the warehouse report a return before the customer does?`;
       // Two more briefs that are with the team: the designer draws for one, the architect plans the other.
       const other = (slug, name, status, what) => ({ slug, name, status, epic: null, body: `## What it is\n\n- ${what}\n`, path: `data/demo/briefs/${slug}.md`, updatedAt: hours(3) });
+      const done = (slug, name, epic, text) => ({ slug, name, status: 'approved', epic, body: `## What it is\n\n- ${text}`, path: `data/demo/briefs/${slug}.md`, updatedAt: hours(40) });
       return [
         { slug: 'returns', name: 'Returns', status: approvedAt && Date.now() - approvedAt > 20_000 ? 'approved' : 'draft', epic: null, body, path: 'data/demo/briefs/returns.md', updatedAt: hours(3) },
         other('gift-wrapping', 'Gift wrapping', 'draft', 'A customer can have an order wrapped.'),
         other('stock-alerts', 'Stock alerts', 'approved', 'A customer hears when a product is back.'),
+        // Two briefs whose tickets exist, so their designs show them: one under way, one finished.
+        done('ordering', 'Ordering', 8, 'A customer pays in the Shop.'),
+        done('skeleton', 'Skeleton', 190, 'An empty Shop that runs.'),
       ];
     },
     // Invented chats that wait for the user. AGENT_BOARD_DEMO_CHATS says how many (default 1), to look at Home with none or many.
