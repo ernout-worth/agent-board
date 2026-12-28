@@ -37,7 +37,7 @@ test('every tick box has its own explanation and advice beside it, not in its la
     assert.doesNotMatch(label, /<details|What it means/);
     const now = f.advice.do === 'now';
     assert.ok(after.startsWith(`<details class="explain" data-key="${id}"><summary id="${id}">What it means · ${who} would ${now ? 'do it now' : 'leave it'}<span class="visually-hidden">: ${escaped(f.title)}</span></summary>`), after);
-    assert.ok(after.includes(`<h4>What you notice</h4><p>${escaped(f.plain)}</p><h4>If you leave it</h4><p>${escaped(f.ifLeft)}</p><h4>${now ? 'Why now' : 'Why it can wait'}</h4><p>${escaped(f.advice.because)}</p></details>`), after);
+    assert.ok(after.includes(`<h4>What you notice</h4><p>${escaped(f.plain)}</p><h4>If you leave it</h4><p>${escaped(f.ifLeft)}</p><h4>${now ? 'Why now' : 'Why it can wait'}</h4><p>${escaped(f.advice.because)}</p><h4>Why it matters</h4><p>${escaped(f.why)}</p>`), after);
     assert.doesNotMatch(after, /<details[^>]* open/);
   }
 });

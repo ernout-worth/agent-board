@@ -129,9 +129,12 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .head-review h2 { color: var(--amber-text); }
 .lane { border-bottom: 1px solid var(--line); }
 .lane > summary { position: relative; display: flex; flex-wrap: wrap; gap: .1rem 1rem; align-items: baseline; padding: .6rem .5rem .6rem 1.5rem; list-style: none; }
-.lane > summary::-webkit-details-marker { display: none; }
-.lane > summary::before { content: ''; position: absolute; left: .4rem; top: 1rem; border: solid currentColor; border-width: 0 2px 2px 0; width: .45rem; height: .45rem; transform: rotate(-45deg); }
-.lane[open] > summary::before { top: .9rem; transform: rotate(45deg); }
+/* The arrow of a fold, for a lane, a group of documents and a fold in the panel of a review: each puts it in its own place. */
+.lane > summary::-webkit-details-marker, .docs-group > summary::-webkit-details-marker, .drop > summary::-webkit-details-marker { display: none; }
+.lane > summary::before, .docs-group > summary::before, .drop > summary::before { content: ''; position: absolute; border: solid currentColor; border-width: 0 2px 2px 0; width: .45rem; height: .45rem; transform: rotate(-45deg); }
+.lane[open] > summary::before, .docs-group[open] > summary::before, .drop[open] > summary::before { transform: rotate(45deg); }
+.lane > summary::before { left: .4rem; top: 1rem; }
+.lane[open] > summary::before { top: .9rem; }
 .lane > summary:hover h3 { text-decoration: underline; }
 .lane h3 { font-size: 1rem; }
 .totals { display: flex; flex-wrap: wrap; gap: 0 .9rem; font-size: .87rem; color: var(--soft); }
@@ -248,6 +251,19 @@ code { font: .87em/1.5 'Cascadia Mono', Consolas, monospace; }
 .tag.part { background: transparent; border: 1px solid var(--edge); font-weight: 600; }
 .about-text { font-size: 1.07rem; line-height: 1.55; text-wrap: pretty; }
 .about-none { color: var(--soft); }
+button.link-like { display: inline; background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; font-weight: inherit; }
+button.link-like:hover { background: none; }
+.qa .explain { padding-left: 0; }
+/* The two folds under the choice of a review: everything else, and what an agent needs. */
+.more-fold { border-top: 1px solid var(--line); margin-top: 1.5rem; }
+.more-fold + .more-fold { margin-top: 0; }
+.more-fold > summary { position: relative; list-style: none; padding: .8rem 0 .8rem 1.4rem; font-weight: 600; font-size: 1.05rem; }
+.more-fold > summary::before { left: .25rem; top: 1.2rem; }
+.more-fold[open] > summary::before { top: 1.1rem; }
+.more-fold > summary .muted { display: block; font-weight: 400; font-size: .87rem; }
+.more-fold > summary + section { padding-top: .25rem; }
+.more-fold h3 { font-size: 1rem; }
+.for-coder { display: grid; gap: .5rem; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: .55rem .75rem; overflow-wrap: anywhere; }
 .note { display: block; margin-top: .75rem; }
 textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
@@ -644,9 +660,8 @@ a.m-part:hover strong, .m-hit:hover strong { text-decoration: underline; }
 .docs-groups { display: grid; gap: 1.25rem; }
 .docs-group.rest { border-top: 1px solid var(--line); padding-top: 1.25rem; }
 .docs-group > summary { position: relative; display: flex; gap: .6rem; align-items: baseline; padding: 0 0 .5rem 1.25rem; list-style: none; cursor: pointer; }
-.docs-group > summary::-webkit-details-marker { display: none; }
-.docs-group > summary::before { content: ''; position: absolute; left: .2rem; top: .45rem; border: solid currentColor; border-width: 0 2px 2px 0; width: .45rem; height: .45rem; transform: rotate(-45deg); }
-.docs-group[open] > summary::before { top: .35rem; transform: rotate(45deg); }
+.docs-group > summary::before { left: .2rem; top: .45rem; }
+.docs-group[open] > summary::before { top: .35rem; }
 .docs-group > summary:hover h2 { text-decoration: underline; }
 .docs-group h2 { margin: 0; font-size: 1.15rem; }
 .docs-meta { margin: 0; }

@@ -7,27 +7,39 @@ import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { questionsHtml } from './questions.js';
-import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
-import { findingHtml, securitySection, severityTagHtml } from './report-view.js';
+import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
+import { coderPartHtml, findingHtml, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
-/** The verdict: it stays right above "Your decision". */
+/** The verdict as a mark and the reviewer's conclusion, with a notice when the report is about an older commit. */
+function conclusionHtml(card) {
+  const rep = card.report;
+  const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
+  const verdict = verdictHtml(card);
+  return `${stale}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>`;
+}
+const byWhomHtml = (rep) => `<p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;
+const conventionsHtml = (rep) => (conventionsOf(rep) ? `<p class="muted">How we work here: ${esc(conventionsOf(rep))}</p>` : '');
+
+/** The verdict in the panels of the other columns. */
 function summaryHtml(card) {
   const rep = card.report;
   if (!rep) return card.pr ? '<p class="muted">No review report yet.</p>' : '';
-  const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
-  const verdict = verdictHtml(card);
-  return `${stale}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>
-    ${conventionsOf(rep) ? `<p class="muted">How we work here: ${esc(conventionsOf(rep))}</p>` : ''}
-    <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;
+  return `${conclusionHtml(card)}
+    ${conventionsHtml(rep)}
+    ${byWhomHtml(rep)}`;
 }
+
+const outcomeOfReview = (card, f) => outcomeOf(card.outcomes, 'review', f.title);
+const findingOf = (card, f, i, apart = false) => findingHtml(f, i, card.report, 'f', hasOptions(f) ? answerOf(card.reviewAnswers, f) : null, outcomeOfReview(card, f), card.column === 'review', apart);
+const checkedHtml = (rep) => (rep?.checked?.length ? `<ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '');
 
 /** The findings and what was checked, with the agents that reviewed. */
 function reportHtml(card) {
   const rep = card.report;
   if (!rep) return '';
-  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null, outcomeOf(card.outcomes, 'review', x.title), card.column === 'review')).join('') || '<p>No findings.</p>'}
-    ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
+  return `${(rep.findings ?? []).map((x, i) => findingOf(card, x, i)).join('') || '<p>No findings.</p>'}
+    ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary>${checkedHtml(rep)}</details>` : ''}`;
 }
 
 /* What you ticked and typed for the open ticket. Gone when the PR gets a new commit. */
@@ -50,6 +62,24 @@ function draftFor(card) {
 
 /** Where a ticket this one waits on is on the board, for the line above the choices. */
 const waitsTarget = (card, r, d) => (dep) => { const t = dep.number != null && d.cards.find((c) => c.number === dep.number); return t ? href({ ...r, item: t.id }) : null; };
+
+/** The title of the question answered just now: it stays under "Your decision" until the page is left. */
+const keptOf = (card) => (justAnswered.to === `${state.data.id}/prs/${card.pr.number}` ? justAnswered.item : null);
+
+/**
+ * The points "Your decision" shows, by their number in the review report and in the security report. The reports under Details leave them out,
+ * so every point stands once. None while there is nothing to choose: after a merge, and during the question before it.
+ */
+function aboveOf(card) {
+  const none = { review: new Set(), security: new Set() };
+  if (justMerged.has(card.pr?.url) || draftFor(card).confirm) return none;
+  const answers = card.reviewAnswers ?? [];
+  const asked = new Set(decisionQuestions(card.report, answers, keptOf(card)).map((q) => q.finding));
+  return {
+    review: new Set((card.report.findings ?? []).flatMap((f, i) => (placeOf(f, answers) === 'plain' || asked.has(f) ? [i] : []))),
+    security: new Set(securityPicksOf(card.securityReport, card.securityCurrent).map(({ i }) => i)),
+  };
+}
 
 /** The two buttons, for a ticket in "Your review". */
 function decisionHtml(card, r, d) {
@@ -74,13 +104,15 @@ function decisionHtml(card, r, d) {
     return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${goesAlongText(card)}${left}${warning}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
-  const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> ${severityTagHtml(f)} <span>${esc(f.title)}</span></label>${explainHtml(f, i)}</li>`).join('');
-  const fromSecurity = securityPicksHtml(security, off);
+  const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> ${severityTagHtml(f)}${kindTagHtml(f)} <span>${esc(f.title)}</span></label>${explainHtml(f, i, 'f', { outcome: outcomeOfReview(card, f) })}</li>`).join('');
+  const fromSecurity = securityPicksHtml(security, off, card.outcomes);
   const older = securityOlderHtml(card);
   const to = `${state.data.id}/prs/${pr.number}`;
-  const asked = reviewQuestions(card.report, answers, justAnswered.to === to ? justAnswered.item : null);
+  const asked = reviewQuestions(card.report, answers, keptOf(card));
   const answer = answerParams(to, 'panel-', (x) => answers.find((a) => a.question === x.item) ?? null, { says: afterText, head: pr.headSha });
-  const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer', answer })}</div>` : '';
+  // A question keeps its own form, and gets the kind and the explanation a tick box has.
+  const findingAt = (q) => { const i = card.report.findings.findIndex((f) => hasOptions(f) && f.title === q.item); return [card.report.findings[i], i]; };
+  const questions = asked.length ? `<div class="review-questions">${questionsHtml(asked, { inline: esc, by: 'reviewer', answer, tag: (q) => ` ${severityTagHtml(findingAt(q)[0], { answered: Boolean(answerOf(answers, { title: q.item })) })}${kindTagHtml(findingAt(q)[0])}`, more: (q) => explainHtml(...findingAt(q), 'f', { plain: false, outcome: outcomeOfReview(card, findingAt(q)[0]) }) })}</div>` : '';
   const conflict = conflictPickHtml(pr, off);
   const list = (items) => (items ? `<ul class="plain picks">${items}</ul>` : '');
   // The conflict is the first point: above the questions, and in one list with the findings when there are none.
@@ -119,47 +151,123 @@ function fixHtml(card) {
 /** The "Depends on" line has its own section with names and states, so it is left out of the text. */
 const storyText = (card) => (card.dependsOn.length ? card.body.replace(/^\W*depends on\b.*$/im, '') : card.body);
 
-export function ticketHtml(card, d, r) {
-  const column = d.columns.find((c) => c.id === card.column).title;
+/** "the pull request, the review report and the ticket", with a capital: the line under the title of a fold. */
+const inOneLine = (names) => { const text = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]; return text[0].toUpperCase() + text.slice(1); };
+
+/** A fold under the choice: `parts` are [name, html]. Its line names only what is really in it. Nothing in it, no fold. */
+function dropHtml(key, title, parts) {
+  const there = parts.filter(([, html]) => html);
+  if (!there.length) return '';
+  return `<details class="drop more-fold" data-key="${key}"><summary id="${key}-summary">${title}<span class="muted">${esc(inOneLine(there.map(([name]) => name)))}</span></summary>${there.map(([, html]) => html).join('')}</details>`;
+}
+
+const section = (title, html) => (html ? `<section><h3>${title}</h3>${html}</section>` : '');
+
+const agentRows = (list) => list
+  .map(
+    (s) => `<li class="agent"><div><strong>${esc(s.title)}</strong>
+      <span class="muted">${esc(modelName(s.model))}${s.effort ? `, ${esc(s.effort)} effort` : ''}. Last active ${esc(ago(s.lastActivityAt))}${s.isArchived ? ', archived' : ''}</span></div>
+      <a class="button" href="${esc(s.link)}">Open in Claude</a></li>`,
+  )
+  .join('');
+
+const noSessionText = (card) => (card.column === 'ready' || card.column === 'brief' ? 'Nobody has started on this yet.' : 'No session matches this ticket. The work was probably done inside another session.');
+
+const issueHtml = (card) => (card.number ? link(card.url, `Issue #${card.number} on GitHub`) : `<span class="muted">${card.brief ? esc(card.brief.path) : 'This PR closes no issue.'}</span>`);
+
+/** The pull request: its link, where it stands and what is wrong with it. */
+function pullHtml(card) {
+  const { pr } = card;
+  return pr && `<p>${link(pr.url, `#${pr.number} ${pr.title}`)}</p>
+      <p class="tags"><span class="tag">${pr.isDraft ? 'Draft' : pr.state === 'MERGED' ? `Merged ${esc(ago(pr.mergedAt))}` : pr.state === 'OPEN' ? 'Open' : 'Closed'}</span>${checksTag(pr.checksState)}${conflictTag(pr)}${openMarksHtml(card)}<span class="tag">${pr.changedFiles} files, +${pr.additions} −${pr.deletions}</span></p>
+      ${openNoteHtml(card)}
+      ${pr.checks.filter((c) => !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.result)).map((c) => `<p>${link(c.url, c.name)}: ${esc(String(c.result).toLowerCase().replaceAll('_', ' '))}</p>`).join('')}
+      ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`;
+}
+
+/** What the ticket waits on, what waits on it, and the ticket itself: the end of every panel. */
+function ticketParts(card, d, r) {
   const dep = (x) => {
     const target = x.number != null && d.cards.find((c) => c.number === x.number);
     const text = x.name ? (x.key ? `${x.key} · ${x.name}` : x.name) : x.ref;
     return `<li>${markHtml(x.state === 'CLOSED' ? 'holds' : 'later', x.state === 'CLOSED' ? 'Done' : x.state === 'OPEN' ? 'Open' : 'Unknown')} ${target ? `<a href="${esc(href({ ...r, item: target.id }))}">${esc(text)}</a>` : link(x.url, text)}</li>`;
   };
-  const agents = (list) => list
-    .map(
-      (s) => `<li class="agent"><div><strong>${esc(s.title)}</strong>
-        <span class="muted">${esc(modelName(s.model))}${s.effort ? `, ${esc(s.effort)} effort` : ''}. Last active ${esc(ago(s.lastActivityAt))}${s.isArchived ? ', archived' : ''}</span></div>
-        <a class="button" href="${esc(s.link)}">Open in Claude</a></li>`,
-    )
-    .join('');
-  const sessions = agents(card.sessions);
-  const pr = card.pr;
-  const section = (title, html) => (html ? `<section><h3>${title}</h3>${html}</section>` : '');
+  return {
+    waits: section('Depends on', card.dependsOn.length && `<ul class="plain">${card.dependsOn.map(dep).join('')}</ul>`),
+    unblocks: section('Unblocks', card.unblocks.length && `<ul class="plain">${card.unblocks.map((u) => `<li><a href="${esc(href({ ...r, item: u.id }))}">${esc(u.key ? `${u.key} · ${u.name}` : u.name)}</a></li>`).join('')}</ul>`),
+    story: card.brief ? section('Brief', briefHtml(d.briefs.find((b) => `brief-${b.slug}` === card.id), d, 'panel-')) : section(card.number ? 'Story' : 'Description', `<div class="md">${markdown(storyText(card), d.repo) || '<p class="muted">No description.</p>'}</div>`),
+  };
+}
+
+/** Under the choice of a review: everything there is to know. The points that stand under "Your decision" are not listed again. */
+function detailsHtml(card, d, r, own) {
+  const above = aboveOf(card);
+  const rep = card.report;
+  const findings = rep.findings ?? [];
+  const rest = findings.map((f, i) => (above.review.has(i) ? '' : findingOf(card, f, i, true))).join('') || (findings.length ? '' : '<p>No findings.</p>');
+  const open = [...above.review].filter((i) => placeOf(findings[i], card.reviewAnswers ?? []) !== 'gone').length;
+  const { waits, unblocks, story } = ticketParts(card, d, r);
+  return dropHtml('details', 'Details', [
+    ['the pull request', section('Pull request', `${pullHtml(card)}<p>${issueHtml(card)}</p>`)],
+    ['your own review', section('Your own review', own)],
+    ['the review report', section('Review report', `${conclusionHtml(card)}${byWhomHtml(rep)}${underDecisionHtml(open)}${rest}`)],
+    ['the security report', securitySection(card, ago, modelName, agentRows, d.securityRole, above.security)],
+    ['what it waits on', waits],
+    ['what it unblocks', unblocks],
+    ['the ticket', story],
+  ]);
+}
+
+/** The second fold of a review: what an agent needs, and nothing you have to read to decide. */
+function notesHtml(card) {
+  const reports = [[card.report, 'f'], [card.securityReport, 's']];
+  const forCoder = reports.flatMap(([rep, key]) => (rep?.findings ?? []).flatMap((f, i) => (f.file || f.code || f.comment
+    ? [`<div class="for-coder"><strong>${key === 's' ? '<span class="tag security">Security</span> ' : ''}${esc(f.title)}</strong>${coderPartHtml(f, rep, `copy-${key}${i}`)}</div>`] : [])));
+  const securityChecked = checkedHtml(card.securityReport);
+  const checked = `${checkedHtml(card.report)}${securityChecked ? `<h4>By the security specialist</h4>${securityChecked}` : ''}${conventionsHtml(card.report)}`;
+  const sessions = agentRows([...card.sessions, ...card.reviewers, ...(card.securitySessions ?? [])]);
+  const none = !card.brief && !card.sessions.length ? `<p class="muted">${noSessionText(card)}</p>` : '';
+  return dropHtml('agent', 'Notes for the agent', [
+    ['the text for the pull request and the code', section('Per finding, for the coder', forCoder.join(''))],
+    ['what was checked', section('What was checked', checked)],
+    ['the sessions', section('Sessions', `${none}${sessions ? `<ul class="plain">${sessions}</ul>` : ''}`)],
+  ]);
+}
+
+export function ticketHtml(card, d, r) {
+  const column = d.columns.find((c) => c.id === card.column).title;
+  // A review has its own form: what it is about, the choice, and the rest behind two folds.
+  const review = card.column === 'review';
+  const { pr } = card;
   const others = (card.together ?? []).map((t) => `<a href="${esc(href({ ...r, item: t.id }))}">${esc(t.key ? `${t.key} · ${t.name}` : t.name)}</a>`).join(', ');
-  return `<header class="panel-head">
+  const head = `<header class="panel-head">
       <p><span class="ref">${esc(refOf(card))}</span> <span class="tag state-${card.column}">${esc(column)}</span></p>
       <button type="button" class="quiet" data-close>Close</button>
       <h2 id="panel-title">${esc(card.name)}</h2>
-      <p>${card.number ? link(card.url, `Issue #${card.number} on GitHub`) : `<span class="muted">${card.brief ? esc(card.brief.path) : 'This PR closes no issue.'}</span>`}</p>
+      ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
-    ${others ? `<p class="together">Together with ${others}. ${card.pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}
-    ${card.column === 'review' ? aboutHtml(card.report) : ''}
-    ${section('Agent', card.brief ? '' : sessions ? `<ul class="plain">${sessions}</ul>` : `<p class="muted">${card.column === 'ready' || card.column === 'brief' ? 'Nobody has started on this yet.' : 'No session matches this ticket. The work was probably done inside another session.'}</p>`)}
-    ${section('Pull request', pr && `<p>${link(pr.url, `#${pr.number} ${pr.title}`)}</p>
-      <p class="tags"><span class="tag">${pr.isDraft ? 'Draft' : pr.state === 'MERGED' ? `Merged ${esc(ago(pr.mergedAt))}` : pr.state === 'OPEN' ? 'Open' : 'Closed'}</span>${checksTag(pr.checksState)}${conflictTag(pr)}${openMarksHtml(card)}<span class="tag">${pr.changedFiles} files, +${pr.additions} −${pr.deletions}</span></p>
-      ${openNoteHtml(card)}
-      ${pr.checks.filter((c) => !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.result)).map((c) => `<p>${link(c.url, c.name)}: ${esc(String(c.result).toLowerCase().replaceAll('_', ' '))}</p>`).join('')}
-      ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`)}
+    ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
+  const own = justMerged.has(pr?.url) ? '' : reviewedHtml(card);
+  if (review) {
+    return `${head}
+    ${aboutHtml(card.report)}
+    <section><h3 id="decision" tabindex="-1">Your decision</h3>${conclusionHtml(card)}${justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>
+    ${detailsHtml(card, d, r, own)}
+    ${notesHtml(card)}`;
+  }
+  const sessions = agentRows(card.sessions);
+  const { waits, unblocks, story } = ticketParts(card, d, r);
+  return `${head}
+    ${section('Agent', card.brief ? '' : sessions ? `<ul class="plain">${sessions}</ul>` : `<p class="muted">${noSessionText(card)}</p>`)}
+    ${section('Pull request', pullHtml(card))}
     ${section('Review report', summaryHtml(card))}
-    ${securitySection(card, ago, modelName, agents, d.securityRole)}
-    ${card.column === 'review' ? `<section><h3 id="decision" tabindex="-1">Your decision</h3>${justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>` : ''}
-    ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agents(card.reviewers)}</ul>` : ''))}
-    ${section('Your own review', justMerged.has(pr?.url) ? '' : reviewedHtml(card))}
+    ${securitySection(card, ago, modelName, agentRows, d.securityRole)}
+    ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agentRows(card.reviewers)}</ul>` : ''))}
+    ${section('Your own review', own)}
     ${section('Fix asked for', card.fix && card.fix.kind !== 'reviewed' && fixHtml(card))}
-    ${section('Depends on', card.dependsOn.length && `<ul class="plain">${card.dependsOn.map(dep).join('')}</ul>`)}
-    ${section('Unblocks', card.unblocks.length && `<ul class="plain">${card.unblocks.map((u) => `<li><a href="${esc(href({ ...r, item: u.id }))}">${esc(u.key ? `${u.key} · ${u.name}` : u.name)}</a></li>`).join('')}</ul>`)}
-    ${card.brief ? section('Brief', briefHtml(d.briefs.find((b) => `brief-${b.slug}` === card.id), d, 'panel-')) : section(card.number ? 'Story' : 'Description', `<div class="md">${markdown(storyText(card), d.repo) || '<p class="muted">No description.</p>'}</div>`)}`;
+    ${waits}
+    ${unblocks}
+    ${story}`;
 }
 
 /** Merge, fix, reviewed or withdraw. The server checks everything again before it does anything. */

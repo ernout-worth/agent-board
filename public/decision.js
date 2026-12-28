@@ -3,11 +3,12 @@
 import { aboutOf } from './about.js';
 import { questions, readBrief } from './brief.js';
 import { parseMap } from './map.js';
+import { outcomeOf } from './outcomes.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
-import { adviceOf, adviceText, severityTagHtml } from './report-view.js';
+import { adviceOf, adviceText, kindTagHtml, outcomeHtml, severityTagHtml } from './report-view.js';
 import { conflictBase, conflictTitle, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
@@ -89,18 +90,19 @@ export function staysOpenText(card) {
  * The fold next to a tick box, closed at first: what the user notices, what happens if it stays and what the writer of the report would do.
  * It stands outside the label, so opening it ticks nothing. A report from before these fields shows what it has.
  */
-export function explainHtml(f, i, key = 'f') {
+export function explainHtml(f, i, key = 'f', { plain = true, outcome = null } = {}) {
   const advice = adviceOf(f);
   const id = `explain-${key}${i}`;
   const part = (head, text) => (text ? `<h4>${head}</h4><p>${esc(text)}</p>` : '');
-  const body = f.ifLeft || advice
-    ? part('What you notice', f.plain) + part('If you leave it', f.ifLeft) + (advice ? part(advice.do === 'now' ? 'Why now' : 'Why it can wait', advice.because) : '')
-    : `<p>${esc(f.plain)}</p>${part('Why it matters', f.why)}`;
+  // A question with answers says what it is about under its own line already, so it asks for no `plain`.
+  const what = plain ? (f.ifLeft || advice ? part('What you notice', f.plain) : `<p>${esc(f.plain)}</p>`) : '';
+  const body = what + part('If you leave it', f.ifLeft) + (advice ? part(advice.do === 'now' ? 'Why now' : 'Why it can wait', advice.because) : '') + part('Why it matters', f.why) + outcomeHtml(outcome, f);
+  if (!body) return '';
   return `<details class="explain" data-key="${id}"><summary id="${id}">What it means${advice ? ` · ${esc(adviceText(advice, key))}` : ''}<span class="visually-hidden">: ${esc(f.title)}</span></summary>${body}</details>`;
 }
 
 /** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
-export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> ${severityTagHtml(f)} <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's')}</li>`).join('');
+export const securityPicksHtml = (picks, off = '', outcomes = []) => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> ${severityTagHtml(f)} <span class="tag security">Security</span>${kindTagHtml(f)} <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's', { outcome: outcomeOf(outcomes, 'security', f.title) })}</li>`).join('');
 
 /** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
 export const conflictPickHtml = (pr, off = '') => {

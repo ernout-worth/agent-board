@@ -2,6 +2,7 @@
 import { answerClick, fileItem, pickFile } from './brief-view.js';
 import { designHtml, fit, screenOf } from './designs.js';
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
+import { startsOpen } from './folds.js';
 import { focusRow, forgetMerged } from './merged.js';
 import { applyDraft, ticketClick, ticketHtml, want } from './ticket.js';
 import { $, href, render, route } from './shared.js';
@@ -29,14 +30,14 @@ export function renderPanel(d, r) {
   if (html !== panelHtml) {
     // The same ticket keeps its scroll position and opened findings when its data changes.
     const same = panelItem === r.item;
-    const open = same ? [...panel.querySelectorAll('details[open]')].map((x) => x.dataset.key) : [];
+    const was = new Map(same ? [...panel.querySelectorAll('details[data-key]')].map((x) => [x.dataset.key, x.open]) : []);
     const top = same ? panel.scrollTop : 0;
     const focus = same && panel.contains(document.activeElement) ? document.activeElement : null;
     const caret = focus?.selectionStart;
     panel.innerHTML = html;
     applyDraft(panel);
     panel.classList.toggle('wide', Boolean(design || file));
-    for (const x of panel.querySelectorAll('details')) x.open = open.includes(x.dataset.key);
+    for (const x of panel.querySelectorAll('details')) x.open = startsOpen(was, x.dataset.key, x.hasAttribute('open'));
     panel.scrollTop = top;
     const screen = panel.querySelector('.screen');
     if (screen) fit.observe(screen);
@@ -74,6 +75,12 @@ $('panel').addEventListener('cancel', (e) => {
 $('panel').addEventListener('click', async (e) => {
   if (e.target === $('panel') || e.target.closest('[data-close]')) return closePanel();
   if (answerClick(e)) return;
+  // A word in the text that points at a fold opens it, and the keyboard goes to its line.
+  const fold = e.target.closest('[data-open-fold]')?.dataset.openFold;
+  if (fold) {
+    $('panel').querySelector(`details[data-key="${fold}"]`).open = true;
+    return $(`${fold}-summary`).focus();
+  }
   const copy = e.target.closest('[data-copy]');
   if (copy) {
     await navigator.clipboard.writeText(copy.dataset.copy);

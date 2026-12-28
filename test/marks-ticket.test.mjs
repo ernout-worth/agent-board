@@ -52,13 +52,17 @@ const panelOf = (card) => {
 const amber = '<span class="tag waits">Question</span>';
 const neutral = '<span class="tag sev sev-question">Question</span>';
 /** title -> the tag before it, in the findings of both reports. */
-const inReport = (html) => Object.fromEntries([...html.matchAll(/<summary>(<span class="tag [^"]*">Question<\/span>) <span>([^<]*)<\/span>/g)].map((m) => [m[2], m[1]]));
+const inReport = (html) => Object.fromEntries([...html.matchAll(/<summary[^>]*>(<span class="tag [^"]*">Question<\/span>) <span>([^<]*)<\/span>/g)].map((m) => [m[2], m[1]]));
+/** title -> the tag after a question that is asked with its answers. */
+const inAsked = (html) => Object.fromEntries([...html.matchAll(/<p class="q[^"]*">([^<]*) (<span class="tag [^"]*">Question<\/span>)/g)].map((m) => [m[1], m[2]]));
 /** title -> the tag next to its tick box. */
 const inList = (html) => Object.fromEntries([...html.matchAll(/data-pick(?:-security)?="\d+"[^>]*> (<span class="tag [^"]*">Question<\/span>)(?: <span class="tag security">Security<\/span>)? <span>([^<]*)/g)].map((m) => [m[2], m[1]]));
 
 test('an open question without an answer is amber in the report and in the list to choose from; an answered or closed one is neutral', () => {
   const html = panelOf(asking());
-  assert.deepEqual(inReport(html), { 'Open question': amber, 'Answered question': neutral, 'Old form question': amber, 'Closed question': neutral, 'Security question': amber, 'Closed security question': neutral });
+  // What can be chosen stands under "Your decision", the rest in the reports under Details.
+  assert.deepEqual(inReport(html), { 'Answered question': neutral, 'Closed question': neutral, 'Closed security question': neutral });
+  assert.deepEqual(inAsked(html), { 'Open question': amber });
   assert.deepEqual(inList(html), { 'Old form question': amber, 'Security question': amber });
 });
 
@@ -88,7 +92,7 @@ test('no question is amber while the coder or the reviewer has the turn', () => 
 test('in "Your review" the question of a security report about an older commit is neutral', () => {
   const card = asking({ securitySha: 'old' });
   assert.equal(card.column, 'review');
-  const found = inReport(panelOf(card));
-  assert.equal(found['Security question'], neutral);
-  assert.equal(found['Open question'], amber);
+  const html = panelOf(card);
+  assert.equal(inReport(html)['Security question'], neutral);
+  assert.equal(inAsked(html)['Open question'], amber);
 });

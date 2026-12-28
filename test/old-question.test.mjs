@@ -16,7 +16,7 @@ const board = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs,
 const card = board.cards.find((c) => c.pr?.number === 424);
 state.data = { id: 'demo', ...board, briefs: [], securityRole: false };
 const panel = (c) => ticketHtml({ ...c, mergeBlocks: [] }, state.data, { project: 'demo', view: 'board', item: c.id });
-const picks = (html) => [...html.matchAll(/<li><label><input type="checkbox" id="pick-(\d+)" data-pick="\d+"[^>]*> <span class="tag (?:sev sev-)?(\w+)">(\w+)<\/span> <span>([^<]*)<\/span>/g)].map((m) => m.slice(1));
+const picks = (html) => [...html.matchAll(/<li><label><input type="checkbox" id="pick-(\d+)" data-pick="\d+"[^>]*> <span class="tag (?:sev sev-)?(\w+)">(\w+)<\/span>(?: <span class="tag kind">[^<]*<\/span>)? <span>([^<]*)<\/span>/g)].map((m) => m.slice(1));
 
 test('the demo has one question in the old form, with no answers, next to a plain finding', () => {
   const questions = card.report.findings.filter((f) => f.severity === 'question');
