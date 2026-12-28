@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseMap } from '../public/map.js';
 import { questions } from '../public/brief.js';
-import { answerSays } from '../public/request.js';
+import { answerSaysHtml } from '../public/request.js';
 import { questionsHtml } from '../public/questions.js';
 import { specsHtml } from '../public/specs.js';
 import { requestArgs } from '../src/github.mjs';
@@ -181,7 +181,7 @@ test('the issue for an answer has a title and a body that read right, and holds 
 
 const ui = (over = {}) => ({
   ic: () => '', href: (r) => `#/${r.view}`, say: (t) => t, folds: {}, ago: () => '1 min ago', requests: [], privateRepo: false, req: null,
-  answer: (given) => ({ to: 'x', scope: 'specs-', kind: 'answer', tab: 'specs', given, ago: () => '1 min ago', text: () => '', error: () => '', busy: false, says: answerSays }),
+  answer: (given) => ({ to: 'x', scope: 'specs-', kind: 'answer', tab: 'specs', given, ago: () => '1 min ago', text: () => '', error: () => '', busy: false, saysHtml: answerSaysHtml }),
   ...over,
 });
 const page = (over, text = TEXT) => specsHtml({ id: 'x', name: 'X', repo: 'a/b', epics: [], map: { text, base: null } }, { project: 'x', view: 'specs' }, null, ui(over));
@@ -215,10 +215,10 @@ test('Still open draws every open question with its options as buttons, the advi
 test('after the click the question says what you chose and where it stands; your own words are text, never markup', () => {
   const at = (r) => page({ requests: [r] });
   const said = at(sent());
-  assert.match(said, /id="specs-said-[a-z0-9]+" tabindex="-1"><strong>You chose “30 days\.”<\/strong>, 1 min ago\. The team makes a pull request that moves it to the decisions\./);
+  assert.match(said, /id="specs-said-[a-z0-9]+" tabindex="-1"><strong>You chose “30 days\.”<\/strong>, 1 min ago\. Your answer is noted\. It goes along with the next pull request that changes the specs\. A lead that watches the board hears it now/);
   // That question has no buttons or field now, the others do.
   assert.equal((said.match(/data-answer-choice=/g) ?? []).length, 4);
-  assert.match(at(sent({ state: 'taken' })), /The team is making a pull request that moves it to the decisions\./);
+  assert.match(at(sent({ state: 'taken' })), /1 min ago\. Your answer is noted\. It goes along with the next pull request that changes the specs\./);
   assert.match(at(sent({ state: 'pr', pr: { number: 12, url: null } })), /PR #12 waits for you\. The question moves to the decisions once you merge it\./);
   assert.match(at(sent({ issue: { number: 41, url: null } })), /Issue #41 holds it on GitHub\./);
   const own = at(sent({ choice: null, advised: false, own: '<b>Sixty</b> days' }));
@@ -228,7 +228,7 @@ test('after the click the question says what you chose and where it stands; your
   // A request that is merged is not on the page any more, and the question is not in the map: it is a decision.
   const merged = mapOf('- Shop: Other? [gap]');
   assert.doesNotMatch(page({ requests: [] }, merged.replace('# Open questions', '- 0002 Shop: How long may a customer send something back? 30 days.\n# Open questions')), /specs-said|data-answer-choice/);
-  assert.equal(answerSays({ state: 'weird' }), '');
+  assert.equal(answerSaysHtml({ state: 'weird' }), '');
 });
 
 test('without what the buttons need, the options are only shown', () => {
@@ -288,7 +288,7 @@ test('in the demo a merged answer takes the question out of Open questions and p
   const d = demoProject();
   const before = parseMap(d.github().map.text);
   assert.deepEqual(before.problems, []);
-  assert.equal(before.questions.length, 4);
+  assert.equal(before.questions.length, 5);
   assert.deepEqual(before.questions[0].options.map((o) => o.advised), [true, false]);
   assert.equal(before.questions[1].ref, 'gap');
   const old = new Date(Date.now() - 60_000).toISOString();
