@@ -91,7 +91,7 @@ function runningHtml(d, r, intro) {
   const says = sayHtml(`/team ${refTo(d)}`);
   return `<div class="fits"><div class="tiles">
     <section class="t tone why"><h2>What it is</h2>${intro ? `<div class="md lead${intro.length > 260 ? ' long' : ''}">${markdown(intro, d.repo, { base: d.readme?.url })}</div>` : '<p class="none">Nothing says yet what this project is. Ask the lead to write a README: every agent reads it first.</p>'}</section>
-    <section class="t tone you ${waiting.length ? 'ask' : 'goal'}">${waitingHeadHtml(waiting.length, ic('check'))}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d) }) : ''}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
+    <section class="t tone you ${waiting.length ? 'ask' : d.mapUnread ? '' : 'goal'}">${waitingHeadHtml(waiting.length, ic('check'), Boolean(d.mapUnread))}${refusedChoicesHtml(d)}${waiting.length ? waitListHtml(d, waiting, { max: 4, answer: choiceAnswer(d) }) : ''}<p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off. Want something else? Type it behind the code.</p>${says}</section>
     ${partsHtml(d, r)}
     ${withLead.length || answered.length ? `<section class="t half"><h2>With the lead</h2><ul class="rows">${answered.map((c) => choiceRowHtml(d, c, { answer: choiceAnswer(d) })).join('')}${withLead.map((c) => toCard(c, `brief ${briefWaitsFor(leadsBrief(d, c))}`)).join('')}</ul></section>` : ''}
     ${busy.length ? `<section class="t half"><h2>In progress</h2>${list(busy, busyNote, 3)}</section>` : ''}

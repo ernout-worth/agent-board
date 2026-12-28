@@ -221,8 +221,10 @@ const ASKS = ['nothing', 'fix', 'later'];
 /**
  * The names `part` in a review report may have: the parts of the map that are not outside, or without those the name of
  * the ticket's epic. An empty list means there is neither, so the reviewer picks a name of their own.
+ * Null when the map could not be read: then no name can be checked.
  */
-export function partNames({ map, epics = [] }, card) {
+export function partNames({ map, mapUnread = null, epics = [] }, card) {
+  if (mapUnread) return null;
   const parts = map ? parseMap(map.text).parts.filter((p) => !p.outside).map((p) => p.name) : [];
   if (parts.length) return parts;
   const epic = card?.epic ? epics.find((e) => e.number === card.epic) : null;

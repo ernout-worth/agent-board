@@ -71,6 +71,8 @@ async function projectData(project, force) {
   const problems = [...local.problems];
   const notices = local.notices ?? [];
   if (gh.error) problems.push(gh.error);
+  const mapUnread = gh.data?.mapUnread ?? null;
+  if (mapUnread) problems.push(mapUnread);
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], releases = null } = gh.data ?? {};
   const order = demo ? demo.order : await readOrder(here, project.id);
@@ -92,7 +94,8 @@ async function projectData(project, force) {
     // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
     releases: withTickets(releases, { cards: board.cards, epics: board.epics, prs }),
     feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
-    map: mapOf(project, map, local.mapDraft),
+    map: mapOf(project, map, local.mapDraft, mapUnread),
+    mapUnread,
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
     briefs: local.briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
@@ -166,7 +169,9 @@ const merging = new Set();
 /** One click on the page. Everything is checked again here, on fresh GitHub data. */
 async function act(project, number, action, body) {
   const data = await projectData(project, true);
-  if (data.problems.length && !demo) throw new Refused(data.problems[0]);
+  // A map that could not be read changes nothing about a pull request, so it stops no click.
+  const stops = data.problems.find((p) => p !== data.mapUnread);
+  if (stops && !demo) throw new Refused(stops);
   const card = data.cards.find((x) => x.pr?.number === number);
   if (!card) throw new Refused(`PR #${number} is not on this board.`);
   const { pr, report } = card;

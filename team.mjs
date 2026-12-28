@@ -103,7 +103,9 @@ async function main() {
     console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board) : '', boardDir: here.replaceAll('\\', '/') }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
-    const text = rest[1] ? await readFile(rest[1], 'utf8') : (await readProject(project, here)).map?.text;
+    const board = rest[1] ? null : await readProject(project, here);
+    if (board?.mapUnread) throw new Error(board.mapUnread);
+    const text = rest[1] ? await readFile(rest[1], 'utf8') : board.map?.text;
     if (!text) throw new Error(`${project.name} has no map yet.`);
     const map = parseMap(text);
     if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- Line ${p.line}: ${p.text}`).join('\n')}`);
@@ -135,6 +137,8 @@ async function main() {
     const forRequest = ref?.toLowerCase() === 'request';
     // A request reads only its own file, so it needs nothing from GitHub.
     const board = role === 'scrum' || forRequest ? { cards: [], briefs: [] } : await readProject(project, here);
+    // The reviewer is told the parts of the map. Without them there is no right instruction to give.
+    if (role === 'reviewer' && board.mapUnread) throw new Error(`${board.mapUnread}\nRun the command again: the reviewer has to be told the parts of the map.`);
     const mapJob = role === 'architect' && ref?.toLowerCase() === 'map';
     const request = forRequest ? (await readRequests(here, project.id)).find((r) => r.n === Number(requestN)) ?? null : null;
     if (forRequest && !request) throw new Error(`There is no request ${requestN ?? ''} for ${project.name}. Use: node team.mjs start <architect|designer> <project> request <number>`);
@@ -155,8 +159,10 @@ async function main() {
     const pr = card?.pr;
     if (!pr) throw new Error(`PR #${number} is not on the board of ${project.name}.`);
     const wrong = reportProblems(report, pr, { security: Boolean(rest[2]), parts: partNames(board, card) });
-    if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}`);
-    console.log('The report is complete and about the latest commit.');
+    // The report of the security specialist has no part.
+    const unchecked = !rest[2] && board.mapUnread ? `"part" could not be checked. ${board.mapUnread}\nRun the command again to check it.` : '';
+    if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}${unchecked && `\n${unchecked}`}`);
+    console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}`);
   } else if (command === 'check-test-report') {
     const project = projectOf(rest[0]);
     if (!/^[1-9]\d*$/.test(rest[1] ?? '')) throw new Error('Use: node team.mjs check-test-report <project> <n>');
