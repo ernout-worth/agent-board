@@ -3,6 +3,7 @@ import { checksState, isEpic, reportIsCurrent, splitTitle } from './board.mjs';
 import { ideaBlocks, isLoneIdea } from './ideas.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
 import { conflictBase, conflictTitle, fixAnswers, hasOptions } from '../public/review.js';
+import { ticketsText } from '../public/decision.js';
 
 /** Why a PR can't be merged from the board. Empty means it can. */
 export function mergeBlocks(pr, report) {
@@ -72,7 +73,7 @@ export const reviewedInstructions = ({ project, card, fix }) => ({
   kind: 'reviewed',
   project: project.id,
   pr: fix.pr,
-  ticket: card.key ?? `PR #${fix.pr}`,
+  ticket: card.together?.length ? ticketsText(card) : card.key ?? `PR #${fix.pr}`,
   to: null,
   message: [
     `The user finished their own review of PR #${fix.pr} (${card.pr.url}), at commit ${fix.headSha}.`,
@@ -99,7 +100,7 @@ export function fixInstructions({ project, card, fix, boardDir }) {
   return {
     project: project.id,
     pr: fix.pr,
-    ticket: card.key ?? `PR #${fix.pr}`,
+    ticket: card.together?.length ? ticketsText(card) : card.key ?? `PR #${fix.pr}`,
     to: coder?.id ?? null,
     session: coder?.title ?? null,
     message: lines.join('\n'),

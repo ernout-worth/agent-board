@@ -101,7 +101,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, de stories van een prototype, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit, en per ticket de tijden: wanneer het van kolom wisselde, wie er aan zet was en wanneer zijn pull request een conflict had.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, de stories van een prototype, je antwoorden over wat een project heeft klaargezet, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit, en per ticket de tijden: wanneer het van kolom wisselde, wie er aan zet was en wanneer zijn pull request een conflict had.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -192,7 +192,9 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D81 Team: Wie schrijft waar een pull request over gaat? De reviewer, in zijn rapport, in twee of drie zinnen voor iemand die het ticket niet kent. Het bord neemt niets over uit het ticket; bij een ouder rapport zegt het dat er nog geen samenvatting is.
 - D80 Team: Welke tickets gaan nooit vanzelf door? De gevoelige: ze raken inloggen, rechten, gegevens, koppelingen of de regels voor samenvoegen, of heel veel bestanden. De architect markeert ze in elk project.
 - D218 Team: Met welk gereedschap worden de schermen van een project getest? Met Playwright, tenzij het project al een ander gereedschap heeft dat werkt, of Playwright het niet kan.
+- D199 Team: Kan het team meerdere tickets in één keer bouwen? Ja, twee of drie kleine van hetzelfde plan, met één coder, één pull request en één review; je kiest het per plan. Elk ticket houdt een eigen kaart, en de kaarten gaan samen door de kolommen.
 - D110 Gegevens op deze computer: Komen de stories van een prototype in een repository? Nee. Ze staan in data/, ook bij een besloten repository. Alleen wat een ticket ervan nodig heeft, staat in dat ticket, in de eigen repository van het project.
+- D210 Gegevens op deze computer: Hoe weet het bord wat een project heeft klaargezet? Het kijkt naar wat er echt is; alleen "ja", "later" en "niet nodig" worden bewaard, op deze computer.
 - D124 Server van het bord: Leest het bord GitHub als er geen pagina openstaat? Ja, elke tien minuten, alleen om op deze computer te noteren in welke kolom een ticket staat en of het een conflict heeft. Op GitHub verandert het niets.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
 - D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.

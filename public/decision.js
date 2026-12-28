@@ -7,7 +7,7 @@ import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
-import { SEVERITY, adviceOf, adviceText } from './report-view.js';
+import { adviceOf, adviceText, severityTagHtml } from './report-view.js';
 import { conflictBase, conflictTitle, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
@@ -44,8 +44,28 @@ export function openMarksHtml(card) {
 /** What the panel says under "Pull request" about those marks. */
 export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is already closed, but this pull request is still open. It is open work, so the ticket is not in Done.</p>' : ''}${card.leftOpen ? '<p>The pull request is merged but the issue is still open. The lead closes the ticket, or writes a new ticket for what is left.</p>' : ''}${card.wontClose ? `<p>This pull request doesn't say <code>Closes #${card.number}</code>, so the ticket stays open after the merge. The coder adds the line.</p>` : ''}`;
 
-/** The sentence in the question before a merge. */
-export const staysOpenText = (card) => (card.wontClose ? ` PR #${card.pr.number} doesn't say Closes #${card.number}, so the ticket stays open after the merge.` : '');
+/** The ticket and those built together with it, in the order of their numbers. A ticket built alone is the only one. */
+export const bundleOf = (card) => [card, ...(card.together ?? [])].sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
+
+/** One pull request is one row: a card whose bundle has an earlier card in the list is left out. */
+export const oneRowEach = (cards) => cards.filter((c, i) => !cards.slice(0, i).some((x) => (c.together ?? []).some((t) => t.id === x.id)));
+
+/** "AB-1", or "AB-1, AB-2 and AB-3". */
+export function keysText(cards) {
+  const all = cards.map((c) => c.key ?? `#${c.number}`);
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0];
+}
+/** Every ticket of a bundle, the card's own too. */
+export const ticketsText = (card) => keysText(bundleOf(card));
+
+/** The sentences in the question before a merge. */
+export const goesAlongText = (card) => (card.together?.length ? ` It is one pull request for ${ticketsText(card)}: all of them go along.` : '');
+export function staysOpenText(card) {
+  // Of a bundle only the tickets the pull request does not close, whichever card is open.
+  const open = bundleOf(card).filter((c) => c.wontClose);
+  if (!open.length) return '';
+  return ` PR #${card.pr.number} doesn't say ${open.map((c) => `Closes #${c.number}`).join(' or ')}, so ${open.length > 1 ? 'those tickets stay' : 'the ticket stays'} open after the merge.`;
+}
 
 /**
  * The fold next to a tick box, closed at first: what the user notices, what happens if it stays and what the writer of the report would do.
@@ -62,7 +82,7 @@ export function explainHtml(f, i, key = 'f') {
 }
 
 /** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
-export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's')}</li>`).join('');
+export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> ${severityTagHtml(f)} <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's')}</li>`).join('');
 
 /** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
 export const conflictPickHtml = (pr, off = '') => {
@@ -126,12 +146,14 @@ function rowCountsText(card) {
   return counts === 'No findings' ? '1 conflict' : `1 conflict, ${counts}`;
 }
 
+/** The key and name of a ticket on a row; a bundle names every ticket. */
+export const rowNameHtml = (card) => bundleOf(card).map((c) => `${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}`).join(', ');
+
 /** A ticket waiting for the user on Home: what it is about, the verdict with the counts, and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
 export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {}) {
   const waits = waitsOnHtml(card, targetUrl);
-  const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
   const verdict = verdictHtml(card.report);
-  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
+  return `<li class="verdict"><a href="${esc(url)}">${rowNameHtml(card)}</a>
     ${rowAboutHtml(card.report)}
     <span class="state-line">${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span></span>${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}
@@ -185,7 +207,7 @@ export function waitingOf(d) {
   // An answered choice waits for the lead, not for the user; its chat stays away until the lead has handled it.
   const asked = new Set(open.map((c) => c.chat).filter(Boolean));
   const choices = open.filter((c) => !c.answer);
-  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...cards('review').map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
+  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(cards('review')).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
 }
 
 /**

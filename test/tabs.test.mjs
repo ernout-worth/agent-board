@@ -1,7 +1,7 @@
 // The table of tabs (AB-141): which tabs a project has, what stands in each, and that every old address still opens its screen. Invented.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { route, state, viewsOf } from '../public/shared.js';
+import { projectTabs, route, state, viewsOf } from '../public/shared.js';
 import { TABS, tabRows, tabsOf } from '../public/tabs.js';
 
 const DOCS = ['adr', 'design', 'security'].map((id) => ({ id, name: id, docs: id === 'security' ? [{}] : [{}, {}] }));
@@ -88,4 +88,52 @@ test('a tab added after Designs and one at the end keep their place', () => {
   const at = TABS.findIndex((t) => t.name === 'Designs');
   const table = [...TABS.slice(0, at + 1), tab('Prototype', 'prototype'), ...TABS.slice(at + 1), tab('Team', 'team')];
   assert.deepEqual(tabsOf(all, table).map((t) => t.name), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Prototype', 'Tests & releases', 'Team']);
+});
+
+test('with the data of another project still in the page, only the screens every project has are given', () => {
+  state.data = all;
+  assert.deepEqual(shape(projectTabs('q')), shape(tabsOf(bare)));
+  assert.deepEqual(viewsOf('q').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'designs']);
+});
+
+// The page itself (public/app.js) with a made-up browser: the second project is never answered, so the data of the first stays.
+test('the page shows no tabs of the project you left while the next one is read', async (t) => {
+  state.data = null;
+  const listeners = {};
+  const elements = new Map();
+  const element = (id) => {
+    if (!elements.has(id)) elements.set(id, { innerHTML: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, close() {} });
+    return elements.get(id);
+  };
+  const projects = [{ id: 'p', name: 'P' }, { id: 'q', name: 'Q' }];
+  const read = { ...all, name: 'P', repo: 'o/r', cards: [], briefs: [], chats: [], choices: [], epics: [], plans: [], columns: [], requests: [], tests: undefined };
+  const fake = {
+    location: { hash: '#/p/home' },
+    document: { hidden: false, activeElement: null, getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] },
+    addEventListener: (type, f) => (listeners[type] = f),
+    localStorage: { getItem: () => null, setItem() {} },
+    matchMedia: () => ({ matches: true }),
+    setInterval: () => 0,
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    fetch: async (url) => {
+      if (url.startsWith('/api/projects/q')) await new Promise(() => {});
+      const body = url === '/api/projects' ? projects : url.startsWith('/api/projects/p') ? read : { projects: [] };
+      return { ok: true, json: async () => body, text: async () => JSON.stringify(body) };
+    },
+  };
+  const before = Object.fromEntries(Object.keys(fake).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  for (const [k, value] of Object.entries(fake)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  t.after(() => {
+    for (const [k, d] of Object.entries(before)) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k];
+  });
+  await import('../public/app.js');
+  const tabs = () => [...element('tabs').innerHTML.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
+  assert.deepEqual(tabs(), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Releases']);
+  location.hash = '#/q/home';
+  listeners.hashchange();
+  assert.deepEqual(tabs(), ['Home', 'Context', 'Board', 'Designs']);
+  assert.equal(element('subtabs').innerHTML, '');
 });

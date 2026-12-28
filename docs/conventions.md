@@ -13,3 +13,4 @@ Wat we van reviews leerden, in één regel per afspraak. De coder en de reviewer
 - Woorden van de gebruiker komen nooit letterlijk in de repository: niet in de kaart, een ADR, een commit of de tekst van een pull request. (eerste terugblik)
 - Zoek voor je bouwt of het al bestaat: een functie, een stijlregel, een stuk rol. Gebruik het, en kopieer niets zonder het na te lopen. (eerste terugblik)
 - Vang alleen de fout die je verwacht, zoals een bestand dat er niet is of GitHub dat niet antwoordt. Elke andere fout laat je zien, met het bestand of de bron erbij. (terugblik op afgerond werk)
+- Vraagt een wijziging iets van een project? Dan komt zijn punt in hetzelfde ticket in `src/setup-points.mjs`. De test daarbij ziet het meeste, maar niet een instelling in een heel nieuwe vorm. (een project goed inrichten)
