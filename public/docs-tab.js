@@ -3,6 +3,7 @@ import { docsHtml } from './docs.js';
 import { releasesHtml } from './releases.js';
 import { read, specsHtml } from './specs.js';
 import { slugOf } from './map.js';
+import { choiceIn } from './specs-views.js';
 import { requestDraft } from './request-tab.js';
 import { answerParams } from './brief-view.js';
 import { answerSaysHtml } from './request.js';
@@ -53,7 +54,8 @@ function specsAt(d) {
   const at = said
     ? { ...query, view: query.view || kept(`specs-view:${project}`) }
     : { view: kept(`specs-view:${project}`) || 'made', part: slugKept(partChosen(project)), flow: flows.get(project) };
-  const chosen = read(d.map.text).parts.find((p) => p.slug === at.part);
+  const map = read(d.map.text);
+  const { part: chosen = null, line } = choiceIn(map, at);
   if (said) {
     if (query.view) keep(`specs-view:${project}`, query.view);
     if (chosen) keep(`part:${project}`, `${chosen.module && !chosen.outside ? 'm' : 'p'}:${chosen.name}`);
@@ -61,7 +63,8 @@ function specsAt(d) {
     else if (slugKept(partChosen(project))) keep(`part:${project}`, '');
   } else if (at.view !== 'made' || chosen || at.flow) write(project, at);
   if (at.flow) flows.set(project, at.flow);
-  shown.set(project, at);
+  // What the map does not have is not chosen: Escape has nothing to clear there.
+  shown.set(project, { ...at, part: chosen?.slug, line: line ? at.line : undefined });
   return at;
 }
 
@@ -89,7 +92,7 @@ function go(changes, ...keyboard) {
   }
   render();
   // The control that was used; gone with the redraw, what stands for it now.
-  focusOn(...keyboard, was.part && `part-${was.part}`, 'chosen-title', `view-${at.view || 'made'}`, 'specs-view');
+  if (keyboard[0] !== null) focusOn(...keyboard, was.part && `part-${was.part}`, 'chosen-title', `view-${at.view || 'made'}`, 'specs-view');
 }
 /** Choosing the chosen part again, or nothing, shows everything. */
 const choose = (slug, ...keyboard) => go({ part: slug && slug !== shown.get(route().project)?.part ? slug : undefined, line: undefined }, ...keyboard);
@@ -100,7 +103,9 @@ globalThis.addEventListener?.('keydown', (e) => {
   const { project, view, item } = route();
   const at = shown.get(project);
   if (view !== 'specs' || item || !(at?.part || at?.line) || document.querySelector?.('dialog[open]')) return;
-  go({ part: undefined, line: undefined }, document.activeElement?.id);
+  // With the keyboard nowhere, or on something above the page, it stays there, and so does what you are reading.
+  const held = document.activeElement;
+  go({ part: undefined, line: undefined }, $('view').contains?.(held) ? held.id : null);
 });
 /** "All" or "High, not fully covered" on Security, per project, as long as the page is. */
 const securityShown = new Map();
@@ -164,7 +169,7 @@ $('view').addEventListener('click', (e) => {
   }
   const part = e.target.closest('[data-choose-part]');
   // From the fold under the panel, narrow, the keyboard goes up to what the panel now says.
-  if (part) choose(part.dataset.choosePart, part.id?.startsWith('part-more-') ? 'chosen-title' : part.id);
+  if (part) choose(part.dataset.choosePart, /^part-(more|panel)-/.test(part.id) ? 'chosen-title' : part.id);
   const line = e.target.closest('[data-show-line]');
   if (line) go({ part: undefined, line: line.dataset.showLine === shown.get(route().project)?.line ? undefined : line.dataset.showLine }, line.id);
   const nothing = e.target.closest('[data-choose-nothing]');

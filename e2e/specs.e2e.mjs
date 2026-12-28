@@ -71,6 +71,36 @@ test('Escape keeps the keyboard where it was, and in the field of an answer it c
   await expect(name).toBeFocused();
 });
 
+test('a name in the panel takes the keyboard to what the panel then says', async ({ page }) => {
+  await page.goto('/#/demo/specs?view=made&part=checkout');
+  await panel(page).getByRole('button', { name: 'Cart', exact: true }).press('Enter');
+  await expect(panel(page).getByRole('heading', { name: 'Cart' })).toBeFocused();
+});
+
+test('Escape with the keyboard nowhere or on a tab leaves it there, and what you read in place', async ({ page }) => {
+  await page.goto('/#/demo/specs?view=made&part=checkout');
+  await expect(panel(page)).toBeVisible();
+  const bottom = () => page.evaluate(() => { document.activeElement?.blur(); scrollTo(0, document.body.scrollHeight); return scrollY; });
+  expect(await bottom()).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#chosen-title')).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.goBack();
+  await expect(panel(page)).toContainText('Takes a cart');
+  const tab = page.locator('#tabs a').first();
+  await tab.focus();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#chosen-title')).toHaveCount(0);
+  await expect(tab).toBeFocused();
+});
+
+test('a part the map does not have is nothing for Escape to clear', async ({ page }) => {
+  await page.goto('/#/demo/specs?view=made&part=nope');
+  await expect(page.locator('#part-checkout')).toBeAttached();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/part=nope/);
+});
+
 test('a line in words can be shown in the drawing, with its flow and step in the panel', async ({ page }) => {
   await page.goto('/#/demo/specs');
   await page.locator('.d-words summary').click();

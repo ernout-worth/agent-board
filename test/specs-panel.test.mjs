@@ -147,8 +147,8 @@ test('the address is read, also with what the map does not have', () => {
 test('the address is written and read back, also with a name that has odd characters', () => {
   state.projects = [{ id: 'x' }];
   const odd = { title: '?!& #%' };
-  assert.equal(flowKey(odd), '?!& #%');
-  for (const flow of [flowKey(MAP.flows[1]), flowKey(odd)]) {
+  assert.equal(flowKey(MAP, odd), '?!& #%');
+  for (const flow of [flowKey(MAP, MAP.flows[1]), flowKey(MAP, odd)]) {
     globalThis.location = { hash: href({ project: 'x', view: 'specs', query: { view: 'when', part: 'checkout', flow } }) };
     assert.deepEqual(route().query, { view: 'when', part: 'checkout', flow });
     assert.deepEqual([route().view, route().item], ['specs', null]);
@@ -158,4 +158,25 @@ test('the address is written and read back, also with a name that has odd charac
   globalThis.location = { hash: '#/x/specs/checkout' };
   assert.deepEqual([route().view, route().item, route().query], ['specs', 'checkout', undefined]);
   assert.match(page(route().query, route().item), /<h1 id="detail-title" tabindex="-1">Checkout<\/h1>/);
+});
+
+test('a note on a neighbour shows the text of the line as the map has it', () => {
+  const text = `# Parts\n\n${part('Cart', 'place: middle', 'to Desk: name & "address"')}\n${part('Desk', 'place: middle')}`;
+  const html = specsHtml({ ...d, map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: { part: 'cart' } });
+  assert.match(html, /gets name &amp; &quot;address&quot;/);
+  assert.doesNotMatch(html, /&amp;amp;|&amp;quot;/);
+});
+
+test('two flows whose names give the same key can each be read', () => {
+  const text = `# Return\n1. **One.** a\n\n# Return?\n2. **Two.** b\n\n# Parts\n\n${part('Cart', 'place: middle')}`;
+  const at = (flow) => specsHtml({ ...d, map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: { view: 'when', flow } });
+  assert.match(at('return'), /<h3>Return<\/h3>/);
+  assert.match(at('return.1'), /<h3>Return\?<\/h3>/);
+  assert.match(at('return'), /data-specs-flow="return.1"/);
+});
+
+test('a neighbour that is a group is counted in the line above the drawing', () => {
+  const text = `# Parts\n\n${[part('Cart', 'place: middle, module', 'to Office: a slip'), part('Office', 'place: middle'), part('Desk', 'place: in Office, module')].join('\n')}`;
+  const html = specsHtml({ ...d, map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: { part: 'cart' } });
+  assert.match(html, /and the 1 part it talks to inside the product/);
 });

@@ -33,7 +33,11 @@ export function topHtml(d, waiting, ui) {
 
 const DRAWN = new WeakMap(); // map -> its drawing, so a refresh doesn't search for it again
 /** A flow goes by its name in the address, so another order in the map keeps it right. A name without letters or numbers stands as it is. */
-export const flowKey = (flow) => slugOf(flow.title) || flow.title;
+export const flowKey = (map, flow) => {
+  const key = (f) => slugOf(f.title) || f.title;
+  const n = map.flows.filter((f) => key(f) === key(flow)).indexOf(flow);
+  return `${key(flow)}${n > 0 ? `.${n}` : ''}`;
+};
 /** And a line by its two ends, with a number when the map has more than one between them in that direction. */
 export const lineKey = (map, link) => {
   const n = map.links.filter((l) => l.from === link.from && l.to === link.to).indexOf(link);
@@ -50,7 +54,7 @@ export function choiceIn(map, at = {}) {
     view: VIEWS.some(([id]) => id === at.view) ? at.view : 'made',
     part,
     line: part ? null : map.links.find((l) => lineKey(map, l) === at.line) ?? null,
-    flow: Math.max(0, map.flows.findIndex((f) => flowKey(f) === at.flow)),
+    flow: Math.max(0, map.flows.findIndex((f) => flowKey(map, f) === at.flow)),
   };
 }
 
@@ -154,7 +158,8 @@ function madeView(map, c, { places, modules, marks }) {
   // Counted as they are seen: a frame that is no module is a group, not one of the parts.
   const inner = map.parts.filter((p) => !p.outside && (modules.has(p.slug) || !places.frames.has(p.slug)));
   const groups = map.parts.length - outside.size - inner.length;
-  const near = marks && inner.filter((p) => marks.near.has(p.slug)).length;
+  // Also a group it has a line with, which is not counted as a part above.
+  const near = marks && map.parts.filter((p) => !p.outside && marks.near.has(p.slug)).length;
   const caption = c.line
     ? `<strong>One line</strong> <span class="muted">and its two parts</span>`
     : c.chosen
@@ -181,8 +186,8 @@ function whenView(map, c) {
   const rest = loose.length ? `<h3>Not part of a step (${loose.length})</h3><ul class="m-plain">${loose.map((x) => `<li class="m-mini">${x}</li>`).join('')}</ul>` : '';
   if (!map.flows.length) return { list: `<p class="muted">The map has no flows yet.</p>${rest}` };
   const at = c.flow;
-  const pick = map.flows.length < 2 ? '' : `<div class="v-pick${map.flows.length >= FLOW_LIST ? ' v-long' : ''}"><div class="seg" role="group" aria-label="Flow">${map.flows.map((f, i) => `<button type="button" id="flow-${i}" data-specs-flow="${esc(flowKey(f))}" aria-pressed="${i === at}">${esc(f.title)}</button>`).join('')}</div>
-    <p class="part-filter"><label for="specs-flow">Flow</label><select id="specs-flow">${map.flows.map((f, i) => `<option value="${esc(flowKey(f))}"${i === at ? ' selected' : ''}>${esc(f.title)}</option>`).join('')}</select></p></div>`;
+  const pick = map.flows.length < 2 ? '' : `<div class="v-pick${map.flows.length >= FLOW_LIST ? ' v-long' : ''}"><div class="seg" role="group" aria-label="Flow">${map.flows.map((f, i) => `<button type="button" id="flow-${i}" data-specs-flow="${esc(flowKey(map, f))}" aria-pressed="${i === at}">${esc(f.title)}</button>`).join('')}</div>
+    <p class="part-filter"><label for="specs-flow">Flow</label><select id="specs-flow">${map.flows.map((f, i) => `<option value="${esc(flowKey(map, f))}"${i === at ? ' selected' : ''}>${esc(f.title)}</option>`).join('')}</select></p></div>`;
   const step = (s) => {
     const lines = map.links.filter((l) => l.step === s.id);
     const named = map.parts.filter((p) => p.steps.includes(s.id) || lines.some((l) => l.from === p.slug || l.to === p.slug));
@@ -213,7 +218,7 @@ function ioView(map, c) {
  *   { list }                              a view in words, or
  *   { caption, line(road), idle, under, says(slug) }   a view of the drawing: the line above it, which lines it draws
  *                                         ({} or null), the panel while nothing is chosen, what stands under it, and
- *                                         optionally what a block says instead of its sentence.
+ *                                         optionally what a block says instead of its sentence (HTML, like the sentence).
  * The choice (marks, the panel of a part or a line, the small drawing) is added here, the same for every view.
  */
 const VIEW_OF = { made: madeView, when: whenView, io: ioView };
@@ -262,5 +267,5 @@ function filterHtml(map, c) {
 export function viewsHtml(map, c) {
   return `<div class="v-switch"><div class="seg" role="group" aria-label="View">${VIEWS.map(([id, name]) => `<button type="button" id="view-${id}" data-specs-view="${id}" aria-pressed="${id === c.view}">${name}</button>`).join('')}</div>
     <p class="part-filter"><label for="specs-view">View</label><select id="specs-view">${VIEWS.map(([id, name]) => `<option value="${id}"${id === c.view ? ' selected' : ''}>${name}</option>`).join('')}</select></p>${filterHtml(map, c)}</div>
-    <section class="v-view d-view" aria-label="${VIEWS.find(([id]) => id === c.view)[1]}">${viewHtml(map, { ...c, flowKey })}</section>`;
+    <section class="v-view d-view" aria-label="${VIEWS.find(([id]) => id === c.view)[1]}">${viewHtml(map, { ...c, flowKey: (f) => flowKey(map, f) })}</section>`;
 }
