@@ -18,8 +18,10 @@
     {
       "severity": "important",
       "kind": "bug",
-      "title": "The finding in one line",
-      "plain": "What happens, in plain language.",
+      "title": "What it is, in plain words, at most 100 characters",
+      "plain": "What it is and what the user notices of it, at most 300 characters; say so if the user notices nothing.",
+      "ifLeft": "What happens if it stays, at most 200 characters; say so if nothing happens.",
+      "advice": { "do": "now", "because": "The reason, at most 160 characters; an important finding is always now." },
       "why": "Why it matters.",
       "file": "src/file.ts",
       "line": 42,
@@ -57,6 +59,20 @@
           "advice": false
         }
       ],
+      "status": "open"
+    },
+    {
+      "severity": "minor",
+      "kind": "duplicate",
+      "title": "What it is, in plain words, for a small point",
+      "plain": "What it is and what the user notices of it today, or that the user notices nothing.",
+      "ifLeft": "What happens if it stays, or that nothing happens.",
+      "advice": { "do": "leave", "because": "The reason it can wait, in one line." },
+      "why": "Why it matters.",
+      "file": "src/file.ts",
+      "line": 60,
+      "code": "the lines it is about",
+      "comment": "Text to paste into the PR.",
       "status": "open"
     }
   ]

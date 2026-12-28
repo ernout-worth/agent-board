@@ -91,8 +91,8 @@ test('the demo server puts the outcomes on the ticket of their pull request', as
       if (!data) await new Promise((r) => setTimeout(r, 200));
     }
     assert.ok(data, 'the demo server did not answer');
-    assert.ok(data.cards.find((c) => c.pr?.number === 29).outcomes.length >= 3);
-    assert.deepEqual(data.cards.find((c) => c.pr?.number === 23).outcomes, []);
+    assert.ok(data.cards.find((c) => c.pr?.number === 429).outcomes.length >= 3);
+    assert.deepEqual(data.cards.find((c) => c.pr?.number === 423).outcomes, []);
     assert.ok(data.plans[0].outcomes.length >= 3);
   } finally {
     server.kill();

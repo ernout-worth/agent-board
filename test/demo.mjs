@@ -84,8 +84,9 @@ const RETURNS = [
 /**
  * Older reviews of invented pull requests, so Home can show a kind that comes back (test, duplicate, bug)
  * and one that stayed away (convention). One entry: pull request -> the kinds of its findings, and which of them are in the security report.
- * Their numbers belong to them alone: no ticket, pull request, report or idea of the demo has one of them. They are higher than those of the demo's
- * own pull requests, and the list on Home shows 20, so there are few enough that the reviews of the demo's tickets stay in it.
+ * Their numbers belong to them alone: no ticket, pull request, report or idea of the demo has one of them. They are lower than those of the demo's
+ * own reviewed pull requests (421 and up), so the list on Home, which goes by number, is in order of date too. It shows 20, so there are few enough
+ * that all of them fit.
  */
 const OLDER = {
   401: ['convention', 'test'], 402: ['convention'], 403: ['convention', 'convention'], 404: ['convention', 'security'], 405: ['bug', 'docs'], 406: ['docs'], 407: ['docs'],
@@ -104,9 +105,9 @@ function olderReports() {
 
 // A ticket the user asked a fix for, after answering the reviewer's question: the ticket is the agent's again.
 // It has an earlier pull request that was closed. The ticket after it was dropped.
-const addressPull = () => pull(31, 'DEMO-51 · Address book', { closes: [51], branch: 'feature/demo-51-addresses', headSha: sha('9') });
+const addressPull = () => pull(422, 'DEMO-51 · Address book', { closes: [51], branch: 'feature/demo-51-addresses', headSha: sha('9') });
 const FIX_REPORT = () => ({
-  pr: 31, headSha: sha('9'), model: 'claude-opus-5-5', createdAt: hours(3), wouldMerge: false, summary: 'Demo report. The address book works; one choice is yours.', checked: ['The diff against the ticket'],
+  pr: 422, headSha: sha('9'), model: 'claude-opus-5-5', createdAt: hours(3), wouldMerge: false, summary: 'Demo report. The address book works; one choice is yours.', checked: ['The diff against the ticket'],
   findings: [{
     severity: 'question', kind: 'choice', title: 'How many addresses may a customer keep?', plain: 'The ticket does not say. Now there is no limit.', why: 'The list needs an end.', file: 'src/addresses.ts', line: 7, comment: 'How many addresses may a customer keep?',
     options: [{ text: 'Ten', then: 'The coder adds the limit.', asks: 'fix', advice: true }, { text: 'No limit', then: 'Nothing changes.', asks: 'nothing', advice: false }], status: 'open',
@@ -200,7 +201,7 @@ export function demoProject() {
   const changed = {}; // report number -> what a click changed
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, at }
-  const reviewGiven = { 31: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
+  const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
   const decided = (i) => ({ ...i, ...(changed[i.number] ?? {}), ...(built(i.number) ? { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date(ticketAt[i.number] + 20_000).toISOString() } : {}) });
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
@@ -256,7 +257,7 @@ export function demoProject() {
     other: (id) => [quiet, broken, library].find((p) => p.project.id === id),
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project],
-    fixes: { 31: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
+    fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
     designs: (id) => (id === SHOP.id ? DESIGNS : []),
     designFile: (id, name) => (id === SHOP.id && Object.hasOwn(DESIGN_FILES, name) ? DESIGN_FILES[name] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
@@ -326,16 +327,16 @@ export function demoProject() {
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7' }),
       ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
-        pull(29, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
+        pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
         ...(moved() ? [pull(30, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
         ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(700 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
-        pull(23, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
-        pull(24, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }], mergeable: 'CONFLICTING' }), // its checks still run and main moved on: it can't be merged, and the conflict is a point to fix
+        pull(423, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
+        pull(424, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }], mergeable: 'CONFLICTING' }), // its checks still run and main moved on: it can't be merged, and the conflict is a point to fix
         pull(25, 'DEMO-11 · Product photos', { closes: [], state: 'MERGED', mergedAt: hours(3), branch: 'feature/demo-11-photos' }), // merged, but it did not say Closes: the issue is still open
-        pull(26, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
-        pull(27, 'DEMO-13 · Order receipts', { closes: [50], branch: 'feature/demo-13-receipts', headSha: sha('f') }),
+        pull(426, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
+        pull(427, 'DEMO-13 · Order receipts', { closes: [50], branch: 'feature/demo-13-receipts', headSha: sha('f') }),
         addressPull(),
-        pull(32, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
+        pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
         pull(28, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
@@ -376,51 +377,54 @@ export function demoProject() {
     })),
     sessions: () => [
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
-      session('review11', 'Review of PR #29', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
-      session('security11', 'Security review of PR #29', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
+      session('review11', 'Review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
+      session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
     ],
     // Plans: one with a security report, as the architect and the security specialist leave them.
     plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.',
       outcomes: [
-        { pr: 29, report: 'review', title: 'The error message tells whether an email address exists', outcome: 'here', note: 'Left as it is in this pull request; the message is the same on every page.', ticket: null },
-        { pr: 29, report: 'review', title: 'The e-mail check is written twice', outcome: 'broad', note: 'One check for every page that asks for an e-mail address.', ticket: 'DEMO-5' },
-        { pr: 29, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
-        { pr: 29, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
+        { pr: 429, report: 'review', title: 'The error message tells whether an email address exists', outcome: 'here', note: 'Left as it is in this pull request; the message is the same on every page.', ticket: null },
+        { pr: 429, report: 'review', title: 'The e-mail check is written twice', outcome: 'broad', note: 'One check for every page that asks for an e-mail address.', ticket: 'DEMO-5' },
+        { pr: 429, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
+        { pr: 429, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
       ],
       lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }],
     security: () => ({
       ...olderReports().security,
-      29: {
-        pr: 29, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
+      429: {
+        pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],
         findings: [
-          { severity: 'minor', kind: 'security', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like.', why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' },
-          { severity: 'important', kind: 'security', title: 'The sign-in link stays valid after it is used', plain: 'A link from an old e-mail still signs someone in.', why: 'Whoever finds the e-mail can use the link again.', file: 'src/sign-in.ts', line: 58, comment: 'Let a link work once.', status: 'open' },
+          { severity: 'minor', kind: 'security', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like. A customer notices nothing.', ifLeft: 'A weak password can be guessed, and that account is open to a stranger.', advice: { do: 'now', because: 'A limit is little work, and guessing is a common attack.' }, why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' },
+          { severity: 'important', kind: 'security', title: 'The sign-in link stays valid after it is used', plain: 'A sign-in link from an old e-mail still signs someone in.', ifLeft: 'Whoever gets hold of an old e-mail can get into that customer\u2019s account.', advice: { do: 'now', because: 'It lets a stranger into an account.' }, why: 'Whoever finds the e-mail can use the link again.', file: 'src/sign-in.ts', line: 58, comment: 'Let a link work once.', status: 'open' },
         ],
       },
     }),
     reports: () => ({
       ...olderReports().reviews,
-      31: FIX_REPORT(),
-      29: {
-        pr: 29, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
+      422: FIX_REPORT(),
+      429: {
+        pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
         checked: ['The diff against the ticket'],
         findings: [{
-          severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'An unknown address and a wrong password give different messages.',
+          severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'Someone who tries to sign in reads a different message for an unknown address than for a wrong password.',
+          ifLeft: 'Anyone can try addresses and learn which of your customers have an account.', advice: { do: 'now', because: 'It gives away something about your customers, and it is little work.' },
           why: 'Anyone can use this to find out who has an account.', file: 'src/sign-in.ts', line: 42, code: "if (!user) return 'Unknown address';",
           comment: 'Use the same message for an unknown address and a wrong password.', status: 'open',
         }, {
-          severity: 'minor', kind: 'duplicate', title: 'The e-mail check is written twice', plain: 'The sign-in page and the sign-up page each have their own copy of the check for a valid address.',
+          severity: 'minor', kind: 'duplicate', title: 'The e-mail check is written twice', plain: 'The shop checks an address in two places. Both give the same answer today, so you notice nothing.',
+          ifLeft: 'Nothing breaks now. If the rule for an address changes later, one place can be forgotten.', advice: { do: 'leave', because: 'It only matters when the rule changes.' },
           why: 'A fix in one copy is forgotten in the other.', file: 'src/sign-up.ts', line: 9, comment: 'Use the check that already exists in src/sign-in.ts.', status: 'open',
         }, {
-          severity: 'minor', kind: 'test', title: 'Nothing tests the new message', plain: 'No test would fail if the message went back to telling an unknown address apart.',
+          severity: 'minor', kind: 'test', title: 'Nothing tests the new message', plain: 'You notice nothing now: the message is right, but no check guards it.',
+          ifLeft: 'A later change can bring the old message back without anyone seeing it.', advice: { do: 'now', because: 'It is a few lines, and it guards something you care about.' },
           why: 'The leak could come back unnoticed.', file: 'src/sign-in.ts', line: 44, comment: 'Add a test for an unknown address and for a wrong password.', status: 'open',
         }],
       },
       // Would merge, with an open question and three answers: one asks nothing, one a change, one work for later.
-      23: {
-        pr: 23, headSha: sha('b'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now see their earlier orders in one overview, cancelled ones included.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The overview works; how long a cancelled order stays in it is your choice.', summary: 'Demo report. The overview does what the ticket says; one choice is yours.',
+      423: {
+        pr: 423, headSha: sha('b'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now see their earlier orders in one overview, cancelled ones included.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The overview works; how long a cancelled order stays in it is your choice.', summary: 'Demo report. The overview does what the ticket says; one choice is yours.',
         checked: ['The diff against the ticket'],
         findings: [{
           severity: 'question', kind: 'choice', title: 'How long should a cancelled order stay in the overview?',
@@ -432,19 +436,20 @@ export function demoProject() {
             { text: 'Let the shop owner set it', then: 'A new ticket is made for a setting; this pull request stays as it is.', asks: 'later', advice: false },
           ], status: 'open',
         }, {
-          severity: 'minor', kind: 'docs', title: 'A comment still says 14 days', plain: 'A comment above the number was not changed when the number was.', why: 'The next reader trusts the comment.',
+          severity: 'minor', kind: 'docs', title: 'A comment still says 14 days', plain: 'A note for whoever works on the shop still names the old number of days. You notice nothing.', why: 'The next reader trusts the comment.',
+          ifLeft: 'Nothing happens in the shop. Someone who works on it later can be misled.', advice: { do: 'leave', because: 'The shop does the right thing as it is.' },
           file: 'src/orders.ts', line: 10, comment: 'Update the comment to match the number.', status: 'open',
         }],
       },
       // A report in the old form: no verdict and no answers to choose from.
-      24: {
-        pr: 24, headSha: sha('c'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo report in the old form. The export works.',
+      424: {
+        pr: 424, headSha: sha('c'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo report in the old form. The export works.',
         checked: ['The diff against the ticket'],
         findings: [{ severity: 'minor', title: 'The file name has no date', plain: 'Every export is called orders.csv, so a new one replaces the old.', why: 'People lose an earlier export.', file: 'src/export.ts', line: 8, comment: 'Add the date to the file name.', status: 'open' }, { severity: 'question', kind: 'choice', title: 'Should an export keep its old file name?', plain: 'The ticket does not say. A question in the old form has no answers to choose from, so it keeps its tick box.', why: 'Only for the demo.', file: 'src/export.ts', line: 3, comment: 'Invented.', status: 'open' }],
       },
-      27: { pr: 27, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
+      427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
-      26: { pr: 26, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Gift cards work as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
+      426: { pr: 426, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Gift cards work as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
     }),
   };
 }

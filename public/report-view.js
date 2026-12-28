@@ -6,6 +6,12 @@ import { ago, href, link, state } from './shared.js';
 
 export const SEVERITY = { important: 'Important', minor: 'Minor', question: 'Question' };
 
+/** What the writer of a report would do with a finding: `null` for an older report. */
+export const adviceOf = (x) => (['now', 'leave'].includes(x.advice?.do) ? x.advice : null);
+const WHO = { f: 'the reviewer', s: 'the security specialist' };
+/** "the reviewer would leave it". `key` is `f` for the review report and `s` for the security report. */
+export const adviceText = (advice, key) => `${WHO[key]} would ${advice.do === 'now' ? 'do it now' : 'leave it'}`;
+
 /** A finding of one report. `rep` is the report it is in; `key` keeps the open state apart from the other report's. `given` is the user's answer to a question. */
 /** The ticket of a broad outcome: a link when the board knows it, else the words as the architect wrote them. */
 function outcomeTicket(t) {
@@ -26,11 +32,14 @@ export function outcomeHtml(o, x) {
 export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null) {
   const kind = kindLabel(x.kind);
   const label = outcomeLabel(outcome?.outcome);
+  const advice = adviceOf(x);
   const where = x.file ? `${x.file}${x.line ? `:${x.line}` : ''}` : null;
   const blob = where && rep.headSha ? `https://github.com/${state.data.repo}/blob/${rep.headSha}/${x.file.split('/').map(encodeURIComponent).join('/')}${x.line ? `#L${Number(x.line)}` : ''}` : null;
   return `<details class="finding sev-${esc(x.severity)}" data-key="${key}${i}">
     <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span>${kind ? ` <span class="tag kind">${esc(kind)}</span>` : ''} <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${label ? ` <span class="tag outcome">${esc(label)}</span>` : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
     <p>${esc(x.plain)}</p>
+    ${x.ifLeft ? `<h4>If you leave it</h4><p>${esc(x.ifLeft)}</p>` : ''}
+    ${advice ? `<h4>${esc(adviceText(advice, key).replace(/^t/, 'T'))}</h4><p>${esc(advice.because)}</p>` : ''}
     ${outcomeHtml(outcome, x)}
     ${given ? `<p class="answered"><strong>Your answer</strong>: “${esc(given.choice ?? given.own)}”</p>` : ''}
     ${x.why ? `<h4>Why it matters</h4><p>${esc(x.why)}</p>` : ''}
