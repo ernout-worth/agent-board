@@ -26,7 +26,7 @@ function summaryHtml(card) {
 function reportHtml(card) {
   const rep = card.report;
   if (!rep) return '';
-  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null, outcomeOf(card.outcomes, 'review', x.title), card.pr?.state !== 'OPEN')).join('') || '<p>No findings.</p>'}
+  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null, outcomeOf(card.outcomes, 'review', x.title), card.column === 'review')).join('') || '<p>No findings.</p>'}
     ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
 }
 

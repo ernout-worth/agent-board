@@ -6,6 +6,7 @@ globalThis.document = { getElementById: () => ({ addEventListener() {} }) };
 const { conflictPickHtml } = await import('../public/decision.js');
 const { checksTag, conflictTag, state } = await import('../public/shared.js');
 const { ticketHtml } = await import('../public/ticket.js');
+const { columnFor } = await import('../src/board.mjs');
 
 const conflicting = { state: 'OPEN', mergeable: 'CONFLICTING', baseRefName: 'main' };
 
@@ -37,11 +38,12 @@ const question = (title, more = {}) => ({ severity: 'question', title, plain: 'I
 const options = [{ text: 'Ten', asks: 'nothing' }, { text: 'Twenty', asks: 'fix' }];
 
 /** A ticket in "Your review" whose two reports ask something. */
-function asking({ state: prState = 'OPEN', column = 'review' } = {}) {
-  const report = { headSha: 'abc', summary: 'Invented.', findings: [question('Open question', { options }), question('Answered question', { options }), question('Old form question'), question('Closed question', { status: 'resolved' })] };
-  const securityReport = { headSha: 'abc', summary: 'Invented.', findings: [question('Security question'), question('Closed security question', { status: 'resolved' })] };
-  const pr = { number: 7, url: 'u', title: 'PR', headSha: 'abc', baseRefName: 'main', state: prState, mergeable: 'MERGEABLE', checks: [], checksState: 'pass', changedFiles: 1, additions: 1, deletions: 0 };
-  return { id: 'issue-1', number: 1, name: 'One', column, body: '', dependsOn: [], unblocks: [], waitsOn: [], sessions: [], reviewers: [], securitySessions: [], otherPrs: [], reviewAnswers: [{ question: 'Answered question', choice: 'Ten', asks: 'nothing', at: new Date().toISOString() }], outcomes: [], mergeBlocks: [], comments: [], pr, report, reportCurrent: true, securityReport, securityCurrent: true };
+function asking({ state: prState = 'OPEN', isDraft = false, fix = null, reportSha = 'abc', securitySha = 'abc' } = {}) {
+  const report = { headSha: reportSha, summary: 'Invented.', findings: [question('Open question', { options }), question('Answered question', { options }), question('Old form question'), question('Closed question', { status: 'resolved' })] };
+  const securityReport = { headSha: securitySha, summary: 'Invented.', findings: [question('Security question'), question('Closed security question', { status: 'resolved' })] };
+  const pr = { number: 7, url: 'u', title: 'PR', headSha: 'abc', baseRefName: 'main', state: prState, isDraft, mergeable: 'MERGEABLE', checks: [], checksState: 'pass', changedFiles: 1, additions: 1, deletions: 0 };
+  const column = columnFor({ issue: { state: 'OPEN', labels: [] }, pr, sessions: [], report, fix });
+  return { id: 'issue-1', number: 1, name: 'One', column, fix, body: '', dependsOn: [], unblocks: [], waitsOn: [], sessions: [], reviewers: [], securitySessions: [], otherPrs: [], reviewAnswers: [{ question: 'Answered question', choice: 'Ten', asks: 'nothing', at: new Date().toISOString() }], outcomes: [], mergeBlocks: [], comments: [], pr, report, reportCurrent: reportSha === pr.headSha, securityReport, securityCurrent: securitySha === pr.headSha };
 }
 const panelOf = (card) => {
   state.data = { id: 'demo', cards: [card], columns: [{ id: card.column, title: 'Column' }], requests: [], securityRole: true };
@@ -62,8 +64,31 @@ test('an open question without an answer is amber in the report and in the list 
 
 test('no question is amber on a pull request that is merged or closed', () => {
   for (const prState of ['MERGED', 'CLOSED']) {
-    const found = inReport(panelOf(asking({ state: prState, column: 'done' })));
+    const found = inReport(panelOf(asking({ state: prState })));
     assert.equal(Object.keys(found).length, 6);
     assert.deepEqual([...new Set(Object.values(found))], [neutral], prState);
   }
+});
+
+test('no question is amber while the coder or the reviewer has the turn', () => {
+  const states = {
+    'after Fix selected': [{ fix: { headSha: 'abc', kind: 'fix', status: 'new', requestedAt: new Date().toISOString(), findings: [], answers: [] } }, 'building'],
+    'a draft': [{ isDraft: true }, 'building'],
+    'a report about an older commit': [{ reportSha: 'old' }, 'prereview'],
+  };
+  for (const [name, [state_, column]] of Object.entries(states)) {
+    const card = asking(state_);
+    assert.equal(card.column, column, name);
+    const found = inReport(panelOf(card));
+    assert.equal(Object.keys(found).length, 6, name);
+    assert.deepEqual([...new Set(Object.values(found))], [neutral], name);
+  }
+});
+
+test('in "Your review" the question of a security report about an older commit is neutral', () => {
+  const card = asking({ securitySha: 'old' });
+  assert.equal(card.column, 'review');
+  const found = inReport(panelOf(card));
+  assert.equal(found['Security question'], neutral);
+  assert.equal(found['Open question'], amber);
 });
