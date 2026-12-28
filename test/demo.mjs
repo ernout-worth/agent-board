@@ -335,6 +335,35 @@ const givenBefore = () => {
   return reviewAnswerRequest({ pr: addressPull(), report, headSha: report.headSha, question: report.findings[0].title, choice: 'Ten', answers: [] });
 };
 
+// Auto-fix (D90). With it off every ticket here waits in "Your review". With it on: 181 stays, as the board sent it back
+// twice already, and 182 stays, as only minor findings are left after its round for them. Of the reviews further down,
+// 429 (important findings and an open question) and 428 (minor findings to fix now) go back, and 423 (minor to leave) stays.
+const AUTO = [
+  { n: 181, pr: 434, name: 'Reorder a past order', sha: '1', part: 'Shop' },
+  { n: 182, pr: 435, name: 'Print a packing slip', sha: '2', part: 'Warehouse' },
+];
+const autoFinding = (severity, title, now, more = {}) => ({ severity, kind: 'bug', title, plain: 'Invented for the demo.', ifLeft: 'Invented for the demo.', why: 'Only for the demo.', advice: { do: now ? 'now' : 'leave', because: 'Invented for the demo.' }, file: 'src/demo.ts', line: 3, comment: 'Invented.', status: 'open', ...more });
+const AUTO_FINDINGS = {
+  434: [autoFinding('important', 'A cancelled product is ordered again', true)],
+  435: [autoFinding('minor', 'The slip has no page number', true)],
+};
+const autoIssues = () => AUTO.map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' }));
+const autoPulls = () => AUTO.map((t) => pull(t.pr, `DEMO-${t.n} · ${t.name}`, { closes: [t.n], branch: `feature/demo-${t.n}`, headSha: sha(t.sha) }));
+const autoReports = () => Object.fromEntries(AUTO.map((t) => [t.pr, {
+  pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.5), wouldMerge: !AUTO_FINDINGS[t.pr].some((f) => f.severity === 'important'), part: t.part,
+  about: [`Invented work of the demo: ${t.name.toLowerCase()}.`], summary: `Demo report of ${t.name.toLowerCase()}.`, checked: ['The diff against the ticket'], findings: AUTO_FINDINGS[t.pr],
+}]));
+/** What the board asked before, as `src/auto.mjs` saves it. `ago` in hours. */
+const attemptOf = (pr, n, ago, minorOnly, title) => {
+  const headSha = ['a', 'b'][n - 1].repeat(40);
+  const requestedAt = hours(ago);
+  return { pr, n, of: 2, headSha, requestedAt, minorOnly, request: { pr, headSha, requestedAt, status: 'sent', by: 'board', attempt: n, of: 2, findings: [{ title }], answers: [] } };
+};
+const demoAttempts = () => ({
+  434: [attemptOf(434, 1, 30, false, 'A cancelled product is ordered again'), attemptOf(434, 2, 20, false, 'A cancelled product is ordered again')],
+  435: [attemptOf(435, 1, 8, true, 'The slip has no address')],
+});
+
 // Invented designs, held here: the demo writes and reads no design folder. The shop has three, one of them for a brief;
 // the small project has one flat folder, so its sketches have no design in their address.
 const page = (title, ...lines) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="margin:0;padding:24px;font:16px system-ui;background:#fff;color:#222"><h1>${title}</h1>${lines.map((l) => `<p>${l}</p>`).join('')}</body>`;
@@ -471,6 +500,7 @@ export function demoProject() {
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, at }
   const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
+  const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
   const decided = (i) => ({ ...i, ...(changed[i.number] ?? {}), ...(built(i.number) ? { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date(ticketAt[i.number] + 20_000).toISOString() } : {}) });
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
@@ -532,6 +562,9 @@ export function demoProject() {
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
+    attempts: (id) => (id === SHOP.id ? attempts : {}),
+    attempt: (a) => (attempts[a.pr] ??= []).push(a),
+    withdrawAttempt: (pr, headSha) => Object.assign(attempts[pr]?.find((a) => a.headSha === headSha) ?? {}, { withdrawn: new Date().toISOString() }),
     reviewAnswers: () => reviewGiven,
     // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
     waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),
@@ -608,6 +641,7 @@ export function demoProject() {
         // Sensitive, and only the reviewer has reported: it waits in Pre-review for the security report (D59b).
         issue(53, 'DEMO-53 · Change your email address', { body: '**Sensitive:** yes, sign-in and customer data\n**Part:** Accounts\n\n## Done when\n\n- [ ] A customer can change their email address.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
+        ...autoIssues(),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
         // Finished some days ago, so Done has tickets to fold under "older".
         ...['Price list', 'Stock count', 'Shop opening hours', 'Contact page'].map((name, i) => issue(31 + i, `DEMO-${31 + i} · ${name}`, { ...CLOSED, closedAt: hours(24 * (3 + i * 2)) })),
@@ -635,6 +669,7 @@ export function demoProject() {
         addressPull(),
         pull(433, 'DEMO-53 · Change your email address', { closes: [53], branch: 'feature/demo-53-email', headSha: sha('e') }),
         pull(428, 'DEMO-14, DEMO-15 · Orders by date', { closes: [23, 24], branch: 'feature/demo-14-demo-15-order-dates', headSha: sha('8') }),
+        ...autoPulls(),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
         pull(28, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
@@ -748,7 +783,8 @@ export function demoProject() {
       429: {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
         checked: ['The diff against the ticket'],
-        findings: [{
+        findings: [
+          { severity: 'question', kind: 'choice', title: 'How long does a sign-in link work?', plain: 'The ticket does not say.', why: 'A customer may open the mail later.', file: 'src/demo.ts', line: 9, comment: 'How long does a sign-in link work?', status: 'open' },{
           severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'Someone who tries to sign in reads a different message for an unknown address than for a wrong password.',
           ifLeft: 'Anyone can try addresses and learn which of your customers have an account.', advice: { do: 'now', because: 'It gives away something about your customers, and it is little work.' },
           why: 'Anyone can use this to find out who has an account.', file: 'src/sign-in.ts', line: 42, code: "if (!user) return 'Unknown address';",
@@ -791,6 +827,7 @@ export function demoProject() {
       433: { pr: 433, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now change the email address they sign in with.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The change works as the ticket says.', summary: 'Demo report. The address changes after a confirmation.', checked: ['The diff against the ticket'], findings: [] },
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
+      ...autoReports(),
       426: {
         pr: 426, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer can now buy a gift card and pay an order with it.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'One important point: a gift card can be used twice.', summary: 'Demo report. Gift cards work, but one can be spent twice.', checked: ['The diff against the ticket'],
         findings: [{ severity: 'important', kind: 'bug', title: 'A gift card can be used twice', plain: 'A customer can pay two orders with the same card.', ifLeft: 'The shop gives away what was paid for once.', advice: { do: 'now', because: 'It costs money every time.' }, why: 'The balance is read before it is lowered.', file: 'src/gift-cards.ts', line: 31, code: 'if (card.balance >= total) pay(order);', comment: 'Lower the balance in the same step that reads it.', status: 'open' }, { severity: 'minor', kind: 'bug', title: 'The amount shows without cents', plain: 'A card of 25 euros and 50 cents reads as 25.5.', ifLeft: 'Customers may wonder whether it is a mistake.', advice: { do: 'now', because: 'It is one line.' }, why: 'Money is read with two decimals.', file: 'src/gift-cards.ts', line: 12, comment: 'Show two decimals.', status: 'open' }, { severity: 'minor', kind: 'test', title: 'No test for an empty card', plain: 'You notice nothing now.', ifLeft: 'A later change can let an empty card pay.', advice: { do: 'leave', because: 'The check is simple today.' }, why: 'Nothing guards the check.', file: 'test/gift-cards.test.ts', line: 1, comment: 'Add a test for a card with nothing on it.', status: 'open' }, { severity: 'minor', kind: 'docs', title: 'The help page does not name gift cards', plain: 'A customer finds no explanation.', ifLeft: 'Some customers will ask by e-mail.', advice: { do: 'leave', because: 'The page is rewritten next month.' }, why: 'Help should follow the shop.', file: 'docs/help.md', line: 4, comment: 'Add a line about gift cards.', status: 'open' }, { severity: 'minor', kind: 'convention', title: 'Two words for the same card', plain: 'The page said voucher and gift card.', why: 'Two names confuse.', file: 'src/gift-cards.ts', line: 5, comment: 'Say gift card.', status: 'resolved' }],

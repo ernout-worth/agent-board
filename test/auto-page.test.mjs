@@ -127,3 +127,30 @@ test('the question and a failed click belong to one project', async () => {
   draw();
   assert.doesNotMatch(html, /data-auto-yes|role="alert"/);
 });
+
+test('a click that fails after the user went to another project is not said there', async () => {
+  let fail;
+  open(() => new Promise((resolve) => (fail = () => resolve({ ok: false, text: async () => 'No.' }))));
+  await click('auto', 'fix');
+  await click('autoYes', 'fix');
+  location.hash = '#/other/board';
+  state.data = project('other');
+  draw();
+  fail();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.doesNotMatch(html, /role="alert"/);
+});
+
+test('the sentence about a change from outside has an OK that says "off" again to a switch that is off', async () => {
+  const page = open();
+  state.data.auto = { fix: { on: true, since: null, built: true }, merge: { ...off }, notice: 'The switches were changed outside the board.' };
+  draw();
+  assert.match(html, /role="alert">The switches were changed outside the board\.<\/p><button type="button" class="quiet" id="auto-ok" data-auto-ok="merge">OK<\/button>/);
+  await click('autoOk', 'merge');
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"on":false}']]);
+});
+
+test('without that sentence there is no OK', () => {
+  open();
+  assert.doesNotMatch(html, /data-auto-ok/);
+});

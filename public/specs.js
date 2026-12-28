@@ -140,7 +140,9 @@ export function specsHtml(d, r, item, ui) {
   const technical = map.parts.filter((p) => p.technical.length);
   // A name in the drawing, in a list or in a panel: one button that chooses that part.
   const who = (p, id, cls = '') => `<button type="button" class="d-who${cls && ` ${cls}`}" id="${esc(id)}" data-choose-part="${esc(p.slug)}" aria-pressed="${p === chosen}">${esc(p.name)}</button>`;
-  const views = viewsHtml(map, { name: d.name, view, flow, chosen, line, folds: ui.folds, to, who, plain, inl, badge });
+  // A draft that stands in while the repository was not read yet must not wipe the places of the map that is there.
+  const remember = d.map.draft && d.repo && !d.readAt ? undefined : ui.remember;
+  const views = viewsHtml(map, { name: d.name, view, flow, chosen, line, folds: ui.folds, to, who, plain, inl, badge, memory: ui.memory ?? '', remember });
   return `<div class="m-page">${screenHeadHtml('specs', d)}${topHtml(d, specQuestionsOf({ ...d, requests: ui.requests }), ui)}
     <p class="muted">${plural(map.parts.length, 'part')} on the map · ${plural(map.flows.length, 'flow')} · ${plural(map.decisions.length, 'decision')}</p>
     ${mistakes}

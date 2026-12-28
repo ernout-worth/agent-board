@@ -4,7 +4,7 @@ import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf, swit
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
-import { advisedMarkHtml, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, securityWaitOf, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
+import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, securityWaitOf, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 
 /* What holds for the whole pull request. A card says it itself; a group of one pull request says it once, under its last card. */
@@ -16,6 +16,12 @@ function reviewerBit(card) {
   return `${wait ? markHtml('later', wait) : ''}${workHtml(card.reviewerWork, 'Reviewer', ago)}${security}`;
 }
 const fixBit = (card) => (card.fix && card.column === 'building' ? markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for') : '');
+/** What auto-fix did and does: where it goes, which attempt, and why it stays with you. */
+function autoBits(card) {
+  const n = autoFixText(card);
+  return `${card.goesBack ? markHtml('making', 'Goes back to the coder') : ''}${n ? `<span class="tag">${esc(n)}</span>` : ''}${
+    card.noLead ? markHtml('you', card.noLead) : ''}${card.autoHeld ? `<span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}`;
+}
 const checksBits = (card) => (card.pr && card.column !== 'done' ? `${advisedMarkHtml(card)}${checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');
 function reportBits(card) {
   if (!card.reportCurrent || card.column !== 'review') return '';
@@ -39,7 +45,7 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
   if (card.brief) bits.push(briefTurnHtml(card));
   if (!shared) bits.push(reviewerBit(card));
   if (card.waitsOn.length) bits.push(markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`));
-  if (!shared) bits.push(fixBit(card));
+  if (!shared) bits.push(fixBit(card), autoBits(card));
   if (card.leftOpen || card.wontClose || card.closedOpenPr) bits.push(openMarksHtml(card));
   if (card.dropped) bits.push('<span class="tag">Not planned</span>');
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
@@ -74,7 +80,7 @@ function groupHtml(group, r) {
   const built = Boolean(first.together?.length);
   const shared = built && Boolean(first.pr);
   const id = `bundle-${esc(first.id)}`;
-  const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${checksBits(first)}${reportBits(first)}` : '';
+  const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${autoBits(first)}${checksBits(first)}${reportBits(first)}` : '';
   return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
     <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => cardHtml(c, r, { group, shared })).join('')}</ul>${
       foot ? `<a class="bundle-foot tags${waitsLater(first) ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
@@ -169,7 +175,7 @@ function hiddenHtml(d, hidden, ofEpic) {
 
 /* What the board asks before a switch goes on. */
 const SWITCH_ASKS = {
-  fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request. Merging doesn’t change.'],
+  fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request. Merging doesn’t change.'],
   merge: ['auto-merge', 'The board then merges a reviewed pull request by itself when nothing important or open is in its reports. Don’t turn it on for a project where merging also rolls out.'],
 };
 
@@ -186,7 +192,11 @@ function switchesHtml(d, { asking = null, busy = null, error = null } = {}, now)
     }
     return `<button type="button" class="quiet" id="${id}" data-auto="${which}" aria-pressed="${s.on}"${s.built ? off : ` disabled aria-describedby="${id}-later"`}>${esc(switchText(which, s, now))}</button>${s.built ? '' : `<span class="muted later-word" id="${id}-later">Coming later</span>`}`;
   };
-  const notes = [d.auto.notice, error].filter(Boolean).map((t) => `<p class="notice" role="alert">${esc(t)}</p>`).join('');
+  // A sentence about a change from outside is put away by saying "off" again to a switch that is off: that changes nothing.
+  const off = ['fix', 'merge'].find((which) => !d.auto[which].on);
+  const ok = d.auto.notice && off ? `<button type="button" class="quiet" id="auto-ok" data-auto-ok="${off}"${busy ? ' disabled' : ''}>OK</button>` : '';
+  const said = (t) => (t ? `<p class="notice" role="alert">${esc(t)}</p>` : '');
+  const notes = `${said(d.auto.notice)}${ok}${said(error)}`;
   return `<div class="switches" role="group" aria-label="What the board does by itself">${one('fix')}${one('merge')}${notes}</div>`;
 }
 

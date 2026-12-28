@@ -10,7 +10,7 @@ import { answerSaysHtml } from './request.js';
 import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from './shared.js';
 
 /** What the page lends to the Specs tab. */
-export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
+export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, ...placesOf(r.project), at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
 /** What the page lends to the tab Releases. */
 export const drawReleases = (d) => releasesHtml(d, d.releases, { ago });
 let docQuery = '';
@@ -37,6 +37,11 @@ function choosePart(value, then = 'part-filter') {
   render();
   $(then)?.focus();
 }
+// Where the blocks of the drawing stood, so a small change of the map leaves them there. Saved when it changed.
+const placesOf = (project) => {
+  const key = `specs-places:${project}`;
+  return { memory: kept(key), remember: (memory) => memory !== kept(key) && keep(key, memory) };
+};
 
 /* What is chosen on Specs (the view, the part or the line, the flow) stands in the address. */
 const flows = new Map(); // project -> the flow that was read last, as long as the page is

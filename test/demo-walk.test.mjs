@@ -173,6 +173,8 @@ const CARD_PARTS = {
   reviewAnswers: someCard('reviewAnswers', (c, panel) => has(section(panel, 'Findings') || section(panel, 'Review report'), '<strong>Your answer</strong>: “Ten”')),
   outcomes: someCard('outcomes', (c, panel) => has(panel, 'class="outcome ')),
   sensitive: someCard('sensitive', (c, panel) => has(panel, 'The security report is still to come.') && !c.securityReport),
+  // Only with attempts, which the demo has with the switches off too. What a switch that is on adds: test/auto-page.test.mjs.
+  autoFix: someCard('autoFix', (c, panel, p) => has(panel, 'Fix asked for', `Fix ${c.autoFix.n} of 2`) && has(p.board, `Fix ${c.autoFix.n} of 2`)),
   securityReport: someCard('securityReport', (c, panel) => has(section(panel, 'Security report'), escaped(c.securityReport.summary))),
   securityCurrent: someCard('securityCurrent', (c, panel) => has(panel, 'data-pick-security=')),
   reviewerWork: someCard('reviewerWork', (c, panel, p) => has(p.board, 'Reviewer at work, started') && has(section(panel, 'Review report'), 'Reviewer ')),

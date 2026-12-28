@@ -5,7 +5,7 @@ import { buildBoard, externalRefs } from './board.mjs';
 import { readExternal, readDocsAndFolder, readMapFile, readMapFolder, readReadme, readReleases, readRepo, readTestingDoc } from './github.mjs';
 import { piecesOf, withPieces } from './map-files.mjs';
 import { readAnswers, readApprovals } from './answers.mjs';
-import { readFixes } from './fixes.mjs';
+import { brokenFixes, readFixes } from './fixes.mjs';
 import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests, requestsOnPage } from './requests.mjs';
 import { readChoiceFiles } from './choices.mjs';
@@ -18,7 +18,8 @@ import { momentReached, setupOf, toAsk } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
 import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
 import { takeReports } from './found-reports.mjs';
-import { readSwitches } from './auto.mjs';
+import { readAttempts, readStuck, readSwitches } from './auto.mjs';
+import { applyAutoFix } from './auto-fix.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
 
@@ -37,6 +38,23 @@ export function mapOf({ repo }, map, draft, unread = null) {
   if (unread) return null;
   if (map) return { text: map.text, url: map.url, base: map.url, draft: false, ...(map.folder && { folder: true }) };
   return draft ? { text: draft, url: null, base: repo ? `https://github.com/${repo}/blob/HEAD/docs/map.md` : null, draft: true } : null;
+}
+
+/**
+ * What auto-fix does on a board that was just built (src/auto-fix.mjs): the columns and marks of the cards, and the decisions
+ * that need a request. `attempts` can be given by the demo, which writes nothing. `blocked` and `failed` as in `applyAutoFix`.
+ * Gives { send, notices }.
+ */
+export async function autoFix(cards, { project, root, on, fixes, attempts = null, blocked = false, failed = null }) {
+  const read = attempts ? { attempts, broken: new Set(), notices: [] } : await readAttempts(root, project.id);
+  if (!attempts) {
+    for (const pr of await brokenFixes(root, project.id)) {
+      read.broken.add(pr);
+      read.notices.push(`The board can’t read data/${project.id}/fixes/${pr}.json, so it sends PR #${pr} back no more by itself.`);
+    }
+  }
+  const send = applyAutoFix(cards, { on, attempts: read.attempts, fixes, code: project.code ?? project.id, blocked, failed: failed ?? (await readStuck(root, project.id)), broken: read.broken });
+  return { send, notices: read.notices };
 }
 
 /** What a project has as files on its default branch. `complete` is false when a part could not be read. */
@@ -112,10 +130,12 @@ export async function buildWithReports({ project, root, gh, local, take = true }
 export async function readProject(project, root, { setup = false } = {}) {
   const [gh, local, auto] = await Promise.all([readGitHub(project), readLocal(project, root), readSwitches(root, project.id)]);
   const board = await buildWithReports({ project, root, gh, local });
+  const { notices: attemptNotices } = await autoFix(board.cards, { project, root, on: auto.fix.on, fixes: local.fixes, blocked: local.problems.length > 0 || !local.found });
   // The lead gave the advice, so `status` says which of it goes round.
   const adviceRound = holdWaits(board.cards, local.waits).map((circle) => circle.text);
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: [...local.problems, ...local.notices] });
+  local.problems.push(...attemptNotices);
   let tester = testerWaiting({ project: project.id, cards: board.cards, briefs: local.briefs, plans: local.plans, tests: local.tests });
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];

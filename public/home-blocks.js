@@ -1,7 +1,7 @@
 // The blocks of Home of a project with tickets, in their fixed order: what waits for you, how far each epic is,
 // who of the team has the turn, and what is good to start next. Text in, text out, so a test can read it.
 import { firstParagraph } from './brief.js';
-import { briefState, epicTickets, leadsBrief, oneRowEach, rowNameHtml, securityWaitOf } from './decision.js';
+import { autoFixText, briefState, epicTickets, leadsBrief, oneRowEach, rowNameHtml, securityWaitOf } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
@@ -77,6 +77,8 @@ export function teamHtml(d, { answered = [], answer = null } = {}) {
   const unread = d.sessionsUnread === true;
   const cards = oneRowEach(d.cards.filter((c) => {
     if (c.column === 'brief') return leadsBrief(d, c) && (unread ? c.turn?.unknown : TEAM.some(([who]) => who === c.turn?.who));
+    // A request of auto-fix that no lead picked up stands under "Waiting for you" (D90).
+    if (c.noLead) return false;
     if (unread) return ['building', 'prereview'].includes(c.column);
     return TEAM.some(([who]) => who === c.turn?.who);
   }));
@@ -100,7 +102,7 @@ export function teamHtml(d, { answered = [], answer = null } = {}) {
       hidden += own.length - shown.length;
       // While the turn waits, what a security review still misses says more (D59b). A failed check or a stop says more than that.
       const line = (c) => (c.turn.line.startsWith('waiting') ? securityWaitOf(c) : null) ?? c.turn.line;
-      return [...first, ...shown.map((c) => `<li>${rowHtml(markHtml('turn', mark), `${nameHtml(d, c)}<span class="muted">${esc(sentence(line(c)))}</span>`, c.turn.since)}</li>`)];
+      return [...first, ...shown.map((c) => `<li>${rowHtml(markHtml('turn', mark), `${nameHtml(d, c)}<span class="muted">${esc(sentence(line(c)))}${c.autoFix ? ` ${esc(autoFixText(c))}.` : ''}</span>`, c.turn.since)}</li>`)];
     });
   }
   const blind = unread ? '<p class="notice"><strong>The board can’t see who is working.</strong> It could not read the sessions of Claude desktop on this computer. The rows below come from GitHub.</p>' : '';

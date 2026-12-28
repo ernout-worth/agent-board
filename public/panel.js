@@ -4,7 +4,7 @@ import { closesTo, designPanelHtml, fit, screenClick, screenKey } from './design
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
 import { foldKey, startsOpen } from './folds.js';
 import { focusRow, forgetMerged } from './merged.js';
-import { applyDraft, ticketClick, ticketHtml, want } from './ticket.js';
+import { applyDraft, letGo, ticketClick, ticketHtml, want } from './ticket.js';
 import { $, href, render, route, state } from './shared.js';
 
 let panelHtml = '';
@@ -13,6 +13,7 @@ let panelItem = null;
 let openedOn = null;
 export function renderPanel(d, r) {
   const panel = $('panel');
+  if (panelItem && panelItem !== r.item) letGo();
   const card = r.item && !['designs', 'specs'].includes(r.view) && d.cards.find((c) => c.id === r.item);
   const design = r.item && r.view === 'designs' && designPanelHtml(d, r.item);
   const owner = r.item && r.view === 'home' && d.briefs.find((b) => b.files.some((f) => fileItem(b, f) === r.item));

@@ -58,9 +58,13 @@ export function choiceIn(map, at = {}) {
   };
 }
 
-const drawingOf = (map, name) => {
-  if (!DRAWN.has(map)) DRAWN.set(map, draw(map, { name }));
-  return DRAWN.get(map);
+/** The drawing that starts from `memory`, the places of last time. */
+const drawingOf = (map, name, memory) => {
+  const last = DRAWN.get(map);
+  if (last?.name === name && last.places.memory === memory) return last.places;
+  const places = draw(map, { name, memory });
+  DRAWN.set(map, { name, places });
+  return places;
 };
 
 /**
@@ -234,7 +238,9 @@ function moreHtml(map, c, places) {
 function viewHtml(map, c) {
   if (!map.parts.length) return '<p class="muted">The map names no parts yet.</p>';
   const modules = new Set(modulesOf(map).map((m) => m.part.slug));
-  const places = drawingOf(map, c.name);
+  const places = drawingOf(map, c.name, c.memory);
+  // A choice moves no block: the places come from the map and from what was kept, never from what is chosen.
+  c.remember?.(places.memory);
   const marks = marksOf(map, c);
   const view = VIEW_OF[c.view](map, c, { places, modules, marks });
   const panel = c.chosen ? partPanelHtml(map, c, c.chosen, kindOf(c.chosen, modules, places.frames)[1]) : c.line ? linePanelHtml(map, c, c.line) : view.idle ?? '';
@@ -262,7 +268,8 @@ function filterHtml(map, c) {
   return `<p class="part-filter s-part"><label for="part-filter">Part</label><select id="part-filter">${options.map(([value, name, on]) => `<option value="${esc(value)}"${on ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></p>`;
 }
 
-/** The switch and the chosen view. `c`: { name, view, flow, chosen, line, folds, to(p), who(p, id, cls), plain, inl, badge }. */
+/** The switch and the chosen view. `c`: { name, view, flow, chosen, line, folds, to(p), who(p, id, cls), plain, inl, badge } and, for the
+ * places of the drawing, `memory` (what was kept) and remember(memory). */
 export function viewsHtml(map, c) {
   return `<div class="v-switch"><div class="seg" role="group" aria-label="View">${VIEWS.map(([id, name]) => `<button type="button" id="view-${id}" data-specs-view="${id}" aria-pressed="${id === c.view}">${name}</button>`).join('')}</div>
     <p class="part-filter"><label for="specs-view">View</label><select id="specs-view">${VIEWS.map(([id, name]) => `<option value="${id}"${id === c.view ? ' selected' : ''}>${name}</option>`).join('')}</select></p>${filterHtml(map, c)}</div>

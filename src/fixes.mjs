@@ -1,5 +1,5 @@
 // Fix requests on disk: data/<project>/fixes/<pr>.json. The last one only; `rounds.mjs` keeps a copy of each.
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dropFix, keepFix } from './rounds.mjs';
 import { readJsonDir, saveJson } from './store.mjs';
@@ -11,6 +11,17 @@ export async function readFixes(root, id) {
   const fixes = {};
   for (const { value: fix } of await readJsonDir(dir)) if (fix?.pr) fixes[fix.pr] = fix;
   return fixes;
+}
+
+/**
+ * The pull requests whose request is on disk and can't be read. `readFixes` leaves them out, so auto-fix asks here:
+ * what looks like no request would be written over.
+ */
+export async function brokenFixes(root, id) {
+  const dir = dirOf(root, id);
+  const names = (await readdir(dir).catch(() => [])).filter((n) => /^\d+\.json$/.test(n));
+  const good = new Set((await readJsonDir(dir)).flatMap(({ name, value }) => (value?.pr ? [name] : [])));
+  return names.filter((n) => !good.has(n)).map((n) => Number.parseInt(n, 10));
 }
 
 export async function writeFix(root, id, fix) {
