@@ -13,6 +13,6 @@ export function aboutHtml(report) {
   const text = about.length
     ? `${part ? `<p class="part-line"><span class="muted">Part of</span> <span class="tag part">${esc(part)}</span></p>` : ''}
       <p class="about-text">${about.map(esc).join(' ')}</p>`
-    : '<p class="about-none">No summary yet: this review is from before reviewers wrote one. What the ticket asks is further down, in the ticket’s own words.</p>';
+    : '<p class="about-none">No summary yet: this review is from before reviewers wrote one. What the ticket asks is under <button type="button" class="link-like" data-open-fold="details">Details</button>, in the ticket’s own words.</p>';
   return `<section aria-labelledby="about-h"><h3 id="about-h">What it is about</h3>${text}</section>`;
 }

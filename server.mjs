@@ -27,6 +27,7 @@ import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
+import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { designPlaces, mapOf, readGitHub, readLocal } from './src/project.mjs';
@@ -110,7 +111,7 @@ async function projectData(project, force, wait) {
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
-  const board = buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, unreadableSecurity: local.unreadableSecurity, briefs: local.briefs, fixes: local.fixes, reviewAnswers: local.reviewAnswers, outcomes: outcomesByPr(local.plans) });
+  const board = buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans) });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !gh.error) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {
@@ -142,7 +143,7 @@ async function projectData(project, force, wait) {
     requests: requestsOnPage(local.requests, prs, project.repo),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
     privateRepo: privateOnly(isPrivate, 'request') === null,
-    securityRole: Boolean(project.roles?.includes('security')),
+    securityRole: roleOn(project, 'security'),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,

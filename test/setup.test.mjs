@@ -9,6 +9,7 @@ import { questionsHtml } from '../public/questions.js';
 import { addFile, readDiagram, removeFile } from '../src/files.mjs';
 import { readBriefs } from '../src/local.mjs';
 import { accountFor, findClones, idFor, nameFor, newProject, put, readConfig, repoFromConfig, saveProjects, setPrototype, setRole } from '../src/setup.mjs';
+import { roleOn } from '../src/team.mjs';
 import { startProject, startSteps } from '../src/start.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'agent-board-'));
@@ -265,4 +266,23 @@ test('the folder of a prototype is one inside the project, and "none" takes it a
   for (const folder of ['..', '../one', '.', '/etc', 'no-such', 'ux/a.html', 'outside']) await assert.rejects(setPrototype(project, folder), /There is no folder/, folder);
   for (const dir of [undefined, join(root, 'gone')]) await assert.rejects(setPrototype({ ...project, dir }, 'proto'), /no folder on this computer/);
   await assert.rejects(setPrototype(project), /Use: node team\.mjs prototype/);
+});
+
+test('a project of today has the tester on and the security specialist off; off and on again gives the project it was', async () => {
+  const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
+  const projects = [{ id: 'shop', name: 'Shop', code: 'S2AB', repo: 'example/shop' }, { id: 'idea', name: 'Idea', code: 'I2AB' }];
+  for (const p of projects) {
+    assert.equal(roleOn(p, 'tester', settings), true);
+    assert.equal(roleOn(p, 'security', settings), false);
+    // Without a repository and without anything from GitHub: the tester asks no private check.
+    const off = setRole(p, 'tester', 'off', settings, false);
+    assert.deepEqual(off, { ...p, rolesOff: ['tester'] });
+    assert.equal(roleOn(off, 'tester', settings), false);
+    assert.deepEqual(setRole(off, 'tester', 'off', settings, false), off);
+    assert.deepEqual(setRole(off, 'tester', 'on', settings, undefined), p);
+    assert.deepEqual(setRole(p, 'tester', 'on', settings, false), p);
+  }
+  // Another role that is on stays on.
+  const secured = setRole(projects[0], 'security', 'on', settings, true);
+  assert.deepEqual(setRole(setRole(secured, 'tester', 'off', settings), 'tester', 'on', settings), secured);
 });

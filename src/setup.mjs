@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { createJson, saveJson } from './store.mjs';
 import { privateOnly } from './private-only.mjs';
+import { privateRole } from './team.mjs';
 
 /** "https://github.com/Owner/name.git" or "git@github.com:Owner/name.git" -> "Owner/name" */
 export function repoFromConfig(text) {
@@ -124,18 +125,31 @@ export const put = (project) => (list) => (list.some((p) => p.id === project.id)
 
 /**
  * Turns a role that is set per project on or off for one project. Returns the project; throws with the reason.
- * `isPrivate` is what GitHub says about the repository; only a private one may turn a role on.
+ * `isPrivate` is what GitHub says about the repository. A role that asks the private check (`privateRole`) only goes on for a private one;
+ * any other goes on for every project, also one without a repository. A role that is on by default is kept in `rolesOff` when it is off.
  */
 export function setRole(project, role, state, settings, isPrivate) {
   if (!['on', 'off'].includes(state)) throw new Error('Use: node team.mjs role <project> <role> on|off');
   if (role === 'lead' || !settings.roles?.[role]) throw new Error(`Unknown role "${role ?? ''}". Choose from ${Object.keys(settings.roles ?? {}).filter((r) => r !== 'lead').join(', ')}.`);
   if (!settings.roles[role].perProject) throw new Error(`The ${role} is not set per project: it can't be turned ${state}.`);
-  const roles = (project.roles ?? []).filter((r) => r !== role);
-  if (state === 'off') return { ...project, roles: undefined, ...(roles.length ? { roles } : {}) };
-  if (!project.repo) throw new Error(`${project.name} has no repository yet. The ${role} works from the repository.`);
-  const refused = privateOnly(isPrivate, 'role', { name: project.name, role });
-  if (refused) throw new Error(refused);
-  return { ...project, roles: [...roles, role] };
+  const asks = privateRole(role, settings);
+  const byDefault = settings.roles[role].default === 'on' && !asks;
+  if (state === 'on' && asks) {
+    if (!project.repo) throw new Error(`${project.name} has no repository yet. The ${role} works from the repository.`);
+    const refused = privateOnly(isPrivate, 'role', { name: project.name, role });
+    if (refused) throw new Error(refused);
+  }
+  // A list that becomes empty leaves the project, so off and on again gives the project it was.
+  const out = { ...project };
+  const keep = (name, wanted) => {
+    const list = (project[name] ?? []).filter((r) => r !== role);
+    if (wanted) list.push(role);
+    if (list.length) out[name] = list;
+    else delete out[name];
+  };
+  keep('roles', state === 'on' && !byDefault);
+  keep('rolesOff', state === 'off' && byDefault);
+  return out;
 }
 
 /**

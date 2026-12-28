@@ -3,6 +3,8 @@
 import { isLoneFeedback, isTicket } from './feedback.mjs';
 import { isIdea, isLoneIdea } from './ideas.mjs';
 import { mapWithModules, partsOf } from '../public/parts.js';
+import { roleOf } from './session-titles.mjs';
+import { briefTurn, ticketTurn } from './turns.mjs';
 
 export const COLUMNS = [
   { id: 'brief', title: 'Brief', hint: 'Agree what it is, and what it is not' },
@@ -154,16 +156,16 @@ function epicGroups(issue, repo) {
   return rest.length ? [...groups, { title: groups.length ? 'Other sub-issues' : 'Stories', refs: rest }] : groups;
 }
 
-/** Reviewer sessions are called "Review of PR #27". They judge a ticket, they don't build it. */
-const reviewedPr = (s) => Number(/^Review of PR #(\d+)\b/i.exec(s.title)?.[1]) || null;
+/** Reviewer sessions judge a ticket, they don't build it. */
+const reviewedPr = (s) => (roleOf(s).job === 'review' ? roleOf(s).about.pr : null);
 
-/** The security specialist's sessions are called "Security review of PR #27". They are neither builder nor reviewer. */
-const securityPr = (s) => Number(/^Security review of PR #(\d+)\b/i.exec(s.title)?.[1]) || null;
+/** The security specialist's review of a pull request: neither builder nor reviewer. */
+const securityPr = (s) => (roleOf(s).job === 'securityReview' ? roleOf(s).about.pr : null);
 
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, mapText = null }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), mapText = null }) {
   const about = mapWithModules(mapText);
   const sessions = all.filter((s) => !reviewedPr(s) && !securityPr(s));
   const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
@@ -295,10 +297,14 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       id: `brief-${b.slug}`, number: null, key: null, name: b.name, url: null, body: b.body, labels: [], column: 'brief', dropped: false,
       dependsOn: [], waitsOn: [], movedAt: b.updatedAt, pr: null, otherPrs: [], sessions: [], reviewers: [], report: null, reportCurrent: false, reviewAnswers: [], outcomes: [],
       sensitive: false, securityReport: null, securityCurrent: false, securitySessions: [], brief: { status: b.status, path: b.path },
+      // Only what the lead has not handled counts: the rest is in the brief itself.
+      turn: briefTurn({ ...b, answers: (answers[b.slug] ?? []).filter((a) => a.status === 'new'), approval: approvals[b.slug]?.status === 'new' ? approvals[b.slug] : null }, { sessions: all, planned: plans.some((p) => p.slug === b.slug), read: found, now }),
     });
   }
 
   holdTogether(cards);
+  // A brief has its turn already. A card of an issue with the label `brief` and no brief file gets none named.
+  for (const card of cards) card.turn ??= ticketTurn(card, { read: found });
 
   // What each ticket holds up: the reverse of "depends on".
   for (const card of cards) {
