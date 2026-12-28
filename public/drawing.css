@@ -47,10 +47,10 @@ button.d-box, button.d-name { font-family: inherit; font-weight: 400; text-align
 .d-box.d-calm { background: var(--ground); }
 .d-box.d-calm strong, .d-name.d-calm strong { font-weight: 400; }
 .d-note { color: var(--ink); }
-.d-road.d-strong { stroke: var(--link); stroke-width: 2.5; }
+.d-road.d-strong { stroke: var(--link); stroke-width: 3; }
 .d-tip.d-strong { fill: var(--link); }
-.d-road.d-calm { stroke: var(--line); }
-.d-tip.d-calm { fill: var(--line); }
+/* The others stand far back, but stay. */
+.d-road.d-calm, .d-tip.d-calm { opacity: .4; }
 .d-about { color: var(--soft); }
 .d-cut { display: none; }
 /* In the drawing, what a part talks to is for a screen reader: the lines show it. */

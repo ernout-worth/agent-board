@@ -101,6 +101,22 @@ test('a part the map does not have is nothing for Escape to clear', async ({ pag
   await expect(page).toHaveURL(/part=nope/);
 });
 
+test('the arrows of a chosen part are coloured and thicker, also to the outside, and the others stand far back', async ({ page }) => {
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) return; // No lines are drawn on a phone.
+  const look = (selector) => page.locator(selector).first().evaluate((e) => { const s = getComputedStyle(e); return [s.stroke, parseFloat(s.strokeWidth), Number(s.opacity)]; });
+  const [plain, width] = await look('.d-road');
+  await page.locator('#part-checkout').click();
+  await expect(page.locator('.d-road[data-ends="checkout payment-provider"]')).toHaveClass(/d-strong/);
+  const [own, ownWidth, ownOpacity] = await look('.d-road.d-strong');
+  expect(own).not.toBe(plain);
+  expect(ownWidth).toBeGreaterThanOrEqual(2 * width);
+  expect(ownOpacity).toBe(1);
+  const [, , other] = await look('.d-road.d-calm');
+  expect(other).toBeLessThan(0.5);
+  expect(other).toBeGreaterThan(0.2);
+});
+
 test('a line in words can be shown in the drawing, with its flow and step in the panel', async ({ page }) => {
   await page.goto('/#/demo/specs');
   await page.locator('.d-words summary').click();

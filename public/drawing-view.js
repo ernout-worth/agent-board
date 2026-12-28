@@ -37,7 +37,7 @@ function lineSvg(road, look) {
   const { points } = road;
   // A road goes from `a` to `b`: its first point is at `a`.
   const tips = [road.atA && tipOf(points[0], points[1]), road.atB && tipOf(points.at(-1), points.at(-2))].filter(Boolean);
-  return `<path class="d-road ${look.cls ?? ''}" d="${pathOf(points)}"/>${tips.map((d) => `<path class="d-tip ${look.cls ?? ''}" d="${d}"/>`).join('')}`;
+  return `<path class="d-road ${look.cls ?? ''}" data-ends="${esc(`${road.a} ${road.b}`)}" d="${pathOf(points)}"/>${tips.map((d) => `<path class="d-tip ${look.cls ?? ''}" d="${d}"/>`).join('')}`;
 }
 
 const rectSvg = (cls, { x, y, w, h }) => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>`;

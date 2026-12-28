@@ -1,8 +1,10 @@
 // A part that is chosen on Specs: in the drawing, in the panel and in the address. Invented maps only.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parseMap } from '../public/map.js';
 import { href, route, state } from '../public/shared.js';
+import { setOf } from '../public/specs-panel.js';
 import { specsHtml } from '../public/specs.js';
 import { choiceIn, flowKey, lineKey } from '../public/specs-views.js';
 
@@ -72,20 +74,20 @@ test('the neighbours of a chosen part are exactly the parts the map has a line w
   assert.deepEqual(marked(blocks(shop), 'chosen'), ['shop']);
 });
 
-test('its lines inside the product are strong, and a neighbour says what it gives or gets', () => {
+test('its lines are strong, also those to and from outside, and a neighbour says what it gives or gets', () => {
   const html = page({ part: 'checkout' });
-  // Cart and Store have their lines with Checkout; Desk's line with Store is not Checkout's.
-  assert.equal(html.match(/class="d-road d-strong"/g).length, 2);
+  // Cart, Store and Bank, which is outside, have their lines with Checkout; Desk's line with Store is not Checkout's.
+  assert.equal(html.match(/class="d-road d-strong"/g).length, 3);
   assert.equal(html.match(/class="d-road d-calm"/g).length, 1);
   assert.match(html, /id="part-cart".*?gives the picks/s);
   assert.match(html, /id="part-store".*?gets the order/s);
-  assert.match(html, /<strong>Checkout<\/strong> <span class="muted">and the 2 parts it talks to inside the product</);
-  assert.match(page({ part: 'lonely' }), /talks to no other part inside the product/);
+  assert.match(html, /<strong>Checkout<\/strong> <span class="muted">and the 3 parts it talks to</);
+  assert.match(page({ part: 'lonely' }), /talks to no other part<\/span>/);
   // A frame's name keeps its note for a screen reader only, and the line above speaks of what goes in and out.
-  assert.match(page({ part: 'desk' }), /and the 1 part it talks to inside the product/);
+  assert.match(page({ part: 'desk' }), /and the 2 parts it talks to<\/span>/);
   assert.match(page({ part: 'shop' }), /<strong>Shop<\/strong> <span class="muted">and what goes in and out of it</);
   // What goes into or out of a frame is strong, what runs inside it is not.
-  assert.equal(page({ part: 'shop' }).match(/class="d-road d-strong"/g).length, 2);
+  assert.equal(page({ part: 'shop' }).match(/class="d-road d-strong"/g).length, 5);
 });
 
 test('the panel names every line of the part, both directions, and every flow it takes part in', () => {
@@ -178,5 +180,29 @@ test('two flows whose names give the same key can each be read', () => {
 test('a neighbour that is a group is counted in the line above the drawing', () => {
   const text = `# Parts\n\n${[part('Cart', 'place: middle, module', 'to Office: a slip'), part('Office', 'place: middle'), part('Desk', 'place: in Office, module')].join('\n')}`;
   const html = specsHtml({ ...d, map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: { part: 'cart' } });
-  assert.match(html, /and the 1 part it talks to inside the product/);
+  assert.match(html, /and the 1 part it talks to</);
+});
+
+// An invented map as busy as a large product: 28 parts, 50 lines and a group of twelve.
+const BUSY = readFileSync(new URL('./busy-map.md', import.meta.url), 'utf8');
+const busy = (at) => specsHtml({ ...d, map: { text: BUSY, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at });
+const strong = (html) => [...html.matchAll(/class="d-road d-strong" data-ends="([^" ]+) ([^" ]+)"/g)].map(([, a, b]) => [a, b]);
+
+test('on a busy map what the panel names as talked to, what is marked and what is drawn are the same parts', () => {
+  const map = parseMap(BUSY);
+  assert.deepEqual([map.parts.length, map.links.length, map.parts.filter((p) => p.parent === 'back-office').length], [28, 50, 12]);
+  for (const chosen of map.parts) {
+    const html = busy({ part: chosen.slug });
+    const own = setOf(map, chosen.slug);
+    // The other end of every strong line: what is not the chosen part, nor in it.
+    const drawn = new Set(strong(html).flatMap(([a, b]) => (own.has(a) === own.has(b) ? [a, b].filter((s) => s !== chosen.slug) : [own.has(a) ? b : a])));
+    const named = new Set([...panel(html).matchAll(/id="part-panel-([^"]+)"/g)].map(([, slug]) => slug));
+    assert.deepEqual([...drawn].sort(), [...named].sort(), chosen.name);
+    assert.deepEqual(marked(blocks(html), 'near'), [...named].filter((slug) => !own.has(slug)).sort(), chosen.name);
+  }
+  // With nothing chosen only the lines inside the product are drawn, and none stands out.
+  const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
+  const all = [...busy({}).matchAll(/data-ends="([^" ]+) ([^" ]+)"/g)];
+  assert.ok(all.length > 20 && all.every(([, a, b]) => !outside.has(a) && !outside.has(b)));
+  assert.equal(strong(busy({})).length, 0);
 });

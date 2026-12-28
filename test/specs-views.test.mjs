@@ -41,7 +41,7 @@ test('only the lines inside the product are drawn', () => {
 test('every arrow head is on the page, at the end where something arrives', () => {
   // A and B both ways, C to A: that line arrives at its first end.
   const view = viewOf(page(mapOf([part('A', 'place: middle', 'to B: x'), part('B', 'place: middle', 'to A: y'), part('C', 'place: middle', 'to A: z'), part('D', 'place: middle', 'from C: w')])));
-  const ends = [...view.matchAll(/<path class="d-road " d="M([^LQ"]+)[^"]*L([^LQ"]+)"\/>((?:<path class="d-tip [^>]*>)*)/g)].map(([, first, last, tips]) =>
+  const ends = [...view.matchAll(/<path class="d-road " data-ends="[^"]*" d="M([^LQ"]+)[^"]*L([^LQ"]+)"\/>((?:<path class="d-tip [^>]*>)*)/g)].map(([, first, last, tips]) =>
     [...tips.matchAll(/d="M([^L]+)L/g)].map((tip) => (tip[1] === first ? 'first' : tip[1] === last ? 'last' : tip[1])).sort().join(' and '));
   assert.deepEqual(ends.sort(), ['first', 'first and last', 'last']);
 });

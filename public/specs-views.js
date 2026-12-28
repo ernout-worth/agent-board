@@ -132,7 +132,7 @@ function keyHtml(map, modules, inner, groups) {
   return `<aside class="d-panel" aria-label="About this drawing"><div><h3>What is it made of?</h3><p>${made}${groups ? `, in ${many(groups, 'group')}` : ''}.${outside ? ` ${outside} outside.` : ''}</p>${
     modules.size ? '' : '<p class="muted">The map names no modules yet. The architect can mark them.</p>'}</div>
     <div><h4>How to read it</h4><ul class="d-key">${kinds.map(([kind, words]) => `<li${kind === 'line' ? ' class="d-wide-only"' : ''}><i class="d-${kind}"></i>${words}</li>`).join('')}</ul></div>
-    ${outside ? '<p class="muted d-wide-only">Only the lines inside the product are drawn here. Lines to the outside are in <button type="button" class="d-link" data-specs-view="io" data-focus="view-io">What goes in and out?</button></p>' : ''}</aside>`;
+    ${outside ? '<p class="muted d-wide-only">With nothing chosen, only the lines inside the product are drawn here. Choose a part to see all its lines. All lines to the outside are in <button type="button" class="d-link" data-specs-view="io" data-focus="view-io">What goes in and out?</button></p>' : ''}</aside>`;
 }
 
 /** Every line of the map in words, under the part that gives it, with the flow and the name of its step, and a button that shows it in the drawing. */
@@ -158,12 +158,11 @@ function madeView(map, c, { places, modules, marks }) {
   // Counted as they are seen: a frame that is no module is a group, not one of the parts.
   const inner = map.parts.filter((p) => !p.outside && (modules.has(p.slug) || !places.frames.has(p.slug)));
   const groups = map.parts.length - outside.size - inner.length;
-  // Also a group it has a line with, which is not counted as a part above.
-  const near = marks && map.parts.filter((p) => !p.outside && marks.near.has(p.slug)).length;
+  const near = marks?.near.size;
   const caption = c.line
     ? `<strong>One line</strong> <span class="muted">and its two parts</span>`
     : c.chosen
-      ? `<strong>${esc(c.chosen.name)}</strong> <span class="muted">${places.frames.has(c.chosen.slug) ? 'and what goes in and out of it' : near ? `and the ${many(near, 'part')} it talks to inside the product` : 'talks to no other part inside the product'}</span>`
+      ? `<strong>${esc(c.chosen.name)}</strong> <span class="muted">${places.frames.has(c.chosen.slug) ? 'and what goes in and out of it' : near ? `and the ${many(near, 'part')} it talks to` : 'talks to no other part'}</span>`
       : `<strong>The whole product</strong> <span class="muted">${many(inner.length, 'part')}${groups ? ` in ${many(groups, 'group')}` : ''} and ${lines === 0 ? 'no lines' : lines === 1 ? 'the 1 line' : `the ${lines} lines`} between them</span>`;
   return { caption, line: (road) => (inside(road) ? {} : null), idle: keyHtml(map, modules, inner, groups), under: wordsHtml(map, c) };
 }
@@ -245,8 +244,8 @@ function viewHtml(map, c) {
   if (!body) {
     const line = (road) => {
       const chosen = marks && marks.road(road);
-      // The line that is chosen is drawn also where the view would leave it out.
-      if (!view.line(road) && !(c.line && chosen === 'd-strong')) return null;
+      // The lines of what is chosen are drawn also where the view would leave them out: those to and from outside.
+      if (!view.line(road) && chosen !== 'd-strong') return null;
       return chosen ? { cls: chosen } : {};
     };
     body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, marks, view.says), line });
