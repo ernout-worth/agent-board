@@ -91,7 +91,7 @@ test('a mistake across files names the file and the line in it, and both files w
     { line: 5, text: 'Step 1 is in two files: docs/map.md and docs/map/AB-2.md.', file },
     { line: 8, text: '"Team" has a different place in docs/map.md and in docs/map/AB-2.md.', file },
     { line: 9, text: '"Ghost" has no place. It is drawn in the middle.', file },
-    { line: 10, text: 'There is no part called "Nowhere".', file },
+    { line: 10, text: 'There is no part called "Nowhere".', lost: true, file },
     { line: 12, text: 'Decision 0001 is in two files: docs/map.md and docs/map/AB-2.md.', file },
     { line: 13, text: 'There is no part called "Nobody".', file },
   ]);

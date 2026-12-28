@@ -5,13 +5,14 @@ import { specsHtml } from './specs.js';
 import { requestDraft } from './request-tab.js';
 import { answerParams } from './brief-view.js';
 import { answerSays } from './request.js';
-import { $, ago, foldsOf, href, ic, render, route, sayHtml, state } from './shared.js';
+import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from './shared.js';
 
 /** What the page lends to the Specs tab. */
 export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, part: partChosen(r.project), view: kept(`specs-view:${r.project}`), ...specsAt.get(r.project), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
 /** What the page lends to the tab Releases. */
 export const drawReleases = (d) => releasesHtml(d, d.releases, { ago });
 let docQuery = '';
+keeps(() => Boolean(docQuery.trim()));
 // What is chosen is kept per project, in this browser: the part (on every screen with the filter) and the view of Specs.
 const chosenHere = new Map(); // for a browser that keeps nothing
 const kept = (key) => {
@@ -49,6 +50,19 @@ function chooseView(value, focus) {
 }
 /** "All" or "High, not fully covered" on Security, per project, as long as the page is. */
 const securityShown = new Map();
+/** From a gap or an item to its attack: opened and in view. A filter that hides it is taken off; one that does not stays. */
+function openAttack(id) {
+  if (!$(id)) {
+    securityShown.set(route().project, 'all');
+    keepPart('');
+    render();
+  }
+  const at = $(id);
+  if (!at) return;
+  at.closest('details').open = true;
+  at.focus({ preventScroll: true });
+  at.scrollIntoView();
+}
 let docQueryFor = '';
 export const drawDocs = (d, r) => {
   // Each tab starts with an empty search.
@@ -84,17 +98,14 @@ $('view').addEventListener('click', (e) => {
   const link = e.target.closest('[data-part-choose]');
   if (link) keepPart(link.dataset.partChoose);
   const view = e.target.closest('[data-specs-view]');
-  if (view) chooseView(view.dataset.specsView, view.id);
+  // A button under the drawing that opens another view hands the keyboard to the switch (`data-focus`).
+  if (view) chooseView(view.dataset.specsView, view.dataset.focus ?? view.id);
   const flow = e.target.closest('[data-specs-flow]');
   if (flow) lookAt({ flow: Number(flow.dataset.specsFlow) }, flow.id);
-  const group = e.target.closest('[data-specs-group]');
-  // Into a group the keyboard goes to its name, back out to the button of that group.
-  if (group) {
-    const from = specsAt.get(route().project)?.group;
-    lookAt({ group: group.dataset.specsGroup }, group.dataset.specsGroup ? 'specs-group' : `group-${from}`);
-  }
   // "Open the whole map" on the page of a module: the fold is open when Specs is drawn.
   if (e.target.closest('[data-want-spot="whole-map"]')) localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify({ ...foldsOf(state.data), 'specs/whole': true }));
+  const risk = e.target.closest('[data-open-attack]')?.dataset.openAttack;
+  if (risk) openAttack(risk);
   const count = e.target.closest('[data-goto]');
   if (!count) return;
   const block = $(count.dataset.goto);

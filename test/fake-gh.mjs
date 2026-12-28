@@ -35,14 +35,14 @@ export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: 
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
  * `limitOn`, and the lists take `slow` ms, with what "GitHub" held when they were asked. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
- * without them there is none. `set` changes what it holds; `counted()` gives the questions that count
+ * without them there is none. `baselines` is the text of docs/security-baselines.md and `conventions` that of docs/conventions.md. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
 export async function fakeGitHub(start = {}) {
   const bin = await mkdtemp(join(tmpdir(), 'fake-github-'));
   const state = join(bin, 'state.json');
   const log = join(bin, 'calls.log');
-  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', slow: 0, releases: null, history: [], map: null, folder: null, ...start };
+  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, ...start };
   const write = () => writeFile(state, JSON.stringify(now));
   await write();
   await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
@@ -123,7 +123,9 @@ export async function answer(stateFile, logFile) {
   if (q.includes('object(expression')) {
     const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
     const mapFolder = s.folder && { entries: Object.entries(s.folder).map(([name, x]) => ({ name, type: 'blob', object: { oid: `o-${name}-${x.length}`, isBinary: false, isTruncated: false, ...(typeof x === 'string' ? { text: x } : x) } })) };
-    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
+    const baselines = q.includes('HEAD:docs/security-baselines.md') && s.baselines != null ? { oid: 'b1', byteSize: s.baselines.length, isBinary: false, isTruncated: false, text: s.baselines } : null;
+    const conventions = q.includes('HEAD:docs/conventions.md') && s.conventions != null ? { oid: 'c1', byteSize: s.conventions.length, isBinary: false, isTruncated: false, text: s.conventions } : null;
+    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(baselines && { baselines }), ...(conventions && { conventions }), ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
   }
   if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));

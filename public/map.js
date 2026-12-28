@@ -54,7 +54,7 @@ export function parseMap(source) {
   // `at` counts through all files; a mistake is told with the file and the line in it.
   const { lines, many } = linesOf(source);
   const found = [];
-  const wrong = (at, text) => found.push({ at, text });
+  const wrong = (at, text, more) => found.push({ at, text, ...more });
   const fileOf = (at) => lines[at - 1].file;
   const later = []; // checks that need every part and step
   const flowFile = new Map(); // flow -> the file that started it
@@ -143,7 +143,8 @@ export function parseMap(source) {
         const here = part;
         later.push(() => {
           const to = map.parts.find((p) => same(p.name, other));
-          if (!to) return wrong(n, `There is no part called "${other}".`);
+          // `lost`: this is a line between parts that nothing can draw.
+          if (!to) return wrong(n, `There is no part called "${other}".`, { lost: true });
           if (step) stepExists(step, n);
           const ends = way.toLowerCase() === 'to' ? [here, to] : [to, here];
           map.links.push({ from: ends[0].slug, to: ends[1].slug, text, step: step ?? null });
@@ -260,7 +261,7 @@ export function parseMap(source) {
     const key = ([, said]) => [...said.words].sort().join();
     for (const other of others.filter((o) => key(o) !== key(first))) wrong(other[1].at, `"${p.name}" has a different place in ${first[0]} and in ${other[0]}.`);
   }
-  map.problems = found.sort((a, b) => a.at - b.at).map(({ at, text }) => ({ line: lines[at - 1].n, text, ...(many && { file: fileOf(at) }) }));
+  map.problems = found.sort((a, b) => a.at - b.at).map(({ at, ...problem }) => ({ line: lines[at - 1].n, ...problem, ...(many && { file: fileOf(at) }) }));
   return map;
 }
 

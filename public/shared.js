@@ -131,6 +131,11 @@ export async function textOfFile(file) {
   }
 }
 
+// What a reload would lose: each module that keeps something typed, ticked, asked or on its way says so here itself.
+const keepers = [];
+export const keeps = (has) => keepers.push(has);
+export const somethingToLose = () => keepers.some((has) => has());
+
 // app.js fills these in, so a screen can ask for a redraw or a reload without importing app.js.
 export const hooks = { render() {}, load: async () => {}, overview: async () => {}, navigate() {} };
 export const render = () => hooks.render();
