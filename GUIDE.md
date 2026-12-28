@@ -92,6 +92,8 @@ You should see "Installed". From now on you can type `/team` in Claude desktop.
 
 Leave the black window open: it is the board. Closing it stops the board. Nothing is lost, you just start it again.
 
+After an update of the board you don't have to reload the page: it does that itself once the board is restarted. If you were typing or ticking something, a line at the top says "The board has a new version" with the button "Load it". A line that asks for a restart means the board was updated but not restarted yet: ask the lead.
+
 ## Talk to the lead
 
 1. Open Claude desktop and go to the Code tab.

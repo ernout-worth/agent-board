@@ -1,5 +1,5 @@
 // The tab Board: what is chosen, and the clicks. What it shows is in board-view.js.
-import { $, foldsOf, load, loadOverview, render, route, spot, state } from './shared.js';
+import { $, foldsOf, keeps, load, loadOverview, render, route, spot, state } from './shared.js';
 import { boardViewHtml } from './board-view.js';
 
 // "Needs you" and the one column are not remembered: they last while you are on the Board of one project. So do the epic
@@ -7,6 +7,7 @@ import { boardViewHtml } from './board-view.js';
 const chosen = { project: null, needs: false, column: null, epic: null, folds: {} };
 // The switches: the one that asks before it goes on, the one that is being saved, and why the last click failed.
 const switching = { asking: null, busy: null, error: null };
+keeps(() => Boolean(switching.asking || switching.busy));
 function lapse(r) {
   if (r.view === 'board' && r.project === chosen.project) return;
   Object.assign(chosen, { project: r.view === 'board' ? r.project : null, needs: false, column: null, epic: null, folds: {} });
