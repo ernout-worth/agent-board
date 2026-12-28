@@ -175,6 +175,7 @@ const CARD_PARTS = {
   securityCurrent: someCard('securityCurrent', (c, panel) => has(panel, 'data-pick-security=')),
   securitySessions: someCard('securitySessions', (c, panel) => has(section(panel, 'Security report'), escaped(c.securitySessions[0].title))),
   together: someCard('together', (c, panel, p) => has(panel, '<p class="together">Together with ', `href="#/demo/board/${c.together[0].id}"`) && has(p.board, `Together with ${c.together[0].key}`)),
+  holdsUp: someCard('holdsUp', (c, panel, p) => has(p.home, `>${c.holdsUp} ticket${c.holdsUp === 1 ? ' waits' : 's wait'} for this<`)),
   unblocks: someCard('unblocks', (c, panel) => has(section(panel, 'Unblocks'), escaped(c.unblocks[0].name))),
   epic: someCard('epic', (c, panel, p, d) => has(p.board, `<h3>${escaped(d.epics.find((e) => e.number === c.epic).name)}</h3>`)),
   brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),
