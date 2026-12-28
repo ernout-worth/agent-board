@@ -236,3 +236,29 @@ test('node team.mjs wait writes the advice down and takes it away', async (t) =>
   assert.match((await run('wait', 'demo', 'x', 'AB-1', 'why')).stderr, /^Use: node team\.mjs wait/);
   assert.match((await run('wait', 'demo', '52', 'AB-1', 'two', 'words')).stderr, /Put the reason between quotes\./);
 });
+
+test('advice that goes round hides nothing: every pull request in the circle asks, and the board says so', () => {
+  const issues = [1, 2, 4, 6].map((n) => ticket(n));
+  const prs = [pr(51, [1]), pr(52, [2]), pr(54, [4]), pr(56, [6])];
+  const on = (number, target, t) => advice(number, target, { ticket: `AB-${t}` });
+  for (const [waits, round, said] of [
+    [{ 51: on(51, 52, 2), 52: on(52, 51, 1) }, [51, 52], 'PR #51 and PR #52 wait for each other, so they ask for you as usual.'],
+    // As the command allows it after a pull request is closed and opened again: 54 waits for 51, 52 for 54, 51 for 52.
+    [{ 54: on(54, 51, 1), 52: on(52, 54, 4), 51: on(51, 52, 2) }, [51, 52, 54], 'PR #51, PR #52 and PR #54 wait for each other, so they ask for you as usual.'],
+    [{ 51: on(51, 51, 1) }, [51], 'PR #51 waits for itself, so it asks for you as usual.'],
+  ]) {
+    // PR 56 waits for one in the circle. It is in no circle itself, so its advice holds.
+    const board = buildBoard({ repo: 'example/demo', issues, prs, sessions: [], reports: Object.fromEntries(prs.map((p) => [p.number, report(p.number)])) });
+    assert.deepEqual(holdWaits(board.cards, { ...waits, 56: on(56, 51, 1) }), [`The advice to wait goes round: ${said}`]);
+    assert.deepEqual(board.cards.filter((c) => c.advisedWait).map((c) => c.pr.number), [56]);
+    const d = { ...board, briefs: [], chats: [], choices: [], specQuestions: 0, problems: [] };
+    const asks = waitingOf(d).map((x) => x.card.pr.number);
+    for (const number of round) assert.ok(asks.includes(number), `PR ${number} asks`);
+  }
+  // A pull request that is closed breaks the circle, so the advice to wait for an open one holds again.
+  const board = buildBoard({ repo: 'example/demo', issues, prs: [pr(51, [1]), pr(52, [2])], sessions: [], reports: {} });
+  assert.deepEqual(holdWaits(board.cards, { 54: on(54, 51, 1), 52: on(52, 54, 4), 51: on(51, 52, 2) }), []);
+  assert.deepEqual(board.cards.filter((c) => c.advisedWait).map((c) => c.pr.number), [51]);
+  // The line says nothing was hidden, so it doesn't stand in the way of "Nothing is waiting for you".
+  assert.equal(unreadOf({ notices: ['The advice to wait goes round: PR #51 waits for itself, so it asks for you as usual.'] }), null);
+});

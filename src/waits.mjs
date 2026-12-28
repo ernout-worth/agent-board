@@ -42,18 +42,52 @@ export async function removeWait(root, id, pr) {
   });
 }
 
-const openCardsOf = (cards, pr) => cards.filter((c) => c.pr?.number === pr && c.pr.state === 'OPEN');
+const openCardsOf = (cards, pr) => cards.filter((c) => c.pr?.state === 'OPEN' && c.pr.number === pr);
 const refOf = (card) => card.key ?? (card.number ? `#${card.number}` : `PR #${card.pr.number}`);
 
-/** Gives every card of a pull request that is advised to wait `advisedWait`, for as long as the other one is open. A bundle shares its pull request, so it waits as one. */
+/**
+ * The pull requests that are advised to wait and whose advice goes round, one list per circle. Only an open pull request holds the next
+ * one: `waitFor` refuses a circle, but a pull request that is opened again, two commands at once or a file of its own can still make one.
+ */
+function circlesOf(cards, waits) {
+  const next = (pr) => (openCardsOf(cards, pr).length && openCardsOf(cards, waits[pr]?.on).length ? waits[pr].on : null);
+  const circles = [];
+  const placed = new Set();
+  for (const start of Object.keys(waits).map(Number).sort((a, b) => a - b)) {
+    const chain = [];
+    let at = start;
+    while (at && !placed.has(at) && !chain.includes(at)) {
+      chain.push(at);
+      at = next(at);
+    }
+    if (chain.includes(at)) circles.push(chain.slice(chain.indexOf(at)).sort((a, b) => a - b));
+    for (const pr of chain) placed.add(pr);
+  }
+  return circles;
+}
+
+const goesRound = (circle) => {
+  const names = circle.map((pr) => `PR #${pr}`);
+  return circle.length === 1
+    ? `The advice to wait goes round: ${names[0]} waits for itself, so it asks for you as usual.`
+    : `The advice to wait goes round: ${names.slice(0, -1).join(', ')} and ${names.at(-1)} wait for each other, so they ask for you as usual.`;
+};
+
+/**
+ * Gives every card of a pull request that is advised to wait `advisedWait`, for as long as the other one is open. A bundle shares its
+ * pull request, so it waits as one. Advice that goes round would hide all of it, so it counts for none of them; a notice per circle says so.
+ */
 export function holdWaits(cards, waits = {}) {
+  const circles = circlesOf(cards, waits);
+  const round = new Set(circles.flat());
   for (const card of cards) {
-    const wait = card.pr?.state === 'OPEN' ? waits[card.pr.number] : null;
+    const wait = card.pr?.state === 'OPEN' && !round.has(card.pr.number) ? waits[card.pr.number] : null;
     if (!wait) continue;
     const on = openCardsOf(cards, wait.on);
     const target = on.find((c) => refOf(c) === wait.ticket) ?? on[0];
     if (target) card.advisedWait = { id: target.id, ref: refOf(target), name: target.name, reason: wait.reason };
   }
+  return circles.map(goesRound);
 }
 
 /** The advice as it is saved, or an error that says why it can't be. `target` is the card of the ticket to wait for. */

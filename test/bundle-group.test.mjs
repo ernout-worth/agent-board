@@ -107,3 +107,30 @@ test('a column without a bundle has the same markup as before', () => {
       
       <span class="tags"><span class="tag holds"><span aria-hidden="true">✓</span> Checks pass</span><span class="tag waits">1 finding</span><span class="tag verdict-yes">Would merge</span></span>`), /<ul class="cards">.*?<\/ul>/s.exec(html)?.[0]);
 });
+
+test('a ticket that two plans name in a bundle stands in the first one only, and a notice names both plans', () => {
+  const plans = [plan('- AB-1, AB-2: why', 'first'), plan('- AB-2, AB-3: why', 'second')];
+  const d = build({ plans });
+  for (const c of d.cards) c.epic = 90;
+  assert.deepEqual(groups(view(d)), [['Planned together · 2 tickets', ['AB-1', 'AB-2']]]);
+  assert.equal(times(view(d), '<span class="ref">AB-2</span>'), 1);
+  assert.equal(d.cards.find((c) => c.number === 3).plannedWith, undefined);
+  assert.deepEqual(d.notices, ['The bundles in the plan “second” name AB-2, which the plan “first” already bundles. The board keeps the bundle of “first” and leaves out “AB-2, AB-3” of “second”.']);
+  assert.equal(unreadOf(d), null);
+  // A plan whose bundle makes no group takes no ticket: its other one is done.
+  const later = build({ plans, numbers: [2, 3] });
+  for (const c of later.cards) c.epic = 90;
+  assert.deepEqual(groups(view(later)), [['Planned together · 2 tickets', ['AB-2', 'AB-3']]]);
+  assert.deepEqual(later.notices, []);
+});
+
+test('a card never stands in two groups, also when what it is told about its mates does not agree', () => {
+  const d = build();
+  for (const c of d.cards) c.epic = 90;
+  const [one, two, three] = [1, 2, 3].map((n) => d.cards.find((c) => c.number === n));
+  const mate = ({ id, key, name, number }) => ({ id, key, name, number });
+  one.plannedWith = [mate(two)];
+  three.plannedWith = [mate(two)];
+  two.plannedWith = [mate(three)];
+  assert.equal(times(view(d), '<span class="ref">AB-2</span>'), 1);
+});

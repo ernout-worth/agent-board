@@ -1,7 +1,7 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { MERGED_HERE, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, verdictHtml, verdictOf, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, ticketsText, verdictHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -140,7 +140,7 @@ export function ticketHtml(card, d, r) {
   const section = (title, html) => (html ? `<section><h3>${title}</h3>${html}</section>` : '');
   const others = (card.together ?? []).map((t) => `<a href="${esc(href({ ...r, item: t.id }))}">${esc(t.key ? `${t.key} · ${t.name}` : t.name)}</a>`).join(', ');
   return `<header class="panel-head">
-      <p><span class="ref">${esc(refOf(card))}</span> <span class="tag${card.advisedWait ? '' : ` state-${card.column}`}">${esc(column)}</span> ${advisedMarkHtml(card)}</p>
+      <p><span class="ref">${esc(refOf(card))}</span> <span class="tag${waitsLater(card) ? '' : ` state-${card.column}`}">${esc(column)}</span> ${advisedMarkHtml(card)}</p>
       <button type="button" class="quiet" data-close>Close</button>
       <h2 id="panel-title">${esc(card.name)}</h2>
       <p>${card.number ? link(card.url, `Issue #${card.number} on GitHub`) : `<span class="muted">${card.brief ? esc(card.brief.path) : 'This PR closes no issue.'}</span>`}</p>

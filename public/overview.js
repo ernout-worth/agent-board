@@ -2,7 +2,7 @@
 // a row takes you to the ticket, the brief or the chat in its own project.
 import { laterOf, waitingHeadHtml, waitingOf } from './decision.js';
 import { esc } from './markdown.js';
-import { href, ic } from './shared.js';
+import { foldsOf, href, ic } from './shared.js';
 import { laterHtml, waitListHtml, waitRowHtml } from './waiting.js';
 
 /** How many things wait in a project of the overview. A project that could not be read has none to count. */
@@ -33,7 +33,7 @@ export function overviewHtml(o) {
   const block = (p) => {
     if (p.error) return `<section class="t tone you"><h2>${projectLink(p)}</h2><p class="muted">Couldn’t read this project: ${esc(stop(p.error))}. Something may be waiting here.</p></section>`;
     const items = waitingOf(p);
-    return `<section class="t tone you${items.length ? ' ask' : ''}"><h2>${projectLink(p)} <span class="muted">${items.length ? `${items.length} waiting` : p.problem ? 'can’t tell' : 'nothing waiting'}</span></h2>${p.problem ? `<p class="muted">Not everything could be read: ${esc(items.length ? p.problem : `${stop(p.problem)}. Something may be waiting here.`)}</p>` : ''}${items.length ? waitListHtml(p, items, { buttons: false }) : ''}${laterHtml(laterOf(p).map((c) => waitRowHtml(p, c, { buttons: false })), items.length)}</section>`;
+    return `<section class="t tone you${items.length ? ' ask' : ''}"><h2>${projectLink(p)} <span class="muted">${items.length ? `${items.length} waiting` : p.problem ? 'can’t tell' : 'nothing waiting'}</span></h2>${p.problem ? `<p class="muted">Not everything could be read: ${esc(items.length ? p.problem : `${stop(p.problem)}. Something may be waiting here.`)}</p>` : ''}${items.length ? waitListHtml(p, items, { buttons: false }) : ''}${laterHtml(laterOf(p).map((c) => waitRowHtml(p, c, { buttons: false })), items.length, { fold: 'overview/later', project: p.id, open: foldsOf(p)['overview/later'] })}</section>`;
   };
   return `<div class="home overview"><header class="home-head"><div><h1>Overview</h1>${total ? `<h2>${total} waiting for you</h2><p class="muted">In all your projects. Open a row to decide there.</p>` : waitingHeadHtml(0, ic('check'), unknown.length > 0)}${unknown.length ? `<p class="muted">Couldn’t read everything in ${nameList(unknown)}, so something may be waiting there.</p>` : ''}</div></header>
     ${blocks.length ? `<div class="fits"><div class="tiles">${blocks.map(block).join('')}</div></div>` : ''}

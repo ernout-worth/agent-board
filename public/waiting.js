@@ -35,11 +35,12 @@ export const specsRowHtml = (project, n) => `<li><a href="${esc(href({ project, 
 
 /**
  * The one quiet line under "Waiting for you": how many pull requests are better merged later, and a click shows them. `others` is how many things wait.
- * `rows` is one `<li>` per pull request; `fold` remembers on this project whether the line was open. Empty without any.
+ * `rows` is one `<li>` per pull request; `fold` remembers on this project whether the line was open,
+ * and `project` names that project on a page that shows more than one. Empty without any.
  */
-export function laterHtml(rows, others, { fold = '', open = false } = {}) {
+export function laterHtml(rows, others, { fold = '', project = '', open = false } = {}) {
   if (!rows.length) return '';
-  return `<details class="later"${fold ? ` data-fold-id="${fold}"` : ''}${open ? ' open' : ''}><summary>${laterText(rows.length, others)}</summary><ul class="rows">${rows.join('')}</ul></details>`;
+  return `<details class="later"${fold ? ` data-fold-id="${fold}"` : ''}${project ? ` data-fold-project="${esc(project)}"` : ''}${open ? ' open' : ''}><summary>${laterText(rows.length, others)}</summary><ul class="rows">${rows.join('')}</ul></details>`;
 }
 
 /** Such a pull request as a short row on Board. `url` opens the ticket. */

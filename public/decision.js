@@ -37,12 +37,18 @@ export function verdictOf(card) {
   return typeof card.report?.wouldMerge === 'boolean' ? { merge: card.report.wouldMerge, why: '' } : null;
 }
 
+/**
+ * Whether a pull request stays quiet: it is in no list of "Waiting for you" and its marks don't ask. The one place that decides this
+ * (AB-206); `advisedWait` itself only says what the advice is, and that is shown either way.
+ */
+export const waitsLater = (card) => Boolean(card.advisedWait);
+
 /** `verdictOf` as a small mark, always with words, and the reason after it when security turns it red. Advised to wait: in quiet text (AB-206). */
 export function verdictHtml(card) {
   const v = verdictOf(card);
   if (!v) return '';
   const words = v.merge ? 'Would merge' : 'Would not merge yet';
-  const mark = card.advisedWait ? `<span class="muted verdict-quiet">${words}</span>` : `<span class="tag verdict-${v.merge ? 'yes' : 'no'}">${words}</span>`;
+  const mark = waitsLater(card) ? `<span class="muted verdict-quiet">${words}</span>` : `<span class="tag verdict-${v.merge ? 'yes' : 'no'}">${words}</span>`;
   return v.why ? `${mark} <span class="muted verdict-why">${esc(v.why)}</span>` : mark;
 }
 
@@ -56,7 +62,7 @@ export function reviewQuestions(report, answers = [], keep = null) {
 
 /** The marks about a ticket and its pull request that stay open after a merge. Words, not only a colour. A ticket left open is for the lead, and the other two ask the user only in Your review. */
 export function openMarksHtml(card) {
-  const asks = (!card.column || card.column === 'review') && !card.advisedWait ? 'you' : 'later';
+  const asks = (!card.column || card.column === 'review') && !waitsLater(card) ? 'you' : 'later';
   return `${card.closedOpenPr ? markHtml(asks, 'Issue closed, PR still open') : ''}${card.leftOpen ? markHtml('later', 'PR merged, issue still open') : ''}${card.wontClose ? markHtml(asks, "Won't close the ticket") : ''}`;
 }
 
@@ -67,7 +73,7 @@ export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is al
 export const advisedMarkHtml = (card) => (card.advisedWait ? markHtml('later', `Advised to wait for ${card.advisedWait.ref}`) : '');
 
 /** The reviews that would wait for the user, but are better merged later: one per pull request. */
-export const laterOf = (d) => oneRowEach(d.cards.filter((c) => c.column === 'review' && c.advisedWait));
+export const laterOf = (d) => oneRowEach(d.cards.filter((c) => c.column === 'review' && waitsLater(c)));
 
 /** "1 more is better merged later". `others` is how many things wait for the user. */
 export const laterText = (n, others) => `${n}${others ? ' more' : ` pull request${n === 1 ? '' : 's'}`} ${n === 1 ? 'is' : 'are'} better merged later`;
@@ -245,7 +251,7 @@ export function waitingOf(d) {
   // An answered choice waits for the lead, not for the user; its chat stays away until the lead has handled it.
   const asked = new Set(open.map((c) => c.chat).filter(Boolean));
   const choices = open.filter((c) => !c.answer);
-  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(cards('review').filter((c) => !c.advisedWait)).sort(mostHeldUpFirst).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
+  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(cards('review').filter((c) => !waitsLater(c))).sort(mostHeldUpFirst).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
 }
 
 /**
@@ -292,7 +298,7 @@ export function waitingChoiceHtml(choice, when, { inline = esc, to = null, answe
 }
 
 /** Notices about files that hold no work for the user, by how they begin: the outcomes of a look-back, a copy the board only keeps for later, the times of tickets, the sketches of a design, the planned bundles, and advice to wait (a pull request then asks as usual). */
-const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /, /^The times in data\//, /^The board could not write down the times /, /^The sketches in /, /^canvas\.json of the design /, /^The bundles in the plan /, /^The advice to wait in /];
+const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /, /^The times in data\//, /^The board could not write down the times /, /^The sketches in /, /^canvas\.json of the design /, /^The bundles in the plan /, /^The advice to wait in /, /^The advice to wait goes round/];
 
 /**
  * The first thing the board could not read of a project that could hold work for the user, or null. `d` is the project as the server gives it.

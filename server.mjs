@@ -115,7 +115,7 @@ async function projectData(project, force, wait) {
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   // Which pull requests the lead advised to merge later (AB-206).
-  holdWaits(board.cards, local.waits);
+  notices.push(...holdWaits(board.cards, local.waits));
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !gh.error) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {

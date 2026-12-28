@@ -33,17 +33,27 @@ export function parseBundles(plan = '') {
 
 /**
  * Gives every card that is planned in a bundle and not started yet `plannedWith`, the other such cards of its line. What is built goes
- * before what was planned: a ticket an agent has started is in no planned bundle. Returns a notice per plan with a line that is not understood.
+ * before what was planned: a ticket an agent has started is in no planned bundle. A ticket is in one bundle over all plans: the first one
+ * that makes a group. Returns a notice per plan with a line that is not understood, and per later bundle that is left out.
  */
 export function planBundles(cards, plans = []) {
   const byKey = new Map(cards.filter((c) => c.key).map((c) => [c.key, c]));
   const notices = [];
+  // The plan whose bundle each placed ticket is in.
+  const placedBy = new Map();
   for (const plan of plans) {
     const { bundles, unread } = parseBundles(plan.body);
     if (unread.length) notices.push(`The bundles in the plan “${plan.slug}” have ${unread.length === 1 ? 'a line' : 'lines'} the board does not understand: ${unread.map((l) => `“${l}”`).join(', ')}. The form is “- AB-1, AB-2: why”.`);
     for (const keys of bundles) {
       const waiting = keys.map((k) => byKey.get(k)).filter((c) => c && ['brief', 'ready'].includes(c.column) && !c.together?.length);
       if (waiting.length < 2) continue;
+      const taken = waiting.find((c) => placedBy.has(c));
+      if (taken) {
+        const first = placedBy.get(taken);
+        notices.push(`The bundles in the plan “${plan.slug}” name ${taken.key}, which the plan “${first}” already bundles. The board keeps the bundle of “${first}” and leaves out “${keys.join(', ')}” of “${plan.slug}”.`);
+        continue;
+      }
+      for (const card of waiting) placedBy.set(card, plan.slug);
       for (const card of waiting) card.plannedWith = waiting.filter((x) => x !== card).map(({ id, key, name, number }) => ({ id, key, name, number }));
     }
   }

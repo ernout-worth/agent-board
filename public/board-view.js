@@ -3,7 +3,7 @@
 import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
-import { advisedMarkHtml, bundleOf, keysText, laterOf, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
+import { advisedMarkHtml, bundleOf, keysText, laterOf, openMarksHtml, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 
 /* What holds for the whole pull request. A card says it itself; a group of one pull request says it once, under its last card. */
@@ -15,7 +15,7 @@ function reportBits(card) {
   const findings = openFindings(card).length;
   const found = findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings';
   // Advised to wait: it asks nothing of the user yet, so the count is quiet.
-  return `${card.advisedWait ? `<span class="muted">${found}</span>` : markHtml('you', found)}${verdictHtml(card)}`;
+  return `${waitsLater(card) ? `<span class="muted">${found}</span>` : markHtml('you', found)}${verdictHtml(card)}`;
 }
 
 /** The other tickets of the card's bundle: those built in one pull request with it, or else those a plan names with it. */
@@ -39,7 +39,7 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
   if (!shared) bits.push(checksBits(card), reportBits(card));
   const tags = bits.join('');
   return `<li style="view-transition-name:card-${esc(card.id)}">
-    <a class="card${card.waitsOn.length ? ' is-waiting' : ''}${card.advisedWait ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}">
+    <a class="card${card.waitsOn.length ? ' is-waiting' : ''}${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>
       <span class="name">${esc(card.name)}</span>
       ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}
@@ -54,7 +54,7 @@ function groupsOf(cards) {
   return cards.flatMap((card) => {
     if (placed.has(card)) return [];
     const mates = new Set(matesOf(card).map((t) => t.id));
-    const group = cards.filter((c) => c === card || (mates.has(c.id) && c.epic === card.epic));
+    const group = cards.filter((c) => c === card || (mates.has(c.id) && c.epic === card.epic && !placed.has(c)));
     for (const c of group) placed.add(c);
     return [group];
   });
@@ -69,7 +69,7 @@ function groupHtml(group, r) {
   const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${checksBits(first)}${reportBits(first)}` : '';
   return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
     <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => cardHtml(c, r, { group, shared })).join('')}</ul>${
-      foot ? `<a class="bundle-foot tags${first.advisedWait ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
+      foot ? `<a class="bundle-foot tags${waitsLater(first) ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
     }</li>`;
 }
 
@@ -199,7 +199,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
     const totals = columns.filter((c) => count(l.cards, c)).map((c) => {
       const text = `${count(l.cards, c)} ${c.title.toLowerCase()}`;
       const pressed = c === only && Boolean(chosen || !d.epics.length);
-      return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' && l.cards.some((x) => x.column === 'review' && !x.advisedWait) ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
+      return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' && l.cards.some((x) => x.column === 'review' && !waitsLater(x)) ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
     });
     return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details><div class="totals">${totals.join('')}</div>
       <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now)).join('')}</div></div>`;
