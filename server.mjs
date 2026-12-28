@@ -3,6 +3,7 @@
 // from the app (accept, or reject with a reason; the order of the accepted ones is saved here) and adding
 // an idea (an issue with the label idea, in a private repository only).
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
+// Without a click the board only writes down, in data/, when a ticket changed column (src/recorder.mjs).
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
@@ -26,6 +27,7 @@ import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { withTickets } from './src/releases.mjs';
 import { privateOnly } from './src/private-only.mjs';
+import { createRecorder } from './src/recorder.mjs';
 import { mapOf, readGitHub, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
@@ -41,8 +43,26 @@ if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects
 
 const github = new Map(); // project id -> { data, readAt, error, pending }
 
-/** GitHub data at most `refreshSeconds` old. After a failed read the last good data stays, with the error. */
-async function fromGitHub(project, force) {
+/** config.json can change while the board runs: the lead adds projects there too. */
+const reload = async () => {
+  if (!demo) projects = await readFile(join(here, 'config.json'), 'utf8').then((t) => usable(JSON.parse(t).projects)).catch(() => projects);
+};
+
+// Writes down when tickets change column, and reads the projects that no page asked for. The demo writes nothing.
+const recorder = demo ? null : createRecorder({
+  root: here,
+  // A shorter time is only for the tests.
+  every: Number(process.env.AGENT_BOARD_RECORD_MS) || undefined,
+  projects: async () => (await reload(), projects),
+  // As for a page, so GitHub is asked no more often than `refreshSeconds`, but it waits for that reading.
+  read: (project) => projectData(project, false, true),
+});
+
+/**
+ * GitHub data at most `refreshSeconds` old. After a failed read the last good data stays, with the error. With `wait`, a
+ * reading that is due or running is waited for, so what comes back is never the data from before it.
+ */
+async function fromGitHub(project, force, wait = false) {
   if (demo) {
     // As on the real board: a read that fails stays with the project as its error, and the board goes on.
     try {
@@ -66,18 +86,19 @@ async function fromGitHub(project, force) {
       }
     })();
   }
-  if (!entry.data || force) await entry.pending;
+  if (!entry.data || force || wait) await entry.pending;
   return entry;
 }
 
-async function projectData(project, force) {
+async function projectData(project, force, wait) {
+  const startedAt = Date.now();
   const [gh, local, designs] = await Promise.all([
-    fromGitHub(project, force),
+    fromGitHub(project, force, wait),
     demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices() } : readLocal(project, here, projects),
     demo ? demo.designs(project.id) : project.designs ? readDesigns(join(project.dir, project.designs)) : [],
   ]);
   const problems = [...local.problems];
-  const notices = local.notices ?? [];
+  const notices = [...(local.notices ?? [])];
   // A second review overwrites the report, and a second request the first, so each one that is read gets a copy of its own.
   if (!demo) notices.push(...(await keepReports(here, project.id, local)), ...(await keepFixes(here, project.id, local.fixes)));
   if (gh.error) problems.push(gh.error);
@@ -87,6 +108,8 @@ async function projectData(project, force) {
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], releases = null } = gh.data ?? {};
   const order = demo ? demo.order : await readOrder(here, project.id);
   const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, briefs: local.briefs, fixes: local.fixes, reviewAnswers: local.reviewAnswers, outcomes: outcomesByPr(local.plans) });
+  // Only a reading of GitHub that went well is written down.
+  if (recorder && project.repo && gh.data && !gh.error) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
@@ -513,8 +536,7 @@ const server = createServer(async (req, res) => {
   try {
     // Refuses other host names, so a website can't reach the board through a DNS trick.
     if (![`localhost:${port}`, `127.0.0.1:${port}`].includes(req.headers.host)) return send(res, 403, 'Forbidden');
-    // config.json can change while the board runs: the lead adds projects there too.
-    if (!demo) projects = await readFile(join(here, 'config.json'), 'utf8').then((t) => usable(JSON.parse(t).projects)).catch(() => projects);
+    await reload();
     const url = new URL(req.url, `http://${req.headers.host}`);
     const path = decodeURIComponent(url.pathname);
 
@@ -596,4 +618,8 @@ server.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. The board may already be running: http://localhost:${port}` : e);
   process.exit(1);
 });
-server.listen(port, '127.0.0.1', () => console.log(`Agent board: http://localhost:${port}${demo ? ' (demo data)' : ''}`));
+server.listen(port, '127.0.0.1', () => {
+  console.log(`Agent board: http://localhost:${port}${demo ? ' (demo data)' : ''}`);
+  // Only a board that has its port: a second one that could not start writes nothing.
+  recorder?.start();
+});

@@ -4,12 +4,14 @@ A local board that shows what the agents are working on, per project, and the te
 
 ![The board, with invented tickets](docs/board.png)
 
+This version is based on [the original Agent board](https://github.com/eelvelt/agent-board), with thanks to its maker.
+
 ## Set it up with Claude
 
 Open Claude desktop, go to the Code tab, start a new session in the folder where you keep your projects, and paste this:
 
 ```text
-Set up the agent board on this computer for me. It is here: https://github.com/eelvelt/agent-board
+Set up the agent board on this computer for me. It is here: https://github.com/ernout-worth/agent-board
 Read SETUP.md in that repository and do the steps with me, one at a time. Ask me before you install something or write outside the board's folder, and let me sign in myself. I'm not technical, so keep it simple.
 ```
 
@@ -146,6 +148,8 @@ The server only accepts these clicks from its own page.
 ## What the board reads
 
 - **Issues and PRs:** from GitHub, at most once a minute. A PR belongs to the issue it closes ("Closes #8"). If it closes none, the key at the start of its title counts ("BUILD-19: ..."). "PR merged, issue still open" means the issue was probably forgotten, or work is left.
+- **The clock:** the server also reads each project by itself, every ten minutes, also with no page open, unless a page read it in that time. It takes the same reading as a page, so GitHub is asked no more often than `refreshSeconds` (60 by default). It only asks GitHub questions. A reading that failed writes nothing. The demo and `team.mjs` write nothing.
+- **When a ticket changed column:** `data/<project>/numbers/tickets/<card id>.json`, written by the server after each reading. `turns` gets a line when the column, whose turn it is or the tickets it waits on change; `conflicts` says from when until when its pull request had a merge conflict. A time is when it happened if the board can know it, otherwise when the board saw it; a ticket the board finds already under way says `since: unknown`. `data/<project>/numbers/looked.json` says when the board began to keep times and in which stretches it was looking. A broken file gives a notice and is never overwritten.
 - **Releases:** the document `docs/releases.md` on the default branch, and the commits on that branch that change the path of an environment named in it (`path:` under `## Environments`). A commit whose merged pull request has the line `Built from: <commit>` is a build; any other is a change. The screen Releases (the tab "Releases") shows them per environment, newest first. It says when something was merged under the path, never that it runs there. A pull request goes with a build when its merge commit is among the commits between the commit of the build before it (to the same environment) and its own, read with GitHub's compare, up to 1000 commits; a pull request with `Built from:` is not counted. Its ticket is the issue it closes, and the lines to click through are those under `## Click through` in that issue, up to the next heading. Under the environment stand the tickets that were merged after the latest build. Read at most once a minute with questions only; a compare between two commits is asked once and kept in memory, never on disk. Without the document there is no tab.
 - **Dependencies:** the line `**Depends on:** #2, #3` in the issue. `owner/repo#4` works too.
 - **Epics:** issues with the label `epic` or with sub-issues, and issues without a key like `PW-9` whose text has a checklist of issues. The screen Stories (Board, Stories) follows the epic's `##` headings and `- [ ] #8` lines, then any other sub-issues.
