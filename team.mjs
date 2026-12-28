@@ -26,7 +26,7 @@ import { findProject, newProject, put, setPrototype, setRole, readConfig, savePr
 import { checkStories } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, mapSummary, openText, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -50,7 +50,7 @@ node team.mjs map <project> [file]         checks the map of the specs
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs setup <project>              what the project has set up, and where each point stands
 node team.mjs setup <project> <point> yes|later|no|open   saves your answer; open takes it away. It turns nothing on
-node team.mjs role <project> <role> on|off  turns a per-project role (security) on or off; private repository only
+node team.mjs role <project> <role> on|off  turns a per-project role on or off: security (private repository only), tester (on until off)
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
 node team.mjs watch [project]            waits until the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board
@@ -145,7 +145,7 @@ async function main() {
     const [id, role, state] = rest;
     const project = projectOf(id);
     const settings = await json(join(here, 'team', 'settings.json'));
-    const asked = state === 'on' && project.repo && settings.roles?.[role]?.perProject;
+    const asked = state === 'on' && project.repo && privateRole(role, settings);
     const isPrivate = asked ? (await readRepo(project.repo, project.account)).isPrivate : false;
     await saveProjects(join(here, 'config.json'), put(setRole(project, role, state, settings, isPrivate)));
     console.log(`The ${role} is ${state} for ${project.name}.`);
@@ -155,9 +155,9 @@ async function main() {
     const wrong = settingsProblems(settings);
     if (wrong.length) throw new Error(`team/settings.json: ${wrong.join('; ')}`);
     const project = projectOf(id);
-    if (role === 'security' && project.roles?.includes('security')) {
-      // The security specialist reads the repository and writes into it: asked of GitHub again, now, not taken from what is saved.
-      if (!project.repo) throw new Error(`${project.name} has no repository yet. The security specialist works from the repository.`);
+    if (privateRole(role, settings) && roleOn(project, role, settings)) {
+      // Such a role (the security specialist) reads the repository and writes into it: asked of GitHub again, now, not taken from what is saved.
+      if (!project.repo) throw new Error(`${project.name} has no repository yet. The ${role === 'security' ? 'security specialist' : role} works from the repository.`);
       const refused = privateOnly((await readRepo(project.repo, project.account)).isPrivate, 'role', { name: project.name, role });
       if (refused) throw new Error(refused);
     }

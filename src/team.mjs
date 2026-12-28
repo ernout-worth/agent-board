@@ -26,6 +26,22 @@ export function settingsProblems(settings) {
   return problems;
 }
 
+/**
+ * Whether a role asks the private check: it may only be on for a private repository. Every role that is set per project does, unless
+ * its settings say `"anyRepository": true`. The security specialist always does, whatever the settings say or leave out.
+ */
+export const privateRole = (role, settings) => role === 'security' || Boolean(settings?.roles?.[role]?.perProject && settings.roles[role].anyRepository !== true);
+
+/**
+ * Whether a role that is set per project is on for this project. A role with `"default": "on"` is on unless the project has it in `rolesOff`,
+ * any other only when the project has it in `roles`. A role that asks the private check is never on by default: nothing has asked GitHub for it.
+ */
+export function roleOn(project, role, settings) {
+  if (project.rolesOff?.includes(role)) return false;
+  if (settings?.roles?.[role]?.default === 'on' && !privateRole(role, settings)) return true;
+  return Boolean(project.roles?.includes(role));
+}
+
 /** A new session can't start on a stronger model or with more effort than the session that starts it. */
 const overModel = (x, lead) => family(x.model) > family(lead.model);
 const overEffort = (x, lead) => EFFORTS.indexOf(x.effort) > EFFORTS.indexOf(lead.effort);
@@ -37,7 +53,7 @@ const CONVENTIONS_LINE = {
 
 /** The two lines the architect puts in every ticket, or in every ticket draft of a look-back. */
 function ticketLines(project, what) {
-  const who = project.roles?.includes('security') ? 'This project has a security specialist, who looks along at a sensitive ticket.' : 'A sensitive ticket never merges by itself.';
+  const who = roleOn(project, 'security') ? 'This project has a security specialist, who looks along at a sensitive ticket.' : 'A sensitive ticket never merges by itself.';
   return `Put under **Depends on:** in every ${what} two lines. First \`**Sensitive:** yes, <reason>\` when it touches login, rights, data, integrations or the rules for merging, or very many files ("Two lines in every ticket" in your role file), otherwise \`**Sensitive:** no\`. ${who} Then \`**Touches:**\` with the files it changes or creates, each between backticks, from the root of the repository. A whole folder ends in \`/\`. Paths only, no names of functions.`;
 }
 
@@ -88,7 +104,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   const s = settings.roles[role];
   if (!s || role === 'lead') throw new Error(`Unknown role "${role}". Choose from ${Object.keys(settings.roles).filter((r) => r !== 'lead').join(', ')}.`);
   // A role that is set per project only starts for a project that has it on.
-  if (s.perProject && !project.roles?.includes(role)) throw new Error(`The ${role} is not on for ${project.name}. Turn it on first: node team.mjs role ${project.id} ${role} on`);
+  if ((s.perProject || privateRole(role, settings)) && !roleOn(project, role, settings)) throw new Error(`The ${role} is not on for ${project.name}. Turn it on first: node team.mjs role ${project.id} ${role} on`);
   if (hard && !s.hard) throw new Error(`"${role}" has no "hard" setting in team/settings.json.`);
   const { model, effort } = hard ? s.hard : s;
   const { brief } = target;
@@ -635,7 +651,7 @@ function lookbackLines({ lines, project, boardDir, waiting, stats, briefs }) {
     `The agreements of the project: \`docs/conventions.md\` in \`${project.repo}\` (format \`${boardDir}/team/templates/conventions.md\`). You propose; the lead asks the user.`,
     'Outcomes, look-backs and drafts stay in the folder above on this computer, never in the repository. A ticket or an agreement for a public repository names no other project, quotes no report, and describes the work, not how to use a weak spot.',
     ticketLines(project, 'ticket draft'),
-    ...(project.roles?.includes('security') ? ['This project has a security specialist: a draft for a point of a security report gets `**Sensitive:** yes, <reason>`.'] : []),
+    ...(roleOn(project, 'security') ? ['This project has a security specialist: a draft for a point of a security report gets `**Sensitive:** yes, <reason>`.'] : []),
   );
   const must = [...new Set(slugs.flatMap((slug) => { const b = briefs.find((x) => x.slug === slug); return b ? [readBrief(b.body).must].filter(Boolean) : []; }))];
   if (must.length) lines.push('', "The user's non-negotiables. They always hold. If one can't be met, stop and ask:", ...must);

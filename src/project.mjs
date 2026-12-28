@@ -2,7 +2,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildBoard, externalRefs } from './board.mjs';
-import { readExternal, readDocs, readMap, readReadme, readReleases, readRepo } from './github.mjs';
+import { readExternal, readDocs, readMap, readReadme, readReleases, readRepo, readTestingDoc } from './github.mjs';
 import { readAnswers, readApprovals } from './answers.mjs';
 import { readFixes } from './fixes.mjs';
 import { readReviewAnswers } from './review-answers.mjs';
@@ -15,8 +15,10 @@ import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.m
 import { reviewStats } from './review-stats.mjs';
 import { momentReached, setupOf } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
-import { isGitHubTrouble, testerWaiting } from './team.mjs';
+import { isGitHubTrouble, roleOn, testerWaiting } from './team.mjs';
 import { readTests } from './test-reports.mjs';
+
+const readSettings = async (root) => JSON.parse(await readFile(join(root, 'team', 'settings.json'), 'utf8'));
 
 /** A project that has no repository yet works from its own folder in data/. */
 export const dirOf = (project, root) => project.dir ?? join(root, 'data', project.id);
@@ -69,8 +71,10 @@ export async function readProject(project, root) {
   const board = buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans) });
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: [...local.problems, ...local.notices] });
-  const tester = testerWaiting({ project: project.id, cards: board.cards, briefs: local.briefs, plans: local.plans, tests: local.tests });
-  return { tester, securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft, gh.mapUnread), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  let tester = testerWaiting({ project: project.id, cards: board.cards, briefs: local.briefs, plans: local.plans, tests: local.tests });
+  // Nothing waits for a tester that is off. The settings are only needed when something would wait.
+  if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];
+  return { tester, securityRole: roleOn(project, 'security'), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft, gh.mapUnread), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */
@@ -94,7 +98,17 @@ export async function readSetup(project, root) {
     const why = (e.stderr || e.message).trim().split('\n').pop();
     githubUnread = why.startsWith('GitHub could not be read') ? why : `GitHub could not be read: ${why}`;
   }
-  const [briefs, designs, { answers, broken }] = await Promise.all([readBriefs(join(root, 'data', project.id, 'briefs')), findsDesigns(project, root), readSetupAnswers(root, project.id)]);
+  const [briefs, designs, { answers, broken }, settings] = await Promise.all([readBriefs(join(root, 'data', project.id, 'briefs')), findsDesigns(project, root), readSetupAnswers(root, project.id), readSettings(root)]);
+  // Whether docs/testing.md is on the default branch: true, false, or null when GitHub did not say.
+  let testingDoc = githubUnread ? null : false;
+  if (gh && project.repo) {
+    try {
+      testingDoc = await readTestingDoc(project.repo, project.account);
+    } catch (e) {
+      if (!isGitHubTrouble(e)) throw e;
+      testingDoc = null;
+    }
+  }
   const board = gh && buildBoard({ repo: project.repo ?? '', ...gh, sessions: [], reports: {} });
   const finished = Boolean(board?.epics.some((e) => {
     const tickets = board.cards.filter((c) => c.epic === e.number);
@@ -105,7 +119,9 @@ export async function readSetup(project, root) {
   // A document that is there but too large to show, or not text, has no text. That is not "no document".
   const releases = gh?.releases && gh.releases.doc.text == null ? { unread: 'docs/releases.md is too large, or is not text, to read.' } : gh?.releases?.doc.text ?? null;
   const facts = {
-    roles: project.roles ?? [],
+    // The roles that are on for this project.
+    roles: Object.keys(settings.roles).filter((r) => roleOn(project, r, settings)),
+    testingDoc,
     hasRepo: Boolean(project.repo),
     isPrivate: gh?.isPrivate,
     prototype: project.prototype,

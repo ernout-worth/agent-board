@@ -244,6 +244,13 @@ export async function readDocs(repo, account) {
   return docsFrom((await graphql(docsQuery(), { owner, name }, account)).repository, repo);
 }
 
+/** Whether docs/testing.md is on the default branch. Throws when GitHub does not answer. */
+export async function readTestingDoc(repo, account) {
+  const [owner, name] = repo.split('/');
+  const query = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){testing:object(expression:"HEAD:docs/testing.md"){... on Blob{oid}}}}';
+  return Boolean((await graphql(query, { owner, name }, account)).repository.testing);
+}
+
 /** The gh arguments of a question to GitHub: only `api graphql` with a query, never a mutation. A test looks at them. */
 export function readQueryArgs(query, vars) {
   if (/\bmutation\b/i.test(query.replace(/"(?:[^"\\]|\\.)*"/g, '""'))) throw new Error('Only questions go to GitHub here, not changes.');

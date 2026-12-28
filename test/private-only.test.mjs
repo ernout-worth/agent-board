@@ -9,6 +9,8 @@ import { privateOnly } from '../src/private-only.mjs';
 import { addIdea, addRequestIssue, decideFeedback, ideaToTicket } from '../src/github.mjs';
 import { askAbout } from '../src/requests.mjs';
 import { setRole } from '../src/setup.mjs';
+import { readProject } from '../src/project.mjs';
+import { privateRole, roleOn, startInstructions } from '../src/team.mjs';
 import { sortIdeaArgs } from '../src/actions.mjs';
 import { buildFeedback, feedbackBlocks } from '../src/feedback.mjs';
 import { fakeGh } from './fake-gh.mjs';
@@ -121,8 +123,59 @@ test('`start security` asks GitHub again, and refuses a repository that GitHub d
     await config('o/r');
     const priv = await fakeGh({ isPrivate: true });
     assert.equal(JSON.parse((await start(priv)).stdout).title, 'Security: On');
+    // Also when the settings left out `perProject`, GitHub is asked first.
+    const file = join(dir, 'team', 'settings.json');
+    const settings = JSON.parse(await readFile(file, 'utf8'));
+    delete settings.roles.security.perProject;
+    await writeFile(file, JSON.stringify(settings));
+    await assert.rejects(start(await fakeGh({ isPrivate: false })), /not private, or GitHub did not say so/);
+    // `role security on` asks GitHub too: refused for a public repository, done for a private one.
+    await cp(new URL('../team/settings.json', import.meta.url), file);
+    const turnOn = (fake) => run('node', ['team.mjs', 'role', 'on', 'security', 'on'], { cwd: dir, env: { ...process.env, PATH: fake.path } });
+    await assert.rejects(turnOn(await fakeGh({ isPrivate: false })), /not private, or GitHub did not say so/);
+    assert.match((await turnOn(await fakeGh({ isPrivate: true }))).stdout, /The security is on for On\./);
   } finally {
     process.env.PATH = was;
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('the security specialist stays behind the private check, also when the settings leave something out or say too much', async () => {
+  const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
+  assert.equal('anyRepository' in settings.roles.security, false, 'the security specialist never has anyRepository');
+  assert.equal('default' in settings.roles.security, false);
+  assert.equal(privateRole('security', settings), true);
+  assert.equal(privateRole('tester', settings), false);
+
+  const project = { id: 'd', name: 'Demo', repo: 'o/r' };
+  const wrong = [settings.roles.security, { perProject: true }, { perProject: true, default: 'on' }, { perProject: true, anyRepository: true }, { perProject: true, default: 'on', anyRepository: true }];
+  // A role that comes later asks the check too, unless it says `"anyRepository": true` itself.
+  const later = [{ perProject: true }, { perProject: true, default: 'on' }, { perProject: true, anyRepository: 'yes' }, { perProject: true, anyRepository: false }];
+  for (const [role, variants] of [['security', wrong], ['gardener', later]]) {
+    for (const one of variants) {
+      const own = { roles: { [role]: one } };
+      assert.equal(roleOn(project, role, own), false, `${role} ${JSON.stringify(one)}`);
+      for (const value of [false, undefined, null, 'true']) {
+        assert.throws(() => setRole(project, role, 'on', own, value), new RegExp(privateOnly(value, 'role', { name: 'Demo', role })), `${role} ${JSON.stringify(one)} ${value}`);
+      }
+      assert.throws(() => setRole({ id: 'd', name: 'Demo' }, role, 'on', own, true), /no repository/);
+      assert.deepEqual(setRole(project, role, 'on', own, true).roles, [role]);
+    }
+  }
+  // Without `perProject` it can't be turned on, and starting it still needs it on for the project.
+  for (const one of [{ model: 'sonnet', effort: 'low' }, {}]) {
+    const own = { roles: { lead: { model: 'opus', effort: 'high' }, security: one } };
+    assert.throws(() => setRole(project, 'security', 'on', own, false), /not set per project/);
+    assert.throws(() => startInstructions({ role: 'security', project, target: {}, settings: { roles: { ...own.roles, security: { model: 'sonnet', effort: 'low', ...one } } }, boardDir: '/board' }), /not on/);
+  }
+  // The reading of a project says the same, here one without a repository, so nothing goes to GitHub.
+  const root = await mkdtemp(join(tmpdir(), 'role-'));
+  try {
+    assert.equal((await readProject({ id: 'd', name: 'Demo', dir: root, roles: ['security'] }, root)).securityRole, true);
+    assert.equal((await readProject({ id: 'd', name: 'Demo', dir: root }, root)).securityRole, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+  // What a project lists as off is off.
+  assert.equal(roleOn({ ...project, roles: ['security'], rolesOff: ['security'] }, 'security', settings), false);
 });
