@@ -1,0 +1,149 @@
+// The screen Input: ideas, feedback and bug reports in one list, one of them open, and the panel to add one.
+import { esc, markdown } from './markdown.js';
+import { slugOf } from './map.js';
+import { markHtml, partTagHtml } from './marks.js';
+import { choiceFor, inChoice, mapWithModules, partFilterHtml, partsOf, partTagsHtml, WHOLE } from './parts.js';
+import { screenHeadHtml } from './screen-head.js';
+
+const MAX_REASON = 300;
+export const MAX_ADD = 2000;
+/** A group shows its first rows and counts the rest. */
+export const SHOWN = 20;
+
+/** The three kinds: the tag of a row, the button of the bar, and where something you added came from. */
+export const KINDS = [
+  { id: 'idea', tag: 'Idea', many: 'Ideas', yours: 'Your idea', none: 'No ideas' },
+  { id: 'feedback', tag: 'Feedback', many: 'Feedback', yours: 'Your feedback', none: 'No feedback' },
+  { id: 'bug', tag: 'Bug', many: 'Bugs', yours: 'Your bug report', none: 'No bugs' },
+];
+const kindOf = (x) => KINDS.find((k) => k.id === x.type);
+
+/** A report with the rejected label that GitHub has not closed yet: its rejection stopped halfway. */
+export const unfinished = (x) => x.source === 'app' && x.column === 'rejected' && !x.closedAt;
+/** What still waits for something: the numbers in the bar count these. */
+const isOpen = (x) => unfinished(x) || !['done', 'rejected'].includes(x.column);
+
+const GROUPS = [
+  { id: 'halfway', title: 'Rejection not finished', hint: 'GitHub stopped halfway. Reject it again to finish.', has: unfinished },
+  { id: 'new', title: 'New', has: (x) => x.column === 'new' },
+  { id: 'open', title: 'Accepted and on its way', has: (x) => x.column === 'accepted' || x.column === 'progress' },
+  { id: 'done', title: 'Done', folded: true, empty: 'Nothing is done yet.', has: (x) => x.column === 'done' },
+  { id: 'rejected', title: 'Rejected', folded: true, empty: 'Nothing was rejected.', has: (x) => x.column === 'rejected' && !unfinished(x) },
+];
+
+/** The mark of the column a ticket is in. A column that is not here has not started. */
+const TICKET_MARKS = { building: 'making', prereview: 'making', review: 'you', done: 'holds' };
+
+const ticketButton = (x, fb) => `<button type="button" class="quiet" data-idea-ticket data-n="${x.number}"${fb.busy ? ' disabled' : ''}>Make ticket</button>`;
+
+/** The accepted reports from the app, in their order: what the arrows and dragging move. */
+export const acceptedReports = (items) => items.filter((x) => x.source === 'app' && x.column === 'accepted').map((x) => x.number);
+
+/**
+ * `f`: { items }, or nothing for a project without Input. `ticketColumns`: board column titles by id.
+ * `ui`: href(route), ic(name), ago(time), fb: { rejecting, reason, error, notice, busy }, kind ('' is all), part, more (ids of groups that show all), notice.
+ */
+export function inputHtml(d, r, f, item, ticketColumns, ui) {
+  if (!f) return `<div class="docs"><p class="empty">This project has no reports or ideas.</p></div>`;
+  const about = mapWithModules(d.map?.text);
+  const open = item && f.items.find((x) => String(x.number) === item);
+  if (open) return openHtml(d, r, open, ticketColumns, ui);
+  const fb = ui.fb ?? {};
+  const found = about ? new Map(f.items.map((x) => [x, partsOf(x.body, about.map)])) : null;
+  const kind = KINDS.some((k) => k.id === ui.kind) ? ui.kind : '';
+  const part = about ? choiceFor(ui.part, about.modules) : '';
+  const shown = f.items.filter((x) => (!kind || x.type === kind) && (!found || inChoice(found.get(x), part, about.modules)));
+  // The accepted reports you see: an arrow moves a report past the next one you see.
+  const movable = acceptedReports(shown);
+
+  const btn = (act, x, label) => `<button type="button" class="quiet" data-fb="${act}" data-n="${x.number}"${fb.busy ? ' disabled' : ''}>${label}</button>`;
+  const move = (x, dir) => {
+    const at = movable.indexOf(x.number);
+    const off = fb.busy || (dir === 'up' ? at === 0 : at === movable.length - 1);
+    return `<button type="button" class="quiet" data-fb="${dir}" data-n="${x.number}"${off ? ' disabled' : ''} aria-label="Move ${dir === 'up' ? 'up' : 'down'}: ${esc(x.name)}">${dir === 'up' ? '↑' : '↓'}</button>`;
+  };
+  const ticketOf = (x) => x.ticket ? `<a href="${esc(ui.href({ project: r.project, view: 'board', item: x.ticket.id }))}">${esc(x.ticket.key ?? `#${x.number}`)}</a>${markHtml(TICKET_MARKS[x.ticket.column] ?? 'later', ticketColumns[x.ticket.column] ?? x.ticket.column)}` : '';
+  const actions = (x) => {
+    // A rejection that stopped halfway has its label but is still open: it can be rejected again, to finish it.
+    if (unfinished(x)) return btn('reject', x, 'Reject it again');
+    if (x.column === 'new') return `${btn('accept', x, 'Accept')}${btn('reject', x, 'Reject')}`;
+    if (x.column === 'accepted') return x.source === 'app' ? `${move(x, 'up')}${move(x, 'down')}${btn('ticket', x, 'Make ticket')}${btn('reject', x, 'Reject')}` : ticketButton(x, fb);
+    return ticketOf(x);
+  };
+  const form = (x) => fb.rejecting !== x.number ? '' : `<form class="fb-reject" data-fb-form="${x.number}">
+      <label for="fb-reason">Why do you reject it?</label>
+      <input id="fb-reason" name="reason" maxlength="${MAX_REASON}" value="${esc(fb.reason ?? '')}" autocomplete="off" required>
+      <p class="hint">This goes on the issue on GitHub, so write no names.</p>
+      ${fb.error ? `<p class="notice" role="alert">${esc(fb.error)}</p>` : ''}
+      <div class="fb-actions"><button type="submit"${fb.busy ? ' disabled' : ''}>Reject it</button><button type="button" class="quiet" data-fb="cancel">Cancel</button></div></form>`;
+  const from = (x) => {
+    const source = x.source === 'app' ? `From the app${x.page ? `, page ${x.page}` : ''}` : kindOf(x).yours;
+    return [source, x.epic ? `epic ${x.epic.name}` : null, ui.ago(x.createdAt)].filter(Boolean).map(esc).join(' · ');
+  };
+  const row = (x) => {
+    const drag = x.source === 'app' && x.column === 'accepted';
+    const tags = found ? partTagsHtml(found.get(x), { href: (name) => ui.href({ project: r.project, view: 'specs', item: slugOf(name) }) }) : '';
+    return `<li class="in-row${drag ? ' fb-item' : ''}" data-n="${x.number}"${drag ? ' draggable="true"' : ''}>
+      <span class="in-kind"><span class="tag">${kindOf(x).tag}</span></span>
+      <span class="in-what"><a class="in-name" href="${esc(ui.href({ project: r.project, view: 'feedback', item: String(x.number) }))}">${esc(x.name)}</a><span class="muted">${from(x)}</span></span>
+      <span class="in-end">${tags}${actions(x)}</span>${form(x)}</li>`;
+  };
+  const group = (g) => {
+    const rows = shown.filter(g.has);
+    // A group that nothing falls in is only there when it is folded: its number says so.
+    if (!rows.length && !g.folded) return '';
+    const all = ui.more?.has(g.id) || rows.length <= SHOWN;
+    const rest = all ? '' : `<p><button type="button" class="quiet" data-in-more="${g.id}">Show ${rows.length - SHOWN} more</button></p>`;
+    const list = rows.length ? `<ul class="in-list"${g.id === 'open' ? ' data-fb-list' : ''}>${(all ? rows : rows.slice(0, SHOWN)).map(row).join('')}</ul>${rest}` : `<p class="muted">${g.empty}</p>`;
+    const count = `<span class="count">${rows.length}</span>`;
+    if (g.folded) return `<details class="in-group in-${g.id}"><summary><h2>${g.title} ${count}</h2></summary>${list}</details>`;
+    return `<section class="in-group in-${g.id}" aria-label="${g.title}"><h2>${g.title} ${count}</h2>${g.hint ? `<p class="hint">${g.hint}</p>` : ''}${list}</section>`;
+  };
+
+  const whole = f.items.filter(isOpen);
+  const seg = (id, label, rows) => `<button type="button" id="input-kind-${id || 'all'}" data-in-kind="${id}" aria-pressed="${id === kind}">${label} <span class="count">${rows.length}</span></button>`;
+  const add = `<button type="button" id="input-add" data-in-add>Add</button>`;
+  const filters = `<div class="bar-left"><div class="seg" role="group" aria-label="Show">${seg('', 'All', whole)}${KINDS.map((k) => seg(k.id, k.many, whole.filter((x) => x.type === k.id))).join('')}</div>
+    ${found ? partFilterHtml([...found.values()], about.modules, part) : ''}</div>`;
+  // With nothing at all there is one line, and no bar with four zeros.
+  const bar = `<div class="bar">${f.items.length ? filters : '<div class="bar-left"></div>'}${add}</div>`;
+  const said = `${ui.notice ? `<p class="notice" role="status">${esc(ui.notice)}</p>` : ''}${fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}`;
+  let list;
+  if (!f.items.length) list = `<p class="none-line">Nothing here yet. Write your first idea with “Add”. Reports from the app of ${esc(d.name)} come here by themselves.</p>`;
+  else if (!shown.length) {
+    const name = !part ? null : part.startsWith('m:') ? part.slice(2) : { whole: WHOLE, other: 'other parts', none: 'what has no part yet' }[part];
+    list = `<p class="none-line">${KINDS.find((k) => k.id === kind)?.none ?? 'Nothing'}${name ? ` for ${esc(name)}` : ''}. <button type="button" class="quiet" data-in-all>Show all ${whole.length}</button></p>`;
+  } else list = GROUPS.map(group).join('');
+  return `<div class="input">${screenHeadHtml('feedback', d)}${bar}${said}${list}</div>`;
+}
+
+function openHtml(d, r, x, ticketColumns, ui) {
+  const fb = ui.fb ?? {};
+  const yours = x.source === 'user';
+  const tags = [kindOf(x).tag, x.level, x.env].filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+  return `<div class="docs">${yours && fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}<a class="m-back" href="${esc(ui.href({ project: r.project, view: 'feedback' }))}">${ui.ic('back')}Back to Input</a>
+    <h1>${esc(x.name)}</h1>
+    <p class="docs-meta"><span class="tags">${tags}</span> <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Open issue #${x.number} on GitHub</a></p>
+    ${yours ? `<p class="docs-meta">Epic: ${x.epic ? `<a href="${esc(x.epic.url)}" target="_blank" rel="noopener noreferrer">${esc(x.epic.name)} (#${x.epic.number})</a>` : 'No epic'}</p>` : ''}
+    ${x.ticket ? `<p class="docs-meta">Ticket: ${esc(ticketColumns[x.ticket.column] ?? x.ticket.column)}</p>` : ''}
+    ${yours && x.column === 'accepted' ? `<div class="fb-actions">${ticketButton(x, fb)}</div>` : ''}
+    <div class="md page">${markdown(x.body, d.repo)}</div></div>`;
+}
+
+/** The inside of the panel "Add". `draft`: { kind, text, part, busy, error }; `modules`: the modules of the map, or none. */
+export function addHtml(draft, modules = []) {
+  const off = draft.busy ? ' disabled' : '';
+  const radios = KINDS.map((k) => `<label><input type="radio" name="kind" id="add-kind-${k.id}" value="${k.id}"${k.id === draft.kind ? ' checked' : ''}${off}> ${k.tag}</label>`).join('');
+  const part = modules.length ? `<div class="field"><label for="add-part">Part <span class="muted">(you may leave this open)</span></label>
+      <select id="add-part" name="part"${off}><option value="">No part yet</option>${modules.map((m) => `<option${m === draft.part ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>` : '';
+  return `<header class="panel-head"><h2 id="add-title">Add</h2><button type="button" class="quiet" data-add-close${off}>Close</button></header>
+    <form id="add-form-input"><section>
+      <fieldset class="in-radios"><legend>What is it?</legend>${radios}</fieldset>
+      <div class="field"><label for="add-text">What do you want, or what went wrong?</label>
+        <textarea id="add-text" name="text" rows="5" maxlength="${MAX_ADD}" aria-describedby="add-hint">${esc(draft.text)}</textarea></div>
+      ${part}
+      <p class="muted" id="add-hint">This goes to GitHub, as an issue in this project's private repository. Write no names.</p>
+      ${draft.error ? `<p class="notice" role="alert"><strong>This was not added.</strong> ${esc(draft.error)} Your text is still here.</p>` : ''}
+      <p class="actions"><button type="submit" id="add-send"${off}>${draft.busy ? 'Adding…' : 'Add to the list'}</button><button type="button" class="quiet" data-add-close${off}>Cancel</button></p>
+    </section></form>`;
+}

@@ -3,6 +3,12 @@
 import { esc } from './markdown.js';
 
 const HEADS = {
+  // The screen Input keeps the id and the address of the tab Feedback.
+  feedback: {
+    title: 'Input',
+    text: (name) => `Everything you and the users of ${name} want from it: ideas, feedback and bug reports, in one list. The lead reads the list from the top.`,
+    source: 'Source: the issues with the label feedback or idea.',
+  },
   adr: {
     title: 'ADR',
     text: (name) => `Each card is one decision about how ${name} is built. The agents read the whole file behind it before they build, and the reviewer checks every pull request against it.`,

@@ -7,7 +7,7 @@ import { buildFeedback } from '../src/feedback.mjs';
 import { ideaArgs } from '../src/github.mjs';
 import { readIdeaRequests, writeIdeaRequest } from '../src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTitle, MAX_IDEA } from '../src/ideas.mjs';
-import { feedbackHtml } from '../public/feedback.js';
+import { addHtml, inputHtml } from '../public/input.js';
 import { demoProject } from './demo.mjs';
 
 test('the gh calls: label create idea, then issue create with title, text and label only', () => {
@@ -55,48 +55,44 @@ test('a request for the lead is written and read again, and no half file is left
   }
 });
 
-const ui = (idea) => ({ href: () => '#', ic: () => '', idea });
-const page = (f, idea) => feedbackHtml({ repo: 'example/demo' }, { project: 'demo', view: 'feedback' }, f, null, {}, ui(idea));
-
-test('without reports the tab says so in one line and still has the field', () => {
-  const html = page(buildFeedback({ issues: [], isPrivate: true }));
-  assert.match(html, /No reports from the app yet\./);
-  assert.doesNotMatch(html, /fb-cols/);
-  assert.match(html, /<label for="idea-text">New idea<\/label>/);
-  assert.match(html, /maxlength="2000"/);
-  assert.match(html, />Add idea<\/button>/);
-  assert.match(html, /This goes to GitHub, as an issue in this project's private repository\. Write no names\./);
-});
-
-test('the field keeps what was typed, shows a refusal next to it, and cannot be pressed twice', () => {
-  const f = buildFeedback({ issues: demoProject().github().issues, isPrivate: true });
-  const html = page(f, { text: 'Half <b>done</b>', error: 'Type the idea first.', busy: true });
-  assert.match(html, /<textarea[^>]*>Half &lt;b&gt;done&lt;\/b&gt;<\/textarea>/);
-  assert.match(html, /role="alert">Type the idea first\./);
-  assert.match(html, /<button type="submit" disabled>Add idea/);
-  assert.match(html, /fb-cols/);
-});
-
 test('in the demo a typed idea starts under No epic, and twenty seconds later it is under the epic', () => {
   const d = demoProject();
-  const groups = () => buildFeedback({ issues: d.github().issues, isPrivate: true, epics: [{ number: 8, name: 'E · Release', url: 'u', state: 'OPEN' }] }).ideas;
-  const before = groups().flatMap((g) => g.items).length;
+  const mine = () => buildFeedback({ issues: d.github().issues, isPrivate: true, epics: [{ number: 8, name: 'E · Release', url: 'u', state: 'OPEN' }] }).items.filter((x) => x.source === 'user');
+  const added = () => mine().find((x) => x.name === 'Offer a gift card');
+  const before = mine().length;
   assert.match(d.addIdea('Offer a gift card'), /^Added/);
-  const none = groups().find((g) => !g.epic);
-  assert.ok(none.items.some((x) => x.name === 'Offer a gift card'));
-  assert.equal(groups().flatMap((g) => g.items).length, before + 1);
+  assert.equal(added().epic, null);
+  assert.equal(mine().length, before + 1);
   const real = Date.now;
   Date.now = () => real() + 21_000;
   try {
-    assert.ok(groups().find((g) => g.epic?.number === 8).items.some((x) => x.name === 'Offer a gift card'));
+    assert.equal(added().epic.number, 8);
   } finally {
     Date.now = real;
   }
 });
 
-test('the answer after adding an idea is on the page next to the field, also when the lead was not told', () => {
+const page = (f, more) => inputHtml({ repo: 'example/demo', name: 'Demo' }, { project: 'demo', view: 'feedback' }, f, null, {}, { href: () => '#', ic: () => '', ago: () => 'then', ...more });
+
+test('without anything one line says how to add the first, with the button and no bar of zeros', () => {
+  const html = page(buildFeedback({ issues: [], isPrivate: true }));
+  assert.match(html, /Nothing here yet\. Write your first idea with “Add”\. Reports from the app of Demo come here by themselves\./);
+  assert.match(html, /data-in-add>Add<\/button>/);
+  assert.doesNotMatch(html, /data-in-kind|class="seg"/);
+});
+
+test('the panel keeps what was typed, shows a refusal, and cannot be pressed twice', () => {
+  const html = addHtml({ kind: 'bug', text: 'Half <b>done</b>', part: '', error: 'Type the idea first.', busy: true });
+  assert.match(html, /<textarea[^>]*maxlength="2000"[^>]*>Half &lt;b&gt;done&lt;\/b&gt;<\/textarea>/);
+  assert.match(html, /role="alert"><strong>This was not added\.<\/strong> Type the idea first\. Your text is still here\./);
+  assert.match(html, /<button type="submit" id="add-send" disabled>Adding…/);
+  assert.match(html, /id="add-kind-bug" value="bug" checked disabled/);
+  assert.match(html, /This goes to GitHub, as an issue in this project's private repository\. Write no names\./);
+});
+
+test('the answer after adding is on the page above the list, also when the lead was not told', () => {
   const f = buildFeedback({ issues: [], isPrivate: true });
   const notice = 'Added on GitHub, but the lead was not told. Tell the lead.';
-  assert.match(page(f, { text: '', notice }), /<p class="notice">Added on GitHub, but the lead was not told\. Tell the lead\.<\/p>/);
-  assert.doesNotMatch(page(f, { text: '' }), /class="notice"/);
+  assert.match(page(f, { notice }), /<p class="notice" role="status">Added on GitHub, but the lead was not told\. Tell the lead\.<\/p>/);
+  assert.doesNotMatch(page(f), /class="notice"/);
 });

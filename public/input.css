@@ -1,0 +1,48 @@
+/* The screen Input: one list of ideas, feedback and bug reports, and the panel "Add" (public/input.js). */
+.input { display: grid; gap: 1rem; min-width: 0; }
+.input > .bar > button { flex: none; }
+.input .bar .part-filter { margin: 0; }
+.input > .notice, .input > .none-line { margin: 0; }
+.in-group { display: grid; gap: .5rem; min-width: 0; }
+.in-group h2 { display: inline-flex; gap: .5rem; align-items: baseline; margin: 0; font-size: 1.15rem; }
+.in-group > p { margin: 0; }
+details.in-group { display: block; }
+details.in-group > summary { cursor: pointer; }
+details.in-group > .in-list, details.in-group > p { margin-top: .5rem; }
+.in-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+/* The kind, the sentence with where it came from, and what you can do. */
+.in-row { position: relative; display: grid; grid-template-columns: 6rem minmax(0, 1fr) minmax(0, auto); gap: .3rem .9rem; align-items: center; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
+.in-row:hover { border-color: var(--link); }
+/* What is new waits for your "Accept" or "Reject" (docs/design/colour.md). */
+.in-new .in-row, .in-halfway .in-row { border-style: dashed; border-color: var(--amber-line); }
+.in-what { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.in-what .muted { font-size: .87rem; }
+/* A click anywhere on the row opens it; the buttons and tags lie above that. */
+.in-name { color: inherit; font-weight: 600; text-decoration: none; }
+.in-name::after { content: ''; position: absolute; inset: 0; }
+.in-name:focus-visible { outline: none; }
+.in-name:focus-visible::after { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 8px; }
+.in-end { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem; }
+.in-end a, .in-end button { position: relative; z-index: 1; }
+.in-row > .fb-reject { position: relative; z-index: 1; grid-column: 1 / -1; }
+.in-row.fb-item[draggable="true"] { cursor: grab; }
+.in-row.dragging { opacity: .4; }
+.in-row.over { outline: 2px dashed var(--link); outline-offset: 2px; }
+.fb-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.fb-reject { display: grid; gap: .3rem; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: .5rem; }
+.fb-reject input { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .4rem; }
+
+/* The panel "Add" */
+#add .field textarea { width: 100%; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--edge); border-radius: 6px; padding: .4rem .6rem; resize: vertical; }
+#add .panel-head h2 { grid-column: auto; }
+.in-radios { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; border: 0; margin: 0; padding: 0; }
+.in-radios legend { font-weight: 600; padding: 0; margin-bottom: .25rem; }
+.in-radios label { display: flex; align-items: center; gap: .35rem; padding: .2rem 0; }
+/* The buttons stay in sight at the foot, also on a phone. */
+#add .actions { position: sticky; bottom: -2rem; margin: 0; padding: .75rem 0; background: var(--paper); display: flex; flex-wrap: wrap; gap: .5rem; }
+
+@media (max-width: 45rem) {
+  .in-row { grid-template-columns: minmax(0, 1fr); }
+  .in-end { justify-content: flex-start; }
+  .input > .bar > button { width: 100%; }
+}

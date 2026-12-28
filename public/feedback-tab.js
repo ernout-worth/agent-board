@@ -1,31 +1,71 @@
-// The tab Feedback: accept, reject, order and make a ticket of a report. What it draws is in feedback.js.
-import { feedbackHtml } from './feedback.js';
-import { $, href, ic, keeps, load, render, route, state } from './shared.js';
+// The screen Input: accept, reject, order and make a ticket, the filters, and the panel "Add". What it draws is in input.js.
+import { partChosen } from './docs-tab.js';
+import { acceptedReports, addHtml, inputHtml } from './input.js';
+import { mapWithModules } from './parts.js';
+import { $, ago, href, ic, keeps, load, render, route, state } from './shared.js';
 
 // The report that is being rejected, with the reason typed so far.
 let fbDraft = { rejecting: null, reason: '', error: null, busy: false };
-// The idea that is being typed.
-let ideaDraft = { text: '', error: null, notice: null, busy: false };
-keeps(() => Boolean(fbDraft.busy || ideaDraft.busy || fbDraft.reason.trim() || ideaDraft.text.trim()));
-export const drawFeedback = (d, r) => feedbackHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, fb: fbDraft, idea: ideaDraft });
+// What is typed in the panel "Add", per project. Cancel, Escape and "Add to the list" let it go; going to another page only closes the panel.
+const drafts = new Map();
+let adding = null; // the project whose panel is open
+// What the bar shows, per project, as long as the page is, and what was said after something was added.
+const shownOf = new Map();
+const shownFor = (project) => shownOf.get(project) ?? shownOf.set(project, { kind: '', more: new Set(), notice: null }).get(project);
+const holds = (x) => x.busy || x.text.trim() || x.part || x.kind !== 'idea';
+keeps(() => Boolean(fbDraft.busy || fbDraft.reason.trim() || [...drafts.values()].some(holds)));
+export const drawFeedback = (d, r) => {
+  const { kind, more, notice } = shownFor(d.id);
+  return inputHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, ago, fb: fbDraft, kind, more, notice, part: partChosen(d.id) });
+};
 
-/** Add the idea in the field. The server checks everything again on fresh GitHub data. */
-async function addIdea() {
-  if (ideaDraft.busy) return;
-  ideaDraft = { ...ideaDraft, error: null, notice: null, busy: true };
+const modules = () => mapWithModules(state.data?.map?.text)?.modules ?? [];
+function drawAdd(focus) {
+  $('add').innerHTML = addHtml(drafts.get(adding), modules());
+  if (focus) $(focus)?.focus();
+}
+
+function openAdd() {
+  adding = state.data.id;
+  if (!drafts.has(adding)) drafts.set(adding, { kind: 'idea', text: '', part: '', busy: false, error: null });
+  shownFor(adding).notice = null;
+  drawAdd();
+  $('add').showModal();
+  $('add-kind-idea')?.focus();
   render();
+}
+
+/** Closes the panel. `keep`: what is typed stays for the next time. The keyboard goes back to "Add". */
+function closeAdd({ keep = false } = {}) {
+  if (!keep) drafts.delete(adding);
+  adding = null;
+  if ($('add').open) $('add').close();
+  $('input-add')?.focus();
+}
+
+/** Send what is in the panel. The server checks everything again on fresh GitHub data. */
+async function send() {
+  const project = adding;
+  const draft = drafts.get(project);
+  if (!draft || draft.busy) return;
+  Object.assign(draft, { busy: true, error: null });
+  drawAdd();
   try {
-    const res = await fetch(`/api/projects/${state.data.id}/ideas`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: ideaDraft.text }) });
+    const res = await fetch(`/api/projects/${project}/ideas`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: draft.kind, text: draft.text, part: draft.part }) });
     if (!res.ok) throw new Error(await res.text());
-    // The answer is also on screen, next to the field: "the lead was not told" must not go unseen.
+    // The answer is also on screen, above the list: "the lead was not told" must not go unseen.
     const { message } = await res.json();
     $('said').textContent = message;
-    ideaDraft = { text: '', error: null, notice: message, busy: false };
+    shownFor(project).notice = message;
+    drafts.delete(project);
   } catch (e) {
-    ideaDraft = { ...ideaDraft, busy: false, error: e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message };
+    Object.assign(draft, { busy: false, error: e instanceof TypeError ? 'The board’s server did not answer.' : e.message });
+    if (adding === project) drawAdd('add-text');
+    return;
   }
   await load();
   render();
+  if (adding === project) closeAdd();
 }
 
 /** Accept, reject, make a ticket of, or reorder a report. The server checks everything again on fresh GitHub data. */
@@ -50,7 +90,9 @@ async function feedbackAct(path, body, focus) {
   render();
   if (focus) $('view').querySelector(focus)?.focus();
 }
-const acceptedNumbers = () => [...$('view').querySelectorAll('[data-fb-list] > .fb-item')].map((li) => Number(li.dataset.n));
+// All accepted reports, also those a filter or "Show more" leaves out: the saved order holds every one.
+const allAccepted = () => acceptedReports(state.data?.feedback?.items ?? []);
+const seenAccepted = () => [...$('view').querySelectorAll('[data-fb-list] > .fb-item')].map((li) => Number(li.dataset.n));
 const moved = (list, n, to) => {
   const out = list.filter((x) => x !== n);
   out.splice(to, 0, n);
@@ -58,6 +100,28 @@ const moved = (list, n, to) => {
 };
 
 $('view').addEventListener('click', (e) => {
+  if (e.target.closest('[data-in-add]')) return openAdd();
+  const kind = e.target.closest('[data-in-kind]');
+  if (kind) {
+    shownFor(state.data.id).kind = kind.dataset.inKind;
+    render();
+    return $(kind.id)?.focus();
+  }
+  const more = e.target.closest('[data-in-more]')?.dataset.inMore;
+  if (more) {
+    shownFor(state.data.id).more.add(more);
+    return render();
+  }
+  if (e.target.closest('[data-in-all]')) {
+    shownFor(state.data.id).kind = '';
+    // The list "Part" is the one of ADR and Design system, so it is set there.
+    const list = $('part-filter');
+    if (list) {
+      list.value = '';
+      list.dispatchEvent(new Event('change', { bubbles: true }));
+    } else render();
+    return $('input-kind-all')?.focus();
+  }
   const idea = e.target.closest('[data-idea-ticket]');
   if (idea) return feedbackAct(`ideas/${Number(idea.dataset.n)}/ticket`, {});
   const fb = e.target.closest('[data-fb]');
@@ -71,20 +135,17 @@ $('view').addEventListener('click', (e) => {
       return $('view').querySelector('#fb-reason')?.focus();
     }
     if (act === 'up' || act === 'down') {
-      const list = acceptedNumbers();
-      const at = list.indexOf(n);
+      // Past the next report you see, so a click always shows.
+      const seen = seenAccepted();
+      const at = seen.indexOf(n);
       const to = act === 'up' ? at - 1 : at + 1;
       const other = act === 'up' ? 'down' : 'up';
-      return feedbackAct('feedback/order', { order: moved(list, n, to) }, `[data-fb="${to === 0 || to === list.length - 1 ? other : act}"][data-n="${n}"]`);
+      const list = allAccepted();
+      return feedbackAct('feedback/order', { order: moved(list, n, list.indexOf(seen[to])) }, `[data-fb="${to === 0 || to === seen.length - 1 ? other : act}"][data-n="${n}"]`);
     }
   }
 });
 $('view').addEventListener('submit', (e) => {
-  if (e.target.closest('[data-idea-form]')) {
-    e.preventDefault();
-    ideaDraft.text = e.target.closest('form').elements.text.value;
-    return addIdea();
-  }
   const form = e.target.closest('[data-fb-form]');
   if (!form) return;
   e.preventDefault();
@@ -116,12 +177,33 @@ $('view').addEventListener('drop', (e) => {
   const li = dragging != null && e.target.closest?.('[data-fb-list] > .fb-item');
   if (!li) return;
   e.preventDefault();
-  const list = acceptedNumbers();
+  const list = allAccepted();
   const [n, to] = [dragging, list.indexOf(Number(li.dataset.n))];
   dragging = null;
-  if (n !== Number(li.dataset.n)) feedbackAct('feedback/order', { order: moved(list, n, to) }, `.fb-item[data-n="${n}"] .card`);
+  if (n !== Number(li.dataset.n)) feedbackAct('feedback/order', { order: moved(list, n, to) }, `.fb-item[data-n="${n}"] .in-name`);
 });
 $('view').addEventListener('input', (e) => {
   if (e.target.id === 'fb-reason') fbDraft.reason = e.target.value;
-  if (e.target.id === 'idea-text') ideaDraft.text = e.target.value;
 });
+
+const typed = (e) => {
+  const draft = drafts.get(adding);
+  if (!draft) return;
+  if (e.target.id === 'add-text') draft.text = e.target.value;
+  if (e.target.id === 'add-part') draft.part = e.target.value;
+  if (e.target.name === 'kind') draft.kind = e.target.value;
+};
+$('add').addEventListener('input', typed);
+$('add').addEventListener('change', typed);
+$('add').addEventListener('submit', (e) => {
+  e.preventDefault();
+  return send();
+});
+$('add').addEventListener('click', (e) => e.target.closest('[data-add-close]') && !drafts.get(adding)?.busy && closeAdd());
+// Escape, as Cancel. While it is on its way the panel stays.
+$('add').addEventListener('cancel', (e) => {
+  e.preventDefault();
+  if (!drafts.get(adding)?.busy) closeAdd();
+});
+// Back and forward in the browser: the panel belongs to the page it was opened on.
+globalThis.addEventListener?.('hashchange', () => adding && closeAdd({ keep: true }));

@@ -1,16 +1,10 @@
 // The reports from a project's app, read from the issues with the label `feedback`. Pure functions only.
 // The status lives on the issue itself: `status:` labels, and whether it is closed and why.
 
-import { buildIdeas } from './ideas.mjs';
+import { buildIdeas, isIdea } from './ideas.mjs';
 import { privateOnly } from './private-only.mjs';
 
-export const FEEDBACK_COLUMNS = [
-  { id: 'new', title: 'New', hint: 'Nobody has looked yet' },
-  { id: 'accepted', title: 'Accepted', hint: 'Worth building' },
-  { id: 'progress', title: 'In progress', hint: 'A ticket is on it' },
-  { id: 'done', title: 'Done', hint: 'Built and closed' },
-];
-export const REJECTED = { id: 'rejected', title: 'Rejected', hint: 'Closed as not planned' };
+const COLUMN_NAMES = { new: 'New', accepted: 'Accepted', progress: 'In progress', done: 'Done', rejected: 'Rejected' };
 
 export const isFeedback = (issue) => (issue.labels ?? []).includes('feedback');
 export const isTicket = (issue) => (issue.labels ?? []).includes('status:ticket');
@@ -33,38 +27,66 @@ const labelValue = (labels, prefix) => labels.find((l) => l.startsWith(`${prefix
 /** "FB-4 · Button is cut off" -> "Button is cut off". */
 const nameOf = (title) => title.replaceAll('`', '').replace(/^FB-\d+\s*[·:–-]\s*/i, '').trim();
 
+/** "kind:bug" is a bug, whatever else; what you added can say it is feedback; a report from the app is feedback otherwise. */
+export function inputKind(issue) {
+  const labels = issue.labels ?? [];
+  if (labels.includes('kind:bug')) return 'bug';
+  return isFeedback(issue) || labels.includes('kind:feedback') ? 'feedback' : 'idea';
+}
+
+/** The page of the app a report is about, when its text says so on a line "Page: …". */
+const pageOf = (body) => /^[ \t>*_-]*Page[*_]*[ \t]*:[*_ \t]*([^\r\n]*)/im.exec(body ?? '')?.[1].replace(/[*_\s]+$/, '').slice(0, 60) || null;
+
 /**
- * What the Feedback tab shows, or null. A repository that is not private (or not known to be) gives
- * nothing, even with reports; a private one always has the tab, so the first idea can be typed: what people write in an app does not belong on a public page.
- * `cards` are the board's cards, so a report that became a ticket shows where that ticket is.
+ * What Input shows, or null: `items` is one list of the reports from the app and of what you added yourself, in the order of
+ * the page. A repository that is not private (or not known to be) gives nothing, even with reports; a private one always has
+ * the screen, so the first idea can be typed: what people write in an app does not belong on a public page.
+ * `cards` are the board's cards, so what became a ticket shows its key and where it is.
  * `order` is the saved order of the accepted reports; one that is not in it comes last.
- * `epics` are the board's epics: the ideas go in groups by epic. They come with the reports and have their own column.
+ * `epics` are the board's epics: what you added says which epic it is under.
  */
 export function buildFeedback({ issues, isPrivate, cards = [], order = [], epics = [] }) {
   if (privateOnly(isPrivate, 'feedback')) return null;
-  const items = issues.filter(isFeedback).map((i) => {
+  const epicOf = new Map(buildIdeas({ issues, epics }).flatMap((g) => g.items.map((x) => [x.number, g.epic])));
+  // Your open ideas keep the order of today: by epic, as on Board, and by number inside it.
+  const ideaRank = new Map([...epicOf.keys()].map((n, i) => [n, i]));
+  const open = new Map(epics.filter((e) => e.state === 'OPEN').map((e) => [e.number, e]));
+  const items = issues.filter((i) => isFeedback(i) || isIdea(i)).map((i) => {
     const card = cards.find((c) => c.number === i.number);
+    const source = isFeedback(i) ? 'app' : 'user';
+    const column = feedbackColumn(i);
+    // An idea that became a ticket keeps its label epic:<n>.
+    const epic = source === 'app' ? null : (epicOf.get(i.number) ?? open.get(card?.epic) ?? null);
     return {
       number: i.number,
       name: nameOf(i.title),
       url: i.url,
       body: i.body ?? '',
-      column: feedbackColumn(i),
-      kind: labelValue(i.labels, 'kind'),
+      source,
+      type: inputKind(i),
+      // You added it yourself, so there is nothing to accept.
+      column: source === 'user' && column === 'new' ? 'accepted' : column,
       level: labelValue(i.labels, 'level'),
       env: labelValue(i.labels, 'env'),
+      page: source === 'app' ? pageOf(i.body) : null,
+      epic: epic && { number: epic.number, name: epic.name, url: epic.url },
       createdAt: i.createdAt,
       closedAt: i.closedAt ?? null,
-      ticket: card ? { column: card.column } : null,
+      ticket: card && column !== 'new' ? { id: card.id, key: card.key, column: card.column } : null,
     };
   });
-  const ideas = buildIdeas({ issues, epics });
-  const rank = new Map(mergeOrder(order, items.filter((x) => x.column === 'accepted').map((x) => x.number)).map((n, i) => [n, i]));
-  const time = (x) => Date.parse((x.column === 'done' || x.column === 'rejected' ? x.closedAt : null) ?? x.createdAt) || 0;
-  // Done shows the newest first, like Done on Board. The others keep the order they came in.
-  // Compare the column first, so the order is consistent: an open report between two done ones can't upset it.
-  items.sort((a, b) => (a.column === b.column ? (a.column === 'done' ? time(b) - time(a) : a.column === 'accepted' ? rank.get(a.number) - rank.get(b.number) : a.number - b.number) : a.column < b.column ? -1 : 1));
-  return { columns: FEEDBACK_COLUMNS, rejected: REJECTED, items, ideas };
+  const rank = new Map(mergeOrder(order, items.filter((x) => x.source === 'app' && x.column === 'accepted').map((x) => x.number)).map((n, i) => [n, i]));
+  const time = (x) => Date.parse(x.closedAt ?? x.createdAt) || 0;
+  const COLUMN = { new: 0, accepted: 1, progress: 2, done: 3, rejected: 4 };
+  // New on top. Accepted: the reports in your order, then your own. Done shows the newest first, like Done on Board.
+  const within = (a, b) => {
+    if (a.column === 'done') return time(b) - time(a);
+    if (a.column !== 'accepted') return a.number - b.number;
+    if (a.source !== b.source) return a.source === 'app' ? -1 : 1;
+    return a.source === 'app' ? rank.get(a.number) - rank.get(b.number) : ideaRank.get(a.number) - ideaRank.get(b.number);
+  };
+  items.sort((a, b) => COLUMN[a.column] - COLUMN[b.column] || within(a, b));
+  return { items };
 }
 
 export const MAX_REASON = 300;
@@ -85,7 +107,7 @@ export function feedbackBlocks(action, issue, isPrivate) {
   // A rejection that stopped halfway has its label but is still open: it can be rejected again, to finish it.
   if (action === 'reject' && column === 'rejected' && issue.state !== 'CLOSED') return null;
   if (!from.includes(column)) {
-    return `#${issue.number} is in ${(column === 'rejected' ? REJECTED : FEEDBACK_COLUMNS.find((c) => c.id === column)).title} now. ${ONLY[action]} Look at the board again.`;
+    return `#${issue.number} is in ${COLUMN_NAMES[column]} now. ${ONLY[action]} Look at the board again.`;
   }
   return null;
 }
