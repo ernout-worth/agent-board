@@ -3,11 +3,12 @@
 import { aboutOf } from './about.js';
 import { questions, readBrief } from './brief.js';
 import { parseMap } from './map.js';
+import { outcomeOf } from './outcomes.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
-import { adviceOf, adviceText, severityTagHtml } from './report-view.js';
+import { adviceOf, adviceText, kindTagHtml, outcomeHtml, severityTagHtml } from './report-view.js';
 import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
@@ -40,18 +41,36 @@ export function verdictOf(card) {
 /**
  * Whether a pull request stays quiet: it is in no list of "Waiting for you" and its marks don't ask. The one place that decides this
  * (AB-206); `advisedWait` itself only says what the advice is, and that is shown either way.
- * With an open important finding, of the reviewer or of security, it asks all the same: choosing the fix can start now. Only in
- * "Your review" can that be chosen; once a fix is asked for, the card is the agent's again and stays quiet.
+ * With an open important finding, of the reviewer or of security, it asks all the same: choosing the fix can start now. So it does
+ * when the board can't tell whether security's important finding is solved (`verdictOf` says why). Only in "Your review" can that be chosen; once a fix is asked for, the card is the agent's again and stays quiet.
  */
-export const waitsLater = (card) => Boolean(card.advisedWait) && !(card.column === 'review' && allOpenOf(card).some((f) => f.severity === 'important'));
+export const waitsLater = (card) => Boolean(card.advisedWait) && !(card.column === 'review' && (verdictOf(card)?.why || allOpenOf(card).some((f) => f.severity === 'important')));
 
 /** `verdictOf` as a small mark, always with words, and the reason after it when security turns it red. Advised to wait: in quiet text (AB-206). */
 export function verdictHtml(card) {
   const v = verdictOf(card);
   if (!v) return '';
-  const words = v.merge ? 'Would merge' : 'Would not merge yet';
-  const mark = waitsLater(card) ? `<span class="muted verdict-quiet">${words}</span>` : `<span class="tag verdict-${v.merge ? 'yes' : 'no'}">${words}</span>`;
+  const mark = verdictTag(v, waitsLater(card));
   return v.why ? `${mark} <span class="muted verdict-why">${esc(v.why)}</span>` : mark;
+}
+/** The words of a verdict as a mark. `quiet`: in grey text, on a pull request that is better merged later (AB-206). */
+const verdictTag = (v, quiet) => {
+  const words = v.merge ? 'Would merge' : 'Would not merge yet';
+  return quiet ? `<span class="muted verdict-quiet">${words}</span>` : `<span class="tag verdict-${v.merge ? 'yes' : 'no'}">${words}</span>`;
+};
+
+/**
+ * The verdict in one line, above the choices: the mark, and the reviewer's one sentence after it. A report from before `verdictLine` has the whole conclusion there.
+ * When security turns a verdict red that the reviewer gave green, the reason stands there instead, and that the reviewer would merge.
+ */
+export function verdictLineHtml(card) {
+  const rep = card.report;
+  const v = verdictOf(card);
+  const line = typeof rep.verdictLine === 'string' ? rep.verdictLine.trim() : '';
+  const words = line ? `<span class="conclusion">${esc(line)}</span>` : `<span>The reviewer’s conclusion: ${esc(rep.summary)}</span>`;
+  const why = v?.why ? `<span class="conclusion">${esc(v.why)}</span>` : '';
+  const parts = why && rep.wouldMerge === true ? [why, '<span>The reviewer would merge it.</span>', line ? '' : words] : [words, why];
+  return `<p class="verdict-line">${v ? `${verdictTag(v, waitsLater(card))} ` : ''}${parts.filter(Boolean).join(' ')}</p>`;
 }
 
 const ASKS = { nothing: 'Asks nothing of this pull request', fix: 'Asks a change in this pull request', later: 'Work for later, not in this pull request' };
@@ -107,24 +126,38 @@ export function staysOpenText(card) {
  * The fold next to a tick box, closed at first: what the user notices, what happens if it stays and what the writer of the report would do.
  * It stands outside the label, so opening it ticks nothing. A report from before these fields shows what it has.
  */
-export function explainHtml(f, i, key = 'f') {
+export function explainHtml(f, i, key = 'f', { plain = true, outcome = null } = {}) {
   const advice = adviceOf(f);
   const id = `explain-${key}${i}`;
   const part = (head, text) => (text ? `<h4>${head}</h4><p>${esc(text)}</p>` : '');
-  const body = f.ifLeft || advice
-    ? part('What you notice', f.plain) + part('If you leave it', f.ifLeft) + (advice ? part(advice.do === 'now' ? 'Why now' : 'Why it can wait', advice.because) : '')
-    : `<p>${esc(f.plain)}</p>${part('Why it matters', f.why)}`;
+  // A question with answers says what it is about under its own line already, so it asks for no `plain`.
+  const what = plain ? (f.ifLeft || advice ? part('What you notice', f.plain) : `<p>${esc(f.plain)}</p>`) : '';
+  const body = what + part('If you leave it', f.ifLeft) + (advice ? part(advice.do === 'now' ? 'Why now' : 'Why it can wait', advice.because) : '') + part('Why it matters', f.why) + outcomeHtml(outcome, f);
+  if (!body) return '';
   return `<details class="explain" data-key="${id}"><summary id="${id}">What it means${advice ? ` · ${esc(adviceText(advice, key))}` : ''}<span class="visually-hidden">: ${esc(f.title)}</span></summary>${body}</details>`;
 }
 
 /** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
-export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> ${severityTagHtml(f)} <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's')}</li>`).join('');
+export const securityPicksHtml = (picks, off = '', outcomes = []) => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> ${severityTagHtml(f)} <span class="tag security">Security</span>${kindTagHtml(f)} <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's', { outcome: outcomeOf(outcomes, 'security', f.title) })}</li>`).join('');
 
 /** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
 export const conflictPickHtml = (pr, off = '') => {
   const base = conflictBase(pr);
-  return base ? `<li><label><input type="checkbox" id="pick-conflict" data-pick-conflict${off}> ${markHtml('open', 'Conflict')} <span>${esc(conflictTitle(base))}</span></label></li>` : '';
+  if (!base) return '';
+  // No report has it, so the board explains it itself. No reviewer gave advice about it.
+  const why = { plain: `This pull request conflicts with ${base}, so you can’t merge it.`, ifLeft: 'The pull request keeps waiting until the conflict is fixed.', title: conflictTitle(base) };
+  return `<li><label><input type="checkbox" id="pick-conflict" data-pick-conflict${off}> ${markHtml('open', 'Conflict')} <span>${esc(conflictTitle(base))}</span></label>${explainHtml(why, '', 'conflict')}</li>`;
 };
+
+/** ", 1 ticked" or ", all ticked" behind the line of the minor findings, so no tick is hidden while the fold is closed. */
+export const tickedText = (ticked, of) => (!ticked ? '' : ticked === of && of > 1 ? ', all ticked' : `, ${ticked} ticked`);
+
+/** The minor findings of both reports, one line until it is opened. `now` is how many of them the writers would do now, `reviewers` when security is one of those. */
+export function minorFoldHtml(rows, { of, ticked, now, reviewers }) {
+  if (!of) return '';
+  const would = now ? ` · the ${reviewers ? 'reviewers' : 'reviewer'} would do ${now} now` : '';
+  return `<details class="drop minor-fold" data-key="minor"${ticked ? ' open' : ''}><summary id="minor-summary">${of === 1 ? 'One minor finding' : `${of} minor findings`}<span id="minor-ticked">${tickedText(ticked, of)}</span><span class="muted"> · not needed for a merge${would}</span></summary><ul class="plain picks">${rows}</ul></details>`;
+}
 
 /** GitHub works out a conflict a moment after a push. Until then there is no point, and the panel says why. */
 export const conflictUnknownHtml = (pr) => (pr.state === 'OPEN' && pr.mergeable === 'UNKNOWN' ? `<p class="muted">GitHub hasn’t said yet whether this conflicts with ${esc(pr.baseRefName)}.</p>` : '');
@@ -214,8 +247,26 @@ export function briefState(b) {
   return { kind: why || is || goal ? 'ready' : 'empty' };
 }
 
-/** Is there something for the user to do on this brief? Only a question he has not answered, or the approval. Otherwise the lead is next. */
-export const briefWaitsForUser = (b) => ['questions', 'ready'].includes(briefState(b).kind);
+/**
+ * Is there something for the user to do on this brief? `turn` is its card's (src/turns.mjs): only when it is theirs.
+ * Without one, or when the board does not know who is on it, the brief itself says: an open question, or the approval.
+ */
+export const briefWaitsForUser = (b, turn = null) => (turn && !turn.unknown ? turn.who === 'you' : ['questions', 'ready'].includes(briefState(b).kind));
+
+/** "with the architect: writing the plan and the tickets" when a session of a designer or architect is on a brief, else null. */
+export function withRoleText(card) {
+  const { who, line } = card.turn ?? {};
+  return who === 'designer' || who === 'architect' ? `with the ${who}: ${line[0].toLowerCase()}${line.slice(1)}` : null;
+}
+
+/** The mark of a brief's card on Board: whose turn it is. */
+export function briefTurnHtml(card) {
+  const t = card.turn;
+  if (!t) return '';
+  if (t.unknown) return markHtml('later', 'Not known who is on it');
+  if (t.who === 'you') return markHtml('you', `${t.line[0].toUpperCase()}${t.line.slice(1)}`);
+  return markHtml('turn', `With the ${t.who}`);
+}
 
 /** What a brief on Home waits for, in plain words. */
 export function briefWaitsFor(b) {
@@ -267,10 +318,10 @@ export function specQuestionsOf(d) {
   return parseMap(d.map.text).questions.filter((q) => q.options.length && !requestsOnQuestion(d.requests, q).running).length;
 }
 
-/** The brief of a card in the column Brief when the lead is next, not the user: it is approved, or all its questions have an answer on their way. A card for which the page has no brief is not one. */
+/** The brief of a card in the column Brief when someone of the team is next, not the user (`card.turn`). A card for which the page has no brief is not one. */
 export function leadsBrief(d, card) {
   const b = card.column === 'brief' && d.briefs?.find((x) => `brief-${x.slug}` === card.id);
-  return b && !briefWaitsForUser(b) ? b : null;
+  return b && !briefWaitsForUser(b, card.turn) ? b : null;
 }
 
 /** A chat in Claude desktop that waits for the user: its title, the line that says what is needed, and the button that opens it. `when` is how long ago, in words. The line is plain text from a chat, so it is escaped and never made into markup. */

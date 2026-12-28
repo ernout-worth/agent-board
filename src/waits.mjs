@@ -3,6 +3,7 @@
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { saveJson } from './store.mjs';
+import { ticketTurn } from './turns.mjs';
 
 export const REASON_MAX = 160;
 const dirOf = (root, id) => join(root, 'data', id, 'waits');
@@ -66,16 +67,23 @@ function circlesOf(cards, waits) {
   return circles;
 }
 
-const goesRound = (circle) => {
-  const names = circle.map((pr) => `PR #${pr}`);
-  return circle.length === 1
-    ? `The advice to wait goes round: ${names[0]} waits for itself, so it asks for you as usual.`
-    : `The advice to wait goes round: ${names.slice(0, -1).join(', ')} and ${names.at(-1)} wait for each other, so they ask for you as usual.`;
+/** A pull request by its tickets, with its number next to them; only the number when it has none. */
+const namedBy = (cards, pr) => {
+  const refs = openCardsOf(cards, pr).map(refOf).filter((ref) => ref !== `PR #${pr}`);
+  return refs.length ? `${refs.join(', ')} (PR #${pr})` : `PR #${pr}`;
 };
+
+/** { text: who waits for whom, notice: the line on the page } of one circle. */
+function goesRound(cards, circle) {
+  const names = circle.map((pr) => namedBy(cards, pr));
+  const one = circle.length === 1;
+  const text = one ? `${names[0]} waits for itself` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} wait for each other`;
+  return { text, notice: `The advice to wait goes round: ${text}, so ${one ? 'it asks' : 'they ask'} for you as usual.` };
+}
 
 /**
  * Gives every card of a pull request that is advised to wait `advisedWait`, for as long as the other one is open. A bundle shares its
- * pull request, so it waits as one. Advice that goes round would hide all of it, so it counts for none of them; a notice per circle says so.
+ * pull request, so it waits as one. Advice that goes round would hide all of it, so it counts for none of them: each circle is handed back.
  */
 export function holdWaits(cards, waits = {}) {
   const circles = circlesOf(cards, waits);
@@ -85,9 +93,12 @@ export function holdWaits(cards, waits = {}) {
     if (!wait) continue;
     const on = openCardsOf(cards, wait.on);
     const target = on.find((c) => refOf(c) === wait.ticket) ?? on[0];
-    if (target) card.advisedWait = { id: target.id, ref: refOf(target), name: target.name, reason: wait.reason };
+    if (!target) continue;
+    card.advisedWait = { id: target.id, ref: refOf(target), name: target.name, reason: wait.reason };
+    // With the advice, who has the turn on it changes too (AB-142).
+    if (card.column === 'review') card.turn = ticketTurn(card);
   }
-  return circles.map(goesRound);
+  return circles.map((circle) => goesRound(cards, circle));
 }
 
 /** The advice as it is saved, or an error that says why it can't be. `target` is the card of the ticket to wait for. */

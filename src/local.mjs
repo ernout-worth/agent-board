@@ -147,7 +147,8 @@ export async function readSessions(projectDir, dirs) {
   const lists = await Promise.all(roots.map(async (root) => (await readdir(root, { recursive: true }).catch(() => [])).map((n) => join(root, n))));
   const files = lists.flat().filter((n) => /[\\/]local_[\w-]+\.json$/.test(n));
   const all = await Promise.all(files.map((n) => readSession(n).catch(() => null)));
-  return { ...sessionsOf(all, projectDir, dirs), found: files.length > 0 };
+  // Not found, or not one file could be read: either way the board does not know the sessions.
+  return { ...sessionsOf(all, projectDir, dirs), found: all.some(Boolean) };
 }
 
 /** data/<project>/reviews/<pr>.json -> { [pr]: report }, and <pr>-security.json -> { [pr]: report } */

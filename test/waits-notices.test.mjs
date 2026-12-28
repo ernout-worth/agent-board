@@ -48,7 +48,7 @@ test('the answer of the server carries what is wrong with the advice to wait and
   const { notices } = await (await fetch(`http://127.0.0.1:${port}/api/projects/demo`)).json();
   for (const wanted of [
     UNREAD_WAIT,
-    'The advice to wait goes round: PR #51 and PR #52 wait for each other, so they ask for you as usual.',
+    'The advice to wait goes round: AB-1 (PR #51) and AB-2 (PR #52) wait for each other, so they ask for you as usual.',
     'The bundles in the plan “things” have a line the board does not understand: “- AB-1 with AB-2”. The form is “- AB-1, AB-2: why”.',
   ]) assert.ok(notices.includes(wanted), `${wanted}\n${notices.join('\n')}`);
 });

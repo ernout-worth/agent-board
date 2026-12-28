@@ -36,7 +36,7 @@ export function saysNone(text) {
 /**
  * One entry per point. `covers` names what in the code belongs to it (roles, settings of a project, documents, names in data/<project>/).
  * `look(facts)` gives what is really there: { there, note? }, { unknown: why }, { impossible: why }, { none } or {} when there is nothing.
- * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, designs: true|false|{ unread }, releases: text|null|{ unread }, githubUnread }.
+ * `facts`: { roles, hasRepo, isPrivate, prototype, securityDoc: true|false|null, testingDoc: true|false|null, designs: true|false|{ unread }, releases: text|null|{ unread }, githubUnread }.
  */
 export const POINTS = [
   {
@@ -44,7 +44,7 @@ export const POINTS = [
     name: 'Security specialist',
     gives: 'Someone who looks only at security, in plans and in sensitive changes.',
     moment: 'start',
-    covers: { roles: ['security'], settings: ['roles'], documents: ['docs/security.md'], data: [] },
+    covers: { roles: ['security'], settings: ['roles', 'rolesOff'], documents: ['docs/security.md'], data: [] },
     look({ roles, hasRepo, isPrivate, securityDoc, githubUnread }) {
       if (roles.includes('security')) {
         if (securityDoc === true) return { there: true };
@@ -54,6 +54,18 @@ export const POINTS = [
       if (hasRepo && githubUnread) return { unknown: githubUnread };
       if (hasRepo && isPrivate !== true) return { impossible: 'The repository is not private.' };
       return {};
+    },
+  },
+  {
+    id: 'tester',
+    name: 'Tester',
+    gives: 'Someone who walks through the screens after each epic and writes down what works.',
+    moment: 'start',
+    covers: { roles: ['tester'], settings: ['rolesOff'], documents: ['docs/testing.md'], data: [] },
+    look({ roles, testingDoc }) {
+      if (!roles.includes('tester')) return {};
+      if (testingDoc === true) return { there: true };
+      return { there: true, note: testingDoc === false ? 'He starts once docs/testing.md is there: the lead writes it with you before the first test.' : 'Whether docs/testing.md is there could not be read.' };
     },
   },
   {
@@ -94,7 +106,6 @@ export const NEVER_ASKED = {
     designer: 'always in the team',
     coder: 'always in the team',
     reviewer: 'always in the team',
-    tester: 'always in the team',
     scrum: 'always in the team',
   },
   settings: {
@@ -110,7 +121,6 @@ export const NEVER_ASKED = {
     'docs/conventions.md': 'grows from the reviews',
     'docs/design': 'the designer writes the rules',
     'docs/map.md': 'the architect draws it',
-    'docs/testing.md': 'written when the tester needs it',
   },
   data: {
     answers: 'made by your clicks',

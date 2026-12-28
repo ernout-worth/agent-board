@@ -23,13 +23,13 @@ export const strayHtml = (answers, { ago }) =>
   answers.map((a) => `<div class="qa stray"><p class="q text">${esc(a.question)}</p>${givenHtml(a, { ago })}</div>`).join('');
 
 /**
- * `items` come from questions() in brief.js. `inline` turns Markdown into inline HTML, `tag` gives the "New" mark of a question.
+ * `items` come from questions() in brief.js. `inline` turns Markdown into inline HTML, `tag` gives the mark after a question and `more` what stands under it.
  * `by` is who gave the advice. An item may have `about`, a line of explanation under the question, and an option may have `line`, a short line under its detail.
  * `answer` is where the answers go and what is known about them, and comes from outside, so any document can use this:
  * { to, scope (a prefix for ids, when the same questions are on the page twice), kind and tab (what the click sends, when it is not an answer to a brief), hint (a line under the field), given(x) -> the waiting answer or null, ago, text(x) -> what is typed, error(x), busy,
  *   says(answer) -> what happens now, when it is not the brief's words, head -> the commit the page shows, which goes along with the answer }
  */
-export function questionsHtml(items, { inline, tag = () => '', answer = null, by = 'lead', large = true }) {
+export function questionsHtml(items, { inline, tag = () => '', more = () => '', answer = null, by = 'lead', large = true }) {
   return items
     .map((x) => {
       const size = large && items.length === 1 && x.q.length < 60 ? ' large' : x.q.length > 120 ? ' text' : '';
@@ -48,7 +48,7 @@ export function questionsHtml(items, { inline, tag = () => '', answer = null, by
           <button type="button" data-answer-send${answer.busy ? ' disabled' : ''}>${answer.busy ? 'Sending…' : 'Send'}</button>${answer.error(x) ? `<p class="notice" role="alert">${esc(answer.error(x))}</p>` : ''}</div>`
         : '';
       const attrs = answer ? ` data-q="${esc(x.item)}" data-to="${esc(answer.to)}" data-key="${keyOf(x.item)}" data-scope="${esc(answer.scope)}"${answer.kind ? ` data-kind="${esc(answer.kind)}" data-tab="${esc(answer.tab)}"` : ''}${answer.head ? ` data-head="${esc(answer.head)}"` : ''}` : '';
-      return `<div class="qa"${attrs}><p class="q${size}">${inline(x.q)}${tag(x)}</p>${x.about ? `<p class="about">${inline(x.about)}</p>` : ''}${given ? givenHtml(given, { ago: answer.ago, id: `${answer.scope}said-${keyOf(x.item)}`, ...(answer.says ? { says: answer.says(given) } : {}) }) : options + own}${advice}</div>`;
+      return `<div class="qa"${attrs}><p class="q${size}">${inline(x.q)}${tag(x)}</p>${x.about ? `<p class="about">${inline(x.about)}</p>` : ''}${more(x)}${given ? givenHtml(given, { ago: answer.ago, id: `${answer.scope}said-${keyOf(x.item)}`, ...(answer.says ? { says: answer.says(given) } : {}) }) : options + own}${advice}</div>`;
     })
     .join('');
 }

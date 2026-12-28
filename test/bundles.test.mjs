@@ -347,7 +347,7 @@ test('a fix asked from one card shows on the others, and names every ticket', ()
   const d = page(board);
   for (const n of [1, 2, 3]) {
     assert.equal(of(board, n).column, 'building');
-    assert.match(draw(d, show(d, n)), /Fix asked for[\s\S]*Change the colour/);
+    assert.match(draw(d, show(d, n)), /You asked for a fix[\s\S]*Change the colour[\s\S]*<h3>Fix asked for<\/h3>/);
   }
   const card = of(board, 2);
   assert.equal(fixInstructions({ project, card, fix, boardDir: '/b' }).ticket, 'AB-1, AB-2 and AB-3');

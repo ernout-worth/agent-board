@@ -24,7 +24,8 @@ async function expectClear(page) {
 test('on Home: open a ticket, merge it, and open the next one', async ({ page }, testInfo) => {
   await page.goto('/#/demo/home');
   const you = page.locator('.tiles .you');
-  const mergeable = you.locator('li.verdict:visible').filter({ has: page.locator('button:enabled', { hasText: 'Approve and merge' }) });
+  // DEMO-12 stays open: review-panel.e2e.mjs reads its panel in the same demo.
+  const mergeable = you.locator('li.verdict:visible').filter({ has: page.locator('button:enabled', { hasText: 'Approve and merge' }) }).filter({ hasNot: page.locator('a[href="#/demo/home/12"]') });
   await expect(mergeable.first()).toBeVisible();
   const url = await mergeable[testInfo.project.name === 'wide' ? 'first' : 'last']().locator('a').first().getAttribute('href');
   const row = you.locator('li.verdict').filter({ has: page.locator(`a[href="${url}"]`) });
@@ -85,7 +86,8 @@ test('a merge on a Board that is scrolled down leaves the whole page in view', a
   await page.route('**/merge', (route) => route.fulfill({ json: { message: 'Merged.' } }));
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/#/demo/board');
-  const card = page.locator('#view a.card').filter({ hasText: 'Would merge' }).first();
+  // A bundle says its verdict once, under its cards.
+  const card = page.locator('#view a.card, #view a.bundle-foot').filter({ hasText: 'Would merge' }).first();
   await expect(card).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   // With a click, as a user does: going there by the address would put the page back at the top.
@@ -157,6 +159,9 @@ test('on Home: approve a brief in its fold, and stay with the line that says so'
     const brief = data.briefs.find((b) => b.slug === 'returns');
     brief.body = brief.body.replace(/## Open questions[\s\S]*?(?=\n## )/, '');
     Object.assign(brief, { answers: [], approval: approvedAt ? { at: approvedAt, status: 'new' } : null });
+    // The server works out whose turn it is from the same data, so the card changes with it.
+    const card = data.cards.find((c) => c.id === 'brief-returns');
+    card.turn = approvedAt ? { who: 'lead', line: 'approved, the architect has not started', since: approvedAt } : { who: 'you', line: 'ready for your approval', since: null };
     return route.fulfill({ response, json: data });
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });

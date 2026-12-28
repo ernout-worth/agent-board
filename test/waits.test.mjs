@@ -30,6 +30,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 const { buildBoard } = await import('../src/board.mjs');
 const { holdWaits, readWaits, waitFor, writeWait, removeWait } = await import('../src/waits.mjs');
+const { turnOf } = await import('../src/turns.mjs');
 const { statusText } = await import('../src/team.mjs');
 const { overviewOf, waitingPart } = await import('../src/overview.mjs');
 const { laterOf, unreadOf, waitingOf, waitsLater } = await import('../public/decision.js');
@@ -229,6 +230,10 @@ test('node team.mjs wait writes the advice down and takes it away', async (t) =>
   assert.deepEqual((await readWaits(root, 'demo')).waits[52].reason, 'Same list.');
   assert.match((await run('status', 'demo')).stdout, /## Advised to wait, not asked of the user yet\n- AB-2 · Thing 2: PR #52 waits for AB-1\. Same list\./);
   assert.match((await run('wait', 'demo', '51', 'AB-2', 'Back.')).stderr, /would wait for each other/);
+  // Two files that name each other, as two commands at once can leave them: the lead reads that in status.
+  await writeWait(root, 'demo', { pr: 51, on: 52, ticket: 'AB-2', reason: 'Back.', at: at });
+  assert.match((await run('status', 'demo')).stdout, /## Advice to wait that goes round, so it counts for none of them\. End one: node team\.mjs wait <project> <PR number> off\n- AB-1 \(PR #51\) and AB-2 \(PR #52\) wait for each other\n/);
+  assert.equal((await run('wait', 'demo', '51', 'off')).code, 0);
   const off = await run('wait', 'demo', '53', 'off');
   assert.equal(off.stdout.trim(), 'There is no advice to wait for PR #53.', off.stderr);
   assert.equal((await run('wait', 'demo', '52', 'off')).stdout.trim(), 'The board asks for PR #52 as usual again.');
@@ -242,14 +247,14 @@ test('advice that goes round hides nothing: every pull request in the circle ask
   const prs = [pr(51, [1]), pr(52, [2]), pr(54, [4]), pr(56, [6])];
   const on = (number, target, t) => advice(number, target, { ticket: `AB-${t}` });
   for (const [waits, round, said] of [
-    [{ 51: on(51, 52, 2), 52: on(52, 51, 1) }, [51, 52], 'PR #51 and PR #52 wait for each other, so they ask for you as usual.'],
+    [{ 51: on(51, 52, 2), 52: on(52, 51, 1) }, [51, 52], 'AB-1 (PR #51) and AB-2 (PR #52) wait for each other, so they ask for you as usual.'],
     // As the command allows it after a pull request is closed and opened again: 54 waits for 51, 52 for 54, 51 for 52.
-    [{ 54: on(54, 51, 1), 52: on(52, 54, 4), 51: on(51, 52, 2) }, [51, 52, 54], 'PR #51, PR #52 and PR #54 wait for each other, so they ask for you as usual.'],
-    [{ 51: on(51, 51, 1) }, [51], 'PR #51 waits for itself, so it asks for you as usual.'],
+    [{ 54: on(54, 51, 1), 52: on(52, 54, 4), 51: on(51, 52, 2) }, [51, 52, 54], 'AB-1 (PR #51), AB-2 (PR #52) and AB-4 (PR #54) wait for each other, so they ask for you as usual.'],
+    [{ 51: on(51, 51, 1) }, [51], 'AB-1 (PR #51) waits for itself, so it asks for you as usual.'],
   ]) {
     // PR 56 waits for one in the circle. It is in no circle itself, so its advice holds.
     const board = buildBoard({ repo: 'example/demo', issues, prs, sessions: [], reports: Object.fromEntries(prs.map((p) => [p.number, report(p.number)])) });
-    assert.deepEqual(holdWaits(board.cards, { ...waits, 56: on(56, 51, 1) }), [`The advice to wait goes round: ${said}`]);
+    assert.deepEqual(holdWaits(board.cards, { ...waits, 56: on(56, 51, 1) }).map((c) => c.notice), [`The advice to wait goes round: ${said}`]);
     assert.deepEqual(board.cards.filter((c) => c.advisedWait).map((c) => c.pr.number), [56]);
     const d = { ...board, briefs: [], chats: [], choices: [], specQuestions: 0, problems: [] };
     const asks = waitingOf(d).map((x) => x.card.pr.number);
@@ -313,4 +318,42 @@ test('with only minor findings, a solved important one or a fix that is asked fo
   assert.ok(waitsLater(of(sent, 2)));
   assert.ok(!asksFor52(sent));
   assert.match(board(sent), /class="card is-later" href="#\/demo\/board\/2"/);
+});
+
+// In doubt the board asks: it can't tell whether what security found is solved.
+test('a security report that can’t be read, or an older one with an important finding, makes an advised pull request ask', () => {
+  const older = (findings) => {
+    const board = buildBoard({ repo: 'example/demo', issues: [1, 2, 3].map((n) => ticket(n)), prs: PRS(), sessions: [], reports: { 51: report(51), 52: report(52) }, security: { 52: { ...report(52), headSha: 'b'.repeat(40), findings } } });
+    holdWaits(board.cards, { 52: advice(52, 51) });
+    return { ...board, briefs: [], chats: [], choices: [], specQuestions: 0, problems: [] };
+  };
+  const unreadable = buildBoard({ repo: 'example/demo', issues: [1, 2, 3].map((n) => ticket(n)), prs: PRS(), sessions: [], reports: { 51: report(51), 52: report(52) }, unreadableSecurity: ['52'] });
+  holdWaits(unreadable.cards, { 52: advice(52, 51) });
+  assert.ok(asksFor52(older([finding('important')])), 'older report');
+  assert.ok(asksFor52({ ...unreadable, briefs: [], chats: [], choices: [], specQuestions: 0, problems: [] }), 'unreadable report');
+  // Nothing important in it, or solved: it stays quiet.
+  for (const d of [older([finding('minor')]), older([finding('important', { status: 'resolved' })])]) assert.ok(!asksFor52(d));
+});
+
+test('who has the turn: not the user while it is better merged later, the user when it asks', () => {
+  const quiet = of(asked({ review: [finding('minor')] }), 2);
+  assert.deepEqual([quiet.turn.who, quiet.turn.line, turnOf(quiet)], [null, 'better merged after AB-1', null]);
+  const asking = of(asked({ review: [finding('important')] }), 2);
+  assert.deepEqual([asking.turn.who, asking.turn.line, turnOf(asking)], ['you', 'the review report is in', 'you']);
+});
+
+test('both forms of the panel give the advice, and the verdict in the panel is quiet only while it is', () => {
+  const quiet = asked({ review: [finding('minor')] });
+  state.data = quiet;
+  assert.match(panel(quiet, 2), /class="advised">Both change the same list\./);
+  assert.match(panel(quiet, 2), /<p class="verdict-line"><span class="muted verdict-quiet">Would merge<\/span>/);
+  assert.doesNotMatch(panel(quiet, 2), /tag verdict-/);
+  const asking = asked({ review: [finding('important')] });
+  state.data = asking;
+  assert.match(panel(asking, 2), /<p class="verdict-line"><span class="tag verdict-yes">Would merge<\/span>/);
+  // The other form: the ticket is not in "Your review".
+  const building = asked({ prs: [pr(51, [1]), pr(52, [2, 3], { isDraft: true })] });
+  state.data = building;
+  assert.notEqual(of(building, 2).column, 'review');
+  assert.match(panel(building, 2), /class="advised">Both change the same list\.[\s\S]*<h3>Pull request<\/h3>/);
 });
