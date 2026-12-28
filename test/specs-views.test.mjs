@@ -1,0 +1,117 @@
+// Specs in three views, one at a time. Invented maps only.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { specsHtml } from '../public/specs.js';
+
+const part = (name, ...lines) => `## ${name}\nThe ${name} does its thing.\n${lines.map((l) => `- ${l}`).join('\n')}\n`;
+const mapOf = (parts, more = '') => `# When someone orders\n1. **Order.** A customer orders.\n2. **Pay.** The money moves.\n\n# When someone returns\n3. **Return.** It comes back.\n\n# Parts\n\n${parts.join('\n')}\n${more}`;
+const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}`, say: (t) => t, folds: {}, requests: [] };
+const page = (text, lent = {}, over = {}) => specsHtml({ id: 'x', name: 'X', repo: 'a/b', epics: [], cards: [], docs: [], briefs: [], readme: { body: '# X\n\nA small shop.\n\n## The story\nOnce.' }, map: text && { text, base: null }, ...over }, { project: 'x', view: 'specs' }, null, { ...ui, ...lent });
+const viewOf = (html) => /<section class="v-view".*<\/section>/s.exec(html.slice(0, html.search(/<section class="m-open/)))[0];
+const boxes = (html) => [...viewOf(html).matchAll(/<li class="v-box[^"]*">(?:<a class="v-name"[^>]*>|<strong>)([^<]+)/g)].map((m) => m[1]);
+const box = (html, name) => viewOf(html).split('<li class="v-box').find((b) => b.includes(`>${name}</a>`)).split('</li>')[0];
+const column = (html, title) => new RegExp(`<h3>${title}</h3>(.*?)</section>`, 's').exec(viewOf(html))[1];
+
+const SHOP = mapOf([
+  part('Buyer', 'place: left, outside', 'to Cart: a pick [1]'),
+  part('Bank', 'place: right, outside'),
+  part('Store', 'place: middle', 'technical: db'),
+  part('Cart', 'place: middle, module', 'to Checkout: the picks', 'never: Lose a pick'),
+  part('Checkout', 'place: middle, module', 'to Bank: the amount [2]', 'from Bank: paid or not', 'to Store: the order'),
+  part('Lonely', 'place: middle, module'),
+], '# Decisions\n- 0001 Cart: Is it kept? Yes.\n\n# Open questions\n- Cart: How long?\n  - A day.\n  - A week.\n');
+
+test('the first view puts the modules before the technical parts and the outside parts on their side', () => {
+  const html = page(SHOP);
+  assert.deepEqual(boxes(html), ['Buyer', 'Cart', 'Checkout', 'Lonely', 'Store', 'Bank']);
+  assert.match(viewOf(html), /3 modules · 1 technical part.*Lonely.*<h4>Technical parts<\/h4>.*Store/s);
+  assert.match(column(html, 'Comes in from outside'), />Buyer</);
+  assert.match(column(html, 'Goes out to outside'), />Bank</);
+  assert.match(box(html, 'Cart'), /1 question for you.*1 decision/s);
+});
+
+test('a module names the modules it has a line with, three at most, and nothing else', () => {
+  const html = page(SHOP);
+  assert.match(box(html, 'Cart'), /Talks to: Checkout</);
+  assert.match(box(html, 'Checkout'), /Talks to: Cart</); // in either direction, without Bank or Store
+  assert.match(box(html, 'Lonely'), /Talks to no other module/);
+  assert.doesNotMatch(box(html, 'Store'), /Talks to/);
+  const hub = mapOf([part('Hub', 'place: middle, module', ...['A', 'B', 'C', 'D', 'E'].map((n) => `to ${n}: x`)), ...['A', 'B', 'C', 'D', 'E'].map((n) => part(n, 'place: middle, module'))]);
+  assert.match(box(page(hub), 'Hub'), /Talks to: A, B, C \+2</);
+});
+
+const modules = (n, parent = () => '') => Array.from({ length: n }, (_, i) => part(`M${i + 1}`, `place: ${parent(i) || 'middle'}, module`));
+
+test('a big product: groups, rows, or a list that says the map has no groups', () => {
+  const four = ['North', 'South', 'East', 'West'];
+  const grouped = mapOf([...four.map((g) => part(g, 'place: middle')), ...modules(16, (i) => `in ${four[i % 4]}`)]);
+  assert.deepEqual(boxes(page(grouped)), four);
+  assert.match(viewOf(page(grouped)), /4 parts: M1, M5, M9, M13.*data-specs-group="north">Open this group/s);
+  const open = page(grouped, { group: 'north' });
+  assert.deepEqual(boxes(open), ['M1', 'M5', 'M9', 'M13']);
+  assert.match(viewOf(open), /data-specs-group="">← All of X</);
+
+  const rows = page(mapOf([part('Shop', 'place: middle'), ...modules(12, () => 'in Shop')]));
+  assert.match(viewOf(rows), /<ul class="v-boxes v-rows">/);
+  assert.equal(boxes(rows).length, 12);
+  assert.doesNotMatch(viewOf(rows), /the map has no groups|M1[^<]*decision/i);
+
+  const flat = page(mapOf(modules(12)));
+  assert.match(viewOf(flat), /The map has no groups\./);
+  assert.match(viewOf(flat), /<ul class="v-boxes v-three">/);
+});
+
+test('the second view draws one flow, with the parts of each step and what crosses the edge', () => {
+  const when = viewOf(page(SHOP, { view: 'when' }));
+  assert.match(when, /<h3>When someone orders<\/h3>/);
+  assert.doesNotMatch(when, /Return\./);
+  const [order, pay] = when.split('<li>').slice(1);
+  assert.match(order, /tag part">Cart<.*Comes in from Buyer: a pick/s);
+  assert.match(pay, /tag part">Checkout<.*Goes out to Bank: the amount/s);
+  assert.match(viewOf(page(SHOP, { view: 'when', flow: 1 })), /<h3>When someone returns<\/h3>.*Return\./s);
+});
+
+test('the third view has one row per part outside, with what goes out, comes in and never', () => {
+  const io = viewOf(page(SHOP, { view: 'io' }));
+  const rows = io.split('<li class="v-row">').slice(1);
+  assert.equal(rows.length, 2);
+  assert.match(rows[1], />Bank<.*Goes out<\/h4><ul><li>the amount <span class="muted">· from Checkout.*Comes in<\/h4><ul><li>paid or not <span class="muted">· to Checkout/s);
+  assert.doesNotMatch(rows[1], /Never/);
+  assert.match(rows[0], />Buyer<.*Goes out<\/h4><p class="muted">nothing.*Never<\/h4><ul><li>Lose a pick/s);
+});
+
+test('six modules in one block that send to the same part give six lines, each with its module', () => {
+  const six = mapOf([part('Mail', 'place: right, outside'), part('Shop', 'place: middle'), ...Array.from({ length: 6 }, (_, i) => part(`M${i + 1}`, 'place: in Shop, module', 'to Mail: a note'))]);
+  const io = viewOf(page(six, { view: 'io' }));
+  assert.deepEqual([...io.matchAll(/· from (\w+)/g)].map((m) => m[1]), ['M1', 'M2', 'M3', 'M4', 'M5', 'M6']);
+});
+
+test('a line between two modules in one block is in "Also connected": folded, numbered, per part', () => {
+  const inside = mapOf([part('Shop', 'place: middle'), part('Cart', 'place: in Shop, module', 'to Checkout: the picks'), part('Checkout', 'place: in Shop, module')]);
+  assert.match(page(inside), /<details class="rest m-also" data-fold-id="specs\/also"><summary>Also connected \(1\)<\/summary><h4>Cart<\/h4><ul><li>→ Checkout: the picks/);
+});
+
+test('a map without modules says so in one line and has no filter', () => {
+  const html = page(mapOf([part('Server', 'place: middle'), part('Web', 'place: middle')]));
+  assert.match(viewOf(html), /The map names no modules yet\. The architect can mark them\./);
+  assert.doesNotMatch(html, /id="part-filter"|Talks to|Technical parts/);
+  assert.match(page(SHOP), /<select id="part-filter">/);
+});
+
+test('a project without a map shows "What it is" and the line that the lead can draw one', () => {
+  const html = page(null);
+  assert.match(html, /<h2>What it is<\/h2>.*A small shop\..*The story.*Once\..*<h2>No map yet/s);
+  assert.doesNotMatch(html, /v-view|v-waits/);
+});
+
+test('under the views the questions keep their buttons, narrowed by Part, and nothing of the drawing is gone', () => {
+  const answer = () => ({ to: 'x', scope: 'specs-', given: () => null, text: () => '', error: () => '', busy: false, ago: () => 'now' });
+  const html = page(SHOP, { answer });
+  assert.match(html, /1 open question waits for you/);
+  assert.match(html, /<section class="m-open.*How long\?.*data-answer-choice.*<\/section>/s);
+  assert.match(html, /<details class="rest m-whole" data-fold-id="specs\/whole"><summary id="whole-map">The whole map, as the agents read it<\/summary>.*class="m-map/s);
+  assert.match(html, /For the agents: where each part is in the code<\/summary>.*<strong>Store<\/strong> db/s);
+  const narrowed = page(SHOP, { answer, part: 'm:Checkout' });
+  assert.doesNotMatch(narrowed, /data-answer-choice|Is it kept\?/);
+  assert.match(narrowed, /Nothing is open about Checkout\./);
+});

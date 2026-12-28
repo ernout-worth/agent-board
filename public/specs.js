@@ -1,9 +1,12 @@
 // The Specs tab: a map of how the project works, drawn from docs/map.md.
-import { layout, parseMap } from './map.js';
+import { layout, modulesOf, parseMap } from './map.js';
+import { choiceFor, inChoice, partFilterHtml } from './parts.js';
+import { specQuestionsOf } from './decision.js';
+import { topHtml, viewsHtml } from './specs-views.js';
 import { esc, markdown } from './markdown.js';
 import { decisionRequestHtml, requestsOnQuestion } from './request.js';
 import { questionsHtml } from './questions.js';
-import { partPageHtml } from './part-page.js';
+import { heldBy, partPageHtml } from './part-page.js';
 import { screenHeadHtml } from './screen-head.js';
 
 const READ = new Map(); // text -> parsed map, so a refresh doesn't read the same text again
@@ -37,7 +40,7 @@ export function specsHtml(d, r, item, ui) {
     const open = questions.length + proposed.length;
     return `<strong>${esc(p.name)}${p.steps.map(badge).join('')}${open ? `<span class="m-chip">${open} open</span>` : ''}</strong><span class="m-mini">${plain(p.about)}</span>`;
   };
-  const linkTo = (p, cls) => `<a class="${cls}" id="part-${esc(p.slug)}" href="${to(p)}"${p === chosen ? ' aria-current="true"' : ''}>${label(p)}</a>`;
+  const linkTo = (p, cls) => `<a class="${cls}" href="${to(p)}"${p === chosen ? ' aria-current="true"' : ''}>${label(p)}</a>`;
   const boxClass = (p) => `m-part ${p.outside ? 'm-out' : 'tone'}${p === chosen ? ' m-sel' : ''}`;
   const side = (x, isRight) => {
     // An arrow points to the part in the middle, or away from it.
@@ -53,13 +56,19 @@ export function specsHtml(d, r, item, ui) {
   const ARROW = { down: '<path d="M6 1v42M1 37l5 6 5-6"/>', up: '<path d="M6 45V3M1 9l5-6 5 6"/>' };
   const down = (l) => `<span><svg viewBox="0 0 12 46" aria-hidden="true">${ARROW[l.isDown ? 'down' : 'up']}</svg>${l.step ? badge(l.step) : ''}<span>${inl(l.text)}<span class="visually-hidden"> (from ${esc(part(l.from).name)} to ${esc(part(l.to).name)})</span></span></span>`;
   const { bands, other } = layout(map);
+  const fold = (id, cls, title, html, summary = '') => `<details class="rest ${cls}" data-fold-id="${id}"${ui.folds?.[id] ? ' open' : ''}><summary${summary}>${title}</summary>${html}</details>`;
+  // With modules on the map, the filter Part narrows the questions and the decisions under the views.
+  const modules = modulesOf(map).map((m) => m.part.name);
+  const partsFor = (x) => ({ parts: x.parts.map((s) => part(s).name), whole: false, unknown: [] });
+  const picked = modules.length ? choiceFor(ui.part, modules) : '';
+  const wanted = (items) => (picked ? items.filter((x) => inChoice(partsFor(x), picked, modules)) : items);
   const drawing = `<div class="m-map${bands.length === 1 ? ' m-single' : ''}" role="group" aria-label="Map of the parts">${bands
     .map(
       (b, i) => `<div class="m-band"><div class="m-side">${b.left.map((x) => side(x, false)).join('')}</div><div class="m-mid">${middle(b)}</div><div class="m-side m-r">${b.right.map((x) => side(x, true)).join('')}</div></div>${
         b.down.length ? `<div class="m-down">${b.down.map(down).join('')}</div>` : i < bands.length - 1 ? '<div class="m-down"></div>' : ''
       }`,
     )
-    .join('')}${other.length ? `<div class="m-also"><h3>Also connected</h3><ul>${other.map((l) => `<li>${l.step ? badge(l.step) : ''}${esc(part(l.from).name)} → ${esc(part(l.to).name)}: ${inl(l.text)}</li>`).join('')}</ul></div>` : ''}</div>`;
+    .join('')}${other.length ? fold('specs/also', 'm-also', `Also connected (${other.length})`, [...new Set(other.map((l) => l.from))].map((from) => `<h4>${esc(part(from).name)}</h4><ul>${other.filter((l) => l.from === from).map((l) => `<li>${l.step ? badge(l.step) : ''}→ ${esc(part(l.to).name)}: ${inl(l.text)}</li>`).join('')}</ul>`).join('')) : ''}</div>`;
 
   /* decisions and questions */
   const nameOf = (slugs) => esc(slugs.map((s) => part(s).name).join(', '));
@@ -76,17 +85,20 @@ export function specsHtml(d, r, item, ui) {
   const card = (x) => `<li${chosen && x.parts.includes(chosen.slug) ? ' class="m-hot"' : ''}>${qa(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div>${ui.ago ? decisionRequestHtml(x, ui) : ''}</li>`;
   // A decision that was withdrawn stays readable, without buttons. Its answer ends with the date and the reason.
   const gone = (x) => `<li>${qa(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div></li>`;
-  const withdrawn = map.withdrawn.length
-    ? `<details class="rest m-withdrawn" data-fold-id="specs/withdrawn"${ui.folds['specs/withdrawn'] ? ' open' : ''}><summary>Withdrawn (${map.withdrawn.length})</summary><ul class="m-cards">${map.withdrawn.map(gone).join('')}</ul></details>`
-    : '';
+  const taken = wanted(map.withdrawn);
+  const withdrawn = taken.length ? fold('specs/withdrawn', 'm-withdrawn', `Withdrawn (${taken.length})`, `<ul class="m-cards">${taken.map(gone).join('')}</ul>`) : '';
+  const shownName = picked.startsWith('m:') ? picked.slice(2) : { whole: 'the whole product', other: 'other parts', none: 'no part' }[picked];
+  const decided = wanted(map.decisions);
   const decisions = `<section class="m-why"><h2>Why it is built this way</h2>${
-    map.decisions.length
-      ? `<p class="muted">${plural(map.decisions.length, 'technical decision')}.${chosen && map.decisions.some((x) => x.parts.includes(chosen.slug)) ? ` The marked ones are about ${esc(chosen.name)}.` : ''}</p><ul class="m-cards">${map.decisions.map(card).join('')}</ul>`
+    decided.length
+      ? `<p class="muted">${plural(decided.length, 'technical decision')}${picked ? ` about ${esc(shownName)}` : ''}.${chosen && map.decisions.some((x) => x.parts.includes(chosen.slug)) ? ` The marked ones are about ${esc(chosen.name)}.` : ''}</p><ul class="m-cards">${decided.map(card).join('')}</ul>`
+      : map.decisions.length ? `<p class="m-gap">No decision in the map is about ${esc(shownName)}.</p>`
       : '<p class="m-gap">No technical decisions yet. The architect writes them down together with the plan. Each one gets a card here, with the part it is about.</p>'
   }${withdrawn}</section>`;
 
-  const gaps = map.questions.filter((q) => q.ref === 'gap');
-  const questions = map.questions.filter((q) => q.ref !== 'gap');
+  const gaps = wanted(map.questions).filter((q) => q.ref === 'gap');
+  const questions = wanted(map.questions).filter((q) => q.ref !== 'gap');
+  const proposals = wanted(map.proposed);
   // Every open question is drawn like a question of a brief: its options as buttons, the advice marked, a field for your own answer.
   const waiting = (x) => requestsOnQuestion(ui.requests, x).running;
   // Where the answer goes depends on the repository: a private one also gets an issue, so the user is told to write no names.
@@ -102,9 +114,9 @@ export function specsHtml(d, r, item, ui) {
   const gap = (q) => `<div class="m-prop"><strong>Not written down yet</strong>${closed(q)}${ask(q)}${under(q.parts, '')}</div>`;
   const SHOWN = 4;
   const rest = questions.length > SHOWN + 1 ? questions.slice(SHOWN) : [];
-  const anyOpen = map.questions.length + map.proposed.length;
-  const open = `<section class="m-open${anyOpen ? ' tone' : ' m-none'}"><h2 id="still-open" tabindex="-1">${ui.ic('ask')}Still open</h2>${anyOpen ? '' : '<p>Nothing is open now.</p>'}
-    ${map.proposed.map(proposal).join('')}
+  const anyOpen = gaps.length + questions.length + proposals.length;
+  const open = `<section class="m-open${anyOpen ? ' tone' : ' m-none'}"><h2 id="still-open" tabindex="-1">${ui.ic('ask')}Still open</h2>${anyOpen ? '' : `<p>Nothing is open ${picked ? `about ${esc(shownName)}` : 'now'}.</p>`}
+    ${proposals.map(proposal).join('')}
     ${gaps.map(gap).join('')}
     ${questions.length ? `<ul class="m-asks">${questions.slice(0, questions.length - rest.length).map(question).join('')}</ul>` : ''}
     ${rest.length ? `<details class="rest" data-fold-id="specs/open"${ui.folds['specs/open'] ? ' open' : ''}><summary>${rest.length} more questions</summary><ul class="m-asks">${rest.map(question).join('')}</ul></details>` : ''}</section>`;
@@ -154,7 +166,7 @@ export function specsHtml(d, r, item, ui) {
     const f = factsOf(p);
     const why = map.decisions.filter((x) => x.parts.includes(p.slug));
     const { questions: asked, proposed } = about(p.slug);
-    return `<aside class="m-detail" aria-labelledby="detail-title"><a class="m-back" href="${esc(ui.href({ project: r.project, view: 'specs' }))}">${ui.ic('back')}Back to the steps</a>
+    return `<aside class="m-detail" aria-labelledby="detail-title"><a class="m-back" href="${esc(ui.href({ project: r.project, view: 'specs' }))}">${ui.ic('back')}Back to Specs</a>
       <div><h2 id="detail-title" tabindex="-1">${esc(p.name)}</h2>${f.about}</div>
       ${f.does}${f.never}${f.inside}${f.doing}${f.talk}
       ${why.length ? `<div><h3>Why it is like this</h3><ul class="m-plain">${why.map((x) => `<li>${inl(x.q || x.a)} ${decisionLink(x, 'Decision')}</li>`).join('')}</ul></div>` : ''}
@@ -168,16 +180,30 @@ export function specsHtml(d, r, item, ui) {
   const draft = d.map.draft
     ? `<div class="m-draft"><p><strong>This map is a draft.</strong> ${d.repo ? 'It is only on this computer. Let the architect check it and put it in the repository.' : 'It goes into the repository once there is one.'}</p>${d.repo ? ui.say(`/team ${d.code ?? d.id} check the specs map and put it in the repository`) : ''}</div>`
     : '';
-  return `<div class="m-page">${screenHeadHtml('specs', d)}<header class="m-intro"><div><h2>How ${esc(d.name)} works</h2><p class="muted">Follow the numbers. Choose a part to see more.</p></div><p class="m-key muted"><span><i class="m-ours"></i>We make this</span><span><i class="m-theirs"></i>Already there, outside</span></p></header>
-    ${mistakes}<div class="m-view">${drawing}${chosen ? detail() : steps}${open}${decisions}</div>${draft}${d.map.url ? `<p class="muted m-source">From <a href="${esc(d.map.url)}" target="_blank" rel="noopener noreferrer">docs/map.md</a> on GitHub.</p>` : ''}</div>`;
+  const technical = map.parts.filter((p) => p.technical.length);
+  const views = viewsHtml(map, {
+    name: d.name, view: ui.view, flow: ui.flow ?? 0, group: ui.group, chosen, to, plain, inl, badge,
+    link: (p) => `<a class="v-name" id="part-${esc(p.slug)}" href="${to(p)}"${p === chosen ? ' aria-current="true"' : ''}>${esc(p.name)}</a>`,
+    held: (p) => heldBy(d, map, p),
+    yours: (q) => q.options.length > 0 && !d.map.draft && !waiting(q),
+  });
+  return `<div class="m-page">${screenHeadHtml('specs', d)}${topHtml(d, specQuestionsOf({ ...d, requests: ui.requests }), ui)}
+    <p class="muted">${plural(map.parts.length, 'part')} on the map · ${plural(map.flows.length, 'flow')} · ${plural(map.decisions.length, 'decision')}</p>
+    ${mistakes}${modules.length ? partFilterHtml([...map.questions, ...map.decisions].map(partsFor), modules, picked) : ''}
+    ${picked ? `<p class="muted part-on">Questions and decisions about ${esc(shownName)} only. <button type="button" class="quiet" data-part-show="">Show all parts</button></p>` : ''}
+    <div class="v-main${chosen ? ' v-with' : ''}"><div>${views}</div>${chosen ? detail() : ''}</div>${open}${decisions}
+    ${technical.length ? fold('specs/code', '', 'For the agents: where each part is in the code', `<ul class="v-code">${technical.map((p) => `<li><strong>${esc(p.name)}</strong> ${p.technical.map(inl).join('; ')}</li>`).join('')}</ul>`) : ''}
+    ${fold('specs/whole', 'm-whole', 'The whole map, as the agents read it', `<header class="m-intro"><div><h2>How ${esc(d.name)} works</h2><p class="muted">Follow the numbers. Choose a part to see more.</p></div><p class="m-key muted"><span><i class="m-ours"></i>We make this</span><span><i class="m-theirs"></i>Already there, outside</span></p></header><div class="m-view">${drawing}${steps}</div>`, ' id="whole-map"')}
+    ${draft}${d.map.url ? `<p class="muted m-source">From <a href="${esc(d.map.url)}" target="_blank" rel="noopener noreferrer">docs/map.md</a> on GitHub.</p>` : ''}</div>`;
 }
 
 function emptyHtml(d, r, ui) {
   // The reason is at the top of the page. "No map yet" would claim something nobody knows.
-  if (d.mapUnread) return `<div class="m-empty">${screenHeadHtml('specs', d)}<h2>Can’t show the map</h2><p>docs/map.md could not be read on GitHub just now. Use Refresh to try again.</p></div>`;
+  const head = `${screenHeadHtml('specs', d)}${topHtml(d, null, ui)}`;
+  if (d.mapUnread) return `<div class="m-empty">${head}<h2>Can’t show the map</h2><p>docs/map.md could not be read on GitHub just now. Use Refresh to try again.</p></div>`;
   const step = d.steps?.find((s) => s.current);
   const before = step && ['describe', 'brief', 'plan'].includes(step.id);
-  return `<div class="m-empty">${screenHeadHtml('specs', d)}<h2>No map yet</h2><p>Here you will see how ${esc(d.name)} works: the parts, what goes between them, the steps, and why it is built that way.</p>${
+  return `<div class="m-empty">${head}<h2>No map yet</h2><p>Here you will see how ${esc(d.name)} works: the parts, what goes between them, the steps, and why it is built that way.</p>${
     before
       ? `<p>The architect draws it together with the plan, after you approve the brief. <strong>Now: ${esc(step.now)}.</strong> Paste this line in a new session in Claude desktop.</p>${ui.say(step.say)}<p><a href="${esc(ui.href({ project: r.project, view: 'home' }))}">Read the brief on Home</a></p>`
       : `<p>The architect can make it from the specs and decisions in the repository. Paste this line in a new session in Claude desktop.</p>${ui.say(`/team ${d.code ?? d.id} make the specs map`)}`

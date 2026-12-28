@@ -34,7 +34,7 @@ globalThis.matchMedia = () => ({ matches: true });
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.addEventListener = () => {};
 
-const PROJECTS = ['demo', 'greenhouse', 'orchard', 'library'];
+const PROJECTS = ['demo', 'greenhouse', 'orchard', 'library', 'planner'];
 const answers = {}; // project id -> what the server answers for it
 const pages = {}; // project id -> { home, specs, …, bar, tabs, problems, sync, tickets: { card id -> panel } }
 let overview;

@@ -235,11 +235,32 @@ function afterMerges(gh, mergedPrs) {
   };
 }
 
+/** A fifth invented project, quiet too: its map names no modules, so Specs shows the parts as the map has them, here in two groups. */
+function plannerProject() {
+  const part = (name, about, ...lines) => `## ${name}\n${about}\n${lines.map((l) => `- ${l}\n`).join('')}`;
+  const inside = (group, names) => names.map((name) => part(name, `Looks after ${name.toLowerCase()}.`, `place: in ${group}`));
+  // Two parts with parts inside them and more than nine boxes, so the first view draws groups.
+  const map = ['# When a week is planned\n1. **Pick.** Someone picks the meals.\n2. **List.** The planner makes the shopping list.\n\n# Parts\n',
+    part('Cook', 'Plans the meals.', 'place: left, outside', 'to Week: the meals [1]'),
+    part('Week', 'Keeps the week.', 'place: middle'), ...inside('Week', ['Days', 'Meals', 'Recipes', 'Guests', 'Reminders']),
+    part('Shopping', 'Makes the list.', 'place: middle', 'to Shop: the list [2]'), ...inside('Shopping', ['List', 'Prices', 'Cupboard', 'Orders', 'Receipts']),
+    part('Shop', 'Sells the food.', 'place: right, outside')].join('\n');
+  return {
+    project: { id: 'planner', name: 'Week Planner', code: 'W33K', repo: 'example/planner', dir: '.', designs: null, roles: [] },
+    github: () => ({
+      readme: { path: 'README.md', url: 'https://github.com/example/planner/blob/main/README.md', body: '# Week Planner\n\nAn invented planner for the meals of a week.\n' },
+      map: { url: 'https://github.com/example/planner/blob/main/docs/map.md', text: map, version: 'p1' }, docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [],
+    }),
+    local: nothingLocal,
+  };
+}
+
 export function demoProject() {
   const started = Date.now();
   const quiet = quietProject();
   const broken = brokenProject();
   const library = libraryProject();
+  const planner = plannerProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -301,10 +322,10 @@ export function demoProject() {
   return {
     project: SHOP,
     quiet,
-    // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read and the new one.
-    other: (id) => [quiet, broken, library].find((p) => p.project.id === id),
+    // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
+    other: (id) => [quiet, broken, library, planner].find((p) => p.project.id === id),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
     fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),

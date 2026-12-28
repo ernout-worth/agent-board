@@ -21,7 +21,7 @@ export function heldBy(d, map, part) {
   // A decision of the map that links to one of the cards is that card, so it is not counted twice.
   const decisions = of(map.decisions).filter((x) => !adr.mine.some((c) => x.url?.endsWith(c.x.name)));
   const tickets = (d.cards ?? []).filter((c) => c.column !== 'brief' && c.parts?.parts.includes(part.name));
-  return { adr, design: docs('design'), decisions, questions: of(map.questions), proposed: of(map.proposed), tickets };
+  return { adr, design: docs('design'), decisions, decided: adr.mine.length + decisions.length, questions: of(map.questions), proposed: of(map.proposed), tickets };
 }
 
 /** `drawn`: { about, facts, question(q), proposal(x), decision(x) }, as the Specs tab draws them. */
@@ -48,7 +48,7 @@ export function partPageHtml(d, r, map, part, ui, drawn) {
     const line = [more ? `${more} more for ${esc(part.name)}` : '', side.whole ? `${side.whole} that ${side.whole === 1 ? 'holds' : 'hold'} for the whole product` : ''].filter(Boolean).join(', and ');
     return `<p class="muted">${line ? `${line}. ` : ''}${side.mine.length ? choose(view, `All on ${name} →`) : ''}</p>`;
   };
-  const decided = adr.mine.length + decisions.length;
+  const { decided } = held;
   if (decided) {
     const left = Math.max(0, SHOWN - adr.mine.length);
     const inMap = decisions.slice(0, left);
