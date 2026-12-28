@@ -1,0 +1,186 @@
+// The two switches per project: auto-fix and auto-merge, in data/<project>/auto-merge/switch.json on this computer.
+// Only this module writes there, through src/store.mjs. Only a click of the user on the page sets a switch: there is no
+// command for it. The server reads the files of its projects at the start and keeps the switches itself after that, so
+// whatever changes a file while it runs never turns anything on: it turns both off. The same goes for a project that
+// joins later, and one that leaves the board has both off.
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Refused } from './requests.mjs';
+import { saveJson } from './store.mjs';
+
+const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
+const KEYS = Object.keys(NAMES);
+
+/** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. */
+export const BUILT = Object.freeze({ fix: false, merge: false });
+// Nothing is real in the demo, so there both can be tried.
+const ALL = Object.freeze({ fix: true, merge: true });
+
+export const CHANGED_OUTSIDE = 'Auto-fix and auto-merge were turned off: their file was changed outside the board. Turn them on here if you want them.';
+const cantRead = (id) => `The board could not read data/${id}/auto-merge/switch.json, so auto-fix and auto-merge are off.`;
+
+const dirOf = (root, id) => join(root, 'data', id, 'auto-merge');
+const fileOf = (root, id) => join(dirOf(root, id), 'switch.json');
+
+const off = (changedAt = null) => ({ fix: { on: false, changedAt }, merge: { on: false, changedAt } });
+
+/** The file as it is: its text, null when there is none, and `unread` with the code when it is there and can't be read. */
+async function readText(file) {
+  try {
+    return { text: await readFile(file, 'utf8') };
+  } catch (e) {
+    if (e.code === 'ENOENT') return { text: null };
+    if (!e.code) throw e;
+    return { text: null, unread: e.code };
+  }
+}
+
+/** The switches a file says. Anything the board did not write itself counts as off. `broken` when it is not such a file at all. */
+function parse(text) {
+  if (text === null) return { state: off(), broken: false };
+  let value = null;
+  try {
+    value = JSON.parse(text);
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { state: off(), broken: true };
+  const state = off();
+  for (const key of KEYS) {
+    const { on, changedAt } = Object(value[key]);
+    if (typeof changedAt === 'string' && !Number.isNaN(Date.parse(changedAt))) state[key] = { on: on === true, changedAt };
+  }
+  return { state, broken: false };
+}
+
+/** What the page and `status` get: per switch whether it is on, since when, and whether it can be turned on. */
+const viewOf = (state, built, notice) => ({
+  ...Object.fromEntries(KEYS.map((key) => {
+    const on = built[key] && state[key].on;
+    return [key, { on, since: on ? state[key].changedAt : null, built: built[key] }];
+  })),
+  notice,
+});
+
+/** The switches of a project as its file has them, for a command that only shows them. It writes nothing. */
+export async function readSwitches(root, id, built = BUILT) {
+  const file = await readText(fileOf(root, id));
+  const { state, broken } = parse(file.text);
+  return viewOf(state, built, file.unread || broken ? cantRead(id) : null);
+}
+
+/**
+ * The switches as the server keeps them. `look` and `set` of one project go one after the other: two clicks at the same
+ * moment both count, and the board never takes its own half-finished save for a change from outside.
+ * `atStart` are the ids of the projects that are on the board when the server starts: only their files are believed.
+ * `demo` keeps everything in memory and can turn both on.
+ */
+export function createSwitches({ root, atStart = [], demo = false, built = BUILT, now = () => new Date() }) {
+  const open = demo ? ALL : built;
+  const believed = new Set(atStart);
+  const projects = new Map(); // id -> { state, seen, notice, unsaved } (unsaved: an "off" the file doesn't have yet)
+  const lines = new Map(); // id -> the last thing in line
+
+  function inLine(id, work) {
+    const done = (lines.get(id) ?? Promise.resolve()).then(work);
+    lines.set(id, done.catch(() => {}));
+    return done;
+  }
+
+  /** Saves the state and remembers what the file holds then, so nothing is owed to it any more. */
+  async function save(id, entry, state) {
+    if (!demo) {
+      await mkdir(dirOf(root, id), { recursive: true });
+      await saveJson(fileOf(root, id), state);
+    }
+    // As saveJson writes it. Reading the file back could take over a change that came in between.
+    entry.seen = { text: demo ? null : JSON.stringify(state, null, 2) };
+    entry.unsaved = false;
+  }
+
+  async function turnOff(id, entry) {
+    entry.state = off(now().toISOString());
+    entry.notice = CHANGED_OUTSIDE;
+    try {
+      await save(id, entry, entry.state);
+    } catch (e) {
+      if (!e.code) throw e;
+      // Not remembered as seen, so the next look tries to save it again.
+      entry.seen = null;
+      entry.notice = `${CHANGED_OUTSIDE} The board could not save that (${e.code}).`;
+    }
+  }
+
+  /** Saves an "off" that counts already. When that fails, the next look tries again. */
+  async function saveOff(id, entry) {
+    entry.unsaved = true;
+    try {
+      await save(id, entry, entry.state);
+    } catch (e) {
+      if (!e.code) throw e;
+    }
+  }
+
+  /** The switches of a project, after looking whether the file was changed by someone else. `changed` says it was. */
+  async function check(id) {
+    const file = demo ? { text: null } : await readText(fileOf(root, id));
+    let entry = projects.get(id);
+    if (!entry) {
+      const { state, broken } = parse(file.text);
+      entry = { state, seen: file, notice: file.unread || broken ? cantRead(id) : null };
+      projects.set(id, entry);
+      // The board saves a switch on only for a project it has, and only when it is built: any other "on" came from outside.
+      if (KEYS.some((key) => state[key].on && !(believed.has(id) && open[key]))) {
+        await turnOff(id, entry);
+        return { entry, changed: true };
+      }
+      return { entry, changed: false };
+    }
+    const changed = !demo && (!entry.seen || entry.seen.text !== file.text || entry.seen.unread !== file.unread);
+    if (changed) await turnOff(id, entry);
+    else if (entry.unsaved) await saveOff(id, entry);
+    return { entry, changed };
+  }
+
+  return {
+    look: (id) => inLine(id, async () => {
+      const { entry } = await check(id);
+      return viewOf(entry.state, open, entry.notice);
+    }),
+    /** The project is no longer on the board. One that comes back under this id starts with both off. */
+    leave: (id) => inLine(id, async () => {
+      const { entry } = await check(id);
+      if (KEYS.some((key) => entry.state[key].on)) {
+        entry.state = off(now().toISOString());
+        await saveOff(id, entry);
+      }
+      // What was said about the old project is not for the next one.
+      entry.notice = null;
+    }),
+    /** A click of the user. Gives the sentence for the page; throws `Refused` with the reason in plain words. */
+    set: (id, which, on) => inLine(id, async () => {
+      if (!KEYS.includes(which)) throw new Refused('There is no such switch.');
+      if (typeof on !== 'boolean') throw new Refused('Say "on": true or "on": false.');
+      const name = NAMES[which];
+      const { entry, changed } = await check(id);
+      if (on && !open[which]) throw new Refused(`${name} is coming later: the board can’t do this yet.`);
+      const was = entry.state[which];
+      const next = { ...entry.state, [which]: { on, changedAt: was.on === on && was.changedAt ? was.changedAt : now().toISOString() } };
+      try {
+        await save(id, entry, next);
+      } catch (e) {
+        if (!e.code) throw e;
+        // Off counts at once, also when it can't be saved, and is saved at a later look. On only counts once it is.
+        if (!on) {
+          entry.state = next;
+          entry.unsaved = true;
+        }
+        throw new Refused(on ? `${name} stays off: it could not be saved (${e.code}).` : `${name} is off now, but that could not be saved (${e.code}). It may be on again after a restart.`);
+      }
+      entry.state = next;
+      // A click that found the file changed leaves that sentence: the user has not read it yet.
+      if (!changed) entry.notice = null;
+      return `${name} is ${on ? 'on' : 'off'}.`;
+    }),
+  };
+}

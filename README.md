@@ -171,6 +171,12 @@ Everything else is under two folds below that. **Details** holds the pull reques
 
 The server only accepts these clicks from its own page.
 
+### Auto-fix and auto-merge
+
+Two switches in the head of the column **Your review** on Board say what the board may do by itself for that project. Both are off at first, and each goes on and off separately. Turning one on asks first; turning it off doesn't. They do nothing yet: until the work behind a switch is built, it is disabled and says "Coming later" (in the demo you can try both). A project with a switch on says so on Overview, and `node team.mjs status` shows both.
+
+They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the files at the start and keeps the switches itself. When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
+
 ## What the board reads
 
 - **What it asks GitHub:** the first reading after a start, and one a day, asks for everything. In between, the server keeps what it read in memory and asks only for the issues and pull requests that changed, the open epics and the open pull requests, and for the README, map, documents and releases only when the default branch moved (that check costs nothing when nothing moved). A click on a pull request, an issue or an idea asks for that one thing again, and after a change on GitHub the lists are read again too; the click waits ten seconds for that at most. The Refresh button reads everything, at most once a minute, so that a deleted issue is gone too. With less than a tenth of GitHub's limit left a page is read every five minutes. When the limit is used up, the board and `watch` ask nothing until it starts again, and the page says until what time. `watch` waits 2, 10, 30 and then 60 seconds after failures in a row. Other `team.mjs` commands read everything each time.
@@ -191,6 +197,7 @@ The server only accepts these clicks from its own page.
 - **Choices of the lead, and your answers to them:** `data/<project>/choices/<n>.json` and `data/<project>/choice-answers/<n>/<answer>.json`.
 - **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
+- **The switches for auto-fix and auto-merge:** `data/<project>/auto-merge/switch.json`. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 
 ## The team

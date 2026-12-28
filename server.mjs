@@ -2,9 +2,11 @@
 // click on the page: merging a PR, writing down which findings must be fixed, deciding on a report
 // from the app (accept, or reject with a reason; the order of the accepted ones is saved here) and adding
 // an idea (an issue with the label idea, in a private repository only).
+// And the two switches per project, auto-fix and auto-merge: only the user sets them, on the page (src/auto.mjs).
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
-// requests (src/rounds.mjs), and a review report it takes over from the reviewer's folder (src/found-reports.mjs).
+// requests (src/rounds.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
+// switches as off when their file was changed outside the board.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -35,6 +37,7 @@ import { withTickets } from './src/releases.mjs';
 import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
+import { createSwitches } from './src/auto.mjs';
 import { buildWithReports, designPlaces, mapOf, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
@@ -47,6 +50,16 @@ const port = Number(process.env.PORT ?? config.port) + (demo && !process.env.POR
 let projects = demo ? demo.projects : usable(config.projects);
 // A project from before there were codes gets one now.
 if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects(join(here, 'config.json'), (list) => list));
+
+// Read at the start and kept here after that.
+const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
+
+// Every change of the list goes through here: a project that is gone has both switches off (src/auto.mjs).
+const setProjects = async (next) => {
+  const gone = projects.filter((p) => !next.some((n) => n.id === p.id));
+  projects = next;
+  await Promise.all(gone.map((p) => switches.leave(p.id)));
+};
 
 // project id -> { data, readAt, error, pending, and for clicks: `seq` counts what happened, `done` is the `seq` the last
 // reading started at, `asked` is what clicks asked GitHub for since then }
@@ -61,7 +74,7 @@ const SPARING_MS = 5 * 60_000;
 
 /** config.json can change while the board runs: the lead adds projects there too. */
 const reload = async () => {
-  if (!demo) projects = await readFile(join(here, 'config.json'), 'utf8').then((t) => usable(JSON.parse(t).projects)).catch(() => projects);
+  if (!demo) await setProjects(await readFile(join(here, 'config.json'), 'utf8').then((t) => usable(JSON.parse(t).projects)).catch(() => projects));
 };
 
 // Writes down when tickets change column, and reads the projects that no page asked for. The demo writes nothing.
@@ -160,6 +173,8 @@ async function projectData(project, force, wait, asked = null) {
   const designs = demo ? demo.designs(project.id) : local.designs;
   const problems = [...local.problems];
   const notices = [];
+  // Each reading of the project looks whether their file was changed outside the board.
+  const auto = await switches.look(project.id);
   // A second review overwrites the report, and a second request the first, so each one that is read gets a copy of its own.
   if (!demo) notices.push(...(await keepReports(here, project.id, local)), ...(await keepFixes(here, project.id, local.fixes)));
   const until = !demo && project.repo ? limitUntil(project.account) : null;
@@ -217,6 +232,7 @@ async function projectData(project, force, wait, asked = null) {
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
+    auto,
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,
@@ -246,7 +262,7 @@ async function changeProjects(action, body) {
   const file = join(here, 'config.json');
   if (action === 'remove') {
     if (!projects.some((p) => p.id === body.id)) throw new Refused('That project is not on the board.');
-    projects = usable(await saveProjects(file, (list) => list.filter((p) => p.id !== body.id)));
+    await setProjects(usable(await saveProjects(file, (list) => list.filter((p) => p.id !== body.id))));
     github.delete(body.id);
     return { message: 'Removed from the board.' };
   }
@@ -257,7 +273,7 @@ async function changeProjects(action, body) {
     } catch (e) {
       throw new Refused(e.message);
     }
-    projects = usable(await saveProjects(file, put(started)));
+    await setProjects(usable(await saveProjects(file, put(started))));
     return { message: `${started.name} is on the board.`, id: started.id };
   }
   let project;
@@ -273,7 +289,7 @@ async function changeProjects(action, body) {
     github.delete(project.id);
     throw new Refused(`${entry.error}${project.account ? ` (as ${project.account})` : ''}`);
   }
-  projects = usable(await saveProjects(file, put(project)));
+  await setProjects(usable(await saveProjects(file, put(project))));
   return { message: `${project.name} is on the board.`, id: project.id };
 }
 
@@ -680,8 +696,12 @@ const server = createServer(async (req, res) => {
       const wanter = rq && projects.find((p) => p.id === rq[1]);
       const pick = /^\/api\/projects\/([\w-]+)\/choices\/(\d+)\/answer$/.exec(path);
       const picker = pick && projects.find((p) => p.id === pick[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker) return send(res, 404, 'Not found');
+      const sw = /^\/api\/projects\/([\w-]+)\/auto-(fix|merge)$/.exec(path);
+      const switcher = sw && projects.find((p) => p.id === sw[1]);
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher) return send(res, 404, 'Not found');
       try {
+        // Only the switch of this address changes. Nothing is asked of GitHub.
+        if (switcher) return send(res, 200, { message: await switches.set(switcher.id, sw[2], (await readBody(req)).on) });
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
@@ -745,5 +765,6 @@ server.on('error', (e) => {
 server.listen(port, '127.0.0.1', () => {
   console.log(`Agent board: http://localhost:${port}${demo ? ' (demo data)' : ''}`);
   // Only a board that has its port: a second one that could not start writes nothing.
+  for (const p of projects) switches.look(p.id).catch((e) => console.error(e));
   recorder?.start();
 });

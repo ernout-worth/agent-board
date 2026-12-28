@@ -1,6 +1,6 @@
 // What the tab Board shows: which cards, and how. Only text in, text out: no page needed, so a test can read the markup.
 // What is chosen (and every click) is in board.js.
-import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf } from './shared.js';
+import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf, switchText } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
@@ -167,13 +167,36 @@ function hiddenHtml(d, hidden, ofEpic) {
     <button type="button" class="quiet" id="show-hidden" data-board-hidden="${column.id}"${clear ? ' data-board-clear' : ''}>Show “${esc(column.title)}”</button></p>`;
 }
 
+/* What the board asks before a switch goes on. */
+const SWITCH_ASKS = {
+  fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request. Merging doesn’t change.'],
+  merge: ['auto-merge', 'The board then merges a reviewed pull request by itself when nothing important or open is in its reports. Don’t turn it on for a project where merging also rolls out.'],
+};
+
+/** The two switches in the head of "Your review". `ui` is what the clicks chose: which one asks, which one is busy and what failed. */
+function switchesHtml(d, { asking = null, busy = null, error = null } = {}, now) {
+  if (!d.auto) return '';
+  const one = (which) => {
+    const s = d.auto[which];
+    const id = `auto-${which}`;
+    const off = busy ? ' disabled' : '';
+    if (asking === which && s.built && !s.on) {
+      const [name, then] = SWITCH_ASKS[which];
+      return `<div class="confirm" role="group" aria-labelledby="${id}-ask"><p id="${id}-ask"><strong>Turn on ${name} for ${esc(d.name)}?</strong> ${esc(then)}</p><p class="actions"><button type="button" id="${id}-yes" data-auto-yes="${which}"${off}>${busy === which ? 'Turning on…' : 'OK'}</button><button type="button" class="quiet" id="${id}-no" data-auto-no="${which}"${off}>Cancel</button></p></div>`;
+    }
+    return `<button type="button" class="quiet" id="${id}" data-auto="${which}" aria-pressed="${s.on}"${s.built ? off : ` disabled aria-describedby="${id}-later"`}>${esc(switchText(which, s, now))}</button>${s.built ? '' : `<span class="muted later-word" id="${id}-later">Coming later</span>`}`;
+  };
+  const notes = [d.auto.notice, error].filter(Boolean).map((t) => `<p class="notice" role="alert">${esc(t)}</p>`).join('');
+  return `<div class="switches" role="group" aria-label="What the board does by itself">${one('fix')}${one('merge')}${notes}</div>`;
+}
+
 /**
  * The whole tab. `d` is the project as the page has it, `r` the address of this screen.
  * `epic` is the chosen epic: from the list, or from a total (`ofTotal`). `needs` and `column` are the other two filters,
  * `folds` what the user opened and closed, `filterFolds` the same for the lanes while a filter is on,
  * and `now` the time that decides what is older in Done.
  */
-export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, folds = {}, filterFolds = {}, now = Date.now() } = {}) {
+export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, folds = {}, filterFolds = {}, auto, now = Date.now() } = {}) {
   const chosen = epicOf(d, epic);
   const only = d.columns.find((c) => c.id === column) ?? null;
   const waiting = waitingOf(d);
@@ -195,7 +218,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
     .map((c) => {
       const listed = c.id === 'done' ? counted.filter((x) => x.column === c.id && now - doneAt(x) < DONE_LISTED_MS).length : count(counted, c);
       const hint = c.id === 'done' ? `${listed} from the last 2 days ${listed === 1 ? 'is' : 'are'} listed` : c.hint;
-      return `<div class="col-head head-${c.id}"><h2><button type="button" id="column-${c.id}" data-board-column="${c.id}" aria-pressed="${c === only}">${esc(c.title)} <span class="count">${listed}</span></button></h2><p class="hint">${esc(hint)}</p></div>`;
+      return `<div class="col-head head-${c.id}"><h2><button type="button" id="column-${c.id}" data-board-column="${c.id}" aria-pressed="${c === only}">${esc(c.title)} <span class="count">${listed}</span></button></h2><p class="hint">${esc(hint)}</p>${c.id === 'review' ? switchesHtml(d, auto, now) : ''}</div>`;
     })
     .join('');
   const rows = lanes.map((l) => {

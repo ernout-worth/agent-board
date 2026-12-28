@@ -14,6 +14,7 @@ G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij een ide
 H. **Een besluit laten wijzigen of een open vraag beantwoorden.** De gebruiker vraagt bij een ADR, een designregel of een besluit in de specs om een wijziging of intrekking, of beantwoordt een open vraag in de specs; de server bewaart het verzoek op deze computer en zet het, alleen bij een besloten repository, ook als issue daar. Het team maakt er een pull request van.
 I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected of Fix recommended.
 J. **Een keuze van de lead beantwoorden.** De gebruiker klikt op Home een antwoord van een keuze aan of typt er een; de server bewaart het op deze computer en de lead hoort het. Tot de lead het heeft verwerkt, staat de keuze onder "With the lead". De klik is het antwoord op die ene vraag, geen go voor meer.
+K. **Auto-fix of auto-merge aan- of uitzetten.** De gebruiker zet op Board per project een van de twee schakelaars; aanzetten vraagt eerst of je het zeker weet. De server bewaart de stand op deze computer. Het werk achter de schakelaars is er nog niet, dus aanzetten kan alleen in de demo.
 
 # Wanneer de tester test
 4. **Starten.** Na de laatste merge van een epic, of als de gebruiker het vraagt, start de lead de tester.
@@ -36,7 +37,7 @@ Kijkt op het bord en beslist met de knoppen.
 ## Server van het bord
 Leest alles, voegt het samen en doet zonder klik niets op GitHub.
 - place: middle
-- steps: 1 2 A B C D E G H I J
+- steps: 1 2 A B C D E G H I J K
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - does: Neemt een reviewrapport dat klaar is zelf over uit de eigen map van de reviewer, en zet op de kaart of die nog werkt of waarom het niet is overgenomen.
@@ -60,6 +61,7 @@ Leest alles, voegt het samen en doet zonder klik niets op GitHub.
 - to Gegevens op deze computer: verzoeken om een besluit te wijzigen [H]
 - to Gegevens op deze computer: antwoorden op een vraag na een review [I]
 - to Gegevens op deze computer: antwoorden op een keuze [J]
+- to Gegevens op deze computer: de stand van auto-fix en auto-merge [K]
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
@@ -106,7 +108,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, de stories van een prototype, je antwoorden over wat een project heeft klaargezet, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit, en per ticket de tijden: wanneer het van kolom wisselde, wie er aan zet was en wanneer zijn pull request een conflict had.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, de stand van auto-fix en auto-merge per project, de stories van een prototype, je antwoorden over wat een project heeft klaargezet, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit, en per ticket de tijden: wanneer het van kolom wisselde, wie er aan zet was en wanneer zijn pull request een conflict had.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -224,6 +226,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D124 Server van het bord: Leest het bord GitHub als er geen pagina openstaat? Ja, elke tien minuten, alleen om op deze computer te noteren in welke kolom een ticket staat en of het een conflict heeft. Op GitHub verandert het niets.
 - D204 Server van het bord: Uit welke map neemt het bord een reviewrapport over? Alleen uit die van de nieuwste sessie van de reviewer (of de security specialist) van die pull request, als die klaar is. Bij twijfel neemt het niets over en zegt de kaart waarom.
 - D195 Server van het bord: Leest het bord elke keer alles opnieuw van GitHub? Nee, alleen wat veranderd is, en één keer per dag alles, of als je op Refresh klikt.
+- D75 Server van het bord: Wie zet auto-fix en auto-merge aan? Alleen jij, op het bord, per project en los van elkaar. Ze staan eerst uit en blijven na een herstart zoals ze waren. Geen sessie en geen commando verandert ze. Verandert hun bestand van buiten, dan zet het bord ze uit. Een project dat later op het bord komt, begint met beide uit, en haal je een project van het bord, dan gaan ze uit.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
 - D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.
 

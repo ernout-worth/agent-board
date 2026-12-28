@@ -1,13 +1,16 @@
 // The tab Board: what is chosen, and the clicks. What it shows is in board-view.js.
-import { $, foldsOf, render, route, spot, state } from './shared.js';
+import { $, foldsOf, load, loadOverview, render, route, spot, state } from './shared.js';
 import { boardViewHtml } from './board-view.js';
 
 // "Needs you" and the one column are not remembered: they last while you are on the Board of one project. So do the epic
 // a total chose (it goes with the column) and the lanes folded while a filter is on (they go when a filter changes).
 const chosen = { project: null, needs: false, column: null, epic: null, folds: {} };
+// The switches: the one that asks before it goes on, the one that is being saved, and why the last click failed.
+const switching = { asking: null, busy: null, error: null };
 function lapse(r) {
   if (r.view === 'board' && r.project === chosen.project) return;
   Object.assign(chosen, { project: r.view === 'board' ? r.project : null, needs: false, column: null, epic: null, folds: {} });
+  Object.assign(switching, { asking: null, busy: null, error: null });
 }
 // Leaving the screen puts both off. This listens before app.js does, so the page is drawn without them.
 for (const event of ['hashchange', 'popstate']) globalThis.addEventListener?.(event, () => lapse(route()));
@@ -19,7 +22,7 @@ export function boardHtml(d, r) {
   lapse({ view: 'board', project: d.id });
   // A link on another screen can ask for one column: `data-want-spot="column-<id>"`, as for any place on another tab.
   if (spot.id?.startsWith('column-') && spot.address === location.hash) Object.assign(chosen, { column: spot.id.slice('column-'.length), epic: null, folds: {} });
-  return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, folds: foldsOf(d), filterFolds: chosen.folds });
+  return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, folds: foldsOf(d), filterFolds: chosen.folds, auto: switching });
 }
 
 /** What a click chooses; false when the click is on none of the filters. */
@@ -41,6 +44,41 @@ function choose({ boardShow, boardColumn, boardTotal, boardLane, boardAll, board
   chosen.folds = {};
   return true;
 }
+
+/** A click that sets a switch. Turning on came past its question; turning off asks nothing. */
+async function turn(which, on) {
+  const { project } = chosen;
+  Object.assign(switching, { busy: which, error: null });
+  render();
+  let said = '';
+  let failed = null;
+  try {
+    const res = await fetch(`/api/projects/${project}/auto-${which}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
+    if (!res.ok) throw new Error(await res.text());
+    said = (await res.json()).message;
+  } catch (e) {
+    failed = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
+  }
+  await load();
+  loadOverview(); // its mark per project is read again too
+  // Meanwhile the user may be on another project or tab: what was said here does not follow.
+  if (chosen.project !== project) return;
+  Object.assign(switching, { asking: null, busy: null, error: failed });
+  render();
+  $('said').textContent = said;
+  $(`auto-${which}`)?.focus();
+}
+
+$('view').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-auto], [data-auto-yes], [data-auto-no]');
+  if (!button || switching.busy) return;
+  const { auto, autoYes, autoNo } = button.dataset;
+  if (autoYes) return turn(autoYes, true);
+  if (auto && state.data.auto[auto].on) return turn(auto, false);
+  Object.assign(switching, { asking: auto ?? null, error: null });
+  render();
+  $(auto ? `auto-${auto}-yes` : `auto-${autoNo}`)?.focus();
+});
 
 // A lane folded while a filter is on stays folded at the next redraw. "toggle" doesn't bubble, so it is caught on the way down.
 $('view').addEventListener(

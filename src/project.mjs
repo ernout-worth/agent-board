@@ -17,6 +17,7 @@ import { momentReached, setupOf } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
 import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
 import { takeReports } from './found-reports.mjs';
+import { readSwitches } from './auto.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
 
@@ -96,7 +97,7 @@ export async function buildWithReports({ project, root, gh, local, take = true }
 }
 
 export async function readProject(project, root) {
-  const [gh, local] = await Promise.all([readGitHub(project), readLocal(project, root)]);
+  const [gh, local, auto] = await Promise.all([readGitHub(project), readLocal(project, root), readSwitches(root, project.id)]);
   const board = await buildWithReports({ project, root, gh, local });
   // The lead gave the advice, so `status` says which of it goes round.
   const adviceRound = holdWaits(board.cards, local.waits).map((circle) => circle.text);
@@ -106,7 +107,7 @@ export async function readProject(project, root) {
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];
   const shownMap = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
-  return { tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  return { tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */

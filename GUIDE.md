@@ -198,6 +198,8 @@ Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or 
 
 ## Decide
 
+In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may later do by itself. Both are off, and until that work is built they say **Coming later**, so you choose everything yourself as before.
+
 A pull request in review can say “waits on” a ticket, on Home, on Overview, on the card and above your choices in the ticket. It means the team wants that other ticket merged first, because the finding is best fixed in the whole solution. The merge button stays on: you decide whether to wait, and you tell the lead when to go on.
 
 A review under **Waiting for you** says in one line what it is about: the part of the solution and the first sentence of what the reviewer wrote. Under it stand the reviewer's advice and how many findings are open, with “1 conflict” in front when the pull request conflicts with the branch it goes into. So you can see which one to do first without opening it. The review that the most other tickets wait for stands first and says how many, and **Show … more** opens the whole list on Home. An older review says “No summary yet” with the reviewer's conclusion. On the overview the row is the same, without the buttons.
