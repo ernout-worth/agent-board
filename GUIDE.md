@@ -184,6 +184,8 @@ Is it only on GitHub and not on your laptop yet? Ask the lead to clone it first.
 
 For the architect, the reviewer and sometimes the designer, Claude asks you in the lead's session to allow a stronger model or more effort. Click **Allow**. Until then that agent only waits: it shows the lower setting and does nothing.
 
+**Small tickets together.** The architect may propose to build two or three small tickets of a plan in one go. The lead says which ones when it asks whether the tickets may be placed; say you want them one by one if you prefer. Bundled tickets show as one row on Home and each card says which others it goes with. When you merge it, all of them go in.
+
 ## Watch an agent think
 
 Every agent, from coder to architect, has its own session under the lead's session in the list on the left. Open it to read along. The agent writes down how it understands the task, what it chooses and why.
