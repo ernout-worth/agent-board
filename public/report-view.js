@@ -1,10 +1,20 @@
 // The parts of a report that the review and the security specialist's report have in common.
 import { esc, markdown } from './markdown.js';
 import { kindLabel } from './kinds.js';
+import { markHtml } from './marks.js';
 import { OUTCOMES, outcomeCounts, outcomeLabel, outcomeOf } from './outcomes.js';
 import { ago, href, link, state } from './shared.js';
 
 export const SEVERITY = { important: 'Important', minor: 'Minor', question: 'Question' };
+
+/**
+ * The severity of a finding as a tag, in the report and next to its tick box. A question waits for the user, so it has the mark `you`,
+ * until it is `answered`, its finding is resolved or its pull request is `over` (merged or closed). Every other tag is neutral or keeps its own colour.
+ */
+export function severityTagHtml(x, { answered = false, over = false } = {}) {
+  if (x.severity === 'question' && x.status !== 'resolved' && !answered && !over) return markHtml('you', SEVERITY.question);
+  return `<span class="tag sev sev-${esc(x.severity)}">${esc(SEVERITY[x.severity] ?? x.severity)}</span>`;
+}
 
 /** What the writer of a report would do with a finding: `null` for an older report. */
 export const adviceOf = (x) => (['now', 'leave'].includes(x.advice?.do) ? x.advice : null);
@@ -29,14 +39,14 @@ export function outcomeHtml(o, x) {
   return `<p class="outcome outcome-${esc(o.outcome)}"><strong>${esc(label)}</strong>: ${esc(o.note)}${o.outcome === 'broad' ? outcomeTicket(o.ticket) : ''}${open ? ' <span class="muted">This point is not fixed.</span>' : ''}</p>`;
 }
 
-export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null) {
+export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null, over = false) {
   const kind = kindLabel(x.kind);
   const label = outcomeLabel(outcome?.outcome);
   const advice = adviceOf(x);
   const where = x.file ? `${x.file}${x.line ? `:${x.line}` : ''}` : null;
   const blob = where && rep.headSha ? `https://github.com/${state.data.repo}/blob/${rep.headSha}/${x.file.split('/').map(encodeURIComponent).join('/')}${x.line ? `#L${Number(x.line)}` : ''}` : null;
   return `<details class="finding sev-${esc(x.severity)}" data-key="${key}${i}">
-    <summary><span class="tag sev">${esc(SEVERITY[x.severity] ?? x.severity)}</span>${kind ? ` <span class="tag kind">${esc(kind)}</span>` : ''} <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${label ? ` <span class="tag outcome">${esc(label)}</span>` : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
+    <summary>${severityTagHtml(x, { answered: Boolean(given), over })}${kind ? ` <span class="tag kind">${esc(kind)}</span>` : ''} <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${label ? ` <span class="tag outcome">${esc(label)}</span>` : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
     <p>${esc(x.plain)}</p>
     ${x.ifLeft ? `<h4>If you leave it</h4><p>${esc(x.ifLeft)}</p>` : ''}
     ${advice ? `<h4>${esc(adviceText(advice, key).replace(/^t/, 'T'))}</h4><p>${esc(advice.because)}</p>` : ''}
@@ -55,7 +65,7 @@ export function securitySection(card, ago, modelName, agents, roleOn = false) {
   if (!rep && !(card.sensitive && roleOn)) return '';
   if (!rep) return '<section><h3>Security report</h3><p class="muted">The security report is still to come.</p></section>';
   const stale = !card.securityCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
-  const found = (rep.findings ?? []).map((x, i) => findingHtml(x, i, rep, 's', null, outcomeOf(card.outcomes, 'security', x.title))).join('') || '<p>No findings.</p>';
+  const found = (rep.findings ?? []).map((x, i) => findingHtml(x, i, rep, 's', null, outcomeOf(card.outcomes, 'security', x.title), card.pr?.state !== 'OPEN')).join('') || '<p>No findings.</p>';
   const checked = rep.checked?.length ? `<details class="checked" data-key="s-checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : '';
   const who = card.securitySessions.length ? `<ul class="plain">${agents(card.securitySessions)}</ul>` : '';
   return `<section><h3>Security report</h3>${stale}<p>${esc(rep.summary)}</p>

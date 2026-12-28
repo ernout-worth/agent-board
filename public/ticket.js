@@ -8,7 +8,7 @@ import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
-import { SEVERITY, findingHtml, securitySection } from './report-view.js';
+import { findingHtml, securitySection, severityTagHtml } from './report-view.js';
 import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
 /** The verdict: it stays right above "Your decision". */
@@ -26,7 +26,7 @@ function summaryHtml(card) {
 function reportHtml(card) {
   const rep = card.report;
   if (!rep) return '';
-  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null, outcomeOf(card.outcomes, 'review', x.title))).join('') || '<p>No findings.</p>'}
+  return `${(rep.findings ?? []).map((x, i) => findingHtml(x, i, card.report, 'f', hasOptions(x) ? answerOf(card.reviewAnswers, x) : null, outcomeOf(card.outcomes, 'review', x.title), card.pr?.state !== 'OPEN')).join('') || '<p>No findings.</p>'}
     ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary><ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
@@ -71,7 +71,7 @@ function decisionHtml(card, r, d) {
     return `<div class="confirm" role="group" aria-labelledby="confirm-text"><p id="confirm-text"><strong>Merge PR #${pr.number} into ${esc(pr.baseRefName)}?</strong>${left}${asks}${stays}${waits} The commits become one commit. You can't undo this here.</p>
       <p class="actions"><button type="button" id="merge-now" data-act="merge"${off}>${x.busy ? 'Merging…' : 'Merge now'}</button><button type="button" class="quiet" data-cancel${off}>Cancel</button></p></div>${error}`;
   }
-  const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span>${esc(f.title)}</span></label>${explainHtml(f, i)}</li>`).join('');
+  const picks = open.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> ${severityTagHtml(f)} <span>${esc(f.title)}</span></label>${explainHtml(f, i)}</li>`).join('');
   const fromSecurity = securityPicksHtml(security, off);
   const older = securityOlderHtml(card);
   const to = `${state.data.id}/prs/${pr.number}`;
