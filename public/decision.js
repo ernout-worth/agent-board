@@ -1,5 +1,6 @@
 // The "Approve and merge" button and what is said around it. Used in the ticket's panel and on Home, so both say the same.
 // Only text in, text out: no page needed, so a test can read the markup.
+import { aboutOf } from './about.js';
 import { questions, readBrief } from './brief.js';
 import { parseMap } from './map.js';
 import { esc } from './markdown.js';
@@ -93,13 +94,28 @@ export function waitsLineHtml(card, targetUrl) {
   return list ? `<p class="waits-on"><span class="tag waits">Waits on</span> This pull request waits on ${list}: merge ${many ? 'those tickets' : 'that ticket'} first.</p>` : '';
 }
 
-/** A ticket waiting for the user on Home: the verdict, the counts and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
+/** What the row says a review is about: the part and the first sentence. A report from before them says so, with the reviewer's conclusion. */
+function rowAboutHtml(report) {
+  const { part, about } = aboutOf(report);
+  if (about.length) return `<span class="about-line">${part ? `<span class="tag part">${esc(part)}</span> ` : ''}${esc(about[0])}</span>`;
+  return `<span class="muted">No summary yet.${report?.summary ? ` The reviewer’s conclusion: ${esc(report.summary)}` : ''}</span>`;
+}
+
+/** The counts on the row. A conflict stands in front and counts with no finding: `countsText` is about the reports only. */
+function rowCountsText(card) {
+  const counts = countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent));
+  if (!conflictBase(card.pr)) return counts;
+  return counts === 'No findings' ? '1 conflict' : `1 conflict, ${counts}`;
+}
+
+/** A ticket waiting for the user on Home: what it is about, the verdict with the counts, and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
 export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {}) {
   const waits = waitsOnHtml(card, targetUrl);
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
-  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>${verdictHtml(card.report) ? ` ${verdictHtml(card.report)}` : ''}
-    <span class="muted">${esc(card.report?.summary ?? 'The review is in.')}</span>
-    <span class="muted counts">${esc(countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent)))}</span>${waits ? `
+  const verdict = verdictHtml(card.report);
+  return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
+    ${rowAboutHtml(card.report)}
+    <span class="state-line">${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span></span>${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}
     ${!buttons ? '' : justMerged.has(card.pr?.url) ? `<span class="muted">${MERGED_HERE}</span>` : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
     ${reasonHtml(card, 'home')}`}</li>`;
