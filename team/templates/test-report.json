@@ -1,0 +1,62 @@
+{
+  "brief": "gift-cards",
+  "asked": null,
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "model": "claude-sonnet-5-6",
+  "createdAt": "2026-12-16T10:00:00Z",
+  "url": "http://127.0.0.1:4400",
+  "browser": "Chrome 140",
+  "summary": "The conclusion in one or two sentences.",
+  "runs": [
+    { "command": "npm test", "passed": 120, "failed": 0 },
+    { "command": "npm run e2e", "passed": 7, "failed": 1 }
+  ],
+  "checked": ["The cart shows the total (Click through: add two items and open the cart)"],
+  "note": "What was not tested, and why.",
+  "findings": [
+    {
+      "kind": "bug",
+      "title": "The order list stays empty after a refresh",
+      "plain": "After a refresh the list of orders is empty, although there are orders.",
+      "why": "The shop can't see what to send.",
+      "sure": true,
+      "source": "Click through of the ticket: after a refresh the orders are still listed.",
+      "steps": ["Start the app with the invented data", "Open Orders", "Refresh the page"],
+      "expected": "The three orders are listed.",
+      "seen": "The list is empty.",
+      "seenTwice": true,
+      "width": 1280,
+      "evidence": { "error": "TypeError: orders is undefined (console, on refresh)" },
+      "status": "open"
+    },
+    {
+      "kind": "bug",
+      "title": "The pay button falls outside a narrow window",
+      "plain": "On a narrow screen the button to pay is cut off and can't be reached.",
+      "why": "Nobody can pay on a phone.",
+      "sure": true,
+      "source": "The brief: a customer can pay on a phone.",
+      "steps": ["Start the app with the invented data", "Make the window 390 wide", "Open the cart"],
+      "expected": "The pay button is fully in view.",
+      "seen": "Half of the button is outside the window.",
+      "seenTwice": true,
+      "width": 390,
+      "evidence": { "screenshot": "cart-390.png" },
+      "status": "open"
+    },
+    {
+      "kind": "improvement",
+      "title": "The search field could stand above the list",
+      "plain": "The search field is below the list, so you scroll to find it.",
+      "why": "Searching takes longer than it needs to.",
+      "status": "open"
+    },
+    {
+      "kind": "question",
+      "title": "Should an empty cart show suggestions?",
+      "plain": "The brief does not say what an empty cart shows.",
+      "why": "Only you know what the shop wants.",
+      "status": "open"
+    }
+  ]
+}

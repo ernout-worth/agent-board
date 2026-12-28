@@ -1,0 +1,195 @@
+// The report of the tester and `team.mjs check-test-report`. Everything here is invented.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { promisify } from 'node:util';
+import { KIND_KEYS, TEST_KINDS } from '../public/kinds.js';
+import { testReportProblems } from '../src/test-reports.mjs';
+
+const run = promisify(execFile);
+const root = new URL('..', import.meta.url);
+const template = JSON.parse(await readFile(new URL('team/templates/test-report.json', root), 'utf8'));
+
+let base;
+let folder;
+before(async () => {
+  base = await mkdtemp(join(tmpdir(), 'test-report-'));
+  folder = join(base, '3');
+  await mkdir(join(folder, 'sub'), { recursive: true });
+  await mkdir(join(folder, 'dir.png'));
+  for (const file of [join(folder, 'cart-390.png'), join(folder, 'sub', 'a.png'), join(folder, '..dots.png'), join(base, 'outside.png')]) await writeFile(file, 'png');
+});
+after(() => rm(base, { recursive: true, force: true }));
+
+const problems = (report, over = {}) => testReportProblems(report, { boardPort: 4317, folder, ...over });
+const changed = (change) => {
+  const report = structuredClone(template);
+  change(report, report.findings);
+  return report;
+};
+/** Exactly one line, and it says this. */
+const one = (change, pattern) => {
+  const found = problems(changed(change));
+  assert.equal(found.length, 1, `${pattern}: ${JSON.stringify(found)}`);
+  assert.match(found[0], pattern);
+};
+
+test('the template has nothing wrong', () => {
+  assert.deepEqual(problems(template), []);
+});
+
+test('something that is no report gets one line', () => {
+  for (const x of [null, 3, 'x', []]) assert.deepEqual(problems(x), ['The report is not a JSON object']);
+});
+
+test('every field of the report that must be there gets its own line', () => {
+  for (const key of ['commit', 'model', 'createdAt', 'url', 'browser', 'summary', 'note']) one((r) => delete r[key], new RegExp(`"${key}"`));
+  for (const key of ['runs', 'checked']) one((r) => delete r[key], new RegExp(`"${key}" must be a list`));
+  one((r) => delete r.findings, /"findings" must be a list/);
+  one((r) => { r.summary = '  '; }, /"summary" is missing/);
+});
+
+test('a run needs its command and two counts, a checked line needs words', () => {
+  one((r) => delete r.runs[0].command, /Run 1: "command"/);
+  one((r) => { r.runs[1].passed = '7'; }, /Run 2: "passed"/);
+  one((r) => { r.runs[1].failed = -1; }, /Run 2: "failed"/);
+  one((r) => { r.runs[0] = null; }, /Run 1 is not an object/);
+  one((r) => { r.checked = ['']; }, /"checked" line 1/);
+  assert.deepEqual(problems(changed((r) => { r.runs = []; r.checked = []; r.findings.length = 0; })), []);
+});
+
+test('the commit is the full commit, the date is a date', () => {
+  for (const commit of ['0123456', 'g'.repeat(40), 'a'.repeat(41)]) one((r) => { r.commit = commit; }, /"commit" must be a full commit/);
+  one((r) => { r.createdAt = 'yesterday'; }, /"createdAt" must be a date/);
+});
+
+test('a report is about a brief or about what the user asked, not both and not neither', () => {
+  one((r) => { r.asked = 'Test the cart.'; }, /both "brief" and "asked"/);
+  one((r) => { r.brief = null; }, /"brief" or "asked"/);
+  one((r) => { delete r.brief; delete r.asked; }, /"brief" or "asked"/);
+  assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'Test the cart.'; })), []);
+  one((r) => { r.brief = ''; }, /"brief" must be a text or null/);
+  one((r) => { r.brief = null; r.asked = 5; }, /"asked" must be a text or null/);
+});
+
+test('only an address on this computer, and never the port of the real board', () => {
+  for (const url of ['http://127.0.0.1:4317', 'http://localhost:4317/#/p', 'https://localhost:4317']) one((r) => { r.url = url; }, /port 4317 is the real board/);
+  for (const url of ['http://127.0.0.1:4318', 'http://localhost:4400/x', 'http://127.0.0.1']) assert.deepEqual(problems(changed((r) => { r.url = url; })), [], url);
+  for (const url of ['http://192.168.1.10:4400', 'http://example.com', 'http://0.0.0.0:4400', 'http://[::1]:4400', 'http://127.0.0.1.example.com:4400', 'http://127.0.0.1@example.com/', 'file:///tmp/x', 'ftp://127.0.0.1:4400', 'ws://localhost:4400', 'not an address']) {
+    one((r) => { r.url = url; }, /"url" must be on this computer/);
+  }
+  // The port comes from the config, also when it is the one of the protocol.
+  assert.match(problems(changed((r) => { r.url = 'http://127.0.0.1'; }), { boardPort: 80 })[0], /port 80 is the real board/);
+  assert.deepEqual(problems(changed((r) => { r.url = 'http://127.0.0.1:4317'; }), { boardPort: 5000 }), []);
+  assert.match(problems(changed((r) => { r.url = 'http://127.0.0.1:4317'; }), { boardPort: undefined })[0], /real board/);
+});
+
+test('a point has one of the three kinds, its words and a status', () => {
+  assert.deepEqual(TEST_KINDS, { bug: 'Bug', improvement: 'Improvement', question: 'Question' });
+  assert.deepEqual(KIND_KEYS, ['ticket', 'bug', 'test', 'duplicate', 'convention', 'security', 'docs', 'choice']);
+  for (const kind of ['test', 'choice', 'toString', undefined]) one((r, f) => { f[2].kind = kind; }, /Finding 3: "kind" must be one of bug, improvement, question/);
+  for (const key of ['title', 'plain', 'why']) one((r, f) => delete f[2][key], new RegExp(`Finding 3: "${key}" is missing`));
+  one((r, f) => { f[2].status = 'done'; }, /Finding 3: "status"/);
+  one((r, f) => { f[2] = 'x'; }, /Finding 3 is not an object/);
+  one((r, f) => { f[3].title = f[2].title; }, /Two findings have the title/);
+});
+
+test('"plain" is short and has no code or new line', () => {
+  one((r, f) => { f[2].plain = 'x'.repeat(301); }, /301 characters/);
+  one((r, f) => { f[2].plain = 'The `id` is wrong.'; }, /no backtick and no new line/);
+  one((r, f) => { f[2].plain = 'Two\nlines.'; }, /no backtick and no new line/);
+  assert.deepEqual(problems(changed((r, f) => { f[2].plain = 'x'.repeat(300); })), []);
+});
+
+test('"sure", "seenTwice" and "evidence" belong to a bug only', () => {
+  for (const at of [2, 3]) {
+    for (const sure of [true, false]) one((r, f) => { f[at].sure = sure; }, /"sure" is only for a bug/);
+    one((r, f) => { f[at].seenTwice = true; }, /"seenTwice" is only for a bug/);
+    one((r, f) => { f[at].evidence = { error: 'x' }; }, /"evidence" is only for a bug/);
+  }
+  one((r, f) => delete f[0].sure, /Finding 1: "sure" must be true or false/);
+});
+
+test('a sure bug needs its source, its steps, what was expected and seen, twice, and the evidence', () => {
+  const change = {
+    source: (b) => delete b.source,
+    steps: (b) => delete b.steps,
+    expected: (b) => delete b.expected,
+    seen: (b) => delete b.seen,
+    seenTwice: (b) => { b.seenTwice = false; },
+    evidence: (b) => delete b.evidence,
+  };
+  for (const [key, how] of Object.entries(change)) one((r, f) => how(f[0]), new RegExp(`Finding 1: .*sure bug.*"${key}"`));
+  one((r, f) => { f[0].steps = []; }, /"steps"/);
+  one((r, f) => { f[0].steps = ['']; }, /"steps"/);
+  for (const evidence of [{}, { error: ' ' }, 'a screenshot', []]) one((r, f) => { f[0].evidence = evidence; }, /"evidence"/);
+  assert.deepEqual(problems(changed((r, f) => { f[0].evidence = { test: 'e2e/gift-cards.e2e.mjs: keeps the orders' }; })), []);
+  // A bug that is not sure needs none of it.
+  assert.deepEqual(problems(changed((r, f) => { f[0] = { kind: 'bug', title: 'Maybe', plain: 'Plain.', why: 'Why.', sure: false, status: 'open' }; })), []);
+});
+
+test('a layout bug needs the width and a screenshot that is there, in the folder of the report', () => {
+  for (const width of [undefined, 800, '390']) one((r, f) => { f[1].width = width; }, /Finding 2: "width" must be 1280 or 390/);
+  one((r, f) => { f[0].width = 800; }, /Finding 1: "width" must be 1280 or 390/);
+  assert.deepEqual(problems(changed((r, f) => { delete f[0].width; })), []);
+  const shot = (name, pattern) => one((r, f) => { f[1].evidence = { screenshot: name }; }, pattern);
+  for (const name of ['../outside.png', '..\\outside.png', 'sub/../../outside.png', 'sub/../cart-390.png', join(base, 'outside.png'), join(folder, 'cart-390.png'), 'C:\\shots\\a.png', '\\\\server\\a.png']) {
+    shot(name, /inside the folder of the report/);
+  }
+  shot('gone.png', /is not in the folder of the report/);
+  shot('dir.png', /is not in the folder of the report/);
+  shot('.', /is not in the folder of the report/);
+  for (const name of ['sub/a.png', './cart-390.png', '..dots.png']) assert.deepEqual(problems(changed((r, f) => { f[1].evidence = { screenshot: name }; })), [], name);
+  // Also on a bug that is not sure.
+  one((r, f) => { f[1].sure = false; f[1].evidence = { screenshot: 'gone.png' }; }, /is not in the folder/);
+});
+
+test('a screenshot that is a link to somewhere outside the folder is refused', async (t) => {
+  try {
+    await symlink(join(base, 'outside.png'), join(folder, 'link.png'));
+  } catch {
+    return t.skip('links are not allowed on this computer');
+  }
+  one((r, f) => { f[1].evidence = { screenshot: 'link.png' }; }, /inside the folder of the report/);
+});
+
+test('every mistake has its own line', () => {
+  const found = problems(changed((r, f) => { delete r.summary; r.url = 'http://example.com'; delete f[0].source; delete f[0].seen; f[2].sure = true; }));
+  assert.equal(found.length, 5, JSON.stringify(found));
+});
+
+test('`team.mjs check-test-report` reads the report of a project and says each mistake', async (t) => {
+  const here = await mkdtemp(join(tmpdir(), 'test-report-cli-'));
+  t.after(() => rm(here, { recursive: true, force: true }));
+  for (const path of ['team.mjs', 'src', 'public', 'package.json']) await cp(new URL(path, root), join(here, path), { recursive: true });
+  await writeFile(join(here, 'config.json'), JSON.stringify({ port: 4999, projects: [{ id: 'demo', code: 'D2XY', name: 'Demo' }] }));
+  const tests = join(here, 'data', 'demo', 'tests');
+  await mkdir(join(tests, '1'), { recursive: true });
+  await writeFile(join(tests, '1', 'cart-390.png'), 'png');
+  const check = (...args) => run(process.execPath, ['team.mjs', 'check-test-report', ...args], { cwd: here });
+  const save = (n, report) => writeFile(join(tests, `${n}.json`), typeof report === 'string' ? report : JSON.stringify(report));
+
+  await save(1, template);
+  assert.equal((await check('D2XY', '1')).stdout.trim(), 'The test report is complete.');
+
+  // A sure bug without evidence, on the port of this board's config, with its screenshot looked for in folder 2.
+  await save(2, changed((r, f) => { r.url = 'http://127.0.0.1:4999'; delete f[0].evidence; }));
+  await assert.rejects(check('demo', '2'), (e) => {
+    assert.equal(e.code, 1);
+    assert.match(e.stderr, /The test report is not right yet:\n/);
+    assert.match(e.stderr, /^- "url": port 4999 is the real board/m);
+    assert.match(e.stderr, /^- Finding 1: a sure bug needs "evidence"/m);
+    assert.match(e.stderr, /^- Finding 2: the screenshot "cart-390.png" is not in the folder of the report/m);
+    return true;
+  });
+
+  await save(3, '{ not json');
+  await assert.rejects(check('demo', '3'), /test report 3 of Demo is not readable/);
+  await assert.rejects(check('demo', '4'), /test report 4 of Demo is not readable/);
+  for (const n of ['0', '../1', '1.5', 'x']) await assert.rejects(check('demo', n), /Use: node team\.mjs check-test-report/);
+  await assert.rejects(check('demo'), /Use: node team\.mjs check-test-report/);
+  await assert.rejects(check('nothing', '1'), /Unknown project/);
+});

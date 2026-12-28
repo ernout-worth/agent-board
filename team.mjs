@@ -19,6 +19,7 @@ import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, wa
 import { privateOnly } from './src/private-only.mjs';
 import { readProject } from './src/project.mjs';
 import { findProject, newProject, put, setRole, readConfig, saveProjects } from './src/setup.mjs';
+import { testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, isGitHubTrouble, openText, waitingAnswers, waitingIdeas, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines } from './src/team.mjs';
 
@@ -32,6 +33,7 @@ node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project>
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs check-report <project> <PR number> [security]
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
+node team.mjs check-test-report <project> <n>   checks the report of the tester
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
                                         add: --lead <your model> <your effort>
@@ -153,6 +155,14 @@ async function main() {
     const wrong = reportProblems(report, pr, { security: Boolean(rest[2]) });
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}`);
     console.log('The report is complete and about the latest commit.');
+  } else if (command === 'check-test-report') {
+    const project = projectOf(rest[0]);
+    if (!/^[1-9]\d*$/.test(rest[1] ?? '')) throw new Error('Use: node team.mjs check-test-report <project> <n>');
+    const folder = join(here, 'data', project.id, 'tests', rest[1]);
+    const report = await json(`${folder}.json`).catch((e) => { throw new Error(`The test report ${rest[1]} of ${project.name} is not readable: ${e.message}`); });
+    const wrong = testReportProblems(report, { boardPort: (await readConfig(join(here, 'config.json'))).port, folder });
+    if (wrong.length) throw new Error(`The test report is not right yet:\n- ${wrong.join('\n- ')}`);
+    console.log('The test report is complete.');
   } else if (command === 'check-lookback') {
     const project = projectOf(rest[0]);
     if (!rest[1] || /[\\/]/.test(rest[1])) throw new Error('Use: node team.mjs check-lookback <project> <plan>');

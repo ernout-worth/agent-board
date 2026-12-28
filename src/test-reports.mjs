@@ -1,0 +1,99 @@
+// The report of the tester, data/<project>/tests/<n>.json, with its screenshots in data/<project>/tests/<n>/.
+// Reads the disk only to see that a screenshot is there.
+import { realpathSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { TEST_KINDS } from '../public/kinds.js';
+
+const WIDTHS = [1280, 390];
+const filled = (x) => typeof x === 'string' && x.trim() !== '';
+const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+
+/** Why the address is not one the tester may test, or null. */
+function urlProblem(text, boardPort) {
+  const url = URL.canParse(text) ? new URL(text) : null;
+  if (!url || !['http:', 'https:'].includes(url.protocol) || !['127.0.0.1', 'localhost'].includes(url.hostname)) return '"url" must be on this computer: http://127.0.0.1:<port> or http://localhost:<port>';
+  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+  return port === Number(boardPort) ? `"url": port ${port} is the real board. Start the app with invented data on another port` : null;
+}
+
+/** Why the screenshot of a bug is not good, or null. The name is a path from `folder`, and stays inside it. */
+function screenshotProblem(name, folder) {
+  const outside = 'the screenshot must be a file inside the folder of the report, given from that folder, without ".."';
+  if (!filled(name) || /^([a-z]:|[\\/])/i.test(name) || name.split(/[\\/]/).includes('..')) return outside;
+  try {
+    const file = join(folder, name);
+    if (!statSync(file).isFile()) throw new Error('no file');
+    // A link could still lead out of the folder.
+    return realpathSync(file).startsWith(realpathSync(folder) + sep) ? null : outside;
+  } catch {
+    return `the screenshot "${name}" is not in the folder of the report`;
+  }
+}
+
+/** What is wrong with a test report, one line per mistake. `boardPort` is the port of the real board, `folder` holds the report's screenshots. */
+export function testReportProblems(report, { boardPort = 4317, folder }) {
+  if (!isObject(report)) return ['The report is not a JSON object'];
+  const p = [];
+  const text = (o, k, where = '') => {
+    if (!filled(o[k])) p.push(`${where}"${k}" is missing`);
+  };
+
+  for (const k of ['model', 'browser', 'summary', 'note']) text(report, k);
+  if (!/^[0-9a-f]{40}$/i.test(report.commit)) p.push('"commit" must be a full commit: 40 characters');
+  if (Number.isNaN(Date.parse(report.createdAt))) p.push('"createdAt" must be a date and time');
+  const url = urlProblem(report.url, boardPort);
+  if (url) p.push(url);
+
+  for (const k of ['brief', 'asked']) if (report[k] != null && !filled(report[k])) p.push(`"${k}" must be a text or null`);
+  if (report.brief != null && report.asked != null) p.push('The report has both "brief" and "asked": fill in one and set the other to null');
+  if (report.brief == null && report.asked == null) p.push('The report needs "brief" or "asked": what was tested');
+
+  if (!Array.isArray(report.runs)) p.push('"runs" must be a list, empty if no command was run');
+  else {
+    report.runs.forEach((r, i) => {
+      if (!isObject(r)) return p.push(`Run ${i + 1} is not an object`);
+      text(r, 'command', `Run ${i + 1}: `);
+      for (const k of ['passed', 'failed']) if (!Number.isInteger(r[k]) || r[k] < 0) p.push(`Run ${i + 1}: "${k}" must be a whole number, 0 or more`);
+    });
+  }
+  if (!Array.isArray(report.checked)) p.push('"checked" must be a list');
+  else report.checked.forEach((line, i) => { if (!filled(line)) p.push(`"checked" line ${i + 1} must be a text`); });
+  if (!Array.isArray(report.findings)) return [...p, '"findings" must be a list, empty if there are none'];
+
+  const titles = new Set();
+  report.findings.forEach((f, i) => {
+    if (!isObject(f)) return p.push(`Finding ${i + 1} is not an object`);
+    const where = `Finding ${i + 1}: `;
+    for (const k of ['title', 'plain', 'why']) text(f, k, where);
+    if (!Object.hasOwn(TEST_KINDS, f.kind)) p.push(`${where}"kind" must be one of ${Object.keys(TEST_KINDS).join(', ')}`);
+    if (!['open', 'resolved'].includes(f.status)) p.push(`${where}"status" must be open or resolved`);
+    if (filled(f.title)) {
+      if (titles.has(f.title.trim())) p.push(`Two findings have the title "${f.title.trim()}". Give each its own`);
+      titles.add(f.title.trim());
+    }
+    if (typeof f.plain === 'string' && f.plain.length > 300) p.push(`${where}"plain" is ${f.plain.length} characters; use at most 300`);
+    if (/[`\n]/.test(f.plain ?? '')) p.push(`${where}"plain" must be one or two sentences without code: no backtick and no new line`);
+    if (f.width != null && !WIDTHS.includes(f.width)) p.push(`${where}"width" must be ${WIDTHS.join(' or ')}`);
+
+    if (f.kind !== 'bug') {
+      for (const k of ['sure', 'seenTwice', 'evidence']) if (f[k] != null) p.push(`${where}"${k}" is only for a bug`);
+      return;
+    }
+    if (typeof f.sure !== 'boolean') p.push(`${where}"sure" must be true or false`);
+    const evidence = isObject(f.evidence) ? f.evidence : {};
+    if (evidence.screenshot != null) {
+      if (f.width == null) p.push(`${where}"width" must be ${WIDTHS.join(' or ')}: a screenshot shows a layout at one width`);
+      const shot = screenshotProblem(evidence.screenshot, folder);
+      if (shot) p.push(where + shot);
+    }
+    if (f.sure !== true) return;
+    const missing = (k, what) => p.push(`${where}a sure bug needs "${k}": ${what}. Without it, set "sure" to false`);
+    if (!filled(f.source)) missing('source', 'what says how it should work');
+    if (!Array.isArray(f.steps) || !f.steps.length || !f.steps.every(filled)) missing('steps', 'the steps from the start of the app');
+    if (!filled(f.expected)) missing('expected', 'what should have happened');
+    if (!filled(f.seen)) missing('seen', 'what happened');
+    if (f.seenTwice !== true) missing('seenTwice', 'true, seen two times, each after a fresh start');
+    if (!['error', 'test', 'screenshot'].some((k) => filled(evidence[k]))) missing('evidence', 'the error, the failing test or a screenshot');
+  });
+  return p;
+}
