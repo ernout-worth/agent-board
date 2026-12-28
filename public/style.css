@@ -91,10 +91,19 @@ button:disabled { opacity: .6; cursor: default; }
 .sync { display: flex; align-items: center; gap: .75rem; padding-bottom: .5rem; font-size: .87rem; }
 .sync .quiet { border-color: #52708a; }
 .sync .quiet:hover { background: #24496c; }
-.tabs { display: flex; gap: 1.5rem; padding: .75rem 1.25rem 0; }
+/* A row of tabs never wraps: what does not fit scrolls inside the row. The room around the links keeps the outline of the focus whole. */
+.tabs, .subtabs { display: flex; overflow-x: auto; white-space: nowrap; }
+.tabs { gap: 1.5rem; padding: .75rem 1.25rem 4px; }
 .tabs a { color: var(--soft); text-decoration: none; padding: .25rem 0 .35rem; border-bottom: 2px solid transparent; }
 .tabs a:hover { color: var(--ink); }
 .tabs a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--link); }
+/* The second row, for the screens of one tab: pills, so it never looks like the first (docs/design/second-tabs.md). */
+.subtabs { gap: .4rem; padding: .5rem 1.25rem 4px; }
+.subtabs[hidden] { display: none; }
+.subtabs a { color: var(--ink); text-decoration: none; padding: .15rem .8rem; border: 1px solid var(--line); border-radius: 1em; font-size: .93rem; }
+.subtabs a:hover { border-color: var(--link); }
+.subtabs a[aria-current] { background: var(--paper); border-color: var(--edge); font-weight: 600; }
+.subtabs .count { margin-left: .15rem; font-size: .87rem; }
 main { padding: 1rem 1.25rem 2rem; outline: none; }
 #problems { padding: 0 1.25rem; }
 .notice { background: var(--amber-bg); color: var(--amber); border-radius: 6px; padding: .5rem .75rem; margin-top: .75rem; }

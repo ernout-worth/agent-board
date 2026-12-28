@@ -1,0 +1,91 @@
+// The table of tabs (AB-141): which tabs a project has, what stands in each, and that every old address still opens its screen. Invented.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { route, state, viewsOf } from '../public/shared.js';
+import { TABS, tabRows, tabsOf } from '../public/tabs.js';
+
+const DOCS = ['adr', 'design', 'security'].map((id) => ({ id, name: id, docs: id === 'security' ? [{}] : [{}, {}] }));
+const all = { id: 'p', docs: DOCS, feedback: {}, releases: {}, tests: {} };
+const bare = { id: 'p', docs: [], feedback: null, releases: null };
+const shape = (tabs) => tabs.map((t) => [t.name, t.screens.map((s) => s.id)]);
+const hrefOf = (view) => `#/p/${view}`;
+/** The words of the link that is marked as current in a row, and how it is marked. */
+const marked = (row) => [...row.matchAll(/aria-current="(\w+)">([^<]*)/g)].map((m) => [m[2].trim(), m[1]]);
+
+test('a project with everything has the six tabs in order, each with its screens', () => {
+  assert.deepEqual(shape(tabsOf(all)), [
+    ['Home', ['home']],
+    ['Context', ['specs', 'adr', 'design', 'security']],
+    ['Board', ['board', 'stories']],
+    ['Input', ['feedback']],
+    ['Designs', ['designs']],
+    ['Tests & releases', ['tests', 'releases']],
+  ]);
+});
+
+test('without documents, feedback and releases there are four tabs, and Context has no second row', () => {
+  assert.deepEqual(shape(tabsOf(bare)), [['Home', ['home']], ['Context', ['specs']], ['Board', ['board', 'stories']], ['Designs', ['designs']]]);
+  assert.deepEqual(shape(tabsOf(undefined)), shape(tabsOf(bare)));
+  assert.equal(tabRows(tabsOf(bare), 'specs', hrefOf).second, '');
+});
+
+test('the last tab has the name of its one screen, and both names with two', () => {
+  const last = (d) => tabsOf(d).at(-1);
+  assert.equal(last({ ...bare, releases: {} }).name, 'Releases');
+  assert.equal(last({ ...bare, tests: {} }).name, 'Tests');
+  assert.equal(tabRows(tabsOf({ ...bare, releases: {} }), 'releases', hrefOf).second, '');
+  const both = last({ ...bare, releases: {}, tests: {} });
+  assert.equal(both.name, 'Tests & releases');
+  assert.deepEqual(both.screens.map((s) => s.name), ['Tests', 'Releases']);
+});
+
+test('the second row names its tab, counts the documents of ADR and Design system, and links each screen', () => {
+  const rows = tabRows(tabsOf(all), 'adr', hrefOf);
+  assert.equal(rows.label, 'Screens of Context');
+  assert.match(rows.second, /^<a href="#\/p\/specs">Specs<\/a><a href="#\/p\/adr" aria-current="page">ADR /);
+  assert.match(rows.second, />ADR <span class="count">2<\/span><\/a>/);
+  assert.match(rows.second, />Design system <span class="count">2<\/span><\/a>/);
+  assert.match(rows.second, />Security<\/a>/);
+  assert.match(rows.first, /<a href="#\/p\/specs" aria-current="true">Context<\/a>/);
+  assert.match(rows.first, /<a href="#\/p\/tests">Tests &amp; releases<\/a>/);
+});
+
+test('every old address opens the same screen, with its tab marked as current', () => {
+  state.projects = [{ id: 'p' }];
+  state.data = { ...all, tests: undefined };
+  const old = [
+    ['adr/0001-use-email.md', 'adr', 'Context'],
+    ['specs/board', 'specs', 'Context'],
+    ['design', 'design', 'Context'],
+    ['security', 'security', 'Context'],
+    ['feedback', 'feedback', 'Input'],
+    ['stories', 'stories', 'Board'],
+    ['releases', 'releases', 'Releases'],
+  ];
+  for (const [address, view, tab] of old) {
+    globalThis.location = { hash: `#/p/${address}` };
+    const r = route();
+    assert.equal(r.view, view, address);
+    assert.equal(r.item, address.split('/')[1] ?? null, address);
+    assert.deepEqual(marked(tabRows(tabsOf(state.data), r.view, hrefOf).first).map(([name]) => name), [tab], address);
+  }
+  state.data = bare;
+  for (const address of ['adr/0001-use-email.md', 'security', 'feedback', 'releases', 'tests', 'nothing']) {
+    globalThis.location = { hash: `#/p/${address}` };
+    assert.equal(route().view, 'home', address);
+  }
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'designs']);
+});
+
+test('the link to the page you are on is "page", the tab of another of its screens is "true"', () => {
+  assert.deepEqual(marked(tabRows(tabsOf(all), 'stories', hrefOf).first), [['Board', 'true']]);
+  assert.deepEqual(marked(tabRows(tabsOf(all), 'stories', hrefOf).second), [['Stories', 'page']]);
+  assert.deepEqual(marked(tabRows(tabsOf(all), 'board', hrefOf).first), [['Board', 'page']]);
+});
+
+test('a tab added after Designs and one at the end keep their place', () => {
+  const tab = (name, id) => ({ name, screens: [{ id, name, has: () => true }] });
+  const at = TABS.findIndex((t) => t.name === 'Designs');
+  const table = [...TABS.slice(0, at + 1), tab('Prototype', 'prototype'), ...TABS.slice(at + 1), tab('Team', 'team')];
+  assert.deepEqual(tabsOf(all, table).map((t) => t.name), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Prototype', 'Tests & releases', 'Team']);
+});

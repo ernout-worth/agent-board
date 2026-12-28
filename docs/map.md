@@ -56,7 +56,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
-Toont het werk in tabs en stuurt de klikken van de gebruiker naar de server.
+Toont het werk in zes tabs (Home, Context, Board, Input, Designs, Tests & releases) met hun schermen, een tweede rij voor een tab met meer dan een scherm, en stuurt de klikken van de gebruiker naar de server.
 - place: middle
 - steps: 3
 - technical: public/
@@ -188,6 +188,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D81 Team: Wie schrijft waar een pull request over gaat? De reviewer, in zijn rapport, in twee of drie zinnen voor iemand die het ticket niet kent. Het bord neemt niets over uit het ticket; bij een ouder rapport zegt het dat er nog geen samenvatting is.
 - D110 Gegevens op deze computer: Komen de stories van een prototype in een repository? Nee. Ze staan in data/, ook bij een besloten repository. Alleen wat een ticket ervan nodig heeft, staat in dat ticket, in de eigen repository van het project.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
+- D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]
