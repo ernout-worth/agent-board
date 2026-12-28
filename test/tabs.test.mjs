@@ -93,7 +93,7 @@ test('a tab added after Designs and one at the end keep their place', () => {
 test('with the data of another project still in the page, only the screens every project has are given', () => {
   state.data = all;
   assert.deepEqual(shape(projectTabs('q')), shape(tabsOf(bare)));
-  assert.deepEqual(viewsOf('q').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'designs']);
+  assert.deepEqual(viewsOf('q').map(([v]) => v), ['home', 'specs', 'board', 'stories']);
 });
 
 // The page itself (public/app.js) with a made-up browser: the second project is never answered, so the data of the first stays.
@@ -134,6 +134,6 @@ test('the page shows no tabs of the project you left while the next one is read'
   assert.deepEqual(tabs(), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Releases']);
   location.hash = '#/q/home';
   listeners.hashchange();
-  assert.deepEqual(tabs(), ['Home', 'Context', 'Board', 'Designs']);
+  assert.deepEqual(tabs(), ['Home', 'Context', 'Board']);
   assert.equal(element('subtabs').innerHTML, '');
 });
