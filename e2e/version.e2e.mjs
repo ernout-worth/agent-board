@@ -46,21 +46,23 @@ test('with nothing to lose the page loads the new version by itself, at the same
   await expect(page.locator('#version')).toBeEmpty();
 });
 
-test('with a typed idea the line with "Load it" shows, and the page loads when you click it', async ({ page }) => {
+test('with a text typed in "Add" the page does not load by itself, and it does once the panel is closed', async ({ page }) => {
   const board = {};
   await boardWith(page, board);
   await page.goto('/#/demo/feedback');
-  await page.locator('#idea-text').fill('An invented idea');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.locator('#add-text').fill('An invented idea');
   await markPage(page);
   board.mark = 'new-mark';
-  await refresh(page);
+  // The panel lies over the page, so the page is read as when you come back to it.
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('#version')).toContainText('The board has a new version');
   expect(await page.evaluate(() => window.stillThere)).toBe(true);
-  await expect(page.locator('#idea-text')).toHaveValue('An invented idea');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await expect(page.locator('#add-text')).toHaveValue('An invented idea');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Load it' }).click();
   await loadedAgain(page);
-  await expect(page.locator('#idea-text')).toHaveValue('');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 
 test('a board that has to be restarted says so, and the page stays', async ({ page }) => {

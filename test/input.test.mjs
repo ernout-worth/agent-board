@@ -49,6 +49,7 @@ test('reports and ideas come out as one list: new, then accepted or on its way, 
     [1, 'new', 'bug'], [2, 'new', 'feedback'], [3, 'accepted', 'feedback'], [4, 'accepted', 'idea'], [5, 'accepted', 'feedback'], [7, 'progress', 'feedback'], [6, 'done', 'bug'], [8, 'rejected', 'idea'],
   ]);
   const html = page();
+  assert.match(html, /<h1>Input<\/h1><p>Everything you and the users of Demo want from it/);
   assert.deepEqual(['new', 'open', 'done', 'rejected'].map((g) => rows(html, g)), [[1, 2], [3, 4, 5, 7], [6], [8]]);
   assert.deepEqual([1, 2, 4, 5, 6].map((n) => tagOf(html, n)), ['Bug', 'Feedback', 'Idea', 'Feedback', 'Bug']);
   assert.match(row(html, 1), /From the app, page Order · then/);
@@ -112,7 +113,7 @@ const element = (id) => {
 globalThis.document = { getElementById: element };
 globalThis.location = { hash: '#/demo/feedback' };
 const { hooks, state } = await import('../public/shared.js');
-await import('../public/feedback-tab.js');
+const { drawFeedback } = await import('../public/feedback-tab.js');
 Object.assign(hooks, { render() {}, load: async () => {} });
 
 const fire = (id, type, target) => Promise.all((element(id).on[type] ?? []).map((f) => f({ target: { id: '', value: '', dataset: {}, closest: () => null, ...target }, preventDefault() {} })));
@@ -166,6 +167,21 @@ test('an arrow moves a report past the next one you see, and the saved order kee
   const calls = await sent(() => click('view', '[data-fb]', { fb: 'down', n: '1' }));
   element('view').querySelectorAll = () => [];
   assert.deepEqual(calls, [['/api/projects/demo/feedback/order', { order: [2, 3, 1] }]]);
+});
+
+test('the buttons of the bar, "Show more" and "Show all" change what the page draws', async () => {
+  const d = { ...D, id: 'demo', columns: [], feedback: list([...Array.from({ length: SHOWN + 1 }, (_, i) => report(100 + i, ['kind:bug'])), added(4)]) };
+  state.data = d;
+  const drawn = () => drawFeedback(d, R);
+  await click('view', '[data-in-kind]', { inKind: 'idea' });
+  assert.match(drawn(), /data-in-kind="idea" aria-pressed="true"/);
+  assert.deepEqual(rows(drawn(), 'open'), [4]);
+  assert.deepEqual(rows(drawn(), 'new'), []);
+  await click('view', '[data-in-all]');
+  assert.match(drawn(), /data-in-kind="" aria-pressed="true"/);
+  assert.equal(rows(drawn(), 'new').length, SHOWN);
+  await click('view', '[data-in-more]', { inMore: 'new' });
+  assert.equal(rows(drawn(), 'new').length, SHOWN + 1);
 });
 
 test('"Add" sends the kind, the text and the part that were chosen; a refusal keeps them, and Cancel keeps nothing', async () => {

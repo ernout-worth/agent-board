@@ -252,6 +252,10 @@ For the lead to notice these buttons right away, it has to watch the board. It o
 Watch the board
 ```
 
+## Say what you want
+
+Everything you and the users of your product want from it stands in one list, on the tab **Input**: ideas, feedback and bug reports, each row with a tag that says which. What is new stands on top; there you click **Accept** or **Reject**. On what is accepted you click **Make ticket**, and it goes to the Board. To add something yourself, click **Add**, choose Idea, Feedback or Bug, type a sentence and, if you like, choose the part of the product. It becomes an issue in the project's private repository on GitHub, so write no names. A project with a public repository has no Input.
+
 ## See how it works
 
 **Context, Specs** shows how the project works, in three views: what it is made of, what happens when, and what goes in and out. You choose one at a time. “What is it made of” is one drawing that the board makes from the map: every part is a block, what is outside stands at the sides, and a line means that something goes from one to the other. Under it every line stands in words. On a phone you read the parts as a list. “What happens when” names every part of a step and who gives what to whom. The whole map as one drawing is folded at the bottom. Click a part to see what it does, what it never does, and where the exact text is. A module of the product has a page of its own, with its open questions, decisions, design rules and tickets. Yellow is what is still open.

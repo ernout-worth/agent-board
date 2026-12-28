@@ -7,10 +7,10 @@
 A. **Mergen.** De gebruiker keurt een pull request goed; de server kijkt alles opnieuw na en merget.
 B. **Fix vragen.** De gebruiker kiest bevindingen; de server bewaart die op deze computer en de lead stuurt ze door.
 C. **Een vraag beantwoorden.** De gebruiker kiest bij een brief in concept een optie of typt een antwoord; de server bewaart het op deze computer en de lead werkt de brief bij.
-D. **Idee typen.** De gebruiker typt een idee; de server zet het als issue in de besloten repository en bewaart op deze computer dat de lead het moet indelen.
+D. **Iets toevoegen.** De gebruiker typt een idee, feedback of bug; de server zet het als issue in de besloten repository en bewaart op deze computer dat de lead het moet indelen.
 E. **Een brief goedkeuren.** De gebruiker keurt een brief zonder open vragen goed; de server bewaart het op deze computer, de lead zet de brief op goedgekeurd en start de architect.
 F. **Idee indelen.** De lead hoort dat de gebruiker een idee typte, of de gebruiker zegt het in de chat; de lead deelt het in bij een open epic of laat het onder Geen epic. Het commando schrijft alleen het label epic:<nummer> naar GitHub, in een besloten repository.
-G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij een idee; de server kijkt na dat het een open idee is in een besloten repository en zet op hetzelfde issue het label status:ticket en IDEA-<nummer> voor de titel. Het idee staat daarna als kaart in Ready op Board, in de baan van zijn epic; de lead schrijft het ticket uit.
+G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij wat hij zelf toevoegde; de server kijkt na dat het een open idee is in een besloten repository en zet op hetzelfde issue het label status:ticket en IDEA-<nummer> voor de titel. Het idee staat daarna als kaart in Ready op Board, in de baan van zijn epic; de lead schrijft het ticket uit.
 H. **Een besluit laten wijzigen of een open vraag beantwoorden.** De gebruiker vraagt bij een ADR, een designregel of een besluit in de specs om een wijziging of intrekking, of beantwoordt een open vraag in de specs; de server bewaart het verzoek op deze computer en zet het, alleen bij een besloten repository, ook als issue daar. Het team maakt er een pull request van; een antwoord gaat mee met de pull request van een ticket dat de kaart toch wijzigt.
 I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected of Fix recommended.
 J. **Een keuze van de lead beantwoorden.** De gebruiker klikt op Home een antwoord van een keuze aan of typt er een; de server bewaart het op deze computer en de lead hoort het. Tot de lead het heeft verwerkt, staat de keuze onder "With the lead". De klik is het antwoord op die ene vraag, geen go voor meer.
@@ -87,11 +87,11 @@ Een eigen plek op het bord, boven de projecten, met in de balk het getal van wat
 - never: Voegt samen of keurt goed.
 
 ## Feedback
-De meldingen uit de app van een project in kolommen: Nieuw, Geaccepteerd, In behandeling, Klaar, en opgevouwen Afgewezen. De gebruiker accepteert of wijst af (met reden), bepaalt de volgorde van Geaccepteerd en maakt van een geaccepteerde melding met één klik een ticket op Board (hetzelfde issue, label status:ticket). Daarnaast een eigen kolom Ideeën: de ideeën van de gebruiker (issues met het label idea), per epic of onder Geen epic. Hij typt er een bij en maakt van een idee met één klik een ticket (IDEA-<nummer>, in de baan van zijn epic). Alleen als de repository besloten is, ook zonder meldingen of ideeën.
+Het scherm Input: de meldingen uit de app van een project en wat de gebruiker zelf toevoegt, in één lijst met drie soorten: idee, feedback en bug. Bovenaan wat nieuw is, dan wat geaccepteerd of onderweg is, en opgevouwen Klaar en Afgewezen. De lijst is te filteren op soort en module. De gebruiker accepteert of wijst een melding af (met reden), bepaalt de volgorde van de geaccepteerde meldingen en maakt met één klik een ticket op Board (hetzelfde issue, label status:ticket). Met de knop Add voegt hij een idee, feedback of bug toe; van wat hij zelf toevoegde maakt hij met één klik een ticket (IDEA-<nummer>, in de baan van zijn epic). Alleen als de repository besloten is, ook als de lijst leeg is.
 - place: in Pagina van het bord
-- technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, src/private-only.mjs, public/feedback.js
+- technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, src/private-only.mjs, public/input.js, public/feedback-tab.js
 - never: Toont meldingen of ideeën van een openbare repository.
-- from Gebruiker: een nieuw idee [D]
+- from Gebruiker: een nieuw idee, feedback of bug [D]
 - stories: AB
 
 ## Documenten
@@ -138,7 +138,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D10 Feedback: Staan de meldingen van mijn app op een openbare pagina? Nee. Alleen als GitHub zegt dat de repository besloten is; anders is er geen tab, ook niet met meldingen.
 - D16 Documenten: Waar komt de tab Security vandaan? Van docs/security.md op de standaardbranch van het project. Zonder dat bestand is er geen tab.
 - D14 Home en Specs: Kan ik op Home al mergen? Ja, met dezelfde controle en dezelfde vraag als in het paneel van het ticket. Kan het niet, dan staat de knop uit met de reden ernaast.
-- D12 Feedback: Kan een idee in een openbare repository terechtkomen? Nee. Alleen bij een besloten repository is er een kolom Ideeën. Een idee is een issue met het label idea; de epic staat erop als label epic:<nummer>.
+- D12 Feedback: Kan een idee in een openbare repository terechtkomen? Nee. Alleen bij een besloten repository is er een scherm Input. Een idee is een issue met het label idea; de epic staat erop als label epic:<nummer>.
 - D13 Server van het bord: Kan het bord een idee naar een openbare repository sturen? Nee. De functie die het naar GitHub schrijft weigert dat zelf, dus ook een directe aanroep van de server of een ander commando kan het niet.
 - D15 Home en Specs: Wanneer kan ik een brief op het bord goedkeuren? Als er geen vraag meer open staat en de lead al je antwoorden heeft verwerkt. Tot dan is de knop uit, met de reden erbij.
 - D17 Team: Maakt de lead een epic of een ticket van een idee? Nee. Hij deelt het alleen in bij een bestaand epic, of laat het onder Geen epic. Een ticket maken is de knop van de gebruiker.
