@@ -212,6 +212,7 @@ node team.mjs check-report web-shop 27
 node team.mjs role web-shop security on
 node team.mjs start architect web-shop map
 node team.mjs start architect web-shop lookback   # one look-back over what status lists under "For the architect"
+node team.mjs start architect web-shop prototype-stories   # the stories of the prototype, see "Prototype"
 node team.mjs start designer web-shop request 3   # a request from the board: architect for an ADR, designer for a design rule
 node team.mjs map web-shop
 node team.mjs new
@@ -335,12 +336,15 @@ A project can start with a prototype: an app you start, or loose screens. The bo
 node team.mjs prototype web-shop prototype        # this folder holds the prototype
 node team.mjs prototype web-shop none             # it has none
 node team.mjs check-prototype web-shop            # checks the newest stories, or a file you name after the project
+node team.mjs start architect web-shop prototype-stories   # the architect writes the stories
 ```
+
+The architect writes the stories: it reads the prototype on the last commit of its folder, so what is not committed does not count (a folder that is not in Git it reads as it is), and says per story what it does, where you find it and what the product already has. It changes nothing in the prototype or the project. You read them; is something not right, you tell the lead, and the architect writes a new version.
 
 The stories are in `data/<project>/prototype/stories/<n>.json`. Every version is a new file, the highest number counts and an older file never changes. Git ignores `data/`: the stories never go into a repository, also not a private one. The form, with invented values, is in `team/templates/prototype-stories.json`:
 
 - `commit` is the full commit of the prototype the stories were written on, or `null` when the folder is not in Git. Then `createdAt` and `model`.
-- `start` is how you start it: one to eight `steps`, each with a sentence (`text`) and the `command` you paste in the project's folder, or `null`. A command is one line of at most 200 characters without hidden characters. `port` is the port it runs on on this computer (1024 to 65535, not the board's or the demo's), or `null`. The file holds no address. `note` may be empty.
+- `start` is how you start it: one to eight `steps`, each with a sentence (`text`) and the `command` you paste, or `null`; you paste them one after another in one terminal that starts in the project's folder, so only the first command goes to the folder of the prototype. A command is one line of at most 200 characters without hidden characters. `port` is the port it runs on on this computer (1024 to 65535, not the board's or the demo's), or `null`. The file holds no address. `note` may be empty.
 - `epics` each have a `name`, one sentence `about` and `stories`.
 - A story has an `id` (`P1`, `P2`, without a dash, never used again), a `title` (at most 100 characters), one to eight lines `does` (at most 200 characters, no backtick), `where` you find it in the prototype, its `files` from the root of the repository, the `part` of `docs/map.md` or `null`, what the real `product` has (`state` `none`, `part` or `all`, `tickets`, `where` it was seen, `note`) and `gone` when the prototype no longer has it.
 - `shared` are files many stories use, `quiet` files whose change means nothing for a story. A folder there ends in `/`. Neither lists the whole folder of the prototype, and a file under `quiet` belongs to no story and not to `shared`. `note` says what could not be seen.
