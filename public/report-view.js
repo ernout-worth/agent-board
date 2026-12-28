@@ -62,11 +62,11 @@ function readPartHtml(x, key, given, outcome) {
 }
 
 /** A whole finding, or with `apart` only what the user reads: the rest then stands under "Notes for the agent", and its line can keep the focus. */
-export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null, yours = true, apart = false) {
+export function findingHtml(x, i, rep, key = 'f', given = null, outcome = null, yours = true, apart = false, note = '') {
   const label = outcomeLabel(outcome?.outcome);
   return `<details class="finding sev-${esc(x.severity)}" data-key="${key}${i}">
     <summary${apart ? ` id="finding-${key}${i}"` : ''}>${severityTagHtml(x, { answered: Boolean(given), yours })}${kindTagHtml(x)} <span>${esc(x.title)}</span>${x.status === 'resolved' ? ' <span class="tag">Resolved</span>' : ''}${label ? ` <span class="tag outcome">${esc(label)}</span>` : ''}${given ? ' <span class="tag state-done">Answered</span>' : ''}</summary>
-    ${readPartHtml(x, key, given, outcome)}
+    ${readPartHtml(x, key, given, outcome)}${note}
     ${apart ? '' : coderPartHtml(x, rep)}
   </details>`;
 }

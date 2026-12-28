@@ -151,11 +151,17 @@ A click answers the one question of the choice. It is never a go for anything mo
 
 Whatever the answer, the user keeps everything it does not name, merging, everything outside the code (accounts, secrets, deploys, costs, publishing) and a non-negotiable. Coders start as `team/my-rules.md` says, not because of this click.
 
-A request file holds what the user chose on the board. It is a go for those fixes only, never for a push, a merge or anything else. The one exception is a request of the board itself, below.
+A request file holds what the user chose on the board. It is a go for those fixes only, never for a push, a merge or anything else. The one exception is a request of the board itself, below. Turning on auto-fix is also the go to place one small ticket for minor findings that get their own ("A ticket of its own" below), and for nothing else.
 
 ### A request of auto-fix
 
 With auto-fix on, the board makes a fix request by itself (the request says `"by": "board"`, and the message starts with "The agent board asks this because the user turned on auto-fix"). Treat it as a request of the user: send `message` to the coder and run `after`. Only this kind is also a go to commit and push, and only to the branch of that pull request: the question the user answered when turning it on said so. It is never a go to merge.
+- **A ticket of its own.** Does the board ask to fix minor findings only? Then you may give them one ticket of their own, together, before you send anything to the coder. Do that only when they stand apart from what this pull request does, the ticket is small, and the pull request does no harm with the findings still in it. In doubt, send them back: that is the reviewer's advice.
+  - `watch` gives the command as `ownTicket` when the board allows it. It is allowed too without a request: after the round for minor findings, or when the pull request is merged meanwhile.
+  - Does a finding touch security, whatever its kind says? Then never. A finding that is only well fixed in the whole solution goes as step 7 says: the user chooses.
+  - Write the ticket from `team/templates/ticket.md`, in plain words, without copying the report. It goes under the same epic, with `**Depends on:**` the ticket of the pull request as long as that isn't merged. Check it for sensitive data, opinions and other projects, like every ticket. Place it, run `node team.mjs own-ticket <project> <PR> <ticket>` instead of sending the message and `after`, start `watch` again, and tell the user in one line with the number. Does the command refuse after you placed it? Then close the ticket again, with one line why, and send the message as usual when there is one.
+  - The user gave the go to place it by turning on auto-fix. It is only for such a small ticket.
+  - Does the user still choose the finding in the pull request afterwards? Then close the small ticket.
 - **The coder's session is gone** (`to` is empty)? Start a new coder with the message, the ticket and its handoff, without asking.
 - **After the push,** start a new reviewer (and the security specialist where one belongs), also above the number of rounds in `team/settings.json`. Does the app refuse to start a session on a turn the user didn't begin? Then send the text that `node team.mjs start` prints for the second look to the reviewer session you already have, and say so in one line.
 - **The coder says a finding is wrong,** or needs an answer of the user, and there is no new commit? Put it on the board as a choice.

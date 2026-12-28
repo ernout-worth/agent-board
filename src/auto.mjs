@@ -1,12 +1,11 @@
 // The two switches per project: auto-fix and auto-merge, in data/<project>/auto-merge/switch.json on this computer,
-// and next to it each attempt of auto-fix, fix-<pr>-<n>.json: n is 1 or 2, a file is never replaced by another attempt.
+// and next to it each attempt of auto-fix, fix-<pr>-<n>.json: n is the next free number, a file is never replaced by another attempt.
 // Only this module writes there, through src/store.mjs. Only a click of the user on the page sets a switch: there is no
 // command for it. The server reads the files of its projects at the start and keeps the switches itself after that, so
 // whatever changes a file while it runs never turns anything on: it turns both off. The same goes for a project that
 // joins later, and one that leaves the board has both off.
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { OF } from './auto-fix.mjs';
 import { writeFix } from './fixes.mjs';
 import { Refused } from './requests.mjs';
 import { createJson, saveJson } from './store.mjs';
@@ -220,7 +219,7 @@ export async function readAttempts(root, id) {
     } catch (e) {
       if (!(e instanceof SyntaxError)) throw e;
     }
-    if (n >= 1 && n <= OF && isAttempt(value, pr, n)) (attempts[pr] ??= []).push(value);
+    if (n >= 1 && isAttempt(value, pr, n)) (attempts[pr] ??= []).push(value);
     else {
       broken.add(pr);
       notices.push(`The board can’t read data/${id}/auto-merge/${name}, so it sends PR #${pr} back no more by itself.`);

@@ -1,6 +1,7 @@
 // Where a question of a review report stands, once the user answered it. Pure: no page, no disk.
 // The server, the page and the counts on the card and on Home all use this, so they say the same.
 // An answer belongs to the pull request and the title of the question, from whatever round.
+import { ownTicketOf } from './own-tickets.js';
 
 /** The branch an open pull request conflicts with, or null: also when GitHub has not said yet. It is no finding of a report and counts nowhere. */
 export const conflictBase = (pr) => (pr?.state === 'OPEN' && pr.mergeable === 'CONFLICTING' ? pr.baseRefName : null);
@@ -54,7 +55,7 @@ export const securityPicksOf = (report, current) => (current ? (report?.findings
 export function advisedPicks(card) {
   // While the review is about an older commit no fix can be asked, so nothing is advised.
   if (!card.reportCurrent) return { findings: [], securityFindings: [], conflict: false, important: false, count: 0 };
-  const mine = (card.report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, []) === 'plain');
+  const mine = (card.report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, []) === 'plain' && ownTicketOf(card, f) == null);
   const theirs = securityPicksOf(card.securityReport, card.securityCurrent);
   const now = ({ f }) => f.advice?.do === 'now';
   const [findings, security] = [mine.filter(now), theirs.filter(now)];
@@ -71,7 +72,7 @@ export function advisedPicks(card) {
 }
 
 /** Everything that is open on a card: the reviewer's findings and those of the security report. */
-export const allOpenOf = (card) => [...openFindingsOf(card.report, card.reviewAnswers), ...openSecurityOf(card.securityReport, card.securityCurrent)];
+export const allOpenOf = (card) => [...openFindingsOf(card.report, card.reviewAnswers).filter((f) => ownTicketOf(card, f) == null), ...openSecurityOf(card.securityReport, card.securityCurrent)];
 
 /**
  * The questions that stay under "Your decision": [{ finding, answer }]. `answer` is null for a question without one.

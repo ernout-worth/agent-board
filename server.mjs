@@ -201,7 +201,7 @@ async function projectData(project, force, wait, asked = null, send = new Map())
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
   // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
-  const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null,
+  const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null, ownTickets: demo ? demo.ownTickets(project.id) : null,
     blocked: !demo && unreadFor({ problems, mapUnread }), failed: await stuckOf(project) });
   notices.push(...fixing.notices);
   for (const [number, what] of fixing.send) send.set(number, what);
@@ -379,7 +379,7 @@ async function askBack(project, number) {
   if (!what) return null;
   const card = data.cards.find((c) => c.pr?.number === number);
   const fix = what.send?.request ?? boardRequest(card, what);
-  const attempt = what.send ? null : { pr: number, n: what.attempt, of: OF, headSha: fix.headSha, requestedAt: fix.requestedAt, minorOnly: what.points.minorOnly, request: fix };
+  const attempt = what.send ? null : { pr: number, n: what.n, of: OF, headSha: fix.headSha, requestedAt: fix.requestedAt, minorOnly: what.points.minorOnly, request: fix };
   if (!demo) return (await saveBoardRequest(here, project.id, attempt, fix)) ? null : 'failed';
   if (attempt) demo.attempt(attempt);
   demo.fixes[number] = fix;

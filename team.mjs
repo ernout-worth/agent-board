@@ -11,7 +11,7 @@ import { specQuestionsOf } from './public/decision.js';
 import { answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
-import { readFixes, writeFix } from './src/fixes.mjs';
+import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
@@ -25,6 +25,7 @@ import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ti
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
 import { mapFile, readProject, readSetup } from './src/project.mjs';
+import { ownTicketChoice, ownTicketRefusal, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
@@ -68,6 +69,7 @@ node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
 node team.mjs watch [project]            waits until the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board
 node team.mjs fix-sent <project> <PR number>
+node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
 node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
 node team.mjs wait <project> <PR number> off
 node team.mjs brief-done <project> <brief> <answer number | approve>
@@ -319,11 +321,16 @@ async function main() {
       githubReader(async (project) => {
         const fresh = Object.values(await readFixes(here, project.id)).filter((f) => f.status === 'new');
         if (!fresh.length) return [];
-        const { cards } = await readProject(project, here);
+        const { cards, auto, ownTickets, problems } = await readProject(project, here);
         const found = [];
         for (const fix of fresh) {
           const card = cards.find((c) => c.pr?.number === fix.pr);
-          if (card?.fix) found.push((fix.kind === 'reviewed' ? reviewedInstructions : fixInstructions)({ project, card, fix, boardDir: here.replaceAll('\\', '/') }));
+          if (card?.fix) {
+            const made = (fix.kind === 'reviewed' ? reviewedInstructions : fixInstructions)({ project, card, fix, boardDir: here.replaceAll('\\', '/') });
+            // Only when the command would not refuse it: then the request has minor findings only.
+            const allowed = !problems.length && !ownTicketRefusal({ card, cards, on: auto.fix.on, request: fix, records: ownTickets });
+            found.push(allowed ? { ...made, ownTicket: `node team.mjs own-ticket ${project.id} ${fix.pr} <ticket>` } : made);
+          }
           else await writeFix(here, project.id, { ...fix, status: 'outdated' });
         }
         return found;
@@ -394,6 +401,25 @@ async function main() {
     if (!fix) throw new Error(`There is no fix request for PR #${rest[1]}.`);
     await writeFix(here, project.id, { ...fix, status: 'sent', sentAt: new Date().toISOString() });
     console.log('Noted on the board.');
+  } else if (command === 'own-ticket') {
+    const project = projectOf(rest[0]);
+    if (rest.length !== 3 || !/^[1-9]\d*$/.test(rest[1])) throw new Error('Use: node team.mjs own-ticket <project> <PR number> <ticket>');
+    const pr = Number(rest[1]);
+    const { cards, auto, ownTickets, attempts, problems } = await readProject(project, here);
+    // What could not be read may be exactly what says no.
+    if (problems.length) throw new Error([REFUSED.unread, ...problems].join('\n'));
+    const card = cards.find((c) => c.pr?.number === pr);
+    if (!card) throw new Error(`PR #${pr} is not on the board of ${project.name}.`);
+    const target = findCard(cards, rest[2]);
+    // Read now: the board may have asked, or the lead may have sent it, while GitHub was read.
+    const request = (await readFixes(here, project.id))[pr] ?? null;
+    const refused = ownTicketRefusal({ card, cards, on: auto.fix.on, request, records: ownTickets, ticket: target?.number ?? null });
+    if (refused) throw new Error(refused);
+    const { record, removes } = ownTicketChoice(card, target.number, { request, attempts: attempts[pr] ?? [] });
+    // The record first: stopped in between, the board already leaves the request alone.
+    await saveOwnTicket(here, project.id, record);
+    if (removes) await removeFix(here, project.id, pr);
+    console.log(`${record.titles.length === 1 ? '1 minor finding of' : `${record.titles.length} minor findings of`} PR #${pr} ${record.titles.length === 1 ? 'has' : 'have'} ticket #${record.ticket} now.${removes ? ' The board’s request is gone.' : ''}`);
   } else if (command === 'wait') {
     const [id, number, ref, reason] = rest;
     const project = projectOf(id);

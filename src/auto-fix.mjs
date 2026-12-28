@@ -3,6 +3,7 @@
 // and at most two per pull request, and at most one of those is for minor findings only.
 import { fixRequest } from './actions.mjs';
 import { ticketTurn } from './turns.mjs';
+import { ownTicketOf } from '../public/own-tickets.js';
 import { conflictBase, placeOf, securityPicksOf } from '../public/review.js';
 
 export const OF = 2;
@@ -20,6 +21,12 @@ export const HELD = {
 
 export const noLeadText = (code) => `No lead has picked this up. Type /team ${code} in Claude.`;
 
+/** A request the lead's choice of a ticket took away before it was sent (D95): that attempt never happened. */
+const dropped = (card, a) => Boolean(a.minorOnly) && !a.withdrawn && Boolean(card.ownDropped?.includes(a.requestedAt));
+
+/** Which of the two an attempt is: its number without the ones before it that never happened. */
+const nthOf = (card, attempts, a) => a.n - attempts.filter((x) => x.n < a.n && dropped(card, x)).length;
+
 /** An important finding always goes back; a minor one only when its writer would fix it now. A question never does. */
 const goesNow = ({ f }) => f.severity === 'important' || (f.severity === 'minor' && f.advice?.do === 'now');
 
@@ -28,7 +35,7 @@ const goesNow = ({ f }) => f.severity === 'important' || (f.severity === 'minor'
  * and whether there is a conflict. `count` is 0 when there is nothing. `minorOnly`: no important finding and no conflict.
  */
 export function pointsNow(card) {
-  const mine = (card.report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, card.reviewAnswers ?? []) === 'plain').filter(goesNow);
+  const mine = (card.report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, card.reviewAnswers ?? []) === 'plain' && ownTicketOf(card, f) == null).filter(goesNow);
   const theirs = securityPicksOf(card.securityReport, card.securityCurrent).filter(goesNow);
   const conflict = Boolean(conflictBase(card.pr));
   const points = [...mine, ...theirs];
@@ -43,25 +50,29 @@ export function pointsNow(card) {
 
 /**
  * What the board does with a card that would be in "Your review": null (nothing to fix, or nothing to say),
- * { held } (why it stays with the user) or { send: the attempt to save the request of, or null for a new one, attempt, points }.
+ * { held } (why it stays with the user) or { send: the attempt to save the request of, or null for a new one, attempt, n, points }.
  * `attempts` are those of this pull request, oldest first; `request` is the request on disk for it, about any commit.
  */
 export function decide(card, attempts = [], request = null) {
   const points = pointsNow(card);
   if (!points.count) return null;
   // Saved but with no request: the board stopped in between, or the request is for this commit and would have the card in Building.
-  const here = attempts.find((a) => a.headSha === card.pr.headSha);
+  const here = attempts.find((a) => a.headSha === card.pr.headSha && !dropped(card, a));
   if (here?.withdrawn) return { held: HELD.withdrawn };
-  // By the highest number, not by how many files there are: a number is never used again.
+  // An attempt whose findings all have their own ticket never happened (D95): it doesn't count, and its request isn't saved again.
+  const counted = attempts.filter((a) => !dropped(card, a));
+  // By the highest number, not by how many files there are: a number is never used again, also not of one that doesn't count.
   const used = Math.max(0, ...attempts.map((a) => a.n));
-  if (!here && points.minorOnly && (attempts.some((a) => a.minorOnly) || used >= OF)) return null;
+  const done = used - (attempts.length - counted.length);
+  if (!here && points.minorOnly && (counted.some((a) => a.minorOnly) || done >= OF)) return null;
   if (card.fix?.kind === 'reviewed') return { held: HELD.reviewed };
   // A newer request on disk says that this attempt was saved already, and that the branch went back to its commit.
   if (here && request && !(Date.parse(request.requestedAt) < Date.parse(here.requestedAt))) return null;
-  if (!here && used >= OF) return { held: HELD.twice };
+  if (!here && done >= OF) return { held: HELD.twice };
   const waits = (card.waitsOn ?? []).map((d) => d.key ?? d.ref);
   if (waits.length) return { held: HELD.waits(waits.join(', ')) };
-  return { send: here ?? null, attempt: here?.n ?? used + 1, points };
+  // `attempt` is which one it is of the two, `n` the number of its file: not the same after an attempt that never happened.
+  return { send: here ?? null, attempt: here ? nthOf(card, attempts, here) : done + 1, n: here?.n ?? used + 1, points };
 }
 
 /** The request the board saves for a card that goes back: the same as "Fix selected" makes, marked as the board's. */
@@ -101,7 +112,7 @@ export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, cod
     if (!pr) continue;
     // A request of the board ends with its pull request: nothing of it is sent, said or copied after that.
     // One that was marked outdated (a reopened pull request) reaches nobody either, so the card goes by its reports again.
-    if (card.fix?.by === 'board' && (pr.state !== 'OPEN' || card.fix.status === 'outdated')) {
+    if (card.fix?.by === 'board' && (pr.state !== 'OPEN' || card.fix.status === 'outdated' || card.ownDropped?.includes(card.fix.requestedAt))) {
       const asked = card.turn?.line === 'a fix was asked for';
       card.fix = null;
       if (pr.state === 'OPEN' && card.column === 'building' && !pr.isDraft) card.column = card.reportCurrent ? 'review' : 'prereview';
@@ -109,7 +120,9 @@ export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, cod
     }
     const { fix } = card;
     const mine = attempts[pr.number] ?? [];
-    if (mine.length && pr.state !== 'MERGED') card.autoFix = { n: mine.at(-1).n, of: OF, attempts: mine.map(attemptView) };
+    // Numbered as they count: an attempt that never happened is not shown.
+    const shown = mine.filter((a) => !dropped(card, a)).map((a) => ({ ...a, n: nthOf(card, mine, a) }));
+    if (shown.length && pr.state !== 'MERGED') card.autoFix = { n: shown.at(-1).n, of: OF, attempts: shown.map(attemptView) };
     if (fix?.by === 'board' && fix.status === 'new' && now - Date.parse(fix.requestedAt) >= NO_LEAD_AFTER) card.noLead = noLeadText(code);
     if (!on || card.column !== 'review' || broken.has(pr.number)) continue;
     const what = decide(card, mine, fixes[pr.number] ?? null);
