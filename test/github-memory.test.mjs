@@ -312,3 +312,32 @@ test('when the lists cannot be read but the one pull request can, the page still
   assert.equal(card(data, 5).pr.state, 'MERGED');
   assert.ok(data.problems.some((p) => /HTTP 502/.test(p)), 'and says the rest could not be read');
 });
+
+test('what a click found is let go of once a reading that started later is in', async (t) => {
+  const { fake, dir, get, post } = await board(t, { start: ready() });
+  await report(dir);
+  const shown = await get();
+  const commit = (letter) => fake.set({ prs: [{ ...fake.state.prs[0], headRefOid: letter.repeat(40) }] });
+  // A click finds a new commit, so the board holds on to what GitHub said at that moment.
+  await commit('e');
+  const refused = await post('prs/5/reviewed', click(card(shown, 5)));
+  assert.equal(refused.status, 409, refused.text);
+  await commit('f');
+  assert.equal(card(await get('?refresh'), 5).pr.headSha, 'f'.repeat(40));
+});
+
+test('after a report is accepted the page shows it as accepted', async (t) => {
+  const { get, post } = await board(t, { start: { issues: [issue(9, { labels: { nodes: [{ name: 'feedback' }] } })] } });
+  await get();
+  const accepted = await post('feedback/9/accept', {});
+  assert.equal(accepted.status, 200, accepted.text);
+  assert.equal((await get()).feedback.items.find((i) => i.number === 9).column, 'accepted');
+});
+
+test('after an idea is made a ticket the page has its card', async (t) => {
+  const { get, post } = await board(t, { start: { issues: [issue(7, { title: 'Gift wrapping', labels: { nodes: [{ name: 'idea' }] } })] } });
+  assert.equal((await get()).cards.find((c) => c.number === 7), undefined);
+  const made = await post('ideas/7/ticket', {});
+  assert.equal(made.status, 200, made.text);
+  assert.ok((await get()).cards.find((c) => c.number === 7));
+});
