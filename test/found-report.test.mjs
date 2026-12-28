@@ -440,11 +440,7 @@ test('the card tells apart: at work, stopped without a report, stopped with a re
   const before = new Date(ago(120 * MINUTE));
   await utimes(w.own('5-security.json'), before, before);
   await w.put('sec', report({ headSha: OLD, summary: 'Another one.', findings: [] }), { leaf: '5-security.json' });
-  // With a security review the ticket waits in Pre-review for the new report (D59b), and says why it has none.
-  const waiting = (await w.read()).card;
-  assert.equal(waiting.column, 'prereview');
-  assert.match(view(waiting)[1], /Review is in, waiting for the security report/);
-  assert.match(view(waiting)[1], /Security report<\/h3><p class="tags">[^\n]*Security specialist has stopped, report not taken: it is about an older commit/);
+  assert.match(view((await w.read()).card)[1], /Your decision<\/h3><p class="tags">[^\n]*Security specialist has stopped, report not taken: it is about an older commit/);
 });
 
 test('a report of a reviewer that is still at work is not taken yet', async (t) => {

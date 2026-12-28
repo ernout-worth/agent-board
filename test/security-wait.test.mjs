@@ -48,7 +48,7 @@ test('every combination of ticket, role, session and the two reports stands in i
   let rows = 0;
   for (const sensitive of [true, false]) for (const roleOn of [true, false]) for (const started of [true, false]) {
     for (const review of ['missing', 'old', 'current']) for (const security of ['missing', 'old', 'current', 'unreadable']) {
-      const belongs = (sensitive && roleOn) || started || security !== 'missing';
+      const belongs = roleOn && (sensitive || started || security !== 'missing');
       const expected = review === 'current' && (!belongs || security === 'current') ? 'review' : 'prereview';
       const row = { sensitive, roleOn, started, review, security };
       const c = card(row);
@@ -71,11 +71,21 @@ test('after a new commit the card waits for both reports again', () => {
 });
 
 test('a pull request without a ticket waits for a specialist that is on it', () => {
-  const loose = { issues: [], prs: [pr([])] };
+  const loose = { issues: [], prs: [pr([])], roleOn: true };
   assert.equal(card(loose).column, 'review');
   assert.equal(card({ ...loose, started: true }).column, 'prereview');
   assert.equal(card({ ...loose, security: 'old' }).column, 'prereview');
   assert.equal(card({ ...loose, security: 'current' }).column, 'review');
+});
+
+test('with the role off nothing waits for what the specialist left, and the panel still shows its report', () => {
+  for (const over of [{ security: 'old' }, { security: 'unreadable' }, { started: true }]) {
+    const b = board({ sensitive: true, roleOn: false, ...over });
+    assert.equal(b.cards[0].column, 'review', JSON.stringify(over));
+    assert.equal(securityWaitOf(b.cards[0]), null);
+    assert.doesNotMatch(statusText({ name: 'P', ...b }), /waiting for the security report/);
+  }
+  assert.match(drawn(board({ security: 'old' })).panel, /<h3>Security report<\/h3>.*The PR has new commits since this report/s);
 });
 
 test('a bundle is sensitive when one of its tickets is', () => {

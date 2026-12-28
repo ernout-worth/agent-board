@@ -10,7 +10,7 @@ export const COLUMNS = [
   { id: 'brief', title: 'Brief', hint: 'Agree what it is, and what it is not' },
   { id: 'ready', title: 'Ready', hint: 'Written up, not started' },
   { id: 'building', title: 'Building', hint: 'An agent is on it' },
-  { id: 'prereview', title: 'Pre-review', hint: 'PR open, reviewer still to report' },
+  { id: 'prereview', title: 'Pre-review', hint: 'PR open, a report still to come' },
   { id: 'review', title: 'Your review', hint: 'Report is in, waiting for you' },
   { id: 'done', title: 'Done', hint: 'Merged or closed' },
 ];
@@ -127,10 +127,11 @@ export function checksState(checks = []) {
 export const reportIsCurrent = (report, pr) => Boolean(report && pr && report.headSha === pr.headSha);
 
 /**
- * Whether a security review belongs to a pull request (D59b): a sensitive ticket in a project with the security role on, or the
- * security specialist has a session or a report for it already. The one place that asks: the column and the ticket's panel go by it.
+ * Whether a security review belongs to a pull request (D59b). Only in a project with the security role on: then for a sensitive
+ * ticket, or when the security specialist has a session or a report for it already. With the role off nothing waits, also not
+ * for what is there. The one place that asks: the column and the ticket's panel go by it.
  */
-export const securityBelongs = ({ sensitive, roleOn, sessions, report, unreadable }) => Boolean((sensitive && roleOn) || sessions.length || report || unreadable);
+export const securityBelongs = ({ sensitive, roleOn, sessions, report, unreadable }) => Boolean(roleOn && (sensitive || sessions.length || report || unreadable));
 
 export function columnFor({ issue, pr, sessions, report, fix, securityReview = false, securityReport = null }) {
   const labels = issue?.labels ?? [];
