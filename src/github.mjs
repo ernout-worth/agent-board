@@ -518,10 +518,10 @@ export async function readRepo(repo, account) {
  * changes without the pull request changing) and the pull requests that changed since `since`.
  */
 export async function readChanged(repo, account, since) {
-  const changed = { field: 'issues', args: 'first:50,filterBy:{since:$since},orderBy:{field:UPDATED_AT,direction:ASC}', vars: { since } };
-  const epics = { field: 'issues', args: 'first:50,states:OPEN,labels:["epic"]' };
-  const open = { field: 'pullRequests', args: 'first:30,states:OPEN,orderBy:{field:CREATED_AT,direction:DESC}' };
-  const recent = { field: 'pullRequests', args: 'first:20,orderBy:{field:UPDATED_AT,direction:DESC}', enough: (nodes) => Date.parse(nodes.at(-1)?.updatedAt) < Date.parse(since) };
+  const changed = { field: 'issues', args: 'first:20,filterBy:{since:$since},orderBy:{field:UPDATED_AT,direction:ASC}', vars: { since } };
+  const epics = { field: 'issues', args: 'first:20,states:OPEN,labels:["epic"]' };
+  const open = { field: 'pullRequests', args: 'first:20,states:OPEN,orderBy:{field:CREATED_AT,direction:DESC}' };
+  const recent = { field: 'pullRequests', args: 'first:10,orderBy:{field:UPDATED_AT,direction:DESC}', enough: (nodes) => Date.parse(nodes.at(-1)?.updatedAt) < Date.parse(since) };
   const parts = Object.entries({ changed, epics, open, recent });
   const first = await ask(repo, account, parts.map(([as, q]) => `${as}: ${connection(q.field, q.args)}`).join(' '), { since });
   const [c, e, o, r] = await Promise.all(parts.map(([as, q]) => pages(repo, account, { ...q, first: first[as] })));

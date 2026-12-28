@@ -49,7 +49,7 @@ export function createMemory({ now = Date.now } = {}) {
     return { issues, prs, isPrivate: lists.isPrivate, ...files, external };
   }
 
-  return { read, forget: (id) => kept.delete(id) };
+  return { read };
 }
 
 /** The waits after failures in a row, in seconds. The last one stays. */

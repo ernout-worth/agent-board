@@ -50,6 +50,7 @@ if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects
 
 const github = new Map(); // project id -> { data, readAt, error, pending }
 const memory = createMemory();
+const LIMIT = 'GitHub’s limit is used up';
 // With little left of GitHub's limit, a page is read this often.
 const SPARING_MS = 5 * 60_000;
 
@@ -116,7 +117,7 @@ async function projectData(project, force, wait, asked = null) {
   notices.unshift(...(local.notices ?? []));
   const until = !demo && project.repo ? limitUntil(project.account) : null;
   // The used up limit is said once, with how old the page is, and not again in GitHub's own words.
-  if (until) problems.push(`GitHub’s limit is used up: the board asks again at ${clock(until)}. ${gh.readAt ? `What you see of GitHub was read at ${clock(gh.readAt)}.` : 'Nothing of this project has been read from GitHub yet.'}`);
+  if (until) problems.push(`${LIMIT}: the board asks again at ${clock(until)}. ${gh.readAt ? `What you see of GitHub was read at ${clock(gh.readAt)}.` : 'Nothing of this project has been read from GitHub yet.'}`);
   else if (gh.error) problems.push(gh.error);
   const mapUnread = gh.data?.mapUnread ?? null;
   if (mapUnread) problems.push(mapUnread);
@@ -197,7 +198,6 @@ async function changeProjects(action, body) {
     if (!projects.some((p) => p.id === body.id)) throw new Refused('That project is not on the board.');
     projects = usable(await saveProjects(file, (list) => list.filter((p) => p.id !== body.id)));
     github.delete(body.id);
-    memory.forget(body.id);
     return { message: 'Removed from the board.' };
   }
   if (action === 'new') {
@@ -217,7 +217,6 @@ async function changeProjects(action, body) {
     throw new Refused(e.message);
   }
   github.delete(project.id);
-  memory.forget(project.id);
   // Read it once before it is saved, so a project that can't be read never gets on the board.
   const entry = await fromGitHub(project, true);
   if (entry.error) {
@@ -264,7 +263,8 @@ async function act(project, number, action, body) {
   const data = await projectData(project, false, false, asked);
   // A map that could not be read changes nothing about a pull request, so it stops no click.
   const local = action === 'withdraw' || action === 'answer';
-  const stops = data.problems.find((p) => p !== data.mapUnread && !(local && limitUntil(project.account)));
+  // Nor does a used up limit stop what stays on this computer.
+  const stops = data.problems.find((p) => p !== data.mapUnread && !(local && p.startsWith(LIMIT)));
   if (stops && !demo) throw new Refused(stops);
   const card = data.cards.find((x) => x.pr?.number === number);
   if (!card) throw new Refused(`PR #${number} is not on this board.`);

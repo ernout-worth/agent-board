@@ -6,7 +6,7 @@ import { after } from 'node:test';
 import './no-github.mjs';
 
 // The server's input closes when the test run is gone, also one that was killed, and that ends the server.
-const END_WITH_US = "data:text/javascript,process.stdin.on('end',()=>process.exit()).resume()";
+export const END_WITH_US = "data:text/javascript,process.stdin.on('end',()=>process.exit()).resume();process.stdin.unref?.()";
 
 const askComputer = () => new Promise((resolve, reject) => {
   const s = createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
