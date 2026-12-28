@@ -170,7 +170,7 @@ test('the instructions for changing, withdrawing and answering name the file the
   assert.equal(answer.path, 'docs/map/AB-100.md');
   assert.match(told(answer), /whose line is `Shop: How late\?`.*in a new file in `docs\/map\/`, named after its number \(D230 goes in `docs\/map\/D230\.md`\)/s);
   assert.match(told(answer), /in `docs\/map\/AB-100\.md`/);
-  assert.match(requestInstructions({ project, request: answer, boardDir: '/b' }).message, /new file in `docs\/map\/`/);
+  assert.doesNotMatch(requestInstructions({ project, request: answer, boardDir: '/b' }).message, /new file/);
 });
 
 test('in a project with one map file a request is what it was', () => {
