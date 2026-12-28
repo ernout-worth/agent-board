@@ -1,5 +1,5 @@
 # Wanneer het bord ververst
-1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten, wat er onder het pad van een omgeving is samengevoegd en de kaart van het project.
+1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten, wat er onder het pad van een omgeving is samengevoegd en de kaart van het project. Heeft niemand een project tien minuten gelezen, dan leest de server het uit zichzelf, ook zonder open pagina.
 2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken en rapporten in de map data.
 3. **Tonen.** De pagina zet alles in tabs, per project.
 
@@ -46,6 +46,7 @@ Leest alles, voegt het samen en schrijft alleen na een klik.
 - to GitHub: van een idee een ticket maken [G]
 - to GitHub: een verzoek als issue, alleen bij een besloten repository [H]
 - to Pagina van het bord: alles per project [3]
+- to Gegevens op deze computer: wanneer een ticket van kolom wisselde en een conflict had [1]
 - to Gegevens op deze computer: fixverzoeken [B]
 - to Gegevens op deze computer: antwoorden bij een brief [C]
 - to Gegevens op deze computer: nieuwe ideeën voor de lead [D]
@@ -99,7 +100,7 @@ De tab Releases, voor een project met docs/releases.md: het document, en per omg
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, en de stories van een prototype.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, en de stories van een prototype, en per ticket de tijden: wanneer het van kolom wisselde, wie er aan zet was en wanneer zijn pull request een conflict had.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.
@@ -186,6 +187,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D68 Team: Hoe weet de tester hoe hij een project start? Uit docs/testing.md in de repository van het project: start met verzonnen gegevens, breedtes, commando's en wat hij nooit opent. Zonder dat document test hij niet.
 - D81 Team: Wie schrijft waar een pull request over gaat? De reviewer, in zijn rapport, in twee of drie zinnen voor iemand die het ticket niet kent. Het bord neemt niets over uit het ticket; bij een ouder rapport zegt het dat er nog geen samenvatting is.
 - D110 Gegevens op deze computer: Komen de stories van een prototype in een repository? Nee. Ze staan in data/, ook bij een besloten repository. Alleen wat een ticket ervan nodig heeft, staat in dat ticket, in de eigen repository van het project.
+- D124 Server van het bord: Leest het bord GitHub als er geen pagina openstaat? Ja, elke tien minuten, alleen om op deze computer te noteren in welke kolom een ticket staat en of het een conflict heeft. Op GitHub verandert het niets.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]

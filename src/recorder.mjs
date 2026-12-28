@@ -1,0 +1,157 @@
+// Writes down what the board sees, in data/<project>/numbers/, and keeps one clock that reads the projects when no page is
+// open. Only the server makes a recorder, so the demo and team.mjs write nothing. It only reads GitHub.
+import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { readFixes } from './fixes.mjs';
+import { saveJson } from './store.mjs';
+import { addConflicts, updateTimes } from './ticket-times.mjs';
+
+/** Every project is read once in this time, by a page or else by the clock. */
+export const EVERY = 10 * 60_000;
+/** A look within this time of the last one belongs to the same stretch of looking. */
+const STRETCH = 30 * 60_000;
+
+/** The JSON of a file, undefined when there is none, null when it is there and is not what `ok` expects. */
+async function readOwn(file, ok) {
+  let text;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (e) {
+    return e.code === 'ENOENT' ? undefined : null;
+  }
+  try {
+    const value = JSON.parse(text);
+    return ok(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+const isTicketFile = (v) => Array.isArray(v?.turns) && Array.isArray(v.conflicts) && v.turns.every((l) => l?.at && l.column);
+const isLooked = (v) => Number.isFinite(Date.parse(v?.began)) && Array.isArray(v.stretches);
+
+/**
+ * `root` is the board's folder. `projects()` gives the projects now, and `read(project)` reads one as for an open page,
+ * which ends in `look`. `now`, `every`, `setTimer` and `clearTimer` are there for the tests.
+ */
+export function createRecorder({ root, projects, read, every = EVERY, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, log = console.error }) {
+  const lastLook = new Map(); // project id -> when it was last written down
+  const lastTry = new Map(); // project id -> when the clock last tried
+  const newest = new Map(); // project id -> when the newest reading that was written down started
+  const queue = new Map(); // project id -> the look that is running
+  const said = new Map(); // project id -> the notices of the last reading that was written down
+  let timer = null;
+  let running = false;
+
+  async function write(project, { cards, issues = [], prs = [] }) {
+    const at = now();
+    const dir = join(root, 'data', project.id, 'numbers');
+    const tickets = join(dir, 'tickets');
+    await mkdir(tickets, { recursive: true });
+    const notices = [];
+    const broken = (path) => notices.push(`The times in data/${project.id}/numbers/${path} can’t be read. The board adds nothing to that file and leaves it as it is.`);
+    const looked = await readOwn(join(dir, 'looked.json'), isLooked);
+    if (looked === null) broken('looked.json');
+    const began = looked ? Date.parse(looked.began) : at;
+    const known = new Set((await readdir(tickets)).filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -5)));
+    const byNumber = new Map(issues.map((i) => [i.number, i]));
+    const fixes = await readFixes(root, project.id);
+
+    const save = async (id, change) => {
+      const path = join(tickets, `${id}.json`);
+      const file = known.has(id) ? await readOwn(path, isTicketFile) : undefined;
+      if (file === null) return broken(`tickets/${id}.json`);
+      const next = change(file ?? null);
+      if (next) await saveJson(path, next);
+    };
+
+    for (const card of cards) {
+      if (card.id.startsWith('brief-')) continue;
+      let reportAt = null;
+      if (card.pr) {
+        reportAt = await stat(join(root, 'data', project.id, 'reviews', `${card.pr.number}.json`)).then((s) => Math.round(s.mtimeMs), () => null);
+        // A report that is there but could not be read says nothing about the column, so nothing is written for this ticket.
+        if (reportAt != null && !card.report) continue;
+      }
+      await save(card.id, (file) => updateTimes(file, card, { now: at, began, issue: byNumber.get(card.number), prs, reportAt, fix: card.pr ? fixes[card.pr.number] : null }));
+    }
+
+    // A pull request without an issue leaves the board when it is closed, and its conflict ends all the same.
+    const onBoard = new Set(cards.map((c) => c.id));
+    for (const pr of prs.filter((p) => p.state !== 'OPEN' && known.has(`pr-${p.number}`) && !onBoard.has(`pr-${p.number}`))) {
+      await save(`pr-${pr.number}`, (file) => {
+        const conflicts = file && addConflicts(file.conflicts, [pr], at);
+        return conflicts && conflicts !== file.conflicts ? { ...file, conflicts } : null;
+      });
+    }
+
+    if (looked !== null) {
+      const stretches = looked?.stretches ?? [];
+      const last = stretches.at(-1);
+      const since = last ? at - Date.parse(last.until) : Infinity;
+      // Within a minute there is nothing to add: an open page reads every few seconds.
+      if (!(since >= 0 && since < 60_000)) {
+        const time = new Date(at).toISOString();
+        const next = since <= STRETCH ? [...stretches.slice(0, -1), { ...last, until: time }] : [...stretches, { from: time, until: time }];
+        await saveJson(join(dir, 'looked.json'), { began: new Date(began).toISOString(), stretches: next });
+      }
+    }
+    lastLook.set(project.id, at);
+    return notices;
+  }
+
+  /**
+   * Writes down one reading of GitHub that went well. `startedAt` is when it began: an older reading that ends later than a
+   * newer one is left out. Gives the lines for the project's notices; it never throws.
+   */
+  function look(project, { startedAt = now(), ...data }) {
+    const run = (queue.get(project.id) ?? Promise.resolve()).then(async () => {
+      // A broken file is still broken for the page that asked with the older reading.
+      if (startedAt < (newest.get(project.id) ?? 0)) return said.get(project.id) ?? [];
+      newest.set(project.id, startedAt);
+      try {
+        const notices = await write(project, data);
+        said.set(project.id, notices);
+        return notices;
+      } catch (e) {
+        log(e);
+        return [`The board could not write down the times of this project: ${e.message}`];
+      }
+    });
+    queue.set(project.id, run);
+    return run;
+  }
+
+  /** Reads every project that nobody read in the last `every`. One round at a time, and one that fails does not stop the others. */
+  async function round() {
+    if (running) return;
+    running = true;
+    try {
+      for (const project of await projects()) {
+        if (!project.repo) continue;
+        const seen = Math.max(lastLook.get(project.id) ?? -Infinity, lastTry.get(project.id) ?? -Infinity);
+        if (now() - seen < every) continue;
+        lastTry.set(project.id, now());
+        try {
+          await read(project);
+        } catch (e) {
+          log(e);
+        }
+      }
+    } catch (e) {
+      log(e);
+    } finally {
+      running = false;
+    }
+  }
+
+  return {
+    look,
+    round,
+    // It looks more often than it reads, so a project is never much longer than `every` without a reading.
+    start: () => (timer ??= setTimer(round, Math.ceil(every / 10))),
+    stop: () => {
+      if (timer != null) clearTimer(timer);
+      timer = null;
+    },
+  };
+}
