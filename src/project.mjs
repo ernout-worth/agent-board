@@ -72,10 +72,11 @@ export async function readLocal(project, root, projects = [project]) {
  * into data/, so `local` changes too). `take` false when GitHub did not say what the newest commits are.
  */
 export async function buildWithReports({ project, root, gh, local, take = true }) {
-  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), ...more });
+  const map = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
+  // `map` of GitHub is not what `buildBoard` takes: it gets the text of the map that is shown, for the modules.
+  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, ...more });
   const board = build();
   if (!take || !local.reviewSessions?.length) return board;
-  const map = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
   const taken = await takeReports({ root, id: project.id, cards: board.cards, sessions: local.reviewSessions, partsOf: (card) => partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card) });
   Object.assign(local, {
     reports: { ...local.reports, ...taken.reports },

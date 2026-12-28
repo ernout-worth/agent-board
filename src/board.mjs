@@ -2,6 +2,7 @@
 // Pure functions only: no network, no disk. The tests cover this file.
 import { isLoneFeedback, isTicket } from './feedback.mjs';
 import { isIdea, isLoneIdea } from './ideas.mjs';
+import { mapWithModules, partsOf } from '../public/parts.js';
 import { roleOf } from './session-titles.mjs';
 import { briefTurn, ticketTurn } from './turns.mjs';
 
@@ -164,7 +165,8 @@ export const securityPr = (s) => (roleOf(s).job === 'securityReview' ? roleOf(s)
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {} }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, mapText = null }) {
+  const about = mapWithModules(mapText);
   // Where the reviewer and the security specialist of a pull request are, and whether their report came out of their own folder. Only there when there is something to say.
   const reviewOf = (pr) => ({
     // 'done': that session is finished with an earlier round, so there is nothing to show, and nobody is on the new one.
@@ -251,6 +253,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         reviewAnswers: pr ? reviewAnswers[pr.number] ?? [] : [],
         outcomes: pr ? outcomes[pr.number] ?? [] : [],
         sensitive: isSensitive(issue),
+        // Only on a project with modules on its map.
+        ...(about && { parts: partsOf(issue.body, about.map) }),
         securityReport: pr ? security[pr.number] ?? null : null,
         securityCurrent: reportIsCurrent(pr ? security[pr.number] : null, pr),
         securitySessions: securityOf(pr),

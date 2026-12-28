@@ -97,6 +97,19 @@ function answerFrom({ map, requests, running, body, now }) {
   return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'answer', tab: 'specs', path: MAP_FILE, version: map.version ?? null, question: asked.item, title, choice: picked?.text ?? null, advised: Boolean(picked?.advised), own, text: picked?.text ?? own, at: now.toISOString(), issue: null, pr: null, status: 'new' };
 }
 
+/** A click on "Ask for a short version": the document is as the page showed it, has none, and nobody is at it already. */
+function shortFrom({ docs, requests, running, body, now }) {
+  const { tab, path, version } = body;
+  if (tab !== 'adr' && tab !== 'design') throw new Error('A short version is for an ADR or a design rule.');
+  const doc = docs.find((t) => t.id === tab)?.docs.find((x) => x.path === path);
+  if (!doc) throw new Error('This document is not there any more. Read the page again.');
+  if (doc.version !== version) throw new Error('The document changed since you opened it. Read it again.');
+  if (doc.short?.state !== 'none') throw new Error('This document has a short version already, or could not be read. Read the page again.');
+  if (requests.some((r) => r.tab === tab && r.path === path && running(r))) throw new Error('This document already has a request. Wait until its pull request is merged or closed.');
+  if (tab === 'adr' && requests.some((r) => r.tab === 'specs' && r.linked === path && running(r))) throw new Error('A decision in the specs links to this ADR and already has a request. Wait until its pull request is merged or closed.');
+  return { n: Math.max(0, ...requests.map((r) => r.n)) + 1, kind: 'short', tab, path, version, title: doc.title, text: 'Write a short version at the top of the file.', at: now.toISOString(), issue: null, pr: null, status: 'new' };
+}
+
 /**
  * Checks a click on fresh data and makes the request to save, or throws with the reason in plain words.
  * `docs` are the tabs of the project as GitHub has them now; `map` is its docs/map.md; `requests` the ones on disk; `prs` the pull requests.
@@ -107,6 +120,7 @@ export function requestFrom({ docs = [], map = null, requests = [], prs = [], bo
   const { kind, tab, path, version } = body;
   const running = (r) => RUNNING.includes(requestState(r, prs));
   if (kind === 'answer') return answerFrom({ map, requests, running, body, now });
+  if (kind === 'short') return shortFrom({ docs, requests, running, body, now });
   if (!TAB_KINDS[tab]) throw new Error('Open a document on the ADR or Design system tab, or a decision on the Specs tab, first.');
   if (kind === 'withdraw' && tab === 'design') throw new Error('A design rule can be changed or deleted, not withdrawn.');
   if (kind === 'delete' && tab === 'adr') throw new Error('An ADR is never deleted. Choose Change, or Withdraw.');
@@ -156,6 +170,20 @@ export function requestInstructions({ project, request, boardDir }) {
         request.choice ? `They chose "${request.choice}"${request.advised ? ' (the option the team advised)' : ' (not the option the team advised)'}.` : `They wrote their own answer, in their words: ${request.own}`,
         ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
         `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that moves this question to the decisions, and for nothing else.`,
+      ].join('\n'),
+      after: `node team.mjs request-taken ${project.id} ${request.n}`,
+    };
+  }
+  if (request.kind === 'short') {
+    return {
+      kind: 'request',
+      project: project.id,
+      n: request.n,
+      message: [
+        `The user asked on the agent board for a short version of a document: "${request.title}".`,
+        `Tab: ${TAB_NAMES[request.tab]}. File: \`${request.path}\`${link(request.path)}.`,
+        ...(request.issue ? [`It is also issue #${request.issue} in the project's private repository: the pull request says \`Closes #${request.issue}\`.`] : []),
+        `Follow "A request from the board" in \`${boardDir}/team/roles/lead.md\`. This is the go for one pull request that does exactly this, and for nothing else.`,
       ].join('\n'),
       after: `node team.mjs request-taken ${project.id} ${request.n}`,
     };

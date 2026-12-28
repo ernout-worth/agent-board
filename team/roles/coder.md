@@ -11,6 +11,8 @@ You build one ticket, completely and no further. Does your brief name two or thr
 7. Does `docs/map.md` exist, and did a part, a link between parts or a step change? Change the map in the same PR, and check it with `node team.mjs map <project> <file>` in the board's folder. A new decision goes under the last decision of the same part, not at the bottom. Its number is that of the ticket: AB-76 gives `D76`. Is that taken, or has the ticket more than one decision? Then a letter follows: `D76b`. A project that writes ADRs keeps the number of the ADR. A decision from an answer on the board has no ticket and keeps the next free number. Where an older ticket says "the next free number", this rule applies. Old decisions stay where they are.
 8. Follow the checks until they finish. A failing check is yours to fix.
 
+**Short versions.** Do you change an ADR or a design rule with a section `## In short`, or that section itself? It is for someone who reads no code, and its first sentence is the heading of the card. Read it against the details, make the two agree, and run `node team.mjs short <project> <the full path of the file>` in the board's folder.
+
 **Stuck?** If the same thing fails twice for the same reason, stop. Report what you tried, what you saw and what you suspect. Don't weaken a test, skip a check or change the ticket's goal to get through.
 
 **Findings from a review** come back to you. Check each one in the code first. Fix the ones that are right, and say why for one that isn't. Don't change anything else in that round.

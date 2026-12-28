@@ -311,6 +311,28 @@ test('a pull request of two tickets: the builder of either one is its builder', 
   assert.equal(await exists(w.own()), false);
 });
 
+test('through the board that takes reports over, the modules, plans, answers, approvals and unread sessions still arrive', async (t) => {
+  const w = await world(t);
+  await w.session('rev', REVIEW);
+  await w.put('rev', report());
+  process.env.AGENT_BOARD_SESSIONS = w.sessions;
+  const map = { text: '# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop, module\n', url: 'u' };
+  const issues = [{ ...ISSUE, body: 'Part: Cart' }, { ...ISSUE, number: 3, title: 'A-2 · Two', body: 'Part: Cart' }];
+  const brief = (slug, status) => ({ slug, name: slug, status, body: '## Why\nBecause.', updatedAt: '2026-06-01T00:00:00Z', files: [] });
+  const build = async (take, found = true) => {
+    const local = { ...(await readSessions(w.project)), ...(await readReports(w.boards)), found, notices: [], fixes: {}, briefs: [brief('planned', 'approved'), brief('answered', 'draft'), brief('yes', 'draft')], plans: [{ slug: 'planned' }], answers: { answered: [{ status: 'new', question: 'q', at: '2026-06-01T00:00:00Z' }] }, approvals: { yes: { status: 'new', at: '2026-06-01T00:00:00Z' } } };
+    const { cards } = await buildWithReports({ project: { id: 'p', repo: 'x/y', dir: w.project }, root: w.root, gh: { issues, prs: [PR], map }, local, take });
+    return Object.fromEntries(cards.map((c) => [c.id, c]));
+  };
+  for (const take of [false, true]) {
+    const cards = await build(take);
+    assert.equal(cards['2'].column, take ? 'review' : 'prereview');
+    assert.deepEqual([cards['2'].parts.parts, cards['3'].parts.parts], [['Cart'], ['Cart']], `take ${take}`);
+    assert.deepEqual(['planned', 'answered', 'yes'].map((x) => cards[`brief-${x}`].turn.line), ['the plan is written, the tickets are not placed yet', 'working in your answers', 'approved, the architect has not started'], `take ${take}`);
+    assert.equal((await build(take, false))['3'].turn.unknown, true, `take ${take}`);
+  }
+});
+
 test('a round that can’t be saved gives a notice with the board’s data too', async (t) => {
   const w = await world(t);
   await w.session('rev', REVIEW);

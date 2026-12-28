@@ -110,13 +110,13 @@ test('after "Fix selected" the panel keeps its form, and after "Withdraw" the po
     await press(page, page.locator('#fix'));
     await expect(heading).toBeFocused();
     await expect(page.getByText('You asked for a fix')).toBeVisible();
-    await expect(page.locator('.panel-head .tag')).toHaveText('Building');
+    await expect(page.locator('.panel-head .tag[class*="state-"]')).toHaveText('Building');
     await expect(page.locator('#approve')).toBeDisabled();
     await expect(page.locator('#approve')).toHaveAccessibleDescription(/A fix was asked for on this commit\. Withdraw the fix request first\./);
     await press(page, page.locator('#withdraw'));
     await expect(heading).toBeFocused();
     await expect(page.locator('#fix')).toBeVisible();
-    await expect(page.locator('.panel-head .tag')).toHaveText('Your review');
+    await expect(page.locator('.panel-head .tag[class*="state-"]')).toHaveText('Your review');
     expect(await page.evaluate(() => { const p = document.getElementById('panel'); return p.scrollWidth - p.clientWidth; })).toBe(0);
   }
 });

@@ -113,9 +113,10 @@ async function projectData(project, force, wait) {
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
+  const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
   // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
   const board = demo
-    ? buildBoard({ repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans) })
+    ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans) })
     : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !gh.error) });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !gh.error) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
@@ -140,7 +141,7 @@ async function projectData(project, force, wait) {
     // The same when only the releases document could not be read.
     releases: releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withTickets(releases, { cards: board.cards, epics: board.epics, prs }),
     feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
-    map: mapOf(project, map, local.mapDraft, mapUnread),
+    map: shownMap,
     mapUnread,
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
     briefs: local.briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),

@@ -11,6 +11,7 @@ import { answerInstructions, approveInstructions, choiceInstructions, fixInstruc
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
+import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
@@ -49,6 +50,7 @@ node team.mjs start architect <project> map
 node team.mjs start architect <project> prototype-stories   the architect writes the stories of the prototype
                                         add: --lead <your model> <your effort>
 node team.mjs map <project> [file]         checks the map of the specs
+node team.mjs short <project> <file>       writes the line "Short text checked" under "## In short" of an ADR or design rule
 node team.mjs security <project> [file]    checks the threat model in docs/security.md
 node team.mjs start security <project> threat-model
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
@@ -130,6 +132,10 @@ async function main() {
     const map = parseMap(text);
     if (map.problems.length) throw new Error(`The map is not right yet:\n${map.problems.map((p) => `- Line ${p.line}: ${p.text}`).join('\n')}`);
     console.log(mapSummary(map));
+  } else if (command === 'short') {
+    projectOf(rest[0]);
+    if (rest.length !== 2) throw new Error('Use: node team.mjs short <project> <file>');
+    console.log(await markShort(rest[1]));
   } else if (command === 'security') {
     const project = projectOf(rest[0]);
     const file = rest[1];
