@@ -35,7 +35,7 @@ function startFoot(d, main, parts) {
 function partsHtml(d, r) {
   const stateOf = (i) => {
     const card = i.number != null && d.cards.find((c) => c.number === i.number);
-    if (i.state === 'CLOSED' || card?.column === 'done') return 'done';
+    if (card ? card.column === 'done' : i.state === 'CLOSED') return 'done';
     return card && ['building', 'prereview', 'review'].includes(card.column) ? 'busy' : 'todo';
   };
   const epics = d.epics

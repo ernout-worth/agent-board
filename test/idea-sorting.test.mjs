@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { ideaInstructions, openEpics, sortIdeaArgs } from '../src/actions.mjs';
-import { addIdea } from '../src/github.mjs';
+import { addIdea, sortIdea } from '../src/github.mjs';
 import { markIdeaRequest, readIdeaRequests, writeIdeaRequest } from '../src/idea-requests.mjs';
 import { statusText, waitingIdeas } from '../src/team.mjs';
 import { issue } from './demo.mjs';
@@ -47,6 +47,43 @@ test('none only removes epic: labels, and does nothing when there are none', () 
   assert.equal(a.label, null);
   assert.deepEqual(a.edit, ['issue', 'edit', '11', '--repo', 'o/mine', '--remove-label', 'epic:1', '--remove-label', 'epic:2']);
   assert.equal(sort({ epic: 'none' }).edit, null);
+});
+
+// An idea with labels besides its epic labels, and some that only look like an epic label. Epic 4 is open here.
+const OTHER = ['idea', 'bug', 'priority:high', 'epic', 'epicenter:3', 'area:epic:9'];
+const crowded = [epic(1), epic(2), epic(4), idea(11, [...OTHER, 'epic:1', 'epic:2'])];
+const named = (args) => args.filter((x, i) => ['--add-label', '--remove-label'].includes(args[i - 1]));
+
+test('sorting changes only the epic: labels of the idea and leaves every other label on the issue', () => {
+  const a = sort({ issues: crowded, number: 11, epic: 4 });
+  assert.deepEqual(a.edit, ['issue', 'edit', '11', '--repo', 'o/mine', '--add-label', 'epic:4', '--remove-label', 'epic:1', '--remove-label', 'epic:2']);
+  for (const label of OTHER) assert.ok(!a.edit.includes(label), label);
+  const none = sort({ issues: crowded, number: 11, epic: 'none' });
+  assert.deepEqual(named(none.edit), ['epic:1', 'epic:2']);
+  // Already under one of them: that label stays, the other goes.
+  assert.deepEqual(sort({ issues: crowded, number: 11, epic: 1 }).edit.slice(5), ['--add-label', 'epic:1', '--remove-label', 'epic:2']);
+  // Nothing about the title, the text, the state or who has it.
+  for (const args of [a.edit, none.edit, a.label]) assert.ok(!args.some((x) => /^--(title|body|state|assignee|milestone|add-assignee|remove-assignee)/.test(x)));
+});
+
+test('the gh calls that sorting makes touch only epic: labels, as a recording stand-in sees them', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'idea-sort-gh-'));
+  const was = process.env.PATH;
+  try {
+    const log = join(dir, 'calls.txt');
+    await writeFile(join(dir, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n`);
+    await chmod(join(dir, 'gh'), 0o755);
+    process.env.PATH = `${dir}:${was}`;
+    await sortIdea({}, sort({ issues: crowded, number: 11, epic: 4 }));
+    const lines = (await readFile(log, 'utf8')).split('\n').filter(Boolean);
+    assert.deepEqual(lines, [
+      'label create epic:4 --repo o/mine --description Sorted under epic #4 on the agent board',
+      'issue edit 11 --repo o/mine --add-label epic:4 --remove-label epic:1 --remove-label epic:2',
+    ]);
+  } finally {
+    process.env.PATH = was;
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('sorting refuses, with no arguments: a public or unknown repository, a report, a ticket, a closed idea, a number that is no open epic', () => {

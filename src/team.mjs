@@ -34,7 +34,7 @@ const CONVENTIONS_LINE = {
 
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect.
  * `parent` is the brief that a ticket comes from, if there is one. */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [] }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [] }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-5 medium`);
   const s = settings.roles[role];
@@ -95,6 +95,9 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       `Check it, in \`${boardDir}\`: \`node team.mjs map ${project.id} <the full path of your docs/map.md>\``,
       'The user said about commit, push and PR: "<the user\'s go>"',
     );
+  } else if (role === 'architect' && lookbackJob) {
+    lookbackLines({ lines, project, boardDir, waiting, stats, briefs });
+    title = `Look-back: ${project.name}`;
   } else if (role === 'architect') {
     if (!brief) throw new Error('The architect starts from a brief: give the name of a file in the briefs folder.');
     if (brief.status !== 'approved') throw new Error(`The brief "${brief.name}" is not approved yet.`);
@@ -167,7 +170,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(`Run in \`${boardDir}\`: \`node team.mjs status ${project.id}\``);
   }
 
-  const own = handoffName({ role, card, brief, mapJob, request });
+  const own = handoffName({ role, card, brief, mapJob, lookbackJob, request });
   if (own) {
     const wanted = [own, ...(card ? [card, ...card.dependsOn].flatMap((c) => [ticketName(c), `${ticketName(c)}-design`]) : []), ...(parent ? [`plan-${parent.slug}`] : [])];
     const read = handoffs.filter((h) => wanted.includes(h.slug));
@@ -271,9 +274,10 @@ export function reportProblems(report, pr, { security = false } = {}) {
 
 const ticketName = (c) => String(c.key ?? c.number ?? c.ref ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /** The file an agent leaves for the next one. The reviewer and the scrum assistant have none. */
-export function handoffName({ role, card, brief, mapJob, request }) {
+export function handoffName({ role, card, brief, mapJob, lookbackJob, request }) {
   if (request) return `request-${request.n}`;
   if (mapJob) return 'map';
+  if (lookbackJob) return 'lookback';
   if (role === 'architect') return `plan-${brief.slug}`;
   if (role === 'designer') return card ? `${ticketName(card)}-design` : `design-${brief.slug}`;
   return role === 'coder' ? ticketName(card) : null;
@@ -306,7 +310,7 @@ const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   const add = (head, rows, max = 12) => {
@@ -347,6 +351,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     if (c.column === 'building' && agent && now - agent.lastActivityAt > DAY) why.push(`agent quiet for ${Math.round((now - agent.lastActivityAt) / DAY)} days`);
     return why.length ? [`${label(c)}: ${why.join('; ')}`] : [];
   }));
+  add('For the architect', architectRows(architect));
   const free = active.filter((c) => c.column === 'ready' && !c.waitsOn.length);
   // Of the open tickets only: finished ones are no longer held up.
   const holds = (c) => c.unblocks.filter((u) => active.some((x) => x.id === u.id)).length;
@@ -376,3 +381,45 @@ export const waitingIdeas = (requests) => Object.values(requests).filter((r) => 
 
 /** One line per answer to a question of a review report that the lead has not handled yet: those that ask nothing, or work for later. */
 export const waitingReviewLines = (answers) => answers.map((a) => `PR #${a.pr}: "${a.question}" ${a.choice ? `chose "${a.choice}"` : `wrote "${a.own}"`}, asks ${a.asks} (review answer ${a.n})`);
+
+const PR_FILE = (n, report) => `${n}${report === 'security' ? '-security' : ''}.json`;
+
+/** The rows of "For the architect" in `status` and `open`: one per plan to look back on, one per point, one per thing that could not be read. Nothing waits: no rows, so no heading. */
+export function architectRows(a) {
+  if (!a?.any) return [];
+  const why = (p) => [p.important && 'important', p.comesBack && `came back: ${kindLabel(p.kind)} in ${p.file}, also in PR ${p.earlier.map((n) => `#${n}`).join(', ')}`].filter(Boolean).join('; ');
+  return [
+    ...(a.plans.length || a.points.length ? ['Start one look-back for all of it: node team.mjs start architect <project> lookback'] : []),
+    ...a.plans.map((p) => `Plan ${p.name} (${p.slug}): all ${p.tickets} tickets are closed and it has no look-back yet`),
+    ...a.points.map((p) => `PR #${p.pr}, ${p.report} report, "${p.title}" (${why(p)}): no outcome yet, ${p.plan ? `for the plan ${p.plan}` : 'and no plan to put it in'}`),
+    ...a.unreadable.map((u) => `Cannot tell everything that waits: ${u}`),
+  ];
+}
+
+/** The instructions for one look-back, added to `lines`. Refuses without a repository (no reviews) and when nothing waits. */
+function lookbackLines({ lines, project, boardDir, waiting, stats, briefs }) {
+  if (!project.repo) throw new Error(`${project.name} has no repository, so there are no reviews to look back on.`);
+  if (!waiting?.plans.length && !waiting?.points.length) throw new Error(`Nothing waits for the architect in ${project.name}.${waiting?.unreadable.length ? ` What could not be read: ${waiting.unreadable.join(' ')}` : ''}`);
+  const data = `${boardDir}/data/${project.id}`;
+  const slugs = [...new Set([...waiting.plans.map((p) => p.slug), ...waiting.points.map((p) => p.plan).filter(Boolean)])];
+  lines.push(
+    'Your job now is one look-back over what waits below: "After a review" in your role file. No plan, no tickets, and you change nothing in the repository: no code, no pull request, no issue.',
+    'Read only the reports named here, not the older ones.',
+    '',
+    'Plans that are finished and have no look-back yet:',
+    ...(waiting.plans.length ? waiting.plans.map((p) => `- ${p.name} (${p.slug}): all ${p.tickets} tickets are closed`) : ['- none']),
+    '',
+    'Points without an outcome:',
+    ...(waiting.points.length ? waiting.points.map((p) => `- PR #${p.pr} (https://github.com/${project.repo}/pull/${p.pr}), ${p.report} report \`${data}/reviews/${PR_FILE(p.pr, p.report)}\`, "${p.title}": ${[p.important && 'important', p.comesBack && `came back (${kindLabel(p.kind)} in ${p.file}, also in PR ${p.earlier.map((n) => `#${n}`).join(', ')})`].filter(Boolean).join('; ')}. ${p.plan ? `Its outcome goes in the plan ${p.plan}.` : 'There is no plan to put it in: tell the lead.'}`) : ['- none']),
+    '',
+    'Points per kind, in the last pull requests (and in the ten before):',
+    ...(stats?.kinds?.length ? stats.kinds.map((k) => `- ${kindLabel(k.kind) ?? 'No kind'}: ${k.last.points} in ${k.last.prs} pull requests (before: ${k.before.points} in ${k.before.prs})${k.comesBack ? ', comes back' : ''}`) : ['- no reports yet']),
+    '',
+    ...slugs.flatMap((slug) => [`Plan ${slug}: outcomes \`${data}/plans/${slug}/outcomes.json\` (format \`${boardDir}/team/templates/outcomes.json\`), look-back \`${data}/plans/${slug}/lookback.md\` (format \`${boardDir}/team/templates/lookback.md\`). Check the outcomes, in \`${boardDir}\`: \`node team.mjs check-lookback ${project.id} ${slug}\``]),
+    `The agreements of the project: \`docs/conventions.md\` in \`${project.repo}\` (format \`${boardDir}/team/templates/conventions.md\`). You propose; the lead asks the user.`,
+    'Outcomes, look-backs and drafts stay in the folder above on this computer, never in the repository. A ticket or an agreement for a public repository names no other project, quotes no report, and describes the work, not how to use a weak spot.',
+    ...(project.roles?.includes('security') ? ['This project has a security specialist: a draft for a point of a security report gets `**Sensitive:** yes, <reason>`.'] : []),
+  );
+  const must = [...new Set(slugs.flatMap((slug) => { const b = briefs.find((x) => x.slug === slug); return b ? [readBrief(b.body).must].filter(Boolean) : []; }))];
+  if (must.length) lines.push('', "The user's non-negotiables. They always hold. If one can't be met, stop and ask:", ...must);
+}

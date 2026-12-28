@@ -32,10 +32,10 @@ export function reviewQuestions(report, answers = [], keep = null) {
 }
 
 /** The marks about a ticket and its pull request that stay open after a merge. Words, not only a colour. */
-export const openMarksHtml = (card) => `${card.leftOpen ? '<span class="tag waits">PR merged, issue still open</span>' : ''}${card.wontClose ? '<span class="tag waits">Won\'t close the ticket</span>' : ''}`;
+export const openMarksHtml = (card) => `${card.closedOpenPr ? '<span class="tag waits">Issue closed, PR still open</span>' : ''}${card.leftOpen ? '<span class="tag waits">PR merged, issue still open</span>' : ''}${card.wontClose ? '<span class="tag waits">Won\'t close the ticket</span>' : ''}`;
 
 /** What the panel says under "Pull request" about those marks. */
-export const openNoteHtml = (card) => `${card.leftOpen ? '<p>The pull request is merged but the issue is still open. The lead closes the ticket, or writes a new ticket for what is left.</p>' : ''}${card.wontClose ? `<p>This pull request doesn't say <code>Closes #${card.number}</code>, so the ticket stays open after the merge. The coder adds the line.</p>` : ''}`;
+export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is already closed, but this pull request is still open. It is open work, so the ticket is not in Done.</p>' : ''}${card.leftOpen ? '<p>The pull request is merged but the issue is still open. The lead closes the ticket, or writes a new ticket for what is left.</p>' : ''}${card.wontClose ? `<p>This pull request doesn't say <code>Closes #${card.number}</code>, so the ticket stays open after the merge. The coder adds the line.</p>` : ''}`;
 
 /** The sentence in the question before a merge. */
 export const staysOpenText = (card) => (card.wontClose ? ` PR #${card.pr.number} doesn't say Closes #${card.number}, so the ticket stays open after the merge.` : '');
