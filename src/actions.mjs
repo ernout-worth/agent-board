@@ -92,7 +92,7 @@ export function fixInstructions({ project, card, fix, boardDir }) {
     `Work from commit \`${fix.headSha}\`. Follow "Findings from a review" in \`${boardDir}/team/roles/coder.md\`.`,
     'Commit and push only if the go you already have covers it. Otherwise stage and stop.',
     ...(fix.conflict ? ['', `1. ${conflictTitle(`\`${fix.conflict.base}\``)}`, `   Take \`${fix.conflict.base}\` into the branch with a merge, no rebase, no force push. Keep both sides. Change nothing else than the chosen points.`] : []),
-    ...points.flatMap(([f, security], i) => ['', `${i + first}. ${f.title} (${f.severity})${security ? ', from the security report' : ''}`, ...(f.file ? [`   Where: \`${f.file}${f.line ? `:${f.line}` : ''}\``] : []), `   What happens: ${f.plain}`, `   Review comment: ${f.comment}`]),
+    ...points.flatMap(([f, security], i) => ['', `${i + first}. ${f.title} (${f.severity})${security ? ', from the security report' : ''}`, ...(f.file ? [`   Where: \`${f.file}${f.line ? `:${f.line}` : ''}\``] : []), `   What happens: ${f.plain}`, ...(f.why ? [`   Why it matters: ${f.why}`] : []), `   Review comment: ${f.comment}`]),
     ...(fix.answers ?? []).flatMap((a, i) => ['', `Question ${i + 1}: ${a.question}`, `   What it is about: ${a.plain}`, `   The user's answer: ${a.own ? `their own words: ${a.own}` : `"${a.answer}"`}`, ...(a.then ? [`   What that means: ${a.then}`] : []), '   The user decided this. Build what the answer asks.']),
     ...(fix.note ? ['', 'The user also wrote:', fix.note] : []),
   ];

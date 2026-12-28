@@ -300,3 +300,10 @@ test('no number of a ticket, pull request, report or idea is used twice in the d
   const first = prs.find((p) => p.closes.includes(5));
   assert.ok(first && !demo.reports()[first.number] && !demo.security()[first.number]);
 });
+
+test('a ticket of the demo shop explains each finding at its tick box and in the finding itself', () => {
+  const panels = Object.values(pages.demo.tickets);
+  for (const text of ['What it means · the reviewer would do it now', 'What it means · the reviewer would leave it', 'What it means · the security specialist would do it now', '<h4>If you leave it</h4>', '<h4>Why it can wait</h4>', '<h4>The reviewer would leave it</h4>', '<h4>Why it matters</h4>']) {
+    assert.ok(panels.some((panel) => panel.includes(text)), text);
+  }
+});

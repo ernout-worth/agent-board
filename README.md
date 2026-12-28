@@ -222,8 +222,10 @@ The list is in `config.json`. If you change that file by hand, start the board a
   "findings": [
     {
       "severity": "important | minor | question",
-      "title": "The finding in one line",
-      "plain": "What happens, in plain language.",
+      "title": "What it is, in plain words, at most 100 characters",
+      "plain": "What it is and what you notice of it, at most 300 characters.",
+      "ifLeft": "What happens if it stays, at most 200 characters.",
+      "advice": { "do": "now | leave", "because": "The reason, at most 160 characters." },
       "why": "Why it matters.",
       "file": "src/file.ts",
       "line": 42,
@@ -246,6 +248,8 @@ The list is in `config.json`. If you change that file by hand, start the board a
 ```
 
 `part`, `about` and `verdictLine` are what the reviewer writes for someone who doesn't know the ticket. A card in Your review shows `part` and `about` at the top of its panel, under "What it is about"; a report from before these fields says that there is no summary yet, and nothing is taken from the ticket. `about` is a list of two or three sentences. `verdictLine` is asked for and checked, and not shown yet. `check-report` refuses a new report where one of the three is missing, where `about` doesn't have two or three sentences, where a sentence or `verdictLine` is over 160 characters or has a backtick or a new line, and where `part` is not a name it may be: a part of `docs/map.md` that is not `outside`, without a map the name of the ticket's epic, and without both a name of at most 40 characters. The security specialist's report has none of the three.
+
+At each tick box under "Your decision" the panel has a fold, closed at first: "What it means", with what the reviewer (or the security specialist) would do. It shows `plain`, `ifLeft` and the reason of `advice`; `why` stays with the whole finding further down, and goes to the coder. The advice ticks nothing: you choose. `check-report` asks for `ifLeft` and `advice` on every open finding with a tick box (not on a question with answers), refuses `leave` on an `important` one, a text that is too long or has a backtick or a new line, and a `title`, `plain`, `ifLeft` or `because` that names the file of the finding or has a name with `()`. A report written before these fields stays valid on the page and shows what it has; checked again, its open findings need the new fields.
 
 `wouldMerge` is the reviewer's verdict on the whole pull request as it is now: the board shows a green "Would merge" or a red "Would not merge yet", always with the words, in the ticket's panel, on its card in Your review and on Home under "Waiting for you". An open `important` finding means `false`. It is advice only: the merge button looks at the report, the checks and conflicts, as before. A question is only for what the user alone knows, a choice about what the product should do. It has two or three `options`, exactly one with `"advice": true`; `asks` says whether an answer asks nothing of this pull request (`nothing`), a change in it (`fix`) or work for later (`later`). The panel shows each question under "Your decision" with its answers, the reviewer's advice marked and, per answer, what happens then. Choosing an answer is still done in the chat. `node team.mjs check-report <project> <PR number>` refuses a new report that gets this wrong, with a line per mistake: a `wouldMerge` that is missing or `true` with an `important` finding open, a question without two or three answers, an answer without `text` or `then` or with an `asks` that isn't one of the three, not exactly one advice, a `text` over 100 or a `plain` over 300 characters, a `plain` with a backtick or a new line, and two questions with the same title. A report from before these fields keeps working: no verdict, and a question with only its tick box. The security specialist's report has neither field.
 
