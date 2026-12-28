@@ -2,6 +2,11 @@
 
 Amber is always "this waits for you", and every other status has its own colour, outline or sign. You can tell from across the room whether something needs you.
 
+## In short
+A colour means one thing, and amber always means "this waits for you". Every other status has its own colour, outline or sign. You can tell from across the room whether something needs you.
+
+Short text checked: 2026-12-28 · 9d2c9888c123 · 705138cfaa88
+
 ## Details
 
 Draw a status with `markHtml(kind, text)` from `public/marks.js`: it knows which class and which sign a kind has. A few older tags carry their own class (`.state-*`) and take the same colours.

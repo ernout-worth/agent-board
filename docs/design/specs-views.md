@@ -2,6 +2,11 @@
 
 Specs answers three questions, one at a time: what the product is made of, what happens when, and what goes in and out. No view draws every line, and the product's modules stand first.
 
+## In short
+The screen Specs shows one view at a time: what the product is made of, what happens when, or what goes in and out. The product's modules stand first. No view draws every line between the parts.
+
+Short text checked: 2026-12-28 · 62846f594ecf · b929209976f9
+
 ## Details
 
 Specs shares with the other screens under Context the head, the filter **Part**, the part tags and the status marks. Its views are its own (`public/specs-views.js`).
