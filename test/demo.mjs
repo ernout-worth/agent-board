@@ -396,8 +396,8 @@ export function demoProject() {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],
         findings: [
-          { severity: 'minor', kind: 'security', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like.', why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' },
-          { severity: 'important', kind: 'security', title: 'The sign-in link stays valid after it is used', plain: 'A link from an old e-mail still signs someone in.', why: 'Whoever finds the e-mail can use the link again.', file: 'src/sign-in.ts', line: 58, comment: 'Let a link work once.', status: 'open' },
+          { severity: 'minor', kind: 'security', title: 'No limit on wrong passwords', plain: 'Someone can try passwords as fast as they like. A customer notices nothing.', ifLeft: 'A weak password can be guessed, and that account is open to a stranger.', advice: { do: 'now', because: 'A limit is little work, and guessing is a common attack.' }, why: 'It makes guessing easy.', file: 'src/sign-in.ts', line: 17, comment: 'Slow down after five wrong tries.', status: 'open' },
+          { severity: 'important', kind: 'security', title: 'The sign-in link stays valid after it is used', plain: 'A sign-in link from an old e-mail still signs someone in.', ifLeft: 'Whoever gets hold of an old e-mail can get into that customer\u2019s account.', advice: { do: 'now', because: 'It lets a stranger into an account.' }, why: 'Whoever finds the e-mail can use the link again.', file: 'src/sign-in.ts', line: 58, comment: 'Let a link work once.', status: 'open' },
         ],
       },
     }),
@@ -408,14 +408,17 @@ export function demoProject() {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
         checked: ['The diff against the ticket'],
         findings: [{
-          severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'An unknown address and a wrong password give different messages.',
+          severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'Someone who tries to sign in reads a different message for an unknown address than for a wrong password.',
+          ifLeft: 'Anyone can try addresses and learn which of your customers have an account.', advice: { do: 'now', because: 'It gives away something about your customers, and it is little work.' },
           why: 'Anyone can use this to find out who has an account.', file: 'src/sign-in.ts', line: 42, code: "if (!user) return 'Unknown address';",
           comment: 'Use the same message for an unknown address and a wrong password.', status: 'open',
         }, {
-          severity: 'minor', kind: 'duplicate', title: 'The e-mail check is written twice', plain: 'The sign-in page and the sign-up page each have their own copy of the check for a valid address.',
+          severity: 'minor', kind: 'duplicate', title: 'The e-mail check is written twice', plain: 'The shop checks an address in two places. Both give the same answer today, so you notice nothing.',
+          ifLeft: 'Nothing breaks now. If the rule for an address changes later, one place can be forgotten.', advice: { do: 'leave', because: 'It only matters when the rule changes.' },
           why: 'A fix in one copy is forgotten in the other.', file: 'src/sign-up.ts', line: 9, comment: 'Use the check that already exists in src/sign-in.ts.', status: 'open',
         }, {
-          severity: 'minor', kind: 'test', title: 'Nothing tests the new message', plain: 'No test would fail if the message went back to telling an unknown address apart.',
+          severity: 'minor', kind: 'test', title: 'Nothing tests the new message', plain: 'You notice nothing now: the message is right, but no check guards it.',
+          ifLeft: 'A later change can bring the old message back without anyone seeing it.', advice: { do: 'now', because: 'It is a few lines, and it guards something you care about.' },
           why: 'The leak could come back unnoticed.', file: 'src/sign-in.ts', line: 44, comment: 'Add a test for an unknown address and for a wrong password.', status: 'open',
         }],
       },
@@ -433,7 +436,8 @@ export function demoProject() {
             { text: 'Let the shop owner set it', then: 'A new ticket is made for a setting; this pull request stays as it is.', asks: 'later', advice: false },
           ], status: 'open',
         }, {
-          severity: 'minor', kind: 'docs', title: 'A comment still says 14 days', plain: 'A comment above the number was not changed when the number was.', why: 'The next reader trusts the comment.',
+          severity: 'minor', kind: 'docs', title: 'A comment still says 14 days', plain: 'A note for whoever works on the shop still names the old number of days. You notice nothing.', why: 'The next reader trusts the comment.',
+          ifLeft: 'Nothing happens in the shop. Someone who works on it later can be misled.', advice: { do: 'leave', because: 'The shop does the right thing as it is.' },
           file: 'src/orders.ts', line: 10, comment: 'Update the comment to match the number.', status: 'open',
         }],
       },
