@@ -111,6 +111,8 @@ const element = (id) => {
   return elements.get(id);
 };
 globalThis.document = { getElementById: element };
+const pageEvents = {};
+globalThis.addEventListener = (type, f) => (pageEvents[type] = f);
 globalThis.location = { hash: '#/demo/feedback' };
 const { hooks, state } = await import('../public/shared.js');
 const { drawFeedback } = await import('../public/feedback-tab.js');
@@ -210,6 +212,25 @@ test('"Add" sends the kind, the text and the part that were chosen; a refusal ke
   assert.match(element('add').innerHTML, /id="add-kind-idea" value="idea" checked/);
   await fire('add', 'cancel');
   assert.equal(element('add').open, false);
+});
+
+test('going to another page closes the panel and keeps what is typed, until it has been added', async () => {
+  state.data = { id: 'other', map: { text: MAP }, feedback: list() };
+  await click('view', '[data-in-add]');
+  await fire('add', 'input', { id: 'add-text', value: 'Half a thought' });
+  pageEvents.hashchange();
+  assert.equal(element('add').open, false);
+  await click('view', '[data-in-add]');
+  assert.match(element('add').innerHTML, />Half a thought<\/textarea>/);
+  // Back in the browser while it is on its way: it is added all the same, and the draft is gone.
+  await sent(async () => {
+    const going = fire('add', 'submit');
+    pageEvents.hashchange();
+    await going;
+  });
+  await click('view', '[data-in-add]');
+  assert.match(element('add').innerHTML, /><\/textarea>/);
+  await fire('add', 'cancel');
 });
 
 /* ---------- what goes to GitHub ---------- */
