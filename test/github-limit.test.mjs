@@ -2,7 +2,7 @@
 // Every `gh` here is a stand-in with an invented project.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { writeAnswer } from '../src/answers.mjs';
@@ -12,6 +12,7 @@ import { writeIdeaRequest } from '../src/idea-requests.mjs';
 import { board, click, later, ready, report as writeReport, sleep } from './board-on-fake.mjs';
 import { fakeGitHub, issue } from './fake-gh.mjs';
 import { END_WITH_US } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 /** A fake GitHub on the PATH of this process, for as long as the test lasts. */
 async function github(t, start) {
@@ -20,10 +21,31 @@ async function github(t, start) {
   process.env.PATH = fake.path;
   t.after(async () => {
     process.env.PATH = was;
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   });
   return fake;
 }
+
+/** Another program that writes new files in `dir` for a second, or until the folder is gone. Resolves once it writes. */
+async function writing(dir) {
+  const script = `const { writeFileSync } = require('node:fs');
+    const end = Date.now() + 1000;
+    for (let i = 0; Date.now() < end; i++) {
+      try { writeFileSync(\`\${process.argv[1]}/late-\${i}\`, ''); } catch (e) { if (e.code !== 'ENOENT') throw e; break; }
+      if (i === 0) process.stdout.write('writing');
+    }`;
+  const writer = spawn(process.execPath, ['-e', script, dir]);
+  await new Promise((resolve, reject) => {
+    writer.stdout.once('data', resolve);
+    writer.once('exit', (code) => reject(new Error(`The writer stopped with ${code}`)));
+  });
+}
+
+test('the folders of a test go also while a program still writes in them', async (t) => {
+  await t.test('the copy of a board', async (t) => writing((await board(t)).dir));
+  await t.test('the stand-in of a board', async (t) => writing((await board(t)).fake.bin));
+  await t.test('a stand-in alone', async (t) => writing((await github(t, {})).bin));
+});
 
 test('after "limit used up" the server asks nothing until that time, says so on the page, and then goes on by itself', async (t) => {
   const { fake, dir, get, post } = await board(t, { start: ready(), refreshSeconds: 1 });

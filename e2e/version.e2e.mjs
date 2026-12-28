@@ -6,7 +6,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { END_WITH_US, freePort } from '../test/free-port.mjs';
+import { END_WITH_US, freePort } from '../test/ports.mjs';
 import { LOCAL_ONLY } from './setup.mjs';
 
 /** Gives every answer of the board the headers in `board`, as if the board got another version. */
@@ -19,6 +19,8 @@ async function boardWith(page, board) {
     await route.fulfill({ response: res, headers });
   });
 }
+// The page asks on by itself, so on a busy computer one of the answers above is still being passed on when the test ends.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'wait' }));
 /** A mark on the window: it is gone when the page was loaded again. */
 const markPage = (page) => page.evaluate(() => (window.stillThere = true));
 const loadedAgain = (page) => page.waitForFunction(() => !window.stillThere);
@@ -87,7 +89,8 @@ async function ownBoard() {
   const port = await freePort();
   let server;
   const start = () => new Promise((resolve, reject) => {
-    server = spawn(process.execPath, ['--import', END_WITH_US, 'server.mjs', '--demo'], { cwd: dir, env: { ...process.env, PORT: String(port), AGENT_BOARD_DEMO_STILL: '1' } });
+    // The demo asks GitHub nothing; with an empty PATH it could not either.
+    server = spawn(process.execPath, ['--import', END_WITH_US, 'server.mjs', '--demo'], { cwd: dir, env: { ...process.env, PATH: '', PORT: String(port), AGENT_BOARD_DEMO_STILL: '1' } });
     server.stdout.on('data', (d) => /Agent board:/.test(d) && resolve());
     server.once('exit', (code) => reject(new Error(`The server stopped with ${code}`)));
   });

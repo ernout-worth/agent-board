@@ -1,24 +1,11 @@
 // How a test gets its port and starts the board's server. Test runs that happen at the same time on one computer must not
 // take each other's port, so no test picks a number itself.
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
 import { after } from 'node:test';
 import './no-github.mjs';
+import { END_WITH_US, freePort } from './ports.mjs';
 
-// The server's input closes when the test run is gone, also one that was killed, and that ends the server.
-export const END_WITH_US = "data:text/javascript,process.stdin.on('end',()=>process.exit()).resume();process.stdin.unref?.()";
-
-const askComputer = () => new Promise((resolve, reject) => {
-  const s = createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-});
-
-/** A port on 127.0.0.1 that nobody uses right now, never 4317: that one is the user's board. */
-export async function freePort(ask = askComputer) {
-  let port;
-  do port = await ask();
-  while (port === 4317);
-  return port;
-}
+export { END_WITH_US, freePort };
 
 const RETRIES = 3;
 /** How long a server gets to write its start line. */
