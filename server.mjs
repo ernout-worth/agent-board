@@ -211,7 +211,7 @@ async function act(project, number, action, body) {
   if (action === 'fix') {
     let fix;
     try {
-      fix = fixRequest({ pr, report, picked: body.findings, note: body.note, answers: card.reviewAnswers, pickedSecurity: body.securityFindings, securityReport: card.securityReport });
+      fix = fixRequest({ pr, report, picked: body.findings, note: body.note, answers: card.reviewAnswers, pickedSecurity: body.securityFindings, securityReport: card.securityReport, conflict: body.conflict === true });
     } catch (e) {
       throw new Refused(e.message);
     }
