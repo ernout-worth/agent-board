@@ -40,6 +40,6 @@ export async function readProject(project, root) {
   const [gh, local] = await Promise.all([readGitHub(project), readLocal(project, root)]);
   const board = buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans) });
   // What waits for the architect's look-back; what could not be read is said, not left out.
-  const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: local.notices });
+  const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: [...local.problems, ...local.notices] });
   return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, briefs: local.briefs, plans: local.plans, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft), ...board };
 }

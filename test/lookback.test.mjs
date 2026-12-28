@@ -196,6 +196,13 @@ test('`status`, `open` and `start architect lookback` run as commands: the plan 
   assert.match(security.out, /Cannot tell everything that waits: Security report 5-security\.json is not valid JSON/);
   const only = await run('start', 'architect', 'p', 'lookback', '--lead', 'claude-opus-5-5', 'xhigh');
   assert.match(only.err, /Nothing waits for the architect in P\. What could not be read: Security report 5-security\.json/);
+  // A broken review report too: it is said, and the start does not claim that nothing waits.
+  await rm(`${dir}/data/p/reviews/5-security.json`);
+  await writeFile(`${dir}/data/p/reviews/7.json`, '{ not json');
+  const review = await run('status', 'p');
+  assert.match(review.out, /Cannot tell everything that waits: Review report 7\.json is not valid JSON/);
+  const onlyReview = await run('start', 'architect', 'p', 'lookback', '--lead', 'claude-opus-5-5', 'xhigh');
+  assert.match(onlyReview.err, /Nothing waits for the architect in P\. What could not be read: Review report 7\.json/);
 }));
 
 test('`start architect lookback` for a project without a repository refuses with the reason', () => scratch(async (dir, run) => {
