@@ -11,7 +11,7 @@ import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
-import { $, ago, foldsOf, goToSpot, hooks, href, overviewHref, overviewRead, route, state, viewsOf, wantSpot } from './shared.js';
+import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, route, state, viewsOf, wantSpot } from './shared.js';
 
 const POLL_MS = 15_000;
 // While a brief is being worked out, Home follows every decision.
@@ -29,6 +29,8 @@ const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFe
 
 function render() {
   const r = route();
+  // Before the returns below: a page that is still being read must not keep the place of an earlier click.
+  lapseSpot();
   // "Overview" comes first, above the projects, when there is more than one. Its number is words, so a screen reader hears it too.
   const overview = state.projects.length > 1 ? `<a href="${overviewHref()}"${r.overview ? ' aria-current="page"' : ''}>Overview ${barCount(state.overview)}</a>` : '';
   $('projects').innerHTML = overview + state.projects.map((p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');

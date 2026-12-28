@@ -43,11 +43,15 @@ export const overviewRead = (st, onOverview) => {
 export const overviewHref = () => `#/${OVERVIEW}`;
 
 /** A place on another tab that a link asks for, with `data-want-spot`: it gets the keyboard once that tab is drawn. */
-export const spot = { id: null };
+export const spot = { id: null, address: null };
 /** A click that opens the link in a new tab or window asks for nothing here. */
 export function wantSpot(event) {
   const link = event.target.closest('[data-want-spot]');
-  if (link && !(event.metaKey || event.ctrlKey || event.shiftKey)) spot.id = link.dataset.wantSpot;
+  if (link && !(event.metaKey || event.ctrlKey || event.shiftKey)) Object.assign(spot, { id: link.dataset.wantSpot, address: link.hash });
+}
+/** The place belongs to the address of its link: on any other one it is not wanted any more. */
+export function lapseSpot() {
+  if (spot.id && location.hash !== spot.address) spot.id = null;
 }
 /** `find` gives the element with an id. Nothing there yet (the project is still being read): it stays wanted. */
 export function goToSpot(find) {

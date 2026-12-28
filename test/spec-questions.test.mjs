@@ -67,7 +67,8 @@ test('the row names the number and links to the Specs tab of its project, also w
 test('the link lands on "Still open": the heading takes the keyboard once the tab is drawn', () => {
   const ui = { ic: () => '', href: () => '#', say: () => '', folds: {}, requests: [] };
   assert.match(specsHtml({ name: 'Demo', map, epics: [] }, { project: 'demo' }, null, ui), /<h2 id="still-open" tabindex="-1">/);
-  const event = (over = {}) => ({ target: { closest: () => ({ dataset: { wantSpot: 'still-open' } }) }, ...over });
+  const event = (over = {}) => ({ target: { closest: () => ({ dataset: { wantSpot: 'still-open' }, hash: '#/demo/specs' }) }, ...over });
+  globalThis.location = { hash: '#/demo/specs' };
   const seen = [];
   const heading = { focus: () => seen.push('focus'), scrollIntoView: () => seen.push('scroll') };
   wantSpot(event({ metaKey: true }));
@@ -78,6 +79,94 @@ test('the link lands on "Still open": the heading takes the keyboard once the ta
   goToSpot((id) => (id === 'still-open' ? heading : null));
   goToSpot(() => heading);
   assert.deepEqual(seen, ['focus', 'scroll']);
+  delete globalThis.location;
+});
+
+// The page itself (public/app.js) with a made-up browser: two projects, and a server that answers when the test says so.
+test('a click that is left before the page is read lapses, and one that is waited for still lands', async (t) => {
+  const seen = [];
+  const listeners = {};
+  const elements = new Map();
+  // "Still open" is there only while the Specs tab is drawn.
+  const element = (id) => {
+    if (id === 'still-open') return elements.get('view').innerHTML.includes('id="still-open"') ? { focus: () => seen.push(location.hash), scrollIntoView() {} } : null;
+    if (!elements.has(id)) elements.set(id, { innerHTML: '', on: {}, addEventListener(type, f) { (this.on[type] ??= []).push(f); }, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, close() {} });
+    return elements.get(id);
+  };
+  const projects = [{ id: 'demo', name: 'Demo' }, { id: 'other', name: 'Other' }];
+  const read = (id) => ({ id, name: id, repo: 'o/r', cards: [], briefs: [], chats: [], choices: [], epics: [], docs: [], plans: [], columns: [], requests: [], map });
+  const held = new Map();
+  const fake = {
+    location: { hash: '#/demo/home' },
+    document: { hidden: false, activeElement: null, getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] },
+    addEventListener: (type, f) => (listeners[type] = f),
+    localStorage: { getItem: () => null, setItem() {} },
+    matchMedia: () => ({ matches: true }),
+    setInterval: () => 0,
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    fetch: async (url) => {
+      const id = /projects\/(\w+)/.exec(url)?.[1];
+      if (id && held.has(id)) await held.get(id).promise;
+      const body = id ? read(id) : url === '/api/projects' ? projects : { projects: [] };
+      return { ok: true, json: async () => body, text: async () => JSON.stringify(body) };
+    },
+  };
+  const before = Object.fromEntries(Object.keys(fake).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  for (const [k, value] of Object.entries(fake)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  t.after(() => {
+    for (const [k, d] of Object.entries(before)) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k];
+  });
+  const settle = () => new Promise((done) => setImmediate(done));
+  const go = async (hash) => {
+    location.hash = hash;
+    listeners.hashchange();
+    await settle();
+  };
+  const click = (hash) => {
+    const link = { dataset: { wantSpot: 'still-open' }, hash };
+    for (const f of element('view').on.click) f({ target: { closest: (s) => (s === '[data-want-spot]' ? link : null) } });
+  };
+  const hold = (id) => {
+    let release;
+    const promise = new Promise((done) => (release = done));
+    held.set(id, { promise });
+    return async () => {
+      held.delete(id);
+      release();
+      await settle();
+    };
+  };
+  await import('../public/app.js');
+
+  // Click and wait: the page is read after the click and the heading gets the keyboard.
+  await go('#/other/home');
+  let release = hold('demo');
+  click('#/demo/specs');
+  await go('#/demo/specs');
+  assert.deepEqual(seen, []);
+  await release();
+  assert.deepEqual(seen, ['#/demo/specs']);
+
+  // Click, leave for another project before the page is read, and open Specs later: no jump, there or here.
+  // Once to a project that is read at once, once to the overview and once to a project that is still being read.
+  // Then Specs is opened straight away, or after Specs of the other project.
+  const paths = ['#/other/home', '#/overview', '#/other/board'].flatMap((away) => [[away], [away, '#/other/specs']]);
+  for (const [away, ...between] of paths) {
+    await go('#/other/home');
+    release = hold('demo');
+    const releaseOther = away === '#/other/board' ? (await go('#/demo/home'), hold('other')) : null;
+    seen.length = 0;
+    click('#/demo/specs');
+    await go('#/demo/specs');
+    await go(away);
+    await releaseOther?.();
+    await release();
+    for (const hash of [...between, '#/demo/specs']) await go(hash);
+    assert.deepEqual(seen, [], [away, ...between].join(' then '));
+  }
 });
 
 test('status names the open questions under "Waiting for the user"', () => {
