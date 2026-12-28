@@ -4,12 +4,14 @@ A local board that shows what the agents are working on, per project, and the te
 
 ![The board, with invented tickets](docs/board.png)
 
+This version is based on [the original Agent board](https://github.com/eelvelt/agent-board), with thanks to its maker.
+
 ## Set it up with Claude
 
 Open Claude desktop, go to the Code tab, start a new session in the folder where you keep your projects, and paste this:
 
 ```text
-Set up the agent board on this computer for me. It is here: https://github.com/eelvelt/agent-board
+Set up the agent board on this computer for me. It is here: https://github.com/ernout-worth/agent-board
 Read SETUP.md in that repository and do the steps with me, one at a time. Ask me before you install something or write outside the board's folder, and let me sign in myself. I'm not technical, so keep it simple.
 ```
 
