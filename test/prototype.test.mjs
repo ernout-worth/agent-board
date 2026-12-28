@@ -1,7 +1,7 @@
 // The stories of a prototype and `team.mjs check-prototype`. Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -120,6 +120,21 @@ test('every path is in the folder of the prototype and on the commit, and every 
   assert.ok(line.endsWith('extra-09.js'), line);
 });
 
+test('"shared" and "quiet" don\'t list the whole folder of the prototype', () => {
+  for (const field of ['shared', 'quiet']) one((d) => { d[field].push('prototype/'); }, new RegExp(`^2\\.json: "${field}" lists the whole folder of the prototype \\(prototype/\\)`));
+});
+
+test('a quiet file belongs to no story and not to "shared", by itself or through a folder', () => {
+  one((d) => { d.quiet.push('prototype/orders/new.js'); }, /^2\.json: "prototype\/orders\/new\.js" is under "quiet" and also belongs to Story P1\./);
+  one((d) => { d.quiet.push('prototype/data.js'); }, /^2\.json: "prototype\/data\.js" is under "quiet" and also belongs to "shared"\./);
+  one((d) => { d.shared.push('prototype/styles/a.css'); }, /^2\.json: "prototype\/styles\/a\.css" is under "quiet" and also belongs to "shared"\./);
+  one((d) => { d.shared.push('prototype/styles/'); }, /^2\.json: "prototype\/styles\/" is under "quiet" and also belongs to "shared"\./);
+  // A quiet folder that holds the file of a story, and a quiet file in a folder that is shared.
+  const found = problems(changed((d) => { d.quiet.push('prototype/orders/'); }));
+  assert.deepEqual(found.map((l) => /"([^"]+)" is under/.exec(l)?.[1]), ['prototype/orders/new.html', 'prototype/orders/new.js', 'prototype/orders/list.html']);
+  one((d, s) => { s.pop(); d.shared.push('prototype/orders/'); d.quiet.push('prototype/orders/list.html'); }, /^2\.json: "prototype\/orders\/list\.html" is under "quiet" and also belongs to "shared"/, { earlier: null });
+});
+
 test('a story that is gone keeps its place, and its files are not looked for and cover nothing', () => {
   assert.deepEqual(problems(changed((d, s) => { s[1].gone = true; s[1].files = ['prototype/removed.html']; d.quiet.push('prototype/orders/list.html'); })), []);
   one((d, s) => { s[1].gone = true; }, /belong to no story, "shared" or "quiet": prototype\/orders\/list\.html/);
@@ -186,6 +201,82 @@ test('Git says what is in the folder on a commit, with spaces and accents as the
       assert.equal(broken.files, undefined);
     });
   }
+});
+
+/** A small repository of its own, with one commit unless `empty`; `at` runs Git in it. */
+async function repository(t, { empty = false, files = ['proto/a.js'] } = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'prototype-git-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const at = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: join(dir, 'no-config'), GIT_CONFIG_NOSYSTEM: '1' } }).trim();
+  at('init', '-q');
+  for (const file of files) {
+    await mkdir(join(dir, file, '..'), { recursive: true });
+    await writeFile(join(dir, file), 'x');
+  }
+  if (empty) return { dir, at };
+  at('--literal-pathspecs', 'add', '.');
+  at('-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-q', '-m', 'invented');
+  return { dir, at, commit: at('rev-parse', 'HEAD'), branch: at('symbolic-ref', 'HEAD') };
+}
+const couldNotLook = async (dir, commit, reason) => {
+  const found = await lookInGit(dir, 'proto', commit);
+  assert.match(found.failed ?? '', reason);
+  assert.deepEqual([found.tracked, found.files], [undefined, undefined]);
+};
+
+test('a branch without its commit is "could not look", with or without a commit to look for', async (t) => {
+  const empty = await repository(t);
+  await writeFile(join(empty.dir, '.git', empty.branch), '');
+  const missing = await repository(t);
+  await rm(join(missing.dir, '.git', 'objects', missing.commit.slice(0, 2), missing.commit.slice(2)));
+  for (const commit of [null, empty.commit]) await couldNotLook(empty.dir, commit, /appears to be broken/);
+  for (const commit of [null, missing.commit]) await couldNotLook(missing.dir, commit, /bad object HEAD/);
+});
+
+test('a damaged pack index is "could not look", also for a commit while HEAD can be read', async (t) => {
+  const { dir, at, commit, branch } = await repository(t);
+  at('-c', 'gc.writeCommitGraph=false', 'gc', '-q');
+  const pack = join(dir, '.git', 'objects', 'pack');
+  const damage = async () => {
+    for (const name of (await readdir(pack)).filter((n) => n.endsWith('.idx'))) {
+      await chmod(join(pack, name), 0o644);
+      await writeFile(join(pack, name), 'broken');
+    }
+  };
+  await damage();
+  for (const c of [null, commit]) await couldNotLook(dir, c, /\.idx/);
+  // HEAD on a branch without a commit: then only the look for the commit meets the damage, and exit 1 is not "no".
+  at('symbolic-ref', 'HEAD', `${branch}-new`);
+  await couldNotLook(dir, commit, /\.idx/);
+});
+
+test('a .git folder that Git does not recognise is "could not look", also inside another repository', async (t) => {
+  const outer = await repository(t, { files: ['shop/proto/a.js'] });
+  const { dir } = await repository(t);
+  await writeFile(join(dir, '.git', 'HEAD'), '');
+  await couldNotLook(dir, null, /there is a \.git in .* that Git does not recognise/);
+  // Git passes over the empty one and answers from the repository around it, or from below its own folder.
+  await mkdir(join(outer.dir, 'shop', '.git'));
+  await couldNotLook(join(outer.dir, 'shop'), outer.commit, /does not recognise/);
+  // With the path from the folder that holds that .git, so the paths of the stories are compared with the right one.
+  await mkdir(join(dir, 'shop'));
+  assert.equal((await lookInGit(join(dir, 'shop'), 'proto', null)).prefix, 'shop/proto');
+});
+
+test('a repository without a commit and a folder outside Git are not an error', async (t) => {
+  const { dir } = await repository(t, { empty: true });
+  assert.deepEqual(await lookInGit(dir, 'proto', null), { prefix: 'proto', tracked: false, files: null });
+  assert.deepEqual(await lookInGit(dir, 'proto', 'f'.repeat(40)), { prefix: 'proto', tracked: false, files: null });
+  const loose = await mkdtemp(join(tmpdir(), 'prototype-loose-'));
+  t.after(() => rm(loose, { recursive: true, force: true }));
+  assert.deepEqual(await lookInGit(loose, 'proto', null), { prefix: 'proto', tracked: false, files: null });
+});
+
+// A name that starts with ":" is a pattern to Git. Windows has no such names.
+test('a folder whose name Git could read as a pattern is read as a name', { skip: process.platform === 'win32' }, async (t) => {
+  const { dir, at } = await repository(t, { files: [':proto/a.js', 'keep'] });
+  const commit = at('rev-parse', 'HEAD');
+  assert.deepEqual(await lookInGit(dir, ':proto', commit), { prefix: ':proto', tracked: true, files: [':proto/a.js'] });
 });
 
 test('`team.mjs prototype` and `check-prototype` from the command line', async (t) => {
@@ -295,6 +386,21 @@ test('`team.mjs prototype` and `check-prototype` from the command line', async (
       assert.doesNotMatch(said, /not in Git/);
     }
   });
+
+  // A project that is a folder inside its repository: the stories name their files from the root of the repository.
+  await rm(dir, { recursive: true });
+  await mkdir(dir);
+  await rm(join(here, 'data', 'shop', 'map.md'));
+  const nested = { ...config, projects: [{ ...config.projects[0], dir: join(project, 'prototype'), prototype: 'styles' }] };
+  await writeFile(join(here, 'config.json'), JSON.stringify(nested));
+  const styles = { ...good, epics: [], shared: [], quiet: ['prototype/styles/a.css'] };
+  await save(1, styles);
+  assert.equal((await team(['check-prototype', 'shop'])).stdout.trim(), 'The stories in 1.json are right.');
+  // There is no map, not on GitHub and no draft: that is said.
+  await save(1, { ...good, shared: [], quiet: ['prototype/styles/a.css'], epics: [{ ...good.epics[0], stories: [{ ...good.epics[0].stories[0], files: [], product: { state: 'none', tickets: [], where: '', note: '' } }] }] });
+  assert.match((await team(['check-prototype', 'shop']).catch((e) => e)).stdout, /Not checked: the parts: there is no map\./);
+  await writeFile(join(here, 'config.json'), JSON.stringify(config));
+  await team(['prototype', 'shop', 'prototype']);
 
   // A folder that is not in Git.
   await mkdir(join(project, 'loose'));

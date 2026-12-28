@@ -37,7 +37,7 @@ function pathProblem(path, folders) {
 function readForm(data, { name, ports }) {
   const problems = [];
   const stories = []; // [{ where, story }], with an id
-  const paths = []; // [{ where, path, gone }]
+  const paths = []; // [{ where, path, field, gone }]
   const wrong = (where, text) => problems.push(`${where}: ${text}`);
   const result = { problems, stories, paths };
 
@@ -61,7 +61,7 @@ function readForm(data, { name, ports }) {
     list(o, k, where).forEach((path, i) => {
       const bad = pathProblem(path, folders);
       if (bad) wrong(where, `"${k}" line ${i + 1}: ${bad}`);
-      else paths.push({ where, path, gone });
+      else paths.push({ where, path, field: k, gone });
     });
   };
 
@@ -165,6 +165,23 @@ export function storiesProblems(data, { name = 'The file', ports = portsOf(), fo
     if (p.endsWith('/')) coveredDirs.push(p);
     else covered.add(p);
     if (onDisk && !(p.endsWith('/') ? [...onDisk].some((f) => f.startsWith(p)) : onDisk.has(p))) problems.push(`${where}: "${path}" is not there on the commit`);
+  }
+  // A file under "quiet" says nothing about a story, so it can't also belong to one or to "shared". The whole folder
+  // would hide every file, also one that no story names.
+  const whole = folder && `${folder.normalize('NFC')}/`;
+  const others = [];
+  const quiet = [];
+  for (const { where, path, field } of live) {
+    const p = path.normalize('NFC');
+    if (p === whole && field !== 'files') problems.push(`${where}: "${field}" lists the whole folder of the prototype (${folder}/). Name the files or the folders inside it`);
+    else (field === 'quiet' ? quiet : others).push({ p, path, owner: field === 'shared' ? '"shared"' : where });
+  }
+  const holds = (a, b) => a === b || (a.endsWith('/') && b.startsWith(a));
+  for (const q of quiet) {
+    for (const o of others) {
+      const both = holds(q.p, o.p) ? o.path : holds(o.p, q.p) ? q.path : null;
+      if (both) problems.push(`${name}: "${both}" is under "quiet" and also belongs to ${o.owner}. A quiet file belongs to no story and not to "shared"`);
+    }
   }
   if (files) {
     const loose = files.filter((f) => !covered.has(f.normalize('NFC')) && !coveredDirs.some((d) => f.normalize('NFC').startsWith(d)));
