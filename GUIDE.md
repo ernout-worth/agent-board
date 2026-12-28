@@ -218,7 +218,7 @@ Above the summary stands the reviewer's advice on the whole pull request: a gree
 Then choose:
 
 - **Fix selected** sends the findings you ticked back to the coder. You can add a note.
-- **Approve and merge** puts the work in the project. It asks once more, because you can't undo it on the board.
+- **Approve and merge** puts the work in the project. It asks once more, because you can't undo it on the board. After the merge the ticket closes and the board says it was merged, so you can open the next one right away.
 
 Is **Approve and merge** grey? The reason is written below it, for example that a check fails. Ask the lead to solve it.
 

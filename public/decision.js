@@ -48,6 +48,11 @@ export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<
 /** One line when the security report is about an older commit: its findings have no tick boxes. */
 export const securityOlderHtml = (card) => (card.securityReport && !card.securityCurrent ? '<p class="muted">The security report is about an older commit, so its findings can’t be chosen here.</p>' : '');
 
+/** The pull requests (by address) merged from this page: what was read from GitHub may still say they are open. */
+export const justMerged = new Set();
+/** What stands where the buttons were, for as long as GitHub still says so. */
+export const MERGED_HERE = 'You merged this pull request. The board has not read that from GitHub yet.';
+
 const reasonId = (card, where) => `${where}-why-${card.id}`;
 
 /** The reason a merge is not possible, in plain words. Empty when it is. */
@@ -87,8 +92,8 @@ export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {})
     <span class="muted">${esc(card.report?.summary ?? 'The review is in.')}</span>
     <span class="muted counts">${esc(countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent)))}</span>${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}
-    ${buttons ? `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
-    ${reasonHtml(card, 'home')}` : ''}</li>`;
+    ${!buttons ? '' : justMerged.has(card.pr?.url) ? `<span class="muted">${MERGED_HERE}</span>` : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
+    ${reasonHtml(card, 'home')}`}</li>`;
 }
 
 /** Where a brief stands for the user: 'approved' (his approval is given, or the lead set it), 'questions' (`n` open questions he has not answered), 'working' (he answered them all, the lead is working it in) or 'ready' (nothing open, waits for his approval). `b` is the brief as the page has it: { status, body, answers, approval }. */
@@ -180,4 +185,4 @@ export function waitingChoiceHtml(choice, when, { inline = esc, to = null, answe
 }
 
 /** The heading of the box on Home: "Waiting for you", or the line that says nothing is. `check` is the tick icon. */
-export const waitingHeadHtml = (n, check = '') => `<h2>${n ? 'Waiting for you' : `${check}Nothing is waiting for you`}</h2>`;
+export const waitingHeadHtml = (n, check = '', unread = false) => `<h2>${n ? 'Waiting for you' : unread ? 'Can’t tell if anything is waiting for you' : `${check}Nothing is waiting for you`}</h2>`;

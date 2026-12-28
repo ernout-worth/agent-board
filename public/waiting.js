@@ -3,8 +3,8 @@ import { waitingBriefHtml, waitingChatHtml, waitingChoiceHtml, waitingReviewHtml
 import { esc } from './markdown.js';
 import { ago, href, inlineMd, openFindings } from './shared.js';
 
-/** One ticket as a row: its key and name as a link to the ticket, with a note after it. */
-export const cardRowHtml = (project, c, note) => `<li><a href="${esc(href({ project, view: 'board', item: c.id }))}">${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}</a>${note ? `<span class="muted">${esc(note)}</span>` : ''}</li>`;
+/** One ticket as a row: its key and name as a link to the ticket, with a note after it. The ticket opens on top of Home of its project. */
+export const cardRowHtml = (project, c, note) => `<li><a href="${esc(href({ project, view: 'home', item: c.id }))}">${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}</a>${note ? `<span class="muted">${esc(note)}</span>` : ''}</li>`;
 
 /** "and 2 more on the board", or nothing. */
 export const toBoardHtml = (project, n) => (n > 0 ? `<p class="muted">and ${n} more on the <a href="${esc(href({ project, view: 'board' }))}">board</a></p>` : '');
@@ -19,8 +19,8 @@ export const waitNote = (c) => {
 /** A ticket or a brief that waits for the user, as the row Home has. `d` is the project (its briefs), `buttons: false` leaves out what decides. */
 export function waitRowHtml(d, c, { buttons = true } = {}) {
   const brief = d.briefs.find((b) => `brief-${b.slug}` === c.id);
-  const url = href({ project: d.id, view: 'board', item: c.id });
-  const targetUrl = (dep) => { const t = dep.number != null && d.cards.find((x) => x.number === dep.number); return t ? href({ project: d.id, view: 'board', item: t.id }) : null; };
+  const url = href({ project: d.id, view: 'home', item: c.id });
+  const targetUrl = (dep) => { const t = dep.number != null && d.cards.find((x) => x.number === dep.number); return t ? href({ project: d.id, view: 'home', item: t.id }) : null; };
   if (c.column === 'review' && c.report && c.pr) return waitingReviewHtml(c, url, { buttons, targetUrl });
   if (c.column === 'brief' && brief) return waitingBriefHtml(c, brief, url, { buttons });
   return cardRowHtml(d.id, c, waitNote(c));

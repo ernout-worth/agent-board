@@ -97,6 +97,8 @@ button:disabled { opacity: .6; cursor: default; }
 main { padding: 1rem 1.25rem 2rem; outline: none; }
 #problems { padding: 0 1.25rem; }
 .notice { background: var(--amber-bg); color: var(--amber); border-radius: 6px; padding: .5rem .75rem; margin-top: .75rem; }
+/* What a merge did. It stays in view wherever the page is scrolled to. */
+.merged { position: fixed; pointer-events: none; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 2; width: max-content; max-width: calc(100% - 2rem); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: .5rem 1rem; box-shadow: 0 2px 8px rgb(0 0 0 / .2); }
 
 /* board */
 .tools { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-bottom: .75rem; }

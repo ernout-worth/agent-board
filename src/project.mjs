@@ -18,16 +18,23 @@ export const dirOf = (project, root) => project.dir ?? join(root, 'data', projec
 
 /** A map that is not in the repository yet. */
 export const mapFile = (root, id) => join(root, 'data', id, 'map.md');
-/** The map the Specs tab shows: the repository's own, otherwise the draft on this computer. */
-export function mapOf({ repo }, map, draft) {
+/** The map the Specs tab shows: the repository's own, otherwise the draft on this computer. Not the draft when the repository's could not be read (`unread`). */
+export function mapOf({ repo }, map, draft, unread = null) {
+  if (unread) return null;
   if (map) return { text: map.text, url: map.url, base: map.url, draft: false };
   return draft ? { text: draft, url: null, base: repo ? `https://github.com/${repo}/blob/HEAD/docs/map.md` : null, draft: true } : null;
 }
 
 export async function readGitHub({ repo, account }) {
   if (!repo) return { issues: [], prs: [], isPrivate: false, external: {}, readme: null, map: null, docs: [], releases: null };
-  const [{ issues, prs, isPrivate }, readme, map, docs, releases] = await Promise.all([readRepo(repo, account), readReadme(repo, account), readMap(repo, account), readDocs(repo, account), readReleases(repo, account)]);
-  return { issues, prs, isPrivate, readme, map, docs, releases, external: await readExternal(externalRefs(issues, repo), account) };
+  // A map that could not be read does not stop the rest: `mapUnread` says why.
+  let mapUnread = null;
+  const askMap = readMap(repo, account).catch((e) => {
+    mapUnread = e.message;
+    return null;
+  });
+  const [{ issues, prs, isPrivate }, readme, map, docs, releases] = await Promise.all([readRepo(repo, account), readReadme(repo, account), askMap, readDocs(repo, account), readReleases(repo, account)]);
+  return { issues, prs, isPrivate, readme, map, mapUnread, docs, releases, external: await readExternal(externalRefs(issues, repo), account) };
 }
 
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
@@ -42,5 +49,5 @@ export async function readProject(project, root) {
   const board = buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans) });
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: [...local.problems, ...local.notices] });
-  return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  return { securityRole: Boolean(project.roles?.includes('security')), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: mapOf(project, gh.map, local.mapDraft, gh.mapUnread), requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }

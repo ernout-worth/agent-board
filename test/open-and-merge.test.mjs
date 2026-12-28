@@ -1,0 +1,152 @@
+// A ticket opens on top of the page you are on, and closes after a merge (AB-98). Invented data from the demo; nothing is merged anywhere.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildBoard } from '../src/board.mjs';
+import { demoProject } from './demo.mjs';
+
+// Just enough of a page: the elements by their id, what listens on them, and whether the panel is open.
+const elements = new Map();
+const element = (id) => {
+  if (!elements.has(id)) {
+    const at = {
+      id, open: false, hidden: false, textContent: '', innerHTML: '', value: '', scrollTop: 0, listeners: {},
+      addEventListener: (type, fn) => (at.listeners[type] ??= []).push(fn),
+      showModal: () => (at.open = true),
+      close: () => (at.open = false),
+      classList: { toggle() {} },
+      contains: () => false,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      focus() {},
+      click() {},
+    };
+    elements.set(id, at);
+  }
+  return elements.get(id);
+};
+globalThis.document = { getElementById: element, activeElement: null };
+globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+globalThis.location = { hash: '' };
+globalThis.history = { pushState: (s, t, url) => (location.hash = url), replaceState: (s, t, url) => (location.hash = url) };
+
+const { justMerged } = await import('../public/decision.js');
+const { drawMerged } = await import('../public/merged.js');
+const { renderPanel } = await import('../public/panel.js');
+const { homeHtml } = await import('../public/home.js');
+const { overviewHtml } = await import('../public/overview.js');
+const { releasesHtml } = await import('../public/releases.js');
+const { hooks, route, state } = await import('../public/shared.js');
+const { askMerge, ticketClick, ticketHtml } = await import('../public/ticket.js');
+
+const demo = demoProject();
+const gh = demo.github();
+const built = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, external: gh.external, sessions: demo.sessions(), reports: demo.reports(), security: demo.security(), briefs: demo.briefs(), fixes: {}, reviewAnswers: {} });
+const project = () => ({ id: 'demo', name: 'Demo shop', repo: 'example/demo', ...structuredClone(built), briefs: demo.briefs().map((b) => ({ ...b, files: [] })), plans: [], choices: [], chats: [], requests: [], securityRole: false, steps: null });
+const ticket = () => state.data.cards.find((c) => c.pr?.number === 23);
+
+const draw = () => {
+  const r = route();
+  drawMerged(r);
+  renderPanel(state.data, r);
+};
+hooks.render = draw;
+state.projects = [{ id: 'demo', name: 'Demo shop' }, { id: 'other', name: 'Other' }];
+
+/** The panel of the ticket is open on that tab, and the board answers a merge with `answer`. */
+async function merge(view, answer, after = () => {}) {
+  justMerged.clear();
+  state.data = project();
+  const card = ticket();
+  location.hash = `#/demo/${view}/${card.id}`;
+  draw();
+  assert.equal(element('panel').open, true);
+  const calls = [];
+  globalThis.fetch = async (url) => (calls.push(url), answer);
+  hooks.load = async () => {
+    calls.push('load');
+    after();
+    draw();
+  };
+  hooks.overview = async () => calls.push('overview');
+  await ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'merge' } } : null) } });
+  assert.deepEqual(calls, ['/api/projects/demo/prs/23/merge', 'load', ...(answer.ok ? ['overview'] : [])]);
+  return card;
+}
+const ok = { ok: true, json: async () => ({ message: 'Merged.' }) };
+const merged = () => Object.assign(ticket(), { column: 'done', pr: { ...ticket().pr, state: 'MERGED', mergedAt: new Date().toISOString() } });
+
+for (const view of ['home', 'board']) {
+  test(`after a merge on ${view} the ticket is closed, the tab stays and one sentence says it was merged`, async () => {
+    await merge(view, ok, merged);
+    assert.equal(location.hash, `#/demo/${view}`);
+    assert.equal(element('panel').open, false);
+    assert.equal(element('merged').hidden, false);
+    assert.equal(element('merged').textContent, 'DEMO-3 was merged');
+    assert.equal(element('said').textContent, 'DEMO-3 was merged');
+  });
+
+  test(`a refused merge on ${view} keeps the panel open with the reason`, async () => {
+    element('merged').textContent = '';
+    element('merged').hidden = true;
+    const card = await merge(view, { ok: false, text: async () => 'A check fails.' });
+    assert.equal(location.hash, `#/demo/${view}/${card.id}`);
+    assert.equal(element('panel').open, true);
+    assert.match(element('panel').innerHTML, /role="alert">A check fails\./);
+    assert.equal(element('merged').textContent, '');
+  });
+}
+
+test('the sentence is not shown in another project or on the overview, and goes at the next ticket', async () => {
+  await merge('home', ok, merged);
+  drawMerged({ project: 'other', view: 'home' });
+  assert.equal(element('merged').hidden, true);
+  drawMerged({ project: null, overview: true });
+  assert.equal(element('merged').hidden, true);
+  draw();
+  assert.equal(element('merged').hidden, false);
+  location.hash = `#/demo/home/${state.data.cards.find((c) => c.pr?.number === 11).id}`;
+  draw();
+  assert.equal(element('merged').hidden, true);
+  location.hash = '#/demo/home';
+  draw();
+  assert.equal(element('merged').hidden, true);
+});
+
+test('when the board still reads the old state after a merge, there is no button to merge again', async () => {
+  const card = await merge('home', ok);
+  assert.equal(element('panel').open, false);
+  const row = homeHtml(state.data, { project: 'demo', view: 'home' });
+  assert.doesNotMatch(row, new RegExp(`data-home-merge="${card.id}"`));
+  assert.match(row, /You merged this pull request/);
+  const panel = ticketHtml(ticket(), state.data, { project: 'demo', view: 'home', item: card.id });
+  assert.doesNotMatch(panel, /id="approve"|data-confirm|data-act="fix"|data-act="reviewed"/);
+  assert.match(panel, /You merged this pull request/);
+});
+
+test('the rows on Home and on the overview open the ticket on top of Home of their project', () => {
+  justMerged.clear();
+  state.data = project();
+  const home = homeHtml(state.data, { project: 'demo', view: 'home' });
+  const overview = overviewHtml({ projects: [state.data] });
+  for (const html of [home, overview]) {
+    assert.match(html, /href="#\/demo\/home\/[^"]+"/);
+    assert.doesNotMatch(html, /href="#\/demo\/board\//);
+  }
+});
+
+test('the links in Releases still go to the tab Board', () => {
+  const t = state.data.cards[0];
+  const rows = [{ kind: 'change', at: new Date().toISOString(), sha: 'abc1234', title: 'x', prs: [], tickets: [{ id: t.id, key: t.key, name: t.name }] }];
+  const rel = { branch: 'main', doc: { path: 'docs/releases.md', text: 'Invented.' }, environments: [{ name: 'Test', path: 'test/', rows }] };
+  assert.match(releasesHtml(state.data, rel, { ago: () => 'just now' }), new RegExp(`href="#/demo/board/${t.id}"`));
+});
+
+test('"Approve and merge" on Home opens the ticket on top of Home', () => {
+  state.data = project();
+  location.hash = '#/demo/home';
+  const card = ticket();
+  const button = { dataset: { homeMerge: card.id } };
+  for (const fn of element('view').listeners.click) fn({ target: { closest: (s) => (s === '[data-home-merge]' ? button : null) } });
+  assert.equal(location.hash, `#/demo/home/${card.id}`);
+  askMerge(card);
+});

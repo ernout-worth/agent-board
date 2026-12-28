@@ -1,13 +1,14 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, briefHtml, justAnswered } from './brief-view.js';
-import { approveButton, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, approveButton, justMerged, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, staysOpenText, verdictHtml, waitsLineHtml } from './decision.js';
 import { esc, markdown } from './markdown.js';
+import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, conventionsOf, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { SEVERITY, findingHtml, securitySection } from './report-view.js';
-import { $, ago, checksTag, conflictTag, href, link, load, modelName, refOf, render, route, state } from './shared.js';
+import { $, ago, checksTag, conflictTag, href, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
 
 /** The verdict: it stays right above "Your decision". */
 function summaryHtml(card) {
@@ -142,9 +143,9 @@ export function ticketHtml(card, d, r) {
       ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`)}
     ${section('Review report', summaryHtml(card))}
     ${securitySection(card, ago, modelName, agents, d.securityRole)}
-    ${card.column === 'review' ? `<section><h3 id="decision" tabindex="-1">Your decision</h3>${decisionHtml(card, r, d)}</section>` : ''}
+    ${card.column === 'review' ? `<section><h3 id="decision" tabindex="-1">Your decision</h3>${justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>` : ''}
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agents(card.reviewers)}</ul>` : ''))}
-    ${section('Your own review', reviewedHtml(card))}
+    ${section('Your own review', justMerged.has(pr?.url) ? '' : reviewedHtml(card))}
     ${section('Fix asked for', card.fix && card.fix.kind !== 'reviewed' && fixHtml(card))}
     ${section('Depends on', card.dependsOn.length && `<ul class="plain">${card.dependsOn.map(dep).join('')}</ul>`)}
     ${section('Unblocks', card.unblocks.length && `<ul class="plain">${card.unblocks.map((u) => `<li><a href="${esc(href({ ...r, item: u.id }))}">${esc(u.key ? `${u.key} · ${u.name}` : u.name)}</a></li>`).join('')}</ul>`)}
@@ -158,21 +159,43 @@ async function act(card, action) {
   draft.error = null;
   draft.fixError = null;
   render();
+  const project = state.data.id;
   try {
-    const res = await fetch(`/api/projects/${state.data.id}/prs/${card.pr.number}/${action}`, {
+    const res = await fetch(`/api/projects/${project}/prs/${card.pr.number}/${action}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ headSha: card.pr.headSha, findings: action === 'fix' ? [...draft.picked] : undefined, securityFindings: action === 'fix' ? [...draft.pickedSecurity] : undefined, note: action === 'fix' ? draft.note : undefined }),
     });
     if (!res.ok) throw new Error(await res.text());
     const done = (await res.json()).message;
-    $('said').textContent = done;
     draft = { id: null };
+    if (action === 'merge') return await afterMerge(card, project);
+    $('said').textContent = done;
   } catch (e) {
     Object.assign(draft, { busy: false, confirm: false, fixError: ['withdraw', 'reviewed'].includes(action) ? card.id : null });
     draft.error = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
   }
   await load();
+}
+
+/**
+ * The merge went through: the data is read again, the ticket closes on whatever tab it was open, and one sentence says what happened.
+ * The data is read while the panel is still open, so the page under it is drawn at once and not as a moving transition. On Home the keyboard goes to the next row that waits.
+ */
+async function afterMerge(card, project) {
+  justMerged.add(card.pr.url);
+  const onHome = { project, view: 'home' };
+  const url = href({ ...onHome, item: card.id });
+  const place = rowPlace(url);
+  await load();
+  loadOverview(); // its rows and its number are read again too
+  sayMerged(project, `${refOf(card)} was merged`);
+  const r = route();
+  // Meanwhile the user may have closed the panel or opened something else: that stays as it is.
+  const open = r.project === project && r.item === card.id;
+  if (open) history.replaceState(null, '', href({ project, view: r.view }));
+  render();
+  if (open && r.view === 'home') focusNextRow(place, url);
 }
 
 /** What was ticked and typed is put back when the panel is drawn again. */

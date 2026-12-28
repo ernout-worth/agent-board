@@ -7,6 +7,7 @@ import { designsHtml, fit } from './designs.js';
 import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
 import { drawFeedback } from './feedback-tab.js';
 import { homeHtml } from './home.js';
+import { drawMerged } from './merged.js';
 import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
@@ -37,6 +38,7 @@ function render() {
   $('tabs').innerHTML = r.overview ? '' : viewsOf(r.project).map(([id, name]) => `<a href="${esc(href({ project: r.project, view: id }))}"${id === r.view ? ' aria-current="page"' : ''}>${name}</a>`).join('');
   $('tabs').hidden = r.overview;
   renderSync();
+  drawMerged(r);
   if (r.overview) return drawOverview();
   const d = state.data;
   if (!d || d.id !== r.project) return;

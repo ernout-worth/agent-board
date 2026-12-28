@@ -128,11 +128,23 @@ function brokenProject() {
   };
 }
 
+/** What GitHub says after a merge in the demo: the pull request is merged and the issue it closes is closed. */
+function afterMerges(gh, mergedPrs) {
+  const now = new Date().toISOString();
+  const done = gh.prs.filter((p) => mergedPrs.has(p.number));
+  const closed = new Set(done.flatMap((p) => p.closes));
+  return {
+    ...gh,
+    issues: gh.issues.map((i) => (closed.has(i.number) ? { ...i, state: 'CLOSED', closedAt: now } : i)),
+    prs: gh.prs.map((p) => (done.includes(p) ? { ...p, state: 'MERGED', mergedAt: now } : p)),
+  };
+}
+
 export function demoProject() {
   const started = Date.now();
   const quiet = quietProject();
   const broken = brokenProject();
-  let merged = false;
+  const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
   const picked = new Map(); // choice number -> the answer given on the page
@@ -202,7 +214,7 @@ export function demoProject() {
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
     requestIssue: () => ({ number: 200 + asked.length }),
     requests: () => [{ ...ASKED_BEFORE, at: new Date(started - 2 * 3600e3).toISOString() }, ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 ? { status: 'pr', pr: 30 + r.n } : {}) }))],
-    merge: () => (merged = true),
+    merge: (number) => mergedPrs.add(number),
     order: [],
     // A typed idea lives in memory and starts under No epic. After 20 seconds the demo plays the lead and sorts it under the epic of the demo.
     addIdea(text) {
@@ -226,7 +238,7 @@ export function demoProject() {
         ? { labels: [...i.labels, 'status:accepted'] }
         : { labels: [...i.labels.filter((l) => !l.startsWith('status:')), 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: new Date().toISOString(), reason };
     },
-    github: () => ({
+    github: () => afterMerges({
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n' },
       map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: mapText(), version: createHash('sha1').update(mapText()).digest('hex') },
       docs: docsOf(applied()),
@@ -235,7 +247,7 @@ export function demoProject() {
       external: {},
       issues: [
         issue(1, 'DEMO-1 · Project skeleton', CLOSED),
-        issue(2, 'DEMO-2 · Sign-in page', { ...(merged ? { state: 'CLOSED', closedAt: new Date().toISOString() } : {}), body: '**Depends on:** #1\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
+        issue(2, 'DEMO-2 · Sign-in page', { body: '**Depends on:** #1\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
         issue(3, 'DEMO-3 · Order overview', { body: '**Depends on:** #1\n**Sensitive:** yes, shows other people’s orders' }),
         issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3' }),
         issue(5, 'DEMO-5 · Search in orders', { body: '**Depends on:** #1' }),
@@ -260,7 +272,7 @@ export function demoProject() {
         issue(8, 'DEMO · First release', { labels: ['epic'], body: '## Basics\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n\n## Extras\n\n- [ ] #4\n- [ ] #5\n- [ ] #7' }),
       ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: Date.now() - t.at > 20_000 ? ['idea', 'epic:8'] : ['idea'], body: t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
-        pull(11, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in', ...(merged ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) }),
+        pull(11, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
         ...(moved() ? [pull(12, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),
         ...asked.filter((r) => age(r) >= 20_000).map((r) => pull(30 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
         pull(23, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
@@ -271,7 +283,7 @@ export function demoProject() {
         ...shop().prs,
         pull(10, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
       ],
-    }),
+    }, mergedPrs),
     // Answers live in memory. After 20 seconds the demo plays the lead: the question leaves "Open questions" and the choice goes under "What it is".
     answers() {
       const done = (a) => Date.now() - Date.parse(a.at) > 20_000;
