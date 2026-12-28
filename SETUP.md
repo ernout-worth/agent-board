@@ -28,7 +28,7 @@ On a Mac use `brew install node git gh`, if Homebrew is there. New programs are 
 Is this file already in a folder on this computer? Use that one. Otherwise ask where the user keeps their projects, and clone it there:
 
 ```powershell
-git clone https://github.com/eelvelt/agent-board.git
+git clone https://github.com/ernout-worth/agent-board.git
 ```
 
 Run `npm test` in the folder. There is nothing to install first: `npm test` and `npm start` need no packages. Every test must pass.
