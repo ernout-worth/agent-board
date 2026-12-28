@@ -227,5 +227,14 @@ export function waitingChoiceHtml(choice, when, { inline = esc, to = null, answe
     <span class="actions">${chat}${go}</span>` : ''}</li>`;
 }
 
+/** Notices about files that hold no work for the user: the outcomes of a look-back, and a copy the board only keeps for later. */
+const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /];
+
+/**
+ * The first thing the board could not read of a project that could hold work for the user, or null. `d` is the project as the server gives it.
+ * With one, "nothing is waiting" may not be said: Home and the overview both ask here. A notice counts too, unless it is known to hold no work.
+ */
+export const unreadOf = (d) => d.problems?.[0] ?? d.notices?.find((n) => !HOLDS_NO_WORK.some((r) => r.test(n))) ?? null;
+
 /** The heading of the box on Home: "Waiting for you", or the line that says nothing is. `check` is the tick icon. */
 export const waitingHeadHtml = (n, check = '', unread = false) => `<h2>${n ? 'Waiting for you' : unread ? 'Can’t tell if anything is waiting for you' : `${check}Nothing is waiting for you`}</h2>`;

@@ -102,7 +102,8 @@ async function projectData(project, force) {
     readme,
     docs,
     // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
-    releases: withTickets(releases, { cards: board.cards, epics: board.epics, prs }),
+    // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
+    releases: project.repo && gh.error && !gh.data ? { doc: null, environments: [], error: gh.error } : withTickets(releases, { cards: board.cards, epics: board.epics, prs }),
     feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
     map: mapOf(project, map, local.mapDraft, mapUnread),
     mapUnread,
