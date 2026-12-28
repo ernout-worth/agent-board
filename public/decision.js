@@ -21,10 +21,28 @@ export function countsText(report, answers = [], security = []) {
   return text.length ? text.join(', ') : 'No findings';
 }
 
-/** The reviewer's verdict on the pull request as a small mark, always with words. A report from before it existed has none, and shows nothing. */
-export function verdictHtml(report) {
-  if (typeof report?.wouldMerge !== 'boolean') return '';
-  return report.wouldMerge ? '<span class="tag verdict-yes">Would merge</span>' : '<span class="tag verdict-no">Would not merge yet</span>';
+/**
+ * The one verdict on a pull request (D62b): { merge, why }, or null when there is none to show. Every place uses this.
+ * An important security finding turns it red, also one from a report about an older commit: the board can't tell if it is fixed.
+ * `why` says in words what security does to it, and is empty when the verdict is the reviewer's own.
+ */
+export function verdictOf(card) {
+  if (card.securityUnreadable) return { merge: false, why: 'The security report can’t be read, so the board can’t tell what security found.' };
+  // All findings not marked as fixed, whatever commit the report is about.
+  const n = openSecurityOf(card.securityReport, true).filter((f) => f.severity === 'important').length;
+  if (n) {
+    const found = n === 1 ? 'important finding' : `${n} important findings`;
+    return { merge: false, why: card.securityCurrent ? `Security: ${n === 1 ? `1 ${found} is` : `${found} are`} still open.` : `The security report is about an older commit, so the board can’t tell if its ${found} ${n === 1 ? 'is' : 'are'} fixed.` };
+  }
+  return typeof card.report?.wouldMerge === 'boolean' ? { merge: card.report.wouldMerge, why: '' } : null;
+}
+
+/** `verdictOf` as a small mark, always with words, and the reason after it when security turns it red. */
+export function verdictHtml(card) {
+  const v = verdictOf(card);
+  if (!v) return '';
+  const mark = v.merge ? '<span class="tag verdict-yes">Would merge</span>' : '<span class="tag verdict-no">Would not merge yet</span>';
+  return v.why ? `${mark} <span class="muted verdict-why">${esc(v.why)}</span>` : mark;
 }
 
 const ASKS = { nothing: 'Asks nothing of this pull request', fix: 'Asks a change in this pull request', later: 'Work for later, not in this pull request' };
@@ -130,7 +148,7 @@ function rowCountsText(card) {
 export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {}) {
   const waits = waitsOnHtml(card, targetUrl);
   const key = card.key ? `<span class="key">${esc(card.key)}</span> ` : '';
-  const verdict = verdictHtml(card.report);
+  const verdict = verdictHtml(card);
   return `<li class="verdict"><a href="${esc(url)}">${key}${esc(card.name)}</a>
     ${rowAboutHtml(card.report)}
     <span class="state-line">${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span></span>${waits ? `

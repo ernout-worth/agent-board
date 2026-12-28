@@ -16,7 +16,7 @@ function summaryHtml(card) {
   const rep = card.report;
   if (!rep) return card.pr ? '<p class="muted">No review report yet.</p>' : '';
   const stale = !card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(rep.headSha?.slice(0, 7))}.</p>` : '';
-  const verdict = verdictHtml(rep);
+  const verdict = verdictHtml(card);
   return `${stale}${verdict ? `<p class="tags">${verdict}</p>` : ''}<p>${esc(rep.summary)}</p>
     ${conventionsOf(rep) ? `<p class="muted">How we work here: ${esc(conventionsOf(rep))}</p>` : ''}
     <p class="muted">${esc(modelName(rep.model))}, ${esc(ago(rep.createdAt))}${rep.note ? `. ${esc(rep.note)}` : ''}</p>`;

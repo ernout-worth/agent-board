@@ -392,6 +392,12 @@ export function demoProject() {
       lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }],
     security: () => ({
       ...olderReports().security,
+      // The reviewer would merge this one; security still has an important point open.
+      427: {
+        pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. A receipt can be opened by someone else.',
+        checked: ['Who can open a receipt'],
+        findings: [{ severity: 'important', kind: 'security', title: 'A receipt can be opened without signing in', plain: 'The link in the e-mail shows the receipt to anyone who has it.', ifLeft: 'A forwarded e-mail shows a stranger what a customer bought.', advice: { do: 'now', because: 'It shows customer data to strangers.' }, why: 'Receipts hold personal data.', file: 'src/receipts.ts', line: 21, comment: 'Ask the customer to sign in.', status: 'open' }],
+      },
       429: {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. Sign-in works, but nothing limits wrong guesses.',
         checked: ['How the password is stored'],
