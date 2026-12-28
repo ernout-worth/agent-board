@@ -1,0 +1,294 @@
+// One walk through the demo, from the server to the page (AB-100). The demo server runs, the board's own page code (app.js) draws every
+// project, tab, ticket and the overview without a browser, and the list below holds every part the server gives: where its example is in
+// the demo and what shows it on the page. A part the server gives and the list does not have fails too. Everything here is invented.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { demoProject } from './demo.mjs';
+
+/* ---------- just enough of a page ---------- */
+const elements = new Map();
+const element = (id) => {
+  if (!elements.has(id)) {
+    const at = {
+      id, open: false, hidden: false, textContent: '', innerHTML: '', value: '', scrollTop: 0, style: {}, dataset: {},
+      addEventListener() {}, showModal: () => (at.open = true), close: () => (at.open = false), classList: { add() {}, remove() {}, toggle() {} },
+      contains: () => false, querySelector: () => null, querySelectorAll: () => [], focus() {}, click() {},
+    };
+    elements.set(id, at);
+  }
+  return elements.get(id);
+};
+globalThis.document = { getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], activeElement: null, hidden: false, title: '' };
+globalThis.location = { hash: '' };
+globalThis.history = { pushState() {}, replaceState() {} };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.matchMedia = () => ({ matches: true });
+globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+globalThis.addEventListener = () => {};
+
+const PROJECTS = ['demo', 'greenhouse', 'orchard', 'library'];
+const answers = {}; // project id -> what the server answers for it
+const pages = {}; // project id -> { home, specs, …, bar, tabs, problems, sync, tickets: { card id -> panel } }
+let overview;
+let overviewPage;
+let server;
+let said = '';
+
+before(async () => {
+  const port = 20000 + Math.floor(Math.random() * 30000);
+  server = spawn(process.execPath, ['server.mjs', '--demo'], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, PORT: String(port), AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  server.stderr.on('data', (chunk) => (said += chunk));
+  await new Promise((resolve, reject) => {
+    server.stdout.once('data', resolve);
+    server.once('exit', (code) => reject(new Error(`The demo server stopped with ${code}: ${said}`)));
+  });
+  const base = `http://127.0.0.1:${port}`;
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, options) => real(`${base}${url}`, options);
+  const realInterval = globalThis.setInterval;
+  globalThis.setInterval = () => 0; // the page looks again every few seconds; the test draws itself
+  location.hash = '#/demo/home';
+  await import('../public/app.js');
+  globalThis.setInterval = realInterval;
+  const { hooks, state, viewsOf } = await import('../public/shared.js');
+
+  for (const id of PROJECTS) {
+    answers[id] = await (await fetch(`/api/projects/${id}`)).json();
+    location.hash = `#/${id}/home`;
+    await hooks.load();
+    const page = (pages[id] = { tickets: {} });
+    for (const [view] of viewsOf(id)) {
+      location.hash = `#/${id}/${view}`;
+      hooks.render();
+      page[view] = element('view').innerHTML;
+    }
+    for (const [key, at] of [['bar', 'projects'], ['tabs', 'tabs'], ['problems', 'problems']]) page[key] = element(at).innerHTML;
+    page.sync = element('sync').textContent;
+    for (const card of state.data.cards) {
+      location.hash = `#/${id}/board/${card.id}`;
+      hooks.render();
+      assert.ok(element('panel').open, `the panel of ${id}/${card.id} did not open`);
+      page.tickets[card.id] = element('panel').innerHTML;
+    }
+    location.hash = `#/${id}/board`;
+    hooks.render();
+  }
+  overview = await (await fetch('/api/overview')).json();
+  location.hash = '#/overview';
+  await hooks.load();
+  overviewPage = { view: element('view').innerHTML, sync: element('sync').textContent };
+});
+// Only the server this test started, by its own process.
+after(() => server?.kill());
+
+/* ---------- the parts ---------- */
+const has = (html, ...texts) => texts.every((t) => String(html).includes(t));
+const escaped = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+/** The cards of the demo shop that have this part, and whether the page shows it for one of them. */
+const someCard = (part, shows) => (d, p) => d.cards.some((c) => filled(c[part]) && shows(c, p.tickets[c.id], p, d));
+const filled = (v) => !(v === undefined || v === null || v === false || v === '' || (typeof v === 'object' && !Object.keys(v).length));
+/** One `<section>` of a ticket's panel, by its heading, so a text somewhere else in the panel does not count. */
+const section = (panel, title) => panel.split('<section').find((s) => s.includes(`<h3>${title}</h3>`) || s.includes(`tabindex="-1">${title}</h3>`)) ?? '';
+
+/** Every part of the answer for a project: [the project of the demo that has an example of it, what shows it on the page]. */
+const PARTS = {
+  id: ['demo', (d, p) => has(p.home, 'href="#/demo/')],
+  name: ['demo', (d, p) => has(p.home, `<h1>${d.name}</h1>`)],
+  code: ['demo', (d, p) => has(p.home, `/team ${d.code}`)],
+  repo: ['demo', (d, p) => has(p.home, `href="https://github.com/${d.repo}"`)],
+  readAt: ['demo', (d, p) => has(p.sync, 'GitHub read')],
+  projects: ['demo', (d, p) => d.projects.every((x) => has(p.bar, `>${x.name}</a>`))],
+  readme: ['demo', (d, p) => has(p.home, 'The whole README', 'An invented web shop')],
+  docs: ['demo', (d, p) => d.docs.every((t) => has(p.tabs, `>${t.name}</a>`) && has(p[t.id], escaped(t.docs[0].title)))],
+  releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="release-env"')],
+  feedback: ['demo', (d, p) => has(p.tabs, '>Feedback</a>') && has(p.feedback, escaped(d.feedback.items[0].name), escaped(d.feedback.ideas[0].items[0].name))],
+  map: ['demo', (d, p) => has(p.specs, 'How Demo works', 'Why it is built this way')],
+  mapUnread: ['library', (d, p) => has(p.specs, 'Can’t show the map') && has(p.problems, escaped(d.mapUnread))],
+  briefs: ['demo', (d, p) => has(p.home, 'Brief: Returns')],
+  plans: ['demo', (d, p) => has(p.home, 'Plan: Returns', 'the form, the label, the refund')],
+  reviewStats: ['demo', (d, p) => has(p.home, '<ol class="stats">', 'comes back')],
+  requests: ['demo', (d, p) => has(p.specs, 'May someone order without giving a phone number?', 'You chose “Yes, the number is optional.”')],
+  privateRepo: ['demo', (d, p) => has(p.specs, 'private repository on GitHub')],
+  securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'The security report is still to come.'))],
+  steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
+  problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
+  notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],
+  designs: ['demo', (d, p) => has(p.designs, d.designs[0].title, `/designs/demo/${d.designs[0].file}`)],
+  choices: ['demo', (d, p) => has(p.home, 'Which payment provider should the shop start with?', 'class="verdict choice"')],
+  chats: ['demo', (d, p) => has(p.home, escaped(d.chats[1].title), 'class="verdict chat"')],
+  columns: ['demo', (d, p) => d.columns.every((c) => has(p.board, `<h2>${c.title} `))],
+  cards: ['demo', (d, p) => d.cards.some((c) => has(p.board, `<span class="name">${escaped(c.name)}</span>`))],
+  epics: ['demo', (d, p) => has(p.stories, `<section class="epic">`, escaped(d.epics[0].name))],
+};
+
+/** Every part of a card, as CARD_PARTS[name] = what shows it for a ticket of the demo shop. `null`: the page does not draw it, the board only works with it. */
+const CARD_PARTS = {
+  id: someCard('id', (c, panel, p) => has(p.board, `href="#/demo/board/${c.id}"`)),
+  number: someCard('number', (c, panel) => has(panel, `Issue #${c.number} on GitHub`)),
+  key: someCard('key', (c, panel) => has(panel, `<span class="ref">${c.key}</span>`)),
+  name: someCard('name', (c, panel) => has(panel, `<h2 id="panel-title">${escaped(c.name)}</h2>`)),
+  url: someCard('url', (c, panel) => has(panel, `href="${c.url}"`)),
+  body: someCard('body', (c, panel) => has(panel, 'A customer keeps the addresses they send to.')),
+  labels: null,
+  column: someCard('column', (c, panel, p, d) => has(panel, `<span class="tag state-${c.column}">${d.columns.find((x) => x.id === c.column).title}</span>`)),
+  leftOpen: someCard('leftOpen', (c, panel) => has(panel, 'PR merged, issue still open')),
+  closedOpenPr: someCard('closedOpenPr', (c, panel) => has(panel, 'Issue closed, PR still open')),
+  wontClose: someCard('wontClose', (c, panel) => has(panel, `Closes #${c.number}`)),
+  dropped: someCard('dropped', (c, panel, p) => has(p.board, 'Not planned')),
+  dependsOn: someCard('dependsOn', (c, panel) => has(section(panel, 'Depends on'), '<li>')),
+  waitsOn: someCard('waitsOn', (c, panel, p) => has(p.board, `Waits on ${c.waitsOn[0].key}`)),
+  movedAt: someCard('movedAt', (c, panel, p) => /<span class="foot">.*?<span>[^<]*(ago|just now)<\/span><\/span>/.test(p.board)),
+  pr: someCard('pr', (c, panel) => has(section(panel, 'Pull request'), `#${c.pr.number} `)),
+  otherPrs: someCard('otherPrs', (c, panel) => has(section(panel, 'Pull request'), 'Also ', `#${c.otherPrs[0].number} `)),
+  sessions: someCard('sessions', (c, panel) => has(section(panel, 'Agent'), escaped(c.sessions[0].title))),
+  reviewers: someCard('reviewers', (c, panel) => has(section(panel, 'Findings'), escaped(c.reviewers[0].title))),
+  fix: someCard('fix', (c, panel) => has(section(panel, 'Fix asked for'), 'An empty postcode is saved')),
+  fixMessage: someCard('fixMessage', (c, panel) => has(section(panel, 'Fix asked for'), 'data-copy="The user chose on the agent board')),
+  // The summary by "Your decision", and at the top what the pull request is about.
+  report: someCard('report', (c, panel) => has(section(panel, 'Review report'), escaped(c.report.summary)) && Boolean(c.report.about) && has(panel, 'class="about-text"', escaped(c.report.about[0]))),
+  reportCurrent: someCard('reportCurrent', (c, panel, p) => has(p.board, '<span class="tag report">')),
+  reviewAnswers: someCard('reviewAnswers', (c, panel) => has(section(panel, 'Findings'), '<strong>Your answer</strong>: “Ten”')),
+  outcomes: someCard('outcomes', (c, panel) => has(section(panel, 'Findings'), 'class="outcome ')),
+  sensitive: someCard('sensitive', (c, panel) => has(panel, 'The security report is still to come.') && !c.securityReport),
+  securityReport: someCard('securityReport', (c, panel) => has(section(panel, 'Security report'), escaped(c.securityReport.summary))),
+  securityCurrent: someCard('securityCurrent', (c, panel) => has(panel, 'data-pick-security=')),
+  securitySessions: someCard('securitySessions', (c, panel) => has(section(panel, 'Security report'), escaped(c.securitySessions[0].title))),
+  unblocks: someCard('unblocks', (c, panel) => has(section(panel, 'Unblocks'), escaped(c.unblocks[0].name))),
+  epic: someCard('epic', (c, panel, p, d) => has(p.board, `<h3>${escaped(d.epics.find((e) => e.number === c.epic).name)}</h3>`)),
+  brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),
+  mergeBlocks: someCard('mergeBlocks', (c, panel) => has(panel, `Can't merge from here: ${escaped(c.mergeBlocks.join(' '))}`)),
+};
+
+/** Every part of a plan and of a brief: the server puts them together from files. */
+const PLAN_PARTS = {
+  slug: ['demo', (p) => has(p.home, 'data-fold-id="home/plan-returns"')],
+  body: ['demo', (p) => has(p.home, 'the form, the label, the refund')],
+  tickets: ['demo', (p) => has(p.home, '3 tickets</span>')],
+  security: ['demo', (p) => has(p.home, 'Security: Returns')],
+  outcomes: ['demo', (p) => has(p.home, 'class="plain outcomes"')],
+  lookback: ['demo', (p) => has(p.home, 'Demo look-back.')],
+};
+const BRIEF_PARTS = {
+  slug: ['demo', (p) => has(p.home, 'data-fold-id="home/brief-returns"')],
+  name: ['demo', (p) => has(p.home, 'Brief: Returns')],
+  status: ['demo', (p) => has(p.home, '>Draft</span>')],
+  epic: null, // empty for a brief that has no tickets yet; a brief with an epic has no card
+  body: ['demo', (p) => has(p.home, 'Customers can send something back.')],
+  files: ['library', (p) => has(p.home, '>lending.txt</a>')],
+  updatedAt: null, // Home only says it for the brief of a new project, checked with `steps`
+  answers: ['library', (p) => has(p.home, 'Anyone, when nobody waits')],
+  approval: ['library', (p) => has(p.home, 'You approved it,')],
+};
+
+/* ---------- the walk ---------- */
+const keysOf = (list) => [...new Set(list.flatMap((x) => Object.keys(x)))];
+const unknown = (given, list, what) => assert.deepEqual(given.filter((k) => !(k in list)), [], `the server gives ${what} that are not in the list of this test`);
+
+test('the server gives no part that this test does not know', () => {
+  const all = Object.values(answers);
+  unknown(keysOf(all), PARTS, 'parts');
+  unknown(keysOf(all.flatMap((d) => d.cards)), CARD_PARTS, 'parts of a ticket');
+  unknown(keysOf(all.flatMap((d) => d.plans)), PLAN_PARTS, 'parts of a plan');
+  unknown(keysOf(all.flatMap((d) => d.briefs)), BRIEF_PARTS, 'parts of a brief');
+});
+
+for (const [part, [project, shows]] of Object.entries(PARTS)) {
+  test(`part "${part}" is given, has an example in "${project}" and is on the page`, () => {
+    for (const d of Object.values(answers)) assert.ok(part in d, `the answer for "${d.id}" has no "${part}"`);
+    assert.ok(filled(answers[project][part]), `"${part}" is empty in "${project}"`);
+    assert.ok(shows(answers[project], pages[project]), `"${part}" is not on the page where it belongs`);
+  });
+}
+
+for (const [part, shows] of Object.entries(CARD_PARTS)) {
+  test(`part "${part}" of a ticket is given${shows ? ' and is on the page' : ''}`, () => {
+    const { cards } = answers.demo;
+    assert.ok(cards.some((c) => filled(c[part])), `no ticket of the demo shop has "${part}"`);
+    if (shows) assert.ok(shows(answers.demo, pages.demo), `"${part}" is not on the page where it belongs`);
+  });
+}
+
+for (const [what, list, of] of [['plan', PLAN_PARTS, (d) => d.plans], ['brief', BRIEF_PARTS, (d) => d.briefs]]) {
+  for (const [part, entry] of Object.entries(list)) {
+    test(`part "${part}" of a ${what} is given${entry ? ' and is on the page' : ''}`, () => {
+      const all = Object.values(answers).flatMap(of);
+      assert.ok(all.length && all.every((x) => part in x), `not every ${what} has "${part}"`);
+      if (!entry) return;
+      const [project, shows] = entry;
+      assert.ok(of(answers[project]).some((x) => filled(x[part])), `"${part}" is empty in "${project}"`);
+      assert.ok(shows(pages[project]), `"${part}" is not on the page where it belongs`);
+    });
+  }
+}
+
+/** Every part of the overview, and of one project in it. */
+const OVERVIEW_PARTS = {
+  projects: (o, html) => o.projects.every((p) => has(html.view, `>${p.name}</a>`)),
+  readAt: (o, html) => has(html.sync, 'GitHub read'),
+};
+const OVERVIEW_PROJECT = {
+  id: (p, html) => has(html, `href="#/${p.id}/home`),
+  name: (p, html) => has(html, `>${p.name}</a>`),
+  readAt: null, // the page says the oldest one, the `readAt` of the overview
+  cards: (p, html) => p.cards.some((c) => has(html, escaped(c.name))),
+  briefs: (p, html) => has(html, 'Brief, '),
+  chats: (p, html) => has(html, escaped(p.chats[0].title)),
+  choices: (p, html) => has(html, 'Which payment provider should the shop start with?'),
+  specQuestions: (p, html) => has(html, `Specs: ${p.specQuestions} open question`),
+  problem: (p, html) => has(html, 'Not everything could be read', escaped(p.problem.replace(/[.\s]+$/, ''))),
+};
+
+test('every part of the overview is given and is on the page', () => {
+  unknown(Object.keys(overview), OVERVIEW_PARTS, 'parts of the overview');
+  unknown(keysOf(overview.projects), OVERVIEW_PROJECT, 'parts of a project in the overview');
+  for (const [part, shows] of Object.entries(OVERVIEW_PARTS)) {
+    assert.ok(filled(overview[part]), `the overview has no "${part}"`);
+    assert.ok(shows(overview, overviewPage), `"${part}" is not on the overview`);
+  }
+  for (const [part, shows] of Object.entries(OVERVIEW_PROJECT)) {
+    assert.ok(overview.projects.every((p) => part in p), `not every project of the overview has "${part}"`);
+    const example = overview.projects.find((p) => filled(p[part]));
+    assert.ok(example, `no project of the overview has "${part}"`);
+    if (shows) assert.ok(shows(example, overviewPage.view), `"${part}" is not on the overview`);
+  }
+});
+
+test('the project that cannot be read opens with what could not be read, and no error of the board', async () => {
+  assert.deepEqual(answers.orchard.problems.slice(0, 1), ['GitHub did not answer for example/orchard.']);
+  assert.match(pages.orchard.problems, /GitHub did not answer for example\/orchard\./);
+  assert.doesNotMatch(pages.orchard.problems, /The board hit an error/);
+  assert.equal(said, '');
+});
+
+/* ---------- the numbers ---------- */
+test('no number of a ticket, pull request, report or idea is used twice in the demo', (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const before = process.env.AGENT_BOARD_DEMO_STILL;
+  t.after(() => (before === undefined ? delete process.env.AGENT_BOARD_DEMO_STILL : (process.env.AGENT_BOARD_DEMO_STILL = before)));
+  delete process.env.AGENT_BOARD_DEMO_STILL;
+  const demo = demoProject();
+  // What the clicks of the demo add: two ideas, two requests with their issue, and later their pull requests. Past 20 seconds a card moves too.
+  demo.addIdea('Offer a gift card');
+  demo.addIdea('Show the opening hours');
+  const requestIssues = [1, 2].map((n) => {
+    const { number } = demo.requestIssue({});
+    demo.request({ n: n + 1, at: new Date(now).toISOString(), kind: 'change', tab: 'adr', path: 'docs/adr/0001-use-email-for-sign-in.md', title: 'T', text: 'Invented.', issue: number });
+    return number;
+  });
+  now += 25_000;
+  const { issues, prs } = demo.github();
+  const reports = [...Object.entries(demo.reports()), ...Object.entries(demo.security())];
+  // A report of a pull request of the demo shares that pull request's number. An invented older one has a number to itself.
+  const older = [...new Set(reports.filter(([, r]) => r.summary.startsWith('Demo report of an invented pull request')).map(([n]) => Number(n)))];
+  assert.ok(older.length);
+  for (const [n, r] of reports) assert.equal(r.pr, Number(n));
+  const numbers = [...issues.map((i) => i.number), ...prs.map((p) => p.number), ...older, ...requestIssues, ...demo.requests().slice(0, 1).map((r) => r.issue)];
+  assert.ok(issues.filter((i) => i.number >= 500).length >= 2, 'the two typed ideas are there');
+  assert.deepEqual(numbers.filter((n, i) => numbers.indexOf(n) !== i), []);
+  // The ticket that waits for its first review has no old report.
+  const first = prs.find((p) => p.closes.includes(5));
+  assert.ok(first && !demo.reports()[first.number] && !demo.security()[first.number]);
+});

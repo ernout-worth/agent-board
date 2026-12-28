@@ -104,7 +104,7 @@ test('the sentence is not shown in another project or on the overview, and goes 
   assert.equal(element('merged').hidden, true);
   draw();
   assert.equal(element('merged').hidden, false);
-  location.hash = `#/demo/home/${state.data.cards.find((c) => c.pr?.number === 11).id}`;
+  location.hash = `#/demo/home/${state.data.cards.find((c) => c.pr?.number === 29).id}`;
   draw();
   assert.equal(element('merged').hidden, true);
   location.hash = '#/demo/home';

@@ -47,7 +47,7 @@ test('a still demo moves no card after 20 seconds; the ordinary demo does', (t) 
   const before = process.env.AGENT_BOARD_DEMO_STILL;
   t.after(() => (before === undefined ? delete process.env.AGENT_BOARD_DEMO_STILL : (process.env.AGENT_BOARD_DEMO_STILL = before)));
   const demo = demoProject();
-  const moved = () => demo.github().prs.some((p) => p.number === 12);
+  const moved = () => demo.github().prs.some((p) => p.number === 30);
   now = start + 25_000;
   delete process.env.AGENT_BOARD_DEMO_STILL;
   assert.equal(moved(), true);
