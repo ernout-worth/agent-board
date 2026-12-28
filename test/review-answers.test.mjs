@@ -309,7 +309,7 @@ test('the board takes an answer only from its own page, and Fix selected carries
       server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
     });
     const base = `http://localhost:${port}`;
-    const url = `${base}/api/projects/demo/prs/23/answer`;
+    const url = `${base}/api/projects/demo/prs/423/answer`;
     const sha = 'b'.repeat(40);
     const title = 'How long should a cancelled order stay in the overview?';
     const post = (body, headers = {}, to = url) => fetch(to, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, ...headers }, body: JSON.stringify(body) });
@@ -317,26 +317,26 @@ test('the board takes an answer only from its own page, and Fix selected carries
     assert.equal((await post({ headSha: sha, question: title, choice: '90 days' }, { 'content-type': 'text/plain' })).status, 403);
     // Another host name is turned away, whatever the address.
     const odd = await new Promise((resolve, reject) => {
-      const req = http.request({ host: '127.0.0.1', port, path: '/api/projects/demo/prs/23/answer', method: 'POST', headers: { host: `evil.example:${port}`, origin: `http://evil.example:${port}`, 'content-type': 'application/json' } }, (res) => resolve(res.statusCode));
+      const req = http.request({ host: '127.0.0.1', port, path: '/api/projects/demo/prs/423/answer', method: 'POST', headers: { host: `evil.example:${port}`, origin: `http://evil.example:${port}`, 'content-type': 'application/json' } }, (res) => resolve(res.statusCode));
       req.on('error', reject);
       req.end('{}');
     });
     assert.equal(odd, 403);
-    assert.equal((await post({ headSha: sha, question: title, choice: '90 days' }, {}, `${base}/api/projects/other/prs/23/answer`)).status, 404);
+    assert.equal((await post({ headSha: sha, question: title, choice: '90 days' }, {}, `${base}/api/projects/other/prs/423/answer`)).status, 404);
     assert.equal((await post({ headSha: 'c'.repeat(40), question: title, choice: '90 days' })).status, 409);
     assert.equal((await post({ headSha: sha, question: title, choice: 'Never' })).status, 409);
     assert.equal((await post({ headSha: sha, question: title, choice: '90 days', own: 'also' })).status, 409);
     // Without any answer, Fix selected with nothing ticked is refused as before.
     const fix = (to) => post({ headSha: sha, findings: [], note: '' }, {}, `${base}/api/projects/demo/prs/${to}/fix`);
-    assert.equal((await fix(23)).status, 409);
+    assert.equal((await fix(423)).status, 409);
     const board = async () => (await (await fetch(`${base}/api/projects/demo`)).json());
-    const card = async () => (await board()).cards.find((c) => c.pr?.number === 23);
+    const card = async () => (await board()).cards.find((c) => c.pr?.number === 423);
     assert.equal((await card()).reviewAnswers.length, 0);
     assert.equal((await post({ headSha: sha, question: title, choice: '90 days' })).status, 200);
     assert.equal((await post({ headSha: sha, question: title, own: 'again' })).status, 409);
     assert.deepEqual((await card()).reviewAnswers.map((a) => [a.n, a.choice, a.asks, a.status]), [[1, '90 days', 'fix', 'new']]);
     assert.equal((await card()).report.findings.length, 2);
-    assert.equal((await fix(23)).status, 200);
+    assert.equal((await fix(423)).status, 200);
     const after = await card();
     assert.deepEqual(after.fix.answers.map((a) => [a.question, a.answer]), [[title, '90 days']]);
     assert.match(after.fixMessage, /Question 1: How long should a cancelled order stay in the overview\?/);

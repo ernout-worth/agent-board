@@ -13,7 +13,7 @@ const { state } = await import('../public/shared.js');
 const demo = demoProject();
 const gh = demo.github();
 const board = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, external: gh.external, sessions: demo.sessions(), reports: demo.reports(), security: demo.security(), briefs: demo.briefs(), fixes: demo.fixes, reviewAnswers: demo.reviewAnswers() });
-const card = board.cards.find((c) => c.pr?.number === 24);
+const card = board.cards.find((c) => c.pr?.number === 424);
 state.data = { id: 'demo', ...board, briefs: [], securityRole: false };
 const panel = (c) => ticketHtml({ ...c, mergeBlocks: [] }, state.data, { project: 'demo', view: 'board', item: c.id });
 const picks = (html) => [...html.matchAll(/<li><label><input type="checkbox" id="pick-(\d+)" data-pick="\d+"[^>]*> <span class="tag sev sev-(\w+)">(\w+)<\/span> <span>([^<]*)<\/span>/g)].map((m) => m.slice(1));
@@ -30,7 +30,7 @@ test('a question without answers is a tick box with its tag Question, in the pla
 });
 
 test('a question with answers is not a tick box: it is asked above them, with its choices', () => {
-  const asked = board.cards.find((c) => c.pr?.number === 23);
+  const asked = board.cards.find((c) => c.pr?.number === 423);
   const html = panel(asked);
   assert.deepEqual(picks(html).map((p) => p[3]), ['A comment still says 14 days']);
   assert.match(html, /data-answer-choice="90 days"/);

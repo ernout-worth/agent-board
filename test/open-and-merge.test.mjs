@@ -42,7 +42,7 @@ const demo = demoProject();
 const gh = demo.github();
 const built = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, external: gh.external, sessions: demo.sessions(), reports: demo.reports(), security: demo.security(), briefs: demo.briefs(), fixes: {}, reviewAnswers: {} });
 const project = () => ({ id: 'demo', name: 'Demo shop', repo: 'example/demo', ...structuredClone(built), briefs: demo.briefs().map((b) => ({ ...b, files: [] })), plans: [], choices: [], chats: [], requests: [], securityRole: false, steps: null });
-const ticket = () => state.data.cards.find((c) => c.pr?.number === 23);
+const ticket = () => state.data.cards.find((c) => c.pr?.number === 423);
 
 const draw = () => {
   const r = route();
@@ -69,7 +69,7 @@ async function merge(view, answer, after = () => {}) {
   };
   hooks.overview = async () => calls.push('overview');
   await ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'merge' } } : null) } });
-  assert.deepEqual(calls, ['/api/projects/demo/prs/23/merge', 'load', ...(answer.ok ? ['overview'] : [])]);
+  assert.deepEqual(calls, ['/api/projects/demo/prs/423/merge', 'load', ...(answer.ok ? ['overview'] : [])]);
   return card;
 }
 const ok = { ok: true, json: async () => ({ message: 'Merged.' }) };
@@ -104,7 +104,7 @@ test('the sentence is not shown in another project or on the overview, and goes 
   assert.equal(element('merged').hidden, true);
   draw();
   assert.equal(element('merged').hidden, false);
-  location.hash = `#/demo/home/${state.data.cards.find((c) => c.pr?.number === 29).id}`;
+  location.hash = `#/demo/home/${state.data.cards.find((c) => c.pr?.number === 429).id}`;
   draw();
   assert.equal(element('merged').hidden, true);
   location.hash = '#/demo/home';
