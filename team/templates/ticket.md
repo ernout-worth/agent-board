@@ -3,6 +3,8 @@
 <Who can do what after this, and why. Two or three sentences.>
 
 **Depends on:** #1, #2
+**Sensitive:** <no, or yes with the reason, such as "yes, it changes who may sign in". Yes for login, rights, data, integrations, the rules for merging or very many files: see "Two lines in every ticket" in team/roles/architect.md>
+**Touches:** `src/orders.mjs`, `test/orders.test.mjs`, `public/shop/`
 
 ## What to build
 - <The result, and where it belongs. Not line by line how.>
