@@ -11,6 +11,7 @@ import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWord
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, writeFix } from './src/fixes.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
+import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readRepo, sortIdea } from './src/github.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs, readReports } from './src/local.mjs';
@@ -162,7 +163,9 @@ async function main() {
     // The report of the security specialist has no part.
     const unchecked = !rest[2] && board.mapUnread ? `"part" could not be checked. ${board.mapUnread}\nRun the command again to check it.` : '';
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}${unchecked && `\n${unchecked}`}`);
-    console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}`);
+    // The next round overwrites this report: its copy is what is left of this one.
+    const notKept = await keepReport(here, project.id, number, report, Boolean(rest[2])).then(() => '', (e) => `\nBut the board could not keep a copy of it: ${e.message}`);
+    console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}${notKept}`);
   } else if (command === 'check-test-report') {
     const project = projectOf(rest[0]);
     if (!/^[1-9]\d*$/.test(rest[1] ?? '')) throw new Error('Use: node team.mjs check-test-report <project> <n>');

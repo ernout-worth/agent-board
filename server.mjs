@@ -19,6 +19,7 @@ import { addIdea, addRequestIssue, commitMessages, decideFeedback, ideaToTicket,
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
 import { readBriefs, readDesigns } from './src/local.mjs';
+import { keepReports } from './src/rounds.mjs';
 import { readOrder, writeOrder } from './src/order.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
@@ -70,6 +71,8 @@ async function projectData(project, force) {
   ]);
   const problems = [...local.problems];
   const notices = local.notices ?? [];
+  // A second review overwrites the report, so every report that is read gets a copy of its own.
+  if (!demo) notices.push(...(await keepReports(here, project.id, local)));
   if (gh.error) problems.push(gh.error);
   const mapUnread = gh.data?.mapUnread ?? null;
   if (mapUnread) problems.push(mapUnread);

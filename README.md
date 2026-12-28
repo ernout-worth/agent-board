@@ -138,6 +138,7 @@ The server only accepts these clicks from its own page.
 - **Briefs:** `data/<project>/briefs/<name>.md`. A brief leaves the board when its `Epic:` line has a number.
 - **Reviewers:** sessions called "Review of PR #27". They show with the review report, not as the agent that builds the ticket.
 - **Review reports:** `data/<project>/reviews/<PR number>.json`.
+- **Earlier review rounds:** `data/<project>/reviews/rounds/<PR number>-<commit>.json` (and `-security.json`) and `data/<project>/fixes/rounds/<PR number>-<commit>.json`. A new report and a new request to fix overwrite the one before, so the board keeps a copy of each, one per commit: `check-report` and the board's server copy the reports, and every request to fix is copied when it is saved. A request you withdraw before it was sent loses its copy.
 - **Answers to open questions:** `data/<project>/answers/<brief>/<n>.json`.
 - **Answers to a question of a review report:** `data/<project>/review-answers/<PR number>/<n>.json`.
 - **Choices of the lead, and your answers to them:** `data/<project>/choices/<n>.json` and `data/<project>/choice-answers/<n>/<answer>.json`.
