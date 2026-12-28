@@ -13,11 +13,131 @@ export async function fakeGh({ isPrivate, map = 'HTTP 404', issues = [], prs = [
   const log = join(bin, 'calls.log');
   const page = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
   const answer = JSON.stringify({ data: { repository: { isPrivate, issues: { ...page, nodes: issues }, pullRequests: { ...page, nodes: prs } } } });
-  await writeFile(join(bin, 'gh'), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');\nconst a = process.argv.slice(2);\nif (a[0] === 'issue' && a[1] === 'create') console.log('https://example.test/o/r/issues/7');\nelse if (a[0] === 'label') console.log('ok');\nelse if (a[1]?.endsWith('/contents/docs/map.md')) { console.error(${JSON.stringify(`gh: invented (${map})`)}); process.exit(1); }\nelse if (a[1]?.endsWith('/commits/HEAD')) ${head ? `console.log(${JSON.stringify(head)})` : 'process.exit(1)'};\nelse if (a[1]?.endsWith('/contents/docs/security.md')) { ${answerWith(security)} }\nelse if (a[1]?.endsWith('/contents/docs/security-baselines.md')) { ${answerWith(baselines)} }\nelse if (a[0] === 'api') console.log(${JSON.stringify(answer)});\nelse process.exit(1);\n`);
+  // A click asks for its one pull request.
+  const one = Object.fromEntries(prs.map((p) => [`n=${p.number}`, JSON.stringify({ data: { repository: { isPrivate, pullRequest: p } } })]));
+  await writeFile(join(bin, 'gh'), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');\nconst a = process.argv.slice(2);\nif (a[0] === 'issue' && a[1] === 'create') console.log('https://example.test/o/r/issues/7');\nelse if (a[0] === 'label') console.log('ok');\nelse if (a.some((x) => x.includes('pullRequest(number:$n)'))) console.log(${JSON.stringify(one)}[a.find((x) => x.startsWith('n='))]);\nelse if (a[1]?.endsWith('/contents/docs/map.md')) { console.error(${JSON.stringify(`gh: invented (${map})`)}); process.exit(1); }\nelse if (a[1]?.endsWith('/commits/HEAD')) ${head ? `console.log(${JSON.stringify(head)})` : 'process.exit(1)'};\nelse if (a[1]?.endsWith('/contents/docs/security.md')) { ${answerWith(security)} }\nelse if (a[1]?.endsWith('/contents/docs/security-baselines.md')) { ${answerWith(baselines)} }\nelse if (a[0] === 'api') console.log(${JSON.stringify(answer)});\nelse { require('node:fs').appendFileSync(process.env.AGENT_BOARD_GH_REFUSED, a.join(' ') + '\\n'); process.exit(1); }\n`);
   await chmod(join(bin, 'gh'), 0o755);
   return {
     bin,
     path: `${bin}:${process.env.PATH}`,
     calls: async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l)),
   };
+}
+
+const at = (day) => `2026-05-${String(day).padStart(2, '0')}T10:00:00Z`;
+
+/** An invented issue and pull request, as GitHub's answer holds them. */
+export const issue = (number, more = {}) => ({ number, title: `T-${number} · Invented ticket ${number}`, url: `https://example.test/o/r/issues/${number}`, state: 'OPEN', stateReason: null, body: '', createdAt: at(1), updatedAt: at(2), closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, ...more });
+export const pull = (number, more = {}) => ({ number, title: `Invented work ${number}`, url: `https://example.test/o/r/pull/${number}`, state: 'OPEN', isDraft: false, body: '', createdAt: at(1), updatedAt: at(2), mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: `work-${number}`, headRefOid: String(number % 10).repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [] }, commits: { nodes: [] }, ...more });
+export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: 'test', conclusion, status: 'COMPLETED', detailsUrl: 'https://example.test/check' }] } } } }] });
+
+/**
+ * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
+ * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
+ * `limitOn`, and the lists take `slow` ms, with what "GitHub" held when they were asked. `set` changes what it holds; `counted()` gives the questions that count
+ * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
+ */
+export async function fakeGitHub(start = {}) {
+  const bin = await mkdtemp(join(tmpdir(), 'fake-github-'));
+  const state = join(bin, 'state.json');
+  const log = join(bin, 'calls.log');
+  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', slow: 0, releases: null, history: [], ...start };
+  const write = () => writeFile(state, JSON.stringify(now));
+  await write();
+  await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
+  await writeFile(join(bin, 'gh'), `#!${process.execPath}\nimport(${JSON.stringify(import.meta.url)}).then((m) => m.answer(${JSON.stringify(state)}, ${JSON.stringify(log)}));\n`);
+  await chmod(join(bin, 'gh'), 0o755);
+  const calls = async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  return {
+    bin,
+    path: `${bin}:${process.env.PATH}`,
+    state: now,
+    set: async (more) => (Object.assign(now, more), write()),
+    calls,
+    counted: async () => (await calls()).filter((c) => c.counts),
+  };
+}
+
+/** One call of `gh` to the stand-in of `fakeGitHub`. */
+export async function answer(stateFile, logFile) {
+  const { appendFileSync, readFileSync, renameSync, writeFileSync } = await import('node:fs');
+  const s = JSON.parse(readFileSync(stateFile, 'utf8'));
+  const a = process.argv.slice(2);
+  const save = () => (writeFileSync(`${stateFile}.tmp`, JSON.stringify(s)), renameSync(`${stateFile}.tmp`, stateFile));
+  const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, counts, at: Date.now() })}\n`);
+  const out = (value) => process.stdout.write(typeof value === 'string' ? value : JSON.stringify(value));
+  const fail = (why, code = 1) => (console.error(why), (process.exitCode = code));
+  if (a[0] === 'auth') return out('invented\n');
+  const line = a.join(' ');
+  if (line === 'api rate_limit') {
+    note(false);
+    const spent = s.limitedUntil > Date.now() ? 0 : s.remaining;
+    return out({ resources: { graphql: { limit: 5000, remaining: spent, reset: Math.ceil(s.limitedUntil / 1000) } } });
+  }
+  if (s.down || (s.failing && line.includes(s.failing))) return note(true), fail('gh: HTTP 502: bad gateway');
+  if (s.limitedUntil > Date.now() && line.includes(s.limitOn)) return note(true), fail('gh: API rate limit exceeded for user ID 1. (HTTP 403)');
+  const sha = `"${s.head}"`;
+  if (line.includes('/commits/HEAD')) {
+    const same = a.includes(`If-None-Match: ${sha}`);
+    note(!same);
+    out(`HTTP/2.0 ${same ? '304 Not Modified' : '200 OK'}\nEtag: ${sha}\nX-Ratelimit-Limit: 5000\nX-Ratelimit-Remaining: ${s.remaining}\nX-Ratelimit-Reset: ${Math.ceil(Date.now() / 1000) + 3600}\nX-Ratelimit-Resource: core\n\n${same ? '' : s.head}`);
+    return same ? fail('gh: HTTP 304') : undefined;
+  }
+  note(true);
+  if (a[0] === 'api' && a[1]?.endsWith('/readme')) return s.readme == null ? fail('gh: HTTP 404') : out({ path: 'README.md', url: 'https://example.test/readme', content: Buffer.from(s.readme).toString('base64') });
+  if (a[0] === 'api' && a[1]?.includes('/contents/docs/')) return fail('gh: HTTP 404');
+  if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
+  if (a[0] === 'api' && a[1]?.includes('/compare/')) return out({ status: 'ahead', total: 0, shas: [] });
+  if (a[0] === 'label') return out('ok');
+  if (a[0] === 'pr' && a[1] === 'merge') {
+    const when = new Date().toISOString();
+    const merged = s.prs.find((p) => String(p.number) === a[2]);
+    Object.assign(merged, { state: 'MERGED', mergedAt: when, updatedAt: when });
+    // GitHub closes the issues the pull request closes.
+    for (const { number } of merged.closingIssuesReferences.nodes) Object.assign(s.issues.find((i) => i.number === number) ?? {}, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: when, updatedAt: when });
+    return save();
+  }
+  if (a[0] === 'issue' && a[1] === 'edit') {
+    const it = s.issues.find((i) => String(i.number) === a[2]);
+    a.forEach((x, i) => x === '--add-label' && it.labels.nodes.push({ name: a[i + 1] }));
+    return save();
+  }
+  const q = a.find((x) => x.startsWith('query='))?.slice(6);
+  if (a[1] !== 'graphql' || !q) {
+    appendFileSync(process.env.AGENT_BOARD_GH_REFUSED, `${line}\n`);
+    return fail(`gh: not prepared: ${line}`);
+  }
+  const vars = Object.fromEntries(a.filter((x, i) => ['-f', '-F'].includes(a[i - 1]) && !x.startsWith('query=')).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
+  if (q.includes('x0: repository')) {
+    const data = {};
+    for (let i = 0; `n${i}` in vars; i++) {
+      const found = s.external[`${vars[`o${i}`]}/${vars[`r${i}`]}#${vars[`n${i}`]}`];
+      data[`x${i}`] = found ? { issueOrPullRequest: found } : null;
+    }
+    const missing = Object.values(data).includes(null);
+    out({ data });
+    return missing ? fail('gh: Could not resolve to a Repository') : undefined;
+  }
+  if (q.includes('object(expression')) {
+    const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
+    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(releases && { releases }) } } });
+  }
+  if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
+  if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));
+  const repository = { isPrivate: s.isPrivate };
+  for (const [, as, field, args] of q.matchAll(/(?:(\w+): )?\b(issues|pullRequests)\(([^)]*)\)/g)) {
+    let list = field === 'issues' ? s.issues : s.prs;
+    if (args.includes('since:$since')) list = list.filter((x) => Date.parse(x.updatedAt) >= Date.parse(vars.since));
+    if (args.includes('states:OPEN')) list = list.filter((x) => x.state === 'OPEN');
+    if (args.includes('labels:["epic"]')) list = list.filter((x) => x.labels.nodes.some((l) => l.name === 'epic'));
+    const by = /field:(\w+)/.exec(args)?.[1] === 'UPDATED_AT' ? 'updatedAt' : 'createdAt';
+    const back = args.includes('direction:DESC') ? -1 : 1;
+    list = [...list].sort((x, y) => back * (Date.parse(x[by]) - Date.parse(y[by]) || x.number - y.number));
+    const from = args.includes('after:$after') ? Number(vars.after ?? 0) : 0;
+    const to = from + Number(/first:(\d+)/.exec(args)[1]);
+    repository[as ?? field] = { nodes: list.slice(from, to), pageInfo: { hasNextPage: to < list.length, endCursor: String(to) } };
+  }
+  if (q.includes('pullRequest(number:$n)')) repository.pullRequest = s.prs.find((p) => String(p.number) === vars.n);
+  if (/\bissue\(number:\$n\)/.test(q)) repository.issue = s.issues.find((i) => String(i.number) === vars.n);
+  out({ data: { rateLimit: { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3_600_000).toISOString() }, repository } });
 }

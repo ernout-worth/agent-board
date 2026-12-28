@@ -16,6 +16,7 @@ import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
+import { patient } from './src/github-memory.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs, readReports } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
@@ -359,21 +360,13 @@ async function main() {
       async (project) => (await readRequests(here, project.id)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readChoices(here, project.id)).filter((c) => c.answer).map((choice) => choiceInstructions({ project, choice, answer: choice.answer, boardDir: here.replaceAll('\\', '/') })),
     ];
-    // A reader that needs GitHub: when GitHub can't be read, the others go on, and the error is said once until it reads again.
+    // A reader that needs GitHub: when GitHub can't be read, the others go on, it waits longer before it asks again, and
+    // the error is said once until it reads again. A bug in the board's own code is not GitHub's fault: it stops here.
     function githubReader(read) {
-      const failing = new Set();
-      return async (project) => {
-        try {
-          const found = await read(project);
-          failing.delete(project.id);
-          return found;
-        } catch (e) {
-          if (!isGitHubTrouble(e)) throw e; // a bug in the board's own code is not GitHub's fault: it stops here and says so
-          if (!failing.has(project.id)) console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`);
-          failing.add(project.id);
-          return [];
-        }
-      };
+      return patient(read, {
+        expected: isGitHubTrouble,
+        failed: (project, e) => console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`),
+      });
     }
     for (;;) {
       const found = [];

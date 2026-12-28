@@ -734,7 +734,7 @@ export const waitingIdeas = (requests) => Object.values(requests).filter((r) => 
 export const waitingReviewLines = (answers) => answers.map((a) => `PR #${a.pr}: "${a.question}" ${a.choice ? `chose "${a.choice}"` : `wrote "${a.own}"`}, asks ${a.asks} (review answer ${a.n})`);
 
 /** Is this error "GitHub could not be answered" (from the GitHub CLI or the board's own sentences), and not a bug in the board's own code? `watch` goes on for the first and stops for the second. */
-export const isGitHubTrouble = (e) => Boolean(e) && (typeof e.stderr === 'string' || /^(GitHub could not be read|The GitHub CLI is not signed in)/.test(String(e.message)));
+export const isGitHubTrouble = (e) => Boolean(e) && (Boolean(e.limitUntil) || typeof e.stderr === 'string' || /^(GitHub could not be read|The GitHub CLI is not signed in)/.test(String(e.message)));
 
 const PR_FILE = (n, report) => `${n}${report === 'security' ? '-security' : ''}.json`;
 

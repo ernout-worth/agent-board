@@ -10,6 +10,44 @@ import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
 
 const run = promisify(execFile);
 
+/** When an account may ask again, and what GitHub last said is left of each of its limits. */
+const blocked = new Map(); // account -> time in ms
+const left = new Map(); // account -> Map(resource -> { limit, remaining, reset })
+
+/** The time until which nothing is asked for this account because its limit is used up, or null. */
+export function limitUntil(account) {
+  const until = blocked.get(account ?? '');
+  return until > Date.now() ? until : null;
+}
+
+/** Less than a tenth of one of the limits is left, and it has not started again yet. */
+export const limitLow = (account) => [...(left.get(account ?? '')?.values() ?? [])].some((l) => l.remaining < l.limit / 10 && l.reset > Date.now());
+
+function noteLeft(account, resource, limit, remaining, reset) {
+  if (![limit, remaining, reset].every(Number.isFinite)) return;
+  const of = left.get(account ?? '') ?? new Map();
+  left.set(account ?? '', of.set(resource, { limit, remaining, reset }));
+}
+const noteRate = (account, r) => r && noteLeft(account, 'graphql', r.limit, r.remaining, Date.parse(r.resetAt));
+
+export const clock = (time) => new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+function limitError(until) {
+  return Object.assign(new Error(`GitHub’s limit is used up until ${clock(until)}.`), { limitUntil: until });
+}
+
+/** When the used up limit starts again. Asking this costs nothing of it. */
+async function resetTime(env) {
+  try {
+    const { stdout } = await run('gh', ['api', 'rate_limit'], { env, timeout: 20_000, windowsHide: true });
+    const spent = Object.values(JSON.parse(stdout).resources).filter((r) => r.remaining === 0);
+    // None is at zero: GitHub's limit on many questions in a short time, which passes in about a minute.
+    return spent.length ? Math.max(...spent.map((r) => r.reset * 1000)) : Date.now() + 60_000;
+  } catch {
+    return Date.now() + 5 * 60_000;
+  }
+}
+
 /** Uses the project's own account, whichever one is active in the GitHub CLI. */
 const tokens = new Map();
 async function gh(args, account) {
@@ -24,7 +62,17 @@ async function gh(args, account) {
     env.GH_TOKEN = tokens.get(account);
     delete env.GITHUB_TOKEN;
   }
-  return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: 60_000, windowsHide: true })).stdout;
+  const until = limitUntil(account);
+  if (until) throw limitError(until);
+  try {
+    return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: 60_000, windowsHide: true })).stdout;
+  } catch (e) {
+    // Only what gh itself says: an answer on stdout holds the words of issues.
+    if (!/API rate limit|secondary rate limit|rate limit (already )?exceeded/i.test(e.stderr ?? '')) throw e;
+    const reset = await resetTime(env);
+    blocked.set(account ?? '', reset);
+    throw limitError(reset);
+  }
 }
 
 /** The accounts the GitHub CLI is signed in with: [{ login, active }]. */
@@ -210,17 +258,43 @@ export async function readHead(repo, account) {
   try {
     return (await gh(['api', `repos/${repo}/commits/HEAD`, '--jq', '.sha'], account)).trim();
   } catch (e) {
+    if (e.limitUntil) throw e;
     throw new Error(`GitHub could not be read: ${lastLine(e)}`);
   }
 }
 
-/** The README as GitHub has it on the default branch, or null. */
+/**
+ * Whether the default branch moved since `etag`: { changed: false }, or { changed: true, etag, sha }. An unchanged answer
+ * costs nothing of the limit. Null when GitHub did not say.
+ */
+export async function readMark(repo, account, etag) {
+  const head = (out) => new RegExp('^x-ratelimit-(limit|remaining|reset|resource): *(\\S+)', 'gim')[Symbol.matchAll](out);
+  const note = (out) => {
+    const h = Object.fromEntries([...head(out)].map((m) => [m[1].toLowerCase(), m[2]]));
+    noteLeft(account, h.resource ?? 'core', Number(h.limit), Number(h.remaining), Number(h.reset) * 1000);
+  };
+  try {
+    const out = await gh(['api', '-i', `repos/${repo}/commits/HEAD`, '-H', 'Accept: application/vnd.github.sha', ...(etag ? ['-H', `If-None-Match: ${etag}`] : [])], account);
+    note(out);
+    const [headers, ...body] = out.split(/\r?\n\r?\n/);
+    const tag = /^etag: *(.+?)\s*$/im.exec(headers)?.[1];
+    return tag ? { changed: true, etag: tag, sha: body.join('\n').trim() } : null;
+  } catch (e) {
+    if (e.limitUntil) throw e;
+    if (!/HTTP 304/.test(e.stderr ?? '')) return null;
+    note(e.stdout ?? '');
+    return { changed: false };
+  }
+}
+
+/** The README as GitHub has it on the default branch, or null when there is none. Any other failure is thrown. */
 export async function readReadme(repo, account) {
   try {
     const { path, url, content } = JSON.parse(await gh(['api', `repos/${repo}/readme`, '--jq', '{path, url: .html_url, content}'], account));
     return { path, url, body: Buffer.from(content, 'base64').toString('utf8') };
-  } catch {
-    return null;
+  } catch (e) {
+    if (/HTTP 404/.test(e.stderr ?? '')) return null;
+    throw e;
   }
 }
 
@@ -234,6 +308,7 @@ export async function readMap(repo, account) {
     return { url, text: Buffer.from(content, 'base64').toString('utf8'), version };
   } catch (e) {
     if (/HTTP 404/.test(e.stderr ?? '')) return null;
+    if (e.limitUntil) throw e;
     throw new Error(`Couldn’t read docs/map.md on GitHub: ${lastLine(e)}`);
   }
 }
@@ -321,16 +396,23 @@ export async function readReleases(repo, account) {
   try {
     rel = releasesOf({ doc, repo, history: (await graphql(releasesQuery(asked), { owner, name }, account)).repository.defaultBranchRef });
   } catch (e) {
+    if (e.limitUntil) throw e;
     return releasesOf({ doc, repo, error: e.message });
   }
   const got = new Map();
+  let incomplete = false;
   for (let need = comparesNeeded(rel, got); need.length; need = comparesNeeded(rel, got)) {
     // A few at a time: a first reading can hold dozens of pairs.
     for (let i = 0; i < need.length; i += 6) {
-      await Promise.all(need.slice(i, i + 6).map(async ([from, to]) => got.set(pairKey(from, to), await readCompare(repo, from, to, account).catch(() => null))));
+      await Promise.all(need.slice(i, i + 6).map(async ([from, to]) => got.set(pairKey(from, to), await readCompare(repo, from, to, account).catch((e) => {
+        if (e.limitUntil) throw e;
+        incomplete = true;
+        return null;
+      }))));
     }
   }
-  return attachCompares(rel, got);
+  // `incomplete`: a compare failed, so this is asked again although nothing changed.
+  return { ...attachCompares(rel, got), ...(incomplete && { incomplete }) };
 }
 
 /** The full messages of a PR's commits, oldest first. */
@@ -352,80 +434,139 @@ async function graphql(query, vars, account) {
   try {
     return JSON.parse(await gh(readQueryArgs(query, vars), account)).data;
   } catch (e) {
+    if (e.limitUntil) throw e;
     throw new Error(`GitHub could not be read: ${lastLine(e)}`);
   }
 }
 
-const ISSUES = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){isPrivate
-  issues(first:100,after:$after,orderBy:{field:CREATED_AT,direction:ASC}){pageInfo{hasNextPage endCursor}
-    nodes{number title url state stateReason body createdAt updatedAt closedAt labels(first:20){nodes{name}}
-      subIssues(first:50){nodes{number repository{nameWithOwner}}}}}}}`;
+const ISSUE = 'number title url state stateReason body createdAt updatedAt closedAt labels(first:20){nodes{name}} subIssues(first:50){nodes{number repository{nameWithOwner}}}';
 
-const PRS = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){
-  pullRequests(first:50,after:$after,orderBy:{field:CREATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor}
-    nodes{number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
-      closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
-      commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{
-        ... on CheckRun{name conclusion status detailsUrl startedAt checkSuite{workflowRun{event workflow{name}}}}
-        ... on StatusContext{context state targetUrl}}}}}}}}}}}`;
+const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
+  closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
+  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{
+    ... on CheckRun{name conclusion status detailsUrl startedAt checkSuite{workflowRun{event workflow{name}}}}
+    ... on StatusContext{context state targetUrl}}}}}}}`;
 
-async function pages(query, repo, field, account) {
+/** What GitHub says is left of the limit; asking it along costs nothing extra. */
+const RATE = 'rateLimit{limit remaining resetAt}';
+
+const connection = (field, args) => `${field}(${args}){pageInfo{hasNextPage endCursor} nodes{${field === 'issues' ? ISSUE : PR}}}`;
+
+/** One question about a repository: `parts` inside `repository`, with the variables they use. */
+async function ask(repo, account, parts, vars = {}) {
   const [owner, name] = repo.split('/');
+  const types = { after: 'String', since: 'DateTime!', n: 'Int!' };
+  const declared = Object.keys(types).filter((v) => parts.includes(`$${v}`)).map((v) => `,$${v}:${types[v]}`).join('');
+  const data = await graphql(`query($owner:String!,$name:String!${declared}){${RATE} repository(owner:$owner,name:$name){isPrivate ${parts}}}`, { owner, name, ...vars }, account);
+  noteRate(account, data.rateLimit);
+  return data.repository;
+}
+
+/** All pages of one connection, after the `first` page when there is one already. `enough` stops early. */
+async function pages(repo, account, { field, args, first = null, vars = {}, enough = () => false }) {
   const out = [];
-  let after = null;
+  let page = first;
   do {
-    const repository = (await graphql(query, { owner, name, after }, account)).repository;
-    out.isPrivate ??= repository.isPrivate;
-    const page = repository[field];
+    if (!page) {
+      const repository = await ask(repo, account, connection(field, `${args},after:$after`), vars);
+      out.isPrivate ??= repository.isPrivate;
+      page = repository[field];
+    }
     out.push(...page.nodes);
-    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-  } while (after);
+    const after = page.pageInfo.hasNextPage && !enough(page.nodes) ? page.pageInfo.endCursor : null;
+    vars = { ...vars, after };
+    page = null;
+  } while (vars.after);
   return out;
 }
 
+const toIssue = (i) => ({
+  ...i,
+  labels: i.labels.nodes.map((l) => l.name),
+  subIssues: i.subIssues.nodes.map((s) => ({ repo: s.repository.nameWithOwner, number: s.number })),
+});
+
+const toPr = (repo) => ({ headRefName, headRefOid, closingIssuesReferences, commits, ...p }) => ({
+  ...p,
+  branch: headRefName,
+  headSha: headRefOid,
+  closes: closingIssuesReferences.nodes
+    .filter((n) => n.repository.nameWithOwner.toLowerCase() === repo.toLowerCase())
+    .map((n) => n.number),
+  checks: latestChecks((commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map((c) => ({
+    name: c.name ?? c.context,
+    source: [c.checkSuite?.workflowRun?.workflow.name, c.checkSuite?.workflowRun?.event].join('/'),
+    startedAt: c.startedAt ?? null,
+    result: c.conclusion ?? c.state ?? c.status,
+    url: c.detailsUrl ?? c.targetUrl,
+  }))),
+});
+
+const ALL_ISSUES = 'first:100,orderBy:{field:CREATED_AT,direction:ASC}';
+const ALL_PRS = 'first:50,orderBy:{field:CREATED_AT,direction:DESC}';
+
+/** Every issue and pull request of the repository. */
 export async function readRepo(repo, account) {
-  const [issues, prs] = await Promise.all([pages(ISSUES, repo, 'issues', account), pages(PRS, repo, 'pullRequests', account)]);
-  return {
-    // Only a repository that says it is private may show its reports.
-    isPrivate: issues.isPrivate === true,
-    issues: issues.map((i) => ({
-      ...i,
-      labels: i.labels.nodes.map((l) => l.name),
-      subIssues: i.subIssues.nodes.map((s) => ({ repo: s.repository.nameWithOwner, number: s.number })),
-    })),
-    prs: prs.map(({ headRefName, headRefOid, closingIssuesReferences, commits, ...p }) => ({
-      ...p,
-      branch: headRefName,
-      headSha: headRefOid,
-      closes: closingIssuesReferences.nodes
-        .filter((n) => n.repository.nameWithOwner.toLowerCase() === repo.toLowerCase())
-        .map((n) => n.number),
-      checks: latestChecks((commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map((c) => ({
-        name: c.name ?? c.context,
-        source: [c.checkSuite?.workflowRun?.workflow.name, c.checkSuite?.workflowRun?.event].join('/'),
-        startedAt: c.startedAt ?? null,
-        result: c.conclusion ?? c.state ?? c.status,
-        url: c.detailsUrl ?? c.targetUrl,
-      }))),
-    })),
-  };
+  const [issues, prs] = await Promise.all([pages(repo, account, { field: 'issues', args: ALL_ISSUES }), pages(repo, account, { field: 'pullRequests', args: ALL_PRS })]);
+  // Only a repository that says it is private may show its reports.
+  return { isPrivate: issues.isPrivate === true, issues: issues.map(toIssue), prs: prs.map(toPr(repo)) };
 }
 
-/** State and title of issues in other repositories. One that can't be read is left out. */
+/**
+ * What a reading after the first one needs, in one question when it fits: the issues that changed since `since`, the open
+ * epics (GitHub does not say an epic changed when a ticket is put under it), the open pull requests (a check or a conflict
+ * changes without the pull request changing) and the pull requests that changed since `since`.
+ */
+export async function readChanged(repo, account, since) {
+  const changed = { field: 'issues', args: 'first:20,filterBy:{since:$since},orderBy:{field:UPDATED_AT,direction:ASC}', vars: { since } };
+  const epics = { field: 'issues', args: 'first:20,states:OPEN,labels:["epic"]' };
+  const open = { field: 'pullRequests', args: 'first:20,states:OPEN,orderBy:{field:CREATED_AT,direction:DESC}' };
+  const recent = { field: 'pullRequests', args: 'first:10,orderBy:{field:UPDATED_AT,direction:DESC}', enough: (nodes) => Date.parse(nodes.at(-1)?.updatedAt) < Date.parse(since) };
+  const parts = Object.entries({ changed, epics, open, recent });
+  const first = await ask(repo, account, parts.map(([as, q]) => `${as}: ${connection(q.field, q.args)}`).join(' '), { since });
+  const [c, e, o, r] = await Promise.all(parts.map(([as, q]) => pages(repo, account, { ...q, first: first[as] })));
+  return { isPrivate: first.isPrivate === true, issues: [...e, ...c].map(toIssue), prs: [...r, ...o].map(toPr(repo)) };
+}
+
+/** One pull request as GitHub has it at this moment. */
+export async function readPull(repo, account, number) {
+  const found = await ask(repo, account, `pullRequest(number:$n){${PR}}`, { n: number });
+  return { isPrivate: found.isPrivate === true, pr: toPr(repo)(found.pullRequest) };
+}
+
+/** One issue as GitHub has it at this moment. */
+export async function readIssue(repo, account, number) {
+  const found = await ask(repo, account, `issue(number:$n){${ISSUE}}`, { n: number });
+  return { isPrivate: found.isPrivate === true, issue: toIssue(found.issue) };
+}
+
+/** Whether the repository says at this moment that it is private. */
+export const readPrivate = async (repo, account) => (await ask(repo, account, '')).isPrivate === true;
+
+/** State and title of issues in other repositories, asked together. One that can't be read is left out. */
 export async function readExternal(refs, account) {
   const found = {};
-  await Promise.all(
-    refs.map(async (r) => {
-      const [owner, name] = r.repo.split('/');
-      const q = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issueOrPullRequest(number:$n){
-        ... on Issue{title state} ... on PullRequest{title state}}}}`;
+  for (let at = 0; at < refs.length; at += 20) {
+    const some = refs.slice(at, at + 20);
+    const vars = Object.fromEntries(some.flatMap((r, i) => [[`o${i}`, r.repo.split('/')[0]], [`r${i}`, r.repo.split('/')[1]], [`n${i}`, r.number]]));
+    const declared = some.map((_, i) => `$o${i}:String!,$r${i}:String!,$n${i}:Int!`).join(',');
+    const parts = some.map((_, i) => `x${i}: repository(owner:$o${i},name:$r${i}){issueOrPullRequest(number:$n${i}){... on Issue{title state} ... on PullRequest{title state}}}`).join(' ');
+    let data;
+    try {
+      data = JSON.parse(await gh(readQueryArgs(`query(${declared}){${parts}}`, vars), account)).data;
+    } catch (e) {
+      if (e.limitUntil) throw e;
+      // One that can't be read fails the question, and gh still prints what it did find.
       try {
-        const it = (await graphql(q, { owner, name, n: r.number }, account)).repository.issueOrPullRequest;
-        found[`${r.repo}#${r.number}`.toLowerCase()] = { title: it.title, state: it.state === 'MERGED' ? 'CLOSED' : it.state };
+        data = JSON.parse(e.stdout).data;
       } catch {
-        /* shown as unknown on the board */
+        data = null;
       }
-    }),
-  );
+    }
+    some.forEach((r, i) => {
+      const it = data?.[`x${i}`]?.issueOrPullRequest;
+      if (it) found[`${r.repo}#${r.number}`.toLowerCase()] = { title: it.title, state: it.state === 'MERGED' ? 'CLOSED' : it.state };
+    });
+  }
   return found;
 }

@@ -173,6 +173,7 @@ The server only accepts these clicks from its own page.
 
 ## What the board reads
 
+- **What it asks GitHub:** the first reading after a start, and one a day, asks for everything. In between, the server keeps what it read in memory and asks only for the issues and pull requests that changed, the open epics and the open pull requests, and for the README, map, documents and releases only when the default branch moved (that check costs nothing when nothing moved). A click on a pull request, an issue or an idea asks for that one thing again, and after a change on GitHub the lists are read again too; the click waits ten seconds for that at most. The Refresh button reads everything, at most once a minute, so that a deleted issue is gone too. With less than a tenth of GitHub's limit left a page is read every five minutes. When the limit is used up, the board and `watch` ask nothing until it starts again, and the page says until what time. `watch` waits 2, 10, 30 and then 60 seconds after failures in a row. Other `team.mjs` commands read everything each time.
 - **Issues and PRs:** from GitHub, at most once a minute. A PR belongs to the issue it closes ("Closes #8"). If it closes none, the key at the start of its title counts ("BUILD-19: ..."). "PR merged, issue still open" means the issue was probably forgotten, or work is left.
 - **The clock:** the server also reads each project by itself, every ten minutes, also with no page open, unless a page read it in that time. It takes the same reading as a page, so GitHub is asked no more often than `refreshSeconds` (60 by default). It only asks GitHub questions. A reading that failed writes nothing. The demo and `team.mjs` write nothing.
 - **When a ticket changed column:** `data/<project>/numbers/tickets/<card id>.json`, written by the server after each reading. `turns` gets a line when the column, whose turn it is or the tickets it waits on change; `conflicts` says from when until when its pull request had a merge conflict. A time is when it happened if the board can know it, otherwise when the board saw it; a ticket the board finds already under way says `since: unknown`. `data/<project>/numbers/looked.json` says when the board began to keep times and in which stretches it was looking. A broken file gives a notice and is never overwritten.
@@ -389,6 +390,8 @@ The stories are in `data/<project>/prototype/stories/<n>.json`. Every version is
 ```powershell
 npm test
 ```
+
+No test reaches GitHub: `npm test` puts a `gh` first that refuses every question a test did not prepare, and that test fails.
 
 Every pull request runs these tests on GitHub, and the board's merge button waits for that check.
 
