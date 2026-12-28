@@ -46,6 +46,8 @@ const sha = 'a'.repeat(40);
 
 /* ---------- invented tickets ---------- */
 const epic = issue(90, 'PL · A plan', { labels: ['epic'], body: '## All\n\n- [ ] #1\n- [ ] #2\n- [ ] #3\n- [ ] #4' });
+// A plan with enough tickets for the largest bundle, and one more.
+const bigEpic = issue(92, 'PN · A large plan', { labels: ['epic'], body: ['## All', '', ...[11, 12, 13, 14, 15, 16].map((n) => `- [ ] #${n}`)].join('\n') });
 const otherEpic = issue(91, 'PM · Another plan', { labels: ['epic'], body: '## All\n\n- [ ] #5\n- [ ] #6' });
 const ticket = (n, body = '', over = {}) => issue(n, `AB-${n} · Thing ${n}`, { body, ...over });
 const tickets = (...over) => [epic, otherEpic, ...[1, 2, 3, 4, 5, 6].map((n) => over.find((t) => t.number === n) ?? ticket(n))];
@@ -91,7 +93,6 @@ test('each thing that can not be one bundle is refused with its own sentence', (
   const refused = (numbers, sentence) => assert.throws(() => start(board, numbers), { message: sentence });
   refused([2, 3], 'AB-2 still waits on AB-4, which is not in this bundle.');
   refused([1, 4], 'AB-1 is sensitive, so it is built alone.');
-  refused([2, 3, 4, 5], 'A bundle has at most 3 tickets, and these are 4. Start the others on their own.');
   refused([4, 5], 'AB-4 and AB-5 are not tickets of one plan. A bundle stays within one plan.');
   refused([4, 4], 'AB-4 is named twice.');
   // Waiting only on another ticket of the bundle is not refused.
@@ -256,7 +257,7 @@ test('a ticket that is left out of the pull request, or started again on its own
   const again = build({ sessions: [coder('AB-1, AB-2, AB-3 · Thing 1', { lastActivityAt: 1 }), session('solo', 'AB-3 · Thing 3', { lastActivityAt: 2 })] });
   assert.deepEqual(together(again), ['AB-2', 'AB-1', '']);
   // A session that speaks of many tickets is no bundle, and an archived one builds nothing.
-  assert.deepEqual(together(build({ sessions: [coder('AB-1, AB-2, AB-3, AB-4 · Plan')] })), ['', '', '']);
+  assert.deepEqual(together(build({ sessions: [coder('AB-1, AB-2, AB-3, AB-4, AB-5, AB-6 · Plan')] })), ['', '', '']);
   assert.deepEqual(together(build({ sessions: [coder('AB-1, AB-2, AB-3 · Thing 1', { isArchived: true })] })), ['', '', '']);
 });
 
@@ -313,7 +314,7 @@ test('a pull request that closes only some of the tickets in its title keeps the
 });
 
 test('a title with one key, or with more than a bundle holds, adds nothing to what the pull request closes', () => {
-  for (const title of ['AB-2 · Follow-up', 'AB-2, AB-3, AB-4, AB-5 · Sweep']) {
+  for (const title of ['AB-2 · Follow-up', 'AB-2, AB-3, AB-4, AB-5, AB-6, AB-7 · Sweep']) {
     const board = build({ prs: [pull(54, title, { closes: [1] })] });
     assert.deepEqual([1, 2, 3].map((n) => of(board, n).pr?.number ?? null), [54, null, null], title);
   }
@@ -375,11 +376,63 @@ test('the rule stands in full in the architect role, and the lead, the coder and
   const role = async (name) => readFile(new URL(`../team/roles/${name}.md`, import.meta.url), 'utf8');
   const architect = await role('architect');
   const section = architect.split('\n## Bundles\n')[1]?.split('\n## ')[0] ?? '';
-  for (const part of [/two or three tickets of the same plan/, /about twelve files of code/, /a sensitive ticket, a ticket that is large by itself/, /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
+  for (const part of [/two to five tickets of the same plan/, /at most about twelve files of code in their `\*\*Touches:\*\*` lines/, /about sixteen files and about 450 lines of code changed/, /Tests and documents don't count/, /names the number of files of code and the estimated lines/, /after each ticket the coder counts/, /more than twelve files of code is reviewed as a sensitive ticket: each commit apart, and then the whole/, /a sensitive ticket, a ticket that is large by itself/, /A whole plan is never one bundle/, /its own text and "Done when"/, /`## Bundles`/, /or that none do/, /per plan/, /`Closes #<issue>`/, /at least one commit of its own/, /tests of the one before pass/, /names it/, /start coder <project>/]) assert.match(section, part);
   assert.match(await role('coder'), /each ticket needs a `Closes` line of its own/);
   for (const name of ['lead', 'coder', 'reviewer']) {
     const text = await role(name);
     assert.match(text, /"Bundles" in `team\/roles\/architect\.md`/, name);
-    assert.doesNotMatch(text, /about twelve files of code \(tests|two or three tickets of the same plan/, `${name} points to the rule, and does not repeat it`);
+    assert.doesNotMatch(text, /twelve|sixteen|\b450\b|at most (three|five) tickets|two (or|to) (three|five) tickets/, `${name} points to the rule, and does not repeat it`);
   }
+});
+
+/* ---------- up to five (AB-203) ---------- */
+const FIVE = [11, 12, 13, 14, 15];
+const five = (...over) => [bigEpic, ...[...FIVE, 16].map((n) => over.find((t) => t.number === n) ?? ticket(n))];
+const fivePr = (over = {}) => pull(60, 'AB-11, AB-12, AB-13, AB-14, AB-15 · Five things', { closes: FIVE, branch: 'ab-11-ab-12-ab-13-ab-14-ab-15', headSha: sha, ...over });
+
+test('a coder is started for four and for five tickets, in their order, and six are refused', () => {
+  // AB-12 waits for AB-14, so AB-14 is built first.
+  const board = build({ issues: five(ticket(12, '**Depends on:** #14')) });
+  for (const [numbers, order] of [[[14, 12, 13, 11], [11, 14, 12, 13]], [[15, 14, 13, 12, 11], [11, 14, 12, 13, 15]]]) {
+    const r = start(board, numbers);
+    assert.equal(r.title, `${order.map((n) => `AB-${n}`).join(', ')} · Thing 11`);
+    assert.deepEqual([...r.prompt.matchAll(/^Ticket: \S+ \(AB-(\d+)/gm)].map((m) => Number(m[1])), order);
+    assert.match(r.prompt, /count what is built against the limits of a bundle \("While building" in that rule\)/);
+  }
+  assert.throws(() => start(board, [...FIVE, 16]), { message: 'A bundle has at most 5 tickets, and these are 6. Start the others on their own.' });
+});
+
+test('keys that do not fit in the title of a session are refused, because the board could not read them back', () => {
+  const long = [11, 12, 13, 14, 15].map((n) => issue(n, `LONGNAME-${n} · Thing`));
+  const board = build({ issues: [bigEpic, ...long] });
+  assert.throws(() => start(board, FIVE), /don’t fit in the title of a session/);
+  assert.doesNotThrow(() => start(board, FIVE.slice(0, 4)));
+});
+
+test('five tickets move as one: with a session, with an open pull request and when it is merged', () => {
+  const title = start(build({ issues: five() }), FIVE).title;
+  const stages = [
+    [build({ issues: five(), sessions: [coder(title)] }), 'building'],
+    [build({ issues: five(), prs: [fivePr()], reports: { 60: report(60) } }), 'review'],
+    [build({ issues: five(...FIVE.map((n) => ticket(n, '', { state: 'CLOSED' }))), prs: [fivePr({ state: 'MERGED' })] }), 'done'],
+  ];
+  for (const [board, column] of stages) {
+    for (const n of FIVE) {
+      assert.equal(of(board, n).column, column, `AB-${n} ${column}`);
+      assert.deepEqual(of(board, n).together.map((t) => t.number), FIVE.filter((x) => x !== n), `AB-${n} ${column}`);
+    }
+    assert.deepEqual(of(board, 16).together, []);
+  }
+  assert.match(boardHtml(page(stages[0][0]), { project: 'demo', view: 'board' }), />Built together · 5 tickets</);
+});
+
+test('five keys in the title keep a ticket whose `Closes` line was forgotten', () => {
+  const board = build({ issues: five(), prs: [fivePr({ closes: [11] })] });
+  for (const n of FIVE) assert.equal(of(board, n).pr?.number, 60, `AB-${n}`);
+});
+
+test('a pull request with six keys in its title is no bundle, and goes by what it closes', () => {
+  const board = build({ issues: five(), prs: [pull(61, 'AB-11, AB-12, AB-13, AB-14, AB-15, AB-16 · Sweep', { closes: [11], headSha: sha })] });
+  assert.deepEqual([...FIVE, 16].map((n) => of(board, n).pr?.number ?? null), [61, null, null, null, null, null]);
+  assert.deepEqual(of(board, 11).together, []);
 });
