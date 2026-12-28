@@ -25,8 +25,13 @@ export const statusOf = (text) => text?.match(/^[ \t]*[*_]*Status[*_]*[ \t]*:[*_
 
 // How a status starts when the document holds: "accepted", "decided" or "in force", in English or Dutch.
 const HOLDS = /^(accepted|decided|in force|geaccepteerd|aanvaard|aangenomen|besloten|vastgesteld|van kracht|geldig)\b/i;
-/** 'withdrawn', 'holds', or null for a status the board does not know (or none). */
-export const statusKind = (status) => (isWithdrawn(status) ? 'withdrawn' : HOLDS.test(status ?? '') ? 'holds' : null);
+const DENIED = /\b(not|against|niet)\b/i;
+/** 'withdrawn', 'holds', or null: a status the board does not know (or none), one that says both, and one with "not" or "against" in it. Then the card shows the words of the file. */
+export function statusKind(status) {
+  const holds = HOLDS.test(status ?? '');
+  if (DENIED.test(status ?? '') || (holds && isWithdrawn(status))) return null;
+  return isWithdrawn(status) ? 'withdrawn' : holds ? 'holds' : null;
+}
 
 const isDoc = (name) => /\.md$/i.test(name) && name.toLowerCase() !== 'readme.md';
 

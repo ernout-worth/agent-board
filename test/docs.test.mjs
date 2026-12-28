@@ -218,8 +218,15 @@ test('every design rule of this repository stands in a group of docs/design/READ
 
 test('statusKind knows the words for in force and withdrawn, in English and Dutch, and nothing else', () => {
   for (const s of ['Accepted', 'accepted, supersedes ADR-0002', 'Decided', 'In force', 'Geaccepteerd', 'Aanvaard', 'Aangenomen', 'Besloten', 'Vastgesteld', 'Van kracht', 'Geldig']) assert.equal(statusKind(s), 'holds', s);
-  for (const s of ['Withdrawn', 'Superseded by ADR-7', 'Deprecated', 'Ingetrokken', 'Vervangen door ADR-7', 'Accepted, later withdrawn']) assert.equal(statusKind(s), 'withdrawn', s);
+  for (const s of ['Withdrawn', 'Superseded by ADR-7', 'Deprecated', 'Ingetrokken', 'Vervangen door ADR-7']) assert.equal(statusKind(s), 'withdrawn', s);
   for (const s of ['Proposed', 'Not accepted', 'Voorstel', 'Niet geaccepteerd', 'Acceptance pending', '', null, undefined]) assert.equal(statusKind(s), null, String(s));
+});
+
+test('statusKind says nothing when the words point both ways or are denied, so the card shows the status as written', () => {
+  for (const s of ['Accepted, later withdrawn', 'Accepted, replaces the withdrawn ADR-3', 'Accepted; ADR-0003 is superseded by this one', 'Decided against', 'Decided not to do this', 'Besloten dit niet te doen', 'Not superseded', 'Niet ingetrokken']) {
+    assert.equal(statusKind(s), null, s);
+    assert.ok(oneCard(['a.md', `# T\n\nStatus: ${s}`]).includes(`<span class="tag">${s}</span>`), s);
+  }
 });
 
 // Documents as the server gives them, from the text of the files.
