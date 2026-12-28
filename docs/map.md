@@ -69,7 +69,7 @@ Toont het werk in zes tabs (Home, Context, Board, Input, Designs, Tests & releas
 - from Gebruiker: klikken [A]
 
 ## Board
-De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont één oordeel over de pull request: zou samenvoegen, of zou nog niet samenvoegen. Het is dat van de reviewer, tenzij het securityrapport een belangrijk punt open heeft of niet te lezen is; dan is het rood, met de reden. Wacht het op een ander ticket, dan staat dat erbij. "Needs you" toont alleen de tickets die op de gebruiker wachten, een kolomkop alleen die kolom, en Done noemt de tickets van de laatste twee dagen; oudere staan opgevouwen.
+De tickets in kolommen, van Brief tot Done, per epic. Een ticket in review toont één oordeel over de pull request: zou samenvoegen, of zou nog niet samenvoegen. Het is dat van de reviewer, tenzij het securityrapport een belangrijk punt open heeft of niet te lezen is; dan is het rood, met de reden. Wacht het op een ander ticket, dan staat dat erbij. "Needs you" toont alleen de tickets die op de gebruiker wachten, een kolomkop alleen die kolom, en Done noemt de tickets van de laatste twee dagen; oudere staan opgevouwen. Tickets die samen gebouwd worden, of volgens een plan samen gebouwd gaan worden, staan als één groep onder elkaar, met een stippellijn ertussen.
 - place: in Pagina van het bord
 - technical: src/board.mjs
 

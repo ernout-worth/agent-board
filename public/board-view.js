@@ -5,28 +5,69 @@ import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { bundleOf, keysText, openMarksHtml, unreadOf, verdictHtml, waitingOf } from './decision.js';
 
-function cardHtml(card, r) {
-  const agent = card.sessions[0];
+/* What holds for the whole pull request. A card says it itself; a group of one pull request says it once, under its last card. */
+const reviewerBit = (card) => (card.column === 'prereview' && card.reviewers[0] && !card.reviewers[0].isArchived ? '<span class="tag">Reviewer started</span>' : '');
+const fixBit = (card) => (card.fix && card.column === 'building' ? markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for') : '');
+const checksBits = (card) => (card.pr && card.column !== 'done' ? `${checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');
+function reportBits(card) {
+  if (!card.reportCurrent || card.column !== 'review') return '';
   const findings = openFindings(card).length;
+  return `${markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings')}${verdictHtml(card)}`;
+}
+
+/** The other tickets of the card's bundle: those built in one pull request with it, or else those a plan names with it. */
+const matesOf = (card) => (card.together?.length ? card.together : card.plannedWith ?? []);
+
+/** `group` are the cards that stand with this one; `shared` says their pull request is told under the group. */
+function cardHtml(card, r, { group = [card], shared = false } = {}) {
+  const agent = card.sessions[0];
   const bits = [];
+  // A mate that stands elsewhere is named on the card.
+  const elsewhere = matesOf(card).filter((t) => !group.some((c) => c.id === t.id));
+  const together = card.together?.length ? 'Together with' : 'Planned together with';
   if (card.brief) bits.push(card.brief.status === 'approved' ? markHtml('holds', 'Approved') : markHtml('you', 'Draft, waiting for you'));
-  if (card.column === 'prereview' && card.reviewers[0] && !card.reviewers[0].isArchived) bits.push('<span class="tag">Reviewer started</span>');
+  if (!shared) bits.push(reviewerBit(card));
   if (card.waitsOn.length) bits.push(markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`));
-  if (card.fix && card.column === 'building') bits.push(markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for'));
+  if (!shared) bits.push(fixBit(card));
   if (card.leftOpen || card.wontClose || card.closedOpenPr) bits.push(openMarksHtml(card));
   if (card.dropped) bits.push('<span class="tag">Not planned</span>');
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
   if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));
-  if (card.pr && card.column !== 'done') bits.push(checksTag(card.pr.checksState), conflictTag(card.pr));
-  if (card.reportCurrent && card.column === 'review') bits.push(markHtml('you', findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings'), verdictHtml(card));
+  if (!shared) bits.push(checksBits(card), reportBits(card));
+  const tags = bits.join('');
   return `<li style="view-transition-name:card-${esc(card.id)}">
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>
       <span class="name">${esc(card.name)}</span>
-      ${card.together?.length ? `<span class="muted together">Together with ${esc(keysText(card.together))}</span>` : ''}
-      ${bits.length ? `<span class="tags">${bits.join('')}</span>` : ''}
+      ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}
+      ${tags ? `<span class="tags">${tags}</span>` : ''}
       <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
     </a></li>`;
+}
+
+/** The cards of one list, those of a bundle and of the same epic together, at the place of the first. */
+function groupsOf(cards) {
+  const placed = new Set();
+  return cards.flatMap((card) => {
+    if (placed.has(card)) return [];
+    const mates = new Set(matesOf(card).map((t) => t.id));
+    const group = cards.filter((c) => c === card || (mates.has(c.id) && c.epic === card.epic));
+    for (const c of group) placed.add(c);
+    return [group];
+  });
+}
+
+/** A bundle in one place: a line that says so, its cards joined into one strip, and under them what holds for their pull request. */
+function groupHtml(group, r) {
+  const [first] = group;
+  const built = Boolean(first.together?.length);
+  const shared = built && Boolean(first.pr);
+  const id = `bundle-${esc(first.id)}`;
+  const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${checksBits(first)}${reportBits(first)}` : '';
+  return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
+    <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => cardHtml(c, r, { group, shared })).join('')}</ul>${
+      foot ? `<a class="bundle-foot tags" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
+    }</li>`;
 }
 
 /** The tickets that wait for the user: those of the list Home has under "Waiting for you", so the two never differ. A row of a bundle stands for every ticket in it. */
@@ -73,7 +114,7 @@ function lanesOf(d) {
 }
 
 function cellHtml(c, cards, r, folds, laneId, now) {
-  const list = (some) => `<ul class="cards">${some.map((x) => cardHtml(x, r)).join('')}</ul>`;
+  const list = (some) => `<ul class="cards">${groupsOf(some).map((g) => (g.length > 1 ? groupHtml(g, r) : cardHtml(g[0], r))).join('')}</ul>`;
   let body = '';
   if (c.id === 'done') {
     // Finished tickets would make a lane very tall, so only those of the last two days are listed.

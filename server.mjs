@@ -26,6 +26,7 @@ import { readOrder, writeOrder } from './src/order.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
+import { planBundles } from './src/bundles.mjs';
 import { withTickets } from './src/releases.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
@@ -110,6 +111,8 @@ async function projectData(project, force, wait) {
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const board = buildBoard({ repo: project.repo ?? '', issues, prs, external, sessions: local.sessions, reports: local.reports, security: local.security, unreadableSecurity: local.unreadableSecurity, briefs: local.briefs, fixes: local.fixes, reviewAnswers: local.reviewAnswers, outcomes: outcomesByPr(local.plans) });
+  // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
+  notices.push(...planBundles(board.cards, local.plans));
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !gh.error) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {
