@@ -19,7 +19,7 @@ const SHOP = mapOf([
   part('Cart', 'place: middle, module', 'to Checkout: the picks', 'never: Lose a pick'),
   part('Checkout', 'place: middle, module', 'to Bank: the amount [2]', 'from Bank: paid or not', 'to Store: the order'),
   part('Lonely', 'place: middle, module'),
-], '# Decisions\n- 0001 Cart: Is it kept? Yes.\n\n# Open questions\n- Cart: How long?\n  - A day.\n  - A week.\n');
+], '# Decisions\n- 0001 Cart: Is it kept? Yes.\n\n# Open questions\n- Cart: How long?\n  - A day.\n  - A week.\n- Cart: Not written yet [gap]\n');
 
 test('the first view puts the modules before the technical parts and the outside parts on their side', () => {
   const html = page(SHOP);
@@ -108,10 +108,53 @@ test('under the views the questions keep their buttons, narrowed by Part, and no
   const answer = () => ({ to: 'x', scope: 'specs-', given: () => null, text: () => '', error: () => '', busy: false, ago: () => 'now' });
   const html = page(SHOP, { answer });
   assert.match(html, /1 open question waits for you/);
+  assert.match(html, /Not written yet/);
   assert.match(html, /<section class="m-open.*How long\?.*data-answer-choice.*<\/section>/s);
   assert.match(html, /<details class="rest m-whole" data-fold-id="specs\/whole"><summary id="whole-map">The whole map, as the agents read it<\/summary>.*class="m-map/s);
   assert.match(html, /For the agents: where each part is in the code<\/summary>.*<strong>Store<\/strong> db/s);
   const narrowed = page(SHOP, { answer, part: 'm:Checkout' });
-  assert.doesNotMatch(narrowed, /data-answer-choice|Is it kept\?/);
+  assert.doesNotMatch(narrowed, /data-answer-choice|Is it kept\?|Not written yet/);
   assert.match(narrowed, /Nothing is open about Checkout\./);
+});
+
+// The page's side: what a click and a choice do, with a made-up browser.
+test('the view is kept per project; the flow, the group and the part chosen on a page reach the screen', async () => {
+  const listeners = {};
+  const kept = new Map();
+  const focused = [];
+  const element = (id) => ({ addEventListener() {}, focus: () => focused.push(id), scrollIntoView() {} });
+  const view = { addEventListener: (type, f) => (listeners[type] ??= []).push(f), querySelectorAll: () => [] };
+  globalThis.document = { getElementById: (id) => (id === 'view' ? view : element(id)), addEventListener() {}, activeElement: null };
+  globalThis.addEventListener = () => {};
+  globalThis.location = { hash: '#/x/specs' };
+  globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const { drawSpecs } = await import('../public/docs-tab.js');
+  const { state } = await import('../public/shared.js');
+  state.projects = [{ id: 'x' }, { id: 'y' }];
+  const parts = [part('North', 'place: middle'), part('South', 'place: middle'), ...Array.from({ length: 10 }, (_, i) => part(`M${i + 1}`, `place: in ${i % 2 ? 'South' : 'North'}, module`))];
+  const d = (id) => ({ id, name: id, repo: 'a/b', epics: [], cards: [], docs: [], briefs: [], requests: [], map: { text: mapOf(parts), base: null } });
+  state.data = d('x');
+  const draw = (id = 'x') => drawSpecs(d(id), { project: id, view: 'specs' });
+  const click = (selector, dataset, id = '') => listeners.click.forEach((f) => f({ target: { closest: (s) => (s === selector ? { dataset, id } : null) } }));
+  const change = (id, value) => listeners.change.forEach((f) => f({ target: { id, value } }));
+
+  click('[data-specs-group]', { specsGroup: 'north' });
+  assert.match(draw(), /id="specs-group"/);
+  assert.equal(focused.at(-1), 'specs-group');
+  click('[data-specs-group]', { specsGroup: '' });
+  assert.equal(focused.at(-1), 'group-north');
+  click('[data-specs-view]', { specsView: 'when' }, 'view-when');
+  assert.equal(kept.get('specs-view:x'), 'when');
+  assert.match(draw(), /aria-label="What happens when\?"/);
+  assert.match(draw('y'), /aria-label="What is it made of\?"/);
+  click('[data-specs-flow]', { specsFlow: '1' }, 'flow-1');
+  assert.match(draw(), /<h3>When someone returns<\/h3>/);
+  change('specs-flow', '0');
+  assert.match(draw(), /<h3>When someone orders<\/h3>/);
+  change('specs-view', 'io');
+  assert.match(draw(), /aria-label="What goes in and out\?"/);
+  click('[data-part-choose]', { partChoose: 'm:M1' });
+  assert.match(draw(), /<option value="m:M1" selected>/);
+  click('[data-goto]', { goto: 'page-work' });
+  assert.equal(focused.at(-1), 'page-work');
 });
