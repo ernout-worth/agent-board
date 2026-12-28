@@ -60,7 +60,10 @@ export function baselinesFact(b) {
     unknown ? `${many(unknown, 'item')} without a readable outcome.` : '',
     b.unreadLines ? `${many(b.unreadLines, 'line')} of the comparison could not be read.` : '',
   ];
-  return fact(b.unreadLines || unknown ? 'unknown' : '', many(b.gaps.length, 'gap'), said.filter(Boolean).join(' '));
+  // Without a gap among what was read, a number would sound like there is none.
+  const partRead = b.unreadLines || unknown;
+  const head = partRead && !b.gaps.length ? 'No gap read' : many(b.gaps.length, 'gap');
+  return fact(partRead ? 'unknown' : '', head, said.filter(Boolean).join(' '));
 }
 
 /** A link to an attack of the list above; a number that is not there stays text. */
@@ -75,7 +78,7 @@ function ticketLink(d, number) {
 
 /** What an item hangs on, with its risks and tickets as links. */
 function hangsOn(d, b, note) {
-  return plain(note).split(/(\brisks?\s+#?\d+(?:\s*(?:[,&]|\band\b)\s*#?\d+)*|#\d+)/i).map((part, i) => {
+  return plain(note).split(/(\brisks?\s+#?\d+(?:\s*(?:[,&]|\band\b)\s*\d+)*|#\d+)/i).map((part, i) => {
     if (i % 2 === 0) return esc(part);
     if (part.startsWith('#')) return ticketLink(d, Number(part.slice(1)));
     return part.split(/(#?\d+)/).map((x, j, all) => (j % 2 === 0 ? esc(x) : riskLink(b, Number(x.replace('#', '')), j === 1 ? `${all[0]}${x}` : x))).slice(1).join('');
@@ -87,15 +90,29 @@ const itemName = (x) => `${/\bASVS\b/i.test(x.list.name) ? 'ASVS ' : ''}${x.code
 
 const TICKET = { merged: 'Merged, not seen yet.', building: 'Being built.', closed: 'Closed, not seen.', unknown: 'Not on the board.' };
 
+/** In a few words what stands against an attack a gap hangs on. Nothing for a risk in the old form, which has its own text. */
+function builtAgainst(d, risk) {
+  if (risk.against !== null) return '';
+  const all = risk.measures.map((m) => ({ state: measureState(m, d.cards).state, loose: m.state === null }));
+  if (!all.length) return 'No measure named.';
+  const built = all.filter((m) => m.state === 'built').length;
+  const loose = all.filter((m) => m.state === 'waiting' && m.loose).length;
+  const unread = risk.unread ? ' Some lines of this attack could not be read.' : '';
+  if (loose === all.length) return `${many(all.length, 'measure')}, none started, no ticket yet.${unread}`;
+  return `${built} of ${many(all.length, 'measure')} built${loose ? `, ${loose} without a ticket` : ''}.${unread}`;
+}
+
 function gapHtml(d, b, gap) {
   const asked = gap.items.map((code) => b.items.filter((x) => x.code === code));
   const known = asked.flat();
-  const mark = known.length && known.every((x) => x.outcome === 'partly') ? markOf('partly') : markOf('gap');
+  // The softer mark only when every item it names is in the file and is partly covered.
+  const mark = asked.every((found) => found.length && found.every((x) => x.outcome === 'partly')) && known.length ? markOf('partly') : markOf('gap');
   const from = gap.items.map((code, i) => (asked[i].length ? asked[i].map((x) => out(x.url, esc(itemName(x)))).join(' · ') : `${esc(code)} (not an item in this file)`)).join(' · ');
   const risks = gap.risks.map((n) => {
     const risk = b.risks.find((r) => r.number === n);
     if (!risk) return `<span>Risk ${n} <span class="muted">${b.unnumbered ? '' : 'is not in docs/security.md'}</span></span>`;
-    return `<span>${riskLink(b, n)} ${esc(plain(risk.title))}</span>`;
+    const built = builtAgainst(d, risk);
+    return `<span>${riskLink(b, n)} ${esc(plain(risk.title))}${built ? ` <span class="muted">${built}</span>` : ''}</span>`;
   });
   const tickets = gap.tickets.map((n) => {
     const card = d.cards.find((c) => c.number === n);

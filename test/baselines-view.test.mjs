@@ -32,7 +32,7 @@ const GAPS = [
   '- Nobody is warned. Items: A4. Follow-up: no risk yet',
 ];
 const RISKS = ['# Security', '', '## Risks and what we do about them', 'Threat model: updated 2026-03-04, because of gift cards', '',
-  ...[1, 2].flatMap((n) => [`### Risk ${n}: Attack number ${n}.`, '- Who: a visitor', '- Wants: something', '- Chance: high. Why.', '- Impact: high. Why.', '- Estimated: 2026-03-04', '- Measure: a check', ''])].join('\n');
+  ...[1, 2].flatMap((n) => [`### Risk ${n}: Attack number ${n}.`, '- Who: a visitor', '- Wants: something', '- Part: Whole product', '- Chance: high. Why.', '- Impact: high. Why.', '- Estimated: 2026-03-04', '- Measure: a check', ''])].join('\n');
 const doc = (text) => ({ name: 'security-baselines.md', path: 'docs/security-baselines.md', version: 'b1', url: 'https://github.com/example/shop/blob/main/docs/security-baselines.md', text });
 const card = (number, more = {}) => ({ number, key: `S-${number}`, name: `Ticket ${number}`, url: `https://github.com/example/shop/issues/${number}`, column: 'ready', pr: null, otherPrs: [], ...more });
 const data = (text, over = {}) => ({
@@ -53,7 +53,7 @@ test('the gaps stand first, each with the items that ask for it and its risk, ti
   assert.equal(more.length, 0);
   assert.match(signIn, /Staff sign in with a password only\./);
   assert.match(signIn, /Asked by <a href="https:\/\/example\.test\/A3"[^>]*>A3 Sign-in<\/a>/);
-  assert.match(signIn, /data-open-attack="risk-2">Risk 2<\/button> Attack number 2\./);
+  assert.match(signIn, /data-open-attack="risk-2">Risk 2<\/button> Attack number 2\. <span class="muted">1 measure, none started, no ticket yet\.<\/span>/);
   assert.doesNotMatch(signIn, /No risk yet/);
   assert.match(limits, /No risk yet/);
   assert.match(limits, />S-7<\/a> Ticket 7 <span class="muted">Not started\./);
@@ -205,4 +205,30 @@ test('the server sends the comparison to the page: the shop has one, the second 
   assert.match(shop, /Not used/);
   assert.doesNotMatch(shop, /could not be read/);
   assert.match(block(await of('greenhouse')), /Not compared yet/);
+});
+
+test('the row of counts gives no number of gaps when none was read and a part of the file was not', () => {
+  const unread = data(comparison({ items: [item('A2', 'Settings', 'partly')], gaps: ['- Something is missing. Items: A2.'] }));
+  assert.match(fact(unread), /<li class="unknown"><b>No gap read<\/b>/);
+  const unknown = data(comparison({ items: [item('A1', 'Access', 'covered'), item('A2', 'Settings', 'maybe')] }));
+  assert.match(fact(unknown), /<b>No gap read<\/b>/);
+  assert.match(fact(data(comparison({ items: [item('A1', 'Access', 'covered')] }))), /<b>0 gaps<\/b>/);
+});
+
+test('a gap is only marked partly covered when every item it names is in the file and is partly covered', () => {
+  const of = (items) => gapsOf(block(data(comparison({ items: [item('A2', 'Settings', 'partly')], gaps: [`- Something. Items: ${items}. Follow-up: no risk yet`] }))))[0];
+  assert.match(of('A2'), /Partly covered/);
+  assert.match(of('A2, A99'), /class="tag open"/);
+  assert.match(of('A2, A99'), /A99 \(not an item in this file\)/);
+});
+
+test('a "#" number after a risk is a ticket, not one more risk', () => {
+  const html = block(data(comparison({ items: [item('A1', 'Access', 'covered. Risks 1 and 2, #7')] })));
+  assert.match(html, /data-open-attack="risk-1">Risks 1<\/button> and <button[^>]*data-open-attack="risk-2">2<\/button>, <a href="[^"]*issues\/7"[^>]*>S-7<\/a>/);
+});
+
+test('a gap says what is built against its risk', () => {
+  const risks = RISKS.replace('- Measure: a check', '- Measure: a check [built, seen 2026-03-04]\n- Measure: a second look');
+  const d = data(comparison({ gaps: ['- Staff. Items: A3. Follow-up: Risk 1'] }), { docs: [{ id: 'security', docs: [{ name: 'security.md', path: 'docs/security.md', version: 'v1', url: 'https://example.test/s', text: risks }] }] });
+  assert.match(gapsOf(block(d))[0], /1 of 2 measures built, 1 without a ticket\./);
 });
