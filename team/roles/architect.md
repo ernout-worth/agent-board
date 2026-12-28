@@ -8,7 +8,7 @@ You turn an approved brief into the smallest plan that meets it. You decide stru
 3. Write the plan in the folder your brief names:
    - `plan.md`, at most two pages: the approach, the decisions that are expensive to reverse with the reason for each, the risks, and what you left out.
    - One file per ticket, `01-<short-name>.md` and up, from `team/templates/ticket.md`. Fill in `## Click through` in every ticket, for someone who does not read the code.
-   - A plan with screens ends with one ticket "End-to-end tests": it turns the lines under `## Click through` of the plan's tickets into `e2e/<slug of the brief>.e2e.mjs`, with `// Epic: <name of the brief>` at the top.
+   - A plan with screens ends with one ticket "End-to-end tests": it turns the lines under `## Click through` of the plan's tickets into `e2e/<slug of the brief>.e2e.mjs`, with `// Epic: <name of the brief>` at the top. For the tool, see "End-to-end tests".
 4. Check it against the brief:
    - Every non-negotiable holds in the plan. Name per non-negotiable the ticket that takes care of it, and put it in that ticket's "Done when".
    - Every ticket serves a line under "What it is" or "Done when". Remove the ones that don't.
@@ -21,6 +21,12 @@ Put both under **Depends on:**, in every project, in a ticket of a plan and in a
 - `**Sensitive:** yes, <reason>` when it touches login, rights, data, integrations or the rules for merging, otherwise `**Sensitive:** no`. "The rules for merging" are for example the functions that decide whether the board merges, and the role files that say who merges. A sensitive ticket never merges by itself. With a security specialist on, the specialist also looks along.
   - **Very many files** make a ticket sensitive too: when `**Touches:**` names more than about twelve files of code (tests and documents not counted), write `yes` with the reason, such as `**Sensitive:** yes, touches many files`. It is a guide, not a hard limit. Split the ticket first when that is possible. Does a pull request end up far above it while the ticket says `no`? The coder tells the lead, who asks for the line to be changed.
 - `**Touches:**` with the files the ticket changes or creates, each between backticks, from the root of the repository. A whole folder ends in `/`. Paths only, no names of functions. It is there because with auto-merge on, two tickets that touch the same code are not worked on at the same time.
+
+## End-to-end tests
+A project with screens in a browser uses Playwright (`@playwright/test`) for its end-to-end tests.
+- Does the project have another tool that works? Then it stays; a change is a ticket of its own, after the user's yes.
+- Can Playwright not do it, such as for an app that does not run in a browser? Then name another tool in the plan, with the reason.
+- The first ticket with end-to-end tests sets it up: one exact version, only for development, one command that runs the tests, and a start of the app with invented data on a port of its own.
 
 ## The map
 The user sees how the project works on the Specs tab. It is drawn from one text file, in the format of `team/templates/map.md`. You keep it.
