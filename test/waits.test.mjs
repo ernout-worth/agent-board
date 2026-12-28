@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { issue, pull } from './demo.mjs';
+import { fakeGh } from './fake-gh.mjs';
 
 const elements = new Map();
 const element = (id) => {
@@ -215,15 +216,21 @@ test('node team.mjs wait writes the advice down and takes it away', async (t) =>
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const part of ['team.mjs', 'src', 'public', 'team', 'package.json', 'test']) await cp(join(here, part), join(root, part), { recursive: true });
   await writeFile(join(root, 'config.json'), JSON.stringify({ port: 4999, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', repo: 'example/demo' }] }));
-  // Only the stand-in: the command never reaches the real gh.
-  const bin = join(root, 'bin');
-  await mkdir(bin);
-  await writeFile(join(bin, 'gh'), `#!/bin/sh\nexec "${process.execPath}" "${join(root, 'test', 'fake-gh.mjs')}" "$@"\n`, { mode: 0o755 });
-  const run = (...args) => new Promise((done) => execFile(process.execPath, [join(root, 'team.mjs'), ...args], { env: { PATH: bin, HOME: root, CLAUDE_CONFIG_DIR: root }, timeout: 20_000 }, (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout, stderr })));
-  const off = await run('wait', 'demo', '52', 'off');
-  assert.equal(off.stdout.trim(), 'There is no advice to wait for PR #52.', off.stderr);
-  await mkdir(join(root, 'data', 'demo', 'waits'), { recursive: true });
-  await writeFile(join(root, 'data', 'demo', 'waits', '52.json'), JSON.stringify(advice(52, 51)));
+  // Only the stand-in: the command never reaches the real gh. It answers with two open pull requests and their tickets.
+  const nodes = (list = []) => ({ nodes: list });
+  const at = '2026-01-01T00:00:00Z';
+  const issues = [1, 2].map((n) => ({ number: n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }));
+  const prs = [1, 2].map((n) => ({ number: 50 + n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${n}`, headRefOid: sha, closingIssuesReferences: nodes([{ number: n, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }));
+  const fake = await fakeGh({ isPrivate: true, issues, prs });
+  t.after(() => rm(fake.bin, { recursive: true, force: true }));
+  const run = (...args) => new Promise((done) => execFile(process.execPath, [join(root, 'team.mjs'), ...args], { env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root }, timeout: 20_000 }, (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout, stderr })));
+  const written = await run('wait', 'demo', '52', 'AB-1', 'Same list.');
+  assert.equal(written.stdout.trim(), 'On the board, PR #52 is advised to wait for AB-1. It ends by itself when PR #51 is merged or closed.', written.stderr);
+  assert.deepEqual((await readWaits(root, 'demo')).waits[52].reason, 'Same list.');
+  assert.match((await run('status', 'demo')).stdout, /## Advised to wait, not asked of the user yet\n- AB-2 · Thing 2: PR #52 waits for AB-1\. Same list\./);
+  assert.match((await run('wait', 'demo', '51', 'AB-2', 'Back.')).stderr, /would wait for each other/);
+  const off = await run('wait', 'demo', '53', 'off');
+  assert.equal(off.stdout.trim(), 'There is no advice to wait for PR #53.', off.stderr);
   assert.equal((await run('wait', 'demo', '52', 'off')).stdout.trim(), 'The board asks for PR #52 as usual again.');
   await assert.rejects(readFile(join(root, 'data', 'demo', 'waits', '52.json')), { code: 'ENOENT' });
   assert.match((await run('wait', 'demo', 'x', 'AB-1', 'why')).stderr, /^Use: node team\.mjs wait/);
