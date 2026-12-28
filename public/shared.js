@@ -45,13 +45,15 @@ export function wantSpot(event) {
 export function lapseSpot() {
   if (spot.id && location.hash !== spot.address) spot.id = null;
 }
-/** `find` gives the element with an id. Nothing there yet (the project is still being read): it stays wanted. */
+/** `find` gives the element with an id. Nothing there yet (the project is still being read): it stays wanted.
+ *  Says whether the place was reached, so that nothing moves the keyboard again. */
 export function goToSpot(find) {
   const at = spot.id && find(spot.id);
   if (!at) return;
   spot.id = null;
   at.focus({ preventScroll: true });
   at.scrollIntoView();
+  return true;
 }
 
 /* ---------- small pieces ---------- */

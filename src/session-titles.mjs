@@ -8,6 +8,7 @@ const CUT = 59;
 const NAMED = {
   plan: ['architect', 'Plan: '],
   map: ['architect', 'Specs map: '],
+  context: ['architect', 'Context: '],
   lookback: ['architect', 'Look-back: '],
   stories: ['architect', 'Prototype stories: '],
   design: ['designer', 'Design: '],

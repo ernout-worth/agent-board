@@ -25,8 +25,8 @@ const HEADS = {
   },
   specs: {
     title: 'Specs',
-    text: (name) => `How ${name} works, drawn from its map. The agents read the whole map before they plan and build.`,
-    source: 'Source: docs/map.md.',
+    text: (name) => `How ${name} works, in three views that each answer one question. The agents read the whole map behind it before they plan and build.`,
+    source: 'Source: every view is drawn from docs/map.md; “What it is” and the story come from the README.',
   },
 };
 
