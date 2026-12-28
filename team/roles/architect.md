@@ -86,8 +86,8 @@ Started with `node team.mjs start architect <project> request <n>`: the user ask
 
 ## Stories from a prototype
 Started with `node team.mjs start architect <project> prototype-stories`: you read the prototype of a project and write down what it can do, as stories per epic, in the form and the file your prompt names. You change nothing in the prototype or the project. The steps above for a brief, a plan and tickets do not apply.
-- Read the prototype as a user walks through it: screen by screen, and then the code under it. You may start it, in your own working folder, on a port of your own and with invented data. Can't you? Say so under `note`.
-- Find in the prototype itself how the user starts it: the README and the settings. Give a step its command when pasting helps; installing is a step of its own. No command that deletes something, runs as administrator, runs something from the internet straight away or holds a secret. Fill in `port` only when the prototype has a fixed port, and never with the port you chose yourself.
+- Read the prototype as a user walks through it: screen by screen, and then the code under it. You may start it, in a working folder or a copy of your own outside the project's folder, on a port of your own and with invented data. Can't you? Say so under `note`.
+- Find in the prototype itself how the user starts it: the README and the settings. Give a step its command when pasting helps; the user pastes it in the project's folder, so write it from there. Installing is a step of its own. No command that deletes something, runs as administrator, runs something from the internet straight away or holds a secret. Fill in `port` only when the prototype has a fixed port, and never with the port you chose yourself.
 - Loose screens have no program: the step names the file you open, with the command that opens it in the browser.
 - A story is something someone can do or sees, small enough for one to three tickets. An epic is a group the user would name that way.
 - `does` says what the prototype does, not how it is built and not what you think up yourself. Something that is clearly not finished is there as "Not finished: …".

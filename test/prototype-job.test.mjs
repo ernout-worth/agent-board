@@ -1,7 +1,7 @@
 // The architect writes the stories of a prototype: `start architect <project> prototype-stories`. Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -33,7 +33,9 @@ test('the job names the folder, the commit, the next file, the form and the chec
   assert.match(r.prompt, /stay in `data\/` on this computer: never put them in a repository.*no secret, no name of a real person and no real data/);
   assert.match(r.prompt, /handoff: `\/invented\/board\/data\/demo\/handoffs\/prototype-stories\.md`/);
   assert.equal(handoffName({ role: 'architect', storiesJob: job }), 'prototype-stories');
-  assert.doesNotMatch(r.prompt, /earlier version|not committed|not in Git|git worktree/);
+  assert.match(r.prompt, /For what the product already has, look at the tickets, the map and the newest code of the default branch, not at the code as it was on that commit\./);
+  assert.match(r.prompt, /pastes the start commands of the stories in the project's folder, `\/invented\/demo`, where the prototype is `proto\/`\. Write each command from there\./);
+  assert.doesNotMatch(r.prompt, /earlier version|not committed|not in Git|git worktree|copy outside/);
 });
 
 test('a handoff of an earlier time is read first', () => {
@@ -44,6 +46,7 @@ test('a handoff of an earlier time is read first', () => {
 test('without a repository the session runs in the project\'s folder, so the commit goes in a folder of its own', () => {
   const t = text({}, { project: { ...demo, repo: null } });
   assert.ok(t.includes(`git worktree add --detach <new folder> ${commit}`));
+  assert.match(t, /and `git worktree remove <that folder>` when you are done\. If starting the prototype left files there and Git refuses, `--force` is fine for that folder of your own, and only for that one\)/);
   assert.doesNotMatch(t, /git checkout/);
 });
 
@@ -54,13 +57,14 @@ test('a project without a prototype is refused', () => {
 
 test('with an earlier version the ids and titles stay, and a version that is not right is named', () => {
   const t = text({ next: 3, previous: { n: 2, note: null } });
-  assert.match(t, /earlier version: `\/invented\/board\/data\/demo\/prototype\/stories\/2\.json`\. Read it first\. The ids \(`P1`, `P2`\) and the titles stay, unless they are no longer right\./);
+  assert.match(t, /earlier version: `\/invented\/board\/data\/demo\/prototype\/stories\/2\.json`\. Read it first\. The ids \(`P1`, `P2`\) and the titles stay, unless they are no longer right\. A story the prototype no longer has stays, with "gone": true, and a new one gets a higher number\./);
   assert.match(text({ next: 3, previous: { n: 1, note: '2.json is not right, so these are the stories of 1.json.' } }), /\n2\.json is not right/);
 });
 
 test('not in Git and not committed each have their own sentence', () => {
   const none = text({ commit: null });
   assert.match(none, /The folder is not in Git\. Read the folder itself, and put "commit": null in the stories\./);
+  assert.match(none, /Do you start the prototype\? Then only in a copy outside the project's folder, never in the folder itself, and remove that copy afterwards\./);
   assert.doesNotMatch(none, /detach|not committed/);
   assert.match(text({ dirty: true }), /There are changes in that folder that are not committed\. They do not count/);
 });
@@ -126,6 +130,34 @@ test('a folder that was never committed is not in Git', async (t) => {
   assert.deepEqual(await lastCommitOf(dir, 'drafts'), { prefix: 'drafts', commit: null, dirty: false });
 });
 
+test('a prototype that the project keeps as a repository of its own is refused', async (t) => {
+  const { base, dir, git, put, save } = await repository(t);
+  const inner = (...args) => git('-C', join(dir, 'proto'), ...args);
+  inner('init', '-q');
+  inner('add', '-A');
+  inner('-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-q', '-m', 'invented');
+  await put('readme.txt');
+  save();
+  assert.deepEqual(await lastCommitOf(dir, 'proto'), { nested: true });
+  await assert.rejects(storiesJob(base, { id: 'demo', name: 'Demo', dir, prototype: 'proto' }), /Demo, "proto", is a Git repository of its own inside the project/);
+});
+
+test('the user\'s own Git settings don\'t change the answer, and looking writes nothing', async (t) => {
+  const { base, dir, git, put, save } = await repository(t);
+  // A signed commit and `log.showSignature`: without care, the check of the signature ends up in front of the commit.
+  const key = join(base, 'key');
+  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'invented', '-f', key]);
+  await writeFile(join(base, 'signers'), `test@example.test ${await readFile(`${key}.pub`, 'utf8')}`);
+  for (const [name, value] of [['gpg.format', 'ssh'], ['user.signingkey', key], ['commit.gpgsign', 'true'], ['gpg.ssh.allowedSignersFile', join(base, 'signers')], ['log.showSignature', 'true'], ['status.showUntrackedFiles', 'no']]) git('config', name, value);
+  const commit = save();
+  await put('proto/new.html');
+  // The same file with another time: `git status` would write that into the index.
+  await utimes(join(dir, 'proto', 'index.html'), new Date(0), new Date(0));
+  const index = await readFile(join(dir, '.git', 'index'));
+  assert.deepEqual(await lastCommitOf(dir, 'proto'), { prefix: 'proto', commit, dirty: true });
+  assert.ok(index.equals(await readFile(join(dir, '.git', 'index'))), 'the index was written');
+});
+
 test('the next file comes after the highest one, also when that one is not right', async (t) => {
   const { base, dir, save } = await repository(t);
   const commit = save();
@@ -187,8 +219,10 @@ test('`start architect <project> prototype-stories` runs from the command line a
 test('the roles and the README say how the stories are made', async () => {
   const read = (path) => readFile(new URL(path, source), 'utf8');
   const architect = (await read('team/roles/architect.md')).split('## Stories from a prototype')[1];
-  for (const said of [/screen by screen/, /own working folder, on a port of your own and with invented data/, /under `note`/, /installing is a step of its own/, /deletes something, runs as administrator, runs something from the internet straight away or holds a secret/, /`port` only when the prototype has a fixed port/, /Loose screens/, /one to three tickets/, /"Not finished: …"/, /`all` only when you saw every line/, /`part`, with what is missing/, /no secret, no name of a real person and no real data/, /stay in `data\/` on this computer/, /\*\*Report:\*\*/]) assert.match(architect, said);
+  for (const said of [/screen by screen/, /on a port of your own and with invented data/, /under `note`/, /Installing is a step of its own/, /deletes something, runs as administrator, runs something from the internet straight away or holds a secret/, /`port` only when the prototype has a fixed port/, /Loose screens/, /one to three tickets/, /"Not finished: …"/, /`all` only when you saw every line/, /`part`, with what is missing/, /no secret, no name of a real person and no real data/, /stay in `data\/` on this computer/, /\*\*Report:\*\*/]) assert.match(architect, said);
   const lead = (await read('team/roles/lead.md')).split('## A prototype')[1].split('\n## ')[0];
   for (const said of [/in which folder/, /node team\.mjs prototype /, /start architect <project> prototype-stories/, /Never put them in a repository/, /in a new version/, /is no ticket: it has no brief, plan, test or review/, /only with the user's go/]) assert.match(lead, said);
+  assert.match(architect, /a working folder or a copy of your own outside the project's folder/);
+  assert.match(architect, /the user pastes it in the project's folder, so write it from there/);
   assert.equal((await read('README.md')).split('start architect web-shop prototype-stories').length, 3);
 });

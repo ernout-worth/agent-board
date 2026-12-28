@@ -443,14 +443,16 @@ function storiesLines({ lines, project, boardDir, job }) {
     // With a repository the session has a working folder of its own. Without one it runs in the project's folder, which stays as it is.
     const checkout = project.repo
       ? `Put that commit detached in your own working folder (\`git checkout --detach ${commit}\`)`
-      : `You run in the project's folder, so put that commit detached in a new working folder of your own outside it (\`git worktree add --detach <new folder> ${commit}\`, and \`git worktree remove <that folder>\` when you are done)`;
+      : `You run in the project's folder, so put that commit detached in a new working folder of your own outside it (\`git worktree add --detach <new folder> ${commit}\`, and \`git worktree remove <that folder>\` when you are done. If starting the prototype left files there and Git refuses, \`--force\` is fine for that folder of your own, and only for that one)`;
     lines.push(`Read it on commit \`${commit}\`, the last commit of that folder. ${checkout} and read the prototype only there. In the stories: "commit": "${commit}".`);
     if (dirty) lines.push('There are changes in that folder that are not committed. They do not count: read the commit, and say under "note" that there were changes that are not committed.');
     lines.push('For what the product already has, look at the tickets, the map and the newest code of the default branch, not at the code as it was on that commit.');
   } else {
     lines.push('The folder is not in Git. Read the folder itself, and put "commit": null in the stories.');
+    lines.push('Do you start the prototype? Then only in a copy outside the project\'s folder, never in the folder itself, and remove that copy afterwards.');
   }
   lines.push(
+    `The user pastes the start commands of the stories in the project's folder, \`${project.dir.replaceAll('\\', '/')}\`, where the prototype is \`${project.prototype}/\`. Write each command from there.`,
     `Form: \`${boardDir}/team/templates/prototype-stories.json\``,
     `Write the stories to: \`${stories}/${next}.json\`. That is a new file: an older one never changes.`,
   );

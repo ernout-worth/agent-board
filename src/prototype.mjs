@@ -247,6 +247,7 @@ export async function storiesJob(root, project) {
   if (!folder || !(await stat(folder).catch(() => null))?.isDirectory()) throw new Error(`${project.name} has no folder "${project.prototype}" on this computer. Name it again: node team.mjs prototype ${project.id} <folder>`);
   const git = await lastCommitOf(project.dir, project.prototype);
   if (git.failed) throw new Error(`Git can't be asked about the prototype of ${project.name}: ${git.failed}`);
+  if (git.nested) throw new Error(`The prototype of ${project.name}, "${project.prototype}", is a Git repository of its own inside the project (a submodule or gitlink). On the project's commits that folder is empty, so no stories can be checked against them. That kind of prototype can't be read yet.`);
   const versions = await versionsIn(storiesDir(root, project.id));
   // The next number comes after the highest file, also one that is not right: a file is never written over.
   const highest = versions.at(-1) ?? 0;
