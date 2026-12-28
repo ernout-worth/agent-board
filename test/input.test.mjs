@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { buildFeedback } from '../src/feedback.mjs';
 import { ideaArgs } from '../src/github.mjs';
 import { cleanIdea, partLine } from '../src/ideas.mjs';
+import { partsOf } from '../public/parts.js';
 import { addHtml, inputHtml, SHOWN } from '../public/input.js';
 import { demoProject, issue } from './demo.mjs';
 import { startServer } from './free-port.mjs';
@@ -94,6 +95,21 @@ test('a group shows its first rows and counts the rest', () => {
   assert.equal(rows(page({}, many), 'new').length, SHOWN);
   assert.match(page({}, many), /data-in-more="new">Show 3 more</);
   assert.equal(rows(page({ more: new Set(['new']) }, many), 'new').length, SHOWN + 3);
+});
+
+test('an arrow never moves past a report that is behind "Show more"', () => {
+  const many = list(Array.from({ length: SHOWN + 2 }, (_, i) => report(100 + i, ['status:accepted'])));
+  const down = (html) => /data-fb="down" data-n="\d+"( disabled)?/.exec(row(html, 100 + SHOWN - 1))[1];
+  assert.equal(down(page({}, many)), ' disabled');
+  assert.equal(down(page({ more: new Set(['open']) }, many)), undefined);
+});
+
+test('a very long line in a report does not hold up the board or the page', () => {
+  const long = `a${'_'.repeat(60000)}a`;
+  const from = Date.now();
+  assert.equal(list([report(1, [], { body: `Page: ${long}` })]).items[0].page.length, 60);
+  assert.deepEqual(partsOf(`Part: ${long}`, { parts: [] }).unknown, [long]);
+  assert.ok(Date.now() - from < 3000, `${Date.now() - from} ms`);
 });
 
 /* ---------- the clicks: a page in which the listeners of the module can be reached ---------- */
@@ -231,6 +247,43 @@ test('going to another page closes the panel and keeps what is typed, until it h
   await click('view', '[data-in-add]');
   assert.match(element('add').innerHTML, /><\/textarea>/);
   await fire('add', 'cancel');
+});
+
+test('an opened Done or Rejected stays open when the page is drawn again', async () => {
+  const d = { ...D, id: 'folds', columns: [], feedback: list() };
+  state.data = d;
+  const open = (id) => new RegExp(`data-in-fold="${id}" open>`).test(drawFeedback(d, R));
+  assert.equal(open('done'), false);
+  await fire('view', 'toggle', { dataset: { inFold: 'done' }, open: true });
+  assert.deepEqual([open('done'), open('rejected')], [true, false]);
+  await fire('view', 'toggle', { dataset: { inFold: 'done' }, open: false });
+  assert.equal(open('done'), false);
+});
+
+test('the panel keeps to the kind you chose, shows a failure after a second Escape, and what you added is in sight', async () => {
+  const d = { ...D, id: 'more', columns: [], feedback: list(Array.from({ length: SHOWN + 1 }, (_, i) => added(100 + i))) };
+  state.data = d;
+  const focused = [];
+  for (const k of ['idea', 'bug']) element(`add-kind-${k}`).focus = () => focused.push(k);
+  await click('view', '[data-in-add]');
+  await fire('add', 'change', { name: 'kind', value: 'bug' });
+  pageEvents.hashchange();
+  await click('view', '[data-in-add]');
+  assert.deepEqual(focused, ['idea', 'bug']);
+  await fire('add', 'input', { id: 'add-text', value: 'The mail is late' });
+  await sent(async () => {
+    const going = fire('add', 'submit');
+    element('add').close();
+    await going;
+  }, { ok: false, message: 'GitHub did not answer.' });
+  assert.equal(element('add').open, true);
+  assert.equal(rows(drawFeedback(d, R), 'open').length, SHOWN);
+  await sent(() => fire('add', 'submit'));
+  assert.equal(rows(drawFeedback(d, R), 'open').length, SHOWN + 1);
+});
+
+test('"Show all" has no number when nothing is open', () => {
+  assert.match(page({ kind: 'bug' }, list([added(1, [], CLOSED)])), /No bugs\. <button type="button" class="quiet" data-in-all>Show all</);
 });
 
 /* ---------- what goes to GitHub ---------- */

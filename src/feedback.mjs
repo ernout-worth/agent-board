@@ -35,7 +35,7 @@ export function inputKind(issue) {
 }
 
 /** The page of the app a report is about, when its text says so on a line "Page: …". */
-const pageOf = (body) => /^[ \t>*_-]*Page[*_]*[ \t]*:[*_ \t]*([^\r\n]*)/im.exec(body ?? '')?.[1].replace(/[*_\s]+$/, '').slice(0, 60) || null;
+const pageOf = (body) => /^[ \t>*_-]*Page[*_]*[ \t]*:[*_ \t]*([^\r\n]*)/im.exec(body ?? '')?.[1].replace(/(?<![*_\s])[*_\s]+$/, '').slice(0, 60) || null;
 
 /**
  * What Input shows, or null: `items` is one list of the reports from the app and of what you added yourself, in the order of

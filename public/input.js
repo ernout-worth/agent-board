@@ -41,7 +41,8 @@ export const acceptedReports = (items) => items.filter((x) => x.source === 'app'
 
 /**
  * `f`: { items }, or nothing for a project without Input. `ticketColumns`: board column titles by id.
- * `ui`: href(route), ic(name), ago(time), fb: { rejecting, reason, error, notice, busy }, kind ('' is all), part, more (ids of groups that show all), notice.
+ * `ui`: href(route), ic(name), ago(time), fb: { rejecting, reason, error, notice, busy }, kind ('' is all), part, more (ids of groups that show all), unfolded (ids of
+ * folded groups that are open), notice.
  */
 export function inputHtml(d, r, f, item, ticketColumns, ui) {
   if (!f) return `<div class="docs"><p class="empty">This project has no reports or ideas.</p></div>`;
@@ -53,8 +54,9 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   const kind = KINDS.some((k) => k.id === ui.kind) ? ui.kind : '';
   const part = about ? choiceFor(ui.part, about.modules) : '';
   const shown = f.items.filter((x) => (!kind || x.type === kind) && (!found || inChoice(found.get(x), part, about.modules)));
-  // The accepted reports you see: an arrow moves a report past the next one you see.
-  const movable = acceptedReports(shown);
+  const drawn = (id, rows) => (ui.more?.has(id) || rows.length <= SHOWN ? rows : rows.slice(0, SHOWN));
+  // The accepted reports you see: an arrow moves a report past the next one you see, not past one behind "Show more".
+  const movable = acceptedReports(drawn('open', shown.filter(GROUPS.find((g) => g.id === 'open').has)));
 
   const btn = (act, x, label) => `<button type="button" class="quiet" data-fb="${act}" data-n="${x.number}"${fb.busy ? ' disabled' : ''}>${label}</button>`;
   const move = (x, dir) => {
@@ -92,11 +94,12 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
     const rows = shown.filter(g.has);
     // A group that nothing falls in is only there when it is folded: its number says so.
     if (!rows.length && !g.folded) return '';
-    const all = ui.more?.has(g.id) || rows.length <= SHOWN;
-    const rest = all ? '' : `<p><button type="button" class="quiet" data-in-more="${g.id}">Show ${rows.length - SHOWN} more</button></p>`;
-    const list = rows.length ? `<ul class="in-list"${g.id === 'open' ? ' data-fb-list' : ''}>${(all ? rows : rows.slice(0, SHOWN)).map(row).join('')}</ul>${rest}` : `<p class="muted">${g.empty}</p>`;
+    const some = drawn(g.id, rows);
+    const rest = some.length === rows.length ? '' : `<p><button type="button" class="quiet" data-in-more="${g.id}">Show ${rows.length - SHOWN} more</button></p>`;
+    const list = rows.length ? `<ul class="in-list"${g.id === 'open' ? ' data-fb-list' : ''}>${some.map(row).join('')}</ul>${rest}` : `<p class="muted">${g.empty}</p>`;
     const count = `<span class="count">${rows.length}</span>`;
-    if (g.folded) return `<details class="in-group in-${g.id}"><summary><h2>${g.title} ${count}</h2></summary>${list}</details>`;
+    // Drawn open again after a redraw, also the one that "Show more" inside it asks for.
+    if (g.folded) return `<details class="in-group in-${g.id}" data-in-fold="${g.id}"${ui.unfolded?.has(g.id) ? ' open' : ''}><summary id="input-fold-${g.id}"><h2>${g.title} ${count}</h2></summary>${list}</details>`;
     return `<section class="in-group in-${g.id}" aria-label="${g.title}"><h2>${g.title} ${count}</h2>${g.hint ? `<p class="hint">${g.hint}</p>` : ''}${list}</section>`;
   };
 
@@ -112,7 +115,7 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   if (!f.items.length) list = `<p class="none-line">Nothing here yet. Write your first idea with “Add”. Reports from the app of ${esc(d.name)} come here by themselves.</p>`;
   else if (!shown.length) {
     const name = !part ? null : part.startsWith('m:') ? part.slice(2) : { whole: WHOLE, other: 'other parts', none: 'what has no part yet' }[part];
-    list = `<p class="none-line">${KINDS.find((k) => k.id === kind)?.none ?? 'Nothing'}${name ? ` for ${esc(name)}` : ''}. <button type="button" class="quiet" data-in-all>Show all ${whole.length}</button></p>`;
+    list = `<p class="none-line">${KINDS.find((k) => k.id === kind)?.none ?? 'Nothing'}${name ? ` for ${esc(name)}` : ''}. <button type="button" class="quiet" data-in-all>Show all${whole.length ? ` ${whole.length}` : ''}</button></p>`;
   } else list = GROUPS.map(group).join('');
   return `<div class="input">${screenHeadHtml('feedback', d)}${bar}${said}${list}</div>`;
 }

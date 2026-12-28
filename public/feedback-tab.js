@@ -11,12 +11,12 @@ const drafts = new Map();
 let adding = null; // the project whose panel is open
 // What the bar shows, per project, as long as the page is, and what was said after something was added.
 const shownOf = new Map();
-const shownFor = (project) => shownOf.get(project) ?? shownOf.set(project, { kind: '', more: new Set(), notice: null }).get(project);
+const shownFor = (project) => shownOf.get(project) ?? shownOf.set(project, { kind: '', more: new Set(), unfolded: new Set(), notice: null }).get(project);
 const holds = (x) => x.busy || x.text.trim() || x.part || x.kind !== 'idea';
 keeps(() => Boolean(fbDraft.busy || fbDraft.reason.trim() || [...drafts.values()].some(holds)));
 export const drawFeedback = (d, r) => {
-  const { kind, more, notice } = shownFor(d.id);
-  return inputHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, ago, fb: fbDraft, kind, more, notice, part: partChosen(d.id) });
+  const { kind, more, unfolded, notice } = shownFor(d.id);
+  return inputHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, ago, fb: fbDraft, kind, more, unfolded, notice, part: partChosen(d.id) });
 };
 
 const modules = () => mapWithModules(state.data?.map?.text)?.modules ?? [];
@@ -31,7 +31,7 @@ function openAdd() {
   shownFor(adding).notice = null;
   drawAdd();
   $('add').showModal();
-  $('add-kind-idea')?.focus();
+  $(`add-kind-${drafts.get(adding).kind}`)?.focus();
   render();
 }
 
@@ -57,10 +57,16 @@ async function send() {
     const { message } = await res.json();
     $('said').textContent = message;
     shownFor(project).notice = message;
+    // What was added comes after the reports, so it is not left behind "Show more".
+    shownFor(project).more.add('open');
     drafts.delete(project);
   } catch (e) {
     Object.assign(draft, { busy: false, error: e instanceof TypeError ? 'The board’s server did not answer.' : e.message });
-    if (adding === project) drawAdd('add-text');
+    if (adding === project) {
+      // A second Escape closes a dialog, whatever the page says, so it is opened again: the failure must be seen.
+      if (!$('add').open) $('add').showModal();
+      drawAdd('add-text');
+    }
     return;
   }
   await load();
@@ -152,6 +158,11 @@ $('view').addEventListener('submit', (e) => {
   fbDraft.reason = form.elements.reason.value;
   feedbackAct(`feedback/${form.dataset.fbForm}/reject`, { reason: fbDraft.reason });
 });
+// Which folded groups are open. "toggle" does not bubble, so it is caught on its way down.
+$('view').addEventListener('toggle', (e) => {
+  const id = e.target.dataset?.inFold;
+  if (id) shownFor(state.data.id).unfolded[e.target.open ? 'add' : 'delete'](id);
+}, true);
 // Dragging inside Accepted. The buttons do the same for the keyboard.
 let dragging = null;
 $('view').addEventListener('dragstart', (e) => {
