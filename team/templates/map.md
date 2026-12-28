@@ -3,6 +3,11 @@ The map on the Specs tab, in docs/map.md. Plain words for someone who doesn't re
 names only after "technical:". Check it with: node team.mjs map <project> <file>
 The word "module" on a place line marks a part of its own that is a module of the product, as the
 project's own agreement counts them. Without the word a part is never a module, also inside another.
+A new decision goes under the last decision of the same part, not at the bottom. Its number is that
+of the ticket: AB-76 gives D76. Is that taken, or has the ticket more than one decision? Then a
+letter follows: D76b. A project that writes ADRs keeps the number of the ADR. A decision from an
+answer on the board has no ticket and keeps the next free number. Where an older ticket says "the
+next free number", this rule applies. Old decisions stay where they are.
 -->
 # When something happens
 1. **Something comes in.** Who or what starts it, in one sentence.
