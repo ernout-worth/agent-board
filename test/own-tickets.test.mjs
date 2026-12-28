@@ -43,13 +43,13 @@ const reportOf = (findings, headSha = HEAD) => ({ headSha, createdAt: '2026-01-0
 const record = (more = {}) => ({ pr: 5, headSha: HEAD, ticket: 2, titles: ['Small'], at: '2026-01-02T00:00:00Z', ...more });
 
 /** An invented project: ticket 1 with pull request 5 and its report, ticket 2 open, ticket 3 closed. Gives { cards, card }. */
-function boardOf({ findings = [minor()], security = null, records = [], over = {}, fixes = {}, reportHead = null, body = '' } = {}) {
+function boardOf({ findings = [minor()], security = null, records = [], over = {}, fixes = {}, reportHead = null, body = '', unreadable = false } = {}) {
   const prs = [pull(5, 'A-1 · One', { closes: [1], headSha: HEAD, ...over })];
   const head = reportHead ?? prs[0].headSha;
   const { cards } = buildBoard({
     repo: 'example/demo', sessions: [], prs, fixes,
     issues: [issue(1, 'A-1 · One', { body }), issue(2, 'A-2 · Small one'), issue(3, 'A-3 · Done', { state: 'CLOSED' })],
-    reports: { 5: reportOf(findings, head) }, security: security ? { 5: reportOf(security, head) } : {}, securityRole: Boolean(security),
+    reports: { 5: reportOf(findings, head) }, security: security ? { 5: reportOf(security, head) } : {}, securityRole: Boolean(security) || unreadable, unreadableSecurity: unreadable ? ['5'] : [],
   });
   applyOwnTickets(cards, records.length ? { 5: records } : {});
   return { cards, card: cards.find((c) => c.pr?.number === 5) };
@@ -73,6 +73,7 @@ for (const [rule, made, more, sentence] of [
   ['no finding is of the kind security', { findings: [minor(), minor('Other', { kind: 'security' })] }, {}, REFUSED.security],
   ['no finding is without a kind', { findings: [minor('Small', { kind: undefined })] }, {}, REFUSED.security],
   ['no finding comes from the security report', { security: [minor('Safe')] }, {}, REFUSED.securityReport],
+  ['the security report can be read', { unreadable: true }, {}, REFUSED.securityReport],
   ['there is no important finding', { findings: [minor(), finding('important', 'Big')] }, {}, REFUSED.back],
   ['there is no important finding of security', { security: [finding('important', 'Big')] }, {}, REFUSED.back],
   ['there is no conflict', { over: { mergeable: 'CONFLICTING' } }, {}, REFUSED.back],
@@ -243,4 +244,9 @@ test('watch gives the command, the command takes the request away, and the board
   assert.equal(await fix(), null, 'the request does not come again');
   const shown = (await b.get()).cards.find((c) => c.pr?.number === 5);
   assert.deepEqual([shown.column, shown.ownTickets], ['review', { Small: 2 }]);
+  // A conflict on the same commit goes back after all, in a file with the next number.
+  await b.fake.set({ prs: [{ ...b.fake.state.prs[0], mergeable: 'CONFLICTING', updatedAt: new Date().toISOString() }] });
+  const again = await until(fix, 'request for the conflict');
+  assert.deepEqual([again.attempt, again.conflict.base], [1, 'main']);
+  assert.deepEqual((await readdir(join(b.dir, 'data', 'p', 'auto-merge'))).filter((n) => n.startsWith('fix-')).sort(), ['fix-5-1.json', 'fix-5-2.json']);
 });
