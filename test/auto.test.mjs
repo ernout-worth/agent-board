@@ -18,6 +18,7 @@ import { statusText } from '../src/team.mjs';
 import { startServer } from './free-port.mjs';
 
 const OPEN = { fix: true, merge: true };
+const NONE = { fix: false, merge: false };
 const inFolder = async (fn) => {
   const root = await mkdtemp(join(tmpdir(), 'agent-board-auto-'));
   try { await fn(root); } finally { await rm(root, { recursive: true, force: true }); }
@@ -147,8 +148,8 @@ test('a click that finds the file changed counts, and the other switch is off', 
 }));
 
 test('no switch can be turned on before its work is built', () => inFolder(async (root) => {
-  assert.deepEqual(BUILT, { fix: false, merge: false });
-  const switches = createSwitches({ root });
+  assert.deepEqual(BUILT, { fix: true, merge: false });
+  const switches = createSwitches({ root, built: NONE });
   await assert.rejects(switches.set('shop', 'fix', true), /^Error: Auto-fix is coming later/);
   await assert.rejects(switches.set('shop', 'merge', true), /^Error: Auto-merge is coming later/);
   await assert.rejects(stat(fileOf(root)), { code: 'ENOENT' });
@@ -158,10 +159,11 @@ test('no switch can be turned on before its work is built', () => inFolder(async
 
 test('a file that says "on" for what is not built is saved as off, so a later release starts nothing', () => inFolder(async (root) => {
   await put(root, BOTH_ON);
-  assert.deepEqual(onOff(await readSwitches(root, 'shop')), [false, false]);
-  const view = await createSwitches({ root, atStart: ['shop'] }).look('shop');
+  assert.deepEqual(onOff(await readSwitches(root, 'shop', NONE)), [false, false]);
+  const view = await createSwitches({ root, built: NONE, atStart: ['shop'] }).look('shop');
   assert.deepEqual(onOff(view), [false, false]);
-  assert.equal(view.notice, CHANGED_OUTSIDE);
+  // With nothing to turn on, the sentence does not ask for a click.
+  assert.equal(view.notice, CHANGED_OUTSIDE.replace(' Turn them on here if you want them.', ''));
   // The later release, where both are built, finds them off.
   assert.deepEqual(onOff(await createSwitches({ root, built: OPEN, atStart: ['shop'] }).look('shop')), [false, false]);
 }));
@@ -309,13 +311,11 @@ async function withBoard({ open = true }, fn) {
   const copy = await mkdtemp(join(tmpdir(), 'agent-board-switch-'));
   for (const f of ['server.mjs', 'team.mjs', 'package.json', 'src', 'public', 'team']) await cp(join(HERE, f), join(copy, f), { recursive: true });
   await writeFile(join(copy, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', code: 'SH' }] }));
-  if (open) {
-    const file = join(copy, 'src', 'auto.mjs');
-    const source = await readFile(file, 'utf8');
-    const opened = source.replace('Object.freeze({ fix: false, merge: false })', 'Object.freeze({ fix: true, merge: true })');
-    assert.notEqual(opened, source);
-    await writeFile(file, opened);
-  }
+  const file = join(copy, 'src', 'auto.mjs');
+  const source = await readFile(file, 'utf8');
+  const built = source.replace('Object.freeze({ fix: true, merge: false })', `Object.freeze({ fix: ${open}, merge: ${open} })`);
+  assert.notEqual(built, source);
+  await writeFile(file, built);
   // Its own home folder, so no chat of this computer is read.
   const env = { ...process.env, HOME: join(copy, 'home'), LOCALAPPDATA: join(copy, 'home'), APPDATA: join(copy, 'home'), AGENT_BOARD_RECORD_MS: '3600000' };
   const running = [];
@@ -504,7 +504,7 @@ test('a switch that is not built is disabled and says "Coming later"', () => {
 
 test('turning on asks its own question per switch', () => {
   const fix = boardOf(view(null, null), { asking: 'fix' });
-  assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request\. Merging doesn’t change\./);
+  assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request\. Merging doesn’t change\./);
   assert.match(fix, /data-auto-yes="fix">OK<\/button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix">Cancel/);
   assert.match(fix, /data-auto="merge"/);
   assert.match(boardOf(view(null, null), { asking: 'merge' }), /<strong>Turn on auto-merge for Shop &lt;b&gt;\?<\/strong> The board then merges a reviewed pull request by itself when nothing important or open is in its reports\. Don’t turn it on for a project where merging also rolls out\./);

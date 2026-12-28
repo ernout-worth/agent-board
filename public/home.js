@@ -4,7 +4,7 @@ import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, story
 import { $, ago, foldsOf, hooks, href, ic, link, refTo, sayHtml, state } from './shared.js';
 import { openSetup } from './setup.js';
 import { bringIntoView } from './merged.js';
-import { answeredChoices, briefWaitsFor, laterOf, leadsBrief, oneRowEach, securityWaitOf, unreadOf, waitingHeadHtml, waitingOf, withRoleText } from './decision.js';
+import { answeredChoices, autoFixText, briefWaitsFor, laterOf, leadsBrief, oneRowEach, securityWaitOf, unreadOf, waitingHeadHtml, waitingOf, withRoleText } from './decision.js';
 import { cardRowHtml, choiceRowHtml, laterHtml, toBoardHtml, waitListHtml, waitRowHtml } from './waiting.js';
 import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
@@ -182,8 +182,9 @@ function runningHtml(d, r, intro) {
   // A brief that waits for the team (approved, being drawn or planned, or its answers are being worked in), so it is not under "Waiting for you", but it stays on Home.
   const withLead = on('brief').filter((c) => leadsBrief(d, c));
   const answered = answeredChoices(d);
-  const busy = oneRowEach(on('building', 'prereview').sort((a, b) => (b.sessions[0]?.lastActivityAt ?? 0) - (a.sessions[0]?.lastActivityAt ?? 0)));
-  const busyNote = (c) => (c.column === 'prereview' ? securityWaitOf(c)?.replace(/^./, (x) => x.toLowerCase()) ?? 'needs a pre-review' : c.sessions[0] ? `agent last active ${ago(c.sessions[0].lastActivityAt)}` : 'building');
+  // What asks for you already stands under "Waiting for you".
+  const busy = oneRowEach(on('building', 'prereview').filter((c) => !c.noLead).sort((a, b) => (b.sessions[0]?.lastActivityAt ?? 0) - (a.sessions[0]?.lastActivityAt ?? 0)));
+  const busyNote = (c) => (c.goesBack ? 'goes back to the coder' : c.autoFix ? autoFixText(c) : c.column === 'prereview' ? securityWaitOf(c)?.replace(/^./, (x) => x.toLowerCase()) ?? 'needs a pre-review' : c.sessions[0] ? `agent last active ${ago(c.sessions[0].lastActivityAt)}` : 'building');
   const free = on('ready').filter((c) => !c.waitsOn.length).sort((a, b) => holds(b) - holds(a));
   const says = sayHtml(`/team ${refTo(d)}`);
   return `<div class="fits"><div class="tiles">

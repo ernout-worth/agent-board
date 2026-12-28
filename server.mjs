@@ -4,8 +4,9 @@
 // an idea (an issue with the label idea, in a private repository only).
 // And the two switches per project, auto-fix and auto-merge: only the user sets them, on the page (src/auto.mjs).
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
+// With auto-fix on, one timer asks the coder to fix what has to be fixed now (src/auto-fix.mjs): a request file, nothing on GitHub.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
-// requests (src/rounds.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
+// requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
 // switches as off when their file was changed outside the board.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -37,8 +38,9 @@ import { withTickets } from './src/releases.mjs';
 import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
-import { createSwitches } from './src/auto.mjs';
-import { buildWithReports, designPlaces, mapOf, readLocal } from './src/project.mjs';
+import { createAttempt, createSwitches, withdrawAttempt } from './src/auto.mjs';
+import { boardRequest, OF } from './src/auto-fix.mjs';
+import { autoFix, buildWithReports, designPlaces, mapOf, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
@@ -162,8 +164,8 @@ async function showWritten(project, ask) {
   clearTimeout(timer);
 }
 
-/** `asked` is what a click just asked GitHub for, in place of a reading; see `askFresh`. */
-async function projectData(project, force, wait, asked = null) {
+/** `asked` is what a click just asked GitHub for, in place of a reading; see `askFresh`. `send` gets the pull requests auto-fix has to ask a fix for. */
+async function projectData(project, force, wait, asked = null, send = new Map()) {
   const startedAt = Date.now();
   const [gh, local] = await Promise.all([
     // Only the page asks a project's data with `force`: its Refresh button.
@@ -194,6 +196,10 @@ async function projectData(project, force, wait, asked = null) {
     : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !(gh.stale ?? gh.error)) });
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
+  // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
+  const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null });
+  notices.push(...fixing.notices);
+  for (const [number, what] of fixing.send) send.set(number, what);
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   // Which pull requests the lead advised to merge later (AB-206).
@@ -324,6 +330,55 @@ function inLine(key, click) {
   return done;
 }
 
+/** What could not be read and stops a request of the board, as it stops a click: a map that can't be read does not (as in `act`). */
+const unreadFor = (data) => data.problems.some((p) => p !== data.mapUnread);
+
+/**
+ * Saves the request of auto-fix for one pull request. Only in the line of that pull request: it reads GitHub and the disk
+ * again there, so a click of the user that came first counts.
+ */
+async function sendBack(project, number) {
+  const asked = demo ? null : await askFresh(project, (repo, account) => readPull(repo, account, number));
+  const send = new Map();
+  const data = await projectData(project, false, false, asked, send);
+  const what = send.get(number);
+  if (!what || (!demo && unreadFor(data))) return;
+  const card = data.cards.find((c) => c.pr?.number === number);
+  const fix = what.send?.request ?? boardRequest(card, what);
+  // The attempt first: with a board that stops here, the next look saves the request from it.
+  if (!what.send) {
+    const attempt = { pr: number, n: what.attempt, of: OF, headSha: fix.headSha, requestedAt: fix.requestedAt, minorOnly: what.points.minorOnly, request: fix };
+    if (demo) demo.attempt(attempt);
+    else if (!(await createAttempt(here, project.id, attempt))) return;
+  }
+  if (demo) demo.fixes[number] = fix;
+  else await writeFix(here, project.id, fix);
+}
+
+let autoRunning = false;
+/** The timer's look at the projects with a switch on, one at a time: it asks for what has to be fixed now. */
+async function autoRound() {
+  if (autoRunning) return;
+  autoRunning = true;
+  try {
+    await reload();
+    for (const project of projects) {
+      try {
+        const auto = await switches.look(project.id);
+        if (!project.repo || (!auto.fix.on && !auto.merge.on)) continue;
+        const send = new Map();
+        const data = await projectData(project, false, true, null, send);
+        if (!demo && unreadFor(data)) continue;
+        for (const number of send.keys()) await inLine(`${project.id}/${number}`, () => sendBack(project, number)).catch((e) => console.error(`The board could not send PR #${number} of ${project.id} back:`, e.message));
+      } catch (e) {
+        console.error(`The board could not look at ${project.id} by itself:`, e);
+      }
+    }
+  } finally {
+    autoRunning = false;
+  }
+}
+
 /** One click on the page. Everything is checked again here, on fresh GitHub data. */
 async function act(project, number, action, body) {
   let asked = null;
@@ -344,6 +399,11 @@ async function act(project, number, action, body) {
 
   if (action === 'withdraw') {
     const fix = demo ? demo.fixes[number] : (await readFixes(here, project.id))[number];
+    // Written in the attempt first: the board does not ask again about a commit whose request you withdrew.
+    if (fix?.by === 'board') {
+      if (demo) demo.withdrawAttempt(number, fix.headSha);
+      else await withdrawAttempt(here, project.id, number, fix.headSha);
+    }
     if (demo) delete demo.fixes[number];
     else await removeFix(here, project.id, number);
     return { message: fix?.status === 'sent' && fix.kind !== 'reviewed' ? 'Withdrawn here. The agent already has the request, so tell it to stop if it should.' : 'Withdrawn.' };
@@ -381,6 +441,7 @@ async function act(project, number, action, body) {
     return { message: 'Your answer is saved.' };
   }
   if (action === 'fix') {
+    if (card.fix?.by === 'board') throw new Refused('The board already sent this back to the coder. Withdraw that first if you want to ask something else.');
     // Read now, not with the rest of the project: an answer may have been saved since.
     const answers = (demo ? demo.reviewAnswers() : await readReviewAnswers(here, project.id))[number] ?? [];
     let fix;
@@ -767,4 +828,8 @@ server.listen(port, '127.0.0.1', () => {
   // Only a board that has its port: a second one that could not start writes nothing.
   for (const p of projects) switches.look(p.id).catch((e) => console.error(e));
   recorder?.start();
+  // Also without an open page.
+  const every = config.refreshSeconds * 1000;
+  setTimeout(autoRound, Math.min(2000, every)).unref();
+  setInterval(autoRound, every).unref();
 });

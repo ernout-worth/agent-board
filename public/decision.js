@@ -13,6 +13,17 @@ import { conflictBase, conflictTitle, allOpenOf, decisionQuestions, openFindings
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
 
+/** "Fix 1 of 2": how often auto-fix sent this pull request back, from the first request until the merge (D90). Empty before. */
+export const attemptText = (card) => (card.autoFix ? `Fix ${card.autoFix.n} of ${card.autoFix.of}` : '');
+
+/** The same with what the card in Building adds about the request that is there: asked by the board, and whether for minor findings only. */
+export function autoFixText(card) {
+  const fix = card.fix?.by === 'board' && card.column === 'building' ? card.fix : null;
+  if (!fix) return attemptText(card);
+  const only = card.autoFix?.attempts.find((a) => a.n === fix.attempt)?.minorOnly;
+  return [attemptText(card), 'asked by the board', only && 'minor findings only'].filter(Boolean).join(', ');
+}
+
 /** What a card in Pre-review with a security review still waits for (D59b): which report is in and which is to come. null otherwise. */
 export function securityWaitOf(card) {
   if (card.column !== 'prereview' || !card.securityReview) return null;
@@ -230,11 +241,13 @@ export const rowNameHtml = (card) => bundleOf(card).map((c) => `${c.key ? `<span
 /** A ticket waiting for the user on Home: what it is about, the verdict with the counts, and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
 export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {}) {
   const waits = waitsOnHtml(card, targetUrl);
+  const auto = autoFixText(card);
   const holdsUp = holdsUpText(card);
   const verdict = verdictHtml(card);
   return `<li class="verdict"><a href="${esc(url)}">${rowNameHtml(card)}</a>
     ${rowAboutHtml(card.report)}
-    <span class="state-line">${card.advisedWait ? `${advisedMarkHtml(card)} ` : ''}${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span></span>${card.advisedWait ? `
+    <span class="state-line">${card.advisedWait ? `${advisedMarkHtml(card)} ` : ''}${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span>${auto ? ` <span class="tag">${esc(auto)}</span>` : ''}</span>${card.autoHeld ? `
+    <span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}${card.advisedWait ? `
     <span class="muted advised-why">${esc(card.advisedWait.reason)}</span>` : ''}${holdsUp ? `
     <span class="muted holds-up">${holdsUp}</span>` : ''}${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}
@@ -303,7 +316,7 @@ const mostHeldUpFirst = (a, b) => (b.holdsUp ?? 0) - (a.holdsUp ?? 0) || reviewe
 
 /**
  * Everything on a project that waits for the user, in the order Home lists it: the choices the lead put to him in the chat first, in the order he asked them,
- * then chats in Claude desktop, then tickets with a review (what holds up the most other tickets first, then what waited longest), then briefs. One list, so a screen over all projects can use the same one. `d` is the project as the page has it.
+ * then chats in Claude desktop, then requests of auto-fix that no lead picked up, then tickets with a review (what holds up the most other tickets first, then what waited longest), then briefs. One list, so a screen over all projects can use the same one. `d` is the project as the page has it.
  * A chat that belongs to a choice that still waits has no row of its own: the choice has the button to it.
  */
 export function waitingOf(d) {
@@ -313,7 +326,8 @@ export function waitingOf(d) {
   // An answered choice waits for the lead, not for the user; its chat stays away until the lead has handled it.
   const asked = new Set(open.map((c) => c.chat).filter(Boolean));
   const choices = open.filter((c) => !c.answer);
-  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(cards('review').filter((c) => !waitsLater(c))).sort(mostHeldUpFirst).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
+  // A request of the board that no lead picked up (`noLead`) asks for the user too: the board can't start a coder itself.
+  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(d.cards.filter((c) => c.noLead)).map((card) => ({ card })), ...oneRowEach(cards('review').filter((c) => !waitsLater(c))).sort(mostHeldUpFirst).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
 }
 
 /**

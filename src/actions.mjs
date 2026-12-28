@@ -2,7 +2,7 @@
 import { checksState, isEpic, reportIsCurrent, splitTitle } from './board.mjs';
 import { ideaBlocks, isLoneIdea } from './ideas.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
-import { conflictBase, conflictTitle, fixAnswers, hasOptions } from '../public/review.js';
+import { conflictBase, conflictTitle, fixAnswers, hasOptions, openSecurityOf, placeOf } from '../public/review.js';
 import { ticketsText } from '../public/decision.js';
 
 /** Why a PR can't be merged from the board. Empty means it can. */
@@ -83,19 +83,33 @@ export const reviewedInstructions = ({ project, card, fix }) => ({
   after: `node team.mjs fix-sent ${project.id} ${fix.pr}`,
 });
 
+/** The questions of both reports that the user has not answered: the coder leaves them to the user. */
+const openQuestions = (card) => [
+  ...(card.report?.findings ?? []).filter((f) => f.severity === 'question' && ['open', 'plain'].includes(placeOf(f, card.reviewAnswers ?? []))),
+  ...openSecurityOf(card.securityReport, card.securityCurrent).filter((f) => f.severity === 'question'),
+].map((f) => String(f.title).trim().replace(/([^.?!])$/, '$1.'));
+
 /** What the lead sends to the coder. `to` is null when no session can take it. */
 export function fixInstructions({ project, card, fix, boardDir }) {
   const coder = card.sessions.find((s) => !s.isArchived) ?? null;
   const points = [...fix.findings.map((f) => [f, false]), ...(fix.securityFindings ?? []).map((f) => [f, true])];
   const first = fix.conflict ? 2 : 1;
+  const board = fix.by === 'board';
+  const asked = board ? openQuestions(card) : [];
   const lines = [
-    `The user chose on the agent board what to fix in PR #${fix.pr} (${card.pr.url}).`,
+    board
+      ? `The agent board asks this because the user turned on auto-fix: attempt ${fix.attempt} of ${fix.of} to fix PR #${fix.pr} (${card.pr.url}).`
+      : `The user chose on the agent board what to fix in PR #${fix.pr} (${card.pr.url}).`,
     `Work from commit \`${fix.headSha}\`. Follow "Findings from a review" in \`${boardDir}/team/roles/coder.md\`.`,
-    'Commit and push only if the go you already have covers it. Otherwise stage and stop.',
+    board
+      ? 'By turning on auto-fix the user allowed you to commit and push these fixes to the branch of this pull request. Nothing else.'
+      : 'Commit and push only if the go you already have covers it. Otherwise stage and stop.',
     ...(fix.conflict ? ['', `1. ${conflictTitle(`\`${fix.conflict.base}\``)}`, `   Take \`${fix.conflict.base}\` into the branch with a merge, no rebase, no force push. Keep both sides. Change nothing else than the chosen points.`] : []),
     ...points.flatMap(([f, security], i) => ['', `${i + first}. ${f.title} (${f.severity})${security ? ', from the security report' : ''}`, ...(f.file ? [`   Where: \`${f.file}${f.line ? `:${f.line}` : ''}\``] : []), `   What happens: ${f.plain}`, ...(f.why ? [`   Why it matters: ${f.why}`] : []), `   Review comment: ${f.comment}`]),
     ...(fix.answers ?? []).flatMap((a, i) => ['', `Question ${i + 1}: ${a.question}`, `   What it is about: ${a.plain}`, `   The user's answer: ${a.own ? `their own words: ${a.own}` : `"${a.answer}"`}`, ...(a.then ? [`   What that means: ${a.then}`] : []), '   The user decided this. Build what the answer asks.']),
     ...(fix.note ? ['', 'The user also wrote:', fix.note] : []),
+    ...asked.flatMap((q) => ['', `The report also asks the user: ${q} They have not answered. Don't choose for them.`]),
+    ...(asked.length ? ['If a finding can’t be fixed without the answer, stop and say so.'] : []),
   ];
   return {
     project: project.id,

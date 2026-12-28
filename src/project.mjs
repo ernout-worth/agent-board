@@ -17,7 +17,8 @@ import { momentReached, setupOf } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
 import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
 import { takeReports } from './found-reports.mjs';
-import { readSwitches } from './auto.mjs';
+import { readAttempts, readSwitches } from './auto.mjs';
+import { applyAutoFix } from './auto-fix.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
 
@@ -36,6 +37,16 @@ export function mapOf({ repo }, map, draft, unread = null) {
   if (unread) return null;
   if (map) return { text: map.text, url: map.url, base: map.url, draft: false };
   return draft ? { text: draft, url: null, base: repo ? `https://github.com/${repo}/blob/HEAD/docs/map.md` : null, draft: true } : null;
+}
+
+/**
+ * What auto-fix does on a board that was just built (src/auto-fix.mjs): the columns and marks of the cards, and the decisions
+ * that need a request. `attempts` can be given by the demo, which writes nothing. Gives { send, notices }.
+ */
+export async function autoFix(cards, { project, root, on, fixes, attempts = null }) {
+  const read = attempts ? { attempts, broken: new Set(), notices: [] } : await readAttempts(root, project.id);
+  const send = applyAutoFix(cards.filter((c) => !read.broken.has(c.pr?.number)), { on, attempts: read.attempts, fixes, code: project.code ?? project.id });
+  return { send, notices: read.notices };
 }
 
 /** What a project has as files on its default branch. `complete` is false when a part could not be read. */
@@ -99,10 +110,12 @@ export async function buildWithReports({ project, root, gh, local, take = true }
 export async function readProject(project, root) {
   const [gh, local, auto] = await Promise.all([readGitHub(project), readLocal(project, root), readSwitches(root, project.id)]);
   const board = await buildWithReports({ project, root, gh, local });
+  const { notices: attemptNotices } = await autoFix(board.cards, { project, root, on: auto.fix.on, fixes: local.fixes });
   // The lead gave the advice, so `status` says which of it goes round.
   const adviceRound = holdWaits(board.cards, local.waits).map((circle) => circle.text);
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: [...local.problems, ...local.notices] });
+  local.problems.push(...attemptNotices);
   let tester = testerWaiting({ project: project.id, cards: board.cards, briefs: local.briefs, plans: local.plans, tests: local.tests });
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];

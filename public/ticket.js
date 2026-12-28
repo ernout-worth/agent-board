@@ -1,7 +1,7 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, answerSaving, briefHtml, justAnswered } from './brief-view.js';
-import { MERGED_HERE, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, attemptText, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -201,6 +201,7 @@ function fixHtml(card) {
   const agent = card.sessions.find((s) => !s.isArchived);
   const where = fix.status === 'sent' ? `Sent to the agent ${esc(ago(fix.sentAt))}.` : `Asked ${esc(ago(fix.requestedAt))}. A lead that watches the board sends it to the agent.${agent ? ' No lead open? Copy the message and paste it in the agent’s session.' : ' No session is open for this ticket, so the lead has to start one.'}`;
   return `<p>${where}</p>
+    ${card.noLead ? `<p class="notice">${esc(card.noLead)}</p>` : ''}
     ${fixPointsHtml(fix)}
     <p class="actions">${copyFixHtml(card)}<button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${fixErrorHtml(card)}`;
 }
@@ -216,13 +217,24 @@ function askedHtml(card, r, d) {
   const blocks = card.mergeBlocks?.length ? card.mergeBlocks : [FIX_BLOCKS];
   const off = { ...card, mergeBlocks: [...blocks, 'Withdraw the fix request first.'] };
   return `${waitsLineHtml(card, waitsTarget(card, r, d))}<div class="signal fix-status">
-      <p><strong>You asked for a fix</strong>, ${esc(ago(fix.requestedAt))}.${where}</p>
+      <p><strong>${fix.by === 'board' ? 'The board asked for a fix' : 'You asked for a fix'}</strong>, ${esc(ago(fix.requestedAt))}.${fix.by === 'board' ? ` ${esc(attemptText(card))}.` : ''}${where}</p>
+      ${card.noLead ? `<p class="notice">${esc(card.noLead)}</p>` : ''}
       ${fixPointsHtml(fix)}
       <p class="muted">A new review comes here when the agent has pushed the fix.</p>
     </div>
     <p class="actions"><button type="button" id="withdraw" class="quiet" data-act="withdraw"${draft.busy ? ' disabled' : ''}>Withdraw the fix request</button>${approveButton(off, 'panel', 'data-confirm')}</p>
     ${reasonHtml(off, 'panel')}${fixErrorHtml(card)}`;
 }
+
+/** Each attempt of auto-fix on this pull request: what was asked and when. */
+function attemptsHtml(card) {
+  const { autoFix } = card;
+  if (!autoFix) return '';
+  return `<ul class="attempts">${autoFix.attempts.map((a) => `<li><strong>Fix ${a.n} of ${autoFix.of}</strong>, asked by the board ${esc(ago(a.at))}${a.minorOnly ? ', minor findings only' : ''}.${a.withdrawn ? ' You withdrew it.' : ''}<ul>${a.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></li>`).join('')}</ul>`;
+}
+
+/** Where auto-fix has this card now, under the head of the panel. */
+const autoLineHtml = (card) => `${card.goesBack ? `<p class="tags">${markHtml('making', 'Goes back to the coder')}</p>` : ''}${card.autoHeld ? `<p class="notice">${esc(card.autoHeld)}</p>` : ''}`;
 
 /** "Fix asked for" under Details: one line, the rest stands with the decision. */
 const fixLineHtml = (fix) => `<p>Asked ${esc(ago(fix.requestedAt))}. ${fix.status === 'sent' ? `The lead sent it to the agent ${esc(ago(fix.sentAt))}.` : 'Not sent to the agent yet.'}</p>`;
@@ -306,7 +318,7 @@ function detailsHtml(card, d, r, own) {
     ['your own review', section('Your own review', own)],
     ['the review report', section('Review report', `${conclusionHtml(card)}${byWhomHtml(rep)}${underDecisionHtml(open)}${rest}`)],
     ['the security report', securitySection(card, ago, modelName, agentRows, above.security)],
-    ['the fix you asked for', fixAsked(card) ? section('Fix asked for', fixLineHtml(card.fix)) : ''],
+    [card.autoFix ? 'the fix that was asked' : 'the fix you asked for', section('Fix asked for', `${fixAsked(card) ? fixLineHtml(card.fix) : ''}${attemptsHtml(card)}`)],
     ['what it waits on', waits],
     ['what it unblocks', unblocks],
     ['the ticket', story],
@@ -330,7 +342,8 @@ function notesHtml(card) {
   ]);
 }
 
-export function ticketHtml(card, d, r) {
+export function ticketHtml(current, d, r) {
+  const card = asChosen(current);
   const column = d.columns.find((c) => c.id === card.column).title;
   // A review has its own form: what it is about, the choice, and the rest behind two folds.
   // A ticket that went back to Building because you asked for a fix keeps that form; the header says Building.
@@ -346,9 +359,14 @@ export function ticketHtml(card, d, r) {
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
     ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
+    ${autoLineHtml(card)}
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
   // In a review, "My review is done" that is said already stands with the buttons, not once more under Details.
   const own = justMerged.has(pr?.url) || (review && card.fix?.kind === 'reviewed') ? '' : reviewedHtml(card);
+  if (card.column === 'review' && card.pr && card.report) {
+    draftFor(card);
+    draft.shown = card;
+  }
   if (review) {
     return `${head}
     ${aboutHtml(card.report)}
@@ -365,10 +383,27 @@ export function ticketHtml(card, d, r) {
     ${securitySection(card, ago, modelName, agentRows)}
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agentRows(card.reviewers)}</ul>` : ''))}
     ${section('Your own review', own)}
-    ${section('Fix asked for', card.fix && card.fix.kind !== 'reviewed' && fixHtml(card))}
+    ${section('Fix asked for', `${card.fix && card.fix.kind !== 'reviewed' ? fixHtml(card) : ''}${attemptsHtml(card)}`)}
     ${waits}
     ${unblocks}
     ${story}`;
+}
+
+/**
+ * While you are choosing, a card that auto-fix takes does not change under your hands: the panel keeps showing it as it
+ * was, so what you typed stays readable, until you close it. A click in it is still checked by the server.
+ */
+function asChosen(card) {
+  const taken = card.goesBack || (card.fix?.by === 'board' && card.fix.headSha === card.pr?.headSha);
+  const was = draft.shown;
+  if (!taken || was?.id !== card.id || was.pr.headSha !== card.pr.headSha || !(draft.touched || draft.confirm)) return card;
+  return was;
+}
+
+/** The panel was closed or shows something else: from now on it shows the card as it is. */
+export function letGo() {
+  draft.touched = false;
+  draft.shown = null;
 }
 
 /** Merge, fix, reviewed or withdraw. The server checks everything again before it does anything. */
@@ -478,6 +513,7 @@ export function ticketClick(e) {
   }
 }
 $('panel').addEventListener('input', (e) => {
+  draft.touched = true;
   if (e.target.id === 'fix-note') draft.note = e.target.value;
   const pick = e.target.dataset.pick;
   if (e.target.dataset.pickConflict != null) draft.conflict = e.target.checked;

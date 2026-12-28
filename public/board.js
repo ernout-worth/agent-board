@@ -70,10 +70,11 @@ async function turn(which, on) {
 }
 
 $('view').addEventListener('click', (e) => {
-  const button = e.target.closest('[data-auto], [data-auto-yes], [data-auto-no]');
+  const button = e.target.closest('[data-auto], [data-auto-yes], [data-auto-no], [data-auto-ok]');
   if (!button || switching.busy) return;
-  const { auto, autoYes, autoNo } = button.dataset;
+  const { auto, autoYes, autoNo, autoOk } = button.dataset;
   if (autoYes) return turn(autoYes, true);
+  if (autoOk) return turn(autoOk, false);
   if (auto && state.data.auto[auto].on) return turn(auto, false);
   Object.assign(switching, { asking: auto ?? null, error: null });
   render();
