@@ -165,6 +165,7 @@ The server only accepts these clicks from its own page.
 - **Answers to open questions:** `data/<project>/answers/<brief>/<n>.json`.
 - **Answers to a question of a review report:** `data/<project>/review-answers/<PR number>/<n>.json`.
 - **Choices of the lead, and your answers to them:** `data/<project>/choices/<n>.json` and `data/<project>/choice-answers/<n>/<answer>.json`.
+- **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 
@@ -226,6 +227,31 @@ Click **+** next to the project tabs. The board lists the GitHub repositories it
 Removing a project only takes it off the board. Its folder, GitHub, and its briefs and reports in `data/` stay.
 
 The list is in `config.json`. If you change that file by hand, start the board again.
+
+## What a project has set up
+
+The board keeps one list of what a project can have set up, in `src/setup-points.mjs`:
+
+| Point | What it gives | Asked | It is there when |
+|---|---|---|---|
+| Security specialist (`security`) | Someone who looks only at security, in plans and in sensitive changes. | at the start | the role is on |
+| Designs (`designs`) | Your sketches on the board, next to the work they belong to. | once there is a repository | the board finds a design, as on the screen Designs |
+| Prototype (`prototype`) | What your prototype can do, next to what is built. | once there is a repository | the project names its folder |
+| Environments (`environments`) | Which tickets each build took along, and what waits for the next one. | once an epic is finished | `docs/releases.md` names an environment |
+
+```bash
+node team.mjs setup <project>
+```
+
+says how many are set up and where each point stands. What is really there always wins over an answer. Something that could not be read is "Not known", never "Not set up".
+
+```bash
+node team.mjs setup <project> <point> yes|later|no|open
+```
+
+saves your answer, and `open` takes it away. It saves only the answer: it turns no role on and changes no folder. The answers stay on this computer, in `data/<project>/setup/<point>.json`.
+
+A new role, setting of a project, document or folder in `data/` needs a point in the list, or a row in its second table with why it is never asked. `test/setup-points.test.mjs` fails until it has one.
 
 ## Review report
 
