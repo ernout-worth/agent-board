@@ -170,5 +170,5 @@ test('the demo has one ticket that conflicts, in "Your review", with nothing tic
   const { cards } = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, external: gh.external, sessions: demo.sessions(), reports: demo.reports(), security: demo.security(), briefs: demo.briefs() });
   const found = cards.filter((c) => c.pr?.mergeable === 'CONFLICTING');
   assert.ok(found[0].report.findings.every((f) => f.severity !== 'important'), 'so "Fix selected" sends only the conflict');
-  assert.deepEqual(found.map((c) => [c.pr.number, c.column, allOpenOf(c).length]), [[24, 'review', 2]]);
+  assert.deepEqual(found.map((c) => [c.key, c.column, allOpenOf(c).length]), [['DEMO-4', 'review', 2]]);
 });
