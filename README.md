@@ -19,7 +19,7 @@ You need the Claude desktop app with a plan that has Claude Code, and a GitHub a
 
 ## What stays on your computer
 
-Your projects, briefs, plans, handoffs and review reports are in `config.json` and `data/`. Your own rules for the agents are in `team/my-rules.md`. Git ignores all of these, so a `git push` doesn't take them along. The board only listens on your own computer, and reads GitHub with the GitHub CLI's sign-in. It has no tracking and no dependencies.
+Your projects, briefs, plans, handoffs and review reports are in `config.json` and `data/`. Your own rules for the agents are in `team/my-rules.md`. Git ignores all of these, so a `git push` doesn't take them along. The board only listens on your own computer, and reads GitHub with the GitHub CLI's sign-in. It has no tracking, and needs no packages to run; only [the tests through the screens](#tests) use one.
 
 To get a newer version, run `git pull` in the folder and start the board again.
 
@@ -269,3 +269,12 @@ npm test
 ```
 
 Every pull request runs these tests on GitHub, and the board's merge button waits for that check.
+
+### Through the screens
+
+```powershell
+npm ci
+npm run e2e
+```
+
+A browser walks through the screens of the demo, once wide and once narrow. It needs the packages of `package-lock.json` (`npm ci`; only Playwright, for testing) and Google Chrome as it is installed on your computer: no browser is downloaded. It starts a demo of its own on port 4390, or the port in `AGENT_BOARD_E2E_PORT` (never 4317 or 4318), and stops it afterwards. Server, browser and tests talk to 127.0.0.1 only. These tests don't run on GitHub: there, the check "Audit" runs `npm audit` on every pull request, every push to `main` and once a week.

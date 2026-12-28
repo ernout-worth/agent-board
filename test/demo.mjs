@@ -1,5 +1,5 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
-// The demo moves one ticket every 20 seconds, to show cards changing column.
+// The demo moves one ticket every 20 seconds, to show cards changing column (AGENT_BOARD_DEMO_STILL=1 stops that).
 import { createHash } from 'node:crypto';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
@@ -184,7 +184,8 @@ export function demoProject() {
     if (answered.length) text = text.replace('\n# Open questions', () => `\n${answered.join('\n')}\n\n# Open questions`).replace(/\n\n\n/g, '\n\n');
     return gone.length ? text.replace('\n# Open questions', () => `\n# Withdrawn\n${gone.map((l) => `${l}\n`).join('')}\n# Open questions`) : text;
   };
-  const moved = () => Math.floor((Date.now() - started) / 20_000) % 2 === 1;
+  // AGENT_BOARD_DEMO_STILL=1 keeps every card where it is, for the tests through the screens.
+  const moved = () => process.env.AGENT_BOARD_DEMO_STILL !== '1' && Math.floor((Date.now() - started) / 20_000) % 2 === 1;
   return {
     project: SHOP,
     quiet,

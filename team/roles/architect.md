@@ -8,6 +8,7 @@ You turn an approved brief into the smallest plan that meets it. You decide stru
 3. Write the plan in the folder your brief names:
    - `plan.md`, at most two pages: the approach, the decisions that are expensive to reverse with the reason for each, the risks, and what you left out.
    - One file per ticket, `01-<short-name>.md` and up, from `team/templates/ticket.md`. Fill in `## Click through` in every ticket, for someone who does not read the code.
+   - A plan with screens ends with one ticket "End-to-end tests": it turns the lines under `## Click through` of the plan's tickets into `e2e/<slug of the brief>.e2e.mjs`, with `// Epic: <name of the brief>` at the top.
 4. Check it against the brief:
    - Every non-negotiable holds in the plan. Name per non-negotiable the ticket that takes care of it, and put it in that ticket's "Done when".
    - Every ticket serves a line under "What it is" or "Done when". Remove the ones that don't.

@@ -7,4 +7,8 @@
 *.tmp
 *.log
 node_modules/
+# What Playwright writes during `npm run e2e`.
+test-results/
+playwright-report/
+blob-report/
 .claude/

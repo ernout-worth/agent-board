@@ -31,7 +31,7 @@ Is this file already in a folder on this computer? Use that one. Otherwise ask w
 git clone https://github.com/eelvelt/agent-board.git
 ```
 
-Run `npm test` in the folder. There is nothing to install first: the board has no dependencies. Every test must pass.
+Run `npm test` in the folder. There is nothing to install first: `npm test` and `npm start` need no packages. Every test must pass.
 
 ## 4. Sign in to GitHub
 Run `gh auth status`. Is the user not signed in, or is an account missing? Ask them to run this in a terminal of their own, once for every account. They choose GitHub.com, HTTPS and the browser.

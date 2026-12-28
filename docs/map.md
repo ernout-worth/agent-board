@@ -105,9 +105,9 @@ Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rap
 - never: Komt in git: git negeert deze bestanden.
 
 ## Team
-De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij zoekt ook naar dubbel werk. De coder schrijft bij elke wijziging in de code een unit test die zonder die wijziging faalt; de reviewer kijkt daarop. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken. Wat het team van reviews leert, staat per project in `docs/conventions.md`, "Zo doen we het hier": de coder en de reviewer lezen het en melden dat. De architect kijkt terug na elk plan, en meteen bij een belangrijk punt of een punt dat terugkomt: hij geeft elk punt een uitkomst, stelt tickets en afspraken voor en houdt `docs/conventions.md` bij; `node team.mjs status` zegt wanneer hij aan de beurt is.
+De lead en de andere rollen, met hun regels en het commando team.mjs. De lead deelt ideeën in bij een epic. De reviewer schrijft bij een vraag de antwoorden om uit te kiezen, zijn advies en zijn oordeel over de pull request, en geeft elk punt een soort. Hij zoekt ook naar dubbel werk. De coder schrijft bij elke wijziging in de code een unit test die zonder die wijziging faalt; de reviewer kijkt daarop. De security specialist is een rol die per project aan of uit staat. De lead schrijft met de gebruiker het document over releases van een project; de architect zet in elk ticket wat je na een release kunt naklikken. Wat het team van reviews leert, staat per project in `docs/conventions.md`, "Zo doen we het hier": de coder en de reviewer lezen het en melden dat. De architect kijkt terug na elk plan, en meteen bij een belangrijk punt of een punt dat terugkomt: hij geeft elk punt een uitkomst, stelt tickets en afspraken voor en houdt `docs/conventions.md` bij; `node team.mjs status` zegt wanneer hij aan de beurt is. Tests via de schermen (`npm run e2e`) laten een browser de demo nalopen.
 - place: right
-- technical: team/, team.mjs
+- technical: team/, team.mjs, e2e/
 - from Gegevens op deze computer: briefs, plannen, handoffs, fixverzoeken, antwoorden bij een brief, ideeverzoeken, verzoeken, antwoorden na een review, terugblikken en uitkomsten [I]
 - from Gegevens op deze computer: antwoorden op een keuze [J]
 - to Gegevens op deze computer: keuzes van de lead
@@ -178,8 +178,8 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De lead de
 - D62 Team: Wie kijkt of een punt uit het securityrapport ook elders speelt? Dezelfde terugblik: de architect, met dezelfde uitkomsten. Heeft het project een security specialist, dan leest die een breed ticket met `**Sensitive:** yes` voor het geplaatst wordt, en zet hij het risico in `docs/security.md`.
 - D63 Gegevens op deze computer: Komen testrapporten in de repository? Nee. Ze staan met hun schermafdrukken in data/, ook bij een openbare repository.
 - D64 Team: Wanneer is de tester zeker van een bug? Als iets echt niet werkt of de layout kapot is, volgens een bron die hij noemt, hij het twee keer zag na een verse start, en hij de stappen en het bewijs geeft. Anders kies jij.
-
 - D65 Team: Heeft elke wijziging in de code een unit test? Ja. De coder schrijft er een die faalt zonder de wijziging; ontbreekt hij, dan geeft de reviewer een belangrijk punt. Alleen tekst, documenten of opmaak, alleen de tests of de automatische controles op GitHub, of alleen opruimen zonder dat de werking verandert, hebben er geen, met de reden in de pull request.
+- D66 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests niet; het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
 
 # Open questions
 - Claude desktop: Blijven de sessiebestanden leesbaar na een update van Claude desktop? [gap]
