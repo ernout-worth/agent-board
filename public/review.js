@@ -45,6 +45,31 @@ export const openSecurityOf = (report, current) => securityPicksOf(report, curre
 /** The same, each with its number in the security report: what the tick boxes and the fix request use. */
 export const securityPicksOf = (report, current) => (current ? (report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.status !== 'resolved') : []);
 
+/**
+ * What the writers of the reports advise to fix now, as a fix request takes it: the numbers of the findings in each report, and the conflict.
+ * The one place that chooses this, for "Fix recommended" and for fixing without a click (AB-90). Never a finding that is solved or left, and never
+ * a question with answers: that stays the user's. `count` is 0 when nothing is advised, also with reports from before the advice.
+ * `important` says one of the points is important.
+ */
+export function advisedPicks(card) {
+  // While the review is about an older commit no fix can be asked, so nothing is advised.
+  if (!card.reportCurrent) return { findings: [], securityFindings: [], conflict: false, important: false, count: 0 };
+  const mine = (card.report?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => placeOf(f, []) === 'plain');
+  const theirs = securityPicksOf(card.securityReport, card.securityCurrent);
+  const now = ({ f }) => f.advice?.do === 'now';
+  const [findings, security] = [mine.filter(now), theirs.filter(now)];
+  const points = findings.length + security.length;
+  // A conflict goes along, also alone. Not when an open finding comes without advice: nobody advised anything about that report.
+  const conflict = Boolean(conflictBase(card.pr)) && (points > 0 || [...mine, ...theirs].every(({ f }) => f.advice));
+  return {
+    findings: findings.map(({ i }) => i),
+    securityFindings: security.map(({ i }) => i),
+    conflict,
+    important: [...findings, ...security].some(({ f }) => f.severity === 'important'),
+    count: points + (conflict ? 1 : 0),
+  };
+}
+
 /** Everything that is open on a card: the reviewer's findings and those of the security report. */
 export const allOpenOf = (card) => [...openFindingsOf(card.report, card.reviewAnswers), ...openSecurityOf(card.securityReport, card.securityCurrent)];
 
@@ -65,5 +90,5 @@ export function afterText(a) {
   const hears = ' A lead that watches the board hears it now; otherwise at the next /team.';
   if (asks === 'nothing') return `Nothing changes in this pull request. You can merge.${hears}`;
   if (asks === 'later') return `The lead makes a ticket for later. You can merge.${hears}`;
-  return 'It goes to the coder when you click Fix selected.';
+  return 'It goes to the coder with Fix selected or Fix recommended.';
 }
