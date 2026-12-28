@@ -69,7 +69,8 @@ export async function readFiles({ repo, account }) {
     }
   }
   if (releases?.error || releases?.incomplete) complete = false;
-  return { readme, map, mapUnread, docs, docsUnread, releases, releasesUnread, complete };
+  // Null also when the question failed: `docsUnread` says that.
+  return { readme, map, mapUnread, docs, docsUnread, conventions: asked?.conventions ?? null, releases, releasesUnread, complete };
 }
 
 export async function readGitHub({ repo, account }) {
@@ -162,6 +163,7 @@ export async function readSetup(project, root) {
   const docsUnread = githubUnread ?? gh.docsUnread;
   // A document that is there but too large to show, or not text, has no text. That is not "no document".
   const releases = gh?.releases && gh.releases.doc.text == null ? { unread: 'docs/releases.md is too large, or is not text, to read.' } : gh?.releases?.doc.text ?? null;
+  const conventions = docsUnread ? { unread: docsUnread } : gh?.conventions ?? null;
   const facts = {
     // The roles that are on for this project.
     roles: Object.keys(settings.roles).filter((r) => roleOn(project, r, settings)),
@@ -171,6 +173,7 @@ export async function readSetup(project, root) {
     prototype: project.prototype,
     securityDoc: docsUnread ? null : gh.docs.some((t) => t.id === 'security'),
     designs,
+    conventions,
     releases: releasesUnread ? { unread: releasesUnread } : releases,
     githubUnread,
   };
