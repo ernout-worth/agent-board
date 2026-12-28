@@ -1,6 +1,6 @@
 // Every review round is kept: the copies of reports and requests to fix, and how often a ticket went back. All data is invented.
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,6 +10,7 @@ import { readFixes, removeFix, writeFix } from '../src/fixes.mjs';
 import { readReports } from '../src/local.mjs';
 import { writeReviewAnswer } from '../src/review-answers.mjs';
 import { keepFixes, keepReport, keepReports, readRounds, roundsOf } from '../src/rounds.mjs';
+import { startServer } from './free-port.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -327,14 +328,9 @@ const right = (headSha) => ({ pr: 5, headSha, model: 'm', createdAt: '2026-01-02
 
 /** Starts the server of that copy, and gives what reads the project from it. Only this server is stopped, before the folder goes. */
 async function serve(t, dir, env) {
-  const port = 5600 + Math.floor(Math.random() * 300);
-  const server = spawn(process.execPath, ['server.mjs'], { cwd: dir, env: { ...env, PORT: String(port) } });
+  const { server, port } = await startServer({ cwd: dir, env });
   const gone = new Promise((resolve) => server.once('exit', resolve));
   t.after(() => (server.kill(), gone));
-  await new Promise((resolve, reject) => {
-    server.stdout.once('data', resolve);
-    server.once('exit', (code) => reject(new Error(`The server stopped with ${code}`)));
-  });
   return async () => (await fetch(`http://127.0.0.1:${port}/api/projects/p`)).json();
 }
 

@@ -14,6 +14,7 @@ import { feedbackBlocks } from '../src/feedback.mjs';
 import { decideFeedback } from '../src/github.mjs';
 import { isGitHubTrouble } from '../src/team.mjs';
 import { writeIdeaRequest } from '../src/idea-requests.mjs';
+import { startServer } from './free-port.mjs';
 
 const run = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -176,15 +177,8 @@ test('a new idea: the note for the lead is there before the board reads GitHub a
   const dir = await sandbox({ repo: 'o/r' });
   const note = join(dir, 'data', 'demo', 'ideas', '7.json');
   const fake = await statefulGh({ watchFor: note });
-  const port = 4900 + Math.floor(Math.random() * 90);
-  const server = spawn('node', ['server.mjs'], { cwd: dir, env: { ...process.env, PATH: fake.path, PORT: String(port), AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') } });
+  const { server, port } = await startServer({ cwd: dir, env: { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') } });
   try {
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
     const res = await fetch(`http://localhost:${port}/api/projects/demo/ideas`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}` }, body: JSON.stringify({ text: 'Offer gift wrapping' }) });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { message: 'Added. The lead sorts it under an epic.' });
@@ -251,15 +245,8 @@ test('the route: a half-done rejection is finished from the board, with no secon
   const issue = { number: 5, title: 'FB-5 · Sample', url: 'https://example.test/o/r/issues/5', state: 'OPEN', stateReason: null, body: '', createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', closedAt: null, labels: { nodes: [{ name: 'feedback' }, { name: 'status:rejected' }] }, subIssues: { nodes: [] } };
   const dir = await sandbox({ repo: 'o/r' });
   const fake = await statefulGh({ issues: [issue], start: { labels: ['feedback', 'status:rejected'] } });
-  const port = 4900 + Math.floor(Math.random() * 90);
-  const server = spawn('node', ['server.mjs'], { cwd: dir, env: { ...process.env, PATH: fake.path, PORT: String(port), AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') } });
+  const { server, port } = await startServer({ cwd: dir, env: { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') } });
   try {
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
     const shown = (await (await fetch(`http://localhost:${port}/api/projects/demo`)).json()).feedback.items.find((x) => x.number === 5);
     assert.deepEqual([shown.column, shown.closedAt], ['rejected', null]); // what the page draws the button from
     const res = await fetch(`http://localhost:${port}/api/projects/demo/feedback/5/reject`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}` }, body: JSON.stringify({ reason: 'Not now' }) });

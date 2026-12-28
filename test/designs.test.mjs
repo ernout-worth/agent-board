@@ -1,12 +1,12 @@
 // The designs of a project: one folder with sketches is one design. Everything here is invented.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { designFile, readDesigns } from '../src/designs.mjs';
+import { startServer } from './free-port.mjs';
 
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
 globalThis.document ??= { getElementById: element };
@@ -195,19 +195,14 @@ test('the server finds the designs by itself and serves a sketch from its own fo
     await put('shop/ux/home.html', '<h1>Home</h1>');
     await put('secret.html', 'secret');
     await symlink(join(root), join(root, 'data/shop/designs/returns/up'));
-    const port = 5900 + Math.floor(Math.random() * 700);
-    await put('config.json', JSON.stringify({ port, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', dir: join(root, 'shop'), designs: 'ux' }, { id: 'blog', name: 'Blog', dir: join(root, 'blog') }] }));
+    await put('config.json', JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', dir: join(root, 'shop'), designs: 'ux' }, { id: 'blog', name: 'Blog', dir: join(root, 'blog') }] }));
     // The projects have no repository, so nothing asks GitHub. A gh that fails and writes down every call would show it.
     await put('bin/gh', `#!/bin/sh\necho "$@" >> "${join(root, 'gh-calls.txt')}"\nexit 1\n`);
     await chmod(join(root, 'bin', 'gh'), 0o755);
-    const env = { ...process.env, PORT: String(port), AGENT_BOARD_SESSIONS: join(root, 'sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
-    server = spawn('node', ['server.mjs'], { cwd: root, env });
-    let stderr = '';
-    server.stderr.on('data', (c) => (stderr += c));
-    await new Promise((resolve, reject) => {
-      server.stdout.on('data', (c) => /Agent board:/.test(c) && resolve());
-      server.on('close', () => reject(new Error(`the server stopped: ${stderr.trim() || '(nothing on stderr)'}`)));
-    });
+    const env = { ...process.env, AGENT_BOARD_SESSIONS: join(root, 'sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+    const started = await startServer({ cwd: root, env });
+    server = started.server;
+    const { port } = started;
     const data = JSON.parse((await get(port, '/api/projects/shop')).body);
     assert.deepEqual(data.designs.map((d) => [d.id, d.brief, d.screens.map((s) => s.key)]), [['ux', null, ['home.html']], ['returns', 'returns', ['returns/form.html']]]);
     assert.ok(data.notices.some((n) => /canvas\.json of the design returns can’t be read/.test(n)), data.notices.join(' | '));
