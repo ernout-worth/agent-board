@@ -352,6 +352,11 @@ test('`check-report` keeps a copy of a right report and none of a wrong one', as
   const security = await check('security');
   assert.equal(security.code, 0, security.err);
   assert.deepEqual(await names(dir, 'reviews'), [`5-${sha}-security.json`, `5-${sha}.json`]);
+  await rm(join(dir, 'data', 'p', 'reviews', 'rounds'), { recursive: true });
+  await writeFile(join(dir, 'data', 'p', 'reviews', 'rounds'), 'a file where the folder belongs');
+  const unkept = await check();
+  assert.equal(unkept.code, 0, unkept.err);
+  assert.match(unkept.out, /The report is complete[\s\S]*But the board could not keep a copy of it: /);
 });
 
 test('the server makes the copy of a request that is missing, and says on the page when it can’t', async (t) => {

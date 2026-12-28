@@ -292,6 +292,11 @@ test('the list of reviews on Home is in order of date, and the reviews of the de
 });
 
 /* ---------- what the demo serves and keeps ---------- */
+test('the demo serves the design and the file of a brief that the page links to', async () => {
+  assert.match(await (await fetch('/designs/demo/checkout.html')).text(), /Invented screen of the demo shop/);
+  assert.equal((await (await fetch('/api/projects/library/files/library/lending.txt')).json()).text, 'Ask, borrow, bring back.');
+});
+
 test('saving a file in the demo is refused', async () => {
   const { url } = await fetch('/api/projects');
   const origin = new URL(url).origin;
