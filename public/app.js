@@ -12,7 +12,8 @@ import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
-import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, route, state, viewsOf, wantSpot } from './shared.js';
+import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, route, state, wantSpot } from './shared.js';
+import { tabRows, tabsOf } from './tabs.js';
 
 const POLL_MS = 15_000;
 // While a brief is being worked out, Home follows every decision.
@@ -28,6 +29,33 @@ function renderSync() {
 let viewHtml = '';
 const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, board: boardHtml, stories: storiesHtml, designs: designsHtml })[r.view]?.(d, r) ?? drawDocs(d, r);
 
+/** A row of tabs is written only when it changed, so the keyboard stays on the tab it was on. The current one is kept in sight when the row scrolls. */
+const rowHtmls = {};
+function drawRow(id, html) {
+  const row = $(id);
+  row.hidden = !html;
+  if (rowHtmls[id] === html) return;
+  rowHtmls[id] = html;
+  const active = document.activeElement;
+  const at = active && row.contains(active) ? active.getAttribute('href') : null;
+  row.innerHTML = html;
+  if (at) [...row.querySelectorAll('a')].find((a) => a.getAttribute('href') === at)?.focus({ preventScroll: true });
+  const current = row.querySelector('[aria-current]');
+  if (!current) return;
+  // Only the row scrolls, never the page: a redraw while you read further down leaves you there.
+  const [box, tab] = [row.getBoundingClientRect(), current.getBoundingClientRect()];
+  if (tab.left < box.left) row.scrollLeft -= box.left - tab.left + 16;
+  else if (tab.right > box.right) row.scrollLeft += tab.right - box.right + 16;
+}
+
+function drawTabs(r) {
+  const tabs = r.overview ? [] : tabsOf(state.data?.id === r.project ? state.data : null);
+  const rows = tabRows(tabs, r.view, (view) => href({ project: r.project, view }));
+  drawRow('tabs', rows.first);
+  if (rows.label) $('subtabs').ariaLabel = rows.label;
+  drawRow('subtabs', rows.second);
+}
+
 function render() {
   const r = route();
   // Before the returns below: a page that is still being read must not keep the place of an earlier click.
@@ -35,8 +63,7 @@ function render() {
   // "Overview" comes first, above the projects, when there is more than one. Its number is words, so a screen reader hears it too.
   const overview = state.projects.length > 1 ? `<a href="${overviewHref()}"${r.overview ? ' aria-current="page"' : ''}>Overview ${barCount(state.overview)}</a>` : '';
   $('projects').innerHTML = overview + state.projects.map((p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');
-  $('tabs').innerHTML = r.overview ? '' : viewsOf(r.project).map(([id, name]) => `<a href="${esc(href({ project: r.project, view: id }))}"${id === r.view ? ' aria-current="page"' : ''}>${name}</a>`).join('');
-  $('tabs').hidden = r.overview;
+  drawTabs(r);
   renderSync();
   drawMerged(r);
   if (r.overview) return drawOverview();

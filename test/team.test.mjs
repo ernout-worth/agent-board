@@ -144,7 +144,8 @@ test('the report check holds the reviewer to the verdict and to a question with 
   only({ ...good, findings: [good.findings[0], question, question] }, /same|title/);
   // A resolved question needs none of it, and the report of the security specialist has neither field.
   assert.deepEqual(reportProblems(withQuestion({ status: 'resolved', options: undefined, plain: 'x'.repeat(400) }), pr), []);
-  assert.deepEqual(reportProblems({ ...noVerdict, findings: [{ ...question, options: undefined }] }, pr, { security: true }), []);
+  const { ifLeft, advice } = good.findings[0];
+  assert.deepEqual(reportProblems({ ...noVerdict, findings: [{ ...question, options: undefined, ifLeft, advice }] }, pr, { security: true }), []);
 });
 
 test('every finding has a kind from the list, also in the security report', async () => {
@@ -167,6 +168,51 @@ test('every finding has a kind from the list, also in the security report', asyn
   one(sec({ kind: undefined }), /"kind" must be one of/, { security: true });
   one(sec({ kind: 'nope' }), /"kind" must be one of/, { security: true });
   one(sec({ kind: 'choice' }), /only for a question/, { security: true });
+});
+
+test('every open finding says what you notice, what happens if it stays and what its writer would do', async () => {
+  const pr = { number: 27, headSha: 'a'.repeat(40) };
+  const good = { ...JSON.parse(await read('team/templates/review.json')), headSha: pr.headSha };
+  const [important, question] = good.findings;
+  const { wouldMerge, conventions, part, about, verdictLine, ...shared } = good;
+  const long = (n) => 'x'.repeat(n);
+  for (const security of [false, true]) {
+    const point = { ...important, severity: 'minor', kind: security ? 'security' : 'bug', file: 'src/sign-in.ts', advice: { do: 'now', because: 'It is little work.' } };
+    const report = (f) => (security ? { ...shared, findings: [f] } : { ...good, wouldMerge: false, findings: [f, question] });
+    const check = (over) => reportProblems(report({ ...point, ...over }), pr, { security });
+    const one = (over, re) => { const p = check(over); assert.equal(p.length, 1, `${security}: ${p.join(' | ')}`); assert.match(p[0], re); };
+    const because = (text) => ({ advice: { do: 'now', because: text } });
+    assert.deepEqual(check({}), []);
+    assert.deepEqual(check({ advice: { do: 'leave', because: 'It can wait.' } }), []);
+    assert.deepEqual(check({ severity: 'important' }), []);
+    assert.deepEqual(check({ title: long(100), plain: long(300), ifLeft: long(200), ...because(long(160)) }), []);
+    one({ ifLeft: undefined }, /"ifLeft" is missing/);
+    one({ advice: undefined }, /"advice" is missing/);
+    one({ advice: { do: 'now' } }, /"because" is missing/);
+    one({ advice: { do: 'later', because: 'No.' } }, /"advice.do" must be now or leave/);
+    one({ severity: 'important', advice: { do: 'leave', because: 'No.' } }, /important finding is always now/);
+    for (const [over, name, max] of [[(t) => ({ title: t }), 'title', 100], [(t) => ({ plain: t }), 'plain', 300], [(t) => ({ ifLeft: t }), 'ifLeft', 200], [because, 'because', 160]]) {
+      one(over(long(max + 1)), new RegExp(`"${name}" is ${max + 1} characters; use at most ${max}`));
+      one(over('Run `this`.'), new RegExp(`"${name}" must be one line without code`));
+      one(over('One.\nTwo.'), new RegExp(`"${name}" must be one line without code`));
+      one(over('Look in sign-in.ts for it.'), new RegExp(`"${name}" names the file`));
+      one(over('The check() is skipped.'), new RegExp(`"${name}" has a name with \\(\\)`));
+    }
+    // Only the whole name of the file counts, and an everyday "(s)" is no name.
+    assert.deepEqual(check({ ifLeft: 'The old-sign-in.ts stays, and so do the day(s).' }), []);
+    // A fixed finding from an earlier round is not rewritten.
+    assert.deepEqual(check({ status: 'resolved', ifLeft: undefined, advice: undefined, title: long(150) }), []);
+  }
+});
+
+test('the example report shows the two new fields on an important and on a minor finding', async () => {
+  const template = JSON.parse(await read('team/templates/review.json'));
+  for (const severity of ['important', 'minor']) {
+    const f = template.findings.find((x) => x.severity === severity);
+    assert.ok(f.ifLeft && f.advice.because, severity);
+    assert.equal(f.advice.do, severity === 'important' ? 'now' : 'leave');
+  }
+  assert.deepEqual(reportProblems(template, { number: template.pr, headSha: template.headSha }), []);
 });
 
 test('the kinds in the reviewer role are the kinds in the code', async () => {
@@ -295,7 +341,8 @@ test('a report needs the conventions line, except the security report', async ()
   assert.equal(p.length, 1);
   assert.match(p[0], /"conventions" is missing/);
   assert.match(reportProblems({ ...good, conventions: ' ' }, pr)[0], /"conventions"/);
-  const { wouldMerge, ...security } = without;
+  const { wouldMerge, ...rest } = without;
+  const security = { ...rest, findings: rest.findings.filter((f) => f.severity !== 'question') };
   assert.deepEqual(reportProblems(security, pr, { security: true }), []);
 });
 

@@ -4,6 +4,8 @@ A tab that groups several screens has a second row with a clearly different form
 
 ## Details
 
-The first row is `.tabs`: words with a line under the current one. A second row does not use that underline. The current item is marked with `aria-current` in both rows.
+The first row is `.tabs`: words with a line under the current one. The second row is `.subtabs`: pills with a border, the current one filled. It does not use that underline. The current item is marked with `aria-current` in both rows.
 
-Example: "Context" in the first row, "ADR" as a filled button in the second.
+The second row is there only for a tab with more than one screen in this project. It is a `nav` of its own, labelled "Screens of <tab>". Neither row wraps: what does not fit scrolls inside the row, with the current tab in sight. Which screens a tab holds is in `public/tabs.js`.
+
+Example: "Context" in the first row, "ADR" as a filled pill in the second.

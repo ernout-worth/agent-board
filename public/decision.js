@@ -7,7 +7,7 @@ import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { requestsOnQuestion } from './request.js';
-import { SEVERITY } from './report-view.js';
+import { SEVERITY, adviceOf, adviceText } from './report-view.js';
 import { conflictBase, conflictTitle, decisionQuestions, openFindingsOf, openSecurityOf } from './review.js';
 
 const KINDS = [['important', 'important'], ['minor', 'minor'], ['question', 'questions']];
@@ -47,8 +47,22 @@ export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is al
 /** The sentence in the question before a merge. */
 export const staysOpenText = (card) => (card.wontClose ? ` PR #${card.pr.number} doesn't say Closes #${card.number}, so the ticket stays open after the merge.` : '');
 
+/**
+ * The fold next to a tick box, closed at first: what the user notices, what happens if it stays and what the writer of the report would do.
+ * It stands outside the label, so opening it ticks nothing. A report from before these fields shows what it has.
+ */
+export function explainHtml(f, i, key = 'f') {
+  const advice = adviceOf(f);
+  const id = `explain-${key}${i}`;
+  const part = (head, text) => (text ? `<h4>${head}</h4><p>${esc(text)}</p>` : '');
+  const body = f.ifLeft || advice
+    ? part('What you notice', f.plain) + part('If you leave it', f.ifLeft) + (advice ? part(advice.do === 'now' ? 'Why now' : 'Why it can wait', advice.because) : '')
+    : `<p>${esc(f.plain)}</p>${part('Why it matters', f.why)}`;
+  return `<details class="explain" data-key="${id}"><summary id="${id}">What it means${advice ? ` · ${esc(adviceText(advice, key))}` : ''}<span class="visually-hidden">: ${esc(f.title)}</span></summary>${body}</details>`;
+}
+
 /** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
-export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label></li>`).join('');
+export const securityPicksHtml = (picks, off = '') => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> <span class="tag sev sev-${esc(f.severity)}">${esc(SEVERITY[f.severity] ?? f.severity)}</span> <span class="tag security">Security</span> <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's')}</li>`).join('');
 
 /** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
 export const conflictPickHtml = (pr, off = '') => {

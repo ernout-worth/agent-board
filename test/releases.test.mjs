@@ -93,7 +93,7 @@ test('without docs/releases.md there is no document and no tab', () => {
   state.data = { id: 'p', docs: [], releases: null };
   assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'designs']);
   state.data = { id: 'p', docs: [{ id: 'security', name: 'Security' }], releases: { doc: {}, environments: [] } };
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'security', 'releases', 'board', 'stories', 'designs']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'security', 'board', 'stories', 'designs', 'releases']);
 });
 
 const ui = { ago: () => 'just now' };
