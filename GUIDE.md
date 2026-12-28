@@ -255,6 +255,8 @@ Every screen under **Context** starts with two sentences on what it is and what 
 
 On **Context, Specs** you can do the same with a decision. Under "Why it is built this way" each decision has **Change** (write what should be different) and **Withdraw** (write why). The request goes the same way: the lead hears it, the team makes one pull request, and you merge it on GitHub. A private repository also gets an issue, a public one does not. Does the decision link to an ADR? Then the ADR changes in the same pull request. A withdrawn decision is not deleted: it moves to the folded list **Withdrawn**, with the date and the reason, and has no buttons. Until you merge, the card says what you asked and which pull request waits for you.
 
+**Designs** lists every design of the project, per subject: the screens drawn for one brief. Click one in the list to see its screens together, with its brief, its tickets and what it replaces. A click on a screen shows it large; the arrow keys go to the next. An older design stays under **Earlier**.
+
 ## Every day
 
 1. Start the board and open Home.

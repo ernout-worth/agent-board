@@ -6,12 +6,16 @@ import { $, render } from './shared.js';
 
 const drawn = new Map();
 export function fileHtml(b, f, d) {
-  const key = `${d.id}/${b.slug}/${f.name}/${f.updatedAt}`;
+  return fileViewHtml(f.name, `${d.id}/${b.slug}/${f.name}/${f.updatedAt}`, `/api/projects/${d.id}/files/${encodeURIComponent(b.slug)}/${encodeURIComponent(f.name)}`, async (res) => (await res.json()).text,
+    b.status === 'approved' ? '' : `<button type="button" class="quiet" data-remove-file="${esc(f.name)}" data-slug="${esc(b.slug)}">Remove from brief</button>`);
+}
+/** The panel of a file read from `url`; `textOf` takes its text from the answer. */
+export function fileViewHtml(name, key, url, textOf, remove = '') {
   const hit = drawn.get(key);
   if (!hit) {
     drawn.set(key, {});
-    fetch(`/api/projects/${d.id}/files/${encodeURIComponent(b.slug)}/${encodeURIComponent(f.name)}`)
-      .then(async (res) => (res.ok ? diagramHtml(f.name, (await res.json()).text) : Promise.reject(new Error(await res.text()))))
+    fetch(url)
+      .then(async (res) => (res.ok ? diagramHtml(name, await textOf(res)) : Promise.reject(new Error(await res.text()))))
       .catch((e) => {
         setTimeout(() => drawn.delete(key), 5000);
         return { html: `<p class="notice" role="alert">${esc(e instanceof TypeError ? 'The board’s server did not answer.' : e.message)}</p>` };
@@ -22,9 +26,8 @@ export function fileHtml(b, f, d) {
       });
   }
   const zoom = hit?.zoom ? '<button type="button" class="quiet" data-zoom="0.67" aria-label="Smaller">−</button><button type="button" class="quiet" data-zoom="1.5" aria-label="Larger">+</button><button type="button" class="quiet" data-zoom="fit">Whole drawing</button>' : '';
-  const remove = b.status === 'approved' ? '' : `<button type="button" class="quiet" data-remove-file="${esc(f.name)}" data-slug="${esc(b.slug)}">Remove from brief</button>`;
-  return `<header class="panel-head"><p class="muted">${esc(kindOf(f.name))}</p><button type="button" class="quiet" data-close>Close</button>
-      <h2 id="panel-title">${esc(f.name)}</h2>${zoom || remove ? `<p class="actions">${zoom}${remove}</p>` : ''}</header>${hit?.html ?? '<p class="muted">Reading the file…</p>'}`;
+  return `<header class="panel-head"><p class="muted">${esc(kindOf(name))}</p><button type="button" class="quiet" data-close>Close</button>
+      <h2 id="panel-title">${esc(name)}</h2>${zoom || remove ? `<p class="actions">${zoom}${remove}</p>` : ''}</header>${hit?.html ?? '<p class="muted">Reading the file…</p>'}`;
 }
 /** "fit" for the whole drawing, or a factor. `at` is the point that stays in view, in the box. */
 export function zoomTo(step, at) {

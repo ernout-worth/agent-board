@@ -132,7 +132,7 @@ const PARTS = {
   steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
   problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
   notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],
-  designs: ['demo', (d, p) => has(p.designs, `<h2>${escaped(d.designs[0].title)}</h2>`, `/designs/demo/${d.designs[0].screens[0].key}`)],
+  designs: ['demo', (d, p) => d.designs.every((x) => has(p.designs, `<strong>${escaped(x.title)}</strong>`)) && has(p.designs, '/designs/demo/returns/form.html')],
   choices: ['demo', (d, p) => has(p.home, 'Which payment provider should the shop start with?', 'class="verdict choice"')],
   chats: ['demo', (d, p) => has(p.home, escaped(d.chats[1].title), 'class="verdict chat"')],
   columns: ['demo', (d, p) => d.columns.every((c) => has(p.board, `data-board-column="${c.id}" aria-pressed="false">${c.title} `))],
