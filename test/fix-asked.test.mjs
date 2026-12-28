@@ -126,3 +126,39 @@ test('after "Fix selected" and after "Withdraw" the keyboard goes to "Your decis
     assert.equal(element('said').textContent, 'Done.');
   }
 });
+
+test('after "Fix selected" the own words have the label "Your note:", also when they are all there is', () => {
+  assert.match(decision(draw(cardOf())), /<li>Your note: “own-note”<\/li><\/ul>/);
+  const only = fixOf({ findings: [], securityFindings: [], answers: [], conflict: undefined });
+  assert.match(decision(draw(cardOf({ fix: only }))), /<ul><li>Your note: “own-note”<\/li><\/ul>/);
+  assert.doesNotMatch(decision(draw(cardOf({ fix: fixOf({ note: '' }) }))), /Your note/);
+});
+
+test('what was asked still says what the pull request waits on', () => {
+  const card = cardOf({ over: { waitsOn: [{ state: 'OPEN', number: 3, ref: '#3', key: 'AB-3', name: 'first' }] } });
+  assert.match(decision(draw(card)), /This pull request waits on [\s\S]*AB-3[\s\S]*You asked for a fix/);
+});
+
+test('a refused "Withdraw the fix request" says why, under the buttons', async () => {
+  const card = cardOf({ over: { id: '13' } });
+  draw(card);
+  globalThis.location = { hash: '#/demo/board/13' };
+  globalThis.fetch = async () => ({ ok: false, text: async () => 'the-refusal' });
+  Object.assign(hooks, { render() {}, load: async () => {} });
+  await ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'withdraw' } } : null) } });
+  assert.match(decision(draw(card)), /data-act="withdraw"[\s\S]*<p class="notice" role="alert">the-refusal<\/p>/);
+});
+
+test('after "My review is done" the keyboard and the view go to the line that says it went through', async () => {
+  const reviewed = { kind: 'reviewed', status: 'new', headSha: sha, requestedAt: at };
+  assert.match(draw(cardOf({ fix: null, over: { column: 'review', fix: reviewed } })), /<p class="signal" id="reviewed-line" tabindex="-1"><strong>You said your review is done/);
+  const card = cardOf({ fix: null, over: { id: '14' } });
+  draw(card);
+  globalThis.location = { hash: '#/demo/board/14' };
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ message: 'Noted.' }) });
+  Object.assign(hooks, { render() {}, load: async () => focused.push('loaded') });
+  element('reviewed-line').scrollIntoView = () => focused.push('shown');
+  focused.length = 0;
+  await ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'reviewed' } } : null) } });
+  assert.deepEqual(focused, ['loaded', 'shown', 'reviewed-line']);
+});

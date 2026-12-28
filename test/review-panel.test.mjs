@@ -6,10 +6,12 @@ import { test } from 'node:test';
 const element = () => ({ addEventListener() {}, click() {}, focus() {}, value: '', textContent: '' });
 globalThis.document = { getElementById: element };
 const { justMerged } = await import('../public/decision.js');
-const { startsOpen } = await import('../public/folds.js');
+const { foldKey, startsOpen } = await import('../public/folds.js');
 const { aboutHtml } = await import('../public/about.js');
 const { state } = await import('../public/shared.js');
-const { ticketHtml } = await import('../public/ticket.js');
+const { justAnswered } = await import('../public/brief-view.js');
+const { hooks } = await import('../public/shared.js');
+const { ticketClick, ticketHtml } = await import('../public/ticket.js');
 
 const sha = 'a'.repeat(40);
 const at = new Date().toISOString();
@@ -261,4 +263,46 @@ test('the choice makes the text of a report safe, and no class is "why"', () => 
   assert.doesNotMatch(html, /<img/);
   assert.doesNotMatch(draw({ ...card, report: { ...card.report, verdictLine: undefined } }), /<img/);
   assert.doesNotMatch(html, /class="(?:[^"]* )?why(?: [^"]*)?"/);
+});
+
+// Lines of the panel that could be taken away unseen (the review of AB-83, AB-84 and AB-85).
+const waitsOn = [{ state: 'OPEN', number: 3, ref: '#3', key: 'AB-3', name: 'first' }];
+
+/** The panel of a card with the question before a merge open, as a click on "Approve and merge" leaves it. */
+async function asking(card) {
+  draw(card);
+  globalThis.location = { hash: `#/demo/board/${card.id}` };
+  hooks.render = () => {};
+  await ticketClick({ target: { closest: (s) => (s === '[data-confirm]' ? {} : null) } });
+  const html = draw(card);
+  assert.match(html, /id="merge-now"/);
+  return html;
+}
+
+test('during the question before a merge the open points are under Details, and the line about your review stays', async () => {
+  const card = simple({ findings: [big], security: [small('sec')], over: { fix: { kind: 'reviewed', status: 'new', headSha: sha, requestedAt: at } } });
+  const p = parts(await asking(card));
+  assert.deepEqual(where(p, 'big-plain'), DETAILS);
+  assert.deepEqual(where(p, 'sec-plain'), DETAILS);
+  assert.deepEqual(where(p, 'You said your review is done'), HEAD);
+});
+
+test('a question answered just now stays at the choice and is not listed under Details too', () => {
+  const card = full();
+  Object.assign(justAnswered, { to: 'demo/prs/7', item: 'answered-title' });
+  const p = parts(draw(card));
+  Object.assign(justAnswered, { to: null, item: null });
+  assert.deepEqual(where(p, 'answered-plain'), HEAD);
+});
+
+test('the choice says what the pull request waits on, and that the security report is older', () => {
+  assert.match(choice(draw(simple({ findings: [big], over: { waitsOn } }))), /This pull request waits on [\s\S]*AB-3/);
+  assert.match(choice(draw(simple({ security: [small('sec')], over: { securityCurrent: false } }))), /The security report is about an older commit/);
+});
+
+test('a fold without a key of its own is known by the one its page remembers it under, so the "N more" of a brief stays open', () => {
+  const rest = { dataset: { foldId: 'home/returns-goal' } };
+  assert.equal(foldKey(rest), 'home/returns-goal');
+  assert.equal(foldKey({ dataset: { key: 'details' } }), 'details');
+  assert.equal(startsOpen(new Map([[foldKey(rest), true]]), foldKey(rest), false), true);
 });

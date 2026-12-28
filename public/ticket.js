@@ -142,7 +142,7 @@ function reviewedHtml(card) {
   if (pr?.state !== 'OPEN' || pr.isDraft || (fix && fix.kind !== 'reviewed')) return '';
   const error = draft.fixError === card.id ? `<p class="notice" role="alert">${esc(draft.error)}</p>` : '';
   if (fix) {
-    return `<p class="signal"><strong>You said your review is done</strong>, ${esc(ago(fix.requestedAt))}. ${fix.status === 'sent' ? 'The lead has picked it up.' : 'The lead hears it when it watches the board, or the next time you use /team.'}</p>
+    return `<p class="signal" id="reviewed-line" tabindex="-1"><strong>You said your review is done</strong>, ${esc(ago(fix.requestedAt))}. ${fix.status === 'sent' ? 'The lead has picked it up.' : 'The lead hears it when it watches the board, or the next time you use /team.'}</p>
       <p class="actions"><button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${error}`;
   }
   return `<p>${link(`${pr.url}/files`, `Review PR #${pr.number} on GitHub`)} and write your comments there. Click the button when you are done, and the lead takes it from there.</p>
@@ -158,7 +158,8 @@ const fixErrorHtml = (card) => (draft.fixError === card.id ? `<p class="notice" 
 function fixPointsHtml(fix) {
   const points = `${fix.conflict ? `<li>${esc(conflictTitle(fix.conflict.base))}</li>` : ''}${fix.findings.map((f) => `<li>${esc(f.title)}</li>`).join('')}${(fix.securityFindings ?? []).map((f) => `<li><span class="tag security">Security</span> ${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></li>`).join('')}`;
   const answers = (fix.answers ?? []).map((a) => `<li>${esc(a.question)} <strong>${esc(a.own ? `Your own answer: ${a.own}` : `You chose “${a.answer}”`)}</strong></li>`).join('');
-  return `${points ? `<ul>${points}</ul>` : ''}${answers ? `<ul>${answers}</ul>` : ''}${fix.note ? `<p>${esc(fix.note)}</p>` : ''}`;
+  const items = `${points}${answers}${fix.note ? `<li>Your note: “${esc(fix.note)}”</li>` : ''}`;
+  return items ? `<ul>${items}</ul>` : '';
 }
 
 const copyFixHtml = (card) => `<button type="button" id="copy-fix" class="quiet" data-copy="${esc(card.fixMessage)}" data-label="Copy message">Copy message</button>`;
@@ -341,12 +342,14 @@ async function act(card, action) {
     draft = { id: null };
     if (action === 'merge') return await afterMerge(card, project);
     $('said').textContent = done;
-    // The button that was clicked is gone, so the keyboard goes to the heading of the block that changed.
-    if (action === 'fix' || action === 'withdraw') {
-      await load();
-      if (route().item === card.id) $('decision')?.focus();
-      return;
-    }
+    // The button that was clicked is gone, so the keyboard goes to what says it went through: the line about your review,
+    // which moves to above the buttons, or else the heading of the block that changed.
+    await load();
+    if (route().item !== card.id) return;
+    const to = $(action === 'reviewed' ? 'reviewed-line' : 'decision');
+    if (action === 'reviewed') to?.scrollIntoView({ block: 'center' });
+    to?.focus({ preventScroll: action === 'reviewed' });
+    return;
   } catch (e) {
     Object.assign(draft, { busy: false, confirm: false, fixError: ['withdraw', 'reviewed'].includes(action) ? card.id : null });
     draft.error = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;

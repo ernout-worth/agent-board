@@ -120,3 +120,44 @@ test('after "Fix selected" the panel keeps its form, and after "Withdraw" the po
     expect(await page.evaluate(() => { const p = document.getElementById('panel'); return p.scrollWidth - p.clientWidth; })).toBe(0);
   }
 });
+
+test('the "N more" list of a brief stays open when the panel is drawn again', async ({ page }) => {
+  let title = 'Returns';
+  await page.route('**/api/projects/demo', async (route) => {
+    const res = await route.fetch();
+    const data = await res.json();
+    const brief = data.briefs.find((b) => b.slug === 'returns');
+    brief.body = brief.body.replace('## What it is\n\n', `## What it is\n\n${Array.from({ length: 10 }, (_, i) => `- Point ${i}`).join('\n')}\n`);
+    data.cards.find((c) => c.id === 'brief-returns').name = title;
+    await route.fulfill({ response: res, json: data });
+  });
+  await page.goto('/#/demo/board/brief-returns');
+  const rest = page.locator('#panel details[data-fold-id="home/returns-is"]');
+  await press(page, rest.locator('summary'));
+  await expect(rest).toHaveAttribute('open', '');
+  title = 'Returns, drawn again';
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#panel-title')).toHaveText(title);
+  await expect(rest).toHaveAttribute('open', '');
+});
+
+test('after "My review is done" under Details, the line that says so is in view', async ({ page }) => {
+  // Answered here, so the demo keeps no request that other tests would see.
+  let said = null;
+  await page.route('**/api/projects/demo/prs/426/reviewed', async (route) => {
+    said = { kind: 'reviewed', status: 'new', headSha: route.request().postDataJSON().headSha, requestedAt: new Date().toISOString() };
+    await route.fulfill({ json: { message: 'Noted.' } });
+  });
+  await page.route('**/api/projects/demo', async (route) => {
+    const res = await route.fetch();
+    const data = await res.json();
+    if (said) data.cards.find((c) => c.id === '12').fix = said;
+    await route.fulfill({ response: res, json: data });
+  });
+  await page.goto('/#/demo/board/12');
+  await press(page, page.locator('#details-summary'));
+  await press(page, page.locator('#reviewed'));
+  const line = page.locator('#reviewed-line');
+  await expect(line).toBeFocused();
+  await expect(line).toBeInViewport({ ratio: 1 });
+});

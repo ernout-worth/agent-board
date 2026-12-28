@@ -2,7 +2,7 @@
 import { answerClick, fileItem, pickFile } from './brief-view.js';
 import { closesTo, designPanelHtml, fit, screenClick, screenKey } from './designs.js';
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
-import { startsOpen } from './folds.js';
+import { foldKey, startsOpen } from './folds.js';
 import { focusRow, forgetMerged } from './merged.js';
 import { applyDraft, ticketClick, ticketHtml, want } from './ticket.js';
 import { $, href, render, route, state } from './shared.js';
@@ -30,14 +30,14 @@ export function renderPanel(d, r) {
   if (html !== panelHtml) {
     // The same ticket keeps its scroll position and opened findings when its data changes.
     const same = panelItem === r.item;
-    const was = new Map(same ? [...panel.querySelectorAll('details[data-key]')].map((x) => [x.dataset.key, x.open]) : []);
+    const was = new Map(same ? [...panel.querySelectorAll('details')].map((x) => [foldKey(x), x.open]) : []);
     const top = same ? panel.scrollTop : 0;
     const focus = same && panel.contains(document.activeElement) ? document.activeElement : null;
     const caret = focus?.selectionStart;
     panel.innerHTML = html;
     applyDraft(panel);
     panel.classList.toggle('wide', Boolean(design || file));
-    for (const x of panel.querySelectorAll('details')) x.open = startsOpen(was, x.dataset.key, x.hasAttribute('open'));
+    for (const x of panel.querySelectorAll('details')) x.open = startsOpen(was, foldKey(x), x.hasAttribute('open'));
     panel.scrollTop = top;
     const screen = panel.querySelector('.screen');
     if (screen) fit.observe(screen);
