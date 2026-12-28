@@ -2,7 +2,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
-import { CONVENTIONS_QUERY, conventionsText, DOC_TABS, docsQuery, readDocs as docsFrom } from './docs.mjs';
+import { baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { privateOnly } from './private-only.mjs';
@@ -345,11 +345,11 @@ export async function readMapFolder(repo, account) {
   }
 }
 
-/** The documents for the tabs ADR and Design system, the folder of the map and docs/conventions.md, in one question. Nothing found gives no tabs; no answer is thrown, so it is never read as "not there". */
+/** The documents for the tabs ADR and Design system, the comparison with the baselines, the folder of the map and docs/conventions.md, in one question. Nothing found gives no tabs; no answer is thrown, so it is never read as "not there". */
 export async function readDocsAndFolder(repo, account) {
   const [owner, name] = repo.split('/');
-  const { repository } = await graphql(docsQuery(DOC_TABS, `${FOLDER_QUERY} ${CONVENTIONS_QUERY}`), { owner, name }, account);
-  return { docs: docsFrom(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions) };
+  const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY}`), { owner, name }, account);
+  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions) };
 }
 
 export const readDocs = async (repo, account) => (await readDocsAndFolder(repo, account)).docs;

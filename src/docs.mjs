@@ -20,6 +20,9 @@ const objectOf = (path) => `object(expression:${JSON.stringify(`HEAD:${path.repl
 export const docsQuery = (tabs = DOC_TABS, more = '') =>
   `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name} ${tabs.map((t) => `${t.id}:${objectOf(t.path)}`).join(' ')} ${more}}}`;
 
+/** The comparison with the baselines: no tab of its own, Security shows it (public/baselines-view.js). */
+const BASELINES = 'docs/security-baselines.md';
+export const baselinesQuery = () => `baselines:${objectOf(BASELINES)}`;
 const CONVENTIONS = 'docs/conventions.md';
 /** docs/conventions.md, asked along with the tabs. It gets no tab: the board reads the project's agreements from it. */
 export const CONVENTIONS_QUERY = `conventions:${objectOf(CONVENTIONS)}`;
@@ -130,4 +133,11 @@ export function readDocs(data, repo, tabs = DOC_TABS) {
       return { id: tab.id, name: tab.name, docs, groups, single: tab.path.endsWith('.md') };
     })
     .filter((t) => t.docs.length);
+}
+
+/** docs/security-baselines.md as a document, or null when there is none. Its `text` is null when it is too large, or not text. */
+export function readBaselines(data, repo) {
+  const blob = data?.baselines;
+  if (!blob) return null;
+  return documentOf({ repo, branch: data.defaultBranchRef?.name ?? 'HEAD', path: BASELINES, name: 'security-baselines.md', blob: blob.oid ? blob : { byteSize: 0, text: null } });
 }
