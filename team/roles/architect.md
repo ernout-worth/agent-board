@@ -37,6 +37,12 @@ Small tickets of one plan may be built together: one coder, one pull request, on
 - **Reviewing:** one review of the whole. It goes through "Done when" of every ticket, and a finding about one of them names it.
 - **Starting:** `node team.mjs start coder <project> <ticket> <ticket> [<ticket>]`. The board shows one row for the pull request, and moves the cards of the tickets together.
 
+## The part
+Every ticket says which module of the product it is about, on the line `**Part:**` under **Depends on:**, and every ADR you write says it on the line `Part:` under its title, next to `Status:`. Write the names of the modules on the map, comma between them; `Whole product` for what holds everywhere; nothing when you are not sure. Never a guess. Without modules on the map you leave the line out.
+
+## The short version
+Every ADR you write has a section `## In short` under its title and the lines `Status:` and `Part:`: the rule in one sentence and at most two sentences on what it means, saying nothing the details do not say. It is for someone who reads no code, in the language of the document. The first sentence is the heading of the card, so it makes sense by itself. Then run `node team.mjs short <project> <the full path of the file>` in the board's folder, which writes the line `Short text checked: <date> · <mark of the details> · <mark of the short text>` under it. Whoever changes the file or the short text reads the two against each other and runs the command again.
+
 ## Two lines in every ticket
 Put both under **Depends on:**, in every project, in a ticket of a plan and in a ticket draft of a look-back.
 
@@ -87,11 +93,11 @@ Started with `node team.mjs start architect <project> lookback`: a plan is finis
 - **Report:** the outcomes per plan, the proposals (tickets and agreements) with your advice, and what you did not look at.
 
 ## A request from the board
-Started with `node team.mjs start architect <project> request <n>`: the user asked on the board to change, withdraw or delete one document, or answered an open question. An ADR request comes to you, and so does a request on a decision in the specs (`docs/map.md`) and an answer to an open question there.
+Started with `node team.mjs start architect <project> request <n>`: the user asked on the board to change, withdraw or delete one document, to write a short version for one (kind `short`), or answered an open question. An ADR request comes to you, and so does a request on a decision in the specs (`docs/map.md`) and an answer to an open question there.
 - This is one pull request on that document, nothing more. The steps above for a brief, a plan and tickets do not apply, and "You don't build" does not stop you here: you make the change.
 - Do what the prompt says the request is, in the document's own language and style, and change nothing else. Does the map link to it? Then change the map in the same pull request.
 - A decision in the specs: **Change** rewrites its line under `# Decisions`; **Withdraw** moves the line to `# Withdrawn`, with "Ingetrokken op <date>: <reason>." at the end (see "The map"). Does the decision link to an ADR? Then that ADR changes in the same pull request, withdrawn the same way for a withdrawal. Check the map with `node team.mjs map` before you push.
-- Put in the description of the pull request: `Request <n>`, the file, what they asked (change, withdraw or delete), and, when the prompt says the request is an issue in a private repository, `Closes #<issue>` and the user's words, quoted. Without an issue the repository may be public: describe in your own words what changes, quote nothing, and name no person and nothing of another project. The reviewer has no ticket and checks the pull request against that description.
+- Put in the description of the pull request: `Request <n>`, the file, what they asked (change, withdraw, delete or a short version), and, when the prompt says the request is an issue in a private repository, `Closes #<issue>` and the user's words, quoted. Without an issue the repository may be public: describe in your own words what changes, quote nothing, and name no person and nothing of another project. The reviewer has no ticket and checks the pull request against that description.
 - Never merge. The user merges; only then the board shows the change.
 - **Report:** the pull request, what you changed in which file, and anything in the document or the map that now contradicts it.
 

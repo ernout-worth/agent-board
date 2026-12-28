@@ -16,11 +16,10 @@ const close = () => {
 };
 
 /** Send the request. The server looks at the documents again on fresh GitHub data. */
-async function send(form) {
+async function send({ tab, path, version, decision, line }, text) {
   if (draft.busy) return;
-  Object.assign(draft, { text: form.elements.text.value, error: null, busy: true });
+  Object.assign(draft, { text, error: null, busy: true });
   render();
-  const { tab, path, version, decision, line } = form.dataset;
   const said = decision != null ? `req-said-${decision}` : 'req-said';
   // A decision of the map is named by its number and its line; a document by its path and version.
   const about = decision != null ? { decision, line } : { path, version };
@@ -35,9 +34,11 @@ async function send(form) {
   }
   await load();
   render();
+  // A short version has no form and a card no line about it: the keyboard goes back to the button, or on to the card it was on.
+  const card = () => [...$('view').querySelectorAll('.rule strong a')].find((a) => a.getAttribute('href').endsWith(`/${encodeURIComponent(path.split('/').pop())}`));
   // After Send the keyboard goes to the line that says what you asked.
-  if (draft) $('req-text')?.focus();
-  else $(said)?.focus();
+  if (draft) ($('req-text') ?? $('view').querySelector?.(`[data-req="short"][data-path="${path}"]`))?.focus();
+  else ($(said) ?? (path && card()))?.focus();
 }
 
 $('view').addEventListener('click', (e) => {
@@ -46,6 +47,8 @@ $('view').addEventListener('click', (e) => {
   const kind = button.dataset.req;
   if (kind === 'cancel') return draft && close();
   draft = { kind, path: button.dataset.path, decision: button.dataset.decision, text: '', error: null, busy: false };
+  // A short version is asked for with one click.
+  if (kind === 'short') return send(button.dataset, '');
   render();
   $('req-text')?.focus();
 });
@@ -53,7 +56,7 @@ $('view').addEventListener('submit', (e) => {
   const form = e.target.closest('[data-req-form]');
   if (!form) return;
   e.preventDefault();
-  send(form);
+  send(form.dataset, form.elements.text.value);
 });
 $('view').addEventListener('input', (e) => {
   if (e.target.id === 'req-text' && draft) draft.text = e.target.value;

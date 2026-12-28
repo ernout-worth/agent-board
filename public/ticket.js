@@ -6,6 +6,8 @@ import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
+import { slugOf } from './map.js';
+import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
 import { afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { adviceOf, coderPartHtml, findingHtml, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml } from './report-view.js';
@@ -296,6 +298,7 @@ export function ticketHtml(card, d, r) {
       <p><span class="ref">${esc(refOf(card))}</span> <span class="tag state-${card.column}">${esc(column)}</span></p>
       <button type="button" class="quiet" data-close>Close</button>
       <h2 id="panel-title">${esc(card.name)}</h2>
+      ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
