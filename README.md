@@ -197,6 +197,8 @@ You talk to the lead. The lead writes briefs and starts the other roles, each in
 node team.mjs install
 ```
 
+For a project that was on the board already, the architect makes one proposal for its modules and short versions (`node team.mjs start architect <project> context`): one pull request in that project, which counts when you merge it. `node team.mjs status <project>` says how many ADRs and design rules have no short version yet and how many say no part.
+
 This makes `/team` available in every project. Type it in a new session, with the code of a project, for example `/team K7QF`. It starts only when you type it.
 
 | Role | Does | File |
