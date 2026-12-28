@@ -14,7 +14,7 @@ import { readDesigns, withDesigner } from './designs.mjs';
 import { readPlans } from './start.mjs';
 import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.mjs';
 import { reviewStats } from './review-stats.mjs';
-import { momentReached, setupOf } from './setup-points.mjs';
+import { momentReached, setupOf, toAsk } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
 import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
 import { takeReports } from './found-reports.mjs';
@@ -109,7 +109,7 @@ export async function buildWithReports({ project, root, gh, local, take = true }
   return build({ atReview: taken.atReview });
 }
 
-export async function readProject(project, root) {
+export async function readProject(project, root, { setup = false } = {}) {
   const [gh, local, auto] = await Promise.all([readGitHub(project), readLocal(project, root), readSwitches(root, project.id)]);
   const board = await buildWithReports({ project, root, gh, local });
   // The lead gave the advice, so `status` says which of it goes round.
@@ -120,7 +120,9 @@ export async function readProject(project, root) {
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];
   const shownMap = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
-  return { tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  // Only for `open` and `status`: what the lead asks the user now. `local` has the designs already, so nothing more is read from GitHub.
+  const asking = setup ? await askingOf({ project, root, gh, briefs: local.briefs, board }) : null;
+  return { ...(asking && { setup: asking }), tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, securityDoc: gh.docs.some((t) => t.id === 'security'), problems: [...local.problems, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */
@@ -144,7 +146,7 @@ export async function readSetup(project, root) {
     const why = (e.stderr || e.message).trim().split('\n').pop();
     githubUnread = why.startsWith('GitHub could not be read') ? why : `GitHub could not be read: ${why}`;
   }
-  const [briefs, designs, { answers, broken }, settings] = await Promise.all([readBriefs(join(root, 'data', project.id, 'briefs')), findsDesigns(project, root), readSetupAnswers(root, project.id), readSettings(root)]);
+  const [briefs, designs] = await Promise.all([readBriefs(join(root, 'data', project.id, 'briefs')), findsDesigns(project, root)]);
   // Whether docs/testing.md is on the default branch: true, false, or null when GitHub did not say.
   let testingDoc = githubUnread ? null : false;
   if (gh && project.repo) {
@@ -156,6 +158,20 @@ export async function readSetup(project, root) {
     }
   }
   const board = gh && buildBoard({ repo: project.repo ?? '', ...gh, sessions: [], reports: {} });
+  return setupFrom({ project, root, gh, githubUnread, briefs, designs, testingDoc, board });
+}
+
+/** `open` and `status`: the count, what to ask now and what was agreed but is not there. docs/testing.md only adds a note, so it is not read. */
+async function askingOf({ project, root, gh, briefs, board }) {
+  const designs = await findsDesigns(project, root);
+  const { points, count, answers, broken, reached } = await setupFrom({ project, root, gh, githubUnread: null, briefs, designs, testingDoc: null, board });
+  const hasTickets = board.cards.some((c) => c.number != null);
+  return { count, ask: toAsk({ points, answers, reached, hasTickets }), agreed: points.filter((p) => p.state === 'agreed'), broken: Object.values(broken) };
+}
+
+/** The setup of a project from what was read. `board` is null when GitHub did not say. */
+async function setupFrom({ project, root, gh, githubUnread, briefs, designs, testingDoc, board }) {
+  const [{ answers, broken }, settings] = await Promise.all([readSetupAnswers(root, project.id), readSettings(root)]);
   const finished = Boolean(board?.epics.some((e) => {
     const tickets = board.cards.filter((c) => c.epic === e.number);
     return tickets.length && tickets.every((c) => c.column === 'done');
@@ -180,5 +196,5 @@ export async function readSetup(project, root) {
   };
   // What GitHub did not say counts as not reached: a repository is there all the same.
   const reached = momentReached({ approved: briefs.some((b) => b.status === 'approved'), hasRepo: facts.hasRepo, finished });
-  return { ...setupOf({ facts, answers, broken, reached }), facts, reached, broken, githubUnread };
+  return { ...setupOf({ facts, answers, broken, reached }), facts, reached, answers, broken, githubUnread };
 }

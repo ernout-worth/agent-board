@@ -5,11 +5,11 @@ import { read, specsHtml } from './specs.js';
 import { slugOf } from './map.js';
 import { requestDraft } from './request-tab.js';
 import { answerParams } from './brief-view.js';
-import { answerSays } from './request.js';
+import { answerSaysHtml } from './request.js';
 import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from './shared.js';
 
 /** What the page lends to the Specs tab. */
-export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', says: answerSays }) });
+export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
 /** What the page lends to the tab Releases. */
 export const drawReleases = (d) => releasesHtml(d, d.releases, { ago });
 let docQuery = '';

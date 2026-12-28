@@ -10,6 +10,8 @@ import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
 import { clickThrough } from './releases.mjs';
 import { switchText } from '../public/shared.js';
+import { arrangeOf } from './setup-points.mjs';
+import { answersAlong, prsOf, requestState } from './requests.mjs';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -109,7 +111,7 @@ const ownReport = (project, name) => `Write the report to: \`<your own folder>/d
 
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317 }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -133,10 +135,9 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     const tabName = { adr: 'ADR', design: 'Design system', specs: 'Specs' }[request.tab];
     const decision = request.tab === 'specs';
     if (role !== who) throw new Error(`A request on the ${tabName} tab goes to the ${who}: node team.mjs start ${who} ${project.id} request ${request.n}`);
+    if (request.kind === 'answer' && request.ticket) throw new Error(`Request ${request.n} goes along with ticket #${request.ticket}. To give it a pull request of its own, take it off first: node team.mjs answer-ticket ${project.id} ${request.n} none`);
     if (!['new', 'taken'].includes(request.status)) throw new Error(`Request ${request.n} is ${request.status}, so nobody starts on it.`);
     const reasonRule = (noun) => `Write the reason in the team's own words, not as the user typed it: it stays in the ${noun} for good, and the repository may be public or become so. Name no person and nothing of another project.`;
-    // An answer is written into the map as a decision: the map is public in a public repository, so the same rule holds, for the answer.
-    const answerRule = `Give the answer in the team's own words, not as the user typed it: the map is in the repository, which may be public or become so, and the line stays for good. Name no person and nothing of another project. An option the user clicked is the team's own text, so you can use it as it is.`;
     const shortCommand = `\`node team.mjs short ${project.id} <the full path of the file>\``;
     // A changed file must not keep an old mark under its short text.
     const shortRule = `Has a document you change a section \`## In short\`? Then read it against the new details, make it agree, and run ${shortCommand} in the board folder.`;
@@ -163,7 +164,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       request.kind === 'short'
         ? 'A short text says nothing the details do not say.'
         : answering
-        ? (request.choice ? `They chose the option "${request.choice}"${request.advised ? ', the one the team advised' : ''}.` : `Their own answer, in the user's words: "${request.own}"`)
+        ? answerGiven(request)
         : `${request.kind === 'change' ? 'What should be different' : 'Their reason'}, in the user's words: "${request.text}"`,
       what,
       'Does the document say it is generated ("do not edit here", a source named in the README of its folder)? Then make no pull request: stop and tell the lead, who asks the user where the change should go.',
@@ -270,6 +271,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       CONVENTIONS_LINE.reviewer,
       parts?.length ? `The "part" of your report is one of: ${parts.map((x) => `"${x}"`).join(', ')}.` : 'There is no map and no epic for this: give "part" your own name for the part of the solution, at most 40 characters.',
     );
+    lines.push(...reviewerAnswerLines(answersAlong(answers, [card, ...(card.together ?? [])].map((c) => c.number).filter((x) => x != null), n)));
     if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours.`);
     // An answer is decided. The reviewer does not ask it again, and keeps the title, which is how the board finds the answer.
     if (earlierReport && reviewAnswers.length) {
@@ -304,7 +306,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       );
     }
     if (project.designs) lines.push(`Designs: the folder \`${project.designs}\` in the repository`);
-    if (role === 'coder') lines.push(CONVENTIONS_LINE.coder);
+    if (role === 'coder') lines.push(CONVENTIONS_LINE.coder, ...coderAnswerLines({ answers, tickets: bundle ?? [card], map, mapUnread }));
     lines.push('The user said about commit, push and PR: "<the user\'s go>"');
   } else {
     title = titleOf('status', project.name);
@@ -564,6 +566,52 @@ export function handoffName({ role, card, brief, mapJob, contextJob, lookbackJob
 }
 
 /** The job of writing the stories of a prototype, added to `lines`. `job` is what `storiesJob` of prototype.mjs gives. */
+// An answer to an open question is written into the map as a decision: the map is public in a public repository.
+const answerRule = `Give the answer in the team's own words, not as the user typed it: the map is in the repository, which may be public or become so, and the line stays for good. Name no person and nothing of another project. An option the user clicked is the team's own text, so you can use it as it is.`;
+
+const answerGiven = (r) => (r.choice ? `They chose the option "${r.choice}"${r.advised ? ', the one the team advised' : ''}.` : `Their own answer, in the user's words: "${r.own}"`);
+
+/** What the coder of these tickets does with the answers that go along. The map as it is now says in which file each question stands. */
+function coderAnswerLines({ answers, tickets, map, mapUnread }) {
+  const along = answersAlong(answers, tickets.map((c) => c.number)).filter((r) => requestState(r, prsOf(tickets)) !== 'merged');
+  if (!along.length) return [];
+  if (mapUnread || !map?.text) throw new Error(`${mapUnread ?? 'The map could not be read.'}\nRun the command again: the coder has to be told where the question stands.`);
+  const read = parseMap(map.text);
+  const each = along.map((r) => {
+    const asked = read.questions.find((q) => q.item === r.question);
+    const ticket = tickets.find((c) => c.number === r.ticket);
+    const from = asked ? `\`${asked.file ?? 'docs/map.md'}\`` : null;
+    const to = map.folder ? `\`docs/map/${ticket.key ?? ticket.number}.md\`, your own file` : '`docs/map.md`';
+    return [
+      `- Request ${r.n}. The open question, its line in the map: \`${r.question}\`. ${answerGiven(r)}`,
+      from
+        ? `  Take the question, and its options, out of \`# Open questions\` in ${from}, and put the decision under \`# Decisions\` in ${to}.`
+        : `  That line is not under \`# Open questions\` any more. Only reworded? Move the question as it is now, the decision under \`# Decisions\` in ${to}. Otherwise tell the lead.`,
+      `  Its number is that of ${ticket.key ?? `#${ticket.number}`}, as your role file numbers the decision of a ticket, with a letter when that number is taken (AB-76 gives D76, then D76b). Never the next free number: another coder takes that one too.`,
+      ...(r.issue ? [`  It is also issue #${r.issue} in the project's private repository: the pull request says \`Closes #${r.issue}\`, on a line of its own.`] : []),
+    ].join('\n');
+  });
+  return [
+    '',
+    `The user answered ${along.length === 1 ? 'an open question' : 'open questions'} of the specs on the board. ${along.length === 1 ? 'That answer goes' : 'Those answers go'} along with your pull request:`,
+    ...each,
+    `One line per answer (a number is there once across Decisions, Proposed and Withdrawn), written as the map writes its numbers: "- <number> <Part>: <the question?> <the answer>." The question first, then the answer, in the language of the map. Does the project write an ADR for a decision like this? Then write it and link it. ${answerRule}`,
+    `The repository may be public or become so, and what was public once can not be taken back. So never quote the user's own words in the text of the pull request, a commit, code or a test either: describe in your own words what changes, and name no person and nothing of another project there.`,
+    `Put \`Request <n>\` in the text of the pull request, for each. The user's click is the go for that one line in the map, and for nothing else.`,
+    '',
+  ];
+}
+
+/** The reviewer is told the same answers, so the extra decision is no finding. */
+function reviewerAnswerLines(along) {
+  if (!along.length) return [];
+  return [
+    '',
+    'The user answered on the board, and the answer goes along with this pull request. Moving that question to the decisions belongs in it and is no finding. Check that the decision says what the user chose, names no person and nothing of another project, and that the text of the pull request has the `Request <n>`. Check too that the text of the pull request, the commits, the code and the tests do not quote the user\'s own words, and name no person and nothing of another project.',
+    ...along.map((r) => `- Request ${r.n}: \`${r.question}\`. ${answerGiven(r)}`),
+  ];
+}
+
 function storiesLines({ lines, project, boardDir, job }) {
   if (!project.prototype) throw new Error(`${project.name} has no folder for a prototype. Name it first: node team.mjs prototype ${project.id} <folder>`);
   const { folder, prefix, commit, dirty, next, previous } = job;
@@ -599,12 +647,31 @@ function storiesLines({ lines, project, boardDir, job }) {
   );
 }
 
+const named = (p) => `${p.name} (${p.id})`;
+
+/** The part "Set up" of `open`: `{ count, ask, agreed, broken }`. One line when there is nothing to ask and every answer could be read. */
+export function setupLines({ count, ask, agreed, broken = [] }, project) {
+  const code = project.code ?? project.id;
+  const total = `${count.there} of ${count.of} set up${count.unknown ? `, ${count.unknown} not known` : ''}`;
+  const waits = agreed.length ? `Agreed, not there yet: ${agreed.map(named).join(', ')}.` : '';
+  if (!ask.length) return [`Set up: ${total}.${waits ? ` ${waits} How: node team.mjs setup ${code}` : ''}`, ...broken];
+  return [
+    '## Set up',
+    `${total}. Ask now, one question at a time and in this order ("What a project needs" in team/roles/lead.md):`,
+    ...ask.flatMap((p) => [`- ${named(p)}: ${p.ask}`, `  ${p.advise}`, `  Yes: ${arrangeOf(p, project)}`]),
+    `Save every answer: node team.mjs setup ${code} <point> yes|later|no`,
+    ...(waits ? [`${waits} How: node team.mjs setup ${code}`] : []),
+    ...broken,
+  ];
+}
+
 /** What `/team <code>` starts with: where the project is and what the last lead left. */
-export function openText({ answers = [], requests = [], choices = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir }) {
+export function openText({ answers = [], requests = [], choices = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir, setup = null }) {
   const data = `${boardDir}/data/${project.id}`;
   const out = [`# ${project.name}`, `Code ${project.code ?? '-'}, project ${project.id}, ${project.repo ? `repository ${project.repo} in ${project.dir}` : 'no repository yet'}`, `Data: ${data}`];
   const now = steps?.find((s) => s.current);
   if (now) out.push('', '## Stage', `${steps.map((s) => `${s.done ? '[done]' : s.current ? '[now]' : '[later]'} ${s.short}`).join('  ')}`, `Now: ${now.title}. See "A new project" in team/roles/lead.md.`);
+  if (setup) out.push('', ...setupLines(setup, project));
   if (briefs.length) out.push('', '## Briefs', ...briefs.map((b) => `- ${b.name} (${b.status}): ${b.path}`));
   if (answers.length) out.push('', '## Answers and approvals from the board, not handled yet', ...answers.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions.')
   if (choices.length) out.push('', '## Choices on the board, waiting for the user', ...choices.map((c) => `- ${c}`), 'When the user answers in the chat, or it no longer applies: `node team.mjs choice-done <project> <number>`.');
@@ -654,7 +721,7 @@ function securityRow(c) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   // Only shown here: the user sets the switches on the board, and no command does.
@@ -693,6 +760,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   }));
   add('Choices on the board, waiting for the user', choices);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
+  add('Set up: ask the user now, one question at a time ("What a project needs" in team/roles/lead.md)', (setup?.ask ?? []).map((p) => `${named(p)}: ${p.ask}`));
   add('Ideas to sort', ideas);
   add('Requests from the board to change a decision, not handled yet', requests);
   if (before) {

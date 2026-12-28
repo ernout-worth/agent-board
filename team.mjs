@@ -21,13 +21,13 @@ import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs, readReports } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
-import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, waitingRequests } from './src/requests.mjs';
+import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ticketPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
 import { mapFile, readProject, readSetup } from './src/project.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
-import { STANDINGS, setupOf } from './src/setup-points.mjs';
+import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, setRole, readConfig, saveProjects } from './src/setup.mjs';
 import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
@@ -76,6 +76,7 @@ node team.mjs ask <project>               puts a choice for the user on the boar
 node team.mjs choice-done <project> <number>   takes a choice off the board: the lead handled the answer, the user answered in the chat, or it no longer applies
 node team.mjs request-taken <project> <request number>   the lead took a request to change an ADR or design rule
 node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
+node team.mjs answer-ticket <project> <request number> <ticket | none>   the answer goes along with that ticket, which is still to be started; none takes it off
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
 node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)`;
 
@@ -97,7 +98,7 @@ async function main() {
     return p;
   };
 
-  const pointLines = (p) => [`${p.name} (${p.id}): ${STANDINGS[p.state]}`, `  ${p.gives}`, ...(p.note ? [`  ${p.note}`] : [])];
+  const pointLines = (p, project) => [`${p.name} (${p.id}): ${STANDINGS[p.state]}`, `  ${p.gives}`, ...(p.note ? [`  ${p.note}`] : []), ...(p.state === 'agreed' ? [`  Yes: ${arrangeOf(p, project)}`] : [])];
 
   // Waiting answers of the board: to a brief, an approval, to a question of a review report and to a choice.
   const waitingForLead = async (project, board) => [...waitingAnswers(board.briefs, await readAnswers(here, project.id), await readApprovals(here, project.id)), ...waitingReviewLines(waitingReviewAnswers(await readReviewAnswers(here, project.id))), ...answeredLines(await readChoices(here, project.id))];
@@ -108,11 +109,11 @@ async function main() {
     return board.briefs.map(({ slug, status, body }) => ({ slug, status, body, answers: (answers[slug] ?? []).filter((a) => a.status === 'new'), approval: approvals[slug]?.status === 'new' ? approvals[slug] : null }));
   };
 
-  // `mistakes` off: `open` names them itself.
-  const status = async (project, board, { mistakes = true } = {}) => {
+  // `mistakes` and `setup` off: `open` names them itself.
+  const status = async (project, board, { mistakes = true, setup = true } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id)), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null }), ...(last ? [`Last time: ${last.at}`] : []), ...board.problems.map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -127,12 +128,12 @@ async function main() {
     console.log(`Installed: ${file}\nOpen a new session in Claude and type /team.`);
   } else if (command === 'status') {
     const project = projectOf(rest[0]);
-    console.log(await status(project, await readProject(project, here)));
+    console.log(await status(project, await readProject(project, here, { setup: true })));
   } else if (command === 'open') {
     const project = projectOf(rest[0]);
-    const board = await readProject(project, here);
+    const board = await readProject(project, here, { setup: true });
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id)), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false }) : '', boardDir: here.replaceAll('\\', '/') }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false, setup: false }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const board = rest[1] ? null : await readProject(project, here);
@@ -202,7 +203,7 @@ async function main() {
     const project = projectOf(id);
     if (point === undefined) {
       const { points, count } = await readSetup(project, here);
-      console.log([`${project.name}: ${count.there} of ${count.of} set up${count.unknown ? `, ${count.unknown} not known` : ''}`, ...points.flatMap(pointLines)].join('\n'));
+      console.log([`${project.name}: ${count.there} of ${count.of} set up${count.unknown ? `, ${count.unknown} not known` : ''}`, ...points.flatMap((p) => pointLines(p, project))].join('\n'));
     } else {
       checkSetupAnswer(point, answer); // a wrong point or answer is refused before anything is read
       // One read of GitHub: what is there does not change by saving an answer.
@@ -210,7 +211,7 @@ async function main() {
       if (answer === 'open') await removeSetupAnswer(here, project.id, point);
       else await saveSetupAnswer(here, project.id, point, answer, reached);
       const { points } = setupOf({ facts, ...(await readSetupAnswers(here, project.id)), reached });
-      console.log([answer === 'open' ? 'The answer is taken away.' : 'Saved on this computer. Nothing is turned on or changed.', ...pointLines(points.find((p) => p.id === point))].join('\n'));
+      console.log([answer === 'open' ? 'The answer is taken away.' : 'Saved on this computer. Nothing is turned on or changed.', ...pointLines(points.find((p) => p.id === point), project)].join('\n'));
     }
   } else if (command === 'role') {
     const [id, role, state] = rest;
@@ -265,7 +266,7 @@ async function main() {
     const testing = role === 'tester' && project.repo;
     const testNumber = testing ? (await readTests(join(here, 'data', project.id, 'tests'))).next : null;
     const commit = testing ? await readHead(project.repo, project.account) : null;
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
@@ -429,6 +430,18 @@ async function main() {
     const patch = command === 'request-taken' ? takenPatch(request) : prPatch(request, rest[2]);
     await markRequest(here, project.id, n, patch);
     console.log('Noted on the board.');
+  } else if (command === 'answer-ticket') {
+    if (rest.length !== 3) throw new Error('Use: node team.mjs answer-ticket <project> <request number> <ticket | none>');
+    const project = projectOf(rest[0]);
+    const request = (await readRequests(here, project.id)).find((r) => r.n === Number(rest[1]));
+    // The board says whether the ticket is still to be started, and whether the one it goes with now is closed.
+    const { cards, problems, map } = await readProject(project, here);
+    const off = rest[2] === 'none';
+    const card = off ? 'none' : findCard(cards, rest[2]);
+    if (!card) throw new Error([`Nothing called "${rest[2]}" in ${project.name}.`, ...problems].join('\n'));
+    const patch = ticketPatch(request, card, cards, map);
+    await markRequest(here, project.id, request.n, patch);
+    console.log(off ? 'Noted on the board. The answer waits again.' : `Noted on the board. The answer goes along with ${card.key ?? `#${card.number}`}.`);
   } else if (command === 'brief-done') {
     const project = projectOf(rest[0]);
     const [, slug, n] = rest;
