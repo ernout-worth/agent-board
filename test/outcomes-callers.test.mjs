@@ -1,11 +1,12 @@
 // The places that use the outcomes, not the helpers: the ticket panel, the security report, Home, the problems of a project,
 // the demo server and `team.mjs check-lookback`. Everything here is invented. The page files touch the document when they load, so it is faked first.
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { startServer } from './free-port.mjs';
 
 const element = () => ({ addEventListener() {}, classList: { add() {}, remove() {}, toggle() {} }, style: {}, dataset: {}, innerHTML: '', textContent: '' });
 globalThis.document = { getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
@@ -82,15 +83,9 @@ test('reading a project: a broken outcomes.json is one notice, and the other pla
 }));
 
 test('the demo server puts the outcomes on the ticket of their pull request', async () => {
-  const port = 20000 + Math.floor(Math.random() * 30000);
-  const server = spawn('node', ['server.mjs', '--demo'], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
+  const { server, port } = await startServer({ args: ['server.mjs', '--demo'], cwd: new URL('..', import.meta.url).pathname });
   try {
-    let data;
-    for (let i = 0; i < 50 && !data; i++) {
-      data = await fetch(`http://127.0.0.1:${port}/api/projects/demo`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      if (!data) await new Promise((r) => setTimeout(r, 200));
-    }
-    assert.ok(data, 'the demo server did not answer');
+    const data = await fetch(`http://127.0.0.1:${port}/api/projects/demo`).then((r) => r.json());
     assert.ok(data.cards.find((c) => c.pr?.number === 429).outcomes.length >= 3);
     assert.deepEqual(data.cards.find((c) => c.pr?.number === 423).outcomes, []);
     assert.ok(data.plans[0].outcomes.length >= 3);

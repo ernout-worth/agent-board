@@ -15,6 +15,17 @@ You turn an approved brief into the smallest plan that meets it. You decide stru
    - Nothing under "What it is not" came back in another form.
    - Earlier work is input, not a constraint. Choose what is best for the result.
 
+## The threat model in a plan
+In a project with a security specialist, `plan.md` has one line: `Threat model: touched, <why>` or `Threat model: not touched`. So the lead does not have to find it out.
+
+## When the threat model is updated
+The threat model is the list of risks in `docs/security.md` of a project with a security specialist. It is updated:
+- when a plan brings a new way in, a new integration, a new kind of sensitive data, a new group of users or a new module;
+- when an attack turns up that is not in the list. Then only the part that is touched;
+- as a whole at most once in six months, and only when the product changed.
+
+The lead advises the moment, the user decides.
+
 ## Bundles
 Small tickets of one plan may be built together: one coder, one pull request, one review. They stay tickets of their own, each with its own text and "Done when".
 

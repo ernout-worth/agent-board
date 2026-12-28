@@ -304,6 +304,18 @@ test('the security specialist starts only where the role is on, with the right j
   assert.throws(() => go({ target: { card: { ...card, pr: null } }, securityDoc: true }), /pull request/);
 });
 
+test('the threat model is a job of the security specialist, with the role file, the template and the check', () => {
+  const on = { ...project, roles: ['security'] };
+  const go = (over) => start({ role: 'security', project: on, settings: invented, target: { threatModel: true }, securityDoc: true, ...over });
+  const made = go({});
+  assert.equal(made.title, 'Threat model: Demo');
+  assert.match(made.then.message, /C:\/board\/team\/roles\/security\.md[\s\S]+"The threat model"[\s\S]+C:\/board\/team\/templates\/security\.md[\s\S]+node team\.mjs security demo [\s\S]+The user said about commit, push and PR/);
+  assert.doesNotMatch(made.then.message, /First job|handoff/);
+  assert.match(made.then.message, /Why now, and what to look at: "<the plan or the attack, and the part; or: the whole product>"/);
+  assert.throws(() => go({ securityDoc: false }), /no docs\/security\.md/);
+  assert.throws(() => go({ project }), /not on for Demo/);
+});
+
 test('the architect puts Sensitive and Touches in every ticket, with or without a security specialist', () => {
   const plan = (p) => message(start({ role: 'architect', project: p, target: { brief: brief('approved') } }));
   for (const p of [project, { ...project, roles: [] }]) {
@@ -415,6 +427,25 @@ test('node team.mjs map prints that sentence', async () => {
     const run = spawnSync('node', ['team.mjs', 'map', 'demo', 'map.md'], { cwd: dir, encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout, /2 parts, 0 decisions, 0 open questions\. 1 of the parts is a module\./);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('`start security <project> threat-model` runs from the command line', async () => {
+  const { cp, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { execFile } = await import('node:child_process');
+  const { tmpdir } = await import('node:os');
+  const { fakeGh } = await import('./fake-gh.mjs');
+  const dir = await mkdtemp(`${tmpdir()}/team-threat-`);
+  try {
+    await cp(new URL('../team/', import.meta.url), `${dir}/team`, { recursive: true, filter: (f) => !f.endsWith('my-rules.md') });
+    for (const f of ['team.mjs', 'src', 'public']) await cp(new URL(`../${f}`, import.meta.url), `${dir}/${f}`, { recursive: true });
+    await writeFile(`${dir}/config.json`, JSON.stringify({ port: 4999, projects: [{ id: 'on', name: 'On', code: 'N2AB', repo: 'example/on', roles: ['security'] }] }));
+    // The repository has no docs/security.md: the job is found, and says what has to come first.
+    const gh = await fakeGh({ isPrivate: true });
+    const got = await new Promise((resolve) => execFile('node', ['team.mjs', 'start', 'security', 'on', 'threat-model'], { cwd: dir, env: { ...process.env, PATH: gh.path }, timeout: 30_000 }, (e, out, err) => resolve({ out, err })));
+    assert.match(got.err, /On has no docs\/security\.md on its default branch yet/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
