@@ -76,7 +76,7 @@ export function focusNextRow(place, url) {
 /** How much of the start of a row has to be on the screen for it to count as in view. */
 const START = 150;
 /** The page moves only when the start of the row is not in view, and then no further than needed. */
-function bringIntoView(el) {
+export function bringIntoView(el) {
   const { top, height } = el.getBoundingClientRect();
   const end = $('merged').hidden ? innerHeight : $('merged').getBoundingClientRect().top;
   if (top < 0 || top + Math.min(height, START) > end) el.scrollIntoView({ block: 'nearest' });
