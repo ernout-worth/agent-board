@@ -30,7 +30,7 @@ globalThis.location = { hash: '' };
 globalThis.history = { pushState: (s, t, url) => (location.hash = url), replaceState: (s, t, url) => (location.hash = url) };
 
 const { justMerged } = await import('../public/decision.js');
-const { drawMerged } = await import('../public/merged.js');
+const { drawMerged, focusNextRow, forgetMerged, rowPlace, sayMerged } = await import('../public/merged.js');
 const { renderPanel } = await import('../public/panel.js');
 const { homeHtml } = await import('../public/home.js');
 const { overviewHtml } = await import('../public/overview.js');
@@ -149,4 +149,80 @@ test('"Approve and merge" on Home opens the ticket on top of Home', () => {
   for (const fn of element('view').listeners.click) fn({ target: { closest: (s) => (s === '[data-home-merge]' ? button : null) } });
   assert.equal(location.hash, `#/demo/home/${card.id}`);
   askMerge(card);
+});
+
+// A few rows of "Waiting for you" as a page has them: a row's own link, and on some a link to the ticket it waits on.
+const rowsOf = (...rows) => {
+  let focused = null;
+  const link = (href, own) => ({ href, own, matches: () => true, focus: () => (focused = `${own ? 'own' : 'waits'} ${href}`) });
+  // Knows the three selectors the board uses: a row's own link, any link to an address, and any link to an address outside "waits on".
+  const find = (links, selector) => {
+    const href = /\[href="([^"]+)"\]/.exec(selector)?.[1];
+    const ownOnly = selector.startsWith(':scope > ') || selector.includes(':not(.waits-on a)');
+    return links.find((a) => (!href || a.href === href) && (!ownOnly || a.own)) ?? null;
+  };
+  const items = rows.map(([own, waitsOn]) => {
+    const links = [link(own, true), ...(waitsOn ? [link(waitsOn, false)] : [])];
+    return { links, querySelector: (selector) => find(links, selector) };
+  });
+  const view = element('view');
+  const before = { querySelector: view.querySelector, querySelectorAll: view.querySelectorAll };
+  view.querySelectorAll = (selector) => (selector === '.you .rows > li' ? items : []);
+  view.querySelector = (selector) => find(items.flatMap((li) => li.links), selector);
+  return { items, focused: () => focused, restore: () => Object.assign(view, before) };
+};
+
+test('a row above that waits on the merged ticket is not taken for its row: the focus goes to the row after the merged one', () => {
+  const page = rowsOf(['#/a', '#/b'], ['#/b'], ['#/c']);
+  try {
+    const place = rowPlace('#/b');
+    assert.equal(place, 1);
+    page.items.splice(1, 1); // merged: its row is gone, the one above still says it waits on it
+    focusNextRow(place, '#/b');
+    assert.equal(page.focused(), 'own #/c');
+  } finally {
+    page.restore();
+  }
+});
+
+test('after a redraw, closing a ticket puts the focus on its own row and not on a "waits on" link', () => {
+  state.data = project();
+  const card = ticket();
+  const url = `#/demo/home/${card.id}`;
+  location.hash = url;
+  draw();
+  assert.equal(element('panel').open, true);
+  const page = rowsOf(['#/a', url], [url]);
+  try {
+    location.hash = '#/demo/home';
+    draw();
+    assert.equal(element('panel').open, false);
+    assert.equal(page.focused(), `own ${url}`);
+  } finally {
+    page.restore();
+  }
+});
+
+test('the page stays where it was scrolled to when the sentence comes and goes', () => {
+  // Only one of the two scrolls at a time: the other one is at the top.
+  const scroller = () => {
+    let top = 0;
+    return { get scrollTop() { return top; }, set scrollTop(v) { top = element('merged').hidden === this.scrollsWhenHidden ? v : 0; } };
+  };
+  const root = Object.assign(scroller(), { scrollsWhenHidden: true });
+  const body = Object.assign(scroller(), { scrollsWhenHidden: false });
+  forgetMerged();
+  Object.assign(document, { documentElement: root, body });
+  try {
+    root.scrollTop = 300;
+    sayMerged('demo', 'DEMO-3 was merged');
+    drawMerged({ project: 'demo' });
+    assert.equal(body.scrollTop, 300);
+    body.scrollTop = 500;
+    forgetMerged();
+    assert.equal(root.scrollTop, 500);
+  } finally {
+    delete document.documentElement;
+    delete document.body;
+  }
 });

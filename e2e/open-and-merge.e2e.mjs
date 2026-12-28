@@ -2,6 +2,25 @@
 // Both widths share one demo and run at the same time, so they merge from opposite ends of the list.
 import { expect, test } from '@playwright/test';
 
+/** The page ends above the sentence, so no button, link or text is under it, and a tap on it reaches only itself. */
+async function expectClear(page) {
+  const found = await page.evaluate(() => {
+    const line = document.getElementById('merged');
+    const at = line.getBoundingClientRect();
+    const view = document.body.getBoundingClientRect();
+    const over = [...document.querySelectorAll('a[href], button, summary')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      // Only the part inside the page's own box is seen.
+      return r.width && r.left < at.right && r.right > at.left && Math.max(r.top, view.top) < Math.min(at.bottom, view.bottom) && Math.min(r.bottom, view.bottom) > at.top;
+    }).map((el) => el.textContent.trim());
+    return { over, room: at.top - view.bottom, inside: at.bottom <= innerHeight, hit: document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2) === line };
+  });
+  expect(found.over).toEqual([]);
+  expect(found.room).toBeGreaterThanOrEqual(0);
+  expect(found.inside).toBe(true);
+  expect(found.hit).toBe(true);
+}
+
 test('on Home: open a ticket, merge it, and open the next one', async ({ page }, testInfo) => {
   await page.goto('/#/demo/home');
   const you = page.locator('.tiles .you');
@@ -33,8 +52,27 @@ test('on Home: open a ticket, merge it, and open the next one', async ({ page },
   await expect(you.locator(`a[href="${url}"]`)).toHaveCount(0);
   const next = you.locator('.rows > li > a:focus');
   await expect(next).toBeFocused();
-
   const nextUrl = await next.getAttribute('href');
+
+  // The sentence has room of its own: it lies over nothing, where you are and at the end of Home, and no control with the keyboard is under it.
+  const size = page.viewportSize();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: size.height });
+    await expectClear(page);
+    await page.evaluate(() => (document.body.scrollTop = document.body.scrollHeight));
+    await expectClear(page);
+    const hidden = await page.evaluate(() => {
+      const strip = document.getElementById('merged').getBoundingClientRect();
+      return [...document.querySelectorAll('#view :is(a[href], button:enabled, summary)')].filter((el) => {
+        el.focus();
+        return document.activeElement === el && el.getBoundingClientRect().bottom > strip.top;
+      }).map((el) => el.textContent.trim());
+    });
+    expect(hidden, `focused under the sentence at ${width}`).toEqual([]);
+  }
+  await page.setViewportSize(size);
+  await you.locator(`.rows > li > a[href="${nextUrl}"]`).focus();
+
   await page.keyboard.press('Enter');
   if (nextUrl.startsWith('#/demo/home/')) {
     await expect(panel).toBeVisible();
