@@ -151,7 +151,6 @@ $('view').addEventListener('change', (e) => {
   if (e.target.id === 'part-filter' && route().view === 'specs') go({ part: slugKept(e.target.value), mark: undefined, line: undefined }, 'part-filter');
   else if (e.target.id === 'part-filter') choosePart(e.target.value);
   if (e.target.id === 'specs-view') go({ view: e.target.value }, 'specs-view');
-  if (e.target.id === 'specs-flow') go({ flow: e.target.value }, 'specs-flow');
 });
 $('view').addEventListener('click', (e) => {
   // Before the part filter: one button can set both, and choosing the part draws the page.

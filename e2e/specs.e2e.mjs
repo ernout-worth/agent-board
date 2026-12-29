@@ -95,6 +95,58 @@ test('a step in words goes to the part that does it, at that step, also from the
   await expect(page.locator('#chosen-step')).toContainText(title);
 });
 
+test('with only the keyboard: from a part to the step after, to the whole flow and back', async ({ page }) => {
+  await page.goto('/#/demo/specs?view=when&part=shop');
+  await page.locator('.pw-after').getByRole('button', { name: 'Warehouse' }).first().press('Enter');
+  await expect(middle(page)).toHaveText('Warehouse');
+  await expect(page.locator('#chosen-step')).toBeFocused();
+  await expect(page.locator('#chosen-step')).toContainText('Pack.');
+  await page.getByRole('button', { name: 'When someone orders' }).press('Enter');
+  await expect(page).toHaveURL(/view=when&flow=when-someone-orders&mark=warehouse$/);
+  await expect(page.locator('#flow-title')).toBeFocused();
+  await expect(page.locator('.d-cap')).toContainText('Warehouse does step 2');
+  if (!narrow(page)) await expect(page.locator('#part-warehouse')).toHaveClass(/d-chosen/);
+  await page.goBack();
+  await expect(middle(page)).toHaveText('Warehouse');
+  await page.goForward();
+  // A step in the list puts its part in the middle, with the keyboard on that step.
+  await page.locator('.wl-panel').getByRole('button', { name: 'Order.' }).press('Enter');
+  await expect(middle(page)).toHaveText('Shop');
+  await expect(page.locator('#chosen-step')).toBeFocused();
+  await expect(page.locator('#chosen-step')).toContainText('Order.');
+});
+
+// Ten steps at one part, each with a name that takes room.
+const tenSteps = (page) => page.route('**/api/projects/demo', async (route) => {
+  const response = await route.fetch();
+  const data = await response.json();
+  const ids = Array.from({ length: 10 }, (_, i) => i + 11);
+  const flow = `# When everything happens\n${ids.map((id) => `${id}. **Weigh the parcel number ${id}.** Text.`).join('\n')}\n\n`;
+  const text = data.map.text.replace('# Parts', `${flow}# Parts`).replace('## Checkout\nTakes the order and the payment.\n', `## Checkout\nTakes the order and the payment.\n- steps: ${ids.join(', ')}\n`);
+  await route.fulfill({ response, json: { ...data, map: { ...data.map, text } } });
+});
+
+test('ten steps at one part: every name is there, no text falls out of a block and the page does not scroll sideways', async ({ page }) => {
+  await tenSteps(page);
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/#/demo/specs?view=when&part=checkout');
+    await expect(page.locator('.pw-own li')).toHaveCount(10);
+    for (const n of [11, 20]) await expect(page.locator('.pw')).toContainText(`Weigh the parcel number ${n}.`);
+    expect(await sideways(page)).toBe(0);
+    await page.goto('/#/demo/specs?view=when&flow=when-everything-happens');
+    await expect(page.locator('.wl-panel .v-steps > li')).toHaveCount(10);
+    if (width > 960) {
+      await expect(page.locator('#part-checkout')).toContainText('10 steps, named in the list');
+      const spilled = await page.locator('.d-box').evaluateAll((all) => all.filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.id));
+      expect(spilled).toEqual([]);
+    } else {
+      await expect(page.locator('.d-scroll')).toBeHidden();
+    }
+    expect(await sideways(page)).toBe(0);
+  }
+});
+
 test('Escape in the field of an answer does nothing, and with a panel open it is the panel’s own', async ({ page }) => {
   await page.goto('/#/demo/specs?view=io&part=checkout');
   await page.locator('textarea[id^="specs-own-"]').first().focus();
@@ -301,7 +353,8 @@ test('a long word in a line that is in no step does not push the page sideways',
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/demo/specs');
   await choose(page, 'when', 'What happens when?');
-  await expect(page.locator('.v-view .m-plain')).toContainText(word);
+  await page.getByRole('button', { name: /^Show (it|them) in the drawing$/ }).click();
+  await expect(page.locator('.wl-panel .m-plain').last()).toContainText(word);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 

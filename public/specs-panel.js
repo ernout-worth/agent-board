@@ -50,11 +50,16 @@ export function stepsOf(map, slug, flow) {
   return flow.steps.flatMap((step, at) => (ids.has(step.id) ? [{ step, at }] : []));
 }
 
-/** The part that does a step: the one with it on `steps:`, else the one that gets its first line. Null: the map names none. */
-export function doerOf(map, id) {
+/** The parts that do a step: those with it on `steps:`, else the one that gets its first line. Empty: the map names none. */
+export function doersOf(map, id) {
+  const listed = map.parts.filter((p) => p.steps.includes(id));
+  if (listed.length) return listed;
   const to = map.links.find((l) => l.step === id)?.to;
-  return map.parts.find((p) => p.steps.includes(id)) ?? map.parts.find((p) => p.slug === to) ?? null;
+  return map.parts.filter((p) => p.slug === to);
 }
+
+/** The first of them, where a link needs one part. Null: the map names none. */
+export const doerOf = (map, id) => doersOf(map, id)[0] ?? null;
 
 /** A step goes by its name in the address, as a flow does. */
 export const stepKey = (flow, step) => {

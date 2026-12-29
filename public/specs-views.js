@@ -9,16 +9,15 @@ import { esc, markdown } from './markdown.js';
 import { partMiddleHtml } from './part-middle.js';
 import { linePanelHtml, linesOf, markedPanelHtml, setOf, stepKey, stepOf } from './specs-panel.js';
 import { ioOfProduct } from './view-io.js';
+import { whenOfProduct } from './view-when.js';
 
 export const VIEWS = [['made', 'What is it made of?'], ['when', 'What happens when?'], ['io', 'What goes in and out?']];
 /** The views about one part in the middle, in the order of the switch. */
 export const PART_VIEWS = ['io', 'when'];
 /** The view you land in with a part in the middle: a view that is not about one part becomes "What goes in and out?". */
 export const viewFor = (view) => (PART_VIEWS.includes(view) ? view : 'io');
-/** From this number on the flows are a list to choose from. */
-const FLOW_LIST = 10;
-/** The kinds of a line between parts, in the order they are listed. A line between two parts outside is rare, and must not get lost. */
-const WAYS = ['Goes out', 'Comes in', 'Inside', 'Outside'];
+/** What `flow` in the address says for the lines that are in no flow. A flow never goes by it: it has no dash or letters only. */
+export const LOOSE = 'in no flow';
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** The first sentence of what the map says of a part; the rest is on its page or in its panel. A full stop before a small letter ("bijv. een") ends nothing. */
 export const firstSentence = (text) => /^.*?[.!?][*_”"')\]]*(?=\s+[\p{Lu}\p{N}*_“"'([`]|\s*$)/su.exec(text)?.[0] ?? text;
@@ -64,7 +63,8 @@ export function choiceIn(map, at = {}) {
   const named = (slug) => map.parts.find((p) => p.slug === slug) ?? null;
   const part = named(at.part);
   const marked = part ? null : named(at.mark);
-  const flow = Math.max(0, map.flows.findIndex((f) => flowKey(map, f) === at.flow));
+  // -1: the lines that are in no flow, instead of a flow.
+  const flow = at.flow === LOOSE ? -1 : Math.max(0, map.flows.findIndex((f) => flowKey(map, f) === at.flow));
   const view = VIEWS.some(([id]) => id === at.view) ? at.view : 'made';
   return {
     view: part ? viewFor(view) : view,
@@ -80,8 +80,9 @@ export function choiceIn(map, at = {}) {
 export function moved(was, changes) {
   const at = { ...was, ...changes };
   if (changes.part) return { ...at, view: viewFor(changes.view ?? was.view), mark: undefined, line: undefined, step: changes.step };
-  if (changes.mark) return { ...at, view: 'made', part: undefined, line: undefined, step: undefined };
-  if (changes.line) at.mark = undefined;
+  if (changes.mark) return { ...at, view: changes.view ?? 'made', part: undefined, line: undefined, step: undefined };
+  // A line is shown in the drawing of what the product is made of.
+  if (changes.line) Object.assign(at, { mark: undefined, view: 'made' });
   // A step is where you look in one view of one part.
   if (!at.part || 'view' in changes) at.step = changes.step;
   return at;
@@ -190,35 +191,6 @@ function madeView(map, c, { places, modules, marks }) {
   return { caption, line: (road) => (inside(road) ? {} : null), idle: keyHtml(map, modules, inner, groups), under: wordsHtml(map, c) };
 }
 
-/** Lines between parts as text, each with its kind and both ends: who gives what to whom. Sorted by kind, then as the map has them. */
-function streams(map, links, c) {
-  const part = (slug) => map.parts.find((p) => p.slug === slug);
-  return links.map((l) => {
-    const [from, to] = [part(l.from), part(l.to)];
-    const way = from.outside ? (to.outside ? 'Outside' : 'Comes in') : to.outside ? 'Goes out' : 'Inside';
-    return { way, html: `${way}: ${esc(from.name)} <span aria-hidden="true">→</span><span class="visually-hidden">to</span> ${esc(to.name)}${l.text ? `: ${c.inl(l.text)}` : ''}` };
-  }).sort((a, b) => WAYS.indexOf(a.way) - WAYS.indexOf(b.way)).map((x) => x.html);
-}
-
-/** The second view: one flow as numbered steps, each with all its parts and lines. Under it the lines that are in no step, whichever flow is chosen. */
-function whenView(map, c) {
-  const inStep = new Set(map.flows.flatMap((f) => f.steps.map((s) => s.id)));
-  // A step number that no flow has is a mistake of the map: its line is listed here too, not lost.
-  const loose = streams(map, map.links.filter((l) => !inStep.has(l.step)), c);
-  const rest = loose.length ? `<h3>Not part of a step (${loose.length})</h3><ul class="m-plain">${loose.map((x) => `<li class="m-mini">${x}</li>`).join('')}</ul>` : '';
-  if (!map.flows.length) return { list: `<p class="muted">The map has no flows yet.</p>${rest}` };
-  const at = c.flow;
-  const pick = map.flows.length < 2 ? '' : `<div class="v-pick${map.flows.length >= FLOW_LIST ? ' v-long' : ''}"><div class="seg" role="group" aria-label="Flow">${map.flows.map((f, i) => `<button type="button" id="flow-${i}" data-specs-flow="${esc(flowKey(map, f))}" aria-pressed="${i === at}">${esc(f.title)}</button>`).join('')}</div>
-    <p class="part-filter"><label for="specs-flow">Flow</label><select id="specs-flow">${map.flows.map((f, i) => `<option value="${esc(flowKey(map, f))}"${i === at ? ' selected' : ''}>${esc(f.title)}</option>`).join('')}</select></p></div>`;
-  const step = (s) => {
-    const lines = map.links.filter((l) => l.step === s.id);
-    const named = map.parts.filter((p) => p.steps.includes(s.id) || lines.some((l) => l.from === p.slug || l.to === p.slug));
-    return `<li>${c.badge(s.id)}<div><strong>${c.inl(s.title)}</strong> <span class="muted">${c.inl(s.text)}</span>
-      ${named.length ? `<span class="v-tags">${named.map((p) => c.who(p, `part-s-${slugOf(s.id)}-${p.slug}`, 'tag part')).join('')}</span>` : ''}${streams(map, lines, c).map((x) => `<span class="m-mini">${x}</span>`).join('')}</div></li>`;
-  };
-  return { list: `${pick}<h3>${esc(map.flows[at].title)}</h3><ol class="v-steps">${map.flows[at].steps.map(step).join('')}</ol>${rest}` };
-}
-
 /** The third view: the whole product in the middle, who is outside on both sides. */
 const ioView = (map, c, { places }) => ({ list: ioOfProduct(map, c, places) });
 
@@ -232,7 +204,7 @@ const ioView = (map, c, { places }) => ({ list: ioOfProduct(map, c, places) });
  * The mark and, next to the drawing, the panel of the marked part or the shown line are added here. A part in the
  * middle takes the place of all of this (public/part-middle.js).
  */
-const VIEW_OF = { made: madeView, when: whenView, io: ioView };
+const VIEW_OF = { made: madeView, when: (map, c, drawing) => ({ under: wordsHtml(map, c), ...whenOfProduct(map, c, drawing) }), io: ioView };
 
 function viewHtml(map, c) {
   if (!map.parts.length) return '<p class="muted">The map names no parts yet.</p>';
@@ -243,19 +215,27 @@ function viewHtml(map, c) {
   if (c.chosen) return partMiddleHtml(map, c, c.chosen, kindOf(c.chosen, modules, places.frames)[1], places);
   const marks = marksOf(map, c);
   const view = VIEW_OF[c.view](map, c, { places, modules, marks });
-  const panel = view.list ? '' : c.marked ? markedPanelHtml(map, c, c.marked, kindOf(c.marked, modules, places.frames)[1], firstSentence(c.marked.about))
-    : c.line ? linePanelHtml(map, c, c.line) : view.idle ?? '';
+  // "Where is the work?" draws no lines, so a line that was shown waits for another view.
+  const asked = view.bare ? null : c.line;
+  const shown = view.bare && c.line ? null : view.marks ?? marks;
+  // Where the panel is what the view says (the places, the parts with work), a mark does not take its place.
+  const panel = view.list ? '' : c.marked && !view.other ? markedPanelHtml(map, c, c.marked, kindOf(c.marked, modules, places.frames)[1], firstSentence(c.marked.about))
+    : asked ? linePanelHtml(map, c, asked) : view.idle ?? '';
   let body = view.list;
   if (!body) {
     const line = (road) => {
-      const chosen = marks && marks.road(road);
+      const chosen = shown && shown.road(road);
       // The lines of what is marked are drawn also where the view would leave them out: those to and from outside.
-      if (!view.line(road) && chosen !== 'd-strong') return null;
+      // A view that draws only its own lines adds one only when it is asked for, with "Show".
+      if (!view.line(road) && (chosen !== 'd-strong' || (view.only && !asked))) return null;
       return chosen ? { cls: chosen } : {};
     };
-    body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, marks, view.says), line });
+    body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, shown, view.says), line });
   }
-  return `<div class="d-wrap${panel ? ' s-with' : ''}${view.list ? ' s-list' : ''}"><div class="s-head">${view.caption ? `<p class="d-cap" role="status">${view.caption}</p>` : ''}</div><div class="d-main">${body}</div>${panel}${view.under ? `<div class="s-under">${view.under}</div>` : ''}</div>`;
+  // Narrow, the places or the parts with work come first, and the other parts in a fold, in place of the list of all.
+  const narrow = view.other && panel === view.idle;
+  if (narrow && view.other.length) body += `<details class="rest pr-other" data-fold-id="specs/other"${c.folds?.['specs/other'] ? ' open' : ''}><summary>Other parts (${view.other.length})</summary><ul class="m-plain">${view.other.join('')}</ul></details>`;
+  return `<div class="d-wrap${panel ? ' s-with' : ''}${view.list ? ' s-list' : ''}${narrow ? ' s-places' : ''}"><div class="s-head">${view.caption ? `<p class="d-cap" role="status">${view.caption}</p>` : ''}</div><div class="d-main">${body}</div>${panel}${view.under ? `<div class="s-under">${view.under}</div>` : ''}</div>`;
 }
 
 /** The list next to the views with every part of the map: choosing there is the same as clicking the block. */
@@ -272,5 +252,5 @@ export function viewsHtml(map, c) {
   const views = c.chosen ? PART_VIEWS.map((id) => VIEWS.find((v) => v[0] === id)) : VIEWS;
   return `<div class="v-switch"><div class="seg" role="group" aria-label="View">${views.map(([id, name]) => `<button type="button" id="view-${id}" data-specs-view="${id}" aria-pressed="${id === c.view}">${name}</button>`).join('')}</div>
     <p class="part-filter"><label for="specs-view">View</label><select id="specs-view">${views.map(([id, name]) => `<option value="${id}"${id === c.view ? ' selected' : ''}>${name}</option>`).join('')}</select></p>${filterHtml(map, c)}</div>
-    <section class="v-view d-view" aria-label="${VIEWS.find(([id]) => id === c.view)[1]}">${viewHtml(map, { ...c, flowKey: (f) => flowKey(map, f) })}</section>`;
+    <section class="v-view d-view" aria-label="${VIEWS.find(([id]) => id === c.view)[1]}">${viewHtml(map, { ...c, LOOSE, flowKey: (f) => flowKey(map, f) })}</section>`;
 }
