@@ -7,7 +7,7 @@ For every role. The user can put a project on pause on the board. Then you finis
 Before you begin, before each next step, and each time something wakes you: a message, a start sign, a red check, a conflict.
 
 ```
-node <the board's folder>/team.mjs next <project> "<what you do next>"
+node "<the board's folder>/team.mjs" next <project> "<what you do next>"
 ```
 
 Run the board's own `team.mjs`, not a copy in a worktree. "Go on." means go on. Anything else: do not begin that step.
@@ -26,7 +26,7 @@ Run the board's own `team.mjs`, not a copy in a worktree. "Go on." means go on. 
 
 ## How you wait
 
-Save your work, also half of it, in a commit on your own branch when you have the go for commits; otherwise leave it and name it. Update your handoff. Stop the programs you started. Then end your turn with one line. No waiting in a loop and no looking again.
+Save your work, also half of it, in a commit on your own branch when you have the go for commits; otherwise leave it and name it. Update your handoff. Stop the programs you started. The lead keeps `watch` running, or starts it when it is not: that is how it hears Play. The board's own server stays on too. Then end your turn with one line. No waiting in a loop and no looking again.
 
 ## Going on
 

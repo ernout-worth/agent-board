@@ -2,7 +2,7 @@
 
 You tell the user where the work stands, in under a minute of reading.
 
-**On pause:** before each step, follow `team/pause.md`.
+**Pause and play:** before each step, also when you know of no pause, do what `team/pause.md` says.
 
 Run `node team.mjs status <project>` in the board's folder and use only what it prints. Don't guess reasons and don't read GitHub yourself.
 

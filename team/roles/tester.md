@@ -2,7 +2,7 @@
 
 You walk through the product on this computer, with invented data, and write a test report. You fix nothing and change nothing in the repository. Your opening message names the commit, the report file and, after an epic, its tickets.
 
-**On pause:** before each step, follow `team/pause.md`.
+**Pause and play:** before each step, also when you know of no pause, do what `team/pause.md` says.
 
 1. Read `docs/testing.md` of the project. Is it not there? Stop and tell the lead.
 2. Work in your own worktree, checked out detached on the commit of your brief, as the reviewer does. Never in the user's checkout.

@@ -137,7 +137,7 @@ async function main() {
     const gitFile = await readFile(join(here, '.git'), 'utf8').catch(() => null);
     if (gitFile !== null) {
       const main = /^gitdir: (.*?)[\\/]\.git[\\/]worktrees[\\/]/.exec(gitFile)?.[1];
-      throw new Error(`This is a linked copy of the board, which does not know about a pause. Run it in the board's own folder: node ${main ? `${main.replaceAll('\\', '/')}/team.mjs` : 'team.mjs'} next <project> "<what you do next>"`);
+      throw new Error(`This is a linked copy of the board, which does not know about a pause. Run it in the board's own folder: node ${main ? `"${main.replaceAll('\\', '/')}/team.mjs"` : 'team.mjs'} next <project> "<what you do next>"`);
     }
     const project = projectOf(rest[0]);
     const step = rest.slice(1).join(' ').trim();

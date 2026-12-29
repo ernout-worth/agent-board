@@ -63,7 +63,7 @@ test('`next` says "Go on." while it plays, and on pause leaves one note per sess
 test('`next` refuses in a linked copy of the board and names the board’s own folder', async (t) => {
   const b = await running(t);
   await writeFile(join(b.dir, '.git'), 'gitdir: /invented/board/.git/worktrees/one\n');
-  await assert.rejects(b.team('local_one', 'next', 'p', 'build'), fails(/linked copy of the board.*node \/invented\/board\/team\.mjs next/s));
+  await assert.rejects(b.team('local_one', 'next', 'p', 'build'), fails(/linked copy of the board.*node "\/invented\/board\/team\.mjs" next/s));
 });
 
 const NOW = Date.parse('2030-01-01T12:00:00Z');
@@ -205,9 +205,9 @@ test('the prompt of every role names team/pause.md and the full command, and eve
     const started = startInstructions({ role, project, target, settings, boardDir: '/board', securityDoc: true });
     // A role that is stronger than the lead waits first; its brief follows.
     const prompt = started.then?.message ?? started.prompt;
-    assert.match(prompt, new RegExp(`/board/team/roles/${role}\\.md\`\n- \`/board/team/pause\\.md\`: before each step, run \`node /board/team\\.mjs next shop "<what you do next>"\``), role);
+    assert.match(prompt, new RegExp(`/board/team/roles/${role}\\.md\`\n- \`/board/team/pause\\.md\`: before each step, run \`node "/board/team\\.mjs" next shop "<what you do next>"\``), role);
   }
-  for (const role of Object.keys(settings.roles)) assert.match(await readFile(new URL(`../team/roles/${role}.md`, import.meta.url), 'utf8'), /follow `team\/pause\.md`/, role);
+  for (const role of Object.keys(settings.roles)) assert.match(await readFile(new URL(`../team/roles/${role}.md`, import.meta.url), 'utf8'), /before each step, also when you know of no pause, do what `team\/pause\.md` says/, role);
 });
 
 const AT = { kind: 'work', at: [{ id: 'a', title: 'Fix <b> & more', link: 'claude://claude.ai/epitaxy/a' }] };
@@ -236,4 +236,23 @@ test('after Play the line says what to paste until the lead took it, and nothing
   assert.match(line, /data-copy="\/team S1CD"/);
   assert.equal(pauseLineHtml(project({ ...plays, playWaits: false })), '');
   assert.match(pauseLineHtml(project({ ...plays, playWaits: false, unread: ['The board can’t read data/shop/play-taken.json (it is half).'] })), /play-taken\.json/);
+});
+
+test('the lead counts under one project also in `status` and `open`', async (t) => {
+  const b = await running(t);
+  const shared = { name: 'Invented', repo: 'o/r' };
+  const at = (id) => join(b.dir, 'data', id);
+  await writeFile(join(b.dir, 'config.json'), JSON.stringify({ port: 1, projects: [{ ...shared, id: 'p', code: 'P1AB', dir: at('p') }, { ...shared, id: 'q', name: 'Other', code: 'Q2CD', dir: at('q') }] }));
+  const file = (id, folder, more) => writeFile(join(b.sessions, `${id}.json`), JSON.stringify({ sessionId: id, title: id, cwd: at(folder), lastActivityAt: Date.now(), ...more }));
+  // The lead runs in the folder of p; what it started runs in q.
+  await file('local_lead', 'p');
+  await file('local_coder', 'q', { isArchived: true, spawnedFrom: { sessionId: 'local_lead' } });
+  for (const id of ['p', 'q']) {
+    await mkdir(join(b.dir, 'data', id, 'auto-merge'), { recursive: true });
+    await writeFile(join(b.dir, 'data', id, 'auto-merge', 'pause.json'), JSON.stringify({ paused: true, changedAt: new Date().toISOString() }));
+  }
+  for (const command of ['status', 'open']) {
+    assert.match((await b.team(null, command, 'p')).stdout, /Stands still: nobody is at work\./, command);
+    assert.match((await b.team(null, command, 'q')).stdout, /1 is finishing its step: local_lead\./, command);
+  }
 });

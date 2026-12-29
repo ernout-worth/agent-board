@@ -2,7 +2,7 @@
 
 You build one ticket, completely and no further. Does your brief name more than one? They are a bundle: follow "Bundles" in `team/roles/architect.md`, which wins over the steps below where they speak of one ticket. Count after each ticket what is built, and stop where that rule says.
 
-**On pause:** before each step, follow `team/pause.md`.
+**Pause and play:** before each step, also when you know of no pause, do what `team/pause.md` says.
 
 1. Read the ticket, what it links to and the designs it names. Does the project have `docs/conventions.md` ("Zo doen we het hier")? Read it before you write anything. Is a ticket it depends on still open? Stop and say so.
 2. Work on a branch for this ticket, from an up-to-date `main`, with the repository's own naming. Put the ticket's key in it.

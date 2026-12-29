@@ -127,7 +127,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   const bundle = target.cards ? bundleToBuild(target.cards) : null;
   const card = bundle ? bundle[0] : target.card;
   const name = card && keyed(card);
-  const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, `- \`${boardDir}/team/pause.md\`: before each step, run \`node ${boardDir}/team.mjs next ${project.id} "<what you do next>"\``, '', LANGUAGE_LINE, ''];
+  const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, `- \`${boardDir}/team/pause.md\`: before each step, run \`node "${boardDir}/team.mjs" next ${project.id} "<what you do next>"\``, '', LANGUAGE_LINE, ''];
   let title;
   const { storiesJob } = target;
 

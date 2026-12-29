@@ -124,7 +124,7 @@ test('starting one ticket gives the same instructions as before this ticket', ()
       'You are the coder for Demo (`example/demo`). Read these first and follow them:',
       '- `/board/team/rules.md`',
       '- `/board/team/roles/coder.md`',
-      '- `/board/team/pause.md`: before each step, run `node /board/team.mjs next demo "<what you do next>"`',
+      '- `/board/team/pause.md`: before each step, run `node "/board/team.mjs" next demo "<what you do next>"`',
       '',
       'Work in the language on the line `Language:` of `docs/conventions.md`; without that line, in the language the repository already uses for that kind of text; a document keeps its language until a ticket translates it as a whole.',
       '',
