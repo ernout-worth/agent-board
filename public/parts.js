@@ -10,7 +10,8 @@ export const WHOLE = 'Whole product';
 const SHOWN = 2;
 
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-const bare = (s) => s.replace(/^[\s*_]+|[\s*_]+$/g, '');
+// The look behind keeps a very long run of them quick: a report from an app can hold anything.
+const bare = (s) => s.replace(/^[\s*_]+|(?<![\s*_])[\s*_]+$/g, '');
 
 /** The lines above the first `## ` heading, without code and comments: that is where a document and a ticket say such things. */
 function topOf(text) {

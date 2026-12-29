@@ -58,12 +58,31 @@ export function ticketTitle(number, title = '') {
 export const MAX_IDEA = 2000;
 const MAX_TITLE = 100;
 
-/** The text of a new idea as it is sent, or an Error that says what is wrong. */
+/** What you can add, and the label it gets next to `idea`. */
+export const ADD_KINDS = { idea: null, feedback: 'kind:feedback', bug: 'kind:bug' };
+
+/** The kind that was chosen, or an Error. Nothing chosen is an idea. */
+export function cleanKind(kind = 'idea') {
+  if (!Object.hasOwn(ADD_KINDS, kind)) throw new Error('Choose what it is: an idea, feedback or a bug.');
+  return kind;
+}
+
+/**
+ * The line `**Part:**` of what is added, or '' when the module is left open. `modules` are the modules of the map that is shown,
+ * so only a name that is on it goes to GitHub.
+ */
+export function partLine(part, modules = []) {
+  if (part === undefined || part === '') return '';
+  if (!modules.includes(part)) throw new Error('That part is not on the map any more. Choose it again.');
+  return `**Part:** ${part}`;
+}
+
+/** The text of a new idea as it is sent, or an Error that says what is wrong. What could start HTML becomes a plain mark. */
 export function cleanIdea(text) {
   const t = typeof text === 'string' ? text.trim() : '';
   if (!t) throw new Error('Type the idea first.');
   if (t.length > MAX_IDEA) throw new Error(`Keep the idea under ${MAX_IDEA} characters. It is ${t.length} now.`);
-  return t;
+  return t.replace(/<(?=[a-z!/?])/gi, '‹');
 }
 
 /** Why an idea can't be sent to this repository, or null. Only a repository that is known to be private gets one. */

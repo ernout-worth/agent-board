@@ -30,7 +30,7 @@ const keep = (key, value) => {
     localStorage.setItem(key, value);
   } catch { /* kept until the page is closed */ }
 };
-const partChosen = (project) => kept(`part:${project}`);
+export const partChosen = (project) => kept(`part:${project}`);
 const keepPart = (value) => keep(`part:${route().project}`, value);
 function choosePart(value, then = 'part-filter') {
   keepPart(value);
