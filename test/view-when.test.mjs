@@ -35,6 +35,19 @@ test('in the drawing every line of the flow is drawn and no other, and every lin
   }
 });
 
+test('a shown line is drawn in the flow and stands out, also when it is in no flow', () => {
+  const text = mapOf([flowOf('Order', [1])], [part('Cart', 'place: middle', 'to Store: kept [1]', 'to Desk: lost'), part('Store', 'place: middle'), part('Desk', 'place: middle')]);
+  const html = page(text, { line: 'cart.desk' });
+  assert.deepEqual(roads(html).map(([ends, cls]) => [ends.split(' ').sort().join(' '), cls]).sort(), [['cart desk', 'd-strong'], ['cart store', 'd-calm']]);
+  assert.match(viewOf(html), /<p class="muted s-kind">Line<\/p>/);
+  assert.equal(roads(page(text, {})).length, 1);
+});
+
+test('the lines in no flow asked for on a map that has none give the first flow', () => {
+  const text = mapOf([flowOf('Order', [1])], [part('Cart', 'place: middle', 'to Store: kept [1]'), part('Store', 'place: middle')]);
+  assert.match(panel(page(text, { flow: 'in no flow' })), /Order, step by step/);
+});
+
 test('a line with a step that does not exist is in no flow', () => {
   const text = mapOf([flowOf('Order', [1])], [part('Cart', 'place: middle', 'to Store: lost [9]'), part('Store', 'place: middle')]);
   assert.deepEqual(roads(page(text, {})), []);
@@ -119,11 +132,13 @@ test('names and texts of the map are escaped', () => {
   }
 });
 
-test('where a button lands: a marked part keeps the view it asks for, a shown line is in the drawing of what it is made of', () => {
+test('where a button lands: a marked part keeps the view it asks for, a shown line keeps the view', () => {
   assert.deepEqual(moved({ view: 'when', part: 'cart' }, { view: 'when', mark: 'cart', flow: 'order' }), { view: 'when', mark: 'cart', flow: 'order', part: undefined, line: undefined, step: undefined });
   assert.equal(moved({ view: 'io', part: 'cart' }, { mark: 'cart' }).view, 'made');
-  assert.equal(moved({ view: 'when' }, { line: 'a.b' }).view, 'made');
-  const map = parseMap(mapOf([flowOf('Order', [1])], [part('Cart', 'place: middle')]));
+  // "Show" keeps you where you are.
+  assert.equal(moved({ view: 'when', mark: 'cart' }, { line: 'a.b' }).view, 'when');
+  assert.equal(moved({ view: 'when', mark: 'cart' }, { line: 'a.b' }).mark, undefined);
+  const map = parseMap(mapOf([flowOf('Order', [1])], [part('Cart', 'place: middle', 'to Store: lost'), part('Store', 'place: middle')]));
   assert.equal(choiceIn(map, { view: 'when', flow: 'in no flow' }).flow, -1);
   assert.equal(choiceIn(map, { view: 'when', flow: 'order' }).flow, 0);
 });

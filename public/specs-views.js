@@ -7,7 +7,7 @@ import { drawingHtml, inReading } from './drawing-view.js';
 import { modulesOf, slugOf } from './map.js';
 import { esc, markdown } from './markdown.js';
 import { partMiddleHtml } from './part-middle.js';
-import { linePanelHtml, linesOf, markedPanelHtml, setOf, stepKey, stepOf } from './specs-panel.js';
+import { linePanelHtml, linesOf, looseLines, markedPanelHtml, setOf, stepKey, stepOf } from './specs-panel.js';
 import { ioOfProduct } from './view-io.js';
 import { whenOfProduct } from './view-when.js';
 
@@ -63,8 +63,8 @@ export function choiceIn(map, at = {}) {
   const named = (slug) => map.parts.find((p) => p.slug === slug) ?? null;
   const part = named(at.part);
   const marked = part ? null : named(at.mark);
-  // -1: the lines that are in no flow, instead of a flow.
-  const flow = at.flow === LOOSE ? -1 : Math.max(0, map.flows.findIndex((f) => flowKey(map, f) === at.flow));
+  // -1: the lines that are in no flow, instead of a flow. Not when the map has no such line any more.
+  const flow = at.flow === LOOSE && looseLines(map).length ? -1 : Math.max(0, map.flows.findIndex((f) => flowKey(map, f) === at.flow));
   const view = VIEWS.some(([id]) => id === at.view) ? at.view : 'made';
   return {
     view: part ? viewFor(view) : view,
@@ -81,8 +81,7 @@ export function moved(was, changes) {
   const at = { ...was, ...changes };
   if (changes.part) return { ...at, view: viewFor(changes.view ?? was.view), mark: undefined, line: undefined, step: changes.step };
   if (changes.mark) return { ...at, view: changes.view ?? 'made', part: undefined, line: undefined, step: undefined };
-  // A line is shown in the drawing of what the product is made of.
-  if (changes.line) Object.assign(at, { mark: undefined, view: 'made' });
+  if (changes.line) at.mark = undefined;
   // A step is where you look in one view of one part.
   if (!at.part || 'view' in changes) at.step = changes.step;
   return at;

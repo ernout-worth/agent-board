@@ -34,6 +34,12 @@ export function linesOf(map, slug) {
   });
 }
 
+/** The lines that are in no flow. A step number that no flow has is a mistake of the map: its line is one of them. */
+export function looseLines(map) {
+  const inFlows = new Set(map.flows.flatMap((f) => f.steps.map((s) => s.id)));
+  return map.links.filter((l) => !inFlows.has(l.step));
+}
+
 /** "Step 2 of 5: Address and day", for one step of the map, with its flow. Null: the line or the part is in no flow. */
 export function stepOf(map, id) {
   for (const [i, flow] of map.flows.entries()) {

@@ -1,6 +1,6 @@
 // "What happens when?" of the whole product: one flow at a time in the drawing, each step named at the part that does
 // it, and the flow step by step next to it. Also the lines that are in no flow. Text in, text out.
-import { setOf, stepKey, doersOf } from './specs-panel.js';
+import { setOf, stepKey, doersOf, looseLines } from './specs-panel.js';
 import { textLines } from './drawing.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
@@ -23,11 +23,10 @@ function noteOf(map, c, places, part, steps) {
 
 /** The lines of this flow, or with `loose` those of no flow, and the parts at their ends and at a step. */
 function shownOf(map, flow, loose) {
-  const inFlows = new Set(map.flows.flatMap((f) => f.steps.map((s) => s.id)));
   const ids = new Set(flow?.steps.map((s) => s.id));
-  const links = map.links.filter((l) => (loose ? !inFlows.has(l.step) : ids.has(l.step)));
+  const links = loose ? looseLines(map) : map.links.filter((l) => ids.has(l.step));
   const parts = new Set([...links.flatMap((l) => [l.from, l.to]), ...(loose ? [] : (flow?.steps ?? []).flatMap((s) => doersOf(map, s.id).map((p) => p.slug)))]);
-  return { links: new Set(links), parts, loose: map.links.filter((l) => !inFlows.has(l.step)) };
+  return { links: new Set(links), parts, loose: looseLines(map) };
 }
 
 /** The part that is marked and everything in it, the parts that take part, and the frames around them stand out. */
@@ -106,7 +105,8 @@ export function whenOfProduct(map, c, { places }) {
   return {
     caption,
     line: (road) => (road.links.some((l) => shown.links.has(l)) ? {} : null),
-    marks,
+    // A shown line marks the drawing instead: it and its two parts stand out, also when it is in another flow.
+    marks: c.line ? undefined : marks,
     // Only its own lines, also of a marked part.
     only: true,
     says: (slug) => (at.has(slug) ? noteOf(map, c, places, map.parts.find((p) => p.slug === slug), at.get(slug)) : undefined),
