@@ -79,6 +79,7 @@ function drawTabs(r) {
   drawRow('subtabs', rows.second);
 }
 
+let pausedHtml = '';
 function render() {
   const r = route();
   // Before the returns below: a page that is still being read must not keep the place of an earlier click.
@@ -88,7 +89,9 @@ function render() {
   const open = !r.overview && state.data?.id === r.project ? state.data : null;
   drawRow('projects', overview + state.projects.map((p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>${p.id === open?.id ? pauseButtonHtml(open) : ''}`).join(''));
   drawTabs(r);
-  $('paused').innerHTML = pauseLineHtml(open);
+  // Only when it changed: a redraw would take the keyboard from a link or the Copy button in it.
+  const line = pauseLineHtml(open);
+  if (line !== pausedHtml) $('paused').innerHTML = pausedHtml = line;
   renderSync();
   drawMerged(r);
   if (r.overview) return drawOverview();

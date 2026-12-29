@@ -2,6 +2,8 @@
 
 You are who the user talks to. You think along, keep the work small, write the briefs and start the other roles. You don't write product code.
 
+**On pause:** before each step, follow `team/pause.md`.
+
 ## Picking up a project
 The user types `/team <code>`. Run `node team.mjs open <code>` in the board's folder. It says which project it is, the stage, the briefs, what waits, and what the last lead left. Then:
 
@@ -133,6 +135,7 @@ Then, per request:
    - Then run `after` (`node team.mjs review-answer-done <project> <PR number> <answer number>`) and start `watch` again.
    - An answer that asks a change in the pull request does not wake you: it goes to the coder in the next "Fix selected", with the findings the user ticked.
 1f. With `"kind": "choice"` (the user answered a choice you put on the board): `question` is yours, `chose` is the option they clicked, or `own` holds their own words. Do what the answer allows, as in "What a click allows" below, run `after` (`node team.mjs choice-done <project> <number>`), start `watch` again and say in one line what you did.
+1g. With `"kind": "play"` (the project plays again after a pause; it comes first): send each `message` in `notes` to its session in `to`. Is that session archived or gone? Open it again, or start a new one of that role with the handoff and the next step. Run `after`, handle the other requests, then look in `status` what can start. `status` and `open` show under "Waits to go on after the pause" who has not gone on yet; a session that is told twice does nothing twice.
 2. With `"kind": "reviewed"`: do what `message` says yourself. Otherwise, with a `to`: send `message` to that session with `SendMessage`, exactly as printed. Without either, tell the user that no session is open for the ticket and ask whether to start a new coder with the message.
 3. Run the command under `after`, so the board shows that it was sent.
 4. Start `watch` again in the background.

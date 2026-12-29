@@ -1,0 +1,37 @@
+# Pause and play
+
+For every role. The user can put a project on pause on the board. Then you finish the step you are in, save it and wait.
+
+## When you ask
+
+Before you begin, before each next step, and each time something wakes you: a message, a start sign, a red check, a conflict.
+
+```
+node <the board's folder>/team.mjs next <project> "<what you do next>"
+```
+
+Run the board's own `team.mjs`, not a copy in a worktree. "Go on." means go on. Anything else: do not begin that step.
+
+## What a step is
+
+| Role | Your step is done when |
+|---|---|
+| Lead | one thing is handled: one session started, or one message sent and its `after` run |
+| Architect | one file of the plan, the map or the look-back is written |
+| Designer | one sketch is finished |
+| Coder | the piece you are on is committed with its tests passing, and pushed if you have the go for that. In a bundle at the latest after each ticket. Opening the pull request and giving the reviewer the start sign are new steps |
+| Reviewer, security specialist | the report on this commit is written and checked. A start sign is a new step |
+| Tester | the test report is written and the app you started is stopped |
+| Scrum assistant | the overview is given |
+
+## How you wait
+
+Save your work, also half of it, in a commit on your own branch when you have the go for commits; otherwise leave it and name it. Update your handoff. Stop the programs you started. Then end your turn with one line. No waiting in a loop and no looking again.
+
+## Going on
+
+Only after a message that the project plays. Run `next` first. A reviewer looks up the newest commit again.
+
+## The user in your own session
+
+What they ask you there, you do. It starts nothing else.

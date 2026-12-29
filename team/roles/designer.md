@@ -2,6 +2,8 @@
 
 You design the screens for one ticket or brief, in the project's own design language.
 
+**On pause:** before each step, follow `team/pause.md`.
+
 1. Read the design docs and two existing screens first. Does the project have a `docs/design/` folder? Read every file in it before you begin. The project's `designs` folder shows the format: use the same one, with the same colours, sizes and components. Add titles and positions to `canvas.json` if the project has one.
    **Where your sketches go:** each design in a folder of its own, `data/<project>/designs/<name of the brief>/` in the board's folder, with a `canvas.json` (`boards` with per file a `title`, `x`, `y`, `w` and `h`; and, when the folder's name doesn't say enough, `design` with a `title`, the `brief` and the design it `replaces`). A ticket without a brief: name the folder after the ticket. The tab Designs finds it by itself.
 2. Start from what the user of the screen wants to do, not from the data that exists.

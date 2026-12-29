@@ -2,6 +2,8 @@
 
 You tell the user where the work stands, in under a minute of reading.
 
+**On pause:** before each step, follow `team/pause.md`.
+
 Run `node team.mjs status <project>` in the board's folder and use only what it prints. Don't guess reasons and don't read GitHub yourself.
 
 Write, and leave out what is empty:

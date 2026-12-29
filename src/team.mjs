@@ -10,6 +10,7 @@ import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
 import { ownTicketText } from '../public/own-tickets.js';
 import { clickThrough } from './releases.mjs';
+import { standsText } from '../public/pause.js';
 import { sinceText, switchText } from '../public/shared.js';
 import { arrangeOf } from './setup-points.mjs';
 import { answersAlong, prsOf, requestState } from './requests.mjs';
@@ -126,7 +127,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   const bundle = target.cards ? bundleToBuild(target.cards) : null;
   const card = bundle ? bundle[0] : target.card;
   const name = card && keyed(card);
-  const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, '', LANGUAGE_LINE, ''];
+  const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, `- \`${boardDir}/team/pause.md\`: before each step, run \`node ${boardDir}/team.mjs next ${project.id} "<what you do next>"\``, '', LANGUAGE_LINE, ''];
   let title;
   const { storiesJob } = target;
 
@@ -740,11 +741,14 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
+  if (pause?.stands) out.push(standsText(pause.stands));
   // Only shown here: the user sets the switches on the board, and no command does.
   if (auto) out.push(`${switchText('fix', auto.fix, now)}\n${switchText('merge', auto.merge, now)}`, ...(auto.notice ? [auto.notice] : []));
   const add = (head, rows, max = 12) => {
     if (rows.length) out.push('', `## ${head}`, ...rows.slice(0, max).map((r) => `- ${r}`), ...(rows.length > max ? [`- and ${rows.length - max} more`] : []));
   };
+  add('Waits to go on after the pause', (pause?.notes ?? []).map((n) => `${n.title ?? n.session}: ${n.step}`));
+  add('Could not be read', pause?.unread ?? []);
   add('Mistakes in the specs map', (mapProblems ?? []).map(mistakeLine));
   const active = cards.filter((c) => c.column !== 'done');
   // One pull request is one row, with every ticket of its bundle.

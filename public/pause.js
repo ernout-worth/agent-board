@@ -2,7 +2,7 @@
 // tabs, and the click. On pause nothing new starts, and only these buttons pause and play.
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
-import { $, hooks, route, sinceText, state, SWITCH_NAMES } from './shared.js';
+import { $, hooks, refTo, route, sayHtml, sinceText, state, SWITCH_NAMES } from './shared.js';
 
 export const pauseMarkHtml = (pause, now) => (pause?.paused ? markHtml('later', `On pause${pause.since ? ` since ${sinceText(pause.since, now)}` : ''}`) : '');
 
@@ -16,11 +16,38 @@ function waits(auto) {
   return on.length ? ` ${on.join(' and ')} ${on.length > 1 ? 'wait' : 'waits'} too.` : '';
 }
 
-/** The line under the tabs of a project on pause; nothing while it plays. No amber: a pause asks nothing of the user. */
+const many = (n) => (n === 1 ? '1 is finishing its step' : `${n} are finishing their step`);
+const STILL = 'Stands still: nobody is at work.';
+
+/** Who is still at work, in words. `name` draws one session; `status` uses the titles as they are. */
+export function standsText(stands, name = (s) => s.title) {
+  if (stands.kind === 'still') return STILL;
+  if (stands.kind === 'work') return `${many(stands.at.length)}: ${stands.at.map(name).join(', ')}.`;
+  return `Can’t tell whether it stands still: ${stands.why}.`;
+}
+
+function standsHtml(stands) {
+  if (!stands) return '';
+  if (stands.kind === 'still') return ` ${markHtml('holds', STILL)}`;
+  if (stands.kind === 'unknown') return ` ${esc(standsText(stands))}`;
+  return ` ${standsText(stands, (s) => `<a href="${esc(s.link)}">${esc(s.title)}</a>`)}`;
+}
+
+/** The same without the titles, for Overview. */
+export function standsShortHtml(stands) {
+  if (!stands) return '';
+  if (stands.kind === 'still') return ` ${markHtml('holds', 'Stands still')}`;
+  return ` <span class="muted">${stands.kind === 'work' ? `${stands.at.length} finishing` : 'Can’t tell'}</span>`;
+}
+
+/** The line under the tabs: what a pause means and who is still at work, or after Play that the lead has not picked it up. */
 export function pauseLineHtml(d, now) {
   const { pause } = d ?? {};
-  if (!pause?.paused) return '';
-  return `<p class="pause-line">${pauseMarkHtml(pause, now)} Nothing new starts. What an agent is doing now it finishes. What you choose is kept until Play, and you can still merge.${waits(d.auto)}${pause.notice ? ` ${esc(pause.notice)}` : ''}</p>`;
+  const unread = (pause?.unread ?? []).map((line) => ` ${esc(line)}`).join('');
+  // No amber: a pause asks nothing of the user.
+  if (pause?.paused) return `<p class="pause-line">${pauseMarkHtml(pause, now)} Nothing new starts. What an agent is doing now it finishes. What you choose is kept until Play, and you can still merge.${waits(d.auto)}${pause.notice ? ` ${esc(pause.notice)}` : ''}${standsHtml(pause.stands)}${unread}</p>`;
+  if (pause?.playWaits) return `<div class="pause-line"><p>The lead has not picked up Play yet. Is no chat with the lead open? Paste this in a new session in Claude desktop, in the agent-board folder.${unread}</p>${sayHtml(`/team ${refTo(d)}`)}</div>`;
+  return unread ? `<p class="pause-line">${unread.trim()}</p>` : '';
 }
 
 // The projects a click is on its way for. Not `disabled`: a button that is disabled loses the keyboard.

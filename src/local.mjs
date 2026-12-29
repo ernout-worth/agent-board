@@ -99,19 +99,10 @@ export function projectOf(path, dirs) {
 }
 
 /**
- * Which project each chat that waits belongs to: exactly one, or none. A chat is a session the user started himself.
- * It belongs to the project where most of the sessions it started run (archived ones count too). Equal counts: the project
- * it runs in itself, if that is one of the tied ones, otherwise none. It started none in any project: the project it runs in.
- * `all` are the sessions as `readSession` gives them, `dirs` the folders of all projects. Returns a Map from a folder in `dirs`
- * to its chats, newest first. A screen over all projects can use this as it is.
+ * The one project each session counts for, as a function of the session: a folder in `dirs`, or null. A session that was
+ * started counts where it runs; a chat of the user where most of the sessions it started run (see `chatsByProject`).
  */
-export function chatsByProject(all, dirs) {
-  const seen = new Map();
-  for (const s of all) {
-    if (!s?.id) continue;
-    const old = seen.get(s.id);
-    if (!old || s.lastActivityAt > old.lastActivityAt) seen.set(s.id, s);
-  }
+function ownersOf(seen, dirs) {
   const homeOf = (s) => projectOf(s.originCwd, dirs) ?? projectOf(s.cwd, dirs);
   const started = new Map(); // chat id -> Map(project folder -> how many of its sessions run there)
   for (const s of seen.values()) {
@@ -121,17 +112,30 @@ export function chatsByProject(all, dirs) {
     counts.set(home, (counts.get(home) ?? 0) + 1);
     started.set(s.spawnedBy, counts);
   }
+  return (s) => {
+    const own = homeOf(s);
+    const counts = !s.spawnedBy && started.get(s.id);
+    if (!counts) return own;
+    const most = Math.max(...counts.values());
+    const top = [...counts].filter(([, n]) => n === most).map(([d]) => d);
+    return top.length === 1 ? top[0] : top.includes(own) ? own : null;
+  };
+}
+
+/**
+ * Which project each chat that waits belongs to: exactly one, or none. A chat is a session the user started himself.
+ * It belongs to the project where most of the sessions it started run (archived ones count too). Equal counts: the project
+ * it runs in itself, if that is one of the tied ones, otherwise none. It started none in any project: the project it runs in.
+ * `all` are the sessions as `readSession` gives them, `dirs` the folders of all projects. Returns a Map from a folder in `dirs`
+ * to its chats, newest first. A screen over all projects can use this as it is.
+ */
+export function chatsByProject(all, dirs) {
+  const seen = byId(all);
+  const ownerOf = ownersOf(seen, dirs);
   const result = new Map(dirs.map((d) => [d, []]));
   for (const s of seen.values()) {
     if (s.spawnedBy || !s.waitsFor) continue;
-    const own = homeOf(s);
-    let owner = own;
-    const counts = started.get(s.id);
-    if (counts) {
-      const most = Math.max(...counts.values());
-      const top = [...counts].filter(([, n]) => n === most).map(([d]) => d);
-      owner = top.length === 1 ? top[0] : top.includes(own) ? own : null;
-    }
+    const owner = ownerOf(s);
     if (owner) result.get(owner).push({ id: s.id, title: s.title, link: s.link, lastActivityAt: s.lastActivityAt, line: s.waitsFor });
   }
   for (const list of result.values()) list.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
@@ -147,9 +151,30 @@ export const QUIET_AFTER = 30 * 60_000;
  * anything else counts as at work, until the session has been quiet for QUIET_AFTER.
  */
 export function atWork(s, now) {
+  return turnOf(s, now) === 'work';
+}
+
+/** 'work' while in a turn, 'silent' when the turn never ended and nothing is said for QUIET_AFTER, null otherwise. */
+function turnOf(s, now) {
   const { turnEdgeAt = 0, userAt = 0 } = s.work ?? {};
-  if (s.isArchived || now - s.lastActivityAt > QUIET_AFTER) return false;
-  return !(turnEdgeAt > userAt && s.lastActivityAt - turnEdgeAt < 1000);
+  if (s.isArchived || (turnEdgeAt > userAt && s.lastActivityAt - turnEdgeAt < 1000)) return null;
+  return now - s.lastActivityAt > QUIET_AFTER ? 'silent' : 'work';
+}
+
+/**
+ * The sessions that are in a turn, of every role and the chat of the lead: a Map from a folder in `dirs` to
+ * [{ id, title, link, lastActivityAt, state }], `state` 'work' or 'silent'. Each session is under one project at most.
+ */
+export function workByProject(all, dirs, now = Date.now()) {
+  const seen = byId(all);
+  const ownerOf = ownersOf(seen, dirs);
+  const result = new Map(dirs.map((d) => [d, []]));
+  for (const s of seen.values()) {
+    const state = turnOf(s, now);
+    const owner = state && ownerOf(s);
+    if (owner) result.get(owner).push({ id: s.id, title: s.title, link: s.link, lastActivityAt: s.lastActivityAt, state });
+  }
+  return result;
 }
 
 /** One file per session: the newest, when the app keeps more than one for the same id. */
@@ -222,16 +247,26 @@ export function sessionsOf(all, projectDir, dirs = [projectDir]) {
   const allDirs = dirs.includes(projectDir) ? dirs : [...dirs, projectDir];
   // That a session waits for an answer goes along as yes or no, never the line itself.
   const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, work, ...s }) => ({ ...s, waiting: Boolean(waitsFor) }));
-  return { sessions, chats: chatsByProject(all, allDirs).get(projectDir) };
+  return { sessions, chats: chatsByProject(all, allDirs).get(projectDir), inTurn: workByProject(all, allDirs).get(projectDir) };
 }
 
-export async function readSessions(projectDir, dirs) {
+/** Every session on this computer, and when the newest file that could not be read was changed (0 when all were). */
+export async function readAllSessions() {
   const roots = await sessionRoots();
   const lists = await Promise.all(roots.map(async (root) => (await readdir(root, { recursive: true }).catch(() => [])).map((n) => join(root, n))));
   const files = lists.flat().filter((n) => /[\\/]local_[\w-]+\.json$/.test(n));
-  const all = await Promise.all(files.map((n) => readSession(n).catch(() => null)));
+  let unreadAt = 0;
+  const all = await Promise.all(files.map((n) => readSession(n).catch(async () => {
+    unreadAt = Math.max(unreadAt, await stat(n).then((s) => s.mtimeMs, () => 0));
+    return null;
+  })));
+  return { all, unreadAt };
+}
+
+export async function readSessions(projectDir, dirs) {
+  const { all, unreadAt } = await readAllSessions();
   // Not found, or not one file could be read: either way the board does not know the sessions.
-  return { ...sessionsOf(all, projectDir, dirs), reviewSessions: reviewSessionsOf(all, projectDir), found: all.some(Boolean) };
+  return { ...sessionsOf(all, projectDir, dirs), reviewSessions: reviewSessionsOf(all, projectDir), found: all.some(Boolean), unreadAt };
 }
 
 /**
