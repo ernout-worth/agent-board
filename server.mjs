@@ -43,7 +43,7 @@ import { createRecorder } from './src/recorder.mjs';
 import { createSwitches, noteSent, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses } from './src/pause.mjs';
-import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal } from './src/project.mjs';
+import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, setAutoMerge } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -211,9 +211,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !(gh.stale ?? gh.error)) });
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
+  const blocked = !demo && problems.length > 0;
   // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
   const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null, ownTickets: demo ? demo.ownTickets(project.id) : null,
-    blocked: !demo && problems.length > 0, failed: await stuckOf(project), pause });
+    blocked, failed: await stuckOf(project), pause });
   notices.push(...fixing.notices);
   // Before any click or request of this round can write over a request that was sent (D95).
   if (!demo) notices.push(...(await noteSent(here, project.id, local.fixes)));
@@ -222,12 +223,14 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   notices.push(...planBundles(board.cards, local.plans));
   // Which pull requests the lead advised to merge later (AB-206).
   notices.push(...holdWaits(board.cards, local.waits).map((circle) => circle.notice));
+  // Whether each may merge by itself, and why not (D76). The board merges nothing by itself yet.
+  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, blocked });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {
     // Which report the page shows: a click for another one is refused.
     if (card.pr) Object.assign(card, { reportSeen: seen(card.report, card.reviewerWork), securitySeen: seen(card.securityReport, card.securityWork) });
-    if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
+    if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report, card.fix);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
   return {
@@ -504,8 +507,7 @@ async function act(project, number, action, body) {
     else await writeFix(here, project.id, fix);
     return { message: 'Asked for.' };
   }
-  const why = mergeBlocks(pr, report);
-  if (card.fix && card.fix.kind !== 'reviewed') why.push('A fix was asked for on this commit.');
+  const why = mergeBlocks(pr, report, card.fix);
   if (why.length) throw new Refused(why.join(' '));
   try {
     if (demo) demo.merge(number);

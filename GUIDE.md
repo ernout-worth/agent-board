@@ -204,7 +204,7 @@ Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or 
 
 ## Decide
 
-In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** still says **Coming later**, so merging stays your click.
+In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** still says **Coming later**, so merging stays your click. In the demo you can turn it on and see what it will do: a card in that column then says **Goes by itself** or **Held**. **Held** means the board leaves that merge to you, and the ticket says why, above **Your decision**: for example an open question, also one you answered, or a sensitive ticket. The merge button keeps working as always.
 
 With **Pause**, next to the name of a project and on Overview, you stop it: from then on nothing new starts there and the board sends nothing back by itself, while what an agent is doing it finishes. What you choose is kept, and you can still merge. **Play** lets everything go on with the switches as they stood, and only you press these two buttons.
 
@@ -228,7 +228,7 @@ A ticket in **Your review** is waiting for you. Click it. At the top, **What it 
 
 Want to know more? Below the choice are two folds. **Details** has the pull request, the reports, what it waits on and the ticket. **Notes for the agent** has the code, the texts for the pull request, what was checked and the sessions; you don't need it to decide.
 
-The board shows one verdict on the whole pull request: it says **Would not merge yet**, with the reason, when the security report has an important point open, also when the reviewer would merge it. It stays red while that report is about an older commit or can't be read. In a project with the security specialist on, such a ticket waits in **Pre-review** for a new report, without the merge button; on GitHub you can still merge. Without the specialist it stays in **Your review**, and you can still merge. That choice is yours.
+The board shows one verdict on the whole pull request: it says **Would not merge yet**, with the reason, when the security report has an important point open, also when the reviewer would merge it. It stays red while that report is about an older commit or can't be read. In a project with the security specialist on, a pull request for a sensitive ticket, or one that changes a dependency, waits in **Pre-review** for a security report, and again after new commits, without the merge button; on GitHub you can still merge. Without the specialist it stays in **Your review**, and you can still merge. That choice is yours.
 
 - **Important:** should be fixed before you say yes.
 - **Minor:** real, but it can wait.

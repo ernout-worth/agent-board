@@ -707,6 +707,9 @@ export const waitingAnswers = (briefs, bySlug, approvals = {}) => [
 const label = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
 const DAY = 86_400_000;
 
+/** "goes by itself." or "held: " with the reasons, as `status` says it. '' with auto-merge off, or on a card that has nothing to merge. */
+const mergeText = (merge) => (!merge?.on ? '' : merge.blocks.length ? `held: ${merge.blocks.map((b) => b.text).join(' ')}` : 'goes by itself.');
+
 /** How many ADRs and design rules have no short version, and how many say no part. Nothing for a project without them. */
 export function documentRows(tabs = [], mapText = '', unread = null) {
   if (unread) return [`Could not read the documents, so it is not known which lack a short version or a part: ${unread}`];
@@ -757,6 +760,8 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   };
   // Which attempt of auto-fix a ticket is at, in the words of the board (D90).
   const attempt = (c) => (c.autoFix ? ` ${autoFixText(c)}.` : '');
+  // What auto-merge does with it, only with that switch on (D76).
+  const merges = (c) => { const said = mergeText(c.autoMerge); return said ? ` Auto-merge: ${said}` : ''; };
   const own = (c) => { const said = ownTicketText(c); return said ? ` ${said}` : ''; };
   add('Waiting for the user', [
     ...rows(active.filter((c) => c.noLead)).map((c) => `${all(c)}:${attempt(c)} ${c.noLead} ${c.pr.url}`),
@@ -764,13 +769,13 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
       // What security does to the verdict, in the words the board shows.
       const why = verdictOf(c)?.why;
       const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${c.advisedWait.reason}` : '';
-      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised} ${c.pr.url}`;
+      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised}${merges(c)} ${c.pr.url}`;
     }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);
   add('Advice to wait that goes round, so it counts for none of them. End one: node team.mjs wait <project> <PR number> off', adviceRound);
-  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => waitsLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)} ${c.pr.url}`));
+  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => waitsLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)}${merges(c)} ${c.pr.url}`));
   add('Brief with the lead, not waiting for the user', active.filter(leads).map((c) => {
     const b = briefs.find((x) => `brief-${x.slug}` === c.id);
     const approved = !b || briefState(b).kind === 'approved';

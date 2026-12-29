@@ -475,6 +475,7 @@ async function graphql(query, vars, account) {
 const ISSUE = 'number title url state stateReason body createdAt updatedAt closedAt labels(first:20){nodes{name}} subIssues(first:50){nodes{number repository{nameWithOwner}}}';
 
 const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
+  files(first:100){pageInfo{hasNextPage} nodes{path changeType}}
   closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
   commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{
     ... on CheckRun{name conclusion status detailsUrl startedAt checkSuite{workflowRun{event workflow{name}}}}
@@ -519,8 +520,19 @@ const toIssue = (i) => ({
   subIssues: i.subIssues.nodes.map((s) => ({ repo: s.repository.nameWithOwner, number: s.number })),
 });
 
-const toPr = (repo) => ({ headRefName, headRefOid, closingIssuesReferences, commits, ...p }) => ({
+/**
+ * The paths a pull request changes, at most 100. `filesComplete` is false when there are more, or when GitHub did not say.
+ * GitHub gives no old path of a file that was moved, so `filesMoved` says there is one: it can come from anywhere.
+ */
+const filesOf = (files, changed) => ({
+  files: (files?.nodes ?? []).map((f) => f.path),
+  filesComplete: files?.pageInfo?.hasNextPage === false && !(files.nodes.length < changed),
+  filesMoved: (files?.nodes ?? []).some((f) => f.changeType === 'RENAMED'),
+});
+
+const toPr = (repo) => ({ headRefName, headRefOid, closingIssuesReferences, commits, files, ...p }) => ({
   ...p,
+  ...filesOf(files, p.changedFiles),
   branch: headRefName,
   headSha: headRefOid,
   closes: closingIssuesReferences.nodes

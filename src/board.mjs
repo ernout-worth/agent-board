@@ -127,12 +127,24 @@ export function checksState(checks = []) {
 /** A report only counts for the commit it was written about. */
 export const reportIsCurrent = (report, pr) => Boolean(report && pr && report.headSha === pr.headSha);
 
+/** The names of files that say what comes from outside: a package, a base image, another repository. In any folder. */
+const DEPENDENCY_FILES = new RegExp(`^(?:${[
+  'package\\.json', 'package-lock\\.json', 'npm-shrinkwrap\\.json', 'yarn\\.lock', 'pnpm-lock\\.yaml', 'bun\\.lockb',
+  'requirements.*\\.txt', 'Pipfile(?:\\.lock)?', 'pyproject\\.toml', 'poetry\\.lock', 'uv\\.lock', 'setup\\.(?:py|cfg)',
+  'Gemfile(?:\\.lock)?', 'go\\.(?:mod|sum)', 'Cargo\\.(?:toml|lock)', 'composer\\.(?:json|lock)', 'pom\\.xml', 'build\\.gradle(?:\\.kts)?',
+  '.*\\.csproj', 'packages\\.config', 'packages\\.lock\\.json', 'Directory\\.Packages\\.props',
+  '(?:.*\\.)?Dockerfile', 'Containerfile', '(?:docker-)?compose.*\\.ya?ml', '\\.gitmodules',
+].join('|')})$`, 'i');
+
+/** Whether an open pull request changes a dependency. When not all its files are known, the board counts it as one that does. */
+export const changesDependency = (pr) => pr?.state === 'OPEN' && (pr.filesComplete !== true || (pr.files ?? []).some((path) => DEPENDENCY_FILES.test(path.split('/').pop())));
+
 /**
  * Whether a security review belongs to a pull request (D59b). Only in a project with the security role on: then for a sensitive
- * ticket, or when the security specialist has a session or a report for it already. With the role off nothing waits, also not
- * for what is there. The one place that asks: the column and the ticket's panel go by it.
+ * ticket or a change to a dependency, or when the security specialist has a session or a report for it already. With the role off
+ * nothing waits, also not for what is there. The one place that asks: the column and the ticket's panel go by it.
  */
-export const securityBelongs = ({ sensitive, roleOn, sessions, report, unreadable }) => Boolean(roleOn && (sensitive || sessions.length || report || unreadable));
+export const securityBelongs = ({ sensitive, roleOn, dependency = false, sessions, report, unreadable }) => Boolean(roleOn && (sensitive || dependency || sessions.length || report || unreadable));
 
 export function columnFor({ issue, pr, sessions, report, fix, securityReview = false, securityReport = null }) {
   const labels = issue?.labels ?? [];
@@ -223,7 +235,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       .sort((a, b) => (b.state === 'OPEN') - (a.state === 'OPEN') || b.number - a.number);
 
   // `sensitive` is true when any ticket of the pull request is: a bundle is reviewed and merged as one.
-  const securityFor = (pr, sensitive) => securityBelongs({ sensitive, roleOn: securityRole, sessions: securityOf(pr), report: pr ? security[pr.number] : null, unreadable: Boolean(pr) && unreadableSecurity.includes(String(pr.number)) });
+  const securityFor = (pr, sensitive) => securityBelongs({ sensitive, roleOn: securityRole, dependency: changesDependency(pr), sessions: securityOf(pr), report: pr ? security[pr.number] : null, unreadable: Boolean(pr) && unreadableSecurity.includes(String(pr.number)) });
 
   // A report from the app or an idea is no card until it is a ticket; they have their own tab.
   const cards = issues
@@ -236,7 +248,9 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       const own = matchSessions(sessions, { key, number: issue.number, branches: mine.map((p) => p.branch) });
       const report = pr ? reports[pr.number] ?? null : null;
       const dependsOn = parseDependencies(issue.body).map(describe);
-      const securityReview = securityFor(pr, isSensitive(issue) || Boolean(pr && ticketsOf.get(pr).some((n) => isSensitive(byNumber.get(n)))));
+      // Every issue the pull request belongs to counts, also one that has no card or shows a newer pull request.
+      const prSensitive = Boolean(pr && ticketsOf.get(pr).some((n) => isSensitive(byNumber.get(n))));
+      const securityReview = securityFor(pr, isSensitive(issue) || prSensitive);
       const column = columnFor({ issue, pr, sessions: own, report, fix: fixFor(pr), securityReview, securityReport: pr ? security[pr.number] : null });
       return {
         id: String(issue.number),
@@ -267,6 +281,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         reviewAnswers: pr ? reviewAnswers[pr.number] ?? [] : [],
         outcomes: pr ? outcomes[pr.number] ?? [] : [],
         sensitive: isSensitive(issue),
+        ...(prSensitive && { prSensitive }),
         ...(securityReview && { securityReview }),
         // Only on a project with modules on its map.
         ...(about && { parts: partsOf(issue.body, about.map) }),

@@ -362,6 +362,9 @@ button.link-like:hover { background: none; }
 .note-fold textarea { width: calc(100% - 1.25rem); }
 /* After "Fix selected": what was asked, where the request is. */
 .fix-status { display: grid; gap: .4rem; }
+/* Whether the board merges it by itself (AB-76). */
+.auto-merge { border-left: 4px solid var(--edge); padding-left: .75rem; margin-top: .75rem; }
+.auto-merge ul { padding-left: 1.3rem; display: grid; gap: .2rem; margin-top: .3rem; }
 .fix-status ul { padding-left: 1.3rem; display: grid; gap: .2rem; }
 /* The two folds under the choice of a review: everything else, and what an agent needs. */
 .more-fold { border-top: 1px solid var(--line); margin-top: 1.5rem; }

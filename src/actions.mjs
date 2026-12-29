@@ -6,20 +6,93 @@ import { privateOnly } from './private-only.mjs';
 import { cleanStars, otherStars, sameLabel, starLabelArgs, starName } from './stars.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
 import { conflictBase, conflictTitle, fixAnswers, hasOptions, openSecurityOf, placeOf } from '../public/review.js';
-import { ticketsText } from '../public/decision.js';
+import { ticketsText, verdictOf } from '../public/decision.js';
+import { reportProblems } from './team.mjs';
 
-/** Why a PR can't be merged from the board. Empty means it can. */
-export function mergeBlocks(pr, report) {
-  if (pr.state !== 'OPEN') return [pr.state === 'MERGED' ? 'The PR is already merged.' : 'The PR is closed.'];
+/** What holds the button, each with a short fixed name: `mergeBlocks` gives the sentences, `autoMergeBlocks` starts with them. */
+function buttonBlocks(pr, report, fix) {
+  if (pr.state !== 'OPEN') return [pr.state === 'MERGED' ? { id: 'merged', text: 'The PR is already merged.' } : { id: 'closed', text: 'The PR is closed.' }];
   const why = [];
-  if (pr.isDraft) why.push('The PR is still a draft.');
-  if (!report) why.push('There is no review report yet.');
-  else if (!reportIsCurrent(report, pr)) why.push('The report is about an older commit. The newest one needs a review first.');
+  const add = (id, text) => why.push({ id, text });
+  if (pr.isDraft) add('draft', 'The PR is still a draft.');
+  if (!report) add('no-report', 'There is no review report yet.');
+  else if (!reportIsCurrent(report, pr)) add('old-report', 'The report is about an older commit. The newest one needs a review first.');
   const checks = checksState(pr.checks);
-  if (checks === 'fail') why.push('A check fails.');
-  if (checks === 'running') why.push('The checks are still running.');
-  if (checks === 'none') why.push('No checks ran on this PR.');
-  if (pr.mergeable === 'CONFLICTING') why.push('The PR conflicts with the branch it goes into.');
+  if (checks === 'fail') add('checks-fail', 'A check fails.');
+  if (checks === 'running') add('checks-running', 'The checks are still running.');
+  if (checks === 'none') add('no-checks', 'No checks ran on this PR.');
+  if (pr.mergeable === 'CONFLICTING') add('conflict', 'The PR conflicts with the branch it goes into.');
+  if (fix && fix.kind !== 'reviewed') add('fix', 'A fix was asked for on this commit.');
+  return why;
+}
+
+/** Why a PR can't be merged from the board. Empty means it can. `fix` is the request on this commit, as the card has it. */
+export const mergeBlocks = (pr, report, fix = null) => buttonBlocks(pr, report, fix).map((b) => b.text);
+
+const openOf = (report, severity) => (Array.isArray(report?.findings) ? report.findings : []).filter((f) => f?.severity === severity && f.status !== 'resolved');
+/** A path as GitHub gives it, or as docs/releases.md has it: without "./" in front and a slash at the end. */
+const plainPath = (path) => String(path).replace(/^(?:\.?\/)+|\/+$/g, '').replace(/^\.$/, '');
+const isUnder = (path, folder) => folder === '' || path === folder || path.startsWith(`${folder}/`);
+
+/**
+ * Why the board doesn't merge this pull request by itself: [{ id, text }]. Empty means it may (D76). Pure: everything it goes by is given.
+ * `text` is the sentence on the board, `id` a fixed name. In doubt there is always a reason. The button goes by `mergeBlocks` alone.
+ * `cards` are all cards of the board: a pull request can stand on more than one. `goesBack` says auto-fix sends it to the coder,
+ * `attempts` are its attempts of auto-fix as saved, `pause` is that of the project, `environments` those of docs/releases.md.
+ * `unread`: the board could not read something it needs. `sensitiveSeen` are the numbers of the tickets that were ever
+ * sensitive, and `tried` how often the board tried to merge this commit.
+ */
+export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], unread = false, sensitiveSeen = [], tried = 0 } = {}) {
+  const { pr, report, securityReport } = card;
+  const why = buttonBlocks(pr, report, card.fix);
+  if (pr.state !== 'OPEN') return why;
+  const add = (id, text) => why.push({ id, text });
+
+  if (!['MERGEABLE', 'CONFLICTING'].includes(pr.mergeable)) add('conflict-unknown', "GitHub hasn't said yet whether it conflicts.");
+
+  // The reviewer's report. What is wrong with its verdict is said by the verdict and the important finding themselves.
+  if (report) {
+    if (reportIsCurrent(report, pr) && reportProblems(report, pr).some((p) => !p.startsWith('"wouldMerge"'))) add('incomplete', 'The review report is not complete.');
+    if (typeof report.wouldMerge !== 'boolean') add('no-verdict', 'The report has no verdict.');
+    else if (!report.wouldMerge) add('verdict', 'The reviewer would not merge it yet.');
+    if (openOf(report, 'important').length) add('important', 'An important finding is still open.');
+    // An answer doesn't count: any program can write one. The reviewer sets the question to resolved.
+    if (openOf(report, 'question').length) add('question', 'The report asks you a question. Merge it yourself once you have answered.');
+  }
+
+  // Security. What the specialist left counts also with the role off: then the card doesn't wait for it, but the board merges nothing past it.
+  const belongs = card.securityReview || securityReport || card.securitySessions?.length || card.securityUnreadable;
+  if (belongs && (card.securityUnreadable || !securityReport || reportProblems(securityReport, pr, { security: true }).length)) add('security-report', 'Waits for the security report.');
+  const security = verdictOf(card);
+  if (!card.securityUnreadable && security?.why) add('security-important', security.why);
+  if (openOf(securityReport, 'question').length) add('security-question', 'The security report asks you a question. Merge it yourself once you have answered.');
+
+  if (!card.reviewers?.length) add('reviewer', "The board can't see the reviewer's session for this report.");
+
+  const same = cards.filter((c) => c.pr?.number === pr.number || c.otherPrs?.some((p) => p.number === pr.number));
+  const tickets = same.filter((c) => c.number != null);
+  const numbers = new Set([...tickets.map((c) => c.number), ...(pr.closes ?? [])]);
+  if (!tickets.length) add('no-ticket', "This pull request has no ticket, so the board can't tell whether it is sensitive.");
+  if ([card, ...same].some((c) => c.sensitive || c.prSensitive) || sensitiveSeen.some((n) => numbers.has(n))) add('sensitive', 'The ticket is marked sensitive.');
+
+  if (goesBack) add('goes-back', 'It goes back to the coder first.');
+  if (pause.paused) add('paused', 'The project is on pause: the board merges nothing until Play.');
+  if (attempts.some((a) => a.headSha === pr.headSha && a.withdrawn)) add('withdrawn', "You withdrew the board's request on this commit, so this one is yours to merge.");
+  if (card.fix?.kind === 'reviewed') add('reviewed', 'You said your own review is done. The lead reads your comments first.');
+
+  const waits = new Set(same.flatMap((c) => c.waitsOn ?? []).map((d) => d.key ?? d.ref));
+  if (waits.size) add('waits', `Waits on ${[...waits].join(', ')}: merge that first.`);
+  if (card.advisedWait) add('advised', `The advice is to wait for ${card.advisedWait.ref}.`);
+  const left = tickets.filter((c) => c.wontClose).map((c) => `#${c.number}`);
+  if (left.length) add('closes', `It doesn't say Closes ${left.join(', ')}, so the ticket stays open after the merge.`);
+
+  if (/^[\s>*_-]*Built from\b[*_]*:/im.test(pr.body ?? '')) add('build', 'This is a build: it rolls out.');
+  const files = (pr.files ?? []).map(plainPath);
+  for (const env of environments) if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
+  if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
+  if (pr.filesComplete !== true || pr.filesMoved) add('files', "The board can't see all files of this pull request.");
+  if (tried) add('tried', 'The board already tried to merge this commit.');
+  if (unread) add('unread', "The board can't read everything it needs to decide this.");
   return why;
 }
 

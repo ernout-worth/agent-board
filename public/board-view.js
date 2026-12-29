@@ -18,11 +18,13 @@ function reviewerBit(card) {
   return `${wait ? markHtml('later', wait) : ''}${workHtml(card.reviewerWork, 'Reviewer', ago)}${security}`;
 }
 const fixBit = (card) => (card.fix && card.column === 'building' ? markHtml('making', card.fix.status === 'sent' ? 'Fix sent to the agent' : 'Fix asked for') : '');
+/** Whether the board merges it by itself (D76). Nothing with auto-merge off. */
+const mergeBit = ({ autoMerge }) => (autoMerge?.on ? (autoMerge.blocks.length ? markHtml('later', 'Held') : markHtml('making', 'Goes by itself')) : '');
 /** What auto-fix did and does: where it goes, which attempt, and why it stays with you. */
 function autoBits(card) {
   const n = autoFixText(card);
   return `${card.goesBack ? markHtml('making', 'Goes back to the coder') : ''}${n ? `<span class="tag">${esc(n)}</span>` : ''}${
-    card.noLead ? markHtml('you', card.noLead) : ''}${card.autoHeld ? `<span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}`;
+    card.noLead ? markHtml('you', card.noLead) : ''}${card.autoHeld ? `<span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}${mergeBit(card)}`;
 }
 const checksBits = (card) => (card.pr && card.column !== 'done' ? `${advisedMarkHtml(card)}${checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');
 function reportBits(card) {
