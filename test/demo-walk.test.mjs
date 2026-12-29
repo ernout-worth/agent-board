@@ -134,7 +134,7 @@ const PARTS = {
   securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
   auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `>Auto-merge: off</button>`)],
   // The line under the tabs is only there on pause, which the demo starts without: test/pause.test.mjs.
-  pause: ['demo', (d, p) => has(p.bar, 'data-pause="demo"', '>Pause<span')],
+  pause: ['demo', (d, p) => has(p.bar, 'data-pause="demo"', 'title="Pause"')],
   steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
   problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
   notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],

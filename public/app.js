@@ -10,7 +10,7 @@ import { homeHtml, keepPlace } from './home.js';
 import './drawing-point.js';
 import { drawMerged } from './merged.js';
 import { barCount, overviewHtml } from './overview.js';
-import { pauseButtonHtml, pauseLineHtml } from './pause.js';
+import { pauseLineHtml, pauseTabHtml } from './pause.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
@@ -86,7 +86,8 @@ function render() {
   // "Overview" comes first, above the projects, when there is more than one. Its number is words, so a screen reader hears it too.
   const overview = state.projects.length > 1 ? `<a href="${overviewHref()}"${r.overview ? ' aria-current="page"' : ''}>Overview ${barCount(state.overview)}</a>` : '';
   const open = !r.overview && state.data?.id === r.project ? state.data : null;
-  drawRow('projects', overview + state.projects.map((p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>${p.id === open?.id ? pauseButtonHtml(open) : ''}`).join(''));
+  const projectLink = (p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`;
+  drawRow('projects', overview + state.projects.map((p) => (p.id === open?.id ? pauseTabHtml(projectLink(p), open) : projectLink(p))).join(''));
   drawTabs(r);
   $('paused').innerHTML = pauseLineHtml(open);
   renderSync();

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { overviewHtml } from '../public/overview.js';
-import { pauseButtonHtml, pauseLineHtml } from '../public/pause.js';
+import { pauseButtonHtml, pauseLineHtml, pauseTabHtml } from '../public/pause.js';
 import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
 import { createSwitches } from '../src/auto.mjs';
 import { createPauses, readPause } from '../src/pause.mjs';
@@ -433,6 +433,19 @@ test('the line says since when, what it means, what waits too and a problem of t
   assert.match(pauseButtonHtml({ id: 'a', name: 'Shop', pause: PLAYS }), /data-paused="true">Pause</);
 });
 
+test('the icon in the tab shows what a click does, with the name of the project made safe, and is not there when the pause is not known', () => {
+  const link = '<a href="#/a/home" aria-current="page">Shop</a>';
+  const tab = (pause) => pauseTabHtml(link, { id: 'a', name: 'A "new" <shop>', pause });
+  const safe = 'A &quot;new&quot; &lt;shop&gt;';
+  for (const [pause, does, paused, sign] of [[PLAYS, 'Pause', 'true', 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z'], [PAUSED, 'Play', 'false', 'M8 5l11 7-11 7z']]) {
+    const html = tab(pause);
+    assert.ok(html.startsWith(`<span class="tab">${link}<button type="button" `) && html.endsWith('</button></span>'), html);
+    assert.ok(html.includes(`data-pause="a" data-paused="${paused}" aria-label="${does} ${safe}" title="${does}"`), html);
+    assert.match(html, new RegExp(`title="${does}"><svg [^>]*fill="currentColor" aria-hidden="true"><path d="${sign}"/></svg></button>`));
+  }
+  assert.equal(pauseTabHtml(link, { id: 'a', name: 'Shop' }), link);
+});
+
 test('Overview has the button and the mark for a project with work, one without and one that can’t be read', () => {
   const part = (id, pause, over = {}) => ({ id, name: id, briefs: [], cards: [], chats: [], choices: [], auto: autoOf(false, false), pause, ...over });
   const html = overviewHtml({ projects: [part('work', PAUSED, { specQuestions: 1 }), part('quiet', PLAYS), part('bad', PAUSED, { error: 'Gone.' })] });
@@ -502,12 +515,14 @@ test('the button and the line are there on every tab of the project on pause, an
   };
   for (const tab of ['home', 'board']) {
     await go(`#/a/${tab}`);
-    assert.match(element('projects').innerHTML, />a<\/a><button [^>]*data-pause="a"[^>]*>Play/, tab);
+    assert.match(element('projects').innerHTML, /<span class="tab"><a [^>]*aria-current="page">a<\/a><button [^>]*data-pause="a"[^>]*title="Play">.*?<\/button><\/span><a [^>]*>b<\/a>$/, tab);
     assert.match(element('paused').innerHTML, /On pause since/, tab);
   }
   await go('#/b/board');
-  assert.match(element('projects').innerHTML, />b<\/a><button [^>]*data-pause="b"[^>]*>Pause/);
-  assert.doesNotMatch(element('projects').innerHTML, /data-pause="a"|>Play/);
+  // The other tabs are a link and nothing else, and no button is inside a link.
+  assert.match(element('projects').innerHTML, />a<\/a><span class="tab"><a [^>]*>b<\/a><button [^>]*data-pause="b"[^>]*title="Pause">.*?<\/button><\/span>$/);
+  assert.equal(element('projects').innerHTML.match(/<button/g).length, 1);
+  assert.doesNotMatch(element('projects').innerHTML, /<a [^>]*>(?:(?!<\/a>).)*<button/);
   assert.equal(element('paused').innerHTML, '');
 
   // Pause on Overview, then open the project: it is read again, without waiting for the next poll.
@@ -522,6 +537,6 @@ test('the button and the line are there on every tab of the project on pause, an
   press('b');
   await sleep(50);
   await go('#/b/board');
-  assert.match(element('projects').innerHTML, />b<\/a><button [^>]*data-pause="b"[^>]*>Play/);
+  assert.match(element('projects').innerHTML, />b<\/a><button [^>]*data-pause="b"[^>]*title="Play">/);
   assert.match(element('paused').innerHTML, /On pause since/);
 });
