@@ -2,7 +2,7 @@
 // Everything here is invented and runs in a temporary folder: no test writes in the board's own data/.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, open, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, open, readdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -69,6 +69,11 @@ test('a broken file, a folder in its place, a changed file and a removed file ea
     notices.push(view.notice.replace(id, 'x'));
     const read = await readPause(root, id);
     assert.deepEqual([read.paused, read.since], [true, null], id);
+  }
+  if (posix) {
+    await mkdir(dirOf(root, 'link'), { recursive: true });
+    await symlink(join(root, 'nothing'), fileOf(root, 'link'));
+    assert.equal((await createPauses({ root }).look('link')).paused, true, 'a link to nothing is not "no file"');
   }
   for (const [id, change] of [['changed', () => put(root, { paused: false, changedAt: later(9) }, 'changed')], ['removed', () => unlink(fileOf(root, 'removed'))]]) {
     const pauses = createPauses({ root });
@@ -359,6 +364,20 @@ test('`watch` hands out nothing of a project on pause, goes on for another, and 
   const given = JSON.parse((await b.team('watch')).stdout);
   assert.equal(given.length, 4, JSON.stringify(given, null, 2));
   for (const words of [/Which colour/, /The user approved the brief/, /what to fix in PR #5/, /answered choice 1/]) assert.equal(given.filter((x) => words.test(JSON.stringify(x))).length, 1, `${words}: ${JSON.stringify(given, null, 2)}`);
+});
+
+test('a click on Pause while `watch` is reading GitHub holds back what it found', async (t) => {
+  const b = await running(t, { files: { 'fixes/5.json': { pr: 5, headSha: SHA, status: 'new', kind: 'reviewed', requestedAt: later() } } });
+  await b.fake.set({ slow: 3000 });
+  const before = (await b.fake.calls()).length;
+  const watch = spawn(process.execPath, ['team.mjs', 'watch', 'p'], { cwd: b.dir, env: b.env });
+  t.after(() => watch.kill());
+  let out = '';
+  watch.stdout.on('data', (c) => (out += c));
+  await until(async () => (await b.fake.calls()).slice(before).length, 'watch reads GitHub');
+  await b.pause(true);
+  await sleep(6000);
+  assert.deepEqual([out, watch.exitCode], ['', null]);
 });
 
 /* ---------- the page ---------- */

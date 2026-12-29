@@ -131,6 +131,8 @@ const PARTS = {
   privateRepo: ['demo', (d, p) => has(p.specs, 'private repository on GitHub')],
   securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
   auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `>Auto-merge: off</button>`)],
+  // The line under the tabs is only there on pause, which the demo starts without: test/pause.test.mjs.
+  pause: ['demo', (d, p) => has(p.bar, 'data-pause="demo"', '>Pause<span')],
   steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
   problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
   notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],
@@ -272,6 +274,7 @@ const OVERVIEW_PROJECT = {
   id: (p, html) => has(html, `href="#/${p.id}/home`),
   name: (p, html) => has(html, `>${p.name}</a>`),
   readAt: null, // the page says the oldest one, the `readAt` of the overview
+  pause: (p, html) => has(html, `data-pause="${p.id}"`),
   auto: null, // a mark only for a switch that is on, and the demo starts with both off: test/auto-page.test.mjs
   cards: (p, html) => p.cards.some((c) => has(html, escaped(c.name))),
   briefs: (p, html) => has(html, 'Brief, '),
