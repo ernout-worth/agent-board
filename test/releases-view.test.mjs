@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { environmentsOf, withAddresses } from '../src/releases.mjs';
+import { environmentsOf, withAddresses, withTickets } from '../src/releases.mjs';
 import { partsOfDoc, releasesHtml, stepsIn, ticketHtml } from '../public/releases.js';
 import { envCardsHtml } from '../public/releases-view.js';
 import { board } from './board-on-fake.mjs';
@@ -147,4 +147,11 @@ test('the document stands short: its first paragraph, every heading folded, and 
   assert.match(html, /Open the whole file/);
   assert.match(html, /<details class="more rest" data-fold-id="releases\/doc\/Who"><summary>Who<\/summary>/);
   assert.doesNotMatch(html, /Second one|a note/);
+});
+
+test('a ticket of the releases keeps the module the board read from it', () => {
+  const parts = { parts: ['Cart'], whole: false, unknown: [] };
+  const rows = [{ kind: 'change', prs: [{ number: 9 }] }];
+  const joined = withTickets(rel(env('sandbox', rows)), { cards: [{ id: '1', number: 1, key: 'LS-1', name: 'One', body: '', parts }], epics: [], prs: [{ number: 9, state: 'MERGED', closes: [1], title: 'Pull 9' }] });
+  assert.deepEqual(joined.environments[0].rows[0].tickets[0].parts, parts);
 });
