@@ -24,7 +24,7 @@ export function issue(number, title, over = {}) {
 export function pull(number, title, over = {}) {
   return {
     number, title, url: `https://github.com/${REPO}/pull/${number}`, state: 'OPEN', isDraft: false, body: '',
-    createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6, files: ['src/demo.ts'], filesComplete: true, filesMoved: false, restComplete: true,
+    createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6, files: ['src/demo.ts'], filesComplete: true, filesMoved: false, restComplete: true, closesElsewhere: false,
     baseRefName: 'main', mergeable: 'MERGEABLE', branch: `feature/pr-${number}`, headSha: sha('a'), closes: [], checks: [{ name: 'build', result: 'SUCCESS', url: null }], ...over,
   };
 }
@@ -778,7 +778,9 @@ export function demoProject() {
       session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
-      ...[423, 430, 431, 432, 434, ...MERGE.map((t) => t.pr)].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
+      ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
+      // These reviewers are done: their last turn has ended.
+      ...[423, 434, ...MERGE.map((t) => t.pr)].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } })),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
       session('demo18', 'DEMO-18, DEMO-19 · Stock of products', { branch: 'feature/demo-18-demo-19-stock' }),
       session('design-gift', 'Design: Gift wrapping', { model: 'claude-opus-5-5' }),

@@ -182,8 +182,21 @@ export const reviewedPr = (s) => (roleOf(s).job === 'review' ? roleOf(s).about.p
 /** The security specialist's review of a pull request: neither builder nor reviewer. */
 export const securityPr = (s) => (roleOf(s).job === 'securityReview' ? roleOf(s).about.pr : null);
 
+/**
+ * What the lines about "Sensitive" in the issue say: 'yes', 'no', or null when that is not clear. A yes counts in any notation, so a
+ * small difference never hides it. A no only counts as the line the team writes, `**Sensitive:** no`, with no other line that says
+ * something else, and not in a comment or a piece of code.
+ */
+export function sensitiveSays(issue) {
+  const body = String(issue?.body ?? '');
+  const said = body.split(/\r\n|\r|\n/).map((line) => /^(?:[-+#]+ +|\d+[.)] +|\[.\] +)*sensitive\s*:\s*(.*)$/i.exec(line.replace(/<\/?\w+>|[*_`>]/g, '').trim())?.[1]).filter((x) => x != null);
+  if (said.some((x) => /^yes\b/i.test(x))) return 'yes';
+  const own = body.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '');
+  return said.every((x) => /^no *(?:[.,;(]|$)/i.test(x)) && /^(?:[-*] +)?\*\*Sensitive:\*\*[ \t]*no[ \t]*(?:[.,;(]|\r?$)/im.test(own) ? 'no' : null;
+}
+
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
-export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
+export const isSensitive = (issue) => sensitiveSays(issue) === 'yes';
 
 export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, mapText = null, securityRole = false }) {
   const about = mapWithModules(mapText);
@@ -229,6 +242,20 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       return [p, !closes.length ? titled : bundle ? [...new Set([...closes, ...titled])] : closes];
     }),
   );
+  /**
+   * What keeps the board from knowing for sure which tickets an open pull request is for, and whether one is sensitive: 'unsaid' (a ticket
+   * doesn't clearly say it), 'title' (its title names a ticket that is not looked at) and 'unknown' (it closes one that is not on the board).
+   */
+  const doubtsOf = (pr) => {
+    if (pr?.state !== 'OPEN') return {};
+    const tickets = ticketsOf.get(pr);
+    const ticketDoubts = [
+      tickets.some((n) => sensitiveSays(byNumber.get(n)) === null) && 'unsaid',
+      ([...startKeys(pr.title)].some((k) => !tickets.includes(numberOf.get(k))) || [...keysInTitle(pr.title)].some((k) => numberOf.has(k) && !tickets.includes(numberOf.get(k)))) && 'title',
+      (pr.closesElsewhere !== false || pr.closes.some((n) => !byNumber.has(n))) && 'unknown',
+    ].filter(Boolean);
+    return ticketDoubts.length ? { ticketDoubts } : {};
+  };
   const prsFor = (n) =>
     prs
       .filter((p) => ticketsOf.get(p).includes(n))
@@ -282,6 +309,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         outcomes: pr ? outcomes[pr.number] ?? [] : [],
         sensitive: isSensitive(issue),
         ...(prSensitive && { prSensitive }),
+        ...doubtsOf(pr),
         ...(securityReview && { securityReview }),
         // Only on a project with modules on its map.
         ...(about && { parts: partsOf(issue.body, about.map) }),
@@ -324,6 +352,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       reviewAnswers: reviewAnswers[pr.number] ?? [],
       outcomes: outcomes[pr.number] ?? [],
       sensitive: false,
+      ...doubtsOf(pr),
       ...(securityReview && { securityReview }),
       securityReport: security[pr.number] ?? null,
       securityCurrent: reportIsCurrent(security[pr.number], pr),

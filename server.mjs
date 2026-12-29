@@ -231,7 +231,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   for (const card of board.cards) {
     // Which report the page shows: a click for another one is refused.
     if (card.pr) Object.assign(card, { reportSeen: seen(card.report, card.reviewerWork), securitySeen: seen(card.securityReport, card.securityWork) });
-    if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report, card.fix);
+    if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
   return {

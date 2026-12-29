@@ -198,6 +198,7 @@ const CARD_PARTS = {
   turn: someCard('turn', (c, panel, p, d) => d.cards.some((x) => x.turn.who === 'designer') && has(p.board, 'With the designer', 'With the architect')),
   mergeBlocks: someCard('mergeBlocks', (c, panel) => has(panel, `Can't merge from here: ${escaped(c.mergeBlocks.join(' '))}`)),
   autoMerge: null, // only shown with auto-merge on, which the demo starts without: test/auto-merge.test.mjs
+  ticketDoubts: null, // only for auto-merge, as autoMerge
   prSensitive: null, // the board decides with it; `sensitive` is what the page draws
   stars: someCard('stars', (c, panel) => has(panel, `aria-label="${c.stars} of 3 stars"`)),
 };

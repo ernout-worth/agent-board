@@ -540,6 +540,8 @@ const toPr = (repo) => ({ headRefName, headRefOid, closingIssuesReferences, comm
   closes: closingIssuesReferences.nodes
     .filter((n) => n.repository.nameWithOwner.toLowerCase() === repo.toLowerCase())
     .map((n) => n.number),
+  // A ticket of another repository: nothing is known of it here.
+  closesElsewhere: closingIssuesReferences.nodes.some((n) => n.repository.nameWithOwner.toLowerCase() !== repo.toLowerCase()),
   checks: latestChecks((commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map((c) => ({
     name: c.name ?? c.context,
     source: [c.checkSuite?.workflowRun?.workflow.name, c.checkSuite?.workflowRun?.event].join('/'),

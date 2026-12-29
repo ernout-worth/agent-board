@@ -225,13 +225,14 @@ Two switches in the head of the column **Your review** on Board say what the boa
 
 **Auto-merge** says of every pull request in "Your review" whether the board may merge it by itself. It merges nothing yet. With the switch on, the card says "Goes by itself" or "Held", the panel gives every reason above "Your decision", and `node team.mjs status` says "goes by itself" or "held:" with the reasons. With the switch off none of this shows. The button "Approve and merge" goes by its own rules and keeps working on a card that is held. In doubt it is held. It goes by itself only when all of this is right:
 
-- **The button could merge it:** open, no draft, checks that ran and passed, no conflict, a report about the newest commit, and no fix asked for on it. GitHub also has to have said that it doesn't conflict.
+- **The button could merge it:** open, no draft, checks that passed, no conflict, a report about the newest commit, and no fix asked for on it. At least one check really ran: skipped ones alone are not enough. GitHub also has to have said that it doesn't conflict.
 - **The reviewer's report** is complete, would merge it, and has no important finding open.
 - **The verdict on the whole pull request** is "Would merge": an open important finding of security stops it, also one in an older security report.
 - **No question is open** in the reviewer's report. A question you answered still stops it, until a reviewer sets it to `resolved`: an answer is a file, and any program on this computer can write one. So merge it yourself once you have answered.
 - **The security report**, where a security review belongs, is there, complete and about the newest commit, with no important finding and no question open. What a specialist left counts here also when the role is off by now.
-- **The reviewer** has a session "Review of PR #n" on this computer, and no other report about the pull request was left that the board did not take.
-- **The ticket is not sensitive:** it belongs to a ticket, and no ticket it belongs to is marked sensitive.
+- **The reviewer** has a session "Review of PR #n" on this computer, no reviewer or security specialist is still at work on it, and no other report about the pull request was left that the board did not take.
+- **The ticket is not sensitive:** it belongs to a ticket, and every ticket it belongs to has the line `**Sensitive:** no`. Without that line, or with another word, it is held.
+- **The board knows its tickets:** its title names no ticket that it doesn't belong to, and it closes no ticket that the board doesn't know, such as one in another repository.
 - **Nothing goes back first.** With auto-fix on, what the board sends back to the coder goes before the merge. Apart from that a minor finding never stops it.
 - **The project is not on pause**, you withdrew no request of the board on this commit, and you did not say your own review is done.
 - **It waits on nothing** (another ticket, or the lead's advice to merge something else first, also when that advice goes round), its ticket is still open, and it says `Closes #<ticket>`.

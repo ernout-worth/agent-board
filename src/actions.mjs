@@ -7,6 +7,7 @@ import { cleanStars, otherStars, sameLabel, starLabelArgs, starName } from './st
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
 import { conflictBase, conflictTitle, fixAnswers, hasOptions, openSecurityOf, placeOf } from '../public/review.js';
 import { ticketsText, verdictOf } from '../public/decision.js';
+import { atWork } from './local.mjs';
 import { reportProblems } from './team.mjs';
 
 /** What holds the button, each with a short fixed name: `mergeBlocks` gives the sentences, `autoMergeBlocks` starts with them. */
@@ -42,13 +43,16 @@ const isUnder = (path, folder) => folder === '' || path === folder || path.start
  * `round`: the advice to wait goes round, so it names no one to wait for. `unread`: the board could not read something it needs. `sensitiveSeen` are the numbers of the tickets that were ever
  * sensitive, and `tried` how often the board tried to merge this commit.
  */
-export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], tried = 0 } = {}) {
+export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], tried = 0, now = Date.now() } = {}) {
   const { pr, report, securityReport } = card;
   const why = buttonBlocks(pr, report, card.fix);
   if (pr.state !== 'OPEN') return why;
   const add = (id, text) => why.push({ id, text });
 
   if (!['MERGEABLE', 'CONFLICTING'].includes(pr.mergeable)) add('conflict-unknown', "GitHub hasn't said yet whether it conflicts.");
+
+  // Skipped checks don't hold the button, but nothing was tested then.
+  if (checksState(pr.checks) === 'pass' && !pr.checks.some((c) => c.result === 'SUCCESS')) add('checks-skipped', 'None of its checks ran.');
 
   // The reviewer's report. What is wrong with its verdict is said by the verdict and the important finding themselves.
   if (report) {
@@ -70,6 +74,9 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   if (openOf(securityReport, 'question').length) add('security-question', 'The security report asks you a question. Merge it yourself once you have answered.');
 
   if (!card.reviewers?.length) add('reviewer', "The board can't see the reviewer's session for this report.");
+  // One that is at work can still find something, also when there is a report about this commit already.
+  if (card.reviewers?.some((s) => atWork(s, now))) add('reviewer-busy', 'A reviewer is still looking at it.');
+  if (card.securitySessions?.some((s) => atWork(s, now))) add('security-busy', 'The security specialist is still looking at it.');
   // Another report lies ready that the board refused: what it found is not in the one the board goes by.
   if ([card.reviewerWork, card.securityWork].some((w) => w?.why)) add('not-taken', 'There is another report that the board did not take.');
 
@@ -78,6 +85,10 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   const numbers = new Set([...tickets.map((c) => c.number), ...(pr.closes ?? [])]);
   if (!tickets.length) add('no-ticket', "This pull request has no ticket, so the board can't tell whether it is sensitive.");
   if ([card, ...same].some((c) => c.sensitive || c.prSensitive) || sensitiveSeen.some((n) => numbers.has(n))) add('sensitive', 'The ticket is marked sensitive.');
+  const doubts = card.ticketDoubts ?? [];
+  if (doubts.includes('unsaid')) add('sensitive-unsaid', "The ticket doesn't clearly say whether it is sensitive.");
+  if (doubts.includes('title')) add('title', "Its title and the tickets it closes don't agree.");
+  if (doubts.includes('unknown')) add('ticket-unknown', "It closes a ticket that the board doesn't know.");
 
   if (goesBack) add('goes-back', 'It goes back to the coder first.');
   if (pause.paused) add('paused', 'The project is on pause: the board merges nothing until Play.');
