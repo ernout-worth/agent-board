@@ -144,3 +144,17 @@ test('an entry of outcomes.json with an unknown outcome gives a line that says w
   assert.deepEqual(linesOf(answer), ['The outcomes of the plan one: entry 2 of outcomes.json is not shown, "outcome" must be one of here, broad, learn']);
   assert.deepEqual(answer.plans[0].outcomes, [outcome()]);
 });
+
+test('a broken approval of a brief gives a line that names it', async (t) => {
+  const b = await running(t, { 'briefs/shop.md': '# Shop\nStatus: draft\n', 'answers/shop/approve.json': BROKEN });
+  const lines = linesOf(await b.get());
+  assert.equal(lines.length, 1, lines.join('\n'));
+  assert.match(lines[0], /approval approve\.json of the brief “shop” is not valid JSON/);
+});
+
+test('`status` names a broken file of a design, as the page does', async (t) => {
+  const b = await running(t, { 'designs/shop/a.html': '<p>Invented.</p>', 'designs/shop/canvas.json': BROKEN });
+  assert.equal(naming((await b.get()).notices, 'canvas.json').length, 1);
+  const { stdout } = await run(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env });
+  assert.match(stdout, /Problem: canvas\.json of the design shop can’t be read/);
+});

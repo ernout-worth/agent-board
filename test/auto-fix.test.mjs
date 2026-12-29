@@ -596,3 +596,15 @@ test('what can’t be read by the time of the request stops it', async (t) => {
   await sleep(3000);
   assert.deepEqual([await b.made(), await b.fix()], [[], null]);
 });
+
+test('what stops everything by the time of the request stops it too', async (t) => {
+  const b = await running(t);
+  await b.get();
+  await b.fake.set({ slowPull: 2000 });
+  await on(b);
+  await until(() => onePull(b), 'the board asks for the pull request');
+  // Without a chat on this computer the board takes no click, so it sends nothing back either.
+  await rm(join(b.dir, 'sessions', 'local_x.json'));
+  await sleep(3000);
+  assert.deepEqual([await b.made(), await b.fix()], [[], null]);
+});
