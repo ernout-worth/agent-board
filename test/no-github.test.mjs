@@ -70,6 +70,7 @@ const home = ${JSON.stringify(userInfo().homedir)};
 const bare = { ...process.env, HOME: home, USERPROFILE: home };
 delete bare.AGENT_BOARD_SESSIONS;
 const start = (env, ...more) => execFileSync(process.execPath, [dir + '/team.mjs', ...more], { env }).toString();
+const line = JSON.stringify(process.execPath) + ' ' + JSON.stringify(dir + '/team.mjs') + ' status';
 const empty = /no-github-[^/\\\\]+[/\\\\]no-chats$/;
 `;
 
@@ -78,9 +79,11 @@ test('a command started with your own chat folder makes that test fail, and gets
 test('without a folder', () => assert.match(start(bare), empty));
 test('with yours', async () => { const { spawnSync } = await import('node:child_process'); assert.match(spawnSync(process.execPath, [dir + '/team.mjs'], { env: { ...bare, AGENT_BOARD_SESSIONS: ${JSON.stringify(theirs)} } }).stdout.toString(), empty); });
 test('with a folder that holds yours', () => assert.match(start({ ...bare, AGENT_BOARD_SESSIONS: home }), empty));
-test('without any home, not waited for', async () => { const { execFile } = await import('node:child_process'); const said = await new Promise((r) => execFile(process.execPath, [dir + '/team.mjs'], { env: {} }, (e, out) => r(out))); assert.match(said, empty); });`);
+test('without any home, not waited for', async () => { const { execFile } = await import('node:child_process'); const said = await new Promise((r) => execFile(process.execPath, [dir + '/team.mjs'], { env: {} }, (e, out) => r(out))); assert.match(said, empty); });
+test('as one line', async () => { const { execSync } = await import('node:child_process'); assert.match(execSync(line, { env: bare }).toString(), empty); });
+test('as one line, not waited for', async () => { const { exec } = await import('node:child_process'); const said = await new Promise((r) => exec(line, { env: bare }, (e, out) => r(out))); assert.match(said, empty); });`);
   assert.equal(code, 1, out);
-  for (const [n, name] of ['without a folder', 'with yours', 'with a folder that holds yours', 'without any home, not waited for'].entries()) {
+  for (const [n, name] of ['without a folder', 'with yours', 'with a folder that holds yours', 'without any home, not waited for', 'as one line', 'as one line, not waited for'].entries()) {
     assert.match(out, new RegExp(`^not ok ${n + 1} - ${name}\\n(  .*\\n)*?.*No test reads your chats`, 'm'));
   }
   // The program ran with the empty folder: nothing else went wrong in these tests.
@@ -92,7 +95,14 @@ test('a folder of its own, another home, the demo and no folder named at all are
 test('inherited', () => assert.match(start(process.env), empty));
 test('its own', () => assert.equal(start({ ...bare, AGENT_BOARD_SESSIONS: dir }), dir));
 test('another home', () => assert.equal(start({ ...bare, HOME: dir, USERPROFILE: dir }), 'undefined'));
-test('the demo', () => assert.equal(start(bare, '--demo'), 'undefined'));`);
+test('the demo', () => assert.equal(start(bare, '--demo'), 'undefined'));
+test('arguments left out or given as nothing', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const options = { input: 'process.stdout.write("read")', env: {} };
+  for (const none of [undefined, null]) assert.equal(execFileSync(process.execPath, none, options).toString(), 'read');
+  assert.equal(execFileSync(process.execPath, options).toString(), 'read');
+  assert.equal(spawnSync(process.execPath, undefined, options).stdout.toString(), 'read');
+});`);
   assert.equal(code, 0, out);
 });
 
@@ -117,24 +127,21 @@ test('a run starts with an empty chat folder, also when one was set outside it',
 
 /**
  * Does a test file start the board or a command without seeing to the chats when it is run by itself? It does when it
- * does not import no-github.mjs, names no folder or home of its own and does not use board-on-fake.mjs, which names one.
- * A demo server reads no chats.
+ * starts programs, names one of the two and loads no-github.mjs in no way: `free-port.mjs` loads it, and `board-on-fake.mjs`
+ * loads that. A folder of its own on one start says nothing about the next, so that does not count.
  */
 function missesChats(text) {
-  const starts = /\bstartServer\((?![^;]*--demo)/.test(text) || (/['"]node:child_process['"]/.test(text) && /\b(team|server)\.mjs['"`]/.test(text));
-  return starts && !/^import '\.\/no-github\.mjs';$/m.test(text) && !/AGENT_BOARD_SESSIONS: (?!process\.env)|\bHOME: |from '\.\/board-on-fake\.mjs'/.test(text);
+  const starts = /['"]node:child_process['"]/.test(text) && /\b(team|server)\.mjs['"`]/.test(text);
+  const loads = /^import (?:[^;]* from )?'\.\/(?:no-github|free-port|board-on-fake)\.mjs';$/m.test(text);
+  return starts && !loads;
 }
 
 test('a test file run by itself does the same where it starts the board or a command', async () => {
   const uses = "import { execFile } from 'node:child_process';\n";
-  assert.ok(missesChats(`${uses}execFile('node', ['team.mjs']);`));
-  assert.ok(missesChats("await startServer({ cwd });"));
-  assert.ok(missesChats(`${uses}execFile('node', ['team.mjs'], { env: { AGENT_BOARD_SESSIONS: process.env.AGENT_BOARD_SESSIONS } });`));
-  assert.ok(!missesChats(`${uses}import './no-github.mjs';\nexecFile('node', ['team.mjs']);`));
-  assert.ok(!missesChats(`${uses}execFile('node', ['team.mjs'], { env: { AGENT_BOARD_SESSIONS: dir } });`));
-  assert.ok(!missesChats("await startServer({ args: ['server.mjs', '--demo'], cwd });"));
-  assert.ok(!missesChats(`${uses}execFile('node', ['team.mjs'], { env: { HOME: dir } });`));
-  assert.ok(!missesChats(`${uses}import { board } from './board-on-fake.mjs';\nexecFile('node', ['team.mjs']);`));
+  const starts = `${uses}execFile('node', ['team.mjs']);`;
+  assert.ok(missesChats(starts));
+  assert.ok(missesChats(`${starts}\nexecFile('node', ['team.mjs'], { env: { AGENT_BOARD_SESSIONS: dir } });`));
+  for (const load of ["import './no-github.mjs';", "import { startServer } from './free-port.mjs';", "import { board } from './board-on-fake.mjs';"]) assert.ok(!missesChats(`${load}\n${starts}`), load);
   const folder = join(here, 'test');
   for (const name of (await readdir(folder)).filter((f) => f.endsWith('.test.mjs') && f !== 'no-github.test.mjs')) {
     assert.ok(!missesChats(await readFile(join(folder, name), 'utf8')), `${name}: add import './no-github.mjs'`);

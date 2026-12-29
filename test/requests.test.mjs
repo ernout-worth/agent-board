@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
+import './no-github.mjs';
 import { isWithdrawn, kindsOf, requestHtml, requestsOn, signalHtml } from '../public/request.js';
 import { askAbout, markRequest, prPatch, Refused, readRequests, requestFrom, requestInstructions, requestState, requestsOnPage, takenPatch, waitingRequests, writeRequest } from '../src/requests.mjs';
 import { startInstructions, statusText } from '../src/team.mjs';

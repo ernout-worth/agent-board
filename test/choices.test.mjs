@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import './no-github.mjs';
 import { chatOf, choiceFrom, choiceLines, choicesOnPage, finishChoice, readChoiceFiles, readChoices, writeChoice } from '../src/choices.mjs';
 import { waitingChoiceHtml, waitingOf } from '../public/decision.js';
 import { barCount, countOf, overviewHtml, totalOf } from '../public/overview.js';

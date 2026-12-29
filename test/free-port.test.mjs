@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import './no-github.mjs';
 import { freePort, startServer } from './free-port.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));

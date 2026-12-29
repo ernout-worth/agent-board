@@ -51,14 +51,21 @@ function ownChats(env) {
 
 const took = [];
 /** Does this start the board or a command on the user's chats? Then it is written down. The demo reads no chats. */
-function reads(args, env) {
-  const program = args.find((a) => /(^|[\\/])(team|server)\.mjs$/.test(a));
-  if (!program || args.includes('--demo') || !ownChats(env)) return false;
+function reads(words, env) {
+  // The whole line, so a program named inside a shell string is seen too.
+  const line = words.join(' ');
+  const program = /(?:^|[\\/\s"'])((?:team|server)\.mjs)(?=$|[\s"'])/.exec(line)?.[1];
+  if (!program || /(?:^|[\s"'])--demo(?=$|[\s"'])/.test(line) || !ownChats(env)) return false;
   took.push(`${program} was started with your own chat folder`);
   return true;
 }
+/** The options to start with: the same ones, or with the empty chat folder. */
+function shielded(words, options) {
+  const env = options?.env ?? process.env;
+  return reads(words, env) ? { ...options, env: { ...env, AGENT_BOARD_SESSIONS: noChats } } : options;
+}
 
-// Every program that is started goes by one of these three.
+// Every program that is started goes by one of these: the first for all that are not waited for.
 const spawnOne = childProcess.ChildProcess.prototype.spawn;
 childProcess.ChildProcess.prototype.spawn = function (options) {
   const pairs = options.envPairs ?? [];
@@ -66,14 +73,15 @@ childProcess.ChildProcess.prototype.spawn = function (options) {
   if (reads(options.args ?? [], env)) options.envPairs = [...pairs.filter((p) => !p.startsWith('AGENT_BOARD_SESSIONS=')), `AGENT_BOARD_SESSIONS=${noChats}`];
   return spawnOne.call(this, options);
 };
-for (const name of ['spawnSync', 'execFileSync']) {
-  const sync = childProcess[name];
-  childProcess[name] = (file, args, options) => {
-    if (!Array.isArray(args)) [args, options] = [[], args];
-    const env = options?.env ?? process.env;
-    return sync(file, args, reads(args, env) ? { ...options, env: { ...env, AGENT_BOARD_SESSIONS: noChats } } : options);
+const { spawnSync, execFileSync, execSync } = childProcess;
+for (const [name, sync] of Object.entries({ spawnSync, execFileSync })) {
+  childProcess[name] = (file, ...rest) => {
+    // The arguments may be left out, or given as nothing; the options come after them.
+    const args = Array.isArray(rest[0]) || rest[0] == null ? (rest.shift() ?? []) : [];
+    return sync(file, args, shielded([file, ...args], rest[0]));
   };
 }
+childProcess.execSync = (command, options) => execSync(command, shielded([command], options));
 syncBuiltinESMExports();
 
 /** What went wrong with the chats since the last look, as one sentence, or null. */

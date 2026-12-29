@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import './no-github.mjs';
 import { linkedAdr } from '../public/request.js';
 import { parseMap } from '../public/map.js';
 import { specsHtml } from '../public/specs.js';

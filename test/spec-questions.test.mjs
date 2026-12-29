@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import './no-github.mjs';
 import { specQuestionsOf, waitingOf } from '../public/decision.js';
 import { countOf, overviewHtml } from '../public/overview.js';
 import { goToSpot, spot, wantSpot } from '../public/shared.js';
