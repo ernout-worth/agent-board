@@ -16,6 +16,7 @@ import { createPauses, readPause } from '../src/pause.mjs';
 import { statusText } from '../src/team.mjs';
 import { board, later, sleep } from './board-on-fake.mjs';
 import { checks, issue, pull } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
 const SHA = '5'.repeat(40);
@@ -25,7 +26,7 @@ const canLock = { skip: !posix || process.getuid() === 0 };
 
 async function inFolder(t) {
   const root = await mkdtemp(join(tmpdir(), 'agent-board-pause-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   return root;
 }
 const dirOf = (root, id = 'shop') => join(root, 'data', id, 'auto-merge');
