@@ -961,15 +961,12 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 /* After the two columns, or the panel stays next to the view in a narrow window. */
 @media (max-width: 1180px) { .v-main.v-with { grid-template-columns: minmax(0, 1fr); } }
 .v-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; margin-top: .8rem; overflow-wrap: break-word; }
-.m-page .v-steps, .m-page .v-io, .m-page .v-code { display: grid; gap: .6rem; }
+.m-page .v-steps, .m-page .v-code { display: grid; gap: .6rem; }
 .v-steps > li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); gap: .65rem; }
 .v-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
-.v-row { background: var(--paper); border-radius: 10px; padding: .7rem .9rem; display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 1.3fr)); gap: .8rem; align-items: start; }
-.v-row h4 { margin: 0; font-size: .87rem; color: var(--soft); }
 @media (max-width: 760px) {
   .v-switch .seg, .v-pick .seg { display: none; }
   .v-switch > .part-filter, .v-pick > .part-filter { display: flex; }
-  .v-row { grid-template-columns: minmax(0, 1fr); }
 }
 .v-pick.v-long .seg { display: none; }
 .v-pick.v-long > .part-filter { display: flex; }

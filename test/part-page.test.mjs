@@ -146,8 +146,8 @@ ${[1, 2, 3, 4, 5].map((n) => `- Shop: Open ${n}?`).join('\n')}
   assert.match(page('shop', { map: { text: linked, base: null }, docs, cards: [] }), /Question 1\?/);
 });
 
-test('"Show it in the drawing" leads to Specs with the part chosen', () => {
-  assert.match(page('cart'), /<a href="#\/x\/specs\?view=made&amp;part=cart" data-want-spot="chosen-title">Show it in the drawing<\/a>/);
+test('"Show it in the drawing" leads to Specs with the part marked', () => {
+  assert.match(page('cart'), /<a href="#\/x\/specs\?view=made&amp;mark=cart" data-want-spot="chosen-title">Show it in the drawing<\/a>/);
 });
 
 test('at most three cards in a block, then one line for the rest; a document that could not be read is said', () => {

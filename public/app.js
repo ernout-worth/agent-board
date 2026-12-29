@@ -101,7 +101,7 @@ function render() {
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
     // So does the keyboard on a filter of the Board, and on Specs on a control of the views or a place a link went to.
-    const filterId = /^(show-|column-|total-|all-|auto-|epic$|epic-|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|line-|chosen-|detail-title$|still-open$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
+    const filterId = /^(show-|column-|total-|all-|auto-|epic$|epic-|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|line-|step-|chosen-|detail-title$|still-open$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
     $('view').innerHTML = html;
     if (typing) {
       $(typingId)?.focus();
@@ -234,10 +234,11 @@ $('refresh').addEventListener('click', async (e) => {
   e.target.disabled = false;
 });
 let openPart = route().view === 'specs' ? route().item : null;
-/** Back on Specs: the block of that part, or, when the view shows none, the button of the view (the list, when narrow). */
+/** Back on Specs: the block of that part, its name when it is in the middle, or else the button of the view (the list, when narrow). */
 const backTo = (slug) => {
   const box = $(`part-${slug}`);
   if (box && (box.checkVisibility?.() ?? true)) return box;
+  if ($('chosen-title')) return $('chosen-title');
   const button = $('view').querySelector('[data-specs-view][aria-pressed="true"]');
   return button?.offsetParent ? button : $('specs-view');
 };

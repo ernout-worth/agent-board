@@ -1,7 +1,8 @@
 // The Specs tab: a map of how the project works, drawn from docs/map.md.
 import { parseMap } from './map.js';
 import { specQuestionsOf } from './decision.js';
-import { choiceIn, topHtml, viewsHtml } from './specs-views.js';
+import { choiceIn, flowKey, topHtml, viewsHtml } from './specs-views.js';
+import { stepTarget } from './specs-panel.js';
 import { esc, markdown } from './markdown.js';
 import { decisionRequestHtml, requestsOnQuestion } from './request.js';
 import { questionsHtml } from './questions.js';
@@ -30,7 +31,7 @@ export function specsHtml(d, r, item, ui) {
   const map = read(d.map.text);
   const part = (slug) => map.parts.find((p) => p.slug === slug);
   const paged = item && part(item);
-  const { view, flow, part: chosen, line } = choiceIn(map, ui.at);
+  const { view, flow, part: chosen, marked, line, step } = choiceIn(map, ui.at);
   const inl = (text) => markdown(text, d.repo, { base: d.map.base }).replace(/^<p>|<\/p>$/g, '');
   // A part is a link already, so a link in its text becomes plain text there.
   const plain = (text) => inl(text).replace(/<\/?a\b[^>]*>/g, '');
@@ -102,6 +103,12 @@ export function specsHtml(d, r, item, ui) {
     return `<p>Runs on: ${p.runs ? esc(p.runs) : markHtml('later', 'Not known')}</p>`;
   };
 
+  // A step in words is a link to the part that does it, at that step.
+  const stepWords = (s) => {
+    const at = stepTarget(map, s.id, (f) => flowKey(map, f));
+    return at ? `<a href="${esc(ui.href({ project: r.project, view: 'specs', query: at }))}" data-want-spot="chosen-step">${plain(s.title)}</a>` : inl(s.title);
+  };
+
   // What the map says about one part, for its page.
   const factsOf = (p) => {
     const facts = (title, items, icon) => (items.length ? `<div><h3>${title}</h3><ul>${items.map((t) => `<li>${ui.ic(icon)}<span>${inl(t)}</span></li>`).join('')}</ul></div>` : '');
@@ -126,7 +133,7 @@ export function specsHtml(d, r, item, ui) {
       does: facts(p.module ? 'What it does by itself' : 'What it does', p.does, 'check'),
       never: facts('What it will never do', p.never, 'cross'),
       inside: p.inside.length || inParts.length ? `<div><h3>What is in it</h3><ul class="m-plain">${p.inside.map((t) => `<li>${inl(t)}</li>`).join('')}${inParts.map((c) => `<li><a href="${to(c)}">${esc(c.name)}</a></li>`).join('')}</ul></div>` : '',
-      doing: doing.length ? `<div><h3>Steps it takes part in</h3><ul class="m-does">${doing.map((s) => `<li>${badge(s.id)}<span>${inl(s.title)}</span></li>`).join('')}</ul></div>` : '',
+      doing: doing.length ? `<div><h3>Steps it takes part in</h3><ul class="m-does">${doing.map((s) => `<li>${badge(s.id)}<span>${stepWords(s)}</span></li>`).join('')}</ul></div>` : '',
       talk: talk.length ? `<div><h3>What it talks to</h3><ul class="m-talk">${talk.join('')}</ul></div>` : '',
       text: p.text.length ? `<div><h3>The exact text</h3><ul class="m-plain">${p.text.map((t) => `<li>${inl(t)}</li>`).join('')}</ul></div>` : '',
       stories: stories.length ? `<div><h3>Stories</h3><ul class="m-plain">${stories.join('')}</ul></div>` : '',
@@ -146,10 +153,10 @@ export function specsHtml(d, r, item, ui) {
 
   const technical = map.parts.filter((p) => p.technical.length);
   // A name in the drawing, in a list or in a panel: one button that chooses that part.
-  const who = (p, id, cls = '') => `<button type="button" class="d-who${cls && ` ${cls}`}" id="${esc(id)}" data-choose-part="${esc(p.slug)}" aria-pressed="${p === chosen}">${esc(p.name)}</button>`;
+  const who = (p, id, cls = '') => `<button type="button" class="d-who${cls && ` ${cls}`}${p === marked ? ' d-marked' : ''}" id="${esc(id)}" data-choose-part="${esc(p.slug)}">${esc(p.name)}${p === marked ? '<span class="visually-hidden">, marked</span>' : ''}</button>`;
   // A draft that stands in while the repository was not read yet must not wipe the places of the map that is there.
   const remember = d.map.draft && d.repo && !d.readAt ? undefined : ui.remember;
-  const views = viewsHtml(map, { name: d.name, view, flow, chosen, line, folds: ui.folds, to, who, plain, inl, badge, runsOn, memory: ui.memory ?? '', remember });
+  const views = viewsHtml(map, { name: d.name, view, flow, chosen, marked, step, line, folds: ui.folds, to, who, plain, inl, badge, runsOn, memory: ui.memory ?? '', remember });
   return `<div class="m-page">${screenHeadHtml('specs', d)}${topHtml(d, specQuestionsOf({ ...d, requests: ui.requests }), ui)}
     <p class="muted">${plural(map.parts.length, 'part')} on the map · ${plural(map.flows.length, 'flow')} · ${plural(map.decisions.length, 'decision')}</p>
     ${mistakes}

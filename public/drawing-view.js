@@ -53,9 +53,9 @@ function svgHtml(places, lines) {
 const fits = (part, { w, h }) => 18 * textLines(part.name, (w - 18) / 8) + 16.4 * textLines(part.aboutText, (w - 18) / 6.6) + 14 <= h;
 
 /** What every part says, in the drawing and in the narrow list: its first sentence and what it talks to. A `note` takes the place of the sentence. */
-const saysHtml = (part, shown) => `<span class="visually-hidden">, ${esc(part.kindWords)}. </span>${part.note ? `<span class="d-about d-note">${part.note}</span>` : `<span class="d-about${shown ? '' : ' d-cut'}">${part.about}</span>`}<span class="d-talks">${esc(part.talks)}</span>`;
+const saysHtml = (part, shown) => `<span class="visually-hidden">, ${esc(part.kindWords)}${part.marked ? ', marked' : ''}. </span>${part.note ? `<span class="d-about d-note">${part.note}</span>` : `<span class="d-about${shown ? '' : ' d-cut'}">${part.about}</span>`}<span class="d-talks">${esc(part.talks)}</span>`;
 
-const buttonAttrs = (part, slug) => `type="button" id="${esc(part.id)}" data-choose-part="${esc(slug)}" aria-pressed="${Boolean(part.pressed)}"`;
+const buttonAttrs = (part, slug) => `type="button" id="${esc(part.id)}" data-choose-part="${esc(slug)}"`;
 
 /** A part: a block, or a frame with its name on the top edge and what it holds in it. */
 function partHtml(places, slug, part) {
@@ -80,7 +80,7 @@ export function inReading(places) {
 }
 
 /**
- * `places`: what draw() gave. `looks`: { name, part(slug) -> { kind, kindWords, name, id, pressed, mark ('chosen',
+ * `places`: what draw() gave. `looks`: { name, part(slug) -> { kind, kindWords, name, id, marked, mark ('chosen',
  * 'near', 'calm' or ''), note (HTML, instead of the sentence), about (HTML), aboutText, talks },
  * line(road) -> { cls } or null when this road is not drawn }.
  */

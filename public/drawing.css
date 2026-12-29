@@ -6,10 +6,10 @@
 /* The line above, the drawing or the list, the panel and what stands under it. With room the panel is beside them. */
 @container (min-width: 72rem) {
   .d-wrap.s-with { grid-template-columns: minmax(0, 880px) minmax(0, 1fr); grid-template-areas: "head panel" "main panel" "under panel" ". panel"; grid-template-rows: auto auto auto 1fr; }
-  .s-head { grid-area: head; }
-  .d-wrap > .d-main { grid-area: main; }
-  .d-wrap > .d-panel { grid-area: panel; }
-  .s-under { grid-area: under; }
+  .d-wrap.s-with > .s-head { grid-area: head; }
+  .d-wrap.s-with > .d-main { grid-area: main; }
+  .d-wrap.s-with > .d-panel { grid-area: panel; }
+  .d-wrap.s-with > .s-under { grid-area: under; }
 }
 .s-head, .s-under { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
 .s-head:empty { display: none; }
@@ -38,10 +38,15 @@ button.d-box, button.d-name { font-family: inherit; font-weight: 400; text-align
 .d-box.d-technical { border: 3px double var(--edge); padding: .25rem .2rem; }
 /* The choice (public/specs-views.js): the chosen part has a thick border, its neighbours a firm one, the rest is calm
    but can still be read. */
-.d-box.d-chosen { border: 3px solid var(--link); padding: .25rem .2rem; }
+.d-box.d-chosen { border: 3px solid var(--link); padding: calc(.35rem - 2px); }
 .d-name.d-chosen { border: 3px solid var(--link); background: var(--paper); font-weight: 600; padding: 0 .1rem; line-height: 12px; }
-.d-box.d-near { border: 2px solid var(--ink); padding: .3rem .25rem; }
+.d-box.d-near { border: 2px solid var(--ink); padding: calc(.35rem - 1px); }
 .d-box.d-near.d-outside { border-style: dashed; }
+/* A thicker border takes its room from the padding, so a mark moves no block in the list on a phone either. */
+.d-box.d-outside.d-near { padding: calc(.35rem - .5px); }
+.d-box.d-outside.d-chosen { padding: calc(.35rem - 1.5px); }
+.d-box.d-technical.d-near { padding: calc(.25rem + 1px) calc(.2rem + 1px); }
+.d-box.d-technical.d-chosen { padding: .25rem .2rem; }
 .d-name.d-near strong { text-decoration: underline; text-underline-offset: 3px; }
 .d-box.d-calm, .d-name.d-calm { border-color: var(--line); color: var(--soft); }
 .d-box.d-calm { background: var(--ground); }
@@ -69,9 +74,9 @@ button.d-link { font: inherit; background: none; border: 0; padding: 0; color: v
 /* A name that chooses a part: in the panel, in the lines in words and in the views that are lists. */
 button.d-who { display: inline; background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--link); text-decoration: underline; text-align: left; white-space: normal; }
 button.d-who:hover { background: none; }
-button.d-who[aria-pressed="true"] { color: var(--ink); text-decoration-thickness: 3px; }
+button.d-who.d-marked { color: var(--ink); text-decoration-thickness: 3px; }
 button.d-who.tag { display: inline-block; font-size: .8rem; color: var(--ink); text-decoration: none; background: transparent; border: 1px solid var(--edge); border-radius: 4px; padding: .05rem .4rem; }
-button.d-who.tag[aria-pressed="true"] { border: 3px solid var(--link); padding: 0 .25rem; }
+button.d-who.tag.d-marked { border: 3px solid var(--link); padding: 0 .25rem; }
 button.d-link[aria-pressed="true"] { font-weight: 700; }
 
 /* What the panel says of the chosen part or line. */
@@ -83,9 +88,6 @@ button.d-link[aria-pressed="true"] { font-weight: 700; }
 .m-page .s-panel ul { display: grid; gap: .4rem; }
 .s-facts li { display: grid; grid-template-columns: 1.25em minmax(0, 1fr); gap: .5rem; }
 .s-talk li { display: grid; grid-template-columns: minmax(6rem, 2fr) minmax(0, 3fr); gap: .6rem; align-items: baseline; }
-button.s-flow { display: grid; gap: .15rem; width: 100%; text-align: left; white-space: normal; background: none; border-color: var(--line); color: var(--ink); }
-button.s-flow:hover { background: var(--tag); }
-button.s-flow small { font-weight: 400; }
 .s-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
 .s-acts .button { white-space: normal; }
 
@@ -94,19 +96,59 @@ button.s-flow small { font-weight: 400; }
 .v-switch > .part-filter.s-part { display: flex; }
 .v-switch { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
 
-/* The small drawing, only narrow. */
-.s-mini { display: none; padding: 3px; }
-.s-mini svg { display: block; overflow: visible; width: 100%; height: auto; max-height: 14rem; }
+/* The small drawing, in the head of a part in the middle. */
+.s-mini { display: block; padding: 3px; }
+.s-mini svg { display: block; overflow: visible; width: 100%; height: auto; max-height: 9rem; }
 .s-mini .s-block { fill: var(--paper); stroke: var(--edge); stroke-width: 2; }
 .s-mini .d-calm { stroke: var(--line); }
 .s-mini .s-block.d-calm { fill: var(--ground); }
-.s-mini .s-block.d-near { stroke: var(--ink); stroke-width: 6; }
 .s-mini .d-chosen { fill: var(--link); stroke: var(--link); stroke-width: 6; }
 .s-mini .d-frame.d-chosen { fill: none; stroke-width: 8; }
-.s-more { display: none; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .95rem; }
-.s-more > summary { font-weight: 600; }
-.m-page .s-more ul { display: grid; gap: .2rem; margin-top: .4rem; }
-.s-more button.d-who { display: block; width: 100%; min-height: 44px; }
+
+/* One part in the middle (public/part-middle.js), and what goes in and out (public/view-io.js). */
+.pm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; overflow-wrap: anywhere; }
+.pm-path { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; }
+.pm-head { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: start; }
+.pm-head > div { flex: 1 1 18rem; min-width: 0; display: grid; gap: .3rem; }
+.pm-head h2 { font-size: 1.5rem; }
+.pm-head h2:focus, .io-step:focus { outline: none; }
+.pm-head h2:focus-visible, .io-step:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+button.pm-mini { flex: 0 1 15rem; display: grid; gap: .2rem; background: var(--paper); border: 1px solid var(--line); color: var(--link); padding: .4rem; white-space: normal; font-weight: 400; }
+button.pm-mini:hover { background: var(--tag); }
+.pm-mini .s-mini p { display: none; }
+
+.io { --gap: 3rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--gap); }
+.io-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; align-content: start; grid-template-rows: auto auto 1fr; }
+.io-none { align-self: start; }
+.m-page .io ul { list-style: none; margin: 0; padding: 0; }
+.m-page .io ul.io-blocks { display: grid; gap: .6rem; align-content: start; }
+.io-block { position: relative; display: grid; gap: .3rem; background: var(--paper); border: 1px solid var(--edge); border-radius: 8px; padding: .5rem .65rem; }
+.io-block.io-outside { border: 1.5px dashed var(--edge); background: var(--ground); }
+.io-block ul { display: grid; gap: .35rem; }
+.io-block li > .io-at, .m-mini > .io-at { display: block; font-size: .87rem; }
+.io-both { font-size: .82rem; }
+/* One straight line per block, to the middle, which is as high as the longest side. The arrow points where it goes. */
+.io-block::after { content: ""; position: absolute; top: 1.1rem; width: var(--gap); border-top: 2px solid var(--edge); }
+.io-block::before { content: ""; position: absolute; top: calc(1.1rem - 5px); border: 6px solid transparent; border-left: 8px solid var(--edge); border-right: 0; }
+.io-in .io-block::after { left: 100%; }
+.io-in .io-block::before { left: calc(100% + var(--gap) - 8px); }
+.io-out .io-block::after { right: 100%; }
+.io-out .io-block::before { right: calc(100% + 1px); }
+.io-mid { display: grid; gap: .75rem; align-content: start; background: var(--paper); border: 3px solid var(--link); border-radius: 10px; padding: .75rem .9rem; min-width: 0; }
+.io-name { font-size: 1.2rem; font-weight: 600; }
+.io-parts { display: flex; flex-wrap: wrap; gap: .3rem; }
+.m-page ul.io-flows { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
+.io-step { background: var(--paper); border-left: 4px solid var(--link); border-radius: 4px; padding: .2rem .5rem; font-weight: 600; }
+
+/* Narrow: goes in, the part, goes out, from top to bottom, and one arrow down between them. */
+@container (max-width: 48rem) {
+  .io { grid-template-columns: minmax(0, 1fr); row-gap: 2.2rem; }
+  .io-block::before, .io-block::after { display: none; }
+  .io-mid, .io-out { position: relative; }
+  .io-mid::before, .io-out::before { content: ""; position: absolute; left: 50%; bottom: calc(100% + .5rem); height: 1.2rem; border-left: 2px solid var(--edge); }
+  .io-mid::after, .io-out::after { content: ""; position: absolute; left: calc(50% - 5px); bottom: calc(100% + .2rem); border: 6px solid transparent; border-top: 8px solid var(--edge); border-bottom: 0; }
+}
+
 .m-why > summary h2 { display: inline; }
 
 .d-words { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .95rem; overflow-wrap: anywhere; }
@@ -119,11 +161,9 @@ button.s-flow small { font-weight: 400; }
   .d-scroll { overflow: visible; }
   .d-draw { width: auto; height: auto; }
   .d-svg { display: none; }
-  /* With a choice, the small drawing shows where it is, the panel says what there is, and the list of all parts folds. */
-  .s-mini, .s-more { display: block; }
-  .s-chosen:not(.s-list) > .d-main { display: none; }
-  .s-list > .d-panel { order: -1; }
-  .s-list > .s-head { order: -2; }
+  /* What is marked or shown is said above the list of all parts. */
+  .d-wrap > .s-panel { order: -1; }
+  .d-wrap > .s-head { order: -2; }
   .d-parts, .d-parts ul, .d-parts li { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; align-content: start; }
   /* No lines are drawn here, so nothing says how to read one. */
   .d-panel .d-wide-only { display: none; }
