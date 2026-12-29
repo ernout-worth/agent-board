@@ -8,7 +8,8 @@ import { issue, pull } from './demo.mjs';
 // The pages hook their buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
 globalThis.document ??= { getElementById: element };
-globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+// These read the full cards; the board opens compact (AB-147).
+globalThis.localStorage ??= { getItem: (k) => (k.startsWith('lanes:') ? '{"board/cards":true}' : null), setItem() {} };
 const { boardHtml } = await import('../public/board.js');
 const { homeHtml } = await import('../public/home.js');
 const { ticketHtml } = await import('../public/ticket.js');

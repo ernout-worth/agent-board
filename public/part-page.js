@@ -75,7 +75,7 @@ export function partPageHtml(d, r, map, part, ui, drawn) {
     add('page-work', `${done(tickets)} of ${many(tickets.length, 'ticket')} done${making(tickets) ? `, ${making(tickets)} being made` : ''}`, 'Work', tickets.length,
       `${epics.length ? `<ul class="m-cards">${epics.slice(0, SHOWN).map((x) => `<li><strong>${esc(x.e.name)}</strong><span class="muted">${state(x.mine)}</span></li>`).join('')}</ul>${more(epics.length, 'epics')}` : ''}${
         waiting.length ? `<h3>Waiting for you here</h3><ul class="rows">${waiting.slice(0, SHOWN).map((c) => cardRowHtml(r.project, c, waitNote(c))).join('')}</ul>${more(waiting.length, 'waiting')}` : ''}${
-        loose ? `<p class="muted">${many(loose, 'ticket')} without an epic</p>` : ''}<p><a href="${at('board')}">These tickets on Board →</a></p>`);
+        loose ? `<p class="muted">${many(loose, 'ticket')} without an epic</p>` : ''}<p>${choose('board', 'These tickets on Board →')}</p>`);
   }
 
   const risks = partRisks(d, r, part, ui);

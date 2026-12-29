@@ -57,7 +57,7 @@ function build({ prs = PRS(), waits = { 52: advice(52, 51) }, issues = [ticket(1
 }
 const of = (d, n) => d.cards.find((c) => c.number === n);
 const home = (d) => homeHtml(d, { project: 'demo', view: 'home' });
-const board = (d, over) => boardViewHtml(d, { project: 'demo', view: 'board' }, over);
+const board = (d, over) => boardViewHtml(d, { project: 'demo', view: 'board' }, { folds: { 'board/cards': true }, ...over });
 const panel = (d, n) => ticketHtml(of(d, n), d, { project: 'demo', view: 'board' });
 /** The part of a page before the quiet line, and the line with what it opens. */
 const split = (html) => {

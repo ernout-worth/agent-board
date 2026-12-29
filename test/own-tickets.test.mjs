@@ -242,7 +242,7 @@ test('the card, the panel and the row say which findings have their own ticket, 
     state.data = d;
     state.projects = [{ id: 'demo', name: 'Demo' }];
     const link = (view) => `${line}<a href="#/demo/${view}/2">#2</a>`;
-    const onBoard = boardViewHtml(d, { project: 'demo', view: 'board' });
+    const onBoard = boardViewHtml(d, { project: 'demo', view: 'board' }, { folds: { 'board/cards': true } });
     // Under the card and not in it: the card is a link itself.
     assert.ok(onBoard.includes(`</a><p class="own-tickets">${link('board')}.</p></li>`), onBoard);
     assert.match(onBoard, new RegExp(`>${titles.length === 1 ? '2 findings' : '1 finding'}<`));

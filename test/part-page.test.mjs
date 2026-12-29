@@ -75,6 +75,8 @@ test('the page of a module has its block of the map, the counts and the four blo
   assert.match(decisions, /data-part-choose="m:Cart">All on ADR →/);
   assert.match(block(html, 'page-design'), /Buttons rule.*All on Design system →/s);
   assert.match(block(html, 'page-work'), /<strong>Ordering<\/strong><span class="muted">1 of 2 here done, 1 being made<\/span>.*1 ticket without an epic.*These tickets on Board →/s);
+  // The link opens Board with this module chosen (AB-153).
+  assert.match(html, /data-part-choose="m:Cart">These tickets on Board →/);
 });
 
 test('what holds for the whole product is counted apart; what has two parts is on both pages', () => {
@@ -96,6 +98,8 @@ test('a block without content is left out, and a part that is no module has a pa
   assert.doesNotMatch(empty, /p-block|p-counts/);
   assert.match(empty, /No decision, rule or ticket names this part yet\./);
   const store = page('store', { cards: [card(7, 'Store', 'done')] });
+  // Board opens with the same choice as ADR, so a module chosen earlier does not stay on (AB-153).
+  assert.match(store, /data-part-choose="other">These tickets on Board →/);
   assert.match(store, /<div class="m-page m-part-page">.*<h1 id="detail-title" tabindex="-1">Store<\/h1>/s);
   // ADR and Design system know modules only.
   assert.match(page('store', { docs: [{ id: 'adr', name: 'ADR', docs: [doc('s.md', 'Store', 'Store rule')] }] }), /data-part-choose="other">All on ADR/);

@@ -232,6 +232,40 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .story { display: grid; grid-template-columns: 5rem 1fr auto; gap: .75rem; align-items: baseline; padding: .5rem .75rem; color: inherit; text-decoration: none; }
 .story:hover .name { text-decoration: underline; }
 
+/* ---------- the compact board (AB-147): a line per ticket ---------- */
+.board.compact .cell { padding: .35rem .4rem; min-height: 2.1rem; }
+.lines { list-style: none; padding: 0; margin: 0; display: grid; gap: .05rem; }
+.lines li { min-width: 0; }
+/* Two lines at most, so a long name stays readable in a narrow column and pushes nothing wider. */
+.lines a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: inherit; text-decoration: none; font-size: .9rem; line-height: 1.35; padding: .12rem .3rem; border-radius: 4px; }
+.lines a:hover { background: var(--paper); }
+.lines a:focus-visible { outline-offset: -2px; }
+/* A name and its tags (AB-153): two lines together. Tags that would be a third line are not shown, so the name is never cut for them. */
+.lines .head { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; max-height: 2.75rem; overflow: hidden; }
+.lines .head a { flex: 0 1 auto; min-width: 0; }
+.lines .part-tags { flex-wrap: nowrap; line-height: 1.2; padding-left: .3rem; }
+/* A long name of a part ends in three dots; how many more there are always stays. */
+.lines .part-tags > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lines .part-tags > .muted { flex: none; }
+.lines .head + .marks { padding-top: .2rem; }
+.story .part-tags { margin-left: .4rem; }
+.lines .key { color: var(--soft); font-size: .8rem; margin-right: .1rem; }
+.lines .marks { display: flex; flex-wrap: wrap; gap: .25rem; padding: 0 .3rem .25rem; }
+.lines .is-blocked a { color: var(--soft); }
+.card.slim { padding: .4rem .55rem; gap: .2rem; }
+.card.slim .name { font-size: .93rem; }
+.card.slim .key { color: var(--link); }
+.slim-foot { font-size: .8rem; color: var(--soft); }
+.lane > details { min-width: 0; max-width: 100%; }
+.lane h3 { overflow-wrap: anywhere; }
+/* What a closed epic still names. */
+.keep { list-style: none; flex: 0 0 100%; min-width: 0; margin: 0; padding: 0 .5rem .6rem 1.5rem; display: grid; gap: .3rem; font-size: .9rem; }
+.keep li { display: flex; flex-wrap: wrap; gap: .3rem; align-items: baseline; min-width: 0; }
+.keep a { min-width: 0; overflow-wrap: anywhere; color: inherit; font-weight: 600; text-decoration: none; }
+.keep a:hover { text-decoration: underline; }
+.keep .key { color: var(--link); }
+.lane > details[open] ~ .keep { display: none; }
+
 /* designs */
 .designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; }
 .designs a { color: inherit; text-decoration: none; display: grid; gap: .4rem; }

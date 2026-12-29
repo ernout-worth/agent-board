@@ -5,8 +5,9 @@ import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
 import { ownTicketLineHtml } from './own-tickets.js';
-import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, securityWaitOf, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
+import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
+import { partFilterOf, partTagsHtml } from './parts.js';
 
 /* What holds for the whole pull request. A card says it itself; a group of one pull request says it once, under its last card. */
 function reviewerBit(card) {
@@ -45,7 +46,7 @@ const matesOf = (card) => (card.together?.length ? card.together : card.plannedW
 /** `group` are the cards that stand with this one; `shared` says their pull request is told under the group. */
 function cardHtml(card, r, { group = [card], shared = false } = {}) {
   const agent = card.sessions[0];
-  const bits = [];
+  const bits = [partTagsHtml(card.parts)];
   // A mate that stands elsewhere is named on the card.
   const elsewhere = matesOf(card).filter((t) => !group.some((c) => c.id === t.id));
   const together = card.together?.length ? 'Together with' : 'Planned together with';
@@ -70,6 +71,41 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
     </a>${own}</li>`;
 }
 
+/* ---------- Compact: a line per ticket (AB-147). What needs you stays in sight. ---------- */
+const failTag = (card) => (card.pr && card.column !== 'done' && card.pr.checksState === 'fail' ? checksTag('fail') : '');
+const openConflictTag = (card) => (card.pr && card.column !== 'done' ? conflictTag(card.pr) : '');
+const waitsOnTag = (card) => (card.waitsOn.length ? markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`) : '');
+
+/** What a line and the heading of a closed epic never leave out: it waits for you, a conflict, a failing check, what it waits on. */
+function keptMarks(card, needs) {
+  const yours = card.noLead ? markHtml('you', card.noLead) : card.brief && card.turn?.who === 'you' ? briefTurnHtml(card) : needs.includes(card) ? markHtml('you', 'Waits for you') : '';
+  return `${yours}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
+}
+
+const lineKey = (card) => `<span class="key">${esc(refOf(card))}</span>`;
+
+/** One ticket, one line. A brief says who has the turn, also when that is not you. */
+function lineHtml(card, r, needs) {
+  const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}`;
+  const name = `<a href="${esc(href({ ...r, item: card.id }))}" title="${esc(card.name)}">${lineKey(card)} ${esc(card.name)}</a>`;
+  // The tags stand after the name, and are the first to go when there is no room for both (style.css).
+  const parts = partTagsHtml(card.parts);
+  return `<li${card.waitsOn.length ? ' class="is-blocked"' : ''} style="view-transition-name:card-${esc(card.id)}">${parts ? `<span class="head">${name}${parts}</span>` : name}${marks ? `<span class="marks">${marks}</span>` : ''}</li>`;
+}
+
+/** "Your review" stays open, as a small card with the verdict and the counts. `shared`: its bundle says those once, under it. */
+function slimCardHtml(card, r, { shared = false } = {}) {
+  const marks = shared ? `${partTagsHtml(card.parts)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
+  const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
+  return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
+}
+
+/** What a closed epic still names in its heading. */
+function keepHtml(cards, r, needs) {
+  const kept = cards.map((c) => [c, keptMarks(c, needs)]).filter(([, marks]) => marks);
+  return kept.length ? `<ul class="keep">${kept.map(([c, marks]) => `<li>${marks}<a href="${esc(href({ ...r, item: c.id }))}">${lineKey(c)} ${esc(c.name)}</a></li>`).join('')}</ul>` : '';
+}
+
 /** The cards of one list, those of a bundle and of the same epic together, at the place of the first. */
 function groupsOf(cards) {
   const placed = new Set();
@@ -83,20 +119,20 @@ function groupsOf(cards) {
 }
 
 /** A bundle in one place: a line that says so, its cards joined into one strip, and under them what holds for their pull request. */
-function groupHtml(group, r) {
+function groupHtml(group, r, draw = cardHtml) {
   const [first] = group;
   const built = Boolean(first.together?.length);
   const shared = built && Boolean(first.pr);
   const id = `bundle-${esc(first.id)}`;
   const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${autoBits(first)}${checksBits(first)}${reportBits(first)}` : '';
   return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
-    <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => cardHtml(c, r, { group, shared })).join('')}</ul>${
+    <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => draw(c, r, { group, shared })).join('')}</ul>${
       foot ? `<a class="bundle-foot tags${waitsLater(first) ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
     }${shared ? ownBit(first, r) : ''}</li>`;
 }
 
 /** The tickets that wait for the user: those of the list Home has under "Waiting for you", so the two never differ. A row of a bundle stands for every ticket in it. */
-const needsOf = (d, waiting) => waiting.flatMap((x) => (x.card ? bundleOf(x.card).flatMap((t) => d.cards.filter((c) => c.id === t.id)) : []));
+export const needsOf = (d, waiting = waitingOf(d)) => waiting.flatMap((x) => (x.card ? bundleOf(x.card).flatMap((t) => d.cards.filter((c) => c.id === t.id)) : []));
 
 /** How long a finished ticket stays listed in Done. */
 const DONE_LISTED_MS = 2 * 86_400_000;
@@ -138,8 +174,11 @@ function lanesOf(d) {
     .sort((a, b) => a.rank - b.rank || a.order - b.order);
 }
 
-function cellHtml(c, cards, r, folds, laneId, now) {
-  const list = (some) => `<ul class="cards">${groupsOf(some).map((g) => (g.length > 1 ? groupHtml(g, r) : cardHtml(g[0], r))).join('')}</ul>`;
+function cellHtml(c, cards, r, folds, laneId, now, { short, needs }) {
+  const draw = short ? slimCardHtml : cardHtml;
+  const list = short && c.id !== 'review'
+    ? (some) => `<ul class="lines">${groupsOf(some).flat().map((x) => lineHtml(x, r, needs)).join('')}</ul>`
+    : (some) => `<ul class="cards">${groupsOf(some).map((g) => (g.length > 1 ? groupHtml(g, r, draw) : draw(g[0], r))).join('')}</ul>`;
   let body = '';
   if (c.id === 'done') {
     // Finished tickets would make a lane very tall, so only those of the last two days are listed.
@@ -149,12 +188,15 @@ function cellHtml(c, cards, r, folds, laneId, now) {
     if (recent.length) body += list(recent);
     if (older.length) body += `<details class="more" data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary>${older.length} older</summary>${list(older)}</details>`;
   } else if (cards.length) body = list(cards);
-  return `<section class="cell${cards.length ? '' : ' is-empty'}" aria-label="${esc(c.title)}" data-title="${esc(c.title)}">${body}</section>`;
+  return `<section class="cell${cards.length ? '' : ' is-empty'}" aria-label="${esc(c.title)}" data-title="${esc(short ? `${c.title} · ${cards.length}` : c.title)}">${body}</section>`;
 }
 
 const titleOf = (epic) => (epic ? `${epic.key ? `${epic.key} · ` : ''}${epic.name}` : 'Not in an epic');
 
 const tickets = (n) => `${n} ticket${n === 1 ? '' : 's'}`;
+
+/** "Compact" or "Cards": how the tickets are drawn. */
+const viewHtml = (compact) => `<div class="seg" role="group" aria-label="View">${[['compact', 'Compact', compact], ['cards', 'Cards', !compact]].map(([id, name, on]) => `<button type="button" id="view-${id}" data-board-view="${id}" aria-pressed="${on}">${name}</button>`).join('')}</div>`;
 
 /** "All tickets" and "Needs you", two buttons next to each other (docs/design/filters.md). */
 const showHtml = (all, needs, on) => `<div class="seg" role="group" aria-label="Show"><button type="button" id="show-all" data-board-show="all" aria-pressed="${!on}">All tickets <span class="count">${all}</span></button><button type="button" id="show-needs" data-board-show="needs" aria-pressed="${on}">Needs you <span class="count">${needs}</span></button></div>`;
@@ -172,13 +214,15 @@ function needsLinesHtml(d, r, waiting, needs, folds) {
 }
 
 /** The tickets that wait for the user and that the chosen column or epic hides: how many, which, and the way to them. */
-function hiddenHtml(d, hidden, ofEpic) {
+function hiddenHtml(d, hidden, ofEpic, ofPart) {
   if (!hidden.length) return '';
   const column = d.columns.find((c) => c.id === (hidden.find((x) => x.column === 'review') ?? hidden[0]).column);
   // The chosen epic can be what hides them: then the button lets go of it too.
   const clear = hidden.some((x) => x.column === column.id && !ofEpic(x));
+  // Hidden by the part: the button lets go of that too.
+  const part = hidden.some((x) => !ofPart(x)) ? ` data-part-show="" data-then="column-${column.id}"` : '';
   return `<p class="hides"><strong>This filter hides ${tickets(hidden.length)} that wait${hidden.length === 1 ? 's' : ''} for you:</strong> ${hidden.map((x) => esc(x.key || x.number || x.pr ? refOf(x) : x.name)).join(', ')}.
-    <button type="button" class="quiet" id="show-hidden" data-board-hidden="${column.id}"${clear ? ' data-board-clear' : ''}>Show “${esc(column.title)}”</button></p>`;
+    <button type="button" class="quiet" id="show-hidden" data-board-hidden="${column.id}"${clear ? ' data-board-clear' : ''}${part}>Show “${esc(column.title)}”</button></p>`;
 }
 
 /* What the board asks before a switch goes on. */
@@ -214,13 +258,16 @@ function switchesHtml(d, { asking = null, busy = null, error = null } = {}, now)
  * `folds` what the user opened and closed, `filterFolds` the same for the lanes while a filter is on,
  * and `now` the time that decides what is older in Done.
  */
-export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, folds = {}, filterFolds = {}, auto, now = Date.now() } = {}) {
+export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, part = '', folds = {}, filterFolds = {}, auto, now = Date.now() } = {}) {
   const chosen = epicOf(d, epic);
   const only = d.columns.find((c) => c.id === column) ?? null;
   const waiting = waitingOf(d);
   const needs = needsOf(d, waiting);
   const ofEpic = chosen ? inEpic(chosen) : () => true;
-  const wanted = (c) => !needsOn || needs.includes(c);
+  const byPart = partFilterOf(d, part);
+  const ofPart = byPart?.keeps ?? (() => true);
+  const asked = (c) => !needsOn || needs.includes(c);
+  const wanted = (c) => asked(c) && ofPart(c);
   const all = chosen
     ? [{ id: String(chosen.number ?? 'none'), epic: chosen === 'none' ? null : chosen, cards: d.cards.filter(ofEpic), rank: 0 }]
     : lanesOf(d);
@@ -231,6 +278,9 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const count = (cards, c) => cards.filter((x) => x.column === c.id).length;
   const widths = d.columns.map((c) => `minmax(0,${count(counted, c) ? 1 : 0.6}fr)`).join(' ');
   const columns = only ? [only] : d.columns;
+  // Compact is how the board opens. A column chosen with its heading shows as cards.
+  const compact = !folds['board/cards'];
+  const short = compact && !only;
   const someWork = all.some((l) => l.rank < 2);
   const heads = d.columns
     .map((c) => {
@@ -242,7 +292,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const rows = lanes.map((l) => {
     const title = titleOf(l.epic);
     // With a filter on, every lane that is left is open: what you asked for is in sight. A fold lasts as long as the filter.
-    const forced = Boolean(chosen || needsOn || only);
+    const forced = Boolean(chosen || needsOn || only || byPart?.name);
     const open = forced ? (filterFolds[l.id] ?? true) : (folds[l.id] ?? (l.rank < 2 || !someWork));
     // A total is a button outside the fold: that column, for that epic.
     const totals = columns.filter((c) => count(l.cards, c)).map((c) => {
@@ -251,17 +301,26 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
       return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' && l.cards.some((x) => x.column === 'review' && !waitsLater(x)) ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
     });
     return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details><div class="totals">${totals.join('')}</div>
-      <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now)).join('')}</div></div>`;
+      ${compact ? keepHtml(l.cards, r, needs) : ''}
+      <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now, { short, needs })).join('')}</div></div>`;
   });
   const tools = lanes.length > 1 ? '<p class="fold"><button type="button" class="quiet" data-fold="collapse">Collapse all</button><button type="button" class="quiet" data-fold="expand">Expand all</button></p>' : '';
   // The list of epics says which epic was picked there; the epic of a total is said in the line, as it goes with the column.
   const ofEpicText = ofTotal && chosen ? (chosen === 'none' ? ', not in an epic' : ` of ${titleOf(chosen)}`) : '';
-  const filterLine = only
+  // With a part chosen the line names every filter that is on, and one click shows everything again.
+  const everything = 'class="quiet" data-board-everything data-part-show="" data-then="part-filter"';
+  const briefs = byPart?.name && (!only || only.id === 'brief') ? all.flatMap((l) => l.cards).filter((c) => c.column === 'brief' && asked(c)).length : 0;
+  // An epic picked in the list is named by itself; the epic of a total is said with its column.
+  const picked = chosen && !ofEpicText && (chosen === 'none' ? 'only what is not in an epic' : `only ${titleOf(chosen)}`);
+  const on = [`Part: ${byPart?.name}`, picked, only && `only the column ${only.title}${ofEpicText}`, needsOn && 'only what needs you'].filter(Boolean).join(', ');
+  const filterLine = byPart?.name
+    ? `<p class="filter-line"><span class="chip">${esc(on)} <button type="button" id="all-everything-cross" ${everything} aria-label="Show everything">✕</button></span><button type="button" id="all-everything" ${everything}>Show everything</button>${briefs ? `<span class="muted">${briefs} brief${briefs === 1 ? ' is' : 's are'} not shown.</span>` : ''}</p>`
+    : only
     ? `<p class="filter-line"><span class="chip">Only the column ${esc(only.title)}${esc(ofEpicText)} <button type="button" class="quiet" id="all-cross" data-board-all="${only.id}" aria-label="Show all columns">✕</button></span><button type="button" class="quiet" id="all-columns" data-board-all="${only.id}">All columns</button></p>`
     : '';
-  const nothing = !shown.length && (only || chosen) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
+  const nothing = !shown.length && (only || chosen || byPart?.name) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
   const hidden = needs.filter((c) => !shown.includes(c));
-  return `<div class="tools"><div class="bar-left">${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
-    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen ? hiddenHtml(d, hidden, ofEpic) : ''}
-    <div class="board${only ? ' one' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
+  return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
+    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
+    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
 }

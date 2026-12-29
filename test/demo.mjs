@@ -411,6 +411,21 @@ const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {},
 const greenhouseDocs = () =>
   readDocs({ defaultBranchRef: { name: 'main' }, security: { oid: createHash('sha1').update(OLD_SECURITY).digest('hex'), byteSize: OLD_SECURITY.length, isBinary: false, isTruncated: false, text: OLD_SECURITY } }, 'example/greenhouse');
 
+// Two epics for the compact board (AB-147): one with names that are long, and one with many tickets.
+const LONG_NAMES = [
+  'Open the roof vents by themselves when it is warmer inside than the plants of the season can stand',
+  'Warn when the temperature_sensor_of_the_north_side_behind_the_water_barrel says nothing for an hour',
+  'Keep a list of what was sown where, so next spring nobody has to guess which row held the leeks',
+];
+const MANY = ['Label', 'Weigh', 'Photograph', 'Count', 'Map'].flatMap((verb) => ['the tomato beds', 'the herb shelf', 'the seed trays', 'the water barrels', 'the compost heap'].map((what) => `${verb} ${what}`));
+function greenhouseEpics() {
+  const ticket = (number, name, over = {}) => ({ ...issue(number, `GH-${number} · ${name}`, { url: `https://github.com/example/greenhouse/issues/${number}`, ...over }), labels: ['build', 'status:ready'] });
+  const epicOf = (number, name, numbers) => ({ ...issue(number, `GH · ${name}`, { url: `https://github.com/example/greenhouse/issues/${number}`, body: `## Tickets\n\n${numbers.map((n) => `- [ ] #${n}`).join('\n')}` }), labels: ['epic'] });
+  const long = LONG_NAMES.map((name, i) => ticket(11 + i, name, i === 2 ? { body: '**Depends on:** #11' } : {}));
+  const many = MANY.map((name, i) => ticket(21 + i, name, i < 6 ? { state: 'CLOSED', closedAt: hours(i < 2 ? 20 : 90) } : {}));
+  return [...long, ...many, epicOf(10, 'Everything the two greenhouses behind the shed do by themselves, the whole season long', long.map((t) => t.number)), epicOf(20, 'Stocktaking', many.map((t) => t.number))];
+}
+
 /**
  * A second invented project, with nothing that waits for the user, so the overview has a block and a quiet project.
  * AGENT_BOARD_DEMO_PROJECTS=1 leaves it out, to see the board with one project.
@@ -420,7 +435,7 @@ function quietProject() {
     project: { id: 'greenhouse', name: 'Greenhouse', code: 'GR33', repo: 'example/greenhouse', dir: '.', designs: null, roles: ['security'] },
     github: () => ({
       readme: null, map: null, docs: greenhouseDocs(), isPrivate: true, external: {}, releases: releasesOf({ doc: releaseDoc(NONE, 'example/greenhouse'), repo: 'example/greenhouse' }),
-      issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }],
+      issues: [{ ...issue(1, 'GH-1 · Water the plants', { url: 'https://github.com/example/greenhouse/issues/1' }), labels: ['build', 'status:ready'] }, { ...issue(2, 'GH-2 · Count the seeds', { url: 'https://github.com/example/greenhouse/issues/2' }), state: 'CLOSED', closedAt: hours(30) }, ...greenhouseEpics()],
       prs: [],
     }),
     local: () => ({ ...nothingLocal(), notices: ['The outcomes of the plan “watering” could not be read: the file is not valid JSON.'] }),
@@ -626,8 +641,8 @@ export function demoProject() {
         issue(23, 'DEMO-14 · Sort the orders by date', { body: '**Depends on:** #1\n**Sensitive:** no\n\n## Done when\n\n- [ ] The newest order is at the top.' }),
         issue(24, 'DEMO-15 · Show the order date', { body: '**Depends on:** #23\n**Sensitive:** no\n\n## Done when\n\n- [ ] Every order shows its date.' }),
         // A bundle that is only planned (the plan says so), and one a coder is building now.
-        issue(71, 'DEMO-16 · Sort the products by name', { body: '**Sensitive:** no' }),
-        issue(72, 'DEMO-17 · Filter the products', { body: '**Sensitive:** no' }),
+        issue(71, 'DEMO-16 · Sort the products by name', { body: '**Sensitive:** no\n**Part:** Catalogue' }),
+        issue(72, 'DEMO-17 · Filter the products', { body: '**Sensitive:** no\n**Part:** Catalogue, Cart, Checkout, Mail' }),
         issue(73, 'DEMO-18 · Keep the stock per product', { body: '**Sensitive:** no' }),
         issue(74, 'DEMO-19 · Say when a product is sold out', { body: '**Sensitive:** no' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**Part:** Checkout\n**Page:** Checkout\n\n**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),

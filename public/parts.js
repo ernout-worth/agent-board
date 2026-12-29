@@ -91,3 +91,18 @@ export function partTagsHtml(p, { href = null, all = false } = {}) {
   const more = names.length - shown.length;
   return `<span class="part-tags">${shown.map(tag).join('')}${more ? `<span class="muted">+${more}</span>` : ''}${unknown}</span>`;
 }
+
+/**
+ * The filter Part as Board and Stories use it (AB-153), or null for a project without modules.
+ * A brief has no module, so it is only under "All parts". `name` says what is chosen, empty when nothing is.
+ */
+export function partFilterOf(d, chosen) {
+  const about = mapWithModules(d.map?.text);
+  if (!about) return null;
+  const on = choiceFor(chosen, about.modules);
+  return {
+    name: on.startsWith('m:') ? on.slice(2) : ({ whole: WHOLE, other: 'Other parts', none: 'No part yet' }[on] ?? ''),
+    keeps: (card) => !on || (card.column !== 'brief' && inChoice(card.parts ?? null, on, about.modules)),
+    html: partFilterHtml(d.cards.filter((c) => c.column !== 'brief').map((c) => c.parts ?? null), about.modules, on),
+  };
+}

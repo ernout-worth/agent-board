@@ -27,7 +27,8 @@ globalThis.document = { getElementById: element, activeElement: null };
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.location = { hash: '' };
 globalThis.history = { pushState() {}, replaceState() {} };
-globalThis.localStorage = { getItem: () => null, setItem() {} };
+// These read the full cards; the board opens compact (AB-147).
+globalThis.localStorage = { getItem: (k) => (k.startsWith('lanes:') ? '{"board/cards":true}' : null), setItem() {} };
 
 const { buildBoard } = await import('../src/board.mjs');
 const { fixInstructions, reviewedInstructions } = await import('../src/actions.mjs');

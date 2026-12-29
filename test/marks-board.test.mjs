@@ -3,7 +3,8 @@ import { test } from 'node:test';
 
 // board.js listens on the page when it loads; only that much of a page is needed.
 globalThis.document = { getElementById: () => ({ addEventListener() {} }) };
-globalThis.localStorage = { getItem: () => null };
+// These read the full cards; the board opens compact (AB-147).
+globalThis.localStorage = { getItem: (k) => (k.startsWith('lanes:') ? '{"board/cards":true}' : null) };
 const { boardHtml } = await import('../public/board.js');
 
 const card = (over) => ({ id: `issue-${over.number}`, name: 'One', column: 'building', epic: null, sessions: [], reviewers: [], securitySessions: [], otherPrs: [], waitsOn: [], reviewAnswers: [], outcomes: [], movedAt: Date.now(), ...over });

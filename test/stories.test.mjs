@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { epicsHtml } from '../public/home-blocks.js';
+import { spot } from '../public/shared.js';
 import { storiesHtml } from '../public/stories.js';
 
 const R = { project: 'shop', view: 'home' };
@@ -36,4 +37,47 @@ test('a project without epics: "All tickets" asks for the place "All stories"', 
 test('what is in no epic has a place of its own too', () => {
   const [a, loose] = [card(1, 'ready'), card(2, 'ready')];
   assert.match(under(project({ cards: [a, loose], epics: [epic(90, 'Ordering', [a])] }), 'epic-none'), />Not in an epic<\/h2>/);
+});
+
+test('the filter Part narrows Stories the same way, counts what it shows and says what waits for you out of sight', () => {
+  const map = { text: '# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop, module\n\n## Mail\nSends.\n- place: in Shop, module\n' };
+  const parts = (...names) => ({ parts: names, whole: false, unknown: [] });
+  const [a, b] = [{ ...card(1, 'done'), parts: parts('Cart') }, { ...card(2, 'review'), parts: parts('Mail'), movedAt: '2026-05-01T00:00:00Z' }];
+  const d = project({ map, cards: [a, b], epics: [epic(90, 'Ordering', [a, b]), epic(91, 'Paying', [b])], briefs: [], choices: [], chats: [] });
+  const r = { project: 'shop', view: 'stories' };
+  const html = storiesHtml(d, r, 'm:Cart');
+  assert.match(html, />SH-1</);
+  assert.doesNotMatch(html, />SH-2<|Paying/);
+  assert.match(html, /1 of 1 stories done/);
+  assert.match(html, /<select id="part-filter">/);
+  assert.match(html, /class="tag part">Cart</);
+  assert.match(html, /This filter hides 1 ticket that waits for you:<\/strong> SH-2\./);
+  // A brief without a number is never on Stories, so the filter does not hide it there.
+  const brief = { id: 'brief-x', number: null, key: null, name: 'Returns', column: 'brief' };
+  const also = storiesHtml({ ...d, cards: [...d.cards, brief], briefs: [{ slug: 'x', status: 'draft', body: '## Why\n\nx' }] }, r, 'm:Cart');
+  assert.match(also, /This filter hides 1 ticket that waits/);
+  assert.match(storiesHtml(d, r, ''), />SH-2<[^]*1 of 2 stories done|1 of 2 stories done[^]*>SH-2</);
+  assert.doesNotMatch(storiesHtml({ ...d, map: undefined }, r, 'm:Cart'), /part-filter|tag part/);
+});
+
+test('the epic a link asked for keeps its heading when the part leaves it no stories', () => {
+  const map = { text: '# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop, module\n\n## Mail\nSends.\n- place: in Shop, module\n' };
+  const a = { ...card(1, 'ready'), parts: { parts: ['Cart'], whole: false, unknown: [] } };
+  const d = project({ map, cards: [a], epics: [epic(90, 'Ordering', [a])], briefs: [], choices: [], chats: [] });
+  const r = { project: 'shop', view: 'stories' };
+  const draw = () => storiesHtml(d, r, 'm:Mail');
+  assert.doesNotMatch(draw(), /id="epic-90"/);
+  globalThis.location = { hash: '#/shop/stories' };
+  Object.assign(spot, { id: 'epic-90', address: '#/shop/stories' });
+  assert.match(draw(), /<h2 id="epic-90" tabindex="-1">Ordering<\/h2><p>No stories in this part\./);
+  // Reached: the spot is gone, and a redraw keeps the heading for as long as the address is this one.
+  spot.id = null;
+  assert.match(draw(), /id="epic-90"/);
+  globalThis.location.hash = '#/shop/board';
+  assert.doesNotMatch(draw(), /id="epic-90"/);
+  globalThis.location.hash = '#/shop/stories';
+  Object.assign(spot, { id: 'epic-none', address: '#/shop/stories' });
+  assert.match(draw(), /id="epic-none"[^>]*>Not in an epic<\/h2><p>No stories in this part\./);
+  spot.id = null;
+  delete globalThis.location;
 });

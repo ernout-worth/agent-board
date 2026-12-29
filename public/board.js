@@ -4,7 +4,7 @@ import { boardViewHtml } from './board-view.js';
 
 // "Needs you" and the one column are not remembered: they last while you are on the Board of one project. So do the epic
 // a total chose (it goes with the column) and the lanes folded while a filter is on (they go when a filter changes).
-const chosen = { project: null, needs: false, column: null, epic: null, folds: {} };
+const chosen = { project: null, needs: false, column: null, epic: null, folds: {}, part: '' };
 // The switches: the one that asks before it goes on, the one that is being saved, and why the last click failed.
 const switching = { asking: null, busy: null, error: null };
 keeps(() => Boolean(switching.asking || switching.busy));
@@ -21,14 +21,28 @@ const epicKey = () => `epic:${state.data.id}`;
 
 export function boardHtml(d, r) {
   lapse({ view: 'board', project: d.id });
+  // The part is chosen with the filter of docs-tab.js, one per project for every screen.
+  const part = localStorage.getItem(`part:${d.id}`) ?? '';
+  if (part !== chosen.part) Object.assign(chosen, { part, folds: {} });
   // A link on another screen can ask for one column: `data-want-spot="column-<id>"`, as for any place on another tab.
   if (spot.id?.startsWith('column-') && spot.address === location.hash) Object.assign(chosen, { column: spot.id.slice('column-'.length), epic: null, folds: {} });
-  return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, folds: foldsOf(d), filterFolds: chosen.folds, auto: switching });
+  return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, part, folds: foldsOf(d), filterFolds: chosen.folds, auto: switching });
+}
+
+/* Compact or Cards, remembered per project with what is folded. */
+function keepView(view) {
+  const folds = foldsOf(state.data);
+  folds['board/cards'] = view === 'cards';
+  localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify(folds));
 }
 
 /** What a click chooses; false when the click is on none of the filters. */
-function choose({ boardShow, boardColumn, boardTotal, boardLane, boardAll, boardHidden, boardClear }) {
-  if (boardShow) chosen.needs = boardShow === 'needs' && !chosen.needs;
+function choose({ boardShow, boardColumn, boardTotal, boardLane, boardAll, boardHidden, boardClear, boardEverything }) {
+  // The part itself is let go of by docs-tab.js, which hears the same click.
+  if (boardEverything !== undefined) {
+    Object.assign(chosen, { needs: false, column: null });
+    localStorage.setItem(epicKey(), '');
+  } else if (boardShow) chosen.needs = boardShow === 'needs' && !chosen.needs;
   else if (boardColumn) chosen.column = chosen.column === boardColumn ? null : boardColumn;
   else if (boardTotal) {
     // A total that is pressed lets go of its column.
@@ -95,8 +109,10 @@ $('view').addEventListener(
 $('view').addEventListener('click', (e) => {
   const fold = e.target.closest('[data-fold]')?.dataset.fold;
   if (fold) for (const lane of $('view').querySelectorAll('.lane > details')) lane.open = fold === 'expand';
-  const button = e.target.closest('[data-board-show], [data-board-column], [data-board-total], [data-board-all], [data-board-hidden]');
-  if (!button || !choose(button.dataset)) return;
+  const button = e.target.closest('[data-board-view], [data-board-show], [data-board-column], [data-board-total], [data-board-all], [data-board-hidden], [data-board-everything]');
+  if (!button) return;
+  if (button.dataset.boardView) keepView(button.dataset.boardView);
+  else if (!choose(button.dataset)) return;
   const { id, dataset } = button;
   render();
   // The keyboard stays on what was pressed. Gone with what it did (the cross): the heading of that column.
