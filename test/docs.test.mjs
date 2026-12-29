@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { docsHtml, filterDocs } from '../public/docs.js';
+import { requestHtml } from '../public/request.js';
+import { requestFrom } from '../src/requests.mjs';
 import { tabsOf } from '../public/tabs.js';
 import { DOC_TABS, docsQuery, groupsOf, readDocs, statusKind, statusOf, summaryOf, titleOf, readBaselines } from '../src/docs.mjs';
 import { demoProject } from './demo.mjs';
@@ -230,16 +232,97 @@ test('every kind of document has its screen, and a kind without one is found', (
   assert.deepEqual(withoutScreen([...DOC_TABS, { id: 'runbook' }, { id: 'board' }]), ['runbook', 'board']);
 });
 
+test('a status under its own heading is read, and is not the description', () => {
+  const file = '# T\n\n## Status\n\n<!-- one of: Proposed, Accepted -->\nAccepted\n\n## Context\n\nThe first real paragraph.';
+  assert.equal(statusOf(file), 'Accepted');
+  assert.equal(summaryOf(file), 'The first real paragraph.');
+  assert.equal(statusOf('# T\n\n## STATUS ##\n- **Superseded by ADR-7**\n'), 'Superseded by ADR-7');
+  assert.equal(statusOf('# T\n\n## Status\n> Accepted\n'), 'Accepted');
+  assert.equal(summaryOf('# T\n\n## Status\nAccepted\nThe text right under it.'), 'The text right under it.');
+  const [doc] = cardDocs([['0007-x.md', file]]);
+  assert.deepEqual([doc.status, doc.statusKind, doc.summary], ['Accepted', 'holds', 'The first real paragraph.']);
+  // Nothing below the heading, or no line of text there: no status.
+  for (const s of ['## Status\n', '## Status\n\n## Context\n\nAccepted', '## Status\n\n| a |\n', '## Status\n```\nAccepted\n```', '```\n## Status\nAccepted\n```', '### Status\nAccepted', '## Status of the work\nAccepted']) assert.equal(statusOf(`# T\n\n${s}`), null, s);
+  // A `Status:` line gives what it gave, and the text under a heading stays where it was.
+  const both = '# T\n\nStatus: Proposed\n\n## Status\n\nAccepted';
+  assert.equal(statusOf(both), 'Proposed');
+  assert.equal(summaryOf('# T\n\nStatus: Proposed\n\n## Status\n\nIt waits for a second look.'), 'It waits for a second look.');
+});
+
+test('a `Status:` line in a comment or a code block does not hide the heading, and a date line under it is passed over', () => {
+  for (const hidden of ['<!--\nStatus: Proposed | Accepted\n-->', '```yaml\nstatus: active\n```']) {
+    const file = `# T\n\n## Status\n\n${hidden}\nAccepted\n\n## Context\n\nText.`;
+    assert.deepEqual([statusOf(file), summaryOf(file)], ['Accepted', 'Text.'], hidden);
+  }
+  const dated = '# T\n\n## Status\n\nDate: 2026-01-01\n\nAccepted\n\n## Context\n\nText.';
+  assert.deepEqual([statusOf(dated), summaryOf(dated)], ['Accepted', 'Text.']);
+  // Without a heading, what was read before is still read.
+  assert.equal(statusOf('# T\n\n<!--\nStatus: Proposed\n-->\nText.'), 'Proposed');
+});
+
+test('a dash or colon before a date, and markup at the end that nobody sees, keep the mark', () => {
+  for (const s of ['Accepted - 2026-01-31', 'Accepted — 2026-01-31', 'Accepted: 2026-01-31', 'Accepted, – 31 January 2026', 'Accepted\\', 'Accepted<br>', 'Accepted <br/>', 'Accepted <!-- still to']) assert.equal(statusKind(s), 'holds', s);
+  for (const s of ['Superseded by [ADR-7][1]', 'Withdrawn: 2026-01-31']) assert.equal(statusKind(s), 'withdrawn', s);
+  for (const s of ['Accepted - no', 'Accepted: ', 'Accepted -', 'Accepted <br> not']) assert.equal(statusKind(s), null, s);
+});
+
+test('the link of a card is described by its mark, and a card without one has no such reference', () => {
+  const described = (file, requests) => {
+    const html = oneCard(file, requests);
+    const id = html.match(/<a [^>]*aria-describedby="([^"]*)"/)?.[1];
+    if (id === undefined) return null;
+    assert.equal(html.split(` id="${id}"`).length, 2, html);
+    assert.doesNotMatch(id, /\s/);
+    return html.match(new RegExp(`<span class="[^"]*" id="${id}">(.*?)</span>(?=</span><strong>)`))[1].replace(/<[^>]*>[^<]*<\/span> |<[^>]*>/g, '');
+  };
+  assert.equal(described(['0007-x.md', '# T\n\nStatus: Accepted']), 'In force');
+  assert.equal(described(['0007-x.md', '# T\n\nStatus: Withdrawn']), 'Withdrawn');
+  assert.equal(described(['0007-x.md', '# T\n\nStatus: Accepted, then rejected']), 'Accepted, then rejected');
+  assert.equal(described(['0007-x.md', '# T\n\nStatus: Accepted'], asked('pr')), 'Waits for you');
+  assert.equal(described(['0007-x.md', '# T\n\nText.']), null);
+  assert.equal(described(['my file.md', '# T\n\nStatus: Accepted']), 'In force');
+});
+
 test('statusKind knows the words for in force and withdrawn, in English and Dutch, and nothing else', () => {
   for (const s of ['Accepted', 'accepted, supersedes ADR-0002', 'Decided', 'In force', 'Geaccepteerd', 'Aanvaard', 'Aangenomen', 'Besloten', 'Vastgesteld', 'Van kracht', 'Geldig']) assert.equal(statusKind(s), 'holds', s);
   for (const s of ['Withdrawn', 'Superseded by ADR-7', 'Deprecated', 'Ingetrokken', 'Vervangen door ADR-7']) assert.equal(statusKind(s), 'withdrawn', s);
   for (const s of ['Proposed', 'Not accepted', 'Voorstel', 'Niet geaccepteerd', 'Acceptance pending', '', null, undefined]) assert.equal(statusKind(s), null, String(s));
 });
 
+// One table for the mark, the buttons and the server.
+const STATUSES = [
+  ['holds', ['Accepted', 'Accepted 2026-01-31', 'Geaccepteerd', 'Accepted, supersedes ADR-2']],
+  ['withdrawn', ['Withdrawn', 'Superseded by ADR-7', 'Vervangen door ADR-7']],
+  [null, ['Accepted, replaced by ADR-9', 'Accepted, then rejected', 'Accepted: no', 'In force no longer', 'Approved, replaces the superseded ADR-3', 'Proposed, replaces the withdrawn ADR-3', 'No longer withdrawn', 'Nooit ingetrokken']],
+].flatMap(([kind, all]) => all.map((status) => [status, kind]));
+
+test('a status gives a mark only when it starts with a known word and the rest is empty or a known form', () => {
+  for (const [status, kind] of STATUSES) assert.equal(statusKind(status), kind, status);
+});
+
+test('the known forms after the word: a date, a reference to an ADR, a link as its words, and no comment', () => {
+  for (const s of ['Accepted.', 'Accepted (2026-01-31)', 'Accepted on 31 January 2026', 'Geaccepteerd op 31 januari 2026', 'Accepted, 31-01-2026', 'Accepted January 31, 2026', 'Accepted 2026-01-31, supersedes ADR 0002', 'Accepted, supersedes [ADR-0002](0002-x.md)', 'Accepted <!-- or: Proposed -->']) assert.equal(statusKind(s), 'holds', s);
+  for (const s of ['Superseded by [ADR-7](0007-x.md)', 'Withdrawn (on 2026-01-31)', 'Deprecated, by ADR-7']) assert.equal(statusKind(s), 'withdrawn', s);
+  for (const s of ['Accepted 2026', 'Accepted by the team', 'Accepted, supersedes ADR-2 in part', 'Accepted [not](x.md)', 'Unaccepted', 'Acceptedness']) assert.equal(statusKind(s), null, s);
+});
+
+test('the mark, the buttons and the server say the same about every status', () => {
+  for (const [status, kind] of STATUSES) {
+    const docs = cardDocs([['0007-x.md', `# T\n\nStatus: ${status}\n\nText.`]]);
+    const gone = kind === 'withdrawn';
+    assert.equal(/>Withdrawn<\/span>/.test(cardsOf(docs)), gone, status);
+    assert.equal(/data-req="withdraw"/.test(requestHtml(docs[0], 'adr', { requests: [], ago: () => '', req: null })), !gone, status);
+    assert.match(requestHtml(docs[0], 'adr', { requests: [], ago: () => '', req: null }), /data-req="change"/, status);
+    const click = () => requestFrom({ docs: [{ id: 'adr', docs }], body: { kind: 'withdraw', tab: 'adr', path: docs[0].path, version: docs[0].version, text: 'Why.' } });
+    if (gone) assert.throws(click, /withdrawn already/, status);
+    else assert.equal(click().kind, 'withdraw', status);
+  }
+});
+
 test('statusKind says nothing when the words point both ways or are denied, so the card shows the status as written', () => {
   for (const s of ['Accepted, later withdrawn', 'Accepted, replaces the withdrawn ADR-3', 'Accepted; ADR-0003 is superseded by this one', 'Decided against', 'Decided not to do this', 'Besloten dit niet te doen', 'Not superseded', 'Niet ingetrokken']) {
     assert.equal(statusKind(s), null, s);
-    assert.ok(oneCard(['a.md', `# T\n\nStatus: ${s}`]).includes(`<span class="tag">${s}</span>`), s);
+    assert.ok(oneCard(['a.md', `# T\n\nStatus: ${s}`]).includes(`<span class="tag" id="mark-docs%2Fadr%2Fa.md">${s}</span>`), s);
   }
 });
 
@@ -251,8 +334,8 @@ const asked = (state) => [{ n: 1, path: 'docs/adr/0007-x.md', state }];
 
 test('a card shows the number from the file name, the title, the first paragraph and the mark', () => {
   const html = oneCard(['0007-x.md', '# The title\n\nStatus: Accepted\n\nThe first paragraph.\n\nThe second.']);
-  assert.match(html, /<span class="ref">0007<\/span><span class="tag later">No short version yet<\/span><span class="tag holds"><span aria-hidden="true">✓<\/span> In force<\/span>/);
-  assert.match(html, /<strong><a href="#\/demo\/adr\/0007-x\.md">The title<\/a><\/strong><p>The first paragraph\.<\/p><p class="ask-short">/);
+  assert.match(html, /<span class="ref">0007<\/span><span class="tag later">No short version yet<\/span><span class="tag holds" id="mark-docs%2Fadr%2F0007-x\.md"><span aria-hidden="true">✓<\/span> In force<\/span>/);
+  assert.match(html, /<strong><a href="#\/demo\/adr\/0007-x\.md" aria-describedby="mark-docs%2Fadr%2F0007-x\.md">The title<\/a><\/strong><p>The first paragraph\.<\/p><p class="ask-short">/);
   assert.doesNotMatch(html, /second/);
   assert.doesNotMatch(oneCard(['plain.md', '# T\n\nText.']), /class="ref"/);
 });
@@ -260,17 +343,17 @@ test('a card shows the number from the file name, the title, the first paragraph
 test('a request wins over the status in the file: taken or new is being changed, with a pull request it waits for you', () => {
   for (const status of ['Accepted', 'Withdrawn', 'Proposed']) {
     const file = ['0007-x.md', `# T\n\nStatus: ${status}\n\nText.`];
-    for (const state of ['new', 'taken']) assert.match(oneCard(file, asked(state)), /class="rule">[\s\S]*<span class="tag making">Being changed<\/span>/, `${status} ${state}`);
+    for (const state of ['new', 'taken']) assert.match(oneCard(file, asked(state)), /class="rule">[\s\S]*<span class="tag making" id="[^"]*">Being changed<\/span>/, `${status} ${state}`);
     const pr = oneCard(file, asked('pr'));
-    assert.match(pr, /class="rule asks">[\s\S]*<span class="tag waits">Waits for you<\/span>/, status);
+    assert.match(pr, /class="rule asks">[\s\S]*<span class="tag waits" id="[^"]*">Waits for you<\/span>/, status);
     assert.doesNotMatch(pr, /In force|Withdrawn|Proposed/);
   }
   assert.match(oneCard(['0007-x.md', '# T\n\nStatus: Accepted'], asked('closed')), /In force/);
 });
 
 test('a withdrawn document has a neutral mark, an unknown status is shown as written, and no status is no mark', () => {
-  assert.match(oneCard(['a.md', '# T\n\nStatus: Superseded by 7']), /class="rule gone">[\s\S]*<span class="tag">Withdrawn<\/span>/);
-  assert.match(oneCard(['a.md', '# T\n\nStatus: Trial until March']), /<span class="tag">Trial until March<\/span>/);
+  assert.match(oneCard(['a.md', '# T\n\nStatus: Superseded by ADR-7']), /class="rule gone">[\s\S]*<span class="tag" id="[^"]*">Withdrawn<\/span>/);
+  assert.match(oneCard(['a.md', '# T\n\nStatus: Trial until March']), /<span class="tag" id="[^"]*">Trial until March<\/span>/);
   // The one mark it has says nothing about a status.
   assert.deepEqual(oneCard(['a.md', '# T\n\nText.']).match(/class="tag[^"]*">[^<]*/g), ['class="tag later">No short version yet']);
 });

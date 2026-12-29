@@ -159,8 +159,8 @@ export function explainHtml(f, i, key = 'f', { plain = true, outcome = null } = 
   return `<details class="explain" data-key="${id}"><summary id="${id}">What it means${advice ? ` · ${esc(adviceText(advice, key))}` : ''}<span class="visually-hidden">: ${esc(f.title)}</span></summary>${body}</details>`;
 }
 
-/** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. */
-export const securityPicksHtml = (picks, off = '', outcomes = []) => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> ${severityTagHtml(f)} <span class="tag security">Security</span>${kindTagHtml(f)} <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's', { outcome: outcomeOf(outcomes, 'security', f.title) })}</li>`).join('');
+/** The tick boxes of the open findings of the security report, under the reviewer's: `picks` is [{ f, i }] as `securityPicksOf` gives it, `i` the number in that report. The kind "Security" is not said twice. */
+export const securityPicksHtml = (picks, off = '', outcomes = []) => picks.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-s${i}" data-pick-security="${i}"${off}> ${severityTagHtml(f)} <span class="tag security">Security</span>${f.kind === 'security' ? '' : kindTagHtml(f)} <span>${esc(f.title)}<span class="visually-hidden"> (from the security report)</span></span></label>${explainHtml(f, i, 's', { outcome: outcomeOf(outcomes, 'security', f.title) })}</li>`).join('');
 
 /** The tick box of a conflict with the branch the pull request goes into, the first point of "Your decision". Empty without one. */
 export const conflictPickHtml = (pr, off = '') => {

@@ -39,9 +39,12 @@ function holds(map, d) {
   }
 }
 
+/** Every line that can stand in the drawing: the arrows of a group, and each line on its own. */
+const lines = (d) => [...new Set([...d.arrows, ...d.roads])];
+
 /** Straight pieces only, and none through a block that is not one of the two ends. */
 function clear(d) {
-  for (const road of d.roads) {
+  for (const road of lines(d)) {
     for (let i = 1; i < road.points.length; i++) {
       const [[x1, y1], [x2, y2]] = [road.points[i - 1], road.points[i]];
       assert.ok(x1 === x2 || y1 === y2, `${road.a}-${road.b} has a slanted piece`);
@@ -147,7 +150,7 @@ function inventedMaps(count) {
 
 /** The pairs of lines of which a stretch lies on each other, so that one of them can't be seen there. */
 function stacked(d) {
-  const pieces = d.roads.flatMap((road) => road.points.slice(1).map((to, i) => ({ road, from: road.points[i], to })));
+  const pieces = lines(d).flatMap((road) => road.points.slice(1).map((to, i) => ({ road, from: road.points[i], to })));
   const found = [];
   for (const [i, a] of pieces.entries()) {
     for (const b of pieces.slice(i + 1).filter((p) => p.road !== a.road)) {

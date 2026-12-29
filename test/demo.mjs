@@ -811,7 +811,10 @@ export function demoProject() {
         pr: 429, headSha: sha('a'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer with an account can now sign in to the shop.', 'This belongs to the shop, which shows the products and takes the order.', 'Ordering with only an e-mail address stays as it was.'], verdictLine: 'One important point: the error message tells whether an e-mail address has an account.', summary: 'Demo report. The page works, one message leaks information.', conventions: 'Read docs/conventions.md: the two agreements about tests applied and were kept.',
         checked: ['The diff against the ticket'],
         findings: [
-          { severity: 'question', kind: 'choice', title: 'How long does a sign-in link work?', plain: 'The ticket does not say.', why: 'A customer may open the mail later.', file: 'src/demo.ts', line: 9, comment: 'How long does a sign-in link work?', status: 'open' },{
+          { severity: 'question', kind: 'choice', title: 'How long does a sign-in link work?', plain: 'The ticket does not say.', why: 'A customer may open the mail later.', file: 'src/demo.ts', line: 9, comment: 'How long does a sign-in link work?', status: 'open', options: [
+            { text: '15 minutes', then: 'The coder sets the time in this pull request.', asks: 'fix', advice: true },
+            { text: 'One day, as it is now', then: 'Nothing changes in this pull request.', asks: 'nothing', advice: false },
+          ] }, {
           severity: 'important', kind: 'bug', title: 'The error message tells whether an email address exists', plain: 'Someone who tries to sign in reads a different message for an unknown address than for a wrong password.',
           ifLeft: 'Anyone can try addresses and learn which of your customers have an account.', advice: { do: 'now', because: 'It gives away something about your customers, and it is little work.' },
           why: 'Anyone can use this to find out who has an account.', file: 'src/sign-in.ts', line: 42, code: "if (!user) return 'Unknown address';",

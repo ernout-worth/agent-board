@@ -7,6 +7,7 @@ import { designsHtml, fit, keepFocus } from './designs.js';
 import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
 import { drawFeedback } from './feedback-tab.js';
 import { homeHtml, keepPlace } from './home.js';
+import './drawing-point.js';
 import { drawMerged } from './merged.js';
 import { barCount, overviewHtml } from './overview.js';
 import { renderPanel } from './panel.js';

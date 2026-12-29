@@ -65,12 +65,15 @@ export function docCardHtml(x, tab, r, ui, found) {
   const number = x.name.match(/^(?:adr-?)?(\d+)/i)?.[1];
   const tags = found ? partTagsHtml(found, { href: partHref(r, ui) }) : '';
   const stands = shortMark(x);
-  const top = number || mark || tags || stands ? `<span class="rule-top">${number ? `<span class="ref">${esc(number)}</span>` : ''}${tags}${stands}${mark}</span>` : '';
+  // The link names the mark, so who goes from link to link hears it too.
+  const markId = mark ? `mark-${encodeURIComponent(x.path)}` : '';
+  const named = mark.replace(/^<span class="[^"]*"/, `$& id="${esc(markId)}"`);
+  const top = number || mark || tags || stands ? `<span class="rule-top">${number ? `<span class="ref">${esc(number)}</span>` : ''}${tags}${stands}${named}</span>` : '';
   const short = x.short && x.short.state !== 'none' ? x.short : null;
   const at = esc(ui.href({ project: r.project, view: tab.id, item: x.name }));
   const text = x.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : short ? (short.meaning ? `<p>${esc(short.meaning)}</p>` : '') : x.summary ? `<p>${esc(x.summary)}</p>` : '';
   const under = short?.state === 'check' ? `<p class="rule-check">${esc(changedSince(short))} <a href="${at}">Compare</a></p>` : x.short?.state === 'none' ? askShortHtml(x, tab.id, ui) : '';
-  return `<li class="rule${cls}">${top}<strong><a href="${at}">${esc(short ? short.rule : x.title)}</a></strong>${text}${under}</li>`;
+  return `<li class="rule${cls}">${top}<strong><a href="${at}"${mark ? ` aria-describedby="${esc(markId)}"` : ''}>${esc(short ? short.rule : x.title)}</a></strong>${text}${under}</li>`;
   }
 
 /** The day a short version was checked, as "9 Sep 2026". */
