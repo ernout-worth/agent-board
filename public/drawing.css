@@ -233,6 +233,7 @@ button.pm-mini:hover { background: var(--tag); }
   .d-narrow { display: inline; }
   .d-box, .d-name { display: flex; flex-direction: column; gap: .15rem; min-height: 44px; justify-content: center; font-size: .9rem; line-height: 1.4; }
   .d-name { background: none; padding: 0; }
+  .d-name.d-chosen { line-height: 1.4; margin-block: -3px; } /* A mark moves nothing below it: the name keeps its height, and the border takes no room. */
   .m-page .d-parts .d-holder > ul { border-left: 2px solid var(--edge); padding-left: .7rem; }
   .d-cut { display: inline; }
   .d-talks { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; color: var(--soft); }
