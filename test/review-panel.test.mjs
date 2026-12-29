@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // ticket.js and shared.js listen on the page when they load; only that much of a page is needed.
-const element = () => ({ addEventListener() {}, click() {}, focus() {}, value: '', textContent: '' });
+const elements = new Map();
+const element = (id) => elements.get(id) ?? elements.set(id, { addEventListener() {}, click() {}, focus() {}, value: '', textContent: '' }).get(id);
 globalThis.document = { getElementById: element };
 const { justMerged } = await import('../public/decision.js');
 const { foldKey, startsOpen } = await import('../public/folds.js');
@@ -11,7 +12,7 @@ const { aboutHtml } = await import('../public/about.js');
 const { state } = await import('../public/shared.js');
 const { justAnswered } = await import('../public/brief-view.js');
 const { hooks } = await import('../public/shared.js');
-const { ticketClick, ticketHtml } = await import('../public/ticket.js');
+const { applyDraft, ticketClick, ticketHtml } = await import('../public/ticket.js');
 
 const sha = 'a'.repeat(40);
 const at = new Date().toISOString();
@@ -212,6 +213,38 @@ test('while the security report is still to come, the findings of the reviewer s
   const order = ['<h3>Review report</h3>', '<h3>Findings</h3>', '<h3>Security report</h3>', 'The security report is still to come.'].map(at);
   assert.ok(order.every((n) => n >= 0), order.join());
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+/** Draws the card with a fix asked for, clicks "Withdraw", and gives what the form holds when the points are back, `after` that. */
+async function withdrawn(card, fix, after = (c) => c) {
+  const asked = { ...card, column: 'building', fix: { kind: undefined, headSha: sha, status: 'new', requestedAt: at, findings: [], answers: [], note: '', ...fix } };
+  draw(asked);
+  globalThis.location = { hash: `#/demo/board/${card.id}` };
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ message: 'Withdrawn.' }) });
+  Object.assign(hooks, { render() {}, load: async () => {} });
+  await ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'withdraw' } } : null) } });
+  const html = draw(after(card));
+  const boxes = (kind) => [...html.matchAll(new RegExp(`data-${kind}="(\\d+)"`, 'g'))].map((m) => ({ dataset: { [kind === 'pick' ? 'pick' : 'pickSecurity']: m[1] }, checked: false }));
+  const [review, security, conflict] = [boxes('pick'), boxes('pick-security'), [{ checked: false }]];
+  applyDraft({ querySelectorAll: (s) => ({ '[data-pick]': review, '[data-pick-security]': security, '[data-pick-conflict]': conflict })[s] });
+  const ticked = (list, key) => list.filter((b) => b.checked).map((b) => Number(b.dataset[key]));
+  return { picked: ticked(review, 'pick'), security: ticked(security, 'pickSecurity'), conflict: conflict[0].checked, note: element('fix-note').value, html };
+}
+const request = () => simple({ findings: [big, small('one'), small('two')], security: [finding('sec', { severity: 'important' }), finding('other')] });
+const asksFor = { findings: [{ title: 'two-title' }], securityFindings: [{ title: 'other-title' }], note: 'my-words', conflict: undefined };
+
+test('after "Withdraw the fix request" the ticks and the text are those of the request', async () => {
+  const card = request();
+  const got = await withdrawn(card, asksFor);
+  assert.deepEqual([got.picked, got.security, got.conflict, got.note], [[2], [1], false, 'my-words']);
+  assert.match(got.html, /<details class="drop note-fold" data-key="note" open>/);
+});
+
+test('a point of the request that is no longer in the report is left out without an error', async () => {
+  const card = request();
+  const got = await withdrawn(card, asksFor, (c) => ({ ...c, report: { ...c.report, findings: [big] }, securityReport: { ...c.securityReport, findings: [finding('other')] } }));
+  assert.deepEqual([got.picked, got.security, got.note], [[], [0], 'my-words']);
+  assert.doesNotMatch(got.html, /role="alert"/);
 });
 
 test('a question in the old form stands in the box, not in the fold', () => {

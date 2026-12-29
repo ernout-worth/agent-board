@@ -61,21 +61,30 @@ function reportHtml(card) {
 let draft = { id: null };
 // The question before a merge, your note, a tick you changed, or what a click asked and is still on its way.
 keeps(() => Boolean(draft.id && (draft.confirm || draft.touched || draft.note.trim() || draft.busy)));
+/** The fix requests you took back, by the draft they belong to: their ticks and text come back with the points. */
+const takenBack = new Map();
+const draftId = (card) => `${state.data.id}/${bundleOf(card)[0].id}/${card.pr.headSha}`;
+/** The points that start ticked, by their number: the important ones, or those of a request you took back that are still there. */
+const tickedIn = (points, asked) => {
+  const titles = asked && new Set(asked.map((f) => f.title));
+  return new Set(points.flatMap(({ f, i }) => ((titles ? titles.has(f.title) : f.severity === 'important') ? [i] : [])));
+};
+const reviewTicks = (card, fix) => tickedIn((card.report.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.status !== 'resolved'), fix?.findings);
+const securityTicks = (card, fix) => tickedIn(securityPicksOf(card.securityReport, card.securityCurrent), fix && (fix.securityFindings ?? []));
 /** The security ticks are set again when a new security report arrives; the rest of the draft stays. */
-const importantOf = (card) => new Set(securityPicksOf(card.securityReport, card.securityCurrent).flatMap(({ f, i }) => (f.severity === 'important' ? [i] : [])));
 function draftFor(card) {
-  const id = `${state.data.id}/${bundleOf(card)[0].id}/${card.pr.headSha}`;
+  const id = draftId(card);
+  const back = takenBack.get(id);
   const securityId = card.securityCurrent ? JSON.stringify(card.securityReport) : '';
   const reportId = JSON.stringify(card.report);
   const seen = `${card.reportSeen} ${card.securitySeen}`;
   if (draft.id !== id) {
-    const picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
     // The security report's findings are ticked by their number in that report, apart from the reviewer's.
-    draft = { id, securityId, reportId, seen, picked, pickedSecurity: importantOf(card), conflict: true, note: '', confirm: false, busy: false, error: null };
+    draft = { id, securityId, reportId, seen, picked: reviewTicks(card, back), pickedSecurity: securityTicks(card, back), conflict: back ? Boolean(back.conflict) : true, note: back?.note ?? '', touched: Boolean(back), confirm: false, busy: false, error: null };
   } else if (draft.reportId !== reportId || draft.securityId !== securityId || draft.seen !== seen) {
     // Another report: its ticks are set again. That, or a new line about one that was not taken, asks about merging again.
-    if (draft.reportId !== reportId) draft.picked = new Set((card.report.findings ?? []).flatMap((f, i) => (f.severity === 'important' && f.status !== 'resolved' ? [i] : [])));
-    if (draft.securityId !== securityId) draft.pickedSecurity = importantOf(card);
+    if (draft.reportId !== reportId) draft.picked = reviewTicks(card, back);
+    if (draft.securityId !== securityId) draft.pickedSecurity = securityTicks(card, back);
     Object.assign(draft, { reportId, securityId, seen, confirm: false });
   }
   return draft;
@@ -420,6 +429,7 @@ async function act(card, action) {
   draft.fixError = null;
   render();
   const project = state.data.id;
+  const id = draftId(card);
   // "Fix recommended" is a fix request with the advised points in place of your ticks. Your note goes along.
   const advised = action === 'fix-recommended' ? advisedPicks(card) : null;
   const verb = advised ? 'fix' : action;
@@ -433,6 +443,8 @@ async function act(card, action) {
     if (!res.ok) throw new Error(await res.text());
     const done = (await res.json()).message;
     draft = { id: null };
+    if (action === 'withdraw' && card.fix && card.fix.kind !== 'reviewed') takenBack.set(id, card.fix);
+    else takenBack.delete(id);
     if (action === 'merge') return await afterMerge(card, project);
     $('said').textContent = done;
     // The button that was clicked is gone, so the keyboard goes to what says it went through: the line about your review,
