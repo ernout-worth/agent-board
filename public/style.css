@@ -88,6 +88,9 @@ button:disabled { opacity: .6; cursor: default; }
 .projects a[aria-current] { background: var(--ground); color: var(--ink); }
 .projects .bar-count { margin-left: .15rem; padding: 0 .5rem; border-radius: 1em; background: #f2b14a; color: #17242f; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .top :focus-visible { outline-color: #fff; }
+.projects .pause { align-self: center; padding: .1rem .6rem; margin-right: .25rem; color: var(--bar-ink); border-color: currentColor; font-size: .85rem; }
+.projects .pause:hover { background: transparent; color: #fff; }
+.pause-line { margin: .75rem 1.25rem 0; }
 .sync { display: flex; align-items: center; gap: .75rem; padding-bottom: .5rem; font-size: .87rem; }
 .sync .quiet { border-color: #52708a; }
 .sync .quiet:hover { background: #24496c; }
@@ -412,6 +415,8 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .overview .t h2 a { color: inherit; }
 .overview .t h2 .muted { font-size: .93rem; font-weight: 400; }
 .quiet-projects { max-width: 60rem; }
+.quiet-projects li { display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: center; margin-bottom: .4rem; }
+.overview h2 .pause { font-size: .85rem; }
 .stage { flex: 0 1 36rem; min-width: 0; text-align: center; }
 .stage p { margin-top: .5rem; text-wrap: pretty; }
 .phase { list-style: none; display: flex; padding: 0; }

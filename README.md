@@ -222,6 +222,15 @@ Turning auto-fix off stops new requests; one that is there goes on, and the atte
 
 They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the files at the start and keeps the switches itself. When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
 
+## Pause and play
+
+The button **Pause** next to the name of the open project, on every tab and per project on Overview, puts that project on pause; **Play** lets it go on. Neither asks a question first, nothing is asked of GitHub, and the switches stay as they were.
+
+- **From Pause on** nothing new starts. `node team.mjs start` refuses every role, `watch` hands out nothing of the project (it says so once and keeps running, and other projects go on), and auto-fix sends nothing back: a card that would go back stays in "Your review" and says it goes after Play. What an agent is doing at that moment it finishes.
+- **What goes on:** every click of yours, merging included, taking over a finished review report, and the clock that writes down the times. What you choose is kept and reaches the lead after Play, each choice once. "No lead has picked this up" does not show on pause, and its ten minutes count from Play.
+- **The line** under the tabs says since when, what it means, which switches wait too, and whether something is wrong with the file.
+- **The file** is `data/<project>/auto-merge/pause.json`, `{ paused, changedAt }`. Only the page changes it. The server reads it at the start and keeps the state itself. **In doubt the project is on pause:** a file that is there and can't be read or is not right, or one that is changed or removed while the board runs (then it is saved again). No file means it plays. Pause counts at once, also when it can't be saved (the page then says the team can't see it yet, and why); Play only counts once it is saved.
+
 ## What the board reads
 
 - **What it asks GitHub:** the first reading after a start, and one a day, asks for everything. In between, the server keeps what it read in memory and asks only for the issues and pull requests that changed, the open epics and the open pull requests, and for the README, map, documents and releases only when the default branch moved (that check costs nothing when nothing moved). A click on a pull request, an issue or an idea asks for that one thing again, and after a change on GitHub the lists are read again too; the click waits ten seconds for that at most. The Refresh button reads everything, at most once a minute, so that a deleted issue is gone too. With less than a tenth of GitHub's limit left a page is read every five minutes. When the limit is used up, the board and `watch` ask nothing until it starts again, and the page says until what time. `watch` waits 2, 10, 30 and then 60 seconds after failures in a row. Other `team.mjs` commands read everything each time.
@@ -243,6 +252,7 @@ They are saved per project in `data/<project>/auto-merge/switch.json`. Only the 
 - **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
 - **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
+- **Pause and play:** `data/<project>/auto-merge/pause.json`. See [Pause and play](#pause-and-play).
 - **Minor findings with their own ticket:** `data/<project>/own-tickets/`. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 

@@ -2,6 +2,7 @@
 // a row takes you to the ticket, the brief or the chat in its own project.
 import { laterOf, waitingHeadHtml, waitingOf } from './decision.js';
 import { esc } from './markdown.js';
+import { pauseButtonHtml, pauseMarkHtml } from './pause.js';
 import { foldsOf, href, ic, SWITCH_NAMES } from './shared.js';
 import { laterHtml, waitListHtml, waitRowHtml } from './waiting.js';
 
@@ -22,6 +23,8 @@ const stop = (t) => String(t).replace(/[.\s]+$/, '');
 const nameList = (list) => list.map((p) => esc(p.name)).join(', ');
 
 const projectLink = (p) => `<a href="${esc(href({ project: p.id, view: 'home' }))}">${esc(p.name)}</a>`;
+/** The mark of a pause and the button for it, for every project of the overview. */
+const pauseHtml = (p) => [pauseMarkHtml(p.pause), pauseButtonHtml(p, `pause-${p.id}`)].filter(Boolean).map((x) => ` ${x}`).join('');
 
 /** What is on for a project, in words. Nothing for a switch that is off: it is changed in the project, not here. */
 const switchMarks = (p) => Object.entries(SWITCH_NAMES).filter(([which]) => p.auto?.[which].on).map(([, name]) => ` <span class="tag">${name} on</span>`).join('');
@@ -34,11 +37,11 @@ export function overviewHtml(o) {
   const blocks = projects.filter((p) => p.error || p.problem || countOf(p) || laterOf(p).length);
   const quiet = projects.filter((p) => !blocks.includes(p));
   const block = (p) => {
-    if (p.error) return `<section class="t tone you"><h2>${projectLink(p)}</h2><p class="muted">Couldn’t read this project: ${esc(stop(p.error))}. Something may be waiting here.</p></section>`;
+    if (p.error) return `<section class="t tone you"><h2>${projectLink(p)}${pauseHtml(p)}</h2><p class="muted">Couldn’t read this project: ${esc(stop(p.error))}. Something may be waiting here.</p></section>`;
     const items = waitingOf(p);
-    return `<section class="t tone you${items.length ? ' ask' : ''}"><h2>${projectLink(p)}${switchMarks(p)} <span class="muted">${items.length ? `${items.length} waiting` : p.problem ? 'can’t tell' : 'nothing waiting'}</span></h2>${p.problem ? `<p class="muted">Not everything could be read: ${esc(items.length ? p.problem : `${stop(p.problem)}. Something may be waiting here.`)}</p>` : ''}${items.length ? waitListHtml(p, items, { buttons: false }) : ''}${laterHtml(laterOf(p).map((c) => waitRowHtml(p, c, { buttons: false })), items.length, { fold: 'overview/later', project: p.id, open: foldsOf(p)['overview/later'] })}</section>`;
+    return `<section class="t tone you${items.length ? ' ask' : ''}"><h2>${projectLink(p)}${switchMarks(p)} <span class="muted">${items.length ? `${items.length} waiting` : p.problem ? 'can’t tell' : 'nothing waiting'}</span>${pauseHtml(p)}</h2>${p.problem ? `<p class="muted">Not everything could be read: ${esc(items.length ? p.problem : `${stop(p.problem)}. Something may be waiting here.`)}</p>` : ''}${items.length ? waitListHtml(p, items, { buttons: false }) : ''}${laterHtml(laterOf(p).map((c) => waitRowHtml(p, c, { buttons: false })), items.length, { fold: 'overview/later', project: p.id, open: foldsOf(p)['overview/later'] })}</section>`;
   };
   return `<div class="home overview"><header class="home-head"><div><h1>Overview</h1>${total ? `<h2>${total} waiting for you</h2><p class="muted">In all your projects. Open a row to decide there.</p>` : waitingHeadHtml(0, ic('check'), unknown.length > 0)}${unknown.length ? `<p class="muted">Couldn’t read everything in ${nameList(unknown)}, so something may be waiting there.</p>` : ''}</div></header>
     ${blocks.length ? `<div class="fits"><div class="tiles">${blocks.map(block).join('')}</div></div>` : ''}
-    ${quiet.length ? `<p class="quiet-projects muted">Nothing is waiting in ${quiet.map((p) => `${projectLink(p)}${switchMarks(p)}`).join(', ')}.</p>` : ''}</div>`;
+    ${quiet.length ? `<div class="quiet-projects muted"><p>Nothing is waiting in:</p><ul class="plain">${quiet.map((p) => `<li>${projectLink(p)}${switchMarks(p)}${pauseHtml(p)}</li>`).join('')}</ul></div>` : ''}</div>`;
 }

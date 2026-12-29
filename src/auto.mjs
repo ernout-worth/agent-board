@@ -73,6 +73,16 @@ export async function readSwitches(root, id, built = BUILT) {
   return viewOf(state, built, file.unread || broken ? cantRead(id) : null);
 }
 
+/** A line per project: what is done with `inLine(id, work)` for one id goes one after the other, also after one that threw. */
+export function lineUp() {
+  const lines = new Map(); // id -> the last thing in line
+  return (id, work) => {
+    const done = (lines.get(id) ?? Promise.resolve()).then(work);
+    lines.set(id, done.catch(() => {}));
+    return done;
+  };
+}
+
 /**
  * The switches as the server keeps them. `look` and `set` of one project go one after the other: two clicks at the same
  * moment both count, and the board never takes its own half-finished save for a change from outside.
@@ -83,13 +93,7 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
   const open = demo ? ALL : built;
   const believed = new Set(atStart);
   const projects = new Map(); // id -> { state, seen, notice, unsaved } (unsaved: an "off" the file doesn't have yet)
-  const lines = new Map(); // id -> the last thing in line
-
-  function inLine(id, work) {
-    const done = (lines.get(id) ?? Promise.resolve()).then(work);
-    lines.set(id, done.catch(() => {}));
-    return done;
-  }
+  const inLine = lineUp();
 
   /** Saves the state and remembers what the file holds then, so nothing is owed to it any more. */
   async function save(id, entry, state) {

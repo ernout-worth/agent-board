@@ -17,6 +17,7 @@ export function waitingPart(d) {
     id: d.id,
     name: d.name,
     auto: d.auto,
+    pause: d.pause,
     readAt: d.readAt ?? null,
     cards,
     briefs: d.briefs.filter((b) => cards.some((c) => c.id === `brief-${b.slug}`)),
@@ -29,10 +30,14 @@ export function waitingPart(d) {
   };
 }
 
-/** All projects read side by side. One that cannot be read has `error` and the others still show. `read(project)` gives the data of one project. */
-export async function overviewOf(projects, read) {
+/** A project that could not be read: its reason, and its pause when the board knows it. */
+const failed = ({ id, name }, reason, pause) => ({ id, name, ...(pause && { pause }), error: String(reason?.message ?? reason ?? 'Unknown error').split('\n')[0] });
+
+/** All projects read side by side. One that cannot be read has `error` and the others still show. `read(project)` gives the data of one project, `pauseOf(project)` its pause, which is there also then. */
+export async function overviewOf(projects, read, pauseOf = async () => undefined) {
   const settled = await Promise.allSettled(projects.map((p) => read(p)));
-  const list = settled.map((s, i) => (s.status === 'fulfilled' ? waitingPart(s.value) : { id: projects[i].id, name: projects[i].name, error: String(s.reason?.message ?? s.reason ?? 'Unknown error').split('\n')[0] }));
+  const list = await Promise.all(settled.map(async (s, i) => (s.status === 'fulfilled' ? waitingPart(s.value)
+    : failed(projects[i], s.reason, await pauseOf(projects[i]).catch(() => undefined)))));
   const times = list.map((p) => p.readAt).filter(Boolean);
   return { projects: list, readAt: times.length ? Math.min(...times) : null };
 }

@@ -21,6 +21,7 @@ import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readBriefs, readReports } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
+import { readPause } from './src/pause.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ticketPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
@@ -33,7 +34,7 @@ import { findProject, newProject, put, setPrototype, setRole, readConfig, savePr
 import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -135,7 +136,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here, { setup: true });
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false, setup: false }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false, setup: false }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup, pause: board.pause }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const board = rest[1] ? null : await readProject(project, here);
@@ -225,6 +226,10 @@ async function main() {
     console.log(`The ${role} is ${state} for ${project.name}.`);
   } else if (command === 'start') {
     const [role, id, ref, requestN] = rest;
+    // Before anything else is read: on pause nothing starts, for any role, and no option goes around it.
+    const held = projectOf(id);
+    const pause = await readPause(here, held.id);
+    if (pause.paused) throw new Error(pausedRefusal(held.name, pause));
     const settings = await json(join(here, 'team', 'settings.json'));
     const wrong = settingsProblems(settings);
     if (wrong.length) throw new Error(`team/settings.json: ${wrong.join('; ')}`);
@@ -379,9 +384,24 @@ async function main() {
         failed: (project, e) => console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`),
       });
     }
+    // Of a project on pause nothing is handed out: it stays new, so it comes after Play. Said once for each pause.
+    const said = new Set();
+    const held = async (project) => {
+      const pause = await readPause(here, project.id);
+      if (!pause.paused) return said.delete(project.id) && false;
+      if (!said.has(project.id)) console.error(`watch: ${pausedText(project.name, pause)}, so nothing of it is handed out. It comes after Play.`);
+      said.add(project.id);
+      return true;
+    };
     for (;;) {
       const found = [];
-      for (const project of watched) for (const read of readers) found.push(...(await read(project)));
+      for (const project of watched) {
+        if (await held(project)) continue;
+        const theirs = [];
+        for (const read of readers) theirs.push(...(await read(project)));
+        // A click on Pause while GitHub was being read counts too.
+        if (!(await held(project))) found.push(...theirs);
+      }
       if (found.length) return console.log(JSON.stringify(found, null, 2));
       await new Promise((r) => setTimeout(r, 2000));
     }

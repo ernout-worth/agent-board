@@ -520,7 +520,7 @@ test('the notice and a click that failed are said at the switches, as text', () 
 test('Overview marks only a switch that is on, also for a project where nothing waits', () => {
   const part = (id, auto) => waitingPart({ id, name: id, briefs: [], cards: [], chats: [], choices: [], columns: [], epics: [], problems: [], auto });
   const quiet = overviewHtml({ projects: [part('a', view(at(2, 9), null)), part('b', view(null, null)), part('c', view(null, at(2, 9)))] });
-  assert.match(quiet, />a<\/a> <span class="tag">Auto-fix on<\/span>, <a [^>]+>b<\/a>, <a [^>]+>c<\/a> <span class="tag">Auto-merge on<\/span>/);
+  assert.match(quiet, />a<\/a> <span class="tag">Auto-fix on<\/span><\/li><li><a [^>]+>b<\/a><\/li><li><a [^>]+>c<\/a> <span class="tag">Auto-merge on<\/span><\/li>/);
   assert.equal(quiet.match(/Auto-/g).length, 2);
   const waiting = overviewHtml({ projects: [{ ...part('a', view(at(2, 9), at(2, 9))), specQuestions: 1 }] });
   assert.match(waiting, /<h2><a [^>]+>a<\/a> <span class="tag">Auto-fix on<\/span> <span class="tag">Auto-merge on<\/span> <span class="muted">1 waiting/);

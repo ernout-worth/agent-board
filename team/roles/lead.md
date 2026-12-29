@@ -140,6 +140,13 @@ Then, per request:
 
 `watch` goes on when GitHub can't be read: it says so once on stderr, and answers, approvals and requests on this computer still wake you. Fix requests and ideas need GitHub, so they wait. Tell the user in one line, and look at `node team.mjs status` when GitHub is back.
 
+### On pause
+The user can put a project on pause on the board, with the button **Pause** next to its name; **Play** lets it go on. `status` and `open` then start with "On pause since …", and `start` and `watch` keep to it: `start` refuses every role, and `watch` hands out nothing of that project. While it is on pause:
+- Send no session new work, and place no tickets.
+- Talking with the user goes on, and so does writing in a brief what they say there and then.
+- A request that you have not passed on yet stays `new`: don't run its `after`. It comes again after Play. One that you did pass on: run `after` right away.
+- Never press Pause or Play for the user. There is no command for it, and only they do it.
+
 ### What a click allows
 
 A click answers the one question of the choice. It is never a go for anything more.

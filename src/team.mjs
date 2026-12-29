@@ -10,7 +10,7 @@ import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
 import { ownTicketText } from '../public/own-tickets.js';
 import { clickThrough } from './releases.mjs';
-import { switchText } from '../public/shared.js';
+import { sinceText, switchText } from '../public/shared.js';
 import { arrangeOf } from './setup-points.mjs';
 import { answersAlong, prsOf, requestState } from './requests.mjs';
 
@@ -674,10 +674,16 @@ export function setupLines({ count, ask, agreed, broken = [] }, project) {
   ];
 }
 
+/** "Shop is on pause since 14:05": without a time when the file of the pause can't be read, and then it says why. */
+export const pausedText = (name, pause, now) => `${name} is on pause${pause.since ? ` since ${sinceText(pause.since, now)}` : ''}`;
+export const pausedRefusal = (name, pause, now) => `${pausedText(name, pause, now)}, so nothing starts. Only the user can press Play, on the board.${pause.notice ? ` ${pause.notice}` : ''}`;
+/** The first line of `status` and `open` on pause. */
+const pausedLine = (pause, now) => `On pause${pause.since ? ` since ${sinceText(pause.since, now)}` : ''}: start nothing and send nothing on.${pause.notice ? ` ${pause.notice}` : ''}`;
+
 /** What `/team <code>` starts with: where the project is and what the last lead left. */
-export function openText({ answers = [], requests = [], choices = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir, setup = null }) {
+export function openText({ answers = [], requests = [], choices = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir, setup = null, pause = null }) {
   const data = `${boardDir}/data/${project.id}`;
-  const out = [`# ${project.name}`, `Code ${project.code ?? '-'}, project ${project.id}, ${project.repo ? `repository ${project.repo} in ${project.dir}` : 'no repository yet'}`, `Data: ${data}`];
+  const out = [...(pause?.paused ? [pausedLine(pause), ''] : []), `# ${project.name}`, `Code ${project.code ?? '-'}, project ${project.id}, ${project.repo ? `repository ${project.repo} in ${project.dir}` : 'no repository yet'}`, `Data: ${data}`];
   const now = steps?.find((s) => s.current);
   if (now) out.push('', '## Stage', `${steps.map((s) => `${s.done ? '[done]' : s.current ? '[now]' : '[later]'} ${s.short}`).join('  ')}`, `Now: ${now.title}. See "A new project" in team/roles/lead.md.`);
   if (setup) out.push('', ...setupLines(setup, project));
@@ -730,9 +736,9 @@ function securityRow(c) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, pause = null, now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
-  const out = [`# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
+  const out = [...(pause?.paused ? [pausedLine(pause, now)] : []), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   // Only shown here: the user sets the switches on the board, and no command does.
   if (auto) out.push(`${switchText('fix', auto.fix, now)}\n${switchText('merge', auto.merge, now)}`, ...(auto.notice ? [auto.notice] : []));
   const add = (head, rows, max = 12) => {
@@ -802,7 +808,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   const free = active.filter((c) => c.column === 'ready' && !c.waitsOn.length);
   // Of the open tickets only: finished ones are no longer held up.
   const holds = (c) => c.unblocks.filter((u) => active.some((x) => x.id === u.id)).length;
-  add('Can start now', free.sort((a, b) => holds(b) - holds(a)).map((c) => `${label(c)}${holds(c) ? ` (unblocks ${holds(c)})` : ''}`), 8);
+  add(pause?.paused ? 'Can start after Play' : 'Can start now', free.sort((a, b) => holds(b) - holds(a)).map((c) => `${label(c)}${holds(c) ? ` (unblocks ${holds(c)})` : ''}`), 8);
   out.push('', reviewsLine(stats));
   return out.join('\n');
 }

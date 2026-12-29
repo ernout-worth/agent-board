@@ -41,7 +41,7 @@ export async function board(t, { start = {}, refreshSeconds = 60, account, click
     const res = await fetch(`${base}/api/projects/p/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(body) });
     return { status: res.status, text: await res.text() };
   };
-  return { fake, dir, env, server, get, post };
+  return { fake, dir, env, server, base, get, post };
 }
 
 /** A pull request with a report on its commit and a passing check: the board can merge it. */
