@@ -4,6 +4,7 @@ import { aboutOf } from './about.js';
 import { questions, readBrief } from './brief.js';
 import { parseMap } from './map.js';
 import { outcomeOf } from './outcomes.js';
+import { ownTicketLineHtml, ownTicketOf } from './own-tickets.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
@@ -34,8 +35,9 @@ export function securityWaitOf(card) {
 }
 
 /** "1 important, 2 minor" for the findings that are still open. A question the user answered with "nothing" or "later" is not. `security` are the open findings of a security report about the newest commit. */
-export function countsText(report, answers = [], security = []) {
-  const open = [...openFindingsOf(report, answers), ...security];
+export function countsText(report, answers = [], security = [], card = {}) {
+  // A minor finding with its own ticket no longer counts as open (D95).
+  const open = [...openFindingsOf(report, answers).filter((f) => ownTicketOf(card, f) == null), ...security];
   const text = KINDS.map(([kind, many]) => [open.filter((f) => f.severity === kind).length, kind, many]).filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
   const other = open.filter((f) => !KINDS.some(([kind]) => kind === f.severity)).length;
   if (other) text.push(`${other} other`);
@@ -230,7 +232,7 @@ function rowAboutHtml(report) {
 
 /** The counts on the row. A conflict stands in front and counts with no finding: `countsText` is about the reports only. */
 function rowCountsText(card) {
-  const counts = countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent));
+  const counts = countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent), card);
   if (!conflictBase(card.pr)) return counts;
   return counts === 'No findings' ? '1 conflict' : `1 conflict, ${counts}`;
 }
@@ -239,7 +241,8 @@ function rowCountsText(card) {
 export const rowNameHtml = (card) => bundleOf(card).map((c) => `${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}`).join(', ');
 
 /** A ticket waiting for the user on Home: what it is about, the verdict with the counts, and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
-export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {}) {
+export function waitingReviewHtml(card, url, { buttons = true, targetUrl, ownUrl } = {}) {
+  const own = ownTicketLineHtml(card, ownUrl);
   const waits = waitsOnHtml(card, targetUrl);
   const auto = autoFixText(card);
   const holdsUp = holdsUpText(card);
@@ -247,7 +250,8 @@ export function waitingReviewHtml(card, url, { buttons = true, targetUrl } = {})
   return `<li class="verdict"><a href="${esc(url)}">${rowNameHtml(card)}</a>
     ${rowAboutHtml(card.report)}
     <span class="state-line">${card.advisedWait ? `${advisedMarkHtml(card)} ` : ''}${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span>${auto ? ` <span class="tag">${esc(auto)}</span>` : ''}</span>${card.autoHeld ? `
-    <span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}${card.advisedWait ? `
+    <span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}${own ? `
+    <span class="muted own-tickets">${own}</span>` : ''}${card.advisedWait ? `
     <span class="muted advised-why">${esc(card.advisedWait.reason)}</span>` : ''}${holdsUp ? `
     <span class="muted holds-up">${holdsUp}</span>` : ''}${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}

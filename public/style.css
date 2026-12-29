@@ -355,6 +355,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .field select { justify-self: start; padding: .4rem .6rem; }
 #setup-title { outline: none; }
 #setup .panel-head h2 { grid-column: auto; }
+#setup section p { overflow-wrap: anywhere; }
 
 /* ---------- home and guide ---------- */
 .sync a { color: inherit; }
@@ -469,6 +470,10 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .review-questions .q.large { font-size: 1.2rem; }
 .tags .verdict-yes, .tags .verdict-no { justify-self: start; }
 .card .verdict-why { font-size: .8rem; }
+/* A minor finding with its own ticket (D95): under the card, joined to it, because its number is a link of its own. */
+.cards li.has-own { flex-direction: column; }
+.has-own > .card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.cards .own-tickets { margin: 0; font-size: .8rem; background: var(--paper); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: .35rem .7rem; }
 .card .auto-held, .bundle-foot .auto-held, .tag + .auto-held { font-size: .8rem; }
 .attempts > li { margin-bottom: .4rem; }
 .own { display: grid; gap: .3rem; justify-items: start; margin-top: .3rem; }
@@ -505,6 +510,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .rows a:hover { text-decoration: underline; }
 .rows .key { color: var(--link); }
 .rows .waits-on a { display: inline; font-weight: inherit; color: var(--link); text-decoration: underline; }
+.rows .own-tickets a { display: inline; font-weight: inherit; color: var(--link); text-decoration: underline; }
 .rows .muted { font-size: .93rem; }
 .legend { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; font-size: .93rem; }
 .legend span { display: flex; align-items: center; gap: .4rem; }
@@ -936,15 +942,12 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 /* After the two columns, or the panel stays next to the view in a narrow window. */
 @media (max-width: 1180px) { .v-main.v-with { grid-template-columns: minmax(0, 1fr); } }
 .v-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; margin-top: .8rem; overflow-wrap: break-word; }
-.m-page .v-steps, .m-page .v-io, .m-page .v-code { display: grid; gap: .6rem; }
+.m-page .v-steps, .m-page .v-code { display: grid; gap: .6rem; }
 .v-steps > li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); gap: .65rem; }
 .v-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
-.v-row { background: var(--paper); border-radius: 10px; padding: .7rem .9rem; display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, minmax(0, 1.3fr)); gap: .8rem; align-items: start; }
-.v-row h4 { margin: 0; font-size: .87rem; color: var(--soft); }
 @media (max-width: 760px) {
   .v-switch .seg, .v-pick .seg { display: none; }
   .v-switch > .part-filter, .v-pick > .part-filter { display: flex; }
-  .v-row { grid-template-columns: minmax(0, 1fr); }
 }
 .v-pick.v-long .seg { display: none; }
 .v-pick.v-long > .part-filter { display: flex; }

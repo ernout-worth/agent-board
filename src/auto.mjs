@@ -1,12 +1,11 @@
 // The two switches per project: auto-fix and auto-merge, in data/<project>/auto-merge/switch.json on this computer,
-// and next to it each attempt of auto-fix, fix-<pr>-<n>.json: n is 1 or 2, a file is never replaced by another attempt.
+// and next to it each attempt of auto-fix, fix-<pr>-<n>.json: n is the next free number, a file is never replaced by another attempt.
 // Only this module writes there, through src/store.mjs. Only a click of the user on the page sets a switch: there is no
 // command for it. The server reads the files of its projects at the start and keeps the switches itself after that, so
 // whatever changes a file while it runs never turns anything on: it turns both off. The same goes for a project that
 // joins later, and one that leaves the board has both off.
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { OF } from './auto-fix.mjs';
 import { writeFix } from './fixes.mjs';
 import { Refused } from './requests.mjs';
 import { createJson, saveJson } from './store.mjs';
@@ -220,7 +219,7 @@ export async function readAttempts(root, id) {
     } catch (e) {
       if (!(e instanceof SyntaxError)) throw e;
     }
-    if (n >= 1 && n <= OF && isAttempt(value, pr, n)) (attempts[pr] ??= []).push(value);
+    if (n >= 1 && isAttempt(value, pr, n)) (attempts[pr] ??= []).push(value);
     else {
       broken.add(pr);
       notices.push(`The board can’t read data/${id}/auto-merge/${name}, so it sends PR #${pr} back no more by itself.`);
@@ -236,11 +235,34 @@ export async function createAttempt(root, id, attempt) {
   return createJson(attemptFile(root, id, attempt), attempt);
 }
 
-/** Writes in the attempt of this commit that the user withdrew it. It still counts. */
+/** Writes in the newest attempt of this commit that the user withdrew it: an older one of the same commit never happened (D95). It still counts. */
 export async function withdrawAttempt(root, id, pr, headSha, now = new Date()) {
   const { attempts } = await readAttempts(root, id);
-  const attempt = (attempts[pr] ?? []).find((a) => a.headSha === headSha);
+  const attempt = (attempts[pr] ?? []).findLast((a) => a.headSha === headSha);
   if (attempt) await saveJson(attemptFile(root, id, attempt), { ...attempt, withdrawn: now.toISOString() });
+}
+
+/**
+ * Writes in its attempt that a request of the board went to the coder, while the request is still on disk: from then on the
+ * attempt counts, whatever a file of a small ticket says (D95). The server does this; no command writes in this folder.
+ * Gives a notice for each that could not be written.
+ */
+export async function noteSent(root, id, fixes = {}) {
+  const sent = Object.values(fixes).filter((f) => f.by === 'board' && f.status === 'sent');
+  if (!sent.length) return [];
+  const { attempts } = await readAttempts(root, id);
+  const notices = [];
+  for (const fix of sent) {
+    const attempt = (attempts[fix.pr] ?? []).find((a) => a.requestedAt === fix.requestedAt);
+    if (!attempt || attempt.sentAt) continue;
+    try {
+      await saveJson(attemptFile(root, id, attempt), { ...attempt, sentAt: fix.sentAt ?? fix.requestedAt });
+    } catch (e) {
+      if (!e.code) throw e;
+      notices.push(`The board could not note in data/${id}/auto-merge/ that the request of PR #${fix.pr} was sent: ${e.message}`);
+    }
+  }
+  return notices;
 }
 
 /**

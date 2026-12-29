@@ -101,7 +101,7 @@ function render() {
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
     // So does the keyboard on a filter of the Board, and on Specs on a control of the views or a place a link went to.
-    const filterId = /^(input-|show-|column-|total-|all-|auto-|epic$|epic-|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|line-|chosen-|detail-title$|still-open$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
+    const filterId = /^(input-|show-|column-|total-|all-|auto-|epic$|epic-|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|line-|step-|chosen-|detail-title$|still-open$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
     $('view').innerHTML = html;
     if (typing) {
       $(typingId)?.focus();
@@ -234,18 +234,28 @@ $('refresh').addEventListener('click', async (e) => {
   e.target.disabled = false;
 });
 let openPart = route().view === 'specs' ? route().item : null;
-/** Back on Specs: the block of that part, or, when the view shows none, the button of the view (the list, when narrow). */
+/** Back on Specs: the block of that part, its name when it is in the middle, or else the button of the view (the list, when narrow). */
 const backTo = (slug) => {
   const box = $(`part-${slug}`);
   if (box && (box.checkVisibility?.() ?? true)) return box;
+  if ($('chosen-title')) return $('chosen-title');
   const button = $('view').querySelector('[data-specs-view][aria-pressed="true"]');
   return button?.offsetParent ? button : $('specs-view');
 };
 const navigate = () => {
+  // Where the keyboard was in the page, and which part stood in the middle: both are gone once it is drawn again.
+  const held = $('view').contains?.(document.activeElement);
+  const came = $('chosen-back')?.dataset?.focus?.slice('part-'.length);
   const landed = render();
   // The page is drawn again, so the keyboard goes to what was opened, or back to where it was, unless a link asked for another place.
   const part = route().view === 'specs' ? route().item : null;
   if (!landed && part !== openPart) (part ? $('detail-title') : backTo(openPart))?.focus();
+  // Back and Forward between the whole product and a part in the middle: the name of that part, or the block you came from.
+  // Only for who had the keyboard in the page, and a control that is still there keeps it.
+  else if (!landed && held && !part && route().view === 'specs' && [document.body, $('chosen-title')].includes(document.activeElement)) {
+    if ($('chosen-back')) $('chosen-title').focus();
+    else if (came) backTo(came)?.focus();
+  }
   openPart = part;
   if (route().overview) {
     if (!state.overview) load();

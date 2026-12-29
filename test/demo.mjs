@@ -347,7 +347,12 @@ const AUTO_FINDINGS = {
   434: [autoFinding('important', 'A cancelled product is ordered again', true)],
   435: [autoFinding('minor', 'The slip has no page number', true)],
 };
-const autoIssues = () => AUTO.map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' }));
+const autoIssues = () => [
+  ...AUTO.map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
+  issue(184, 'DEMO-184 · Number the pages of the packing slip', { body: '**Sensitive:** no' }),
+];
+/** As `node team.mjs own-ticket` saves it. */
+const demoOwnTickets = () => ({ 435: [{ pr: 435, headSha: sha('2'), ticket: 184, titles: ['The slip has no page number'], at: hours(0.2) }] });
 const autoPulls = () => AUTO.map((t) => pull(t.pr, `DEMO-${t.n} · ${t.name}`, { closes: [t.n], branch: `feature/demo-${t.n}`, headSha: sha(t.sha) }));
 const autoReports = () => Object.fromEntries(AUTO.map((t) => [t.pr, {
   pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.5), wouldMerge: !AUTO_FINDINGS[t.pr].some((f) => f.severity === 'important'), part: t.part,
@@ -564,7 +569,8 @@ export function demoProject() {
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
     attempts: (id) => (id === SHOP.id ? attempts : {}),
     attempt: (a) => (attempts[a.pr] ??= []).push(a),
-    withdrawAttempt: (pr, headSha) => Object.assign(attempts[pr]?.find((a) => a.headSha === headSha) ?? {}, { withdrawn: new Date().toISOString() }),
+    ownTickets: (id) => (id === SHOP.id ? demoOwnTickets() : {}),
+    withdrawAttempt: (pr, headSha) => Object.assign(attempts[pr]?.findLast((a) => a.headSha === headSha) ?? {}, { withdrawn: new Date().toISOString() }),
     reviewAnswers: () => reviewGiven,
     // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
     waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),

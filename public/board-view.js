@@ -4,6 +4,7 @@ import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf, swit
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
+import { ownTicketLineHtml } from './own-tickets.js';
 import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, securityWaitOf, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 
@@ -32,6 +33,12 @@ function reportBits(card) {
   return `${waitsLater(card) ? `<span class="muted">${found}</span>` : markHtml('you', found)}${verdictHtml(card)}${from}`;
 }
 
+/** Under the card, not in it: a card is a link itself, and each number is one too (D95). */
+function ownBit(card, r) {
+  const line = card.column === 'done' ? '' : ownTicketLineHtml(card, (n) => href({ ...r, item: String(n) }));
+  return line ? `<p class="own-tickets">${line}</p>` : '';
+}
+
 /** The other tickets of the card's bundle: those built in one pull request with it, or else those a plan names with it. */
 const matesOf = (card) => (card.together?.length ? card.together : card.plannedWith ?? []);
 
@@ -52,14 +59,15 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
   if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));
   if (!shared) bits.push(checksBits(card), reportBits(card));
   const tags = bits.join('');
-  return `<li style="view-transition-name:card-${esc(card.id)}">
+  const own = shared ? '' : ownBit(card, r);
+  return `<li${own ? ' class="has-own"' : ''} style="view-transition-name:card-${esc(card.id)}">
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}</span>
       <span class="name">${esc(card.name)}</span>
       ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}
       ${tags ? `<span class="tags">${tags}</span>` : ''}
       <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
-    </a></li>`;
+    </a>${own}</li>`;
 }
 
 /** The cards of one list, those of a bundle and of the same epic together, at the place of the first. */
@@ -84,7 +92,7 @@ function groupHtml(group, r) {
   return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
     <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => cardHtml(c, r, { group, shared })).join('')}</ul>${
       foot ? `<a class="bundle-foot tags${waitsLater(first) ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
-    }</li>`;
+    }${shared ? ownBit(first, r) : ''}</li>`;
 }
 
 /** The tickets that wait for the user: those of the list Home has under "Waiting for you", so the two never differ. A row of a bundle stands for every ticket in it. */
@@ -175,7 +183,7 @@ function hiddenHtml(d, hidden, ofEpic) {
 
 /* What the board asks before a switch goes on. */
 const SWITCH_ASKS = {
-  fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request. Merging doesn’t change.'],
+  fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first. Merging doesn’t change.'],
   merge: ['auto-merge', 'The board then merges a reviewed pull request by itself when nothing important or open is in its reports. Don’t turn it on for a project where merging also rolls out.'],
 };
 

@@ -6,6 +6,7 @@ import { markHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
 import { outcomeOf } from './outcomes.js';
+import { ownTicketLineHtml, ownTicketNoteHtml, ownTicketOf } from './own-tickets.js';
 import { slugOf } from './map.js';
 import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
@@ -42,7 +43,10 @@ function summaryHtml(card) {
 }
 
 const outcomeOfReview = (card, f) => outcomeOf(card.outcomes, 'review', f.title);
-const findingOf = (card, f, i, apart = false) => findingHtml(f, i, card.report, 'f', hasOptions(f) ? answerOf(card.reviewAnswers, f) : null, outcomeOfReview(card, f), card.column === 'review', apart);
+/** The address of a ticket on the board, on the tab that is open. */
+const ticketUrl = (n) => href({ project: state.data.id, view: route().view, item: String(n) });
+const ownNote = (card, f) => ownTicketNoteHtml(card, f, ticketUrl);
+const findingOf = (card, f, i, apart = false) => findingHtml(f, i, card.report, 'f', hasOptions(f) ? answerOf(card.reviewAnswers, f) : null, outcomeOfReview(card, f), card.column === 'review', apart, ownNote(card, f));
 const checkedHtml = (rep) => (rep?.checked?.length ? `<ul>${rep.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '');
 
 /** The findings and what was checked, with the agents that reviewed. */
@@ -112,7 +116,7 @@ function decisionHtml(card, r, d) {
   const off = x.busy ? ' disabled' : '';
   const error = x.error ? `<p class="notice" role="alert">${esc(x.error)}</p>` : '';
   if (x.confirm) {
-    const count = open.length + security.length;
+    const count = open.filter(({ f }) => ownTicketOf(card, f) == null).length + security.length;
     const left = count ? ` ${count === 1 ? 'One finding is' : `${count} findings are`} still open.` : '';
     const asks = `${unanswered ? ` ${unanswered === 1 ? 'One question has' : `${unanswered} questions have`} no answer yet.` : ''}${toCoder ? ` Your ${toCoder === 1 ? 'answer to one question has' : `answers to ${toCoder} questions have`} not gone to the coder. ${toCoder === 1 ? 'It goes' : 'They go'} with Fix selected or Fix recommended.` : ''}`;
     const stays = staysOpenText(card);
@@ -134,10 +138,10 @@ function decisionHtml(card, r, d) {
   const older = securityOlderHtml(card);
   // Minor findings of both reports stand together in one fold; everything else that is open stands in the box, the conflict first.
   const minor = ({ f }) => f.severity === 'minor';
-  const rows = (mine, theirs) => mine.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> ${severityTagHtml(f)}${kindTagHtml(f)} <span>${esc(f.title)}</span></label>${explainHtml(f, i, 'f', { outcome: outcomeOfReview(card, f) })}</li>`).join('') + securityPicksHtml(theirs, off, card.outcomes);
+  const rows = (mine, theirs) => mine.map(({ f, i }) => `<li><label><input type="checkbox" id="pick-${i}" data-pick="${i}"${off}> ${severityTagHtml(f)}${kindTagHtml(f)} <span>${esc(f.title)}</span></label>${explainHtml(f, i, 'f', { outcome: outcomeOfReview(card, f) })}${ownNote(card, f)}</li>`).join('') + securityPicksHtml(theirs, off, card.outcomes);
   const big = conflictPickHtml(pr, off) + rows(open.filter((p) => !minor(p)), security.filter((p) => !minor(p)));
   const [small, smallSecurity] = [open.filter(minor), security.filter(minor)];
-  const doNow = (list) => list.filter(({ f }) => adviceOf(f)?.do === 'now').length;
+  const doNow = (list) => list.filter(({ f }) => adviceOf(f)?.do === 'now' && ownTicketOf(card, f) == null).length;
   const securityNow = doNow(smallSecurity);
   const fold = minorFoldHtml(rows(small, smallSecurity), {
     of: small.length + smallSecurity.length,
@@ -235,6 +239,7 @@ function attemptsHtml(card) {
 }
 
 /** Where auto-fix has this card now, under the head of the panel. */
+const ownLineHtml = (card) => { const line = ownTicketLineHtml(card, ticketUrl); return line ? `<p class="own-tickets">${line}</p>` : ''; };
 const autoLineHtml = (card) => `${card.goesBack ? `<p class="tags">${markHtml('making', 'Goes back to the coder')}</p>` : ''}${card.autoHeld ? `<p class="notice">${esc(card.autoHeld)}</p>` : ''}`;
 
 /** "Fix asked for" under Details: one line, the rest stands with the decision. */
@@ -360,7 +365,7 @@ export function ticketHtml(current, d, r) {
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
     ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
-    ${autoLineHtml(card)}
+    ${autoLineHtml(card)}${ownLineHtml(card)}
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
   // In a review, "My review is done" that is said already stands with the buttons, not once more under Details.
   const own = justMerged.has(pr?.url) || (review && card.fix?.kind === 'reviewed') ? '' : reviewedHtml(card);
