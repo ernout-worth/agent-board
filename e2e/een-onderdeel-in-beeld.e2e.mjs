@@ -30,6 +30,8 @@ for (const [how, { press, turn }] of Object.entries(WALKS)) {
     await press(page, block(page, 'Checkout'));
     await expect(middle(page)).toHaveText('Checkout');
     await expect(middle(page)).toBeFocused();
+    // The part takes the place of the drawing.
+    await expect(drawing(page)).toHaveCount(0);
     await expect(goesIn(page).getByRole('button', { name: 'Cart', exact: true })).toBeVisible();
     await expect(goesOut(page).getByRole('button', { name: 'Mail', exact: true })).toBeVisible();
     await turn(page, WHEN);
@@ -40,15 +42,33 @@ for (const [how, { press, turn }] of Object.entries(WALKS)) {
     await press(page, goesIn(page).getByRole('button', { name: 'Cart', exact: true }));
     await expect(middle(page)).toHaveText('Cart');
     await expect(middle(page)).toBeFocused();
+    await expect(page.getByRole('status').filter({ hasText: 'Cart is in the middle' })).toBeAttached();
     await press(page, goesOut(page).getByRole('button', { name: 'When someone orders, step 1 of 2: Order.' }));
     await expect(middle(page)).toHaveText('Shop');
     await expect(here(page)).toBeFocused();
     await expect(here(page)).toContainText('Order.');
-    await press(page, view(page, WHEN).getByRole('heading', { name: 'When someone orders' }).getByRole('button'));
+    // The part that does the step after comes in the middle, at that step.
+    await press(page, view(page, WHEN).getByRole('listitem').getByRole('button', { name: 'Warehouse', exact: true }).first());
+    await expect(middle(page)).toHaveText('Warehouse');
+    await expect(here(page)).toBeFocused();
+    await expect(here(page)).toContainText('Pack.');
+    const wholeFlow = () => press(page, view(page, WHEN).getByRole('heading', { name: 'When someone orders' }).getByRole('button'));
     const flow = page.getByRole('complementary', { name: 'What happens when' });
-    await expect(flow.getByRole('heading', { name: 'When someone orders, step by step' })).toBeFocused();
+    const title = flow.getByRole('heading', { name: 'When someone orders, step by step' });
+    await wholeFlow();
+    await expect(title).toBeFocused();
+    await expect(view(page, WHEN).getByRole('status')).toContainText('Warehouse does step 2');
+    // A step in the list of the whole flow puts its part in the middle, at that step.
+    await press(page, flow.getByRole('button', { name: 'Order.' }));
+    await expect(middle(page)).toHaveText('Shop');
+    await expect(here(page)).toBeFocused();
+    await wholeFlow();
+    await expect(title).toBeFocused();
     await turn(page, MADE);
     await markedWhere(page, 'Shop', stood);
+    await press(page, page.getByRole('button', { name: 'Put Shop in the middle again' }));
+    await expect(middle(page)).toHaveText('Shop');
+    await expect(middle(page)).toBeFocused();
   });
 }
 
@@ -67,11 +87,13 @@ for (const [way, goBack] of Object.entries(WAYS)) {
     await expect(middle(page)).toHaveText('Cart');
     await goBack(page);
     await markedWhere(page, 'Cart', stood);
+    await expect(block(page, 'Cart')).toBeFocused();
     const again = page.getByRole('button', { name: 'Put Cart in the middle again' });
     await expect(again).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(again).toHaveCount(0);
     await expect(block(page, 'Cart')).not.toHaveAccessibleName(/marked/);
+    await expect(block(page, 'Cart')).toBeFocused();
     await page.goBack();
     await markedWhere(page, 'Cart', stood);
     await page.reload();
@@ -115,7 +137,7 @@ for (const { kind, name, says, map, io, when, runs } of KINDS) {
     await block(page, name).click();
     await expect(middle(page)).toHaveText(name);
     await expect(view(page, IO).getByText(says, { exact: true })).toBeVisible();
-    for (const [side, words] of io) await expect(view(page, IO).getByRole('region', { name: side }), side).toContainText(words);
+    for (const [side, words] of io) await expect(view(page, IO).getByRole('region', { name: side }).getByText(words, { exact: true }).first(), side).toBeVisible();
     if (kind === 'a group') {
       await expect(view(page, IO).getByRole('heading', { name: 'The parts in it' })).toBeVisible();
       for (const part of ['Loans', 'Returns', 'Reservations', 'Fines']) await expect(view(page, IO).getByRole('button', { name: part, exact: true }).first()).toBeVisible();

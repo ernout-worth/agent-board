@@ -60,6 +60,11 @@ test('with only the keyboard: a flow, a place and a part with work are each foun
   await enterOn(page, places.getByRole('button', { name: 'Checkout', exact: true }));
   await expect(middle(page)).toHaveText('Checkout');
   await expect(middle(page)).toBeFocused();
+  // A neighbour on the same place comes in the middle, and you stay in "Where does it run?".
+  await enterOn(page, view(page, RUNS).getByRole('button', { name: 'Accounts', exact: true }));
+  await expect(middle(page)).toHaveText('Accounts');
+  await expect(view(page, RUNS)).toBeVisible();
+  await page.goBack();
   await page.goBack();
   await expect(server).toHaveAttribute('aria-pressed', 'true');
   // Escape puts the place down.
@@ -97,11 +102,18 @@ test('point at a block, and reach it with Tab: its lines are in colour, also to 
     await page.mouse.move(0, 0);
     const rest = await seen(page);
     const stood = await layout(page);
+    const address = page.url();
+    const above = view(page, MADE).getByRole('status');
+    const says = await above.textContent();
     for (const reach of [() => checkout.hover(), async () => { await block(page, 'Cart').focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab'); await checkout.focus(); }]) {
       await reach();
       await expect.poll(async () => coloured(await seen(page), rest)).toContain('checkout payment-provider');
       for (const ends of coloured(await seen(page), rest)) expect(ends.split(' ')).toContain('checkout');
       await expect(page.getByText(/^Checkout talks to \d+ parts · click to put it in the middle$/)).toBeVisible();
+      // The block itself looks chosen, and neither the address nor the line above the drawing changes.
+      await expect(checkout).toHaveCSS('border-top-width', '3px');
+      await expect(above).toHaveText(says);
+      expect(page.url()).toBe(address);
       await stillThere(page, stood);
       await page.mouse.move(0, 0);
       await page.evaluate(() => document.activeElement.blur());
@@ -121,12 +133,17 @@ test('point at a group: each of its lines shows in colour, and after it there is
   await page.mouse.move(0, 0);
   const rest = await seen(page);
   // At rest an arrow that stands for more than one line says how many.
-  await expect(drawing(page).getByText(/^\d+ lines between /).first()).toBeAttached();
+  const counted = drawing(page).getByRole('listitem').filter({ hasText: /lines between/ }).first();
+  await expect(counted.getByText(/^\d+ lines between /)).toBeAttached();
+  await expect(counted.getByText(/^\d+$/)).toBeVisible();
+  await expect(drawing(page).getByText(/^, \d+ lines inside$/).first()).toBeVisible();
   await lending.hover();
   await expect.poll(async () => coloured(await seen(page), rest).length).toBeGreaterThan(3);
   const now = await seen(page);
   for (const ends of coloured(now, rest)) expect(ends.split(' ').some((end) => LENDING.includes(end)), ends).toBe(true);
   expect(now.lines.filter((l) => l.shown).length).toBeGreaterThan(rest.lines.filter((l) => l.shown).length);
+  // The lines of other parts go faint.
+  expect(now.lines.filter((l) => l.shown).map((l) => l.opacity)).toContain('0.4');
   await page.mouse.move(0, 0);
   await expect.poll(() => seen(page)).toEqual(rest);
 });
@@ -227,7 +244,9 @@ for (const file of ['large-map.md', 'busy-map.md']) {
     // Narrow it is a list: every part is there to see, with what it talks to, and no lines are drawn.
     if (narrow(page)) {
       for (const part of await drawing(page).getByRole('button').all()) await expect(part).toBeVisible();
-      await expect(drawing(page).getByRole('button').filter({ hasText: 'Talks to: ' }).first()).toContainText('Talks to: ', { useInnerText: true });
+      const talks = drawing(page).getByText(/^Talks to: /).first();
+      await expect(talks).toBeVisible();
+      expect((await talks.boundingBox()).width).toBeGreaterThan(100);
       await expect(drawing(page).locator('svg')).toBeHidden();
     }
     await page.getByText(/^All \d+ lines in words$/).click();
