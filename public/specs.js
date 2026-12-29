@@ -1,6 +1,7 @@
 // The Specs tab: a map of how the project works, drawn from docs/map.md.
 import { parseMap } from './map.js';
 import { specQuestionsOf } from './decision.js';
+import { workOf } from './view-work.js';
 import { choiceIn, flowKey, topHtml, viewsHtml } from './specs-views.js';
 import { stepTarget } from './specs-panel.js';
 import { esc, markdown } from './markdown.js';
@@ -31,7 +32,7 @@ export function specsHtml(d, r, item, ui) {
   const map = read(d.map.text);
   const part = (slug) => map.parts.find((p) => p.slug === slug);
   const paged = item && part(item);
-  const { view, flow, part: chosen, marked, line, step } = choiceIn(map, ui.at);
+  const { view, flow, part: chosen, marked, line, step, place } = choiceIn(map, ui.at);
   const inl = (text) => markdown(text, d.repo, { base: d.map.base }).replace(/^<p>|<\/p>$/g, '');
   // A part is a link already, so a link in its text becomes plain text there.
   const plain = (text) => inl(text).replace(/<\/?a\b[^>]*>/g, '');
@@ -156,7 +157,7 @@ export function specsHtml(d, r, item, ui) {
   const who = (p, id, cls = '') => `<button type="button" class="d-who${cls && ` ${cls}`}${p === marked ? ' d-marked' : ''}" id="${esc(id)}" data-choose-part="${esc(p.slug)}">${esc(p.name)}${p === marked ? '<span class="visually-hidden">, marked</span>' : ''}</button>`;
   // A draft that stands in while the repository was not read yet must not wipe the places of the map that is there.
   const remember = d.map.draft && d.repo && !d.readAt ? undefined : ui.remember;
-  const views = viewsHtml(map, { name: d.name, view, flow, chosen, marked, step, line, folds: ui.folds, to, who, plain, inl, badge, runsOn, memory: ui.memory ?? '', remember });
+  const views = viewsHtml(map, { name: d.name, view, flow, chosen, marked, step, line, place, work: workOf({ ...d, requests: ui.requests }, map), ticket: (card) => esc(ui.href({ project: r.project, view: 'home', item: card.id })), board: esc(ui.href({ project: r.project, view: 'board' })), folds: ui.folds, to, who, plain, inl, badge, runsOn, memory: ui.memory ?? '', remember });
   return `<div class="m-page">${screenHeadHtml('specs', d)}${topHtml(d, specQuestionsOf({ ...d, requests: ui.requests }), ui)}
     <p class="muted">${plural(map.parts.length, 'part')} on the map · ${plural(map.flows.length, 'flow')} · ${plural(map.decisions.length, 'decision')}</p>
     ${mistakes}
