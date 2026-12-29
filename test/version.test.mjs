@@ -97,6 +97,7 @@ const element = (id) => {
       id, on, value: '', textContent: '', innerHTML: '', open: false, dataset: {},
       addEventListener: (type, f) => (on[type] ??= []).push(f),
       focus() {}, setSelectionRange() {}, querySelector: () => null, querySelectorAll: () => [],
+      showModal() { this.open = true; }, close() { this.open = false; },
     });
   }
   return elements.get(id);
@@ -183,6 +184,7 @@ const fire = (id, type, target) => {
 };
 const card = { id: '9', name: 'Nine', column: 'review', pr: { number: 9 }, report: { headSha: 'x', findings: [] } };
 const tick = (checked, dataset = { pick: '0' }) => fire('panel', 'input', { dataset, checked });
+const openAdd = () => fire('view', 'click', { closest: (s) => (s === '[data-in-add]' ? {} : null) });
 const answerField = (value) => fire('view', 'input', { value, matches: (s) => s === 'textarea', closest: (s) => (s === '.qa[data-q]' ? { dataset: { to: 'demo/briefs/b', q: 'Q?' } } : null) });
 const approving = (step) => answerClick({ target: { closest: (s) => (s.startsWith('[data-approve') ? { dataset: { [step]: '' }, closest: () => ({ dataset: { to: 'demo/briefs/b', scope: '' } }) } : null) } });
 const request = (kind) => fire('view', 'click', { closest: (s) => (s === '[data-req]' ? { dataset: { req: kind, path: 'docs/a.md' } } : null) });
@@ -202,7 +204,7 @@ const HELD = {
   'a typed answer': [() => answerField('yes'), () => answerField('')],
   'the question before a brief is approved': [() => approving('approveAsk'), () => approving('approveNo')],
   'the question before a switch goes on': [() => switchAsk({ auto: 'merge' }), () => switchAsk({ autoNo: 'merge' })],
-  'a typed idea': [() => fire('view', 'input', { id: 'idea-text', value: 'idea' }), () => fire('view', 'input', { id: 'idea-text', value: '' })],
+  'a text typed in the panel "Add"': [() => (openAdd(), fire('add', 'input', { id: 'add-text', value: 'idea' })), () => fire('add', 'cancel', {})],
   'a typed reason': [() => fire('view', 'input', { id: 'fb-reason', value: 'why' }), () => fire('view', 'input', { id: 'fb-reason', value: '' })],
   'a typed request for a change': [() => (request('change'), fire('view', 'input', { id: 'req-text', value: 'other' })), () => request('cancel')],
   'a search for a document': [() => fire('view', 'input', { id: 'doc-q', value: 'word' }), () => fire('view', 'input', { id: 'doc-q', value: '' })],

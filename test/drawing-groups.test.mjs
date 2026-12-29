@@ -13,10 +13,25 @@ const MAPS = [BUSY, parseMap(read('./large-map.md')), parseMap((await demoProjec
 const part = (name, ...lines) => `## ${name}\nThe ${name} does its thing.\n${lines.map((l) => `- ${l}`).join('\n')}\n`;
 const mapOf = (...parts) => parseMap(`# Parts\n\n${parts.join('\n')}`);
 
-/** The outer part a part stands in, or itself: what an arrow ends on. */
+const holderOf = (map, part) => map.parts.find((p) => !p.outside && !part.outside && p.slug === part.parent);
+const kidsOf = (map, holder) => map.parts.filter((p) => !p.outside && holderOf(map, p) === holder);
+
+/** The groups around everything: they count as the frame of the product. */
+function aroundAll(map) {
+  const around = new Set();
+  let top = kidsOf(map);
+  while (top.length === 1 && kidsOf(map, top[0]).length) {
+    around.add(top[0].slug);
+    top = kidsOf(map, top[0]);
+  }
+  return around;
+}
+
+/** The outer part a part stands in, or itself: what an arrow ends on. A group around everything is not one. */
 function unitOf(map, slug) {
+  const around = aroundAll(map);
   let at = map.parts.find((p) => p.slug === slug);
-  while (!at.outside && at.parent && map.parts.some((p) => p.slug === at.parent && !p.outside)) at = map.parts.find((p) => p.slug === at.parent);
+  while (holderOf(map, at) && !around.has(holderOf(map, at).slug)) at = holderOf(map, at);
   return at.slug;
 }
 
@@ -49,7 +64,7 @@ test('every line of the map is in exactly one arrow or counted inside its group,
   // The invented maps hold groups in groups, and more than one line between the same two parts of one group.
   for (const map of ALL) {
     const d = draw(map);
-    const within = (link) => d.frames.has(unitOf(map, link.from)) && unitOf(map, link.from) === unitOf(map, link.to);
+    const within = (link) => d.frames.has(unitOf(map, link.from)) && !aroundAll(map).has(unitOf(map, link.from)) && unitOf(map, link.from) === unitOf(map, link.to);
     for (const link of map.links) assert.equal(d.arrows.filter((a) => a.links.includes(link)).length, within(link) ? 0 : 1, `${link.from} -> ${link.to}`);
     for (const arrow of d.arrows) for (const link of arrow.links) assert.deepEqual([unitOf(map, link.from), unitOf(map, link.to)].sort(), [unitOf(map, arrow.a), unitOf(map, arrow.b)].sort());
     const inside = [...d.inside.values()].reduce((sum, n) => sum + n, 0);
@@ -118,10 +133,10 @@ test('a number stands on its arrow, on no block, name or other number', () => {
   let numbers = 0;
   for (const [i, map] of ALL.entries()) {
     const d = draw(map, { name: 'x' });
-    const names = [...d.boxes.values(), ...[...d.frames.values(), d.product].map((r) => ({ x: r.x + 8, y: r.y + 3, w: r.w - 16, h: r.head }))];
+    const names = [...d.boxes.values(), ...[...d.frames.values(), d.product].map((r) => ({ x: r.x + 8, y: r.y + 3, w: r.w - 16, h: r.head - 3 }))];
     const taken = [];
     for (const arrow of d.arrows) {
-      assert.equal(Boolean(arrow.count), Boolean(arrow.group) && arrow.links.length > 1, `map ${i}: ${arrow.a}-${arrow.b}`);
+      assert.equal(Boolean(arrow.count), d.frames.size > 0 && arrow.links.length > 1, `map ${i}: ${arrow.a}-${arrow.b}`);
       if (!arrow.count) continue;
       numbers++;
       const [x, y] = arrow.count;
@@ -131,7 +146,10 @@ test('a number stands on its arrow, on no block, name or other number', () => {
         const [x1, y1] = arrow.points[k];
         return x >= Math.min(x1, x2) - 0.2 && x <= Math.max(x1, x2) + 0.2 && y >= Math.min(y1, y2) - 0.2 && y <= Math.max(y1, y2) + 0.2;
       }), `map ${i}: ${arrow.a}-${arrow.b} is not on its arrow`);
-      for (const other of [...names, ...taken]) assert.ok(!meets(box, other), `map ${i}: the number of ${arrow.a}-${arrow.b} at ${x},${y}`);
+      // A line from the frame around everything to a part in it runs through that frame's head, and is shorter than it:
+      // there its number has no other place.
+      const inHead = [arrow.a, arrow.b].some((slug) => aroundAll(map).has(slug));
+      for (const other of [...(inHead ? [] : names), ...taken]) assert.ok(!meets(box, other), `map ${i}: the number of ${arrow.a}-${arrow.b} at ${x},${y}`);
       taken.push(box);
     }
   }
@@ -141,4 +159,32 @@ test('a number stands on its arrow, on no block, name or other number', () => {
 test('the name of a group has room for how many lines are inside', () => {
   const head = (...lines) => draw(mapOf(part('Back office', 'place: middle'), part('Till', 'place: in Back office', ...lines), part('Desk', 'place: middle'))).frames.get('back-office').head;
   assert.ok(head('to Back office: x') > head('to Desk: x'));
+});
+
+test('a group around everything is the frame of the product: what it holds are the neighbours', () => {
+  const inShop = (name, ...lines) => part(name, 'place: in Shop', ...lines);
+  const shop = [part('Buyer', 'place: left, outside', 'to Shop: a'), part('Shop', 'place: middle'), inShop('Cart', 'to Till: b'), inShop('Till', 'to Cart: c', 'to Shop: d')];
+  const d = draw(mapOf(...shop));
+  assert.deepEqual([...d.inside], []);
+  assert.equal(d.arrows.length, d.roads.length);
+  // A group in it has one arrow to each neighbour, also when the group around all is in a group around all.
+  const nested = mapOf(part('All', 'place: middle'), part('Shop', 'place: middle, in All'), part('Desk', 'place: middle, in Shop'), part('Office', 'place: middle, in Shop'),
+    part('Post', 'place: in Office', 'to Desk: a'), part('Mail', 'place: in Office', 'to Desk: b', 'to Post: c', 'to Shop: d'));
+  const n = draw(nested);
+  assert.deepEqual([...n.inside], [['office', 1]]);
+  assert.deepEqual(n.arrows.filter((a) => a.group).map((a) => [a.a, a.b, a.links.length]), [['desk', 'office', 2]]);
+  assert.ok(n.arrows.some((a) => a.a === 'mail' && a.b === 'shop'));
+  // The demo has one module that holds every part: its lines show at rest.
+  const demo = draw(MAPS[2]);
+  assert.equal(demo.inside.size, 0);
+  assert.equal(demo.arrows.length, demo.roads.length);
+});
+
+test('in a drawing with a group every line of more than one has its number, also one shown only when pointed at', () => {
+  const two = [part('Desk', 'place: middle', 'to Stock: a', 'from Stock: b'), part('Stock', 'place: middle')];
+  const group = [part('Office', 'place: middle'), part('Post', 'place: in Office', 'to Mail: c', 'from Mail: d'), part('Mail', 'place: in Office')];
+  assert.ok(draw(mapOf(...two)).roads.every((r) => !r.count));
+  const d = draw(mapOf(...two, ...group));
+  assert.ok(d.arrows.find((a) => a.a === 'desk').count, 'between two loose parts');
+  assert.ok(d.roads.find((r) => r.a === 'mail').count, 'inside a group');
 });

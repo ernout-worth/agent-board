@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { answerRequest } from '../src/actions.mjs';
 import { writeAnswer } from '../src/answers.mjs';
 import { parseBrief } from '../src/board.mjs';
-import { feedbackHtml } from '../public/feedback.js';
+import { inputHtml } from '../public/input.js';
 import { feedbackBlocks } from '../src/feedback.mjs';
 import { decideFeedback } from '../src/github.mjs';
 import { isGitHubTrouble } from '../src/team.mjs';
@@ -225,15 +225,13 @@ test('watch stops and shows the error when its own code breaks while GitHub answ
   }
 });
 
-const ui = { href: () => '#', ic: () => '', fb: {} };
-const report = (over) => ({ number: 5, name: 'Sample', column: 'new', kind: null, level: null, env: null, closedAt: null, ticket: null, ...over });
-const columns = [{ id: 'new', title: 'New', hint: '' }, { id: 'accepted', title: 'Accepted', hint: '' }];
-const rejected = { id: 'rejected', title: 'Rejected', hint: 'Closed as not planned' };
-const page = (items) => feedbackHtml({ repo: 'o/r' }, { project: 'demo', view: 'feedback' }, { columns, rejected, items, ideas: [] }, null, {}, ui);
+const ui = { href: () => '#', ic: () => '', ago: () => 'then', fb: {} };
+const report = (over) => ({ number: 5, name: 'Sample', source: 'app', type: 'feedback', column: 'new', body: '', level: null, env: null, closedAt: null, ticket: null, ...over });
+const page = (items) => inputHtml({ repo: 'o/r' }, { project: 'demo', view: 'feedback' }, { items }, null, {}, ui);
 
 test('on the page a half-done rejection has a Reject button outside the fold, and a finished one has none', () => {
   const html = page([report({ number: 5, column: 'rejected' }), report({ number: 6, column: 'rejected', closedAt: '2026-12-20T10:00:00Z' })]);
-  const [before, fold] = html.split('<details class="fb-rejected">');
+  const [before, fold] = html.split('<details class="in-group in-rejected"');
   assert.match(before, /Rejection not finished <span class="count">1<\/span>/);
   assert.match(before, /data-fb="reject" data-n="5"[^>]*>Reject it again</);
   assert.doesNotMatch(before, /data-n="6"/);

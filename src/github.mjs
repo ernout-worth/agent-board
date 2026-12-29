@@ -6,7 +6,7 @@ import { baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, docsQuery
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { privateOnly } from './private-only.mjs';
-import { cleanIdea, ideaBlocks, ideaTicketBlocks, ideaTitle, ticketTitle } from './ideas.mjs';
+import { ADD_KINDS, cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, ideaTitle, partLine, ticketTitle } from './ideas.mjs';
 import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
 
 const run = promisify(execFile);
@@ -161,13 +161,17 @@ export async function decideFeedback({ repo, account }, { isPrivate, number, act
  * Refuses itself, whoever calls it, when the repository is not known to be private. Nothing else goes to GitHub:
  * the title, the text and the label.
  */
-export function ideaArgs({ repo, isPrivate, text }) {
+export function ideaArgs({ repo, isPrivate, text, kind, part, modules }) {
   const blocked = ideaBlocks(isPrivate);
   if (blocked) throw new Error(blocked);
-  const body = cleanIdea(text);
+  const typed = cleanIdea(text);
+  const label = ADD_KINDS[cleanKind(kind)];
+  const line = partLine(part, modules);
+  const body = line ? `${line}\n\n${typed}` : typed;
   return {
     label: ['label', 'create', 'idea', '--repo', repo, '--description', 'An idea, typed on the agent board'],
-    issue: ['issue', 'create', '--repo', repo, '--title', ideaTitle(body), '--body', body, '--label', 'idea'],
+    ...(label && { kind: ['label', 'create', label, '--repo', repo, '--description', 'The kind of what was added on the agent board'] }),
+    issue: ['issue', 'create', '--repo', repo, '--title', ideaTitle(typed), '--body', body, '--label', 'idea', ...(label ? ['--label', label] : [])],
   };
 }
 
@@ -177,10 +181,12 @@ export function ideaArgs({ repo, isPrivate, text }) {
  */
 async function makeIssue(account, args) {
   try {
-    await gh(args.label, account).catch((e) => {
-      // Exists already: leave it as it is.
-      if (!/already exists/i.test(e.stderr || e.message)) throw e;
-    });
+    for (const label of [args.label, args.kind].filter(Boolean)) {
+      await gh(label, account).catch((e) => {
+        // Exists already: leave it as it is.
+        if (!/already exists/i.test(e.stderr || e.message)) throw e;
+      });
+    }
     const url = (await gh(args.issue, account)).trim().split('\n').pop();
     return { number: Number(/\/issues\/(\d+)$/.exec(url)?.[1]) || null, title: args.issue[args.issue.indexOf('--title') + 1], url };
   } catch (e) {
@@ -189,7 +195,7 @@ async function makeIssue(account, args) {
 }
 
 /** Writes one idea to GitHub as the project's account, and gives { number, title, url }. */
-export const addIdea = async ({ repo, account }, { isPrivate, text }) => makeIssue(account, ideaArgs({ repo, isPrivate, text }));
+export const addIdea = async ({ repo, account }, { isPrivate, ...added }) => makeIssue(account, ideaArgs({ ...added, repo, isPrivate }));
 
 /**
  * The gh calls for one request to change a decision: the label `board-request` (made when the repository has none), then the issue.

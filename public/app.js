@@ -98,11 +98,11 @@ function render() {
     const keepOnDesigns = keepFocus();
     const keepOnHome = r.view === 'home' ? keepPlace($('view')) : null;
     // A redraw while the reason is being typed keeps the cursor where it was.
-    const typing = /^(fb-reason|idea-text|req-text|(panel-|specs-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
+    const typing = /^(fb-reason|req-text|(panel-|specs-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const typingId = typing?.id;
     // So does the keyboard on a filter of the Board, and on Specs on a control of the views or a place a link went to.
-    const filterId = /^(show-|column-|total-|all-|auto-|epic$|epic-|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|line-|step-|chosen-|detail-title$|still-open$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
+    const filterId = /^(input-|show-|column-|total-|all-|auto-|epic$|epic-|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|line-|step-|chosen-|detail-title$|still-open$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
     $('view').innerHTML = html;
     if (typing) {
       $(typingId)?.focus();

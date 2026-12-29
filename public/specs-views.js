@@ -7,12 +7,14 @@ import { drawingHtml, inReading } from './drawing-view.js';
 import { modulesOf, slugOf } from './map.js';
 import { esc, markdown } from './markdown.js';
 import { partMiddleHtml } from './part-middle.js';
+import { runsOfProduct } from './view-runs.js';
+import { workOfProduct } from './view-work.js';
 import { linePanelHtml, linesOf, markedPanelHtml, setOf, stepKey, stepOf } from './specs-panel.js';
 import { ioOfProduct } from './view-io.js';
 
-export const VIEWS = [['made', 'What is it made of?'], ['when', 'What happens when?'], ['io', 'What goes in and out?']];
+export const VIEWS = [['made', 'What is it made of?'], ['when', 'What happens when?'], ['io', 'What goes in and out?'], ['runs', 'Where does it run?'], ['work', 'Where is the work?']];
 /** The views about one part in the middle, in the order of the switch. */
-export const PART_VIEWS = ['io', 'when'];
+export const PART_VIEWS = ['io', 'when', 'runs'];
 /** The view you land in with a part in the middle: a view that is not about one part becomes "What goes in and out?". */
 export const viewFor = (view) => (PART_VIEWS.includes(view) ? view : 'io');
 /** From this number on the flows are a list to choose from. */
@@ -52,13 +54,14 @@ export const lineKey = (map, link) => {
 
 /**
  * The keys of the address of Specs, all of which a button can go to with `data-specs-go`: the view, the part in the
- * middle, the part that is marked in the whole product, the flow, the step of that flow, and the line that is shown.
+ * middle, the part that is marked in the whole product, the flow, the step of that flow, the line that is shown, and the
+ * place that is chosen in "Where does it run?".
  */
-export const KEYS = ['view', 'part', 'mark', 'flow', 'step', 'line'];
+export const KEYS = ['view', 'part', 'mark', 'flow', 'step', 'line', 'place'];
 
 /**
  * What the address asks for, as far as the map has it: what is not there is left out, without a word. Of a part in the
- * middle, a marked part and a shown line there is one at most, in that order. `at`: by KEYS, as the address writes it.
+ * middle, a marked part, a shown line and a chosen place there is one at most, in that order. `at`: by KEYS, as the address writes it.
  */
 export function choiceIn(map, at = {}) {
   const named = (slug) => map.parts.find((p) => p.slug === slug) ?? null;
@@ -66,11 +69,14 @@ export function choiceIn(map, at = {}) {
   const marked = part ? null : named(at.mark);
   const flow = Math.max(0, map.flows.findIndex((f) => flowKey(map, f) === at.flow));
   const view = VIEWS.some(([id]) => id === at.view) ? at.view : 'made';
+  const line = part || marked ? null : map.links.find((l) => lineKey(map, l) === at.line) ?? null;
+  const place = view === 'runs' && !part && !marked && !line && map.parts.find((p) => p.runs && p.runs === at.place)?.runs;
   return {
+    ...(place && { place }),
     view: part ? viewFor(view) : view,
     part,
     marked,
-    line: part || marked ? null : map.links.find((l) => lineKey(map, l) === at.line) ?? null,
+    line,
     flow,
     step: (part && map.flows[flow]?.steps.find((s) => stepKey(map.flows[flow], s) === at.step)) || null,
   };
@@ -79,6 +85,11 @@ export function choiceIn(map, at = {}) {
 /** What stands after `changes` (by KEYS) to what was there: the rules for where you land. */
 export function moved(was, changes) {
   const at = { ...was, ...changes };
+  // A chosen place goes with its view of the whole product only.
+  if (['place', 'part', 'mark', 'line', 'view'].some((key) => key in changes)) {
+    delete at.place;
+    if (changes.place) at.place = changes.place;
+  }
   if (changes.part) return { ...at, view: viewFor(changes.view ?? was.view), mark: undefined, line: undefined, step: changes.step };
   if (changes.mark) return { ...at, view: 'made', part: undefined, line: undefined, step: undefined };
   if (changes.line) at.mark = undefined;
@@ -138,15 +149,17 @@ const slugsWhere = (points, test) => [...points].filter(([, marks]) => test(mark
  * whole product combines (`whole`): at rest a group has one arrow per neighbour, and pointing or marking shows the
  * lines of the part separately, also those the view leaves out. Any other view keeps its own lines.
  */
-export function linesLook(places, { line: draws, whole }, marks, points) {
+export function linesLook(places, { line: draws, whole, only }, marks, points, asked) {
   const roads = new Set(places.roads);
   const arrows = new Set(places.arrows);
   return (road) => {
     const single = roads.has(road);
-    // What a view that does not combine draws are the lines of the map, each on its own.
-    if (!whole && (!single || !draws(road))) return null;
+    // What a view that does not combine draws are the lines of the map, each on its own. The lines of what is marked
+    // are drawn also where the view would leave them out; a view that draws only its own adds one when asked with "Show".
+    const added = marks?.road(road) === 'd-strong' && !(only && !asked);
+    if (!whole && (!single || !(draws(road) || added))) return null;
     const strong = single ? slugsWhere(points, (m) => m.road(road) === 'd-strong') : '';
-    const rest = (!whole || arrows.has(road)) && Boolean(draws(road));
+    const rest = !whole || (arrows.has(road) && Boolean(draws(road)));
     // Behind the arrows, or left out by the view, and no part to show it for.
     if (!rest && !strong) return null;
     // A combined arrow goes when every line it stands for is shown on its own.
@@ -185,7 +198,7 @@ function looksOf(map, c, modules, frames, marks, says, points, whole) {
 }
 
 /** What it is made of in numbers, how to read the drawing, and where the lines to the outside are. */
-function keyHtml(map, modules, inner, groups, framed) {
+function keyHtml(map, modules, inner, groups, arrows) {
   const outside = map.parts.filter((p) => p.outside).length;
   const module = inner.filter((p) => modules.has(p.slug)).length;
   const made = modules.size ? `${many(module, 'module')} and ${many(inner.length - module, 'technical part')}` : many(inner.length, 'part');
@@ -198,7 +211,8 @@ function keyHtml(map, modules, inner, groups, framed) {
   return `<aside class="d-panel" aria-label="About this drawing"><div><h3>What is it made of?</h3><p>${made}${groups ? `, in ${many(groups, 'group')}` : ''}.${outside ? ` ${outside} outside.` : ''}</p>${
     modules.size ? '' : '<p class="muted">The map names no modules yet. The architect can mark them.</p>'}</div>
     <div><h4>How to read it</h4><ul class="d-key">${kinds.map(([kind, words]) => `<li${kind === 'line' ? ' class="d-wide-only"' : ''}><i class="d-${kind}"></i>${words}</li>`).join('')}</ul>${
-      framed ? '<p class="muted d-wide-only">A frame around parts has one arrow to each neighbour, with the number of lines it stands for.</p>' : ''}${outside ? '' : '<p class="muted d-wide-only">Point at a part to see each of its lines.</p>'}</div>
+      arrows.some((a) => a.group) ? '<p class="muted d-wide-only">A frame around parts has one arrow to each neighbour.</p>' : ''}${
+      arrows.some((a) => a.count) ? '<p class="muted d-wide-only">A number on an arrow says how many lines it stands for.</p>' : ''}${outside ? '' : '<p class="muted d-wide-only">Point at a part to see each of its lines.</p>'}</div>
     ${outside ? '<p class="muted d-wide-only">With nothing chosen, only the lines inside the product are drawn here. Point at a part to see all its lines. All lines to the outside are in <button type="button" class="d-link" data-specs-view="io" data-focus="view-io">What goes in and out?</button></p>' : ''}</aside>`;
 }
 
@@ -221,10 +235,9 @@ function wordsHtml(map, c) {
 function madeView(map, c, { places, modules, marks }) {
   const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
   const inside = (road) => !outside.has(road.a) && !outside.has(road.b);
-  // What the numbers in the drawing add up to: those on the arrows of a group count each line, those inside a frame
-  // too, and an arrow without a number is one.
-  const lines = places.arrows.filter(inside).reduce((sum, a) => sum + (a.group ? a.links.length : 1), 0)
-    + [...places.inside.values()].reduce((sum, n) => sum + n, 0);
+  // With a group the drawing has numbers, and they add up to this: every line counts. Without one, two lines between
+  // the same two parts are one.
+  const lines = places.roads.filter(inside).reduce((sum, r) => sum + (places.frames.size ? r.links.length : 1), 0);
   // Counted as they are seen: a frame that is no module is a group, not one of the parts.
   const inner = map.parts.filter((p) => !p.outside && (modules.has(p.slug) || !places.frames.has(p.slug)));
   const groups = map.parts.length - outside.size - inner.length;
@@ -234,7 +247,7 @@ function madeView(map, c, { places, modules, marks }) {
     : c.marked
       ? `<strong>${esc(c.marked.name)}</strong> <span class="muted">${places.frames.has(c.marked.slug) ? 'and what goes in and out of it' : near ? `and the ${many(near, 'part')} it talks to` : 'talks to no other part'}</span>`
       : `<strong>The whole product</strong> <span class="muted">${many(inner.length, 'part')}${groups ? ` in ${many(groups, 'group')}` : ''} and ${lines === 0 ? 'no lines' : lines === 1 ? 'the 1 line' : `the ${lines} lines`} between them</span>`;
-  return { caption, whole: true, line: (road) => (inside(road) ? {} : null), idle: keyHtml(map, modules, inner, groups, places.frames.size > 0), under: wordsHtml(map, c) };
+  return { caption, whole: true, line: (road) => (inside(road) ? {} : null), idle: keyHtml(map, modules, inner, groups, places.arrows), under: wordsHtml(map, c) };
 }
 
 /** Lines between parts as text, each with its kind and both ends: who gives what to whom. Sorted by kind, then as the map has them. */
@@ -280,7 +293,7 @@ const ioView = (map, c, { places }) => ({ list: ioOfProduct(map, c, places) });
  * The mark and, next to the drawing, the panel of the marked part or the shown line are added here. A part in the
  * middle takes the place of all of this (public/part-middle.js).
  */
-const VIEW_OF = { made: madeView, when: whenView, io: ioView };
+const VIEW_OF = { made: madeView, when: whenView, io: ioView, runs: (map, c, drawing) => ({ under: wordsHtml(map, c), ...runsOfProduct(map, c, drawing) }), work: workOfProduct };
 
 function viewHtml(map, c) {
   if (!map.parts.length) return '<p class="muted">The map names no parts yet.</p>';
@@ -291,15 +304,22 @@ function viewHtml(map, c) {
   if (c.chosen) return partMiddleHtml(map, c, c.chosen, kindOf(c.chosen, modules, places.frames)[1], places);
   const marks = marksOf(map, c);
   const view = VIEW_OF[c.view](map, c, { places, modules, marks });
-  const panel = view.list ? '' : c.marked ? markedPanelHtml(map, c, c.marked, kindOf(c.marked, modules, places.frames)[1], firstSentence(c.marked.about))
-    : c.line ? linePanelHtml(map, c, c.line) : view.idle ?? '';
+  // "Where is the work?" draws no lines, so a line that was shown waits for another view.
+  const asked = view.bare ? null : c.line;
+  const shown = view.bare && c.line ? null : view.marks ?? marks;
+  // Where the panel is what the view says (the places, the parts with work), a mark does not take its place.
+  const panel = view.list ? '' : c.marked && !view.other ? markedPanelHtml(map, c, c.marked, kindOf(c.marked, modules, places.frames)[1], firstSentence(c.marked.about))
+    : asked ? linePanelHtml(map, c, asked) : view.idle ?? '';
   let body = view.list;
   if (!body) {
     const points = pointingOf(map);
-    body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, marks, view.says, points, view.whole), line: linesLook(places, view, marks, points) });
+    body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, shown, view.says, points, view.whole), line: linesLook(places, view, shown, points, asked) });
   }
+  // Narrow, the places or the parts with work come first, and the other parts in a fold, in place of the list of all.
+  const narrow = view.other && panel === view.idle;
+  if (narrow && view.other.length) body += `<details class="rest pr-other" data-fold-id="specs/other"${c.folds?.['specs/other'] ? ' open' : ''}><summary>Other parts (${view.other.length})</summary><ul class="m-plain">${view.other.join('')}</ul></details>`;
   // What pointing says stands over the status line, which keeps its words: nothing is announced, and nothing moves.
-  return `<div class="d-wrap${panel ? ' s-with' : ''}${view.list ? ' s-list' : ''}"><div class="s-head">${view.caption ? `<p class="d-cap" role="status">${view.caption}</p>` : ''}${view.list ? '' : '<p class="d-point" aria-hidden="true"></p>'}</div><div class="d-main">${body}</div>${panel}${view.under ? `<div class="s-under">${view.under}</div>` : ''}</div>`;
+  return `<div class="d-wrap${panel ? ' s-with' : ''}${view.list ? ' s-list' : ''}${narrow ? ' s-places' : ''}"><div class="s-head">${view.caption ? `<p class="d-cap" role="status">${view.caption}</p>` : ''}${view.list ? '' : '<p class="d-point" aria-hidden="true"></p>'}</div><div class="d-main">${body}</div>${panel}${view.under ? `<div class="s-under">${view.under}</div>` : ''}</div>`;
 }
 
 /** The list next to the views with every part of the map: choosing there is the same as clicking the block. */

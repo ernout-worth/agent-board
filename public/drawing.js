@@ -444,15 +444,25 @@ const straighten = (points) => points.filter((p, i) => {
 
 /* ---- one arrow per neighbour of a group ---- */
 
-/** The outer group or block a part stands in, or itself, by slug: in a group within a group the outer one counts. */
+/**
+ * The outer group or block a part stands in, or itself, by slug: in a group within a group the outer one counts. A
+ * group around everything counts as the frame of the product (`around`): what it holds are the neighbours.
+ */
 function unitsOf(root, sides) {
   const units = new Map([...sides.left, ...sides.right].map((p) => [p.slug, p.slug]));
   const under = (node, unit) => {
     units.set(node.slug, unit);
     for (const kid of node.kids) under(kid, unit);
   };
-  for (const kid of root.kids) under(kid, kid.slug);
-  return units;
+  const around = new Set();
+  let top = root;
+  while (top.kids.length === 1 && top.kids[0].kids.length) {
+    top = top.kids[0];
+    around.add(top.slug);
+    units.set(top.slug, top.slug);
+  }
+  for (const kid of top.kids) under(kid, kid.slug);
+  return { units, around, groups: new Set(top.kids.filter((k) => k.kids.length).map((k) => k.slug)) };
 }
 
 /**
@@ -460,7 +470,7 @@ function unitsOf(root, sides) {
  * each end where one of its lines arrives. Between two blocks that is the road itself. `inside` counts per group the
  * lines between what it holds: they make no arrow.
  */
-function arrowsOf(roads, units, groups) {
+function arrowsOf(roads, { units, groups, around }) {
   const arrows = [];
   const combined = new Map();
   const inside = new Map();
@@ -468,7 +478,8 @@ function arrowsOf(roads, units, groups) {
     const [ua, ub] = [units.get(road.a), units.get(road.b)];
     if (ua === ub && groups.has(ua)) {
       inside.set(ua, (inside.get(ua) ?? 0) + road.links.length);
-    } else if (!groups.has(ua) && !groups.has(ub)) {
+    } else if ((!groups.has(ua) && !groups.has(ub)) || around.has(road.a) || around.has(road.b)) {
+      // Also a line with the group around everything: an arrow cannot run from a group to the frame it stands in.
       arrows.push(road);
     } else {
       const [a, b] = [ua, ub].sort();
@@ -707,12 +718,14 @@ function along(points) {
 }
 
 /**
- * Gives each arrow of a group that stands for more than one line the place of its number: on the arrow, on no block,
- * name or other number, and where there is room also on no other arrow.
+ * In a drawing with a group, gives every line of more than one the place of its number: on the line, on no block, name
+ * or other number, and where there is room also on no other arrow. So a line without a number is one. Those of
+ * `arrows`, seen at rest, choose first; then those of `behind`, seen when pointed at or marked.
  */
-function placeCounts(arrows, { boxes, frames, product, sides }) {
+function placeCounts(arrows, behind, { boxes, frames, product, sides }) {
+  if (!frames.size) return;
   const names = [...boxes.values()];
-  for (const r of [...frames.values(), product]) names.push({ x: r.x + 8, y: r.y + 3, w: r.w - 16, h: r.head });
+  for (const r of [...frames.values(), product]) names.push({ x: r.x + 8, y: r.y + 3, w: r.w - 16, h: r.head - 3 });
   for (const column of [sides.left, sides.right]) if (column) names.push({ x: column.x, y: 4, w: column.w, h: 16 });
   const crosses = (arrow, box) => arrow.points.slice(1).some(([x2, y2], i) => {
     const [x1, y1] = arrow.points[i];
@@ -720,7 +733,8 @@ function placeCounts(arrows, { boxes, frames, product, sides }) {
   });
   // The shortest first: a short arrow has few places, a long one can move up.
   const long = (arrow) => arrow.points.slice(1).reduce((sum, [x, y], i) => sum + Math.abs(x - arrow.points[i][0]) + Math.abs(y - arrow.points[i][1]), 0);
-  for (const arrow of arrows.filter((a) => a.group && a.links.length > 1).sort((a, b) => long(a) - long(b))) {
+  const many = (lines) => lines.filter((a) => a.links.length > 1).sort((a, b) => long(a) - long(b));
+  for (const arrow of [...many(arrows), ...many(behind)]) {
     const spots = along(arrow.points);
     const free = (spot) => !names.some((r) => meets(countBox(spot.at, arrow.links.length), r));
     const alone = (spot) => free(spot) && !arrows.some((other) => other !== arrow && crosses(other, countBox(spot.at, arrow.links.length)));
@@ -750,7 +764,7 @@ export function draw(map, { width = 880, name = '', memory = '' } = {}) {
     root.w ??= 1;
     grid = arrange(root, sides, roads);
   }
-  const { arrows, inside } = arrowsOf(roads, unitsOf(root, sides), new Set(root.kids.filter((k) => k.kids.length).map((k) => k.slug)));
+  const { arrows, inside } = arrowsOf(roads, unitsOf(root, sides));
   // What is seen at rest finds its way first. The lines behind it share the grid, so each has a lane of its own.
   const drawn = [...arrows, ...roads.filter((road) => !arrows.includes(road))];
   routeAll(grid, drawn.slice(arrows.length), routeAll(grid, arrows));
@@ -769,7 +783,7 @@ export function draw(map, { width = 880, name = '', memory = '' } = {}) {
   }
   const sideColumn = (at) => ({ x: x.starts[at], w: bw });
   const columns = { left: sides.left.length ? sideColumn(0) : null, right: sides.right.length ? sideColumn(grid.columns - 1) : null };
-  placeCounts(arrows, { boxes, frames: rects, product, sides: columns });
+  placeCounts(arrows, drawn.slice(arrows.length), { boxes, frames: rects, product, sides: columns });
   // Row by row, then from left to right.
   const inReading = (slugs) => [...slugs].sort((a, b) => grid.cells.get(a).r - grid.cells.get(b).r || grid.cells.get(a).c - grid.cells.get(b).c);
   const holds = new Map(containersOf(root).map((n) => [n.slug, inReading(n.kids.map((k) => k.slug))]));

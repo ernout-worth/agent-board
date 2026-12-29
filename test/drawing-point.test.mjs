@@ -117,9 +117,13 @@ test('a group says how many lines are inside, and an arrow of more than one line
 
 test('the key explains the arrows of a frame, also when the map calls it a module', () => {
   const key = (text) => specsHtml({ id: 'x', name: 'X', repo: 'a/b', epics: [], cards: [], docs: [], map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: {} });
-  const shop = (...lines) => `# Parts\n\n## Shop\nSells.\n- place: middle, module\n\n## Till\nTills.\n${lines.map((l) => `- ${l}\n`).join('')}`;
-  assert.match(key(shop('place: in Shop')), /A frame around parts has one arrow to each neighbour/);
-  assert.doesNotMatch(key(shop('place: middle')), /A frame around parts/);
+  const shop = (...lines) => `# Parts\n\n## Shop\nSells.\n- place: middle, module\n\n## Till\nTills.\n${lines.map((l) => `- ${l}\n`).join('')}\n## Desk\nHelps.\n- place: middle\n- to Till: a\n- from Till: b\n`;
+  assert.match(key(shop('place: in Shop')), /A frame around parts has one arrow to each neighbour.*A number on an arrow says how many lines/s);
+  assert.doesNotMatch(key(shop('place: middle')), /A frame around parts|A number on an arrow/);
+  // A frame around everything has no arrows of its own, and the numbers are still explained.
+  const all = '# Parts\n\n## Shop\nSells.\n- place: middle, module\n\n## Till\nTills.\n- place: in Shop\n- to Cart: a\n- from Cart: b\n\n## Cart\nHolds.\n- place: in Shop\n';
+  assert.doesNotMatch(key(all), /A frame around parts/);
+  assert.match(key(all), /A number on an arrow/);
 });
 
 test('a view that does not show the whole product keeps its own lines, and pointing colours only those', () => {
@@ -154,8 +158,8 @@ test('the number of lines above the drawing is what the numbers in the drawing a
   const said = (html) => Number(/ and the (\d+) lines between them/.exec(html)[1]);
   assert.equal(said(page({})), 34);
   assert.equal(added(page({})), 34);
-  // Two lines between two parts that are in no group are one arrow without a number, and count once, as before.
+  // Two lines between two parts that are in no group are one arrow with its number, and count as two.
   const loose = pageOf('# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop\n- to Desk: a\n\n## Desk\nHelps.\n- place: middle\n- to Stock: b\n- from Stock: c\n\n## Stock\nKeeps.\n- place: middle\n');
-  assert.equal(said(loose), 2);
-  assert.equal(added(loose), 2);
+  assert.equal(said(loose), 3);
+  assert.equal(added(loose), 3);
 });

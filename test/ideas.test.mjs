@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { buildBoard } from '../src/board.mjs';
 import { buildFeedback } from '../src/feedback.mjs';
 import { buildIdeas, isIdea } from '../src/ideas.mjs';
-import { feedbackHtml } from '../public/feedback.js';
+import { inputHtml } from '../public/input.js';
 import { demoProject, issue } from './demo.mjs';
 
 const idea = (n, labels = [], over = {}) => issue(n, `Idea ${n}`, { labels: ['idea', ...labels], ...over });
@@ -17,8 +17,7 @@ test('an issue with idea and without feedback is an idea; with feedback it stays
   assert.equal(isIdea(issue(2, 'R', { labels: ['feedback', 'idea'] })), false);
   assert.equal(isIdea(issue(3, 'R', { labels: ['feedback', 'kind:idea'] })), false);
   const f = buildFeedback({ isPrivate: true, issues: [issue(2, 'R', { labels: ['feedback', 'idea'] }), issue(3, 'R', { labels: ['feedback', 'kind:idea'] })] });
-  assert.deepEqual(f.items.map((x) => x.number), [2, 3]);
-  assert.deepEqual(f.ideas, []);
+  assert.deepEqual(f.items.map((x) => [x.number, x.source]), [[2, 'app'], [3, 'app']]);
 });
 
 test('a closed idea and an idea that is a ticket are not in the column', () => {
@@ -41,15 +40,13 @@ test('groups follow the order of the epics on Board, No epic is last, ideas keep
   assert.deepEqual(groupsOf(issues), [[10, [3]], [20, [2, 4]], [null, [1]]]);
 });
 
-test('a public repository, or one not known, has no tab and no ideas; a private one has the tab, with only ideas or with only closed ones', () => {
+test('a public repository, or one not known, has no screen and no ideas; a private one has it, with only ideas or with only closed ones', () => {
   const issues = [idea(1), issue(2, 'R', { labels: ['feedback'] })];
   assert.equal(buildFeedback({ issues, isPrivate: false }), null);
   assert.equal(buildFeedback({ issues, isPrivate: undefined }), null);
   assert.equal(buildFeedback({ issues: [idea(1)], isPrivate: false }), null);
-  const f = buildFeedback({ issues: [idea(1)], isPrivate: true });
-  assert.deepEqual(f.items, []);
-  assert.deepEqual(f.ideas.map((g) => g.items.map((x) => x.number)), [[1]]);
-  assert.deepEqual(buildFeedback({ issues: [idea(1, [], CLOSED)], isPrivate: true }).ideas, []);
+  assert.deepEqual(buildFeedback({ issues: [idea(1)], isPrivate: true }).items.map((x) => [x.number, x.column]), [[1, 'accepted']]);
+  assert.deepEqual(buildFeedback({ issues: [idea(1, [], CLOSED)], isPrivate: true }).items.map((x) => x.column), ['done']);
 });
 
 test('Board makes no card of an idea without status:ticket, and an idea is never an epic', () => {
@@ -61,20 +58,21 @@ test('Board makes no card of an idea without status:ticket, and an idea is never
   assert.deepEqual(b.epics, []);
 });
 
-test('the demo shows ideas under its epic and under No epic; the report with kind:idea stays a report', () => {
+test('the demo: an idea says its epic on its row and in full; the report with kind:idea stays a report', () => {
   const d = demoProject().github();
   const f = buildFeedback({ issues: d.issues, isPrivate: true, epics: board(d.issues).epics });
-  assert.deepEqual(f.ideas.map((g) => [g.epic?.number ?? null, g.items.length]), [[8, 1], [null, 3]]);
-  assert.ok(f.items.some((x) => x.number === 10));
-  const ui = { href: (r) => `#/${r.project}/${r.view}/${r.item ?? ''}`, ic: () => '' };
+  assert.equal(f.items.find((x) => x.number === 10).source, 'app');
+  const ui = { href: (r) => `#/${r.project}/${r.view}/${r.item ?? ''}`, ic: () => '', ago: () => 'then' };
   const r = { project: 'demo', view: 'feedback' };
-  const html = feedbackHtml({ repo: 'example/demo' }, r, f, null, {}, ui);
-  assert.match(html, /<section class="fb-ideas" aria-label="Ideas"><h2>Ideas <span class="count">4<\/span><\/h2><p class="hint">Your own ideas, by epic<\/p><form[\s\S]*<\/form><h3>DEMO/);
-  assert.ok(html.indexOf('<h3>No epic</h3>') > html.indexOf('<h3>DEMO'));
+  const html = inputHtml({ repo: 'example/demo' }, r, f, null, {}, ui);
+  assert.match(html, /Your idea · epic DEMO · First release · then/);
+  assert.match(html, /Your idea · then/);
+  // Your open ideas keep the order of today: by epic, and the ones without one last.
+  assert.ok(html.indexOf('wish list') < html.indexOf('Gift wrapping'));
   assert.ok(html.indexOf('Gift wrapping') < html.indexOf('A weekly summary'));
-  const open = feedbackHtml({ repo: 'example/demo' }, r, f, '18', {}, ui);
+  const open = inputHtml({ repo: 'example/demo' }, r, f, '18', {}, ui);
   assert.match(open, /Let a customer save a wish list/);
   assert.match(open, /Epic: <a [^>]*>DEMO · First release \(#8\)<\/a>/);
   assert.match(open, /issues\/18/);
-  assert.match(feedbackHtml({ repo: 'example/demo' }, r, f, '19', {}, ui), /Epic: No epic/);
+  assert.match(inputHtml({ repo: 'example/demo' }, r, f, '19', {}, ui), /Epic: No epic/);
 });

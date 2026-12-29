@@ -30,7 +30,7 @@ const keep = (key, value) => {
     localStorage.setItem(key, value);
   } catch { /* kept until the page is closed */ }
 };
-const partChosen = (project) => kept(`part:${project}`);
+export const partChosen = (project) => kept(`part:${project}`);
 const keepPart = (value) => keep(`part:${route().project}`, value);
 function choosePart(value, then = 'part-filter') {
   keepPart(value);
@@ -60,7 +60,7 @@ function specsAt(d) {
     ? { ...query, view: query.view || kept(`specs-view:${project}`) }
     : { view: kept(`specs-view:${project}`) || 'made', part: slugKept(partChosen(project)), flow: flows.get(project) };
   const map = read(d.map.text);
-  const { view: seenAs, part: chosen = null, marked, line, step } = choiceIn(map, at);
+  const { view: seenAs, part: chosen = null, marked, line, step, place } = choiceIn(map, at);
   if (said) {
     // A view the board does not have is no reason to forget the one you had.
     if (VIEWS.some(([id]) => id === query.view)) keep(`specs-view:${project}`, seenAs);
@@ -70,7 +70,7 @@ function specsAt(d) {
   } else if (seenAs !== 'made' || chosen || at.flow) write(project, { ...at, view: seenAs });
   if (at.flow) flows.set(project, at.flow);
   // What the map does not have is not chosen: Escape has nothing to clear there.
-  shown.set(project, { ...at, view: seenAs, part: chosen?.slug, mark: marked?.slug, step: step ? at.step : undefined, line: line ? at.line : undefined });
+  shown.set(project, { ...at, view: seenAs, part: chosen?.slug, mark: marked?.slug, step: step ? at.step : undefined, line: line ? at.line : undefined, place: place ?? undefined });
   return at;
 }
 
@@ -110,11 +110,11 @@ globalThis.addEventListener?.('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
   const { project, view, item } = route();
   const at = shown.get(project);
-  if (view !== 'specs' || item || !(at?.part || at?.mark || at?.line) || document.querySelector?.('dialog[open]')) return;
+  if (view !== 'specs' || item || !(at?.part || at?.mark || at?.line || at?.place) || document.querySelector?.('dialog[open]')) return;
   if (at.part) return go({ mark: at.part }, `part-${at.part}`);
   // With the keyboard nowhere, or on something above the page, it stays there, and so does what you are reading.
   const held = document.activeElement;
-  go({ mark: undefined, line: undefined }, $('view').contains?.(held) ? held.id : null);
+  go({ mark: undefined, line: undefined, place: undefined }, $('view').contains?.(held) ? held.id : null);
 });
 /** "All" or "High, not fully covered" on Security, per project, as long as the page is. */
 const securityShown = new Map();
@@ -189,8 +189,12 @@ $('view').addEventListener('click', (e) => {
   if (risk) openAttack(risk);
   const count = e.target.closest('[data-goto]');
   if (!count) return;
-  const block = $(count.dataset.goto);
-  block.focus({ preventScroll: true });
+  const asked = count.dataset.gotoQ && [...$('view').querySelectorAll('[data-q]')].find((e) => e.dataset.q === count.dataset.gotoQ);
+  const block = asked || $(count.dataset.goto);
+  // A question further down the list stands in a fold. You land on the first button that answers it.
+  const fold = block.closest?.('details');
+  if (fold) fold.open = true;
+  (asked?.querySelector('button, textarea') || block).focus({ preventScroll: true });
   block.scrollIntoView();
 });
 

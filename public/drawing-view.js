@@ -59,6 +59,9 @@ function svgHtml(places, lines) {
 /** Whether the first sentence still fits under the name in a block. */
 const fits = (part, { w, h }) => 18 * textLines(part.name, (w - 18) / 8) + 16.4 * textLines(part.aboutText, (w - 18) / 6.6) + 14 <= h;
 
+/** A note is HTML; only its words take room. */
+const textOf = (html) => html.replace(/<[^>]+>/g, ' ');
+
 /** What every part says, in the drawing and in the narrow list: its first sentence and what it talks to. A `note` takes the place of the sentence. */
 const saysHtml = (part, shown) => `<span class="visually-hidden">, ${esc(part.kindWords)}${part.marked ? ', marked' : ''}. </span>${part.note ? `<span class="d-about d-note">${part.note}</span>` : `<span class="d-about${shown ? '' : ' d-cut'}">${part.about}</span>`}<span class="d-talks">${esc(part.talks)}</span>`;
 
@@ -66,7 +69,7 @@ const buttonAttrs = (part, slug) => `type="button" id="${esc(part.id)}" data-cho
 
 /** The numbers on the arrows that stand for more than one line, with their words for a screen reader. */
 function countsHtml(places, line, nameOf) {
-  const items = places.arrows.filter((arrow) => arrow.count).flatMap((arrow) => {
+  const items = allLines(places).filter((arrow) => arrow.count).flatMap((arrow) => {
     const look = line(arrow);
     if (!look) return [];
     const [x, y] = arrow.count;
@@ -80,16 +83,24 @@ function partHtml(places, slug, part) {
   const me = part(slug);
   const cls = me.mark ? ` d-${me.mark}` : '';
   const box = places.boxes.get(slug);
+  // A note can come with shorter forms, the longest first. The first that fits is seen; the whole one is always read.
+  const notes = [me.note || []].flat();
+  const seen = (fitting) => {
+    const note = notes.find(fitting) ?? '';
+    const rest = notes.length && note !== notes[0] ? `<span class="visually-hidden">${notes[0]}</span>` : '';
+    return [note && rest ? `<span aria-hidden="true">${note}</span>` : note, rest];
+  };
   const point = pointed(me.point);
   if (box) {
-    // A note that does not fit is only read out; the lines still show who talks.
-    const note = me.note && fits({ name: me.name, aboutText: me.note }, box) ? me.note : '';
+    const [note, rest] = seen((n) => fits({ name: me.name, aboutText: textOf(n) }, box));
     return `<li><button class="d-box d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot(box)}${point}><strong>${esc(me.name)}</strong>${
-      saysHtml({ ...me, note, about: me.note ? '' : me.about }, fits(me, box))}${me.note && !note ? `<span class="visually-hidden">${me.note}</span>` : ''}</button></li>`;
+      saysHtml({ ...me, note, about: notes.length ? '' : me.about }, fits(me, box))}${rest}</button></li>`;
   }
   const frame = places.frames.get(slug);
   const inside = me.inside && places.inside.has(slug) ? `<span class="d-inside">, ${insideWords(places.inside.get(slug))}</span>` : '';
-  return `<li class="d-holder"><button class="d-name d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot({ x: frame.x + 8, y: frame.y + 3, w: frame.w - 16 })}${point}><strong>${esc(me.name)}</strong>${inside}${saysHtml({ ...me, note: '', about: me.note ? '' : me.about }, false)}${me.note ? `<span class="visually-hidden">${me.note}</span>` : ''}</button><ul>${
+  // A note of a frame stands on its edge, behind the name, when it fits on that one line.
+  const [edge, rest] = seen((n) => (me.name.length + textOf(n).trim().length + 2) * 7.5 < frame.w - 16);
+  return `<li class="d-holder"><button class="d-name d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot({ x: frame.x + 8, y: frame.y + 3, w: frame.w - 16 })}${point}><strong>${esc(me.name)}</strong>${inside}${saysHtml({ ...me, note: '', about: notes.length ? '' : me.about }, false)}${edge ? `<span class="d-edge"> ${edge}</span>` : ''}${rest}</button><ul>${
     places.holds.get(slug).map((s) => partHtml(places, s, part)).join('')}</ul></li>`;
 }
 
