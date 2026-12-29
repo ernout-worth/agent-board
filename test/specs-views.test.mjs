@@ -34,8 +34,9 @@ test('the first view is one drawing: outside at the sides, and a module, a techn
 
 test('only the lines inside the product are drawn', () => {
   // Cart and Checkout, and Checkout and Store: two roads. Four arrows would be drawn with the two to outside.
-  assert.equal(viewOf(page(SHOP)).match(/class="d-road /g).length, 2);
-  assert.equal(viewOf(page(SHOP)).match(/class="d-tip /g).length, 2);
+  // Without the lines that only show when you point at a part.
+  assert.equal(viewOf(page(SHOP)).match(/class="d-road "/g).length, 2);
+  assert.equal(viewOf(page(SHOP)).match(/class="d-tip "/g).length, 2);
 });
 
 test('every arrow head is on the page, at the end where something arrives', () => {

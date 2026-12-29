@@ -1,6 +1,6 @@
 // Puts the drawing of public/drawing.js on the page. It knows no view: the caller says, per part and per line, how it
 // looks and what it says. Narrow, the same elements are a list without lines (public/drawing.css).
-import { textLines } from './drawing.js';
+import { insideWords, textLines } from './drawing.js';
 import { esc } from './markdown.js';
 
 const CORNER = 6;
@@ -33,18 +33,25 @@ function tipOf(end, from) {
   return `M${end}L${wing(1)}L${wing(-1)}Z`;
 }
 
+/** How an element changes with what is pointed at (public/drawing-point.js), as attributes. */
+const pointed = (data = {}) => Object.entries(data).filter(([, value]) => value).map(([name, value]) => ` data-${name}="${esc(value)}"`).join('');
+
 function lineSvg(road, look) {
   const { points } = road;
   // A road goes from `a` to `b`: its first point is at `a`.
   const tips = [road.atA && tipOf(points[0], points[1]), road.atB && tipOf(points.at(-1), points.at(-2))].filter(Boolean);
-  return `<path class="d-road ${look.cls ?? ''}" data-ends="${esc(`${road.a} ${road.b}`)}" d="${pathOf(points)}"/>${tips.map((d) => `<path class="d-tip ${look.cls ?? ''}" d="${d}"/>`).join('')}`;
+  const paths = `<path class="d-road ${look.cls ?? ''}" data-ends="${esc(`${road.a} ${road.b}`)}" d="${pathOf(points)}"/>${tips.map((d) => `<path class="d-tip ${look.cls ?? ''}" d="${d}"/>`).join('')}`;
+  return look.data ? `<g${pointed(look.data)}>${paths}</g>` : paths;
 }
+
+/** The arrows at rest first, then each line that is only part of one of them. */
+const allLines = (places) => [...places.arrows, ...places.roads.filter((road) => !places.arrows.includes(road))];
 
 const rectSvg = (cls, { x, y, w, h }) => `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>`;
 
 function svgHtml(places, lines) {
   // The strong lines are drawn last, so no calm one runs over them.
-  const drawn = places.roads.map((road) => [road, lines(road)]).filter(([, look]) => look).sort((a, b) => Number(a[1].cls === 'd-strong') - Number(b[1].cls === 'd-strong'));
+  const drawn = allLines(places).map((road) => [road, lines(road)]).filter(([, look]) => look).sort((a, b) => Number(a[1].cls === 'd-strong') - Number(b[1].cls === 'd-strong'));
   return `<svg class="d-svg" width="${places.width}" height="${places.height}" aria-hidden="true">${rectSvg('d-product', places.product)}${
     [...places.frames.values()].map((r) => rectSvg('d-frame', r)).join('')}${drawn.map(([road, look]) => lineSvg(road, look)).join('')}</svg>`;
 }
@@ -60,6 +67,17 @@ const saysHtml = (part, shown) => `<span class="visually-hidden">, ${esc(part.ki
 
 const buttonAttrs = (part, slug) => `type="button" id="${esc(part.id)}" data-choose-part="${esc(slug)}"`;
 
+/** The numbers on the arrows that stand for more than one line, with their words for a screen reader. */
+function countsHtml(places, line, nameOf) {
+  const items = allLines(places).filter((arrow) => arrow.count).flatMap((arrow) => {
+    const look = line(arrow);
+    if (!look) return [];
+    const [x, y] = arrow.count;
+    return `<li class="${look.cls ?? ''}"${pointed(look.data)} style="--x:${px(x)};--y:${px(y)}"><span aria-hidden="true">${arrow.links.length}</span><span class="visually-hidden">${arrow.links.length} lines between ${esc(nameOf(arrow.a))} and ${esc(nameOf(arrow.b))}</span></li>`;
+  });
+  return items.length ? `<ul class="d-counts">${items.join('')}</ul>` : '';
+}
+
 /** A part: a block, or a frame with its name on the top edge and what it holds in it. */
 function partHtml(places, slug, part) {
   const me = part(slug);
@@ -72,15 +90,17 @@ function partHtml(places, slug, part) {
     const rest = notes.length && note !== notes[0] ? `<span class="visually-hidden">${notes[0]}</span>` : '';
     return [note && rest ? `<span aria-hidden="true">${note}</span>` : note, rest];
   };
+  const point = pointed(me.point);
   if (box) {
     const [note, rest] = seen((n) => fits({ name: me.name, aboutText: textOf(n) }, box));
-    return `<li><button class="d-box d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot(box)}><strong>${esc(me.name)}</strong>${
+    return `<li><button class="d-box d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot(box)}${point}><strong>${esc(me.name)}</strong>${
       saysHtml({ ...me, note, about: notes.length ? '' : me.about }, fits(me, box))}${rest}</button></li>`;
   }
   const frame = places.frames.get(slug);
+  const inside = me.inside && places.inside.has(slug) ? `<span class="d-inside">, ${insideWords(places.inside.get(slug))}</span>` : '';
   // A note of a frame stands on its edge, behind the name, when it fits on that one line.
   const [edge, rest] = seen((n) => (me.name.length + textOf(n).trim().length + 2) * 7.5 < frame.w - 16);
-  return `<li class="d-holder"><button class="d-name d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot({ x: frame.x + 8, y: frame.y + 3, w: frame.w - 16 })}><strong>${esc(me.name)}</strong>${saysHtml({ ...me, note: '', about: notes.length ? '' : me.about }, false)}${edge ? `<span class="d-edge"> ${edge}</span>` : ''}${rest}</button><ul>${
+  return `<li class="d-holder"><button class="d-name d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot({ x: frame.x + 8, y: frame.y + 3, w: frame.w - 16 })}${point}><strong>${esc(me.name)}</strong>${inside}${saysHtml({ ...me, note: '', about: notes.length ? '' : me.about }, false)}${edge ? `<span class="d-edge"> ${edge}</span>` : ''}${rest}</button><ul>${
     places.holds.get(slug).map((s) => partHtml(places, s, part)).join('')}</ul></li>`;
 }
 
@@ -92,8 +112,9 @@ export function inReading(places) {
 
 /**
  * `places`: what draw() gave. `looks`: { name, part(slug) -> { kind, kindWords, name, id, marked, mark ('chosen',
- * 'near', 'calm' or ''), note (HTML, instead of the sentence), about (HTML), aboutText, talks },
- * line(road) -> { cls } or null when this road is not drawn }.
+ * 'near', 'calm' or ''), note (HTML, instead of the sentence), about (HTML), aboutText, talks, inside (whether a
+ * group says how many lines it holds), point (data attributes) }, line(road) -> { cls, data } or null when this road
+ * is not drawn; it is asked for every arrow of places.arrows and every other road }.
  */
 export function drawingHtml(places, { name, part, line }) {
   const parts = (slugs) => slugs.map((slug) => partHtml(places, slug, part)).join('');
@@ -102,5 +123,5 @@ export function drawingHtml(places, { name, part, line }) {
   const { x, y, w } = places.product;
   return `<div class="d-scroll"><div class="d-draw" role="group" aria-label="Drawing of ${esc(name)}" style="--w:${places.width}px;--h:${places.height}px">${svgHtml(places, line)}<ul class="d-parts">${
     side('left', ', comes in from')}<li class="d-group"><span class="d-head d-product-name"${spot({ x: x + 10, y: y + 3, w: w - 20 })}>${esc(name)}</span><ul>${parts(places.holds.get(null))}</ul></li>${
-    side('right', ', goes out to')}</ul></div></div>`;
+    side('right', ', goes out to')}</ul>${countsHtml(places, line, (slug) => part(slug).name)}</div></div>`;
 }
