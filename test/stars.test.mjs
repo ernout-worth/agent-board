@@ -1,6 +1,6 @@
 // Your stars: how the label is read, what a click writes, and what you see. Every `gh` here is a stand-in with invented answers.
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import { ideaArgs } from '../src/github.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { issue } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -107,8 +108,8 @@ async function board(gh, run) {
     await run({ give, add, writes: fake.writes });
   } finally {
     server.kill();
-    await rm(dir, { recursive: true, force: true });
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(dir);
+    await removeTempDir(fake.bin);
   }
 }
 
