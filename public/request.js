@@ -72,11 +72,17 @@ export function requestsOnQuestion(requests, question) {
   return { running: mine.find((r) => RUNNING.includes(r.state)) ?? null, closed: mine[0]?.state === 'closed' ? mine[0] : null };
 }
 
-const prLink = (r) => (r.pr?.url ? `<a href="${esc(r.pr.url)}" target="_blank" rel="noopener noreferrer">PR #${r.pr.number}</a>` : `PR #${r.pr?.number}`);
+/** A link to the pull request or the issue. Without a number or an address, its words only. */
+const linkTo = (at, words) => {
+  const text = `${words} #${esc(at?.number)}`;
+  return at?.url && at.number ? `<a href="${esc(at.url)}" target="_blank" rel="noopener noreferrer">${text}</a>` : text;
+};
+const prLink = (r) => linkTo(r.pr, 'PR');
+const issueSays = (r) => (r.issue ? ` ${linkTo(r.issue, 'Issue')} holds it on GitHub.` : '');
 
 /** The line that says what you asked and where it stands. Your words are text, never markup. */
 export function signalHtml(r, ago, { id = 'req-said', about = 'this' } = {}) {
-  const issue = r.issue ? ` ${r.issue.url ? `<a href="${esc(r.issue.url)}" target="_blank" rel="noopener noreferrer">Issue #${r.issue.number}</a>` : `Issue #${r.issue.number}`} holds it on GitHub.` : '';
+  const issue = issueSays(r);
   const asked = r.kind === 'short' ? `<strong>You asked for a short version of ${about}</strong>, ${esc(ago(r.at))}.${issue}` : `<strong>You asked to ${ASKS[r.kind].verb} ${about}</strong>, ${esc(ago(r.at))}: “${esc(r.text)}”.${issue}`;
   const rest = {
     new: 'A lead that watches the board hears it now; otherwise at the next /team.',
@@ -91,7 +97,6 @@ export function signalHtml(r, ago, { id = 'req-said', about = 'this' } = {}) {
  * `ticketHref` gives the address of a card, for an answer that goes along with a ticket (`r.ticket`).
  */
 export function answerSaysHtml(r, ticketHref) {
-  const issue = r.issue ? ` Issue #${r.issue.number} holds it on GitHub.` : '';
   const waits = 'Your answer is noted. It goes along with the next pull request that changes the specs.';
   const carrier = () => {
     const name = esc([r.ticket.key, r.ticket.name].filter(Boolean).join(' · ') || `#${r.ticket.number}`);
@@ -100,9 +105,9 @@ export function answerSaysHtml(r, ticketHref) {
   const rest = {
     new: `${waits} A lead that watches the board hears it now; otherwise at the next /team.`,
     taken: r.ticket ? carrier() : waits,
-    pr: `PR #${esc(r.pr?.number)} waits for you. The question moves to the decisions once you merge it.`,
+    pr: `${prLink(r)} waits for you. The question moves to the decisions once you merge it.`,
   }[r.state] ?? '';
-  return `${rest}${issue}`;
+  return `${rest}${issueSays(r)}`;
 }
 
 /** Is the draft (what is being typed) for this one document or decision? */
