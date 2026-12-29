@@ -63,7 +63,7 @@ function middleHtml(map, c, part) {
   const set = setOf(map, part.slug);
   const between = map.links.filter((l) => set.has(l.from) && set.has(l.to) && l.from !== part.slug && l.to !== part.slug).length;
   const inside = holds.length
-    ? `<div><h4>The parts in it</h4><ul class="io-parts">${holds.map((p) => `<li>${c.who(p, `part-own-${p.slug}`, 'tag part')}</li>`).join('')}</ul><p class="muted">${many(between, 'line')} between them.</p></div>`
+    ? `<div><h3>The parts in it</h3><ul class="io-parts">${holds.map((p) => `<li>${c.who(p, `part-own-${p.slug}`, 'tag part')}</li>`).join('')}</ul><p class="muted">${many(between, 'line')} between them.</p></div>`
     : '';
   return `<div class="io-mid"><p class="io-name">${esc(part.name)}</p>${facts ? `<ul class="s-facts">${facts}</ul>` : '<p class="muted">The map does not say what it does and never does.</p>'}${inside}</div>`;
 }

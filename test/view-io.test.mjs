@@ -80,6 +80,8 @@ test('a group names the part in it on each line, and counts the lines between it
   assert.match(words(side(html, 'in')), /to Till : paid or not/);
   assert.doesNotMatch(side(html, 'in') + side(html, 'out'), /the picks|a slip|a note/);
   assert.match(words(html), /The parts in it Cart Till Desk 3 lines between them\./);
+  // Its heading stands next to "Goes in" and "Goes out", not under one of them.
+  assert.match(html, /<h3>The parts in it<\/h3>/);
   // A part that is no group names no part on its own lines.
   assert.doesNotMatch(words(side(page(text, { part: 'till' }), 'in')), /to Till/);
 });

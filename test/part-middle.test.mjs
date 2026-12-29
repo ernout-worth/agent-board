@@ -34,6 +34,8 @@ test('in the middle stand the way back, the kind, the name, what it is, its page
   assert.match(html, /Module in Shop<\/p><h2 id="chosen-title" tabindex="-1">Cart<\/h2><p>The Cart does its thing\. And then more\.<\/p><p>Runs on: Web server<\/p>/);
   assert.match(html, /href="#\/x\/specs\/cart">Open the page of Cart<\/a>/);
   assert.match(html, /<button type="button" class="pm-mini" id="chosen-mini" data-specs-go="view=made&amp;mark=cart".*?<svg[^>]*role="img".*?<span>Show in the whole drawing<\/span><\/button>/s);
+  // A button holds no paragraph or block of its own.
+  assert.doesNotMatch(/<button type="button" class="pm-mini".*?<\/button>/s.exec(html)[0], /<(div|p)\b/);
   // The switch has only the views about one part, and the list Part names it.
   assert.deepEqual([...html.matchAll(/id="view-(\w+)" data-specs-view/g)].map((m) => m[1]), ['io', 'when']);
   assert.match(html, /<option value="m:Cart" selected>/);

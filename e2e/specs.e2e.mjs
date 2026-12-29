@@ -417,9 +417,19 @@ test('at 1280 no text falls out of a block with a group of twelve in the middle,
   });
   await page.locator(`#part-${group}`).click();
   await expect(page.locator('.io-mid')).toBeVisible();
-  const spilled = await page.locator('.io-block, .io-mid').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible').length
-    + all.flatMap((e) => [...e.querySelectorAll('p, li, button')]).filter((e) => { const box = e.getBoundingClientRect(), own = e.closest('.io-block, .io-mid').getBoundingClientRect(); return box.right > own.right + 1 || box.left < own.left - 1; }).length);
-  expect(spilled).toBe(0);
+  // Every line of text is measured, not only its box: a long word sticks out of a box that stays inside. The text a
+  // screen reader alone gets is clipped away, so it says nothing about what you see.
+  const spilled = await page.locator('.io-block, .io-mid').evaluateAll((all) => all.flatMap((e) => {
+    const own = e.getBoundingClientRect(), walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = [];
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      if (node.parentElement.closest('.visually-hidden')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if ([...range.getClientRects()].some((r) => r.left < own.left - 1 || r.right > own.right + 1)) out.push(node.textContent);
+    }
+    return out;
+  }));
+  expect(spilled).toEqual([]);
   // Every line starts at its block and ends at the middle, which is as high as the longest side.
   const mid = await page.locator('.io-mid').boundingBox();
   for (const block of await page.locator('.io-block').all()) {

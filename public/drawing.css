@@ -115,7 +115,6 @@ button.d-link[aria-pressed="true"] { font-weight: 700; }
 .pm-head h2:focus-visible, .io-step:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
 button.pm-mini { flex: 0 1 15rem; display: grid; gap: .2rem; background: var(--paper); border: 1px solid var(--line); color: var(--link); padding: .4rem; white-space: normal; font-weight: 400; }
 button.pm-mini:hover { background: var(--tag); }
-.pm-mini .s-mini p { display: none; }
 
 .io { --gap: 3rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--gap); }
 .io-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; align-content: start; grid-template-rows: auto auto 1fr; }

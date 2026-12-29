@@ -105,11 +105,11 @@ export function linePanelHtml(map, c, link) {
 }
 
 /**
- * The drawing again, small and without words: where the chosen parts are. Only narrow, where there is no drawing.
- * `mark(slug)`: the class of that part.
+ * The drawing again, small and without words: where the chosen parts are. It stands in a button, so it is spans only;
+ * `words` is what a screen reader hears of it. `mark(slug)`: the class of that part.
  */
 export function miniHtml(places, name, mark, words) {
   const rect = (cls, { x, y, w, h }, slug) => `<rect class="${cls}"${slug ? ` data-part="${esc(slug)}"` : ''} x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>`;
-  return `<div class="s-mini"><svg viewBox="0 0 ${places.width} ${places.height}" role="img" aria-label="${esc(`The drawing of ${name}, small. ${words}`)}">${rect('d-product', places.product)}${
-    [...places.frames].map(([slug, r]) => rect(`d-frame ${mark(slug)}`, r, slug)).join('')}${[...places.boxes].map(([slug, r]) => rect(`s-block ${mark(slug)}`, r, slug)).join('')}</svg><p class="muted">${esc(words)}</p></div>`;
+  return `<span class="s-mini"><svg viewBox="0 0 ${places.width} ${places.height}" role="img" aria-label="${esc(`The drawing of ${name}, small. ${words}`)}">${rect('d-product', places.product)}${
+    [...places.frames].map(([slug, r]) => rect(`d-frame ${mark(slug)}`, r, slug)).join('')}${[...places.boxes].map(([slug, r]) => rect(`s-block ${mark(slug)}`, r, slug)).join('')}</svg></span>`;
 }
