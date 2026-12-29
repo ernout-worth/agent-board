@@ -15,6 +15,7 @@ import { statusText } from '../src/team.mjs';
 import { board as server, click, later, report as saveReport } from './board-on-fake.mjs';
 import { demoProject, issue as anyIssue, pull, session as anySession } from './demo.mjs';
 import { checks, issue as anyGhIssue, pull as ghPull } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 globalThis.document = { addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
@@ -465,7 +466,7 @@ test('the server hands the rules the pause, the releases, what it can’t read a
   assert.equal((await b.post('pause', { paused: false })).status, 200);
   await circleOf(b.dir);
   assert.deepEqual(await now(), ['advised']);
-  await rm(join(b.dir, 'data', 'p', 'waits'), { recursive: true });
+  await removeTempDir(join(b.dir, 'data', 'p', 'waits'));
   // GitHub doesn't answer: what the board has is of an earlier reading.
   await b.fake.set({ down: true });
   assert.deepEqual(await now(), ['unread']);
@@ -494,7 +495,7 @@ test('the reading for `status` hands the rules the same', async (t) => {
   assert.deepEqual(await now(), ['advised']);
   await writeFile(join(b.dir, 'data', 'p', 'waits', '5.json'), '{"pr": 5');
   assert.deepEqual(await now(), ['unread']);
-  await rm(join(b.dir, 'data', 'p', 'waits'), { recursive: true });
+  await removeTempDir(join(b.dir, 'data', 'p', 'waits'));
   assert.deepEqual(await now({ AGENT_BOARD_SESSIONS: join(b.dir, 'not-there') }), ['unread']);
   await b.fake.set({ releases: DEPLOY });
   assert.deepEqual(await now(), ['environment']);
