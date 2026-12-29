@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import './no-github.mjs';
 import { lastCommitOf } from '../src/prototype-git.mjs';
 import { storiesJob } from '../src/prototype.mjs';
 import { handoffName, startInstructions } from '../src/team.mjs';

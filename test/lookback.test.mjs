@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import './no-github.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { waitingForArchitect } from '../src/outcomes.mjs';
 import { architectRows, handoffName, startInstructions, statusText } from '../src/team.mjs';

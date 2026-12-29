@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import './no-github.mjs';
 import { issue, pull, session } from './demo.mjs';
 
 // Just enough of a page: the elements by their id and what listens on them.
@@ -166,7 +167,7 @@ test('`start coder` takes the tickets of a bundle from the command line', async 
     await writeFile(join(dir, 'src', 'project.mjs'), `export * from './project-real.mjs';\nexport const readProject = async () => (${JSON.stringify({ ...build(), briefs: [], plans: [], problems: [] })});\n`);
     await mkdir(join(dir, 'empty'));
     await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 4999, projects: [{ id: 'demo', name: 'Demo', code: 'D3MX' }] }));
-    const run = (...tickets) => new Promise((resolve) => execFile(process.execPath, ['team.mjs', 'start', 'coder', 'demo', ...tickets], { cwd: dir, env: { PATH: join(dir, 'empty') }, timeout: 30_000 }, (e, out, err) => resolve({ e, out, err })));
+    const run = (...tickets) => new Promise((resolve) => execFile(process.execPath, ['team.mjs', 'start', 'coder', 'demo', ...tickets], { cwd: dir, env: { PATH: join(dir, 'empty'), AGENT_BOARD_SESSIONS: process.env.AGENT_BOARD_SESSIONS }, timeout: 30_000 }, (e, out, err) => resolve({ e, out, err })));
     const two = await run('AB-1', 'AB-2');
     assert.equal(two.err, '');
     assert.equal(JSON.parse(two.out).title, 'AB-1, AB-2 · Thing 1');

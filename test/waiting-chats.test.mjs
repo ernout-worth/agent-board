@@ -141,6 +141,7 @@ test('files of any shape are read without an error, and a broken file is skipped
   await write('odd', { sessionId: 'local_odd', cwd: 5, title: { x: 1 }, postTurnSummary: { status_category: ['blocked'] }, spawnedFrom: 'x' });
   await write('broken', '{ not json');
   await write('empty', {});
+  const was = process.env.AGENT_BOARD_SESSIONS;
   process.env.AGENT_BOARD_SESSIONS = dir;
   try {
     const r = await readSessions(PROJECT);
@@ -148,7 +149,7 @@ test('files of any shape are read without an error, and a broken file is skipped
     assert.deepEqual(r.chats.map((c) => c.id), ['local_good']);
     assert.ok(r.sessions.every((s) => !('waitsFor' in s) && !('spawnedBy' in s) && !('cwd' in s)));
   } finally {
-    delete process.env.AGENT_BOARD_SESSIONS;
+    if (was === undefined) delete process.env.AGENT_BOARD_SESSIONS; else process.env.AGENT_BOARD_SESSIONS = was;
   }
 });
 
@@ -194,6 +195,7 @@ test('who started a session is read from the file itself: the session never wait
     ['local_coder', { cwd: '/work/shop/.claude/worktrees/y', spawnedFrom: { sessionId: 'local_lead' } }],
     ['local_odd', { cwd: '/work/shop', spawnedFrom: 'local_lead' }],
   ]);
+  const was = process.env.AGENT_BOARD_SESSIONS;
   process.env.AGENT_BOARD_SESSIONS = dir;
   try {
     // The coder waits too, but another session started it. A spawnedFrom that is no object means nobody started it.
@@ -203,7 +205,7 @@ test('who started a session is read from the file itself: the session never wait
     assert.equal(shop.sessions.length, 2);
     assert.deepEqual((await readSessions('/work/lead-folder', dirs)).chats.map((c) => c.id), []);
   } finally {
-    delete process.env.AGENT_BOARD_SESSIONS;
+    if (was === undefined) delete process.env.AGENT_BOARD_SESSIONS; else process.env.AGENT_BOARD_SESSIONS = was;
     await rm(dir, { recursive: true, force: true });
   }
 });

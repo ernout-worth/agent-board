@@ -6,6 +6,7 @@ import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import './no-github.mjs';
 import { parseBaselines } from '../public/baselines.js';
 import { fakeGh } from './fake-gh.mjs';
 

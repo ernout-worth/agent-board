@@ -5,6 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import './no-github.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { startInstructions, statusText, testerWaiting } from '../src/team.mjs';
 import { readTests } from '../src/test-reports.mjs';

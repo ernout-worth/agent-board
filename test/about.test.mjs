@@ -6,6 +6,7 @@ import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import './no-github.mjs';
 import { fixInstructions, fixRequest, squashMessage } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { partNames, reportProblems, startInstructions } from '../src/team.mjs';

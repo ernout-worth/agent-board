@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
+import './no-github.mjs';
 import { portsOf, readStories, storiesProblems } from '../src/prototype.mjs';
 import { lookInGit } from '../src/prototype-git.mjs';
 import { fakeGh } from './fake-gh.mjs';

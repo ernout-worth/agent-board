@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import './no-github.mjs';
 import { readDocs, readDocsAndFolder, readReleases } from '../src/github.mjs';
 import { countOf, momentReached, NEVER_ASKED, POINTS, saysNone, setupOf, standing, toAsk } from '../src/setup-points.mjs';
 

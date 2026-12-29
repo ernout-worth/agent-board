@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import './no-github.mjs';
 import { issue, pull } from './demo.mjs';
 import { fakeGh } from './fake-gh.mjs';
 
