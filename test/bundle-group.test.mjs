@@ -23,7 +23,7 @@ function build({ prs = [], sessions = [], reports = {}, plans = [], numbers = [1
   const notices = planBundles(board.cards, plans);
   return { id: 'demo', ...board, briefs: [], chats: [], choices: [], specQuestions: 0, problems: [], notices };
 }
-const view = (d, over) => boardViewHtml(d, { project: 'demo', view: 'board' }, { now: NOW, ...over });
+const view = (d, over) => boardViewHtml(d, { project: 'demo', view: 'board' }, { now: NOW, folds: { 'board/cards': true }, ...over });
 /** The groups on the page: their line and the keys of their cards. */
 const groups = (html) => [...html.matchAll(/<p class="bundle-line" id="([^"]+)">([^<]*)<\/p>\s*<ul class="bundle-cards" aria-labelledby="\1">(.*?)<\/ul>/gs)].map((m) => [m[2], [...m[3].matchAll(/<span class="ref">([^<]*)</g)].map((x) => x[1])]);
 const times = (html, text) => html.split(text).length - 1;

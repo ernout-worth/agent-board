@@ -404,7 +404,7 @@ test('the card tells apart: at work, stopped without a report, stopped with a re
     const data = { id: 'p', repo: 'x/y', cards: [card], epics: [], briefs: [], columns: [{ id: 'prereview', title: 'Pre-review', hint: '' }, { id: 'review', title: 'Your review', hint: '' }] };
     const r = { project: 'p', view: 'board', item: card.id };
     state.data = data;
-    return [boardViewHtml(data, r, {}), ticketHtml(card, data, r)];
+    return [boardViewHtml(data, r, { folds: { 'board/cards': true } }), ticketHtml(card, data, r)];
   };
   const says = (card, text) => { for (const html of view(card)) assert.match(html, text); };
 

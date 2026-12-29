@@ -6,7 +6,8 @@ const press = async (page, locator) => {
   await page.keyboard.press('Enter');
 };
 const fits = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
-const refs = (where) => where.locator('a.card .ref').allTextContents().then((x) => x.sort());
+// A ticket is a small card in "Your review" and a line elsewhere, as the board opens.
+const refs = (where) => where.locator('a.card.slim .key, .lines .key').allTextContents().then((x) => x.sort());
 
 test('"Needs you" shows the tickets of Home, and the keyboard stays on it', async ({ page }) => {
   await page.goto('/#/demo/home');
@@ -110,4 +111,34 @@ test('epics folded under a filter stay folded at a redraw, and the cross after a
   await expect(page.locator('.lane')).toHaveCount(1);
   await press(page, page.getByRole('button', { name: 'Show all columns' }));
   await expect(page.locator('.lane')).toHaveCount(lanes);
+});
+
+test('Board opens compact; with the keyboard: a ticket from its line, an epic folded, and the view you chose after a refresh', async ({ page }) => {
+  await page.goto('/#/demo/board');
+  const compact = page.getByRole('button', { name: 'Compact' });
+  const cards = page.getByRole('button', { name: 'Cards' });
+  await expect(compact).toHaveAttribute('aria-pressed', 'true');
+  await fits(page);
+  // A folded epic still names what waits for you.
+  const lane = page.locator('.lane').filter({ has: page.locator('.lines, .card.slim') }).filter({ has: page.locator('.card.slim') }).first();
+  await press(page, lane.locator(':scope > details > summary'));
+  await expect(lane.locator('.keep')).toContainText('Waits for you');
+  await press(page, lane.locator(':scope > details > summary'));
+  await expect(lane.locator('.keep')).toBeHidden();
+  await press(page, page.locator('.lines a').filter({ hasText: 'DEMO-7 ' }));
+  await expect(page).toHaveURL(/#\/demo\/board\/7$/);
+  await expect(page.locator('dialog[open]')).toContainText('Audit log');
+  await page.keyboard.press('Escape');
+  await press(page, cards);
+  await expect(cards).toBeFocused();
+  await expect(page.locator('.lines')).toHaveCount(0);
+  await page.reload();
+  await expect(cards).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('names that are long push no column wider', async ({ page }) => {
+  await page.goto('/#/greenhouse/board');
+  await expect(page.locator('.lines a').first()).toBeVisible();
+  await fits(page);
+  expect(await page.evaluate(() => [...document.querySelectorAll('.cell')].filter((c) => c.scrollWidth > c.clientWidth).length)).toBe(0);
 });

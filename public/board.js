@@ -26,6 +26,13 @@ export function boardHtml(d, r) {
   return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, folds: foldsOf(d), filterFolds: chosen.folds, auto: switching });
 }
 
+/* Compact or Cards, remembered per project with what is folded. */
+function keepView(view) {
+  const folds = foldsOf(state.data);
+  folds['board/cards'] = view === 'cards';
+  localStorage.setItem(`lanes:${state.data.id}`, JSON.stringify(folds));
+}
+
 /** What a click chooses; false when the click is on none of the filters. */
 function choose({ boardShow, boardColumn, boardTotal, boardLane, boardAll, boardHidden, boardClear }) {
   if (boardShow) chosen.needs = boardShow === 'needs' && !chosen.needs;
@@ -95,8 +102,10 @@ $('view').addEventListener(
 $('view').addEventListener('click', (e) => {
   const fold = e.target.closest('[data-fold]')?.dataset.fold;
   if (fold) for (const lane of $('view').querySelectorAll('.lane > details')) lane.open = fold === 'expand';
-  const button = e.target.closest('[data-board-show], [data-board-column], [data-board-total], [data-board-all], [data-board-hidden]');
-  if (!button || !choose(button.dataset)) return;
+  const button = e.target.closest('[data-board-view], [data-board-show], [data-board-column], [data-board-total], [data-board-all], [data-board-hidden]');
+  if (!button) return;
+  if (button.dataset.boardView) keepView(button.dataset.boardView);
+  else if (!choose(button.dataset)) return;
   const { id, dataset } = button;
   render();
   // The keyboard stays on what was pressed. Gone with what it did (the cross): the heading of that column.

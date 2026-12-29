@@ -29,7 +29,8 @@ const element = (id) => {
 globalThis.document = { getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], activeElement: null, hidden: false, title: '' };
 globalThis.location = { hash: '' };
 globalThis.history = { pushState() {}, replaceState() {} };
-globalThis.localStorage = { getItem: () => null, setItem() {} };
+// These read the full cards; the board opens compact (AB-147).
+globalThis.localStorage = { getItem: (k) => (k.startsWith('lanes:') ? '{"board/cards":true}' : null), setItem() {} };
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.addEventListener = () => {};

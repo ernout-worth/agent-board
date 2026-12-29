@@ -51,7 +51,7 @@ function cardOf({ findings = [finding('important', 'Broken')], security = null, 
 }
 const attempt = (n, headSha, more = {}) => ({ pr: 5, n, of: OF, headSha, requestedAt: '2026-01-01T00:00:00Z', minorOnly: false, request: { findings: [{ title: `Asked ${n}` }], answers: [] }, ...more });
 /** The board with this one card. */
-const boardOf = (card) => boardViewHtml({ id: 'demo', name: 'Demo', columns: [{ id: 'building', title: 'Building', hint: '' }, { id: 'review', title: 'Your review', hint: '' }], cards: [card], epics: [], briefs: [], choices: [], chats: [] }, { project: 'demo', view: 'board' });
+const boardOf = (card) => boardViewHtml({ id: 'demo', name: 'Demo', columns: [{ id: 'building', title: 'Building', hint: '' }, { id: 'review', title: 'Your review', hint: '' }], cards: [card], epics: [], briefs: [], choices: [], chats: [] }, { project: 'demo', view: 'board' }, { folds: { 'board/cards': true } });
 /** What auto-fix does with one card: `{ card, what }`. */
 function apply(card, more = {}) {
   const send = applyAutoFix([card], { on: true, ...more });
@@ -251,7 +251,7 @@ test('the card of tickets built together says where auto-fix has them', () => {
   const cards = buildBoard({ repo: 'example/demo', issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two')], prs: [pull(5, 'A-1, A-2 · Both', { closes: [1, 2], headSha: HEAD })], sessions: [], reports: { 5: reportOf([finding('important', 'Broken')]) } }).cards;
   applyAutoFix(cards, { on: true });
   assert.deepEqual(cards.map((c) => c.column), ['building', 'building']);
-  const html = boardViewHtml({ ...data(cards[0]), cards }, { project: 'demo', view: 'board' });
+  const html = boardViewHtml({ ...data(cards[0]), cards }, { project: 'demo', view: 'board' }, { folds: { 'board/cards': true } });
   assert.equal(html.split('Goes back to the coder').length, 2, 'once, under the two');
 });
 

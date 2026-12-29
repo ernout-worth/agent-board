@@ -231,7 +231,7 @@ function rowAboutHtml(report) {
 }
 
 /** The counts on the row. A conflict stands in front and counts with no finding: `countsText` is about the reports only. */
-function rowCountsText(card) {
+export function rowCountsText(card) {
   const counts = countsText(card.report, card.reviewAnswers, openSecurityOf(card.securityReport, card.securityCurrent), card);
   if (!conflictBase(card.pr)) return counts;
   return counts === 'No findings' ? '1 conflict' : `1 conflict, ${counts}`;

@@ -23,8 +23,8 @@ const epic = (number, name, items = []) => ({ number, name, state: 'OPEN', group
 const project = (over = {}) => ({ id: 'demo', columns: COLUMNS, epics: [], cards: [], briefs: [], chats: [], choices: [], specQuestions: 0, ...over });
 const r = { project: 'demo', view: 'board' };
 const view_ = (d, over) => boardViewHtml(d, r, { now: NOW, ...over });
-/** The keys of the cards on the page, in order. */
-const keys = (html) => [...html.matchAll(/<span class="ref">([^<]*)<\/span>/g)].map((m) => m[1]).sort();
+/** The keys of the tickets on the page, on a card or a line, in order. */
+const keys = (html) => [...html.replace(/<ul class="keep">.*?<\/ul>/g, '').matchAll(/<span class="(?:ref|key)">([^<]*)<\/span>/g)].map((m) => m[1]).sort();
 const pressed = (html, id) => new RegExp(`id="${id}"[^>]*aria-pressed="true"`).test(html);
 
 test('"Needs you" shows the cards of waitingOf and no other, and its number is theirs', () => {
@@ -328,4 +328,93 @@ test('a link that asks for the column "Your review" opens only that column, a pl
   const plain = draw('demo');
   assert.deepEqual(keys(plain), ['A-1', 'A-2']);
   assert.doesNotMatch(plain, /Only the column/);
+});
+
+/* ---------- the compact view (AB-147) ---------- */
+const CARDS = { folds: { 'board/cards': true } };
+const lines = (html) => [...html.matchAll(/<li[^>]*><a href="[^"]*"><span class="key">[^<]*<\/span>[^<]*<\/a>(?:<span class="marks">.*?<\/span><\/li>|<\/li>)/g)].map((m) => m[0]);
+const lineOf = (html, key) => lines(html).find((l) => l.includes(`>${key}<`));
+const slimOf = (html, key) => html.match(new RegExp(`<a class="card slim[^"]*" href="[^"]*"><span class="name"><span class="key">${key}</span>.*?</a>`))?.[0];
+const pr = (over = {}) => ({ number: 1, url: 'u', state: 'OPEN', checksState: 'pass', ...over });
+
+test('compact gives a line per ticket with key and name, no model or time; "Your review" keeps small cards with the verdict', () => {
+  const report = { wouldMerge: true, findings: [{ severity: 'minor', title: 'x', status: 'open' }] };
+  const d = project({ cards: [card(1, 'building', { sessions: [{ model: 'claude-sonnet-5-5', lastActivityAt: NOW }] }), card(2, 'review', { reportCurrent: true, report, pr: pr() })] });
+  const html = view_(d);
+  assert.match(lineOf(html, 'A-1'), /<a href="#\/demo\/board\/1"><span class="key">A-1<\/span> Ticket 1<\/a><\/li>/);
+  assert.doesNotMatch(html, /Sonnet|No own session|class="foot"/);
+  assert.match(slimOf(html, 'A-2'), /verdict-yes">Would merge<.*1 minor · /);
+  assert.equal(lineOf(html, 'A-2'), undefined);
+  assert.match(html, /class="board compact"/);
+  assert.match(html, /data-title="Building · 1"/);
+  // "Cards" is the board as it was.
+  const cards = view_(d, CARDS);
+  assert.equal(lines(cards).length, 0);
+  assert.match(cards, /<span class="ref">A-1<\/span>[\s\S]*?Sonnet 5\.5/);
+  assert.doesNotMatch(cards, /class="board compact"|data-title="Building ·/);
+  // A column chosen with its heading shows as cards.
+  assert.equal(lines(view_(d, { column: 'building' })).length, 0);
+  assert.match(view_(d, { column: 'building' }), /<span class="ref">A-1</);
+});
+
+test('a line keeps its mark for a conflict, a failing check, what it waits on and what waits for you', () => {
+  const d = project({ cards: [
+    card(1, 'building', { pr: pr({ mergeable: 'CONFLICTING', baseRefName: 'main' }) }),
+    card(2, 'prereview', { pr: pr({ checksState: 'fail' }) }),
+    card(3, 'ready', { waitsOn: [{ key: 'A-1' }] }),
+    card(4, 'building', { noLead: 'No lead has picked it up' }),
+    card(5, 'ready'),
+  ] });
+  const html = view_(d);
+  assert.match(lineOf(html, 'A-1'), /tag open">.*Conflicts with main</);
+  assert.match(lineOf(html, 'A-2'), /tag open">.*Checks fail</);
+  assert.match(lineOf(html, 'A-3'), /class="is-blocked".*tag later">Waits on A-1</);
+  assert.match(lineOf(html, 'A-4'), /tag waits">No lead has picked it up</);
+  assert.doesNotMatch(lineOf(html, 'A-5'), /class="marks"/);
+});
+
+test('the heading of a closed epic names what waits for you, a conflict, a failing check and what waits on another', () => {
+  const d = project({ epics: [epic(10, 'One')], cards: [
+    card(1, 'review', { epic: 10, pr: pr({ checksState: 'fail' }) }),
+    card(2, 'building', { epic: 10, pr: pr({ mergeable: 'CONFLICTING', baseRefName: 'main' }) }),
+    card(3, 'ready', { epic: 10, waitsOn: [{ key: 'A-2' }] }),
+    card(4, 'ready', { epic: 10 }),
+  ] });
+  const keep = view_(d, { folds: { 10: false } }).match(/<ul class="keep">.*?<\/ul>/)[0];
+  assert.match(keep, /tag waits">Waits for you<\/span>.*Checks fail<.*<span class="key">A-1<\/span> Ticket 1/);
+  assert.match(keep, /Conflicts with main<.*<span class="key">A-2</);
+  assert.match(keep, /Waits on A-2<.*<span class="key">A-3</);
+  assert.doesNotMatch(keep, /A-4/);
+  assert.doesNotMatch(view_(d, CARDS), /class="keep"/);
+});
+
+test('without a choice the board is compact; the choice of one project does not change another', () => {
+  stored.clear();
+  state.data = data('demo');
+  arrive();
+  const show = (id) => draw(id);
+  assert.match(show('demo'), /id="view-compact" data-board-view="compact" aria-pressed="true"/);
+  stored.set('lanes:demo', '{"none":false}');
+  click({ boardView: 'cards' }, 'view-cards');
+  // What was folded is still folded.
+  assert.deepEqual(JSON.parse(stored.get('lanes:demo')), { none: false, 'board/cards': true });
+  assert.match(show('demo'), /id="view-cards" data-board-view="cards" aria-pressed="true"/);
+  go('#/other/board');
+  assert.ok(pressed(show('other'), 'view-compact'));
+  go('#/demo/board');
+  assert.ok(pressed(show('demo'), 'view-cards'));
+  click({ boardView: 'compact' }, 'view-compact');
+  assert.ok(pressed(show('demo'), 'view-compact'));
+  stored.clear();
+});
+
+test('a brief is one line with who has the turn', () => {
+  const brief = (id, turn) => ({ ...card(1, 'brief'), id, key: null, number: null, name: id, turn, brief: {} });
+  const html = view_(project({ cards: [brief('brief-a', { who: 'architect' }), brief('brief-b', { who: 'you', line: 'your turn: 2 open questions' })], briefs: [{ slug: 'a', status: 'approved', body: '' }, { slug: 'b', status: 'draft', body: '## Why\n\nx' }] }));
+  const [a, b] = lines(html);
+  assert.match(a, /<span class="key">Brief<\/span> brief-a<\/a><span class="marks"><span class="tag turn">With the architect<\/span><\/span>/);
+  assert.match(b, /tag waits">Your turn: 2 open questions</);
+  // A ticket is on someone's turn too, but its line says only what is in the list.
+  const ticket = view_(project({ cards: [card(1, 'ready', { turn: { who: null, line: 'x' } })] }));
+  assert.doesNotMatch(lineOf(ticket, 'A-1'), /class="marks"/);
 });

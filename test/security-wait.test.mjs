@@ -125,7 +125,7 @@ function drawn(b) {
   const data = { id: 'demo', repo: 'example/demo', briefs: [], ...b };
   const r = { project: 'demo', view: 'board', item: null };
   state.data = data;
-  return { board: boardViewHtml(data, r, {}), panel: ticketHtml(b.cards[0], data, r) };
+  return { board: boardViewHtml(data, r, { folds: { 'board/cards': true } }), panel: ticketHtml(b.cards[0], data, r) };
 }
 
 test('the card and the panel say it, above the reviewer’s report', () => {
