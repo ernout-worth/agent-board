@@ -13,11 +13,10 @@ import { ASKS, isWithdrawn, linkedAdr, MAX_REQUEST, RUNNING, TAB_KINDS } from '.
 const dirOf = (root, id) => join(root, 'data', id, 'requests');
 
 /** All requests of a project, by number. */
-export async function readRequests(root, id) {
-  const dir = dirOf(root, id);
-  const found = [];
-  for (const { value: request } of await readJsonDir(dir)) if (request?.n) found.push(request);
-  return found.sort((a, b) => a.n - b.n);
+export async function readRequests(root, id, unread = []) {
+  const line = (name, why) => `The request ${name} to change a document ${why}, so it is not shown.`;
+  const found = await readJsonDir(dirOf(root, id), { check: (r) => (r?.n ? null : 'has no number'), line, unread });
+  return found.map((f) => f.value).sort((a, b) => a.n - b.n);
 }
 
 /** Saves the request under the next free number. A file is never replaced, and a reader never sees half a file. */

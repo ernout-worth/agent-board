@@ -476,11 +476,11 @@ async function stays(b, why) {
   return at;
 }
 
-test('with a broken report of another pull request the card stays with the user, and says why', async (t) => {
+test('a broken report of another pull request holds nothing back', async (t) => {
   const b = await running(t, { files: { 'reviews/77.json': '{ half' } });
   await on(b);
-  await stays(b, HELD.unread);
-  assert.deepEqual([await b.made(), await b.fix()], [[], null]);
+  await until(() => b.fix(), 'the request of the pull request with a whole report');
+  assert.equal((await b.made()).length, 1);
 });
 
 test('without the sessions of Claude desktop the card stays with the user', async (t) => {
@@ -592,7 +592,19 @@ test('what can’t be read by the time of the request stops it', async (t) => {
   await b.fake.set({ slowPull: 2000 });
   await on(b);
   await until(() => onePull(b), 'the board asks for the pull request');
-  await writeFile(join(b.data, 'reviews', '77.json'), '{ half');
+  await writeFile(join(b.data, 'reviews', '5.json'), '{ half');
+  await sleep(3000);
+  assert.deepEqual([await b.made(), await b.fix()], [[], null]);
+});
+
+test('what stops everything by the time of the request stops it too', async (t) => {
+  const b = await running(t);
+  await b.get();
+  await b.fake.set({ slowPull: 2000 });
+  await on(b);
+  await until(() => onePull(b), 'the board asks for the pull request');
+  // Without a chat on this computer the board takes no click, so it sends nothing back either.
+  await rm(join(b.dir, 'sessions', 'local_x.json'));
   await sleep(3000);
   assert.deepEqual([await b.made(), await b.fix()], [[], null]);
 });

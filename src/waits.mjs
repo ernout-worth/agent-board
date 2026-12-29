@@ -1,8 +1,8 @@
 // The lead's advice to merge another pull request first (AB-206): data/<project>/waits/<PR number>.json, on this computer only.
 // It holds nothing back: the board only doesn't ask the user yet, for as long as the other pull request is open.
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { saveJson } from './store.mjs';
+import { readJsonDir, saveJson } from './store.mjs';
 import { ticketTurn } from './turns.mjs';
 
 export const REASON_MAX = 160;
@@ -14,18 +14,16 @@ const isPr = (n) => Number.isInteger(n) && n > 0;
 export async function readWaits(root, id) {
   const waits = {};
   const notices = [];
-  const unread = (where, what) => notices.push(`The advice to wait in ${where} can’t be read, so ${what} for you as usual.`);
-  const names = await readdir(dirOf(root, id)).catch((e) => {
-    if (e.code !== 'ENOENT') unread(`data/${id}/waits (${e.code})`, 'every pull request asks');
-    return [];
+  const unread = (where, what) => `The advice to wait in ${where} can’t be read, so ${what} for you as usual.`;
+  const prOf = (name) => Number.parseInt(name, 10);
+  const found = await readJsonDir(dirOf(root, id), {
+    match: /^[1-9]\d*\.json$/,
+    check: (wait, name) => (wait?.pr === prOf(name) && isPr(wait.on) && typeof wait.reason === 'string' && wait.reason.trim() ? null : 'is no advice'),
+    line: (name) => unread(`data/${id}/waits/${name}`, `PR #${prOf(name)} asks`),
+    folderLine: (code) => unread(`data/${id}/waits (${code})`, 'every pull request asks'),
+    unread: notices,
   });
-  for (const name of names) {
-    const pr = Number(/^([1-9]\d*)\.json$/.exec(name)?.[1]);
-    if (!pr) continue;
-    const wait = await readFile(join(dirOf(root, id), name), 'utf8').then(JSON.parse).catch(() => null);
-    if (wait?.pr === pr && isPr(wait.on) && typeof wait.reason === 'string' && wait.reason.trim()) waits[pr] = wait;
-    else unread(`data/${id}/waits/${name}`, `PR #${pr} asks`);
-  }
+  for (const { value } of found) waits[value.pr] = value;
   return { waits, notices };
 }
 

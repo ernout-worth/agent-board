@@ -840,9 +840,10 @@ export function architectRows(a) {
   const why = (p) => [p.important && 'important', p.comesBack && `came back: ${kindLabel(p.kind)} in ${p.file}, also in PR ${p.earlier.map((n) => `#${n}`).join(', ')}`].filter(Boolean).join('; ');
   return [
     ...(a.plans.length || a.points.length ? ['Start one look-back for all of it: node team.mjs start architect <project> lookback'] : []),
+    // Before the long list: what could not be read may be the reason something is missing from it.
+    ...a.unreadable.map((u) => `Cannot tell everything that waits: ${u}`),
     ...a.plans.map((p) => `Plan ${p.name} (${p.slug}): all ${p.tickets} tickets are closed and it has no look-back yet`),
     ...a.points.map((p) => `PR #${p.pr}, ${p.report} report, "${p.title}" (${why(p)}): no outcome yet, ${p.plan ? `for the plan ${p.plan}` : 'and no plan to put it in'}`),
-    ...a.unreadable.map((u) => `Cannot tell everything that waits: ${u}`),
   ];
 }
 
@@ -856,6 +857,7 @@ function lookbackLines({ lines, project, boardDir, waiting, stats, briefs }) {
     'Your job now is one look-back over what waits below: "After a review" in your role file. No plan, no tickets, and you change nothing in the repository: no code, no pull request, no issue.',
     'Read only the reports named here, not the older ones.',
     '',
+    ...(waiting.unreadable.length ? ['The board could not read these, so more may wait than is listed:', ...waiting.unreadable.map((u) => `- ${u}`), ''] : []),
     'Plans that are finished and have no look-back yet:',
     ...(waiting.plans.length ? waiting.plans.map((p) => `- ${p.name} (${p.slug}): all ${p.tickets} tickets are closed`) : ['- none']),
     '',
