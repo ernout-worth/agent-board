@@ -51,7 +51,7 @@ test('the outcomes of two plans reach the right pull request, and a broken file 
 test('an outcomes file that is not a list is a notice, not a crash', () => withPlans({ odd: { 'outcomes.json': '{"outcomes": 3}' } }, async (root) => {
   const [p] = await readPlans(root, 'p');
   assert.deepEqual(p.outcomes, []);
-  assert.match(p.outcomesProblem, /must be a list/);
+  assert.match(p.outcomesProblems.join(), /has no list "outcomes"/);
 }));
 
 test('check-lookback names every fault on its own line, and a right file gives none', () => {

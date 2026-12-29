@@ -100,15 +100,15 @@ test('an answer of another question is not taken for this choice, and one that c
   assert.equal((await readChoices(root, 'demo'))[0].answer, undefined);
   await writeFile(join(answersDir(root), '5.json'), '{ broken');
   const read = await readChoiceFiles(root, 'demo');
-  assert.deepEqual(read.problems, []);
-  assert.deepEqual(read.notices, ['Your answer 5.json to choice 1 could not be read, so the lead does not get it']);
+  assert.equal(read.unread.length, 1);
+  assert.match(read.unread[0], /^Your answer 5\.json to choice 1 is not valid JSON: .*, so the lead does not get it$/);
   const was = process.env.AGENT_BOARD_SESSIONS;
   process.env.AGENT_BOARD_SESSIONS = join(root, 'no-sessions');
   try {
     const { readLocal } = await import('../src/project.mjs');
     const local = await readLocal({ id: 'demo', name: 'Demo', dir: join(root, 'nowhere') }, root);
     assert.deepEqual(local.problems, []);
-    assert.deepEqual(local.notices, read.notices);
+    assert.deepEqual(local.notices, read.unread);
   } finally {
     if (was === undefined) delete process.env.AGENT_BOARD_SESSIONS; else process.env.AGENT_BOARD_SESSIONS = was;
   }

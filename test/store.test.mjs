@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { createJson, readJsonDir, saveJson, saveNext } from '../src/store.mjs';
 import { readConfig } from '../src/setup.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -61,3 +62,16 @@ test('a config.json that is a broken link gives one sentence within a second, an
   assert.ok(Date.now() - started < 1000);
   assert.deepEqual(await readdir(dir), ['config.json']);
 }));
+
+test('a folder with more files than the computer opens at once is read whole', { skip: process.platform === 'win32' }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'board-store-many-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await Promise.all(Array.from({ length: 400 }, (_, n) => writeFile(join(dir, `${n}.json`), '{"n":1}')));
+  const script = `import { readJsonDir } from ${JSON.stringify(new URL('../src/store.mjs', import.meta.url).href)};
+const unread = [];
+const found = await readJsonDir(${JSON.stringify(dir)}, { unread });
+console.log(found.length, unread.length);`;
+  // The shell lowers the number of open files for this one process only.
+  const { stdout } = await promisify(execFile)('/bin/sh', ['-c', 'ulimit -n 64 && exec "$0" --input-type=module -e "$1"', process.execPath, script]);
+  assert.equal(stdout.trim(), '400 0');
+});

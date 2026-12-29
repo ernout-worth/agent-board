@@ -1,27 +1,33 @@
 // Fix requests on disk: data/<project>/fixes/<pr>.json. The last one only; `rounds.mjs` keeps a copy of each.
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dropFix, keepFix } from './rounds.mjs';
 import { readJsonDir, saveJson } from './store.mjs';
 
 const dirOf = (root, id) => join(root, 'data', id, 'fixes');
 
+const hasPr = (fix) => (fix?.pr ? null : 'has no pull request');
+
 export async function readFixes(root, id) {
-  const dir = dirOf(root, id);
   const fixes = {};
-  for (const { value: fix } of await readJsonDir(dir)) if (fix?.pr) fixes[fix.pr] = fix;
+  for (const { value: fix } of await readJsonDir(dirOf(root, id), { check: hasPr })) fixes[fix.pr] = fix;
   return fixes;
 }
 
 /**
- * The pull requests whose request is on disk and can't be read. `readFixes` leaves them out, so auto-fix asks here:
- * what looks like no request would be written over.
+ * The pull requests whose request is on disk and can't be read, and a line for each. `readFixes` leaves them out, so
+ * auto-fix asks here: what looks like no request would be written over.
  */
 export async function brokenFixes(root, id) {
-  const dir = dirOf(root, id);
-  const names = (await readdir(dir).catch(() => [])).filter((n) => /^\d+\.json$/.test(n));
-  const good = new Set((await readJsonDir(dir)).flatMap(({ name, value }) => (value?.pr ? [name] : [])));
-  return names.filter((n) => !good.has(n)).map((n) => Number.parseInt(n, 10));
+  const unread = [];
+  const broken = [];
+  const line = (name) => {
+    const pr = Number.parseInt(name, 10);
+    broken.push(pr);
+    return `The board can’t read data/${id}/fixes/${name}, so it sends PR #${pr} back no more by itself.`;
+  };
+  await readJsonDir(dirOf(root, id), { check: hasPr, line, unread });
+  return { broken, unread };
 }
 
 export async function writeFix(root, id, fix) {
