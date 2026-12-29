@@ -3,7 +3,7 @@ import { checksState, isEpic, reportIsCurrent, splitTitle } from './board.mjs';
 import { feedbackColumn, isFeedback } from './feedback.mjs';
 import { ideaBlocks, isIdea, isLoneIdea } from './ideas.mjs';
 import { privateOnly } from './private-only.mjs';
-import { cleanStars, otherStars, starLabelArgs, starName } from './stars.mjs';
+import { cleanStars, otherStars, sameLabel, starLabelArgs, starName } from './stars.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
 import { conflictBase, conflictTitle, fixAnswers, hasOptions, openSecurityOf, placeOf } from '../public/review.js';
 import { ticketsText } from '../public/decision.js';
@@ -303,7 +303,7 @@ export function starArgs({ repo, isPrivate, issue, stars }) {
   if (['done', 'rejected'].includes(feedbackColumn(issue))) throw new Error(`#${issue.number} is done or rejected, so it takes no stars.`);
   const count = cleanStars(stars);
   const keep = count ? starName(count) : null;
-  const add = keep && !issue.labels.includes(keep) ? ['--add-label', keep] : [];
+  const add = keep && !issue.labels.some((l) => sameLabel(l, keep)) ? ['--add-label', keep] : [];
   const remove = otherStars(issue.labels, keep).flatMap((l) => ['--remove-label', l]);
   return {
     label: add.length ? starLabelArgs(repo, count) : null,

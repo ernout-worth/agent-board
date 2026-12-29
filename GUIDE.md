@@ -254,7 +254,7 @@ Watch the board
 
 ## Say what you want
 
-Everything you and the users of your product want from it stands in one list, on the tab **Input**: ideas, feedback and bug reports, each row with a tag that says which. Every row can get one, two or three stars: click them, and click the same number again to take them away. What has no stars yet stands on top; below it your stars set the order, three first. A new report also has **Accept** and **Reject**; stars do not accept it. On what is accepted you click **Make ticket**, and it goes to the Board. To add something yourself, click **Add**, choose Idea, Feedback or Bug, type a sentence if you like choose the part of the product, and say with the stars how much you want it. It becomes an issue in the project's private repository on GitHub, so write no names. A project with a public repository has no Input.
+Everything you and the users of your product want from it stands in one list, on the tab **Input**: ideas, feedback and bug reports, each row with a tag that says which. Every row can get one, two or three stars: click them, and click the same number again to take them away. What has no stars yet stands on top; below it your stars set the order, three first. A new report also has **Accept** and **Reject**; stars do not accept it. On what is accepted you click **Make ticket**, and it goes to the Board. To add something yourself, click **Add**, choose Idea, Feedback or Bug, type a sentence, choose the part of the product if you like, and say with the stars how much you want it. It becomes an issue in the project's private repository on GitHub, so write no names. A project with a public repository has no Input.
 
 ## See how it works
 

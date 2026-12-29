@@ -482,6 +482,43 @@ test('stars that were not saved: the row says so, shows the stars it had and off
   await click('view', '[data-fb]', { fb: 'cancel', n: '2' });
 });
 
+test('an open item says only what went wrong on itself, with a "Try again" for itself', () => {
+  const f = list([added(4), added(5)]);
+  const open = (n, fb) => inputHtml(D, R, f, n, {}, ui({ fb }));
+  const fb = { notice: 'The stars were not saved.', at: 5, retry: 3 };
+  assert.match(open('5', fb), /data-star-again="3" data-n="5"/);
+  assert.doesNotMatch(open('4', fb), /were not saved|data-star-again/);
+});
+
+test('stars that were not saved are not said in another project, where "Try again" would write', async () => {
+  const d = { ...D, id: 'first', columns: [], feedback: list([report(1)]) };
+  state.data = d;
+  await sent(() => click('view', '[data-star]', { star: '3', n: '1' }), { ok: false, message: 'GitHub did not answer.' });
+  assert.match(drawFeedback(d, R), /data-star-again/);
+  assert.doesNotMatch(drawFeedback({ ...d, id: 'second' }, R), /were not saved|data-star-again/);
+  // A click that went through takes it away again.
+  await sent(() => click('view', '[data-star]', { star: '1', n: '1' }));
+});
+
+test('after a save the keyboard goes to the star, but not away from what you went on to', async () => {
+  state.data = { id: 'focus', columns: [], feedback: list([report(1)]) };
+  let focused = 0;
+  const view = element('view');
+  const find = view.querySelector;
+  view.querySelector = (s) => (s === '#input-star-2-1' ? { focus: () => focused++ } : null);
+  const give = () => sent(() => click('view', '[data-star]', { star: '2', n: '1' }));
+  try {
+    await give();
+    assert.equal(focused, 1);
+    globalThis.document.activeElement = { id: 'fb-reason' };
+    await give();
+    assert.equal(focused, 1);
+  } finally {
+    view.querySelector = find;
+    delete globalThis.document.activeElement;
+  }
+});
+
 test('the panel "Add" asks how much you want it, sends the stars, and a second click takes them away', async () => {
   state.data = { id: 'starred', map: { text: MAP }, feedback: list() };
   await click('view', '[data-in-add]');

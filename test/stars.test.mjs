@@ -25,6 +25,8 @@ test('the label is read as one, two or three stars; two star labels, or one the 
   assert.deepEqual(['stars:1', 'stars:2', 'stars:3'].map((l) => starsOf(['idea', l])), [1, 2, 3]);
   assert.deepEqual([[], ['idea'], ['stars:1', 'stars:3'], ['stars:4'], ['stars:0'], ['stars:two'], ['stars:2', 'stars:x']].map(starsOf), [0, 0, 0, 0, 0, 0, 0]);
   assert.equal(starsOf(), 0);
+  // A label made by hand may have capitals.
+  assert.equal(starsOf(['Stars:2']), 2);
   for (const no of [4, -1, 1.5, '2', null]) assert.throws(() => cleanStars(no), /one, two or three/);
 });
 
@@ -39,6 +41,9 @@ test('one star label is set and the others come off; nothing else of the issue c
   assert.deepEqual(args(['stars:2'], 0), { label: null, edit: ['issue', 'edit', '5', '--repo', 'o/r', '--remove-label', 'stars:2'] });
   assert.deepEqual(args(['stars:2'], 2), { label: null, edit: null });
   assert.deepEqual(args(['stars:2', 'stars:9'], 2).edit.slice(5), ['--remove-label', 'stars:9']);
+  // GitHub takes it for the same label, so it is not added and taken away in one go.
+  assert.deepEqual(args(['Stars:2'], 2), { label: null, edit: null });
+  assert.deepEqual(args(['Stars:2'], 3).edit.slice(5), ['--add-label', 'stars:3', '--remove-label', 'Stars:2']);
 });
 
 test('stars go to an open item of Input in a private repository only', () => {
@@ -117,6 +122,10 @@ test('the server sets the one label on fresh GitHub data, and passes on when Git
       ['issue', 'edit', '5', '--repo', 'o/r', '--add-label', 'stars:3', '--remove-label', 'stars:1'],
     ]);
     assert.equal((await give(7)).status, 409);
+    // No number is not "no stars".
+    const before = (await writes()).length;
+    assert.equal((await give(undefined)).status, 409);
+    assert.equal((await writes()).length, before);
   });
   await board({ isPrivate: true, labels: [], fail: true }, async ({ give }) => {
     const res = await give(1);

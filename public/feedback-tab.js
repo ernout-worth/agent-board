@@ -16,7 +16,9 @@ const holds = (x) => x.busy || x.text.trim() || x.part || x.stars || x.kind !== 
 keeps(() => Boolean(fbDraft.busy || fbDraft.reason.trim() || [...drafts.values()].some(holds)));
 export const drawFeedback = (d, r) => {
   const { kind, more, unfolded, notice } = shownFor(d.id);
-  return inputHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, ago, fb: fbDraft, kind, more, unfolded, notice, part: partChosen(d.id) });
+  // Stars that were not saved are said in their own project only: "Try again" writes to the project on screen.
+  const fb = fbDraft.of && fbDraft.of !== d.id ? { ...fbDraft, notice: null } : fbDraft;
+  return inputHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, ago, fb, kind, more, unfolded, notice, part: partChosen(d.id) });
 };
 
 const modules = () => mapWithModules(state.data?.map?.text)?.modules ?? [];
@@ -95,6 +97,7 @@ async function feedbackAct(n, path, body, focus) {
   if (fbDraft.busy) return;
   const was = placeOf(n);
   const control = document.activeElement?.id;
+  const project = state.data.id;
   let refused = false;
   // Stars leave a rejection you are typing on another row as it is.
   const stars = 'stars' in body;
@@ -102,9 +105,10 @@ async function feedbackAct(n, path, body, focus) {
   fbDraft.error = null;
   fbDraft.notice = null;
   delete fbDraft.retry;
+  delete fbDraft.of;
   render();
   try {
-    const res = await fetch(`/api/projects/${state.data.id}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await fetch(`/api/projects/${project}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) throw new Error(await res.text());
     $('said').textContent = (await res.json()).message;
     if (stars) fbDraft.busy = false;
@@ -113,7 +117,7 @@ async function feedbackAct(n, path, body, focus) {
     refused = true;
     fbDraft.busy = false;
     const msg = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
-    if (stars) Object.assign(fbDraft, { notice: e instanceof TypeError ? msg : `The stars were not saved: ${msg}`, at: n, retry: body.stars });
+    if (stars) Object.assign(fbDraft, { notice: e instanceof TypeError ? msg : `The stars were not saved: ${msg}`, at: n, retry: body.stars, of: project });
     else if (fbDraft.rejecting != null) fbDraft.error = msg;
     else Object.assign(fbDraft, { notice: msg, at: n });
   }
@@ -125,7 +129,10 @@ async function feedbackAct(n, path, body, focus) {
       for (const group of ['unrated', 'rated']) shownFor(state.data.id).more.add(group);
       render();
     }
-    return $('view').querySelector(focus)?.focus();
+    // Not when you went on to something else while it was saved, such as the reason on another row.
+    const now = document.activeElement;
+    if (!now || now === document.body || `#${now.id}` === focus) $('view').querySelector(focus)?.focus();
+    return;
   }
   // Not when you have gone on to something else in the meantime.
   if (document.activeElement && document.activeElement !== document.body) return;

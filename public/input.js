@@ -146,7 +146,7 @@ function openHtml(d, r, x, ticketColumns, ui) {
   const fb = ui.fb ?? {};
   const yours = x.source === 'user';
   const tags = [kindOf(x).tag, x.level, x.env].filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
-  return `<div class="docs">${fb.notice && (yours || fb.at === x.number) ? failedHtml(x, fb) : ''}<a class="m-back" href="${esc(ui.href({ project: r.project, view: 'feedback' }))}">${ui.ic('back')}Back to Input</a>
+  return `<div class="docs">${fb.notice && fb.at === x.number ? failedHtml(x, fb) : ''}<a class="m-back" href="${esc(ui.href({ project: r.project, view: 'feedback' }))}">${ui.ic('back')}Back to Input</a>
     <h1>${esc(x.name)}</h1>
     <p class="docs-meta"><span class="tags">${tags}</span> <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Open issue #${x.number} on GitHub</a></p>
     ${starsFor(x, fb.busy) ? `<p class="docs-meta">${starsFor(x, fb.busy)}</p>` : ''}

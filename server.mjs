@@ -553,7 +553,8 @@ async function giveStars(project, number, body) {
   if (deciding.has(key)) throw new Refused('This row is being handled already.');
   deciding.add(key);
   try {
-    const stars = cleanStars(body.stars);
+    // Only a new item may leave them out: here nothing would mean taking them away.
+    const stars = cleanStars(body.stars ?? null);
     const calls = starArgs({ repo: project.repo, isPrivate, issue: issues.find((i) => i.number === number), stars });
     if (demo) demo.stars(number, stars);
     else await sortIdea(project, calls);
