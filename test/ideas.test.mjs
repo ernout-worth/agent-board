@@ -17,7 +17,7 @@ test('an issue with idea and without feedback is an idea; with feedback it stays
   assert.equal(isIdea(issue(2, 'R', { labels: ['feedback', 'idea'] })), false);
   assert.equal(isIdea(issue(3, 'R', { labels: ['feedback', 'kind:idea'] })), false);
   const f = buildFeedback({ isPrivate: true, issues: [issue(2, 'R', { labels: ['feedback', 'idea'] }), issue(3, 'R', { labels: ['feedback', 'kind:idea'] })] });
-  assert.deepEqual(f.items.map((x) => [x.number, x.source]), [[2, 'app'], [3, 'app']]);
+  assert.deepEqual(f.items.map((x) => [x.number, x.source]), [[3, 'app'], [2, 'app']]);
 });
 
 test('a closed idea and an idea that is a ticket are not in the column', () => {

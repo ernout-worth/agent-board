@@ -3,6 +3,7 @@
 
 import { buildIdeas, isIdea } from './ideas.mjs';
 import { privateOnly } from './private-only.mjs';
+import { starsOf } from './stars.mjs';
 
 const COLUMN_NAMES = { new: 'New', accepted: 'Accepted', progress: 'In progress', done: 'Done', rejected: 'Rejected' };
 
@@ -42,14 +43,12 @@ const pageOf = (body) => /^[ \t>*_-]*Page[*_]*[ \t]*:[*_ \t]*([^\r\n]*)/im.exec(
  * the page. A repository that is not private (or not known to be) gives nothing, even with reports; a private one always has
  * the screen, so the first idea can be typed: what people write in an app does not belong on a public page.
  * `cards` are the board's cards, so what became a ticket shows its key and where it is.
- * `order` is the saved order of the accepted reports; one that is not in it comes last.
+ * `order` is the order you once gave by hand: it only decides between rows with the same stars.
  * `epics` are the board's epics: what you added says which epic it is under.
  */
 export function buildFeedback({ issues, isPrivate, cards = [], order = [], epics = [] }) {
   if (privateOnly(isPrivate, 'feedback')) return null;
   const epicOf = new Map(buildIdeas({ issues, epics }).flatMap((g) => g.items.map((x) => [x.number, g.epic])));
-  // Your open ideas keep the order of today: by epic, as on Board, and by number inside it.
-  const ideaRank = new Map([...epicOf.keys()].map((n, i) => [n, i]));
   const open = new Map(epics.filter((e) => e.state === 'OPEN').map((e) => [e.number, e]));
   const items = issues.filter((i) => isFeedback(i) || isIdea(i)).map((i) => {
     const card = cards.find((c) => c.number === i.number);
@@ -68,6 +67,7 @@ export function buildFeedback({ issues, isPrivate, cards = [], order = [], epics
       column: source === 'user' && column === 'new' ? 'accepted' : column,
       level: labelValue(i.labels, 'level'),
       env: labelValue(i.labels, 'env'),
+      stars: starsOf(i.labels),
       page: source === 'app' ? pageOf(i.body) : null,
       epic: epic && { number: epic.number, name: epic.name, url: epic.url },
       createdAt: i.createdAt,
@@ -75,17 +75,18 @@ export function buildFeedback({ issues, isPrivate, cards = [], order = [], epics
       ticket: card && column !== 'new' ? { id: card.id, key: card.key, column: card.column } : null,
     };
   });
-  const rank = new Map(mergeOrder(order, items.filter((x) => x.source === 'app' && x.column === 'accepted').map((x) => x.number)).map((n, i) => [n, i]));
+  const rank = new Map(order.map((n, i) => [n, i]));
+  const rankOf = (x) => rank.get(x.number) ?? order.length;
   const time = (x) => Date.parse(x.closedAt ?? x.createdAt) || 0;
-  const COLUMN = { new: 0, accepted: 1, progress: 2, done: 3, rejected: 4 };
-  // New on top. Accepted: the reports in your order, then your own. Done shows the newest first, like Done on Board.
+  const newest = (a, b) => time(b) - time(a) || b.number - a.number;
+  // First what has no stars yet, then what you gave stars, then Done (newest first, like Done on Board) and Rejected.
+  const group = (x) => (x.column === 'done' ? 2 : x.column === 'rejected' ? 3 : x.stars ? 1 : 0);
   const within = (a, b) => {
-    if (a.column === 'done') return time(b) - time(a);
-    if (a.column !== 'accepted') return a.number - b.number;
-    if (a.source !== b.source) return a.source === 'app' ? -1 : 1;
-    return a.source === 'app' ? rank.get(a.number) - rank.get(b.number) : ideaRank.get(a.number) - ideaRank.get(b.number);
+    if (group(a) === 3) return a.number - b.number;
+    if (group(a) !== 1) return newest(a, b);
+    return b.stars - a.stars || rankOf(a) - rankOf(b) || newest(a, b);
   };
-  items.sort((a, b) => COLUMN[a.column] - COLUMN[b.column] || within(a, b));
+  items.sort((a, b) => group(a) - group(b) || within(a, b));
   return { items };
 }
 
@@ -118,18 +119,4 @@ export function cleanReason(text) {
   if (!reason) throw new Error('Say why you reject it. The reason goes on the issue.');
   if (reason.length > MAX_REASON) throw new Error(`Keep the reason under ${MAX_REASON} characters. It is ${reason.length} now.`);
   return reason;
-}
-
-/** The saved order, cut to the numbers that are accepted now; accepted ones that were not in it come last, by number. */
-export function mergeOrder(saved, accepted) {
-  const now = new Set(accepted);
-  const kept = [...new Set(Array.isArray(saved) ? saved : [])].filter((n) => now.has(n));
-  const rest = accepted.filter((n) => !kept.includes(n)).sort((a, b) => a - b);
-  return [...kept, ...rest];
-}
-
-/** The order the page asks for: a list of whole numbers, or an Error. */
-export function cleanOrder(list) {
-  if (!Array.isArray(list) || list.length > 500 || !list.every((n) => Number.isInteger(n) && n > 0)) throw new Error('The order is not valid.');
-  return list;
 }

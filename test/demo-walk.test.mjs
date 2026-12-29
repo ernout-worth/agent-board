@@ -196,6 +196,7 @@ const CARD_PARTS = {
   brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),
   turn: someCard('turn', (c, panel, p, d) => d.cards.some((x) => x.turn.who === 'designer') && has(p.board, 'With the designer', 'With the architect')),
   mergeBlocks: someCard('mergeBlocks', (c, panel) => has(panel, `Can't merge from here: ${escaped(c.mergeBlocks.join(' '))}`)),
+  stars: someCard('stars', (c, panel) => has(panel, `aria-label="${c.stars} of 3 stars"`)),
 };
 
 /** Every part of a plan and of a brief: the server puts them together from files. */

@@ -8,6 +8,7 @@ import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey
 import { privateOnly } from './private-only.mjs';
 import { ADD_KINDS, cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, ideaTitle, partLine, ticketTitle } from './ideas.mjs';
 import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
+import { cleanStars, starLabelArgs, starName } from './stars.mjs';
 
 const run = promisify(execFile);
 
@@ -161,17 +162,19 @@ export async function decideFeedback({ repo, account }, { isPrivate, number, act
  * Refuses itself, whoever calls it, when the repository is not known to be private. Nothing else goes to GitHub:
  * the title, the text and the label.
  */
-export function ideaArgs({ repo, isPrivate, text, kind, part, modules }) {
+export function ideaArgs({ repo, isPrivate, text, kind, part, modules, stars }) {
   const blocked = ideaBlocks(isPrivate);
   if (blocked) throw new Error(blocked);
   const typed = cleanIdea(text);
   const label = ADD_KINDS[cleanKind(kind)];
   const line = partLine(part, modules);
   const body = line ? `${line}\n\n${typed}` : typed;
+  const count = cleanStars(stars);
   return {
     label: ['label', 'create', 'idea', '--repo', repo, '--description', 'An idea, typed on the agent board'],
     ...(label && { kind: ['label', 'create', label, '--repo', repo, '--description', 'The kind of what was added on the agent board'] }),
-    issue: ['issue', 'create', '--repo', repo, '--title', ideaTitle(typed), '--body', body, '--label', 'idea', ...(label ? ['--label', label] : [])],
+    ...(count && { stars: starLabelArgs(repo, count) }),
+    issue: ['issue', 'create', '--repo', repo, '--title', ideaTitle(typed), '--body', body, '--label', 'idea', ...(label ? ['--label', label] : []), ...(count ? ['--label', starName(count)] : [])],
   };
 }
 
@@ -181,7 +184,7 @@ export function ideaArgs({ repo, isPrivate, text, kind, part, modules }) {
  */
 async function makeIssue(account, args) {
   try {
-    for (const label of [args.label, args.kind].filter(Boolean)) {
+    for (const label of [args.label, args.kind, args.stars].filter(Boolean)) {
       await gh(label, account).catch((e) => {
         // Exists already: leave it as it is.
         if (!/already exists/i.test(e.stderr || e.message)) throw e;

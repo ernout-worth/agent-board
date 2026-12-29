@@ -6,7 +6,7 @@ const HEADS = {
   // The screen Input keeps the id and the address of the tab Feedback.
   feedback: {
     title: 'Input',
-    text: (name) => `Everything you and the users of ${name} want from it: ideas, feedback and bug reports, in one list. The lead reads the list from the top.`,
+    text: (name) => `Everything you and the users of ${name} want from it: ideas, feedback and bug reports, in one list. Your stars set the order, and the lead reads the list from the top.`,
     source: 'Source: the issues with the label feedback or idea.',
   },
   adr: {

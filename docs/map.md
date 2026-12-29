@@ -87,9 +87,9 @@ Een eigen plek op het bord, boven de projecten, met in de balk het getal van wat
 - never: Voegt samen of keurt goed.
 
 ## Feedback
-Het scherm Input: de meldingen uit de app van een project en wat de gebruiker zelf toevoegt, in één lijst met drie soorten: idee, feedback en bug. Bovenaan wat nieuw is, dan wat geaccepteerd of onderweg is, en opgevouwen Klaar en Afgewezen. De lijst is te filteren op soort en module. De gebruiker accepteert of wijst een melding af (met reden), bepaalt de volgorde van de geaccepteerde meldingen en maakt met één klik een ticket op Board (hetzelfde issue, label status:ticket). Met de knop Add voegt hij een idee, feedback of bug toe; van wat hij zelf toevoegde maakt hij met één klik een ticket (IDEA-<nummer>, in de baan van zijn epic). Alleen als de repository besloten is, ook als de lijst leeg is.
+Het scherm Input: de meldingen uit de app van een project en wat de gebruiker zelf toevoegt, in één lijst met drie soorten: idee, feedback en bug. Bovenaan wat nog geen sterren heeft, dan op sterren (drie eerst), en opgevouwen Klaar en Afgewezen. De gebruiker geeft één, twee of drie sterren; die staan als label op het issue. De lijst is te filteren op soort en module. De gebruiker accepteert of wijst een melding af (met reden), en maakt met één klik een ticket op Board (hetzelfde issue, label status:ticket). Met de knop Add voegt hij een idee, feedback of bug toe; van wat hij zelf toevoegde maakt hij met één klik een ticket (IDEA-<nummer>, in de baan van zijn epic). Alleen als de repository besloten is, ook als de lijst leeg is.
 - place: in Pagina van het bord
-- technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, src/private-only.mjs, public/input.js, public/feedback-tab.js
+- technical: src/feedback.mjs, src/ideas.mjs, src/order.mjs, src/stars.mjs, src/private-only.mjs, public/input.js, public/feedback-tab.js
 - never: Toont meldingen of ideeën van een openbare repository.
 - from Gebruiker: een nieuw idee, feedback of bug [D]
 - stories: AB

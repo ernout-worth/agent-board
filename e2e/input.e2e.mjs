@@ -45,7 +45,7 @@ test('what you add as a bug with a part stands in the list, and the filters narr
 test('a click that is refused says so on its row, and the keyboard stays on the button', async ({ page }) => {
   await page.route('**/api/projects/demo/feedback/*/accept', (route) => route.fulfill({ status: 409, body: 'GitHub did not answer.' }));
   await page.goto('/#/demo/feedback');
-  const row = page.locator('.in-new .in-row').last();
+  const row = page.locator('.in-unrated .in-row.to-accept').last();
   const accept = row.getByRole('button', { name: 'Accept' });
   await accept.focus();
   await page.keyboard.press('Enter');
@@ -66,7 +66,7 @@ test('after an action and after a redraw the keyboard keeps its place in the lis
     await route.fulfill({ response: res, json: data });
   });
   await page.goto('/#/demo/feedback');
-  const first = page.locator('.in-new .in-row').first();
+  const first = page.locator('.in-unrated .in-row.to-accept').first();
   await first.getByRole('button', { name: 'Accept' }).focus();
   await page.keyboard.press('Enter');
   await expect(first.locator('.in-name')).toBeFocused();
@@ -77,4 +77,21 @@ test('after an action and after a redraw the keyboard keeps its place in the lis
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(row.locator('.muted').first()).not.toHaveText(was);
   await expect(row.locator('.in-name')).toBeFocused();
+});
+
+test('with the keyboard only: two stars are heard as "2 stars", and the row moves to "By your stars"', async ({ page }) => {
+  // The demo is shared by the two widths, so each one gives its stars to a row of its own.
+  const name = test.info().project.name === 'narrow' ? 'A weekly summary email' : 'Search should remember my last query';
+  await page.goto('/#/demo/feedback');
+  const stars = page.getByRole('group', { name: `Stars for ${name}`, exact: true });
+  const two = stars.getByRole('button', { name: '2 stars', exact: true });
+  if ((await two.getAttribute('aria-pressed')) !== 'true') {
+    await two.focus();
+    await page.keyboard.press('Enter');
+  }
+  await expect(two).toHaveAttribute('aria-pressed', 'true');
+  await expect(two).toBeFocused();
+  await expect(page.locator('#said')).toContainText('2 stars for #');
+  await expect(page.locator('.in-rated .in-row').filter({ hasText: name })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });

@@ -1,9 +1,10 @@
 // Turns GitHub issues, pull requests, sessions and review reports into board cards.
 // Pure functions only: no network, no disk. The tests cover this file.
-import { isLoneFeedback, isTicket } from './feedback.mjs';
+import { isFeedback, isLoneFeedback, isTicket } from './feedback.mjs';
 import { isIdea, isLoneIdea } from './ideas.mjs';
 import { mapWithModules, partsOf } from '../public/parts.js';
 import { roleOf } from './session-titles.mjs';
+import { starsOf } from './stars.mjs';
 import { briefTurn, ticketTurn } from './turns.mjs';
 
 export const COLUMNS = [
@@ -245,6 +246,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         url: issue.url,
         body: issue.body,
         labels: issue.labels,
+        // What came from Input keeps its stars: its panel shows them.
+        ...((isFeedback(issue) || isIdea(issue)) && starsOf(issue.labels) && { stars: starsOf(issue.labels) }),
         column,
         leftOpen: issue.state === 'OPEN' && pr?.state === 'MERGED',
         closedOpenPr: issue.state === 'CLOSED' && pr?.state === 'OPEN',
