@@ -83,7 +83,7 @@ const d = (mapText) => ({ name: 'Demo', repo: 'o/r', map: mapText == null ? null
 const ui = (part = '') => ({ ic: () => '', href: (r) => `#/${r.project}/${r.view}/${r.item}`, ago: () => '', folds: {}, requests: [], req: null, part });
 const page = (heads, part, mapText = MAP) => docsHtml(d(mapText), { project: 'demo' }, tab(heads), null, '', ui(part));
 const options = (html) => [...(/<select id="part-filter">(.*?)<\/select>/.exec(html)?.[1].matchAll(/>([^<]+)<\/option>/g) ?? [])].map((m) => m[1]);
-const shown = (html) => [...html.matchAll(/<strong><a href="[^"]*">([^<]*)<\/a>/g)].map((m) => m[1]);
+const shown = (html) => [...html.matchAll(/<strong><a href="[^"]*"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
 
 test('the filter lists the modules in the order of the map', () => {
   assert.deepEqual(options(page(['Part: Cart'])), ['All parts', 'Checkout', 'Cart', 'Catalogue', 'Accounts', 'Mail', 'Whole product']);

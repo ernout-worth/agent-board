@@ -1,4 +1,4 @@
-import { isWithdrawn } from '../public/request.js';
+import { statusKind } from '../public/request.js';
 import { plainText, shortOf } from './short.mjs';
 
 // The documents of a project that get a tab of their own (ADR, Design system), read from the default branch.
@@ -35,18 +35,36 @@ export function conventionsText(found) {
 
 /** The first `# ` heading, otherwise the file's name. */
 export const titleOf = (text, name) => text?.match(/^# +(.+?) *#*\s*$/m)?.[1].trim() || name;
-/** The `Status:` line, without the `*` or `_` around it. */
-export const statusOf = (text) => text?.match(/^[ \t]*[*_]*Status[*_]*[ \t]*:[*_]*[ \t]*(.+)$/im)?.[1].replace(/[*_]/g, '').trim() || null;
+const STATUS_LINE = /^[ \t]*[*_]*Status[*_]*[ \t]*:[*_]*[ \t]*(.+)$/im;
+const linesOf = (text) => text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
 
-// How a status starts when the document holds: "accepted", "decided" or "in force", in English or Dutch.
-const HOLDS = /^(accepted|decided|in force|geaccepteerd|aanvaard|aangenomen|besloten|vastgesteld|van kracht|geldig)\b/i;
-const DENIED = /\b(not|against|niet)\b/i;
-/** 'withdrawn', 'holds', or null: a status the board does not know (or none), one that says both, and one with "not" or "against" in it. Then the card shows the words of the file. */
-export function statusKind(status) {
-  const holds = HOLDS.test(status ?? '');
-  if (DENIED.test(status ?? '') || (holds && isWithdrawn(status))) return null;
-  return isWithdrawn(status) ? 'withdrawn' : holds ? 'holds' : null;
+/** Where the status stands under a `## Status` heading: the index of the first line of text below it, or -1. */
+function underHeading(lines) {
+  let fence = false;
+  let below = false;
+  for (const [i, line] of lines.entries()) {
+    const t = line.trim();
+    if (/^(```|~~~)/.test(t)) { if (below) return -1; fence = !fence; continue; }
+    if (fence || (below && !t)) continue;
+    if (below) return /^(#{1,6}\s|\||[-*_]{3,}$)/.test(t) ? -1 : i;
+    below = /^##[ \t]+Status[ \t#]*$/i.test(line);
+  }
+  return -1;
 }
+
+/** The `Status:` line, otherwise the first line under `## Status`, without the `*` or `_` around it. */
+export function statusOf(text) {
+  if (!text) return null;
+  let found = text.match(STATUS_LINE)?.[1];
+  if (found === undefined) {
+    const lines = linesOf(text);
+    found = lines[underHeading(lines)]?.trim().replace(/^([-*+>]|\d+[.)])\s+/, '');
+  }
+  return found?.replace(/[*_]/g, '').trim() || null;
+}
+
+// What a status means is said in one place, for the mark here and for the buttons on the page.
+export { statusKind };
 
 const isDoc = (name) => /\.md$/i.test(name) && name.toLowerCase() !== 'readme.md';
 
@@ -60,7 +78,10 @@ const isMeta = (t) => {
 /** The first paragraph of plain text after the title, without markup, cut at about 200 characters at a word. Headings, tables, lists, quotes, code, comments and `Key: value` lines at the start of a paragraph are skipped. */
 export function summaryOf(text) {
   if (!text) return null;
-  const lines = text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
+  const lines = linesOf(text);
+  // A status under its own heading is not the description. A `Status:` line is dropped further on, as a `Key: value` line.
+  const status = STATUS_LINE.test(text) ? -1 : underHeading(lines);
+  if (status >= 0) lines[status] = '';
   const title = lines.findIndex((l) => /^# +\S/.test(l));
   let fence = false;
   let para = [];
