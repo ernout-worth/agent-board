@@ -169,8 +169,11 @@ async function showWritten(project, ask) {
   clearTimeout(timer);
 }
 
-/** `asked` is what a click just asked GitHub for, in place of a reading; see `askFresh`. `send` gets the pull requests auto-fix has to ask a fix for. */
-async function projectData(project, force, wait, asked = null, send = new Map()) {
+/**
+ * `asked` is what a click just asked GitHub for, in place of a reading; see `askFresh`. `send` gets the pull requests auto-fix has to ask a fix for,
+ * and `unreadReports`, by pull request, the line about a review report that can't be read: for a click, not for the page.
+ */
+async function projectData(project, force, wait, asked = null, send = new Map(), unreadReports = new Map()) {
   const startedAt = Date.now();
   const [gh, local] = await Promise.all([
     // Only the page asks a project's data with `force`: its Refresh button.
@@ -178,6 +181,7 @@ async function projectData(project, force, wait, asked = null, send = new Map())
     demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
+  for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
   const problems = [...local.problems];
   const notices = [];
   // Each reading of the project looks whether their file was changed outside the board.
@@ -189,7 +193,8 @@ async function projectData(project, force, wait, asked = null, send = new Map())
   if (until) problems.push(`${LIMIT}: the board asks again at ${clock(until)}. ${gh.readAt ? `What you see of GitHub was read at ${clock(gh.readAt)}.` : 'Nothing of this project has been read from GitHub yet.'}`);
   else if (gh.error) problems.push(gh.error);
   const mapUnread = gh.data?.mapUnread ?? null;
-  if (mapUnread) problems.push(mapUnread);
+  // A line about a file stops no click, and the map is such a file: `problems` holds only what stops all of them.
+  if (mapUnread) notices.push(mapUnread);
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], baselines = null, releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
@@ -203,7 +208,7 @@ async function projectData(project, force, wait, asked = null, send = new Map())
   notices.unshift(...(local.notices ?? []));
   // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
   const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null, ownTickets: demo ? demo.ownTickets(project.id) : null,
-    blocked: !demo && unreadFor({ problems, mapUnread }), failed: await stuckOf(project) });
+    blocked: !demo && problems.length > 0, failed: await stuckOf(project) });
   notices.push(...fixing.notices);
   // Before any click or request of this round can write over a request that was sent (D95).
   if (!demo) notices.push(...(await noteSent(here, project.id, local.fixes)));
@@ -341,9 +346,6 @@ function inLine(key, click) {
   return done;
 }
 
-/** What could not be read and stops a request of the board, as it stops a click: a map that can't be read does not (as in `act`). */
-const unreadFor = (data) => data.problems.some((p) => p !== data.mapUnread);
-
 // Why the last try for a pull request made no request, per project. Kept here, and on disk for `status`.
 const stuck = new Map();
 async function stuckOf(project) {
@@ -378,7 +380,7 @@ async function askBack(project, number) {
   const send = new Map();
   const data = await projectData(project, false, false, asked, send);
   const what = send.get(number);
-  if (!demo && unreadFor(data)) return 'unread';
+  if (!demo && data.problems.length) return 'unread';
   if (!what) return null;
   const card = data.cards.find((c) => c.pr?.number === number);
   const fix = what.send?.request ?? boardRequest(card, what);
@@ -402,7 +404,7 @@ async function autoRound() {
         if (!project.repo || (!auto.fix.on && !auto.merge.on)) continue;
         const send = new Map();
         const data = await projectData(project, false, true, null, send);
-        if (!demo && unreadFor(data)) continue;
+        if (!demo && data.problems.length) continue;
         // What has nothing to send any more stays for no reason.
         for (const number of Object.keys(await stuckOf(project))) if (!send.has(Number(number))) await setStuck(project, number, null);
         for (const number of send.keys()) await inLine(`${project.id}/${number}`, () => sendBack(project, number)).catch((e) => console.error(`The board could not send PR #${number} of ${project.id} back:`, e.message));
@@ -423,12 +425,14 @@ async function act(project, number, action, body) {
     if (action === 'withdraw' || (action === 'answer' && limitUntil(project.account))) asked = { ...(await fromGitHub(project, false)), error: null, stale: true };
     else asked = await askFresh(project, (repo, account) => readPull(repo, account, number));
   }
-  const data = await projectData(project, false, false, asked);
-  // A map that could not be read changes nothing about a pull request, so it stops no click.
+  const unreadReports = new Map();
+  const data = await projectData(project, false, false, asked, new Map(), unreadReports);
   const local = action === 'withdraw' || action === 'answer';
   // Nor does a used up limit stop what stays on this computer.
-  const stops = data.problems.find((p) => p !== data.mapUnread && !(local && p.startsWith(LIMIT)));
+  const stops = data.problems.find((p) => !(local && p.startsWith(LIMIT)));
   if (stops && !demo) throw new Refused(stops);
+  // A file that can't be read stops only what needs it: the review report of this pull request.
+  if (unreadReports.has(number)) throw new Refused(unreadReports.get(number));
   const card = data.cards.find((x) => x.pr?.number === number);
   if (!card) throw new Refused(`PR #${number} is not on this board.`);
   const { pr, report } = card;

@@ -142,8 +142,8 @@ test('writeChoice never replaces a file, and finishChoice changes only the statu
     await writeFile(join(root, 'data', 'demo', 'choices', '8.json'), JSON.stringify({ n: 8, q: 'No options here' }));
     const read = await readChoiceFiles(root, 'demo');
     assert.equal(read.choices.length, 2);
-    assert.deepEqual(read.problems.map((p) => p.replace(/: Unexpected.*|: .* is not valid JSON.*/, '')), ['Choice 7.json is not valid JSON', 'Choice 8.json has no number, question or options, so it is not shown']);
-    assert.deepEqual((await readChoiceFiles(root, 'none')).problems, [], 'no folder is not a problem');
+    assert.deepEqual(read.unread.map((p) => p.replace(/: .*/, '')), ['Choice 7.json is not valid JSON', 'Choice 8.json has no number, question or options, so it is not shown']);
+    assert.deepEqual((await readChoiceFiles(root, 'none')).unread, [], 'no folder is not a problem');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -267,7 +267,7 @@ test('the lead is told of the choices that wait and how long they have, a done o
   assert.doesNotMatch(statusText({ name: 'Demo', cards: [], columns: [], choices: [] }), /Choices on the board/);
 });
 
-test('a choice file the board cannot read is one of the problems of the project, where readLocal puts what it could not read', async () => {
+test('a choice file the board cannot read is one of the lines of the project, where readLocal puts what it could not read, and stops no click', async () => {
   const root = await mkdtemp(join(tmpdir(), 'board-choices-'));
   const was = process.env.AGENT_BOARD_SESSIONS;
   process.env.AGENT_BOARD_SESSIONS = join(root, 'no-sessions');
@@ -275,14 +275,15 @@ test('a choice file the board cannot read is one of the problems of the project,
     const { readLocal } = await import('../src/project.mjs');
     const project = { id: 'demo', name: 'Demo', dir: join(root, 'nowhere') };
     await writeChoice(root, 'demo', choiceFrom(GOOD));
-    assert.deepEqual((await readLocal(project, root)).problems, []);
+    assert.deepEqual((await readLocal(project, root)).notices, []);
     await writeFile(join(root, 'data', 'demo', 'choices', '5.json'), '{ broken');
     const local = await readLocal(project, root);
     assert.deepEqual(local.choices.map((c) => c.n), [1], 'the good one still shows');
-    assert.equal(local.problems.length, 1);
-    assert.match(local.problems[0], /^Choice 5\.json is not valid JSON/);
+    assert.deepEqual(local.problems, [], 'nothing that stops a click');
+    assert.equal(local.notices.length, 1);
+    assert.match(local.notices[0], /^Choice 5\.json is not valid JSON/);
     // The overview says it, next to the rows it could read.
-    const part = waitingPart({ id: 'demo', name: 'Demo', cards: [], briefs: [], chats: [], choices: choicesOnPage(local.choices), problems: local.problems });
+    const part = waitingPart({ id: 'demo', name: 'Demo', cards: [], briefs: [], chats: [], choices: choicesOnPage(local.choices), problems: local.problems, notices: local.notices });
     assert.match(overviewHtml({ projects: [part] }), /Not everything could be read: Choice 5\.json/);
   } finally {
     if (was === undefined) delete process.env.AGENT_BOARD_SESSIONS; else process.env.AGENT_BOARD_SESSIONS = was;
