@@ -1,6 +1,6 @@
-// The screen Input: accept, reject, order and make a ticket, the filters, and the panel "Add". What it draws is in input.js.
+// The screen Input: accept, reject, make a ticket and give stars, the filters, and the panel "Add". What it draws is in input.js.
 import { partChosen } from './docs-tab.js';
-import { acceptedReports, addHtml, inputHtml, SHOWN } from './input.js';
+import { addHtml, inputHtml, SHOWN } from './input.js';
 import { mapWithModules } from './parts.js';
 import { $, ago, href, ic, keeps, load, render, route, state } from './shared.js';
 
@@ -12,7 +12,7 @@ let adding = null; // the project whose panel is open
 // What the bar shows, per project, as long as the page is, and what was said after something was added.
 const shownOf = new Map();
 const shownFor = (project) => shownOf.get(project) ?? shownOf.set(project, { kind: '', more: new Set(), unfolded: new Set(), notice: null }).get(project);
-const holds = (x) => x.busy || x.text.trim() || x.part || x.kind !== 'idea';
+const holds = (x) => x.busy || x.text.trim() || x.part || x.stars || x.kind !== 'idea';
 keeps(() => Boolean(fbDraft.busy || fbDraft.reason.trim() || [...drafts.values()].some(holds)));
 export const drawFeedback = (d, r) => {
   const { kind, more, unfolded, notice } = shownFor(d.id);
@@ -27,7 +27,7 @@ function drawAdd(focus) {
 
 function openAdd() {
   adding = state.data.id;
-  if (!drafts.has(adding)) drafts.set(adding, { kind: 'idea', text: '', part: '', busy: false, error: null });
+  if (!drafts.has(adding)) drafts.set(adding, { kind: 'idea', text: '', part: '', stars: 0, busy: false, error: null });
   shownFor(adding).notice = null;
   drawAdd();
   $('add').showModal();
@@ -51,14 +51,14 @@ async function send() {
   Object.assign(draft, { busy: true, error: null, unknown: false });
   drawAdd();
   try {
-    const res = await fetch(`/api/projects/${project}/ideas`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: draft.kind, text: draft.text, part: draft.part }) });
+    const res = await fetch(`/api/projects/${project}/ideas`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: draft.kind, text: draft.text, part: draft.part, stars: draft.stars }) });
     if (!res.ok) throw new Error(await res.text());
     // The answer is also on screen, above the list: "the lead was not told" must not go unseen.
     const { message } = await res.json();
     $('said').textContent = message;
     shownFor(project).notice = message;
-    // What was added comes after the reports, so it is not left behind "Show more".
-    shownFor(project).more.add('open');
+    // What was added is not left behind "Show more".
+    for (const group of ['unrated', 'rated']) shownFor(project).more.add(group);
     drafts.delete(project);
   } catch (e) {
     // No answer is not a refusal: the issue may be on GitHub already.
@@ -90,31 +90,43 @@ function backTo(n, was) {
   ($('view').querySelector(`#input-row-${next ?? n}`) ?? $('view').querySelector('#input-add'))?.focus();
 }
 
-/** Accept, reject, make a ticket of, or reorder report `n`. The server checks everything again on fresh GitHub data. */
+/** Accept, reject, make a ticket of, or give stars to report `n`. The server checks everything again on fresh GitHub data. */
 async function feedbackAct(n, path, body, focus) {
   if (fbDraft.busy) return;
   const was = placeOf(n);
   const control = document.activeElement?.id;
   let refused = false;
+  // Stars leave a rejection you are typing on another row as it is.
+  const stars = 'stars' in body;
   fbDraft.busy = true;
   fbDraft.error = null;
   fbDraft.notice = null;
+  delete fbDraft.retry;
   render();
   try {
     const res = await fetch(`/api/projects/${state.data.id}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) throw new Error(await res.text());
     $('said').textContent = (await res.json()).message;
-    fbDraft = { rejecting: null, reason: '', error: null, notice: null, busy: false };
+    if (stars) fbDraft.busy = false;
+    else fbDraft = { rejecting: null, reason: '', error: null, notice: null, busy: false };
   } catch (e) {
     refused = true;
     fbDraft.busy = false;
     const msg = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
-    if (fbDraft.rejecting != null) fbDraft.error = msg;
+    if (stars) Object.assign(fbDraft, { notice: e instanceof TypeError ? msg : `The stars were not saved: ${msg}`, at: n, retry: body.stars });
+    else if (fbDraft.rejecting != null) fbDraft.error = msg;
     else Object.assign(fbDraft, { notice: msg, at: n });
   }
   await load();
   render();
-  if (focus) return $('view').querySelector(focus)?.focus();
+  if (focus) {
+    // The row moved to another group, maybe behind "Show more": show it, so the keyboard stays on it.
+    if (stars && !$('view').querySelector(focus)) {
+      for (const group of ['unrated', 'rated']) shownFor(state.data.id).more.add(group);
+      render();
+    }
+    return $('view').querySelector(focus)?.focus();
+  }
   // Not when you have gone on to something else in the meantime.
   if (document.activeElement && document.activeElement !== document.body) return;
   // Refused: back to the button you pressed, next to what went wrong.
@@ -124,15 +136,6 @@ async function feedbackAct(n, path, body, focus) {
   // On a small screen the message under the buttons can fall just outside.
   if (refused) $('view').querySelector('.in-row > .notice')?.scrollIntoView({ block: 'nearest' });
 }
-// All accepted reports, also those a filter or "Show more" leaves out: the saved order holds every one.
-const allAccepted = () => acceptedReports(state.data?.feedback?.items ?? []);
-const seenAccepted = () => [...$('view').querySelectorAll('[data-fb-list] > .fb-item')].map((li) => Number(li.dataset.n));
-const moved = (list, n, to) => {
-  const out = list.filter((x) => x !== n);
-  out.splice(to, 0, n);
-  return out;
-};
-
 $('view').addEventListener('click', (e) => {
   if (e.target.closest('[data-in-add]')) return openAdd();
   const kind = e.target.closest('[data-in-kind]');
@@ -158,6 +161,20 @@ $('view').addEventListener('click', (e) => {
     } else render();
     return $('input-kind-all')?.focus();
   }
+  // A click on the number it has takes the stars away.
+  const star = e.target.closest('[data-star]');
+  if (star) {
+    const n = Number(star.dataset.n);
+    const k = Number(star.dataset.star);
+    const has = state.data.feedback.items.find((x) => x.number === n)?.stars;
+    return feedbackAct(n, `feedback/${n}/stars`, { stars: has === k ? 0 : k }, `#input-star-${k}-${n}`);
+  }
+  const again = e.target.closest('[data-star-again]');
+  if (again) {
+    const n = Number(again.dataset.n);
+    const stars = Number(again.dataset.starAgain);
+    return feedbackAct(n, `feedback/${n}/stars`, { stars }, `#input-star-${stars || 1}-${n}`);
+  }
   const idea = e.target.closest('[data-idea-ticket]');
   if (idea) return feedbackAct(Number(idea.dataset.n), `ideas/${Number(idea.dataset.n)}/ticket`, {});
   const fb = e.target.closest('[data-fb]');
@@ -169,15 +186,6 @@ $('view').addEventListener('click', (e) => {
       fbDraft = { rejecting: act === 'reject' ? n : null, reason: '', error: null, notice: null, busy: false };
       render();
       return $('view').querySelector(act === 'reject' ? '#fb-reason' : `#input-reject-${n}`)?.focus();
-    }
-    if (act === 'up' || act === 'down') {
-      // Past the next report you see, so a click always shows.
-      const seen = seenAccepted();
-      const at = seen.indexOf(n);
-      const to = act === 'up' ? at - 1 : at + 1;
-      const other = act === 'up' ? 'down' : 'up';
-      const list = allAccepted();
-      return feedbackAct(n, 'feedback/order', { order: moved(list, n, list.indexOf(seen[to])) }, `[data-fb="${to === 0 || to === seen.length - 1 ? other : act}"][data-n="${n}"]`);
     }
   }
 });
@@ -193,38 +201,17 @@ $('view').addEventListener('toggle', (e) => {
   const id = e.target.dataset?.inFold;
   if (id) shownFor(state.data.id).unfolded[e.target.open ? 'add' : 'delete'](id);
 }, true);
-// Dragging inside Accepted. The buttons do the same for the keyboard.
-let dragging = null;
-$('view').addEventListener('dragstart', (e) => {
-  const li = e.target.closest?.('[data-fb-list] > .fb-item');
-  if (!li) return;
-  dragging = Number(li.dataset.n);
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', String(dragging));
-  li.classList.add('dragging');
-});
-$('view').addEventListener('dragover', (e) => {
-  const li = dragging != null && e.target.closest?.('[data-fb-list] > .fb-item');
-  if (!li) return;
-  e.preventDefault();
-  for (const x of $('view').querySelectorAll('.over')) x.classList.remove('over');
-  li.classList.add('over');
-});
-$('view').addEventListener('dragend', () => {
-  dragging = null;
-  for (const x of $('view').querySelectorAll('.over, .dragging')) x.classList.remove('over', 'dragging');
-});
-$('view').addEventListener('drop', (e) => {
-  const li = dragging != null && e.target.closest?.('[data-fb-list] > .fb-item');
-  if (!li) return;
-  e.preventDefault();
-  const list = allAccepted();
-  const [n, to] = [dragging, list.indexOf(Number(li.dataset.n))];
-  dragging = null;
-  if (n !== Number(li.dataset.n)) feedbackAct(n, 'feedback/order', { order: moved(list, n, to) }, `.fb-item[data-n="${n}"] .in-name`);
-});
 $('view').addEventListener('input', (e) => {
   if (e.target.id === 'fb-reason') fbDraft.reason = e.target.value;
+});
+
+$('add').addEventListener('click', (e) => {
+  const star = e.target.closest('[data-add-star]');
+  const draft = drafts.get(adding);
+  if (!star || !draft || draft.busy) return;
+  const k = Number(star.dataset.addStar);
+  draft.stars = draft.stars === k ? 0 : k;
+  drawAdd(`add-star-${k}`);
 });
 
 const typed = (e) => {

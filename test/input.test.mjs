@@ -45,13 +45,13 @@ const rows = (html, group) => {
 const row = (html, n) => html.split('<li class="in-row').find((s) => s.includes(`data-n="${n}"`)).split('</li>')[0];
 const tagOf = (html, n) => /<span class="in-kind"><span class="tag">(\w+)</.exec(row(html, n))[1];
 
-test('reports and ideas come out as one list: new, then accepted or on its way, then Done and Rejected, each with its kind', () => {
+test('reports and ideas come out as one list: what has no stars newest first, then Done and Rejected, each with its kind', () => {
   assert.deepEqual(list().items.map((x) => [x.number, x.column, x.type]), [
-    [1, 'new', 'bug'], [2, 'new', 'feedback'], [3, 'accepted', 'feedback'], [4, 'accepted', 'idea'], [5, 'accepted', 'feedback'], [7, 'progress', 'feedback'], [6, 'done', 'bug'], [8, 'rejected', 'idea'],
+    [7, 'progress', 'feedback'], [5, 'accepted', 'feedback'], [4, 'accepted', 'idea'], [3, 'accepted', 'feedback'], [2, 'new', 'feedback'], [1, 'new', 'bug'], [6, 'done', 'bug'], [8, 'rejected', 'idea'],
   ]);
   const html = page();
   assert.match(html, /<h1>Input<\/h1><p>Everything you and the users of Demo want from it/);
-  assert.deepEqual(['new', 'open', 'done', 'rejected'].map((g) => rows(html, g)), [[1, 2], [3, 4, 5, 7], [6], [8]]);
+  assert.deepEqual(['unrated', 'rated', 'done', 'rejected'].map((g) => rows(html, g)), [[7, 5, 4, 3, 2, 1], [], [6], [8]]);
   assert.deepEqual([1, 2, 4, 5, 6].map((n) => tagOf(html, n)), ['Bug', 'Feedback', 'Idea', 'Feedback', 'Bug']);
   assert.match(row(html, 1), /From the app, page Order · then/);
   assert.match(row(html, 4), /Your idea · then/);
@@ -79,7 +79,7 @@ test('Ideas, Feedback, Bugs and Part narrow the list, and the numbers in the bar
   assert.deepEqual(bar(page()), ['All 6*', 'Ideas 1', 'Feedback 4', 'Bugs 1']);
   assert.deepEqual(numbers(page({ kind: 'idea' })), [4, 8]);
   assert.deepEqual(numbers(page({ kind: 'bug' })), [1, 6]);
-  assert.deepEqual(numbers(page({ kind: 'feedback' })), [2, 3, 5, 7]);
+  assert.deepEqual(numbers(page({ kind: 'feedback' })), [7, 5, 3, 2]);
   assert.deepEqual(numbers(page({ part: 'm:Checkout' })), [1]);
   assert.deepEqual(numbers(page({ kind: 'idea', part: 'm:Shop' })), [4]);
   assert.deepEqual(bar(page({ kind: 'bug', part: 'm:Checkout' })), ['All 6', 'Ideas 1', 'Feedback 4', 'Bugs 1*']);
@@ -92,16 +92,9 @@ test('Ideas, Feedback, Bugs and Part narrow the list, and the numbers in the bar
 
 test('a group shows its first rows and counts the rest', () => {
   const many = list(Array.from({ length: SHOWN + 3 }, (_, i) => report(100 + i)));
-  assert.equal(rows(page({}, many), 'new').length, SHOWN);
-  assert.match(page({}, many), /data-in-more="new">Show 3 more</);
-  assert.equal(rows(page({ more: new Set(['new']) }, many), 'new').length, SHOWN + 3);
-});
-
-test('an arrow never moves past a report that is behind "Show more"', () => {
-  const many = list(Array.from({ length: SHOWN + 2 }, (_, i) => report(100 + i, ['status:accepted'])));
-  const down = (html) => /data-fb="down" data-n="\d+"( disabled)?/.exec(row(html, 100 + SHOWN - 1))[1];
-  assert.equal(down(page({}, many)), ' disabled');
-  assert.equal(down(page({ more: new Set(['open']) }, many)), undefined);
+  assert.equal(rows(page({}, many), 'unrated').length, SHOWN);
+  assert.match(page({}, many), /data-in-more="unrated">Show 3 more</);
+  assert.equal(rows(page({ more: new Set(['unrated']) }, many), 'unrated').length, SHOWN + 3);
 });
 
 test('a very long line in a report does not hold up the board or the page', () => {
@@ -156,7 +149,7 @@ async function sent(run, answer = { ok: true, message: 'Done.' }) {
 test('every action of today is on its row and goes the same way', async () => {
   const html = page();
   assert.match(row(html, 1), /data-fb="accept" data-n="1">Accept<[\s\S]*data-fb="reject" data-n="1">Reject</);
-  assert.match(row(html, 3), /data-fb="up" data-n="3" disabled[\s\S]*data-fb="down" data-n="3"[\s\S]*data-fb="ticket" data-n="3">Make ticket<[\s\S]*data-fb="reject" data-n="3"/);
+  assert.match(row(html, 3), /data-fb="ticket" data-n="3">Make ticket<[\s\S]*data-fb="reject" data-n="3"/);
   assert.match(row(html, 4), /data-idea-ticket data-n="4">Make ticket</);
   assert.doesNotMatch(row(html, 7), /data-fb=|data-idea-ticket/);
   assert.match(page({ fb: { rejecting: 1, reason: 'Not "now"' } }), /data-fb-form="1">[\s\S]*value="Not &quot;now&quot;"[\s\S]*write no names/);
@@ -178,28 +171,18 @@ test('every action of today is on its row and goes the same way', async () => {
   ]);
 });
 
-test('an arrow moves a report past the next one you see, and the saved order keeps the ones a filter hides', async () => {
-  state.data = { id: 'demo', feedback: list([report(1, ['status:accepted']), report(2, ['status:accepted', 'kind:bug']), report(3, ['status:accepted'])]) };
-  // With "Feedback" chosen the page shows 1 and 3.
-  element('view').querySelectorAll = () => [1, 3].map((n) => ({ dataset: { n: String(n) } }));
-  const calls = await sent(() => click('view', '[data-fb]', { fb: 'down', n: '1' }));
-  element('view').querySelectorAll = () => [];
-  assert.deepEqual(calls, [['/api/projects/demo/feedback/order', { order: [2, 3, 1] }]]);
-});
-
 test('the buttons of the bar, "Show more" and "Show all" change what the page draws', async () => {
   const d = { ...D, id: 'demo', columns: [], feedback: list([...Array.from({ length: SHOWN + 1 }, (_, i) => report(100 + i, ['kind:bug'])), added(4)]) };
   state.data = d;
   const drawn = () => drawFeedback(d, R);
   await click('view', '[data-in-kind]', { inKind: 'idea' });
   assert.match(drawn(), /data-in-kind="idea" aria-pressed="true"/);
-  assert.deepEqual(rows(drawn(), 'open'), [4]);
-  assert.deepEqual(rows(drawn(), 'new'), []);
+  assert.deepEqual(rows(drawn(), 'unrated'), [4]);
   await click('view', '[data-in-all]');
   assert.match(drawn(), /data-in-kind="" aria-pressed="true"/);
-  assert.equal(rows(drawn(), 'new').length, SHOWN);
-  await click('view', '[data-in-more]', { inMore: 'new' });
-  assert.equal(rows(drawn(), 'new').length, SHOWN + 1);
+  assert.equal(rows(drawn(), 'unrated').length, SHOWN);
+  await click('view', '[data-in-more]', { inMore: 'unrated' });
+  assert.equal(rows(drawn(), 'unrated').length, SHOWN + 2);
 });
 
 test('"Add" sends the kind, the text and the part that were chosen; a refusal keeps them, and Cancel keeps nothing', async () => {
@@ -214,7 +197,7 @@ test('"Add" sends the kind, the text and the part that were chosen; a refusal ke
   assert.equal(element('add').open, true);
   assert.match(element('add').innerHTML, /<option>Checkout<\/option>/);
   const calls = await sent(() => fire('add', 'submit'), { ok: false, message: 'GitHub did not answer.' });
-  assert.deepEqual(calls, [['/api/projects/demo/ideas', { kind: 'bug', text: 'The mail is late', part: 'Checkout' }]]);
+  assert.deepEqual(calls, [['/api/projects/demo/ideas', { kind: 'bug', text: 'The mail is late', part: 'Checkout', stars: 0 }]]);
   assert.equal(element('add').open, true);
   assert.match(element('add').innerHTML, /This was not added[\s\S]*GitHub did not answer\./);
   assert.match(element('add').innerHTML, />The mail is late<\/textarea>/);
@@ -277,9 +260,9 @@ test('the panel keeps to the kind you chose, shows a failure after a second Esca
     await going;
   }, { ok: false, message: 'GitHub did not answer.' });
   assert.equal(element('add').open, true);
-  assert.equal(rows(drawFeedback(d, R), 'open').length, SHOWN);
+  assert.equal(rows(drawFeedback(d, R), 'unrated').length, SHOWN);
   await sent(() => fire('add', 'submit'));
-  assert.equal(rows(drawFeedback(d, R), 'open').length, SHOWN + 1);
+  assert.equal(rows(drawFeedback(d, R), 'unrated').length, SHOWN + 1);
 });
 
 test('"Show all" has no number when nothing is open', () => {
@@ -303,7 +286,7 @@ test('the name of a report is text on its row, not HTML', () => {
 });
 
 test('a filter that hides new reports says how many and which, with a button to show them', () => {
-  assert.match(page({ kind: 'idea' }), /This filter hides 2 reports that wait for you:<\/strong> “Report 1”, “Report 2”\.\s*<button type="button" class="quiet" id="input-show-hidden" data-in-all>/);
+  assert.match(page({ kind: 'idea' }), /This filter hides 2 reports that wait for you:<\/strong> “Report 2”, “Report 1”\.\s*<button type="button" class="quiet" id="input-show-hidden" data-in-all>/);
   assert.match(page({ kind: 'bug' }), /hides 1 report that waits for you:<\/strong> “Report 2”\./);
   assert.doesNotMatch(page(), /This filter hides/);
   const many = list(Array.from({ length: 5 }, (_, i) => report(i + 1)));
@@ -441,4 +424,72 @@ test('the demo has every kind that can be in a group, and the small project has 
   assert.deepEqual([made.type, made.body], ['bug', '**Part:** Checkout\n\nOffer a gift card']);
   const planner = d.other('planner').github();
   assert.equal(buildFeedback({ issues: planner.issues, isPrivate: planner.isPrivate }), null);
+});
+
+/* ---------- your stars ---------- */
+test('the order is what has no stars, newest first, then three, two and one; with the same stars your old order, then the newest', () => {
+  const day = (d) => ({ createdAt: `2026-12-${String(d).padStart(2, '0')}T00:00:00Z` });
+  const issues = [
+    report(1, ['stars:2'], day(1)), report(2, [], day(2)), report(3, ['stars:3'], day(3)), added(4, ['stars:1'], day(4)), added(5, [], day(5)),
+    report(6, ['status:accepted', 'stars:2'], day(6)), report(7, ['status:accepted', 'stars:2'], day(7)), report(8, ['status:accepted', 'stars:2'], day(8)),
+    report(9, ['stars:3'], { ...day(9), ...CLOSED }),
+  ];
+  const f = buildFeedback({ issues, isPrivate: true, order: [7, 6] });
+  assert.deepEqual(f.items.map((x) => x.number), [5, 2, 3, 7, 6, 8, 1, 4, 9]);
+  const html = page({}, f);
+  assert.deepEqual(rows(html, 'unrated'), [5, 2]);
+  assert.deepEqual(rows(html, 'rated'), [3, 7, 6, 8, 1, 4]);
+  assert.match(html, /aria-label="New, no stars yet"[\s\S]*aria-label="By your stars"/);
+});
+
+test('a row has three star buttons with a name; a new report with stars still has Accept; what is done only shows them', () => {
+  const f = list([report(1, ['stars:2']), report(2, ['stars:1'], CLOSED)]);
+  const one = row(page({}, f), 1);
+  assert.match(one, /role="group" aria-label="Stars for Report 1"/);
+  assert.deepEqual([...one.matchAll(/data-star="(\d)" data-n="1" aria-label="([^"]+)" aria-pressed="(\w+)"><span aria-hidden="true">(.)</g)].map((m) => m.slice(1)), [['1', '1 star', 'false', '★'], ['2', '2 stars', 'true', '★'], ['3', '3 stars', 'false', '☆']]);
+  assert.match(one, /data-fb="accept" data-n="1">Accept</);
+  assert.match(one, /^ to-accept/);
+  const done = row(page({}, f), 2);
+  assert.match(done, /role="img" aria-label="1 of 3 stars"/);
+  assert.doesNotMatch(done, /data-star/);
+  assert.match(page({ fb: { busy: true } }, f), /data-star="1" data-n="1"[^>]* disabled/);
+});
+
+test('a click on a star sends that number, and on the number it has it sends none', async () => {
+  state.data = { id: 'demo', feedback: list([report(1, ['stars:2'])]) };
+  const calls = await sent(async () => {
+    await click('view', '[data-star]', { star: '3', n: '1' });
+    await click('view', '[data-star]', { star: '2', n: '1' });
+  });
+  assert.deepEqual(calls, [['/api/projects/demo/feedback/1/stars', { stars: 3 }], ['/api/projects/demo/feedback/1/stars', { stars: 0 }]]);
+});
+
+test('stars that were not saved: the row says so, shows the stars it had and offers to try again', async () => {
+  const d = { ...D, id: 'unsaved', columns: [], feedback: list([report(1, ['stars:1']), report(2)]) };
+  state.data = d;
+  await click('view', '[data-fb]', { fb: 'reject', n: '2' });
+  await sent(() => click('view', '[data-star]', { star: '3', n: '1' }), { ok: false, message: 'GitHub did not answer.' });
+  const one = row(drawFeedback(d, R), 1);
+  assert.match(one, /role="alert">The stars were not saved: GitHub did not answer\. <button [^>]*data-star-again="3" data-n="1">Try again</);
+  assert.match(one, /aria-label="1 star" aria-pressed="true"/);
+  // A rejection that is being typed on another row stays.
+  assert.match(drawFeedback(d, R), /data-fb-form="2"/);
+  const calls = await sent(() => click('view', '[data-star-again]', { starAgain: '3', n: '1' }));
+  assert.deepEqual(calls, [['/api/projects/unsaved/feedback/1/stars', { stars: 3 }]]);
+  assert.doesNotMatch(drawFeedback(d, R), /stars were not saved/);
+  await click('view', '[data-fb]', { fb: 'cancel', n: '2' });
+});
+
+test('the panel "Add" asks how much you want it, sends the stars, and a second click takes them away', async () => {
+  state.data = { id: 'starred', map: { text: MAP }, feedback: list() };
+  await click('view', '[data-in-add]');
+  assert.match(element('add').innerHTML, /How much do you want it\?[\s\S]*Without stars it stands on top, under “New, no stars yet”/);
+  await click('add', '[data-add-star]', { addStar: '2' });
+  assert.match(element('add').innerHTML, /id="add-star-2" data-add-star="2" aria-label="2 stars" aria-pressed="true"/);
+  await click('add', '[data-add-star]', { addStar: '2' });
+  assert.doesNotMatch(element('add').innerHTML, /aria-pressed="true"/);
+  await click('add', '[data-add-star]', { addStar: '3' });
+  await fire('add', 'input', { id: 'add-text', value: 'A gift card' });
+  const calls = await sent(() => fire('add', 'submit'));
+  assert.equal(calls[0][1].stars, 3);
 });

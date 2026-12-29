@@ -186,6 +186,7 @@ Only a project with a private repository has ideas. A public one has none, and t
 - `watch` wakes you with `"kind": "idea"` (the user added it on the board): pick the open epic it fits from `epics`, run `after` with that number or `none`, start `watch` again and say in one line where it is now.
 - It fits no epic: `none`. There is never a new epic for an idea, and never a ticket: bringing an idea to the board is the user's button.
 - Too big for one ticket? Only when the user says so, write a brief for it.
+- The user gives stars on Input (labels `stars:1` to `stars:3` on the issue). When you pick what to offer the user next, read the list from the top: more stars come first. Never set or change a star yourself.
 - `node team.mjs status` lists the ideas that wait under "Ideas to sort", for a lead without `watch`.
 
 ## A request from the board

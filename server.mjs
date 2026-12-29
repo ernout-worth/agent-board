@@ -1,7 +1,7 @@
 // The board's local server. Listens on this computer only. Four things change something, after a
 // click on the page: merging a PR, writing down which findings must be fixed, deciding on a report
-// from the app (accept, or reject with a reason; the order of the accepted ones is saved here) and adding
-// an idea (an issue with the label idea, in a private repository only).
+// from the app (accept, or reject with a reason) and adding
+// an idea (an issue with the label idea, in a private repository only), and your stars (one label on the issue).
 // And the two switches per project, auto-fix and auto-merge: only the user sets them, on the page (src/auto.mjs).
 // The projects window also changes config.json, and Home can add a diagram file to a brief.
 // With auto-fix on, one timer asks the coder to fix what has to be fixed now (src/auto-fix.mjs): a request file, nothing on GitHub.
@@ -13,15 +13,15 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { answerRequest, approveRequest, fixInstructions, fixRequest, mergeBlocks, reviewedSignal, squashMessage } from './src/actions.mjs';
+import { answerRequest, approveRequest, fixInstructions, fixRequest, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
 import { buildBoard } from './src/board.mjs';
-import { buildFeedback, cleanOrder, feedbackColumn, cleanReason, feedbackBlocks, mergeOrder } from './src/feedback.mjs';
+import { buildFeedback, cleanReason, feedbackBlocks } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { giveReviewAnswer, readReviewAnswers, writeReviewAnswer } from './src/review-answers.mjs';
 import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from './src/requests.mjs';
-import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readIssue, readPrivate, readPull } from './src/github.mjs';
+import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readIssue, readPrivate, readPull, sortIdea } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, partLine } from './src/ideas.mjs';
@@ -29,7 +29,8 @@ import { mapWithModules } from './public/parts.js';
 import { readBriefs } from './src/local.mjs';
 import { designFile } from './src/designs.mjs';
 import { keepFixes, keepReports } from './src/rounds.mjs';
-import { readOrder, writeOrder } from './src/order.mjs';
+import { readOrder } from './src/order.mjs';
+import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
@@ -509,29 +510,12 @@ async function act(project, number, action, body) {
 
 const deciding = new Set();
 
-/** Accept or reject a report, or save the order of the accepted ones. Checked again here, on fresh GitHub data. */
+/** Accept or reject a report, or make a ticket of it. Checked again here, on fresh GitHub data. */
 async function decide(project, route, body) {
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
-  const entry = route.order || demo ? await fromGitHub(project, true) : await askFresh(project, (repo, account) => readIssue(repo, account, route.number));
+  const entry = demo ? await fromGitHub(project, true) : await askFresh(project, (repo, account) => readIssue(repo, account, route.number));
   if (entry.error) throw new Refused(entry.error);
   const { issues = [], isPrivate = false } = entry.data ?? {};
-  const reports = issues.filter((i) => i.labels.includes('feedback'));
-  const accepted = () => reports.filter((i) => feedbackColumn(i) === 'accepted').map((i) => i.number);
-
-  if (route.order) {
-    const blocked = privateOnly(isPrivate, 'feedback');
-    if (blocked) throw new Refused(blocked);
-    let order;
-    try {
-      order = mergeOrder(cleanOrder(body.order), accepted());
-    } catch (e) {
-      throw new Refused(e.message);
-    }
-    if (demo) demo.order = order;
-    else await writeOrder(here, project.id, order);
-    return { message: 'The order is saved on this computer.' };
-  }
-
   const { number, action } = route;
   const issue = issues.find((i) => i.number === number);
   const blocked = feedbackBlocks(action, issue, isPrivate);
@@ -550,12 +534,6 @@ async function decide(project, route, body) {
   try {
     if (demo) demo.decide(number, action, reason);
     else await decideFeedback(project, { isPrivate, number, action, reason, title: issue.title, labels: issue.labels });
-    // A report that became a ticket leaves the order of the accepted ones.
-    if (action === 'ticket') {
-      const left = (demo ? demo.order : await readOrder(here, project.id)).filter((n) => n !== number);
-      if (demo) demo.order = left;
-      else await writeOrder(here, project.id, left);
-    }
   } catch (e) {
     throw new Refused(e.message);
   } finally {
@@ -563,6 +541,30 @@ async function decide(project, route, body) {
   }
   if (!demo) await showWritten(project, (repo, account) => readIssue(repo, account, number));
   return { message: { accept: 'Accepted.', reject: 'Rejected. The reason is on the issue.', ticket: `Made a ticket: FB-${number} is on Board now.` }[action] };
+}
+
+/** Your stars on a report or on what you added: one label on its issue. Checked again here, on fresh GitHub data. */
+async function giveStars(project, number, body) {
+  if (!project.repo) throw new Refused('This project has no repository on GitHub.');
+  const entry = demo ? await fromGitHub(project, true) : await askFresh(project, (repo, account) => readIssue(repo, account, number));
+  if (entry.error) throw new Refused(entry.error);
+  const { issues = [], isPrivate = false } = entry.data ?? {};
+  const key = `${project.id}/${number}`;
+  if (deciding.has(key)) throw new Refused('This row is being handled already.');
+  deciding.add(key);
+  try {
+    const stars = cleanStars(body.stars);
+    const calls = starArgs({ repo: project.repo, isPrivate, issue: issues.find((i) => i.number === number), stars });
+    if (demo) demo.stars(number, stars);
+    else await sortIdea(project, calls);
+    if (!demo) await showWritten(project, (repo, account) => readIssue(repo, account, number));
+    const said = stars ? `${stars === 1 ? '1 star' : `${stars} stars`} for #${number}.` : `No stars for #${number} any more.`;
+    return { message: demo ? `${said} The demo keeps nothing: after a restart this is gone.` : said };
+  } catch (e) {
+    throw new Refused(e.message);
+  } finally {
+    deciding.delete(key);
+  }
 }
 
 const ticketing = new Set();
@@ -611,7 +613,7 @@ async function typeIdea(project, body) {
   const modules = body.part ? await modulesShown(project) : [];
   let added;
   try {
-    added = { text: cleanIdea(body.text), kind: cleanKind(body.kind), part: body.part, modules };
+    added = { text: cleanIdea(body.text), kind: cleanKind(body.kind), part: body.part, modules, stars: cleanStars(body.stars) };
     partLine(added.part, modules);
   } catch (e) {
     throw new Refused(e.message);
@@ -619,7 +621,7 @@ async function typeIdea(project, body) {
   if (typing.has(project.id)) throw new Refused('Your other idea is still being added. Try again in a moment.');
   typing.add(project.id);
   try {
-    if (demo) return { message: demo.addIdea(added.text, added.kind, added.part) };
+    if (demo) return { message: demo.addIdea(added.text, added.kind, added.part, added.stars) };
     let made;
     try {
       made = await addIdea(project, { isPrivate, ...added });
@@ -794,7 +796,7 @@ const server = createServer(async (req, res) => {
       if (req.headers.origin !== `http://${req.headers.host}` || req.headers['content-type'] !== 'application/json') return send(res, 403, 'Forbidden');
       const a = /^\/api\/projects\/([\w-]+)\/prs\/(\d+)\/(merge|fix|reviewed|withdraw|answer)$/.exec(path);
       const project = a && projects.find((p) => p.id === a[1]);
-      const fb = /^\/api\/projects\/([\w-]+)\/feedback\/(?:(\d+)\/(accept|reject|ticket)|(order))$/.exec(path);
+      const fb = /^\/api\/projects\/([\w-]+)\/feedback\/(\d+)\/(accept|reject|ticket|stars)$/.exec(path);
       const judge = fb && projects.find((p) => p.id === fb[1]);
       const change = !demo && /^\/api\/setup\/(add|new|remove)$/.exec(path)?.[1];
       const f = /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/(add|remove)$/.exec(path);
@@ -819,7 +821,8 @@ const server = createServer(async (req, res) => {
         if (typer) return send(res, 200, await typeIdea(typer, await readBody(req, 13_000)));
         if (asked && ans[3] === 'approve') return send(res, 200, await approveBrief(asked, ans[2]));
         if (asked) return send(res, 200, await answerBrief(asked, ans[2], await readBody(req, 12_000)));
-        if (judge) return send(res, 200, await decide(judge, fb[4] ? { order: true } : { number: Number(fb[2]), action: fb[3] }, await readBody(req)));
+        if (judge && fb[3] === 'stars') return send(res, 200, await giveStars(judge, Number(fb[2]), await readBody(req)));
+        if (judge) return send(res, 200, await decide(judge, { number: Number(fb[2]), action: fb[3] }, await readBody(req)));
         if (change) return send(res, 200, await changeProjects(change, await readBody(req, change === 'new' ? MAX_FILE * 2 : undefined)));
         // Quotes and line ends take two characters in JSON.
         if (owner) return send(res, 200, await changeFiles(owner, f[2], f[3], await readBody(req, MAX_FILE * 2)));

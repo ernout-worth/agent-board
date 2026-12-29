@@ -59,7 +59,7 @@ test('the page shows the groups, Done and Rejected folded, and a report in full'
   const f = buildFeedback({ issues: d.issues, isPrivate: true });
   const ui = { href: (r) => `#/${r.project}/${r.view}/${r.item ?? ''}`, ic: () => '', ago: () => 'then' };
   const html = inputHtml({ repo: 'example/demo' }, { project: 'demo', view: 'feedback' }, f, null, {}, ui);
-  for (const t of ['New', 'Accepted and on its way']) assert.ok(html.includes(`aria-label="${t}"`), t);
+  for (const t of ['New, no stars yet', 'By your stars']) assert.ok(html.includes(`aria-label="${t}"`), t);
   assert.match(html, /<details class="in-group in-done" data-in-fold="done"><summary id="input-fold-done"><h2>Done /);
   assert.match(html, /<details class="in-group in-rejected" data-in-fold="rejected"><summary id="input-fold-rejected"><h2>Rejected /);
   const open = inputHtml({ repo: 'example/demo' }, { project: 'demo', view: 'feedback' }, f, '9', {}, ui);
@@ -74,27 +74,10 @@ test('Done is newest first, also with an open report between two finished ones',
   assert.deepEqual(f.items.filter((x) => x.column === 'done').map((x) => x.number), [3, 1]);
 });
 
-import { cleanOrder, cleanReason, feedbackBlocks, mergeOrder, MAX_REASON } from '../src/feedback.mjs';
+import { cleanReason, feedbackBlocks, MAX_REASON } from '../src/feedback.mjs';
 import { feedbackArgs, labelArgs } from '../src/github.mjs';
 
-test('the order keeps what is accepted, drops the rest, and puts new ones last', () => {
-  assert.deepEqual(mergeOrder([5, 3, 9], [3, 5, 7]), [5, 3, 7]);
-  assert.deepEqual(mergeOrder([], [8, 2, 4]), [2, 4, 8]);
-  assert.deepEqual(mergeOrder('x', [1]), [1]);
-  assert.deepEqual(mergeOrder([2, 2, 1], [1, 2]), [2, 1]);
-});
-
-test('accepted reports show in the saved order', () => {
-  const issues = [fb(1, ['status:accepted']), fb(2, ['status:accepted']), fb(3, ['status:accepted'])];
-  const numbers = (order) => buildFeedback({ issues, isPrivate: true, order }).items.map((x) => x.number);
-  assert.deepEqual(numbers([3, 1]), [3, 1, 2]);
-  assert.deepEqual(numbers([]), [1, 2, 3]);
-});
-
-test('cleanOrder and cleanReason refuse what is not valid', () => {
-  assert.throws(() => cleanOrder('1,2'));
-  assert.throws(() => cleanOrder([1, 'a']));
-  assert.deepEqual(cleanOrder([2, 1]), [2, 1]);
+test('cleanReason refuses what is not valid', () => {
   assert.throws(() => cleanReason('   '), /why/i);
   assert.throws(() => cleanReason('x'.repeat(MAX_REASON + 1)), /under/);
   assert.equal(cleanReason(' too \n  late '), 'too late');
@@ -151,13 +134,12 @@ test('an accepted report has a Make ticket button, the others have none', () => 
   assert.doesNotMatch(html, /data-fb="ticket" data-n="[13]"/);
 });
 
-test('the page has Accept and Reject on New, and move buttons on Accepted', () => {
+test('the page has Accept and Reject on New, and Reject on Accepted', () => {
   const f = buildFeedback({ isPrivate: true, issues: [fb(1), fb(2, ['status:accepted']), fb(3, ['status:accepted'])] });
   const html = inputHtml({ repo: 'o/r' }, { project: 'p' }, f, null, {}, { href: () => '#', ic: () => '', ago: () => 'then', fb: {} });
   assert.match(html, /data-fb="accept" data-n="1"/);
   assert.match(html, /data-fb="reject" data-n="2"/);
-  assert.match(html, /data-fb="up" data-n="2" disabled/);
-  assert.match(html, /data-fb="down" data-n="2"(?! disabled)/);
+  assert.doesNotMatch(html, /data-fb="(up|down)"/);
   const asking = inputHtml({ repo: 'o/r' }, { project: 'p' }, f, null, {}, { href: () => '#', ic: () => '', ago: () => 'then', fb: { rejecting: 1, reason: 'a "b"' } });
   assert.match(asking, /write no names/);
   assert.match(asking, /value="a &quot;b&quot;"/);

@@ -21,3 +21,9 @@ export function markHtml(kind, text) {
 
 /** The part of the product is not a status: a neutral tag with an outline, without a status colour. */
 export const partTagHtml = (name) => `<span class="tag part">${esc(name)}</span>`;
+
+export const starName = (n) => (n === 1 ? '1 star' : `${n} stars`);
+/** One star of three, filled or not. The name of the group or of the button says it in words. */
+export const starGlyph = (filled) => `<span aria-hidden="true">${filled ? '★' : '☆'}</span>`;
+/** The stars something has, only to look at. */
+export const starsHtml = (stars) => `<span class="stars" role="img" aria-label="${stars} of 3 stars">${[1, 2, 3].map((k) => starGlyph(k <= stars)).join('')}</span>`;

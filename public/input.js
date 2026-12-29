@@ -1,7 +1,7 @@
 // The screen Input: ideas, feedback and bug reports in one list, one of them open, and the panel to add one.
 import { esc, markdown } from './markdown.js';
 import { slugOf } from './map.js';
-import { markHtml, partTagHtml } from './marks.js';
+import { markHtml, partTagHtml, starGlyph, starName, starsHtml } from './marks.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, partsOf, partTagsHtml, WHOLE } from './parts.js';
 import { screenHeadHtml } from './screen-head.js';
 
@@ -37,8 +37,8 @@ function hiddenHtml(hidden) {
 
 const GROUPS = [
   { id: 'halfway', title: 'Rejection not finished', hint: 'GitHub stopped halfway. Reject it again to finish.', has: unfinished },
-  { id: 'new', title: 'New', has: (x) => x.column === 'new' },
-  { id: 'open', title: 'Accepted and on its way', has: (x) => x.column === 'accepted' || x.column === 'progress' },
+  { id: 'unrated', title: 'New, no stars yet', has: (x) => isOpen(x) && !unfinished(x) && !x.stars },
+  { id: 'rated', title: 'By your stars', has: (x) => isOpen(x) && !unfinished(x) && x.stars > 0 },
   { id: 'done', title: 'Done', folded: true, empty: 'Nothing is done yet.', has: (x) => x.column === 'done' },
   { id: 'rejected', title: 'Rejected', folded: true, empty: 'Nothing was rejected.', has: (x) => x.column === 'rejected' && !unfinished(x) },
 ];
@@ -46,10 +46,19 @@ const GROUPS = [
 /** The mark of the column a ticket is in. A column that is not here has not started. */
 const TICKET_MARKS = { building: 'making', prereview: 'making', review: 'you', done: 'holds' };
 
-const ticketButton = (x, fb) => `<button type="button" class="quiet" id="input-ticket-${x.number}" data-idea-ticket data-n="${x.number}"${fb.busy ? ' disabled' : ''}>Make ticket</button>`;
+/** The stars of a row: three buttons while it waits for something, and after that only what it got. */
+export function starsFor(x, busy) {
+  if (!isOpen(x) || unfinished(x)) return x.stars ? starsHtml(x.stars) : '';
+  return `<span class="stars" role="group" aria-label="Stars for ${esc(x.name)}">${[1, 2, 3].map((k) => `<button type="button" class="star" id="input-star-${k}-${x.number}" data-star="${k}" data-n="${x.number}" aria-label="${starName(k)}" aria-pressed="${k === x.stars}"${busy ? ' disabled' : ''}>${starGlyph(k <= x.stars)}</button>`).join('')}</span>`;
+}
 
-/** The accepted reports from the app, in their order: what the arrows and dragging move. */
-export const acceptedReports = (items) => items.filter((x) => x.source === 'app' && x.column === 'accepted').map((x) => x.number);
+/** What went wrong with a click on this row, with "Try again" when it was the stars. */
+const failedHtml = (x, fb) => {
+  const again = fb.retry === undefined ? '' : ` <button type="button" class="quiet" id="input-again-${x.number}" data-star-again="${fb.retry}" data-n="${x.number}"${fb.busy ? ' disabled' : ''}>Try again</button>`;
+  return `<p class="notice" role="alert">${esc(fb.notice)}${again}</p>`;
+};
+
+const ticketButton = (x, fb) => `<button type="button" class="quiet" id="input-ticket-${x.number}" data-idea-ticket data-n="${x.number}"${fb.busy ? ' disabled' : ''}>Make ticket</button>`;
 
 /**
  * `f`: { items }, or nothing for a project without Input. `ticketColumns`: board column titles by id.
@@ -67,22 +76,14 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   const part = about ? choiceFor(ui.part, about.modules) : '';
   const shown = f.items.filter((x) => (!kind || x.type === kind) && (!found || inChoice(found.get(x), part, about.modules)));
   const drawn = (id, rows) => (ui.more?.has(id) || rows.length <= SHOWN ? rows : rows.slice(0, SHOWN));
-  // The accepted reports you see: an arrow moves a report past the next one you see, not past one behind "Show more".
-  const movable = acceptedReports(drawn('open', shown.filter(GROUPS.find((g) => g.id === 'open').has)));
-
   // The ids that start with "input-" give the keyboard its place back after a redraw (app.js).
   const btn = (act, x, label) => `<button type="button" class="quiet" id="input-${act}-${x.number}" data-fb="${act}" data-n="${x.number}"${fb.busy ? ' disabled' : ''}>${label}</button>`;
-  const move = (x, dir) => {
-    const at = movable.indexOf(x.number);
-    const off = fb.busy || (dir === 'up' ? at === 0 : at === movable.length - 1);
-    return `<button type="button" class="quiet" id="input-${dir}-${x.number}" data-fb="${dir}" data-n="${x.number}"${off ? ' disabled' : ''} aria-label="Move ${dir === 'up' ? 'up' : 'down'}: ${esc(x.name)}">${dir === 'up' ? '↑' : '↓'}</button>`;
-  };
   const ticketOf = (x) => x.ticket ? `<a id="input-card-${x.number}" href="${esc(ui.href({ project: r.project, view: 'board', item: x.ticket.id }))}">${esc(x.ticket.key ?? `#${x.number}`)}</a>${markHtml(TICKET_MARKS[x.ticket.column] ?? 'later', ticketColumns[x.ticket.column] ?? x.ticket.column)}` : '';
   const actions = (x) => {
     // A rejection that stopped halfway has its label but is still open: it can be rejected again, to finish it.
     if (unfinished(x)) return btn('reject', x, 'Reject it again');
     if (x.column === 'new') return `${btn('accept', x, 'Accept')}${btn('reject', x, 'Reject')}`;
-    if (x.column === 'accepted') return x.source === 'app' ? `${move(x, 'up')}${move(x, 'down')}${btn('ticket', x, 'Make ticket')}${btn('reject', x, 'Reject')}` : ticketButton(x, fb);
+    if (x.column === 'accepted') return x.source === 'app' ? `${btn('ticket', x, 'Make ticket')}${btn('reject', x, 'Reject')}` : ticketButton(x, fb);
     return ticketOf(x);
   };
   const form = (x) => fb.rejecting !== x.number ? '' : `<form class="fb-reject" data-fb-form="${x.number}">
@@ -100,13 +101,13 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   const failed = (x) => {
     if (!fb.notice || fb.at !== x.number) return '';
     onRow = true;
-    return `<p class="notice" role="alert">${esc(fb.notice)}</p>`;
+    return failedHtml(x, fb);
   };
   const row = (x) => {
-    const drag = x.source === 'app' && x.column === 'accepted';
     let links = 0;
     const tags = found ? partTagsHtml(found.get(x), { href: (name) => ui.href({ project: r.project, view: 'specs', item: slugOf(name) }) }).replace(/<a /g, () => `<a id="input-part-${x.number}-${links++}" `) : '';
-    return `<li class="in-row${drag ? ' fb-item' : ''}" data-n="${x.number}"${drag ? ' draggable="true"' : ''}>
+    return `<li class="in-row${x.column === 'new' ? ' to-accept' : ''}" data-n="${x.number}">
+      <span class="in-stars">${starsFor(x, fb.busy)}</span>
       <span class="in-kind"><span class="tag">${kindOf(x).tag}</span></span>
       <span class="in-what"><a class="in-name" id="input-row-${x.number}" href="${esc(ui.href({ project: r.project, view: 'feedback', item: String(x.number) }))}">${esc(x.name)}</a><span class="muted">${from(x)}</span></span>
       <span class="in-end">${tags}${actions(x)}</span>${form(x)}${failed(x)}</li>`;
@@ -117,7 +118,7 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
     if (!rows.length && !g.folded) return '';
     const some = drawn(g.id, rows);
     const rest = some.length === rows.length ? '' : `<p><button type="button" class="quiet" id="input-more-${g.id}" data-in-more="${g.id}">Show ${rows.length - SHOWN} more</button></p>`;
-    const list = rows.length ? `<ul class="in-list"${g.id === 'open' ? ' data-fb-list' : ''}>${some.map(row).join('')}</ul>${rest}` : `<p class="muted">${g.empty}</p>`;
+    const list = rows.length ? `<ul class="in-list">${some.map(row).join('')}</ul>${rest}` : `<p class="muted">${g.empty}</p>`;
     const count = `<span class="count">${rows.length}</span>`;
     // Drawn open again after a redraw, also the one that "Show more" inside it asks for.
     if (g.folded) return `<details class="in-group in-${g.id}" data-in-fold="${g.id}"${ui.unfolded?.has(g.id) ? ' open' : ''}><summary id="input-fold-${g.id}"><h2>${g.title} ${count}</h2></summary>${list}</details>`;
@@ -145,16 +146,17 @@ function openHtml(d, r, x, ticketColumns, ui) {
   const fb = ui.fb ?? {};
   const yours = x.source === 'user';
   const tags = [kindOf(x).tag, x.level, x.env].filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
-  return `<div class="docs">${yours && fb.notice ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}<a class="m-back" href="${esc(ui.href({ project: r.project, view: 'feedback' }))}">${ui.ic('back')}Back to Input</a>
+  return `<div class="docs">${fb.notice && (yours || fb.at === x.number) ? failedHtml(x, fb) : ''}<a class="m-back" href="${esc(ui.href({ project: r.project, view: 'feedback' }))}">${ui.ic('back')}Back to Input</a>
     <h1>${esc(x.name)}</h1>
     <p class="docs-meta"><span class="tags">${tags}</span> <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Open issue #${x.number} on GitHub</a></p>
+    ${starsFor(x, fb.busy) ? `<p class="docs-meta">${starsFor(x, fb.busy)}</p>` : ''}
     ${yours ? `<p class="docs-meta">Epic: ${x.epic ? `<a href="${esc(x.epic.url)}" target="_blank" rel="noopener noreferrer">${esc(x.epic.name)} (#${x.epic.number})</a>` : 'No epic'}</p>` : ''}
     ${x.ticket ? `<p class="docs-meta">Ticket: ${esc(ticketColumns[x.ticket.column] ?? x.ticket.column)}</p>` : ''}
     ${yours && x.column === 'accepted' ? `<div class="fb-actions">${ticketButton(x, fb)}</div>` : ''}
     <div class="md page">${markdown(x.body, d.repo)}</div></div>`;
 }
 
-/** The inside of the panel "Add". `draft`: { kind, text, part, busy, error, unknown (no answer came) }; `modules`: the modules of the map, or none. */
+/** The inside of the panel "Add". `draft`: { kind, text, part, stars, busy, error, unknown (no answer came) }; `modules`: the modules of the map, or none. */
 export function addHtml(draft, modules = []) {
   const off = draft.busy ? ' disabled' : '';
   const radios = KINDS.map((k) => `<label><input type="radio" name="kind" id="add-kind-${k.id}" value="${k.id}"${k.id === draft.kind ? ' checked' : ''}${off}> ${k.tag}</label>`).join('');
@@ -166,6 +168,9 @@ export function addHtml(draft, modules = []) {
       <div class="field"><label for="add-text">What do you want, or what went wrong?</label>
         <textarea id="add-text" name="text" rows="5" maxlength="${MAX_ADD}" aria-describedby="add-hint">${esc(draft.text)}</textarea></div>
       ${part}
+      <fieldset class="in-radios"><legend>How much do you want it?</legend>
+        <span class="stars">${[1, 2, 3].map((k) => `<button type="button" class="star" id="add-star-${k}" data-add-star="${k}" aria-label="${starName(k)}" aria-pressed="${k === draft.stars}"${off}>${starGlyph(k <= draft.stars)}</button>`).join('')}</span>
+        <p class="muted">Without stars it stands on top, under “New, no stars yet”.</p></fieldset>
       <p class="muted" id="add-hint">This goes to GitHub, as an issue in this project's private repository. Write no names.</p>
       ${draft.error ? `<p class="notice" role="alert"><strong>${draft.unknown ? 'It is not known whether this was added.' : 'This was not added.'}</strong> ${esc(draft.error)} Your text is still here.</p>` : ''}
       <p class="actions"><button type="submit" id="add-send"${off}>${draft.busy ? 'Adding…' : 'Add to the list'}</button><button type="button" class="quiet" data-add-close${off}>Cancel</button></p>

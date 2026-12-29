@@ -1,6 +1,9 @@
 // The decisions behind the two buttons. Pure functions: no network, no disk.
 import { checksState, isEpic, reportIsCurrent, splitTitle } from './board.mjs';
-import { ideaBlocks, isLoneIdea } from './ideas.mjs';
+import { feedbackColumn, isFeedback } from './feedback.mjs';
+import { ideaBlocks, isIdea, isLoneIdea } from './ideas.mjs';
+import { privateOnly } from './private-only.mjs';
+import { cleanStars, otherStars, starLabelArgs, starName } from './stars.mjs';
 import { approveBlocks, questions, readBrief } from '../public/brief.js';
 import { conflictBase, conflictTitle, fixAnswers, hasOptions, openSecurityOf, placeOf } from '../public/review.js';
 import { ticketsText } from '../public/decision.js';
@@ -285,6 +288,26 @@ export function ideaInstructions({ project, request, issues }) {
     epics: openEpics(issues),
     message: `The user typed an idea on the board: #${request.number} "${request.title}" (${request.url}). Sort it under the open epic it fits, or none. Never make a new epic, and never make the idea a ticket.`,
     after: `node team.mjs sort-idea ${project.id} ${request.number} <epic number or none>`,
+  };
+}
+
+/**
+ * The gh calls that give an issue of Input its stars (0 takes them away), on the fresh issue from GitHub. Throws, with the
+ * reason, when the repository is not known to be private, the issue is not an open one of Input, or the number is not 0 to 3.
+ * Nothing else of the issue changes: only labels `stars:<n>`.
+ */
+export function starArgs({ repo, isPrivate, issue, stars }) {
+  const blocked = privateOnly(isPrivate, 'stars');
+  if (blocked) throw new Error(blocked);
+  if (!issue || !(isFeedback(issue) || isIdea(issue))) throw new Error('That issue is not on Input.');
+  if (['done', 'rejected'].includes(feedbackColumn(issue))) throw new Error(`#${issue.number} is done or rejected, so it takes no stars.`);
+  const count = cleanStars(stars);
+  const keep = count ? starName(count) : null;
+  const add = keep && !issue.labels.includes(keep) ? ['--add-label', keep] : [];
+  const remove = otherStars(issue.labels, keep).flatMap((l) => ['--remove-label', l]);
+  return {
+    label: add.length ? starLabelArgs(repo, count) : null,
+    edit: add.length || remove.length ? ['issue', 'edit', String(issue.number), '--repo', repo, ...add, ...remove] : null,
   };
 }
 

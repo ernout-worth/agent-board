@@ -503,7 +503,7 @@ export function demoProject() {
   const picked = new Map(); // choice number -> the answer given on the page
   const changed = {}; // report number -> what a click changed
   const ticketAt = {}; // report number -> when it became a ticket
-  const typed = []; // ideas typed on the page: { number, text, at }
+  const typed = []; // ideas typed on the page: { number, text, stars, at }
   const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
@@ -582,9 +582,13 @@ export function demoProject() {
     merge: (number) => mergedPrs.add(number),
     order: [],
     // A typed idea lives in memory and starts under No epic. After 20 seconds the demo plays the lead and sorts it under the epic of the demo.
-    addIdea(text, kind = 'idea', part = '') {
-      typed.push({ number: 500 + typed.length, text, kind, part, at: Date.now() });
+    addIdea(text, kind = 'idea', part = '', stars = 0) {
+      typed.push({ number: 500 + typed.length, text, kind, part, stars, at: Date.now() });
       return 'Added. The demo keeps nothing: it is gone when the demo stops.';
+    },
+    stars(number, stars) {
+      const i = this.github().issues.find((x) => x.number === number);
+      changed[number] = { ...changed[number], labels: [...i.labels.filter((l) => !l.startsWith('stars:')), ...(stars ? [`stars:${stars}`] : [])] };
     },
     // Same issue: the label status:ticket and IDEA-<number> in the title. It stays in Ready.
     ideaTicket(number) {
@@ -632,19 +636,19 @@ export function demoProject() {
         issue(74, 'DEMO-19 · Say when a product is sold out', { body: '**Sensitive:** no' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**Part:** Checkout\n**Page:** Checkout\n\n**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),
         issue(10, 'Search should remember my last query', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web'], body: 'I search for the same thing every day. Could it remember it?\n\nReported by user u-1177.', createdAt: hours(28) }),
-        issue(13, 'Order list is slow after 100 orders', { labels: ['feedback', 'kind:bug', 'level:medium', 'env:api', 'status:accepted'], body: '**Part:** Shop\n**Page:** Orders\n\nThe list takes several seconds.\n\nReported by user u-3050.', createdAt: hours(40) }),
-        issue(14, 'FB-14 · Dark mode', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web', 'status:ticket'], body: 'Please add a dark mode.\n\nReported by user u-2209.', createdAt: hours(45) }),
-        issue(15, 'Wrong total on the invoice', { labels: ['feedback', 'kind:bug', 'level:high', 'env:api'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(10), body: 'The invoice total ignored the discount.\n\nReported by user u-9001.', createdAt: hours(60) }),
+        issue(13, 'Order list is slow after 100 orders', { labels: ['stars:3', 'feedback', 'kind:bug', 'level:medium', 'env:api', 'status:accepted'], body: '**Part:** Shop\n**Page:** Orders\n\nThe list takes several seconds.\n\nReported by user u-3050.', createdAt: hours(40) }),
+        issue(14, 'FB-14 · Dark mode', { labels: ['stars:2', 'feedback', 'kind:idea', 'level:low', 'env:web', 'status:ticket'], body: 'Please add a dark mode.\n\nReported by user u-2209.', createdAt: hours(45) }),
+        issue(15, 'Wrong total on the invoice', { labels: ['stars:3', 'feedback', 'kind:bug', 'level:high', 'env:api'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(10), body: 'The invoice total ignored the discount.\n\nReported by user u-9001.', createdAt: hours(60) }),
         issue(16, 'Add a mascot', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web', 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(12), body: 'A mascot would be fun.\n\nReported by user u-5512.', createdAt: hours(55) }),
-        issue(17, 'Show the order status in the app', { labels: ['feedback', 'kind:idea', 'level:medium', 'env:web', 'status:accepted'], body: 'I want to see where my order is.\n\nReported by user u-7310.', createdAt: hours(35) }),
+        issue(17, 'Show the order status in the app', { labels: ['stars:2', 'feedback', 'kind:idea', 'level:medium', 'env:web', 'status:accepted'], body: 'I want to see where my order is.\n\nReported by user u-7310.', createdAt: hours(35) }),
         // Ideas: one under the demo's epic, two without one, one that points at a ticket (not an epic), one closed.
-        issue(18, 'Let a customer save a wish list', { labels: ['idea', 'epic:8'], body: '**Part:** Cart\n\nA list of things to buy later.', createdAt: hours(26) }),
-        issue(19, 'Gift wrapping at checkout', { labels: ['idea'], body: '**Part:** Checkout\n\nOffer paper and a card.', createdAt: hours(25) }),
-        issue(20, 'A weekly summary email', { labels: ['idea'], body: 'One email on Monday.', createdAt: hours(24) }),
+        issue(18, 'Let a customer save a wish list', { labels: ['stars:3', 'idea', 'epic:8'], body: '**Part:** Cart\n\nA list of things to buy later.', createdAt: hours(26) }),
+        issue(19, 'Gift wrapping at checkout', { labels: ['stars:2', 'idea'], body: '**Part:** Checkout\n\nOffer paper and a card.', createdAt: hours(25) }),
+        issue(20, 'A weekly summary email', { labels: ['stars:1', 'idea'], body: 'One email on Monday.', createdAt: hours(24) }),
         issue(21, 'Show delivery times per country', { labels: ['idea', 'epic:3'], body: 'Not an epic, so no epic.', createdAt: hours(23) }),
         issue(22, 'Print the order on paper', { labels: ['idea'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(8), body: 'Done long ago.', createdAt: hours(70) }),
         // So that Input has every kind in every group: what you added as feedback or as a bug, and more that is done or rejected.
-        issue(44, 'The thank-you page reads too formally', { labels: ['idea', 'kind:feedback'], body: '**Part:** Checkout\n\nSay it the way the rest of the shop does.', createdAt: hours(22) }),
+        issue(44, 'The thank-you page reads too formally', { labels: ['stars:1', 'idea', 'kind:feedback'], body: '**Part:** Checkout\n\nSay it the way the rest of the shop does.', createdAt: hours(22) }),
         issue(45, 'The price is missing in the receipt mail', { labels: ['idea', 'kind:bug'], body: '**Part:** Mail\n\nOnly the total is in it.', createdAt: hours(21) }),
         issue(46, 'The new cart is much clearer', { labels: ['feedback', 'env:web'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(14), body: 'Nothing to change, only a thank you.', createdAt: hours(52) }),
         issue(47, 'Prices flicker while the page loads', { labels: ['feedback', 'kind:bug', 'env:web', 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(13), body: 'Could not be seen again.', createdAt: hours(58) }),
@@ -664,7 +668,7 @@ export function demoProject() {
         issue(191, 'DEMO · Newsletter', { labels: ['epic'], body: '## Basics\n\n- [ ] #192\n- [ ] #193' }),
         issue(192, 'DEMO-192 · The sign-up form', { state: 'CLOSED', closedAt: hours(50) }),
         issue(193, 'DEMO-193 · The monthly letter', { labels: ['build', 'status:ready'] }),
-      ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: ['idea', ...(t.kind === 'idea' ? [] : [`kind:${t.kind}`]), ...(Date.now() - t.at > 20_000 ? ['epic:8'] : [])], body: t.part ? `**Part:** ${t.part}\n\n${t.text}` : t.text, createdAt: new Date(t.at).toISOString() })))),
+      ].map(decided).concat(shop().issues, typed.map((t) => decided(issue(t.number, ideaTitle(t.text), { labels: ['idea', ...(t.kind === 'idea' ? [] : [`kind:${t.kind}`]), ...(t.stars ? [`stars:${t.stars}`] : []), ...(Date.now() - t.at > 20_000 ? ['epic:8'] : [])], body: t.part ? `**Part:** ${t.part}\n\n${t.text}` : t.text, createdAt: new Date(t.at).toISOString() })))),
       prs: [
         pull(429, 'DEMO-2 · Sign-in page', { closes: [2], branch: 'feature/demo-2-sign-in' }),
         ...(moved() ? [pull(30, 'DEMO-5 · Search in orders', { closes: [5], branch: 'feature/demo-5-search', checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }] })] : []),

@@ -5,6 +5,7 @@ const SENTENCES = {
   feedback: () => 'This repository is not private, so the board does not handle reports from it.',
   idea: () => 'This repository is not private, so the board does not send ideas to it.',
   'idea-ticket': () => 'This repository is not private, so the board does not change ideas in it.',
+  stars: () => 'This repository is not private, so the board gives no stars in it.',
   request: () => 'This repository is not private, so the board makes no issue in it.',
   // Turning a role on and starting it: `name` is the project, `role` the role.
   role: ({ name, role }) => `The repository of ${name} is not private, or GitHub did not say so. The ${role} only works for a private repository.`,
