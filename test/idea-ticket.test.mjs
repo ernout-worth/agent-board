@@ -5,7 +5,7 @@ import { buildFeedback } from '../src/feedback.mjs';
 import { ideaTicketArgs } from '../src/github.mjs';
 import { ideaTicketBlocks, ticketTitle } from '../src/ideas.mjs';
 import { findCard } from '../src/team.mjs';
-import { feedbackHtml } from '../public/feedback.js';
+import { inputHtml } from '../public/input.js';
 import { demoProject, issue } from './demo.mjs';
 
 const idea = (n, title, labels = [], over = {}) => issue(n, title, { labels: ['idea', ...labels], ...over });
@@ -85,25 +85,28 @@ test('the demo: Make ticket takes the idea out of Ideas and puts IDEA-<n> in Rea
     const b = buildBoard({ repo: 'example/demo', issues, prs: [], sessions: [], reports: {} });
     return { b, f: buildFeedback({ issues, isPrivate, cards: b.cards, epics: b.epics }) };
   };
-  assert.ok(look().f.ideas.flatMap((g) => g.items).some((x) => x.number === 18));
+  const row = () => look().f.items.find((x) => x.number === 18);
+  assert.equal(row().column, 'accepted');
   assert.equal(findCard(look().b.cards, 'IDEA-18'), undefined);
   demo.ideaTicket(18);
   const { b, f } = look();
-  assert.ok(!f.ideas.flatMap((g) => g.items).some((x) => x.number === 18));
+  // It stays in the list, on its way, with its ticket.
+  assert.deepEqual([row().column, row().ticket.key], ['progress', 'IDEA-18']);
+  assert.ok(f.items.length);
   const card = findCard(b.cards, 'IDEA-18');
   assert.deepEqual([card.column, card.epic, card.name], ['ready', 8, 'Let a customer save a wish list']);
 });
 
-test('the button is on every idea in the column and in the open idea, one click', () => {
+test('the button is on every open idea in the list and on the open idea, one click', () => {
   const demo = demoProject();
   const { issues, isPrivate } = demo.github();
   const b = buildBoard({ repo: 'example/demo', issues, prs: [], sessions: [], reports: {} });
   const f = buildFeedback({ issues, isPrivate, cards: b.cards, epics: b.epics });
-  const ideas = f.ideas.flatMap((g) => g.items);
-  const ui = { href: () => '#', ic: () => '', fb: {}, idea: {} };
-  const html = feedbackHtml({ repo: 'example/demo' }, { project: 'demo', view: 'feedback' }, f, null, {}, ui);
+  const ideas = f.items.filter((x) => x.source === 'user' && x.column === 'accepted');
+  const ui = { href: () => '#', ic: () => '', ago: () => 'then', fb: {} };
+  const html = inputHtml({ repo: 'example/demo' }, { project: 'demo', view: 'feedback' }, f, null, {}, ui);
   assert.equal(html.match(/data-idea-ticket/g).length, ideas.length);
-  const open = feedbackHtml({ repo: 'example/demo' }, { project: 'demo', view: 'feedback' }, f, '18', {}, ui);
+  const open = inputHtml({ repo: 'example/demo' }, { project: 'demo', view: 'feedback' }, f, '18', {}, ui);
   assert.equal(open.match(/data-idea-ticket/g).length, 1);
   assert.match(open, /Make ticket/);
 });

@@ -24,7 +24,8 @@ import { askAbout, readRequests, Refused, requestsOnPage, writeRequest } from '.
 import { addIdea, addRequestIssue, clock, commitMessages, decideFeedback, ideaToTicket, limitLow, limitUntil, mergePr, readAccounts, readIssue, readPrivate, readPull } from './src/github.mjs';
 import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
-import { cleanIdea, ideaBlocks, ideaTicketBlocks } from './src/ideas.mjs';
+import { cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, partLine } from './src/ideas.mjs';
+import { mapWithModules } from './public/parts.js';
 import { readBriefs } from './src/local.mjs';
 import { designFile } from './src/designs.mjs';
 import { keepFixes, keepReports } from './src/rounds.mjs';
@@ -40,7 +41,7 @@ import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { createSwitches, noteSent, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
-import { autoFix, buildWithReports, designPlaces, mapOf, readLocal } from './src/project.mjs';
+import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -588,6 +589,12 @@ async function ideaTicket(project, number) {
 
 const typing = new Set();
 
+/** The modules of the map as the page shows it: the one on GitHub, or the draft on this computer. */
+async function modulesShown(project) {
+  const [gh, draft] = await Promise.all([fromGitHub(project), demo ? null : readFile(mapFile(here, project.id), 'utf8').catch(() => null)]);
+  return mapWithModules(mapOf(project, gh.data?.map, draft, gh.data?.mapUnread)?.text)?.modules ?? [];
+}
+
 /** A new idea, typed on the page: an issue with the label `idea` on GitHub, and a request file for the lead. Checked again on fresh GitHub data. */
 async function typeIdea(project, body) {
   if (!project.repo) throw new Refused('This project has no repository on GitHub.');
@@ -596,19 +603,22 @@ async function typeIdea(project, body) {
   const isPrivate = entry.data?.isPrivate;
   const blocked = ideaBlocks(isPrivate);
   if (blocked) throw new Refused(blocked);
-  let text;
+  // Only a module of the map the page shows can be chosen.
+  const modules = body.part ? await modulesShown(project) : [];
+  let added;
   try {
-    text = cleanIdea(body.text);
+    added = { text: cleanIdea(body.text), kind: cleanKind(body.kind), part: body.part, modules };
+    partLine(added.part, modules);
   } catch (e) {
     throw new Refused(e.message);
   }
   if (typing.has(project.id)) throw new Refused('Your other idea is still being added. Try again in a moment.');
   typing.add(project.id);
   try {
-    if (demo) return { message: demo.addIdea(text) };
+    if (demo) return { message: demo.addIdea(added.text, added.kind, added.part) };
     let made;
     try {
-      made = await addIdea(project, { isPrivate, text });
+      made = await addIdea(project, { isPrivate, ...added });
     } catch (e) {
       throw new Refused(e.message);
     }
