@@ -106,7 +106,8 @@ test('Overview and `status` give the reason and do not say that nothing waits; o
   assert.match(html, UNREAD);
   assert.doesNotMatch(html, /Nothing is waiting/);
   const page = await server.get('/projects/p');
-  assert.ok(page.problems.some((p) => UNREAD.test(p)));
+  assert.ok(page.notices.some((p) => UNREAD.test(p)));
+  assert.deepEqual(page.problems, [], 'no line that stops a click');
   const home = homeHtml(page, { project: 'p', view: 'home' });
   assert.match(home, /<h2>Can’t tell if anything is waiting for you<\/h2>/);
   assert.doesNotMatch(home, /Nothing is waiting|tone you goal/);

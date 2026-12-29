@@ -2,12 +2,12 @@
 // A choice has the shape of a question in a brief, and is read with questions(). The board never makes one: only the lead does,
 // with `node team.mjs ask`, at the moment he asks it in the chat. It stays on this computer, and a choice is saved only through src/store.mjs.
 // The user's answer on the board is kept apart, in data/<project>/choice-answers/<n>/<answer>.json: the choice itself is never changed by it.
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { questions } from '../public/brief.js';
 import { choiceAnswerRequest } from './actions.mjs';
 import { chatHref } from './local.mjs';
-import { saveJson, saveNext } from './store.mjs';
+import { readFolders, readJsonDir, saveJson, saveNext } from './store.mjs';
 
 const dirOf = (root, id) => join(root, 'data', id, 'choices');
 const answersOf = (root, id, n) => join(root, 'data', id, 'choice-answers', String(Number(n)));
@@ -36,58 +36,41 @@ export function choiceFrom(text, { chat = null, now = new Date() } = {}) {
 }
 
 /** The choice files of a project, by number, without the answers: what is saved again when a choice changes. */
-async function readFiles(root, id) {
-  const dir = dirOf(root, id);
-  const choices = [];
-  const problems = [];
-  for (const name of (await readdir(dir).catch(() => [])).filter((f) => /^\d+\.json$/.test(f))) {
-    let value;
-    try {
-      value = JSON.parse(await readFile(join(dir, name), 'utf8'));
-    } catch (e) {
-      problems.push(`Choice ${name} is not valid JSON: ${e.message}`);
-      continue;
-    }
-    if (value?.n && value.q && Array.isArray(value.options)) choices.push(value);
-    else problems.push(`Choice ${name} has no number, question or options, so it is not shown`);
-  }
-  return { choices: choices.sort((a, b) => a.n - b.n), problems };
+async function readFiles(root, id, unread = []) {
+  const check = (c) => (c?.n && c.q && Array.isArray(c.options) ? null : 'has no number, question or options');
+  const found = await readJsonDir(dirOf(root, id), { check, line: (name, why) => `Choice ${name} ${why}, so it is not shown`, unread });
+  return found.map((f) => f.value).sort((a, b) => a.n - b.n);
 }
 
-/** The answers to choice `n` that can be read, in the order given, and one line for each that can't. */
-async function readAnswerFiles(root, id, n) {
-  const dir = answersOf(root, id, n);
-  const answers = [];
-  const notices = [];
-  for (const name of (await readdir(dir).catch(() => [])).filter((f) => /^\d+\.json$/.test(f))) {
-    const value = await readFile(join(dir, name), 'utf8').then(JSON.parse).catch(() => null);
-    if (value?.n && value.question && value.status) answers.push(value);
-    else notices.push(`Your answer ${name} to choice ${n} could not be read, so the lead does not get it`);
-  }
-  return { answers: answers.sort((a, b) => a.n - b.n), notices };
+/** The answers to choice `n` that can be read, in the order given. */
+async function readAnswerFiles(root, id, n, unread = []) {
+  const check = (a) => (a?.n && a.question && a.status ? null : 'has no number, question or status');
+  const line = (name, why) => `Your answer ${name} to choice ${n} ${why}, so the lead does not get it`;
+  const found = await readJsonDir(answersOf(root, id, n), { check, line, unread });
+  return found.map((f) => f.value).sort((a, b) => a.n - b.n);
 }
 
 /**
  * All choices of a project, by number. An open choice with an answer the lead has not handled has it as `answer`.
- * `problems` has one line for each choice file that could not be read (not JSON, or without a number, a question or options),
- * so the board can say it did not see a choice instead of saying nothing waits. `notices` does the same for answers.
+ * `unread` has one line for each choice or answer file that could not be read, so the board can say it did not see one
+ * instead of saying nothing waits.
  */
 export async function readChoiceFiles(root, id) {
-  const { choices, problems } = await readFiles(root, id);
-  const notices = [];
-  const withAnswers = [];
-  for (const choice of choices) {
-    if (choice.status !== 'open') {
-      withAnswers.push(choice);
-      continue;
-    }
-    const read = await readAnswerFiles(root, id, choice.n);
-    notices.push(...read.notices);
-    // The question must be the same, so an answer never moves to another choice that got this number.
-    const answer = read.answers.find((a) => a.status === 'new' && a.question === choice.item);
-    withAnswers.push(answer ? { ...choice, answer } : choice);
+  const unread = [];
+  const choices = await readFiles(root, id, unread);
+  const open = new Set(choices.filter((c) => c.status === 'open').map((c) => String(Number(c.n))));
+  // Every folder of answers is read, so a broken answer is named whatever became of its choice.
+  const answers = {};
+  for (const n of (await readFolders(join(root, 'data', id, 'choice-answers'), { unread })).filter((name) => /^\d+$/.test(name)).sort((a, b) => a - b)) {
+    answers[Number(n)] = await readAnswerFiles(root, id, n, unread);
   }
-  return { choices: withAnswers, problems, notices };
+  const withAnswers = choices.map((choice) => {
+    if (!open.has(String(Number(choice.n)))) return choice;
+    // The question must be the same, so an answer never moves to another choice that got this number.
+    const answer = (answers[Number(choice.n)] ?? []).find((a) => a.status === 'new' && a.question === choice.item);
+    return answer ? { ...choice, answer } : choice;
+  });
+  return { choices: withAnswers, unread };
 }
 
 /** All choices of a project, by number. */
@@ -125,7 +108,7 @@ export async function giveChoiceAnswer({ project, n, body, list, save }) {
 export async function writeChoice(root, id, choice) {
   const dir = dirOf(root, id);
   await mkdir(dir, { recursive: true });
-  const first = Math.max(0, ...(await readFiles(root, id)).choices.map((c) => c.n)) + 1;
+  const first = Math.max(0, ...(await readFiles(root, id)).map((c) => c.n)) + 1;
   const n = await saveNext(dir, first, (at) => ({ n: at, ...choice }));
   return { n, ...choice };
 }
@@ -136,12 +119,12 @@ export async function writeChoice(root, id, choice) {
  * Gives the answer that waited, or null: the lead may never have seen it, so the command says it.
  */
 export async function finishChoice(root, id, n) {
-  const choice = (await readFiles(root, id)).choices.find((c) => c.n === Number(n));
+  const choice = (await readFiles(root, id)).find((c) => c.n === Number(n));
   if (!choice) throw new Error(`There is no choice ${n ?? ''} for this project.`);
   if (choice.status === 'done') throw new Error(`Choice ${choice.n} is done already.`);
   const doneAt = new Date().toISOString();
   // The answers first: when this stops halfway, the choice is still open and the command can be run again.
-  const waited = (await readAnswerFiles(root, id, choice.n)).answers.filter((a) => a.status === 'new');
+  const waited = (await readAnswerFiles(root, id, choice.n)).filter((a) => a.status === 'new');
   for (const answer of waited) {
     await saveJson(join(answersOf(root, id, choice.n), `${answer.n}.json`), { ...answer, status: 'done', doneAt });
   }

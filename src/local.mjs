@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { parseBrief, reviewedPr, securityPr } from './board.mjs';
 import { listFiles } from './files.mjs';
+import { readJsonDir } from './store.mjs';
 
 // Claude desktop's own session files. This is not a documented format: if an update moves or
 // changes it, sessions disappear from the board and the rest keeps working.
@@ -233,36 +234,47 @@ export async function readSessions(projectDir, dirs) {
   return { ...sessionsOf(all, projectDir, dirs), reviewSessions: reviewSessionsOf(all, projectDir), found: all.some(Boolean) };
 }
 
-/** data/<project>/reviews/<pr>.json -> { [pr]: report }, and <pr>-security.json -> { [pr]: report } */
+/**
+ * data/<project>/reviews/<pr>.json -> { [pr]: report }, and <pr>-security.json -> { [pr]: report }. `notices` has one line for
+ * each file that could not be read. `unreadableReviews` has that line by pull request for a review report: the board does
+ * nothing with that pull request then. A broken security report is shown, but it never stops the board from merging or fixing.
+ */
 export async function readReports(dir) {
   const reports = {};
   const security = {};
-  const problems = [];
   const notices = [];
   const unreadableSecurity = []; // pull requests whose security report is there but can't be read
-  for (const name of await readdir(dir).catch(() => [])) {
-    const m = /^(\d+)(-security)?\.json$/.exec(name);
-    if (!m) continue;
-    try {
-      (m[2] ? security : reports)[m[1]] = JSON.parse(await readFile(join(dir, name), 'utf8'));
-    } catch (e) {
-      // A broken security report is shown, but it never stops the board from merging or fixing.
-      if (m[2]) unreadableSecurity.push(m[1]);
-      (m[2] ? notices : problems).push(`${m[2] ? 'Security report' : 'Review report'} ${name} is not valid JSON: ${e.message}`);
-    }
+  const unreadableReviews = {};
+  const NAME = /^(\d+)(-security)?\.json$/;
+  // What the board goes by in a report: without the list of findings it would read as one without any.
+  const check = (report) => (Array.isArray(report?.findings) ? null : 'has no list of findings');
+  const line = (name, why) => {
+    const [, pr, sec] = NAME.exec(name);
+    const text = `${sec ? 'Security report' : 'Review report'} ${name} ${why}`;
+    if (sec) unreadableSecurity.push(pr);
+    else unreadableReviews[pr] = text;
+    return text;
+  };
+  for (const { name, value } of await readJsonDir(dir, { match: NAME, check, line, unread: notices })) {
+    const [, pr, sec] = NAME.exec(name);
+    (sec ? security : reports)[pr] = value;
   }
   // Which of them the board took from the reviewer's own folder: the note of that says which report it was about.
   const fromReviewer = {};
   const fromSpecialist = {};
-  for (const name of await readdir(join(dir, 'found')).catch(() => [])) {
-    const m = /^(\d+)(-security)?\.json$/.exec(name);
-    const report = m && (m[2] ? security : reports)[m[1]];
-    if (!report) continue;
+  const found = await readJsonDir(join(dir, 'found'), {
+    match: NAME,
+    check: (note) => (note?.headSha ? null : 'has no commit'),
     // A note that is broken marks nothing.
-    const note = await readFile(join(dir, 'found', name), 'utf8').then(JSON.parse).catch(() => null);
-    if (note && note.headSha === report.headSha && note.createdAt === report.createdAt) (m[2] ? fromSpecialist : fromReviewer)[m[1]] = true;
+    line: (name, why) => `The note reviews/found/${name}, which says where a report came from, ${why}`,
+    unread: notices,
+  });
+  for (const { name, value: note } of found) {
+    const [, pr, sec] = NAME.exec(name);
+    const report = (sec ? security : reports)[pr];
+    if (report && note.headSha === report.headSha && note.createdAt === report.createdAt) (sec ? fromSpecialist : fromReviewer)[pr] = true;
   }
-  return { reports, security, fromReviewer, fromSpecialist, unreadableSecurity, problems, notices };
+  return { reports, security, fromReviewer, fromSpecialist, unreadableSecurity, unreadableReviews, notices };
 }
 
 /** data/<project>/briefs/<slug>.md -> [{ slug, name, status, epic, body, path, dir, files, updatedAt }] */

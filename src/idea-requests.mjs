@@ -5,11 +5,10 @@ import { readJsonDir, saveJson } from './store.mjs';
 
 const dirOf = (root, id) => join(root, 'data', id, 'ideas');
 
-export async function readIdeaRequests(root, id) {
-  const dir = dirOf(root, id);
-  const found = {};
-  for (const { value: idea } of await readJsonDir(dir)) if (idea?.number) found[idea.number] = idea;
-  return found;
+export async function readIdeaRequests(root, id, unread = []) {
+  const line = (name, why) => `The new idea ${name} ${why}, so the lead does not get it.`;
+  const found = await readJsonDir(dirOf(root, id), { check: (i) => (i?.number ? null : 'has no number'), line, unread });
+  return Object.fromEntries(found.map(({ value }) => [value.number, value]));
 }
 
 export async function writeIdeaRequest(root, id, { number, title, url }) {

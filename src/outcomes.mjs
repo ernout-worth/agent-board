@@ -1,20 +1,37 @@
 // What became of the points of a review, per plan: data/<project>/plans/<slug>/outcomes.json (the architect writes it, the board only shows it).
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { KIND_KEYS } from '../public/kinds.js';
 import { OUTCOME_KEYS, REPORT_KEYS, outcomeOf, outcomeShown } from '../public/outcomes.js';
+import { readJsonFile } from './store.mjs';
 
-/** { outcomes: [entries that can be shown], problem: a line when the file is there but broken, else null }. No file is no outcomes and no problem. */
+/** What is wrong with the form of one entry of an outcomes.json, one per fault. */
+function entryFaults(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return ['not an object'];
+  const p = [];
+  if (!Number.isInteger(o.pr)) p.push('"pr" must be a whole number');
+  if (!REPORT_KEYS.includes(o.report)) p.push(`"report" must be ${REPORT_KEYS.join(' or ')}`);
+  if (typeof o.title !== 'string' || !o.title.trim()) p.push('"title" is missing');
+  if (!OUTCOME_KEYS.includes(o.outcome)) p.push(`"outcome" must be one of ${OUTCOME_KEYS.join(', ')}`);
+  if (typeof o.note !== 'string' || !o.note.trim()) p.push('"note" is missing');
+  return p;
+}
+
+/**
+ * { outcomes: [entries that can be shown], problems: a line for a file that can't be read, or for each entry that can't
+ * be shown }. No file is no outcomes and no line.
+ */
 export async function readOutcomeFile(dir, slug) {
-  const text = await readFile(join(dir, 'outcomes.json'), 'utf8').catch(() => null);
-  if (text == null) return { outcomes: [], problem: null };
-  try {
-    const file = JSON.parse(text);
-    if (!Array.isArray(file?.outcomes)) throw new Error('"outcomes" must be a list');
-    return { outcomes: file.outcomes.filter(outcomeShown), problem: null };
-  } catch (e) {
-    return { outcomes: [], problem: `The outcomes of the plan ${slug} are not readable: ${e.message}` };
-  }
+  const problems = [];
+  const file = await readJsonFile(join(dir, 'outcomes.json'), {
+    check: (value) => (Array.isArray(value?.outcomes) ? null : 'has no list "outcomes"'),
+    line: (name, why) => `The outcomes of the plan ${slug} are not readable: ${name} ${why}`,
+    unread: problems,
+  });
+  const entries = file?.outcomes ?? [];
+  entries.forEach((o, i) => {
+    if (!outcomeShown(o)) problems.push(`The outcomes of the plan ${slug}: entry ${i + 1} of outcomes.json is not shown, ${entryFaults(o).join(' and ')}`);
+  });
+  return { outcomes: entries.filter(outcomeShown), problems };
 }
 
 /** { [pr number]: [outcome] } over all plans. A point in two plans counts once: the first plan wins. */
@@ -29,8 +46,8 @@ export function outcomesByPr(plans) {
   return out;
 }
 
-/** One line for each broken outcomes.json, for the problems of the project. */
-export const outcomeProblems = (plans) => (plans ?? []).flatMap((p) => (p.outcomesProblem ? [p.outcomesProblem] : []));
+/** The lines of all broken outcomes.json files and entries, for the notices of the project. */
+export const outcomeProblems = (plans) => (plans ?? []).flatMap((p) => p.outcomesProblems ?? []);
 
 /**
  * The lines that are wrong in an outcomes.json, one per fault. `reports` is what readReports gives: { reports, security }.
@@ -43,12 +60,8 @@ export function lookbackProblems(file, { reports = {}, security = {} } = {}) {
   const seen = new Set();
   file.outcomes.forEach((o, i) => {
     const at = `Outcome ${i + 1}: `;
-    if (!o || typeof o !== 'object' || Array.isArray(o)) return void p.push(`${at}not an object`);
-    if (!Number.isInteger(o.pr)) p.push(`${at}"pr" must be a whole number`);
-    if (!REPORT_KEYS.includes(o.report)) p.push(`${at}"report" must be ${REPORT_KEYS.join(' or ')}`);
-    if (typeof o.title !== 'string' || !o.title.trim()) p.push(`${at}"title" is missing`);
-    if (!OUTCOME_KEYS.includes(o.outcome)) p.push(`${at}"outcome" must be one of ${OUTCOME_KEYS.join(', ')}`);
-    if (typeof o.note !== 'string' || !o.note.trim()) p.push(`${at}"note" is missing`);
+    p.push(...entryFaults(o).map((fault) => at + fault));
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return;
     if (o.outcome === 'broad' && (typeof o.ticket !== 'string' || !o.ticket.trim()) && !Number.isInteger(o.ticket)) p.push(`${at}"broad" needs a "ticket": a key, a number or the name of the draft`);
     if (!Number.isInteger(o.pr) || !REPORT_KEYS.includes(o.report) || typeof o.title !== 'string') return;
     const report = (o.report === 'security' ? security : reports)[o.pr];
