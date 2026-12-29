@@ -302,3 +302,24 @@ test('in the demo a merged answer takes the question out of Open questions and p
   assert.match(map.decisions[3].a, /A flag on the order\.$/);
   assert.notEqual(d.github().map.version, demoProject().github().map.version);
 });
+
+test('the line after an answer links the pull request and the issue in every state that has a number', () => {
+  const pr = { number: 3, url: 'https://example.test/pull/3' };
+  const issue = { number: 5, url: 'https://example.test/issues/5' };
+  const link = (url, words) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${words}</a>`;
+  const ticket = { key: 'X-1', name: 'Invented', id: '1', number: 1 };
+  const says = (over) => answerSaysHtml(sent(over), () => '#/x/board/1');
+  for (const over of [{ state: 'new' }, { state: 'taken' }, { state: 'taken', ticket }, { state: 'pr', pr }, { state: 'closed' }]) {
+    assert.ok(says({ ...over, issue }).endsWith(` ${link(issue.url, 'Issue #5')} holds it on GitHub.`), JSON.stringify(over));
+    assert.doesNotMatch(says(over), /issues\/5|Issue #/, over.state);
+  }
+  assert.ok(says({ state: 'pr', pr }).startsWith(`${link(pr.url, 'PR #3')} waits for you. `));
+  // No number, or no address: the words without a link.
+  for (const over of [{ pr: { url: pr.url } }, { pr: { number: 3 } }, { pr: null }]) assert.doesNotMatch(says({ state: 'pr', ...over }), /<a /);
+  for (const over of [{ url: issue.url }, { number: 5 }]) assert.doesNotMatch(says({ state: 'new', issue: over }), /<a /);
+  // An address is text inside the link, never markup.
+  const odd = 'https://example.test/"><b>x';
+  const html = says({ state: 'pr', pr: { number: 3, url: odd }, issue: { number: 5, url: odd } });
+  assert.doesNotMatch(html, /<b>/);
+  assert.equal(html.match(/&quot;&gt;&lt;b&gt;x/g).length, 2);
+});
