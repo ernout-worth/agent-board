@@ -10,6 +10,7 @@ import { homeHtml, keepPlace } from './home.js';
 import './drawing-point.js';
 import { drawMerged } from './merged.js';
 import { barCount, overviewHtml } from './overview.js';
+import { pauseButtonHtml, pauseLineHtml } from './pause.js';
 import { renderPanel } from './panel.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
@@ -46,7 +47,7 @@ function keepInView(row, link) {
   else if (tab.right > box.right) row.scrollLeft += tab.right - box.right + 16;
 }
 
-/** A row of tabs is written only when it changed, so the keyboard stays on the tab it was on. The current one is kept in sight when the row scrolls. */
+/** A row of tabs, or the bar with the projects, is written only when it changed, so the keyboard stays where it was. The current one is kept in sight when the row scrolls. */
 const rowHtmls = {};
 function drawRow(id, html) {
   const row = $(id);
@@ -54,9 +55,10 @@ function drawRow(id, html) {
   if (rowHtmls[id] === html) return;
   rowHtmls[id] = html;
   const active = document.activeElement;
-  const at = active && row.contains(active) ? active.getAttribute('href') : null;
+  const keyOf = (x) => x.getAttribute('href') ?? x.id;
+  const at = active && row.contains(active) ? keyOf(active) : null;
   row.innerHTML = html;
-  if (at) [...row.querySelectorAll('a')].find((a) => a.getAttribute('href') === at)?.focus({ preventScroll: true });
+  if (at) [...row.querySelectorAll('a, button')].find((x) => keyOf(x) === at)?.focus({ preventScroll: true });
   keepInView(row, row.querySelector('[aria-current]'));
 }
 
@@ -83,8 +85,10 @@ function render() {
   lapseSpot();
   // "Overview" comes first, above the projects, when there is more than one. Its number is words, so a screen reader hears it too.
   const overview = state.projects.length > 1 ? `<a href="${overviewHref()}"${r.overview ? ' aria-current="page"' : ''}>Overview ${barCount(state.overview)}</a>` : '';
-  $('projects').innerHTML = overview + state.projects.map((p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`).join('');
+  const open = !r.overview && state.data?.id === r.project ? state.data : null;
+  drawRow('projects', overview + state.projects.map((p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>${p.id === open?.id ? pauseButtonHtml(open) : ''}`).join(''));
   drawTabs(r);
+  $('paused').innerHTML = pauseLineHtml(open);
   renderSync();
   drawMerged(r);
   if (r.overview) return drawOverview();
@@ -137,7 +141,9 @@ function drawOverview() {
     viewHtml = html;
     // The keyboard stays on the line it opened or closed.
     const line = document.activeElement?.tagName === 'SUMMARY' ? document.activeElement.parentElement.dataset.foldProject : null;
+    const button = document.activeElement?.dataset?.pause ? document.activeElement.id : null;
     $('view').innerHTML = html;
+    if (button) $(button)?.focus({ preventScroll: true });
     if (line) $('view').querySelector(`details[data-fold-project="${line}"] > summary`)?.focus({ preventScroll: true });
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
   }

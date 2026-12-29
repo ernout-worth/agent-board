@@ -41,6 +41,7 @@ import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { createSwitches, noteSent, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
+import { createPauses } from './src/pause.mjs';
 import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
@@ -60,6 +61,8 @@ const versionHeaders = await boardVersion(here);
 
 // Read at the start and kept here after that.
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
+
+const pauses = createPauses({ root: here, demo: Boolean(demo) });
 
 // Every change of the list goes through here: a project that is gone has both switches off (src/auto.mjs).
 const setProjects = async (next) => {
@@ -186,6 +189,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const notices = [];
   // Each reading of the project looks whether their file was changed outside the board.
   const auto = await switches.look(project.id);
+  const pause = await pauses.look(project.id);
   // A second review overwrites the report, and a second request the first, so each one that is read gets a copy of its own.
   if (!demo) notices.push(...(await keepReports(here, project.id, local)), ...(await keepFixes(here, project.id, local.fixes)));
   const until = !demo && project.repo ? limitUntil(project.account) : null;
@@ -208,7 +212,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   notices.unshift(...(local.notices ?? []));
   // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
   const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null, ownTickets: demo ? demo.ownTickets(project.id) : null,
-    blocked: !demo && problems.length > 0, failed: await stuckOf(project) });
+    blocked: !demo && problems.length > 0, failed: await stuckOf(project), pause });
   notices.push(...fixing.notices);
   // Before any click or request of this round can write over a request that was sent (D95).
   if (!demo) notices.push(...(await noteSent(here, project.id, local.fixes)));
@@ -253,6 +257,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
     auto,
+    pause,
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,
@@ -385,10 +390,14 @@ async function askBack(project, number) {
   const card = data.cards.find((c) => c.pr?.number === number);
   const fix = what.send?.request ?? boardRequest(card, what);
   const attempt = what.send ? null : { pr: number, n: what.n, of: OF, headSha: fix.headSha, requestedAt: fix.requestedAt, minorOnly: what.points.minorOnly, request: fix };
-  if (!demo) return (await saveBoardRequest(here, project.id, attempt, fix)) ? null : 'failed';
-  if (attempt) demo.attempt(attempt);
-  demo.fixes[number] = fix;
-  return null;
+  // The pause is looked at once more, and a click on Pause waits for the save or comes before it.
+  const save = await pauses.whilePlaying(project.id, async () => {
+    if (!demo) return saveBoardRequest(here, project.id, attempt, fix);
+    if (attempt) demo.attempt(attempt);
+    demo.fixes[number] = fix;
+    return true;
+  });
+  return save.held || save.value ? null : 'failed';
 }
 
 let autoRunning = false;
@@ -401,7 +410,7 @@ async function autoRound() {
     for (const project of projects) {
       try {
         const auto = await switches.look(project.id);
-        if (!project.repo || (!auto.fix.on && !auto.merge.on)) continue;
+        if (!project.repo || (!auto.fix.on && !auto.merge.on) || (await pauses.look(project.id)).paused) continue;
         const send = new Map();
         const data = await projectData(project, false, true, null, send);
         if (!demo && data.problems.length) continue;
@@ -809,10 +818,14 @@ const server = createServer(async (req, res) => {
       const picker = pick && projects.find((p) => p.id === pick[1]);
       const sw = /^\/api\/projects\/([\w-]+)\/auto-(fix|merge)$/.exec(path);
       const switcher = sw && projects.find((p) => p.id === sw[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher) return send(res, 404, 'Not found');
+      const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
+      const stopper = stop && projects.find((p) => p.id === stop[1]);
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !stopper) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
         if (switcher) return send(res, 200, { message: await switches.set(switcher.id, sw[2], (await readBody(req)).on) });
+        // Only the page pauses and plays, and nothing is asked of GitHub.
+        if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
@@ -835,7 +848,7 @@ const server = createServer(async (req, res) => {
     if (path === '/api/guide') return send(res, 200, { text: await readFile(join(here, 'GUIDE.md'), 'utf8') });
     if (path === '/api/setup' && !demo) return send(res, 200, await setup());
     // What waits for the user in every project. Each project is read as its own page reads it, side by side.
-    if (path === '/api/overview') return send(res, 200, await overviewOf(projects, (p) => projectData(p, url.searchParams.has('refresh'))), await versionHeaders());
+    if (path === '/api/overview') return send(res, 200, await overviewOf(projects, (p) => projectData(p, url.searchParams.has('refresh')), (p) => pauses.look(p.id)), await versionHeaders());
     if (path === '/api/projects') return send(res, 200, projects.map(({ id, name }) => ({ id, name })), await versionHeaders());
     const api = /^\/api\/projects\/([\w-]+)$/.exec(path);
     if (api) {
@@ -879,6 +892,7 @@ server.listen(port, '127.0.0.1', () => {
   console.log(`Agent board: http://localhost:${port}${demo ? ' (demo data)' : ''}`);
   // Only a board that has its port: a second one that could not start writes nothing.
   for (const p of projects) switches.look(p.id).catch((e) => console.error(e));
+  for (const p of projects) pauses.look(p.id).catch((e) => console.error(e));
   recorder?.start();
   // Also without an open page.
   const every = config.refreshSeconds * 1000;

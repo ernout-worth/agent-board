@@ -72,7 +72,7 @@ test('the page has a block per project with something waiting, the total, and on
   assert.equal(html.match(/<section class="t tone you ask">/g).length, 2);
   assert.match(html, /<a href="#\/one\/home">Project one<\/a> <span class="muted">4 waiting<\/span>/);
   assert.match(html, /<a href="#\/three\/home">Project three<\/a> <span class="muted">1 waiting<\/span>/);
-  assert.match(html, /Nothing is waiting in <a href="#\/two\/home">Project two<\/a>\./);
+  assert.match(html, /Nothing is waiting in:<\/p><ul class="plain"><li><a href="#\/two\/home">Project two<\/a>/);
   // A row goes to the ticket, the brief or the chat in its own project.
   assert.match(html, /href="#\/one\/home\/1"/);
   assert.match(html, /href="#\/one\/home\/brief-b"/);
@@ -101,7 +101,7 @@ test('nothing waiting anywhere says so and has no number', () => {
   assert.match(html, /Nothing is waiting for you/);
   assert.doesNotMatch(html, /\d+ waiting for you/);
   assert.equal(barCount(none), '');
-  assert.match(html, /Nothing is waiting in .*Project one.*Project two/);
+  assert.match(html, /Nothing is waiting in:.*Project one.*Project two/);
 });
 
 test('the number at Overview in the bar is text a screen reader hears', () => {
@@ -218,8 +218,8 @@ test('a project that could not be read is not "nothing is waiting": not when the
     // Not in the heading of the block either: it must not say "nothing waiting" over a line that says something may.
     assert.doesNotMatch(html, /nothing waiting/);
     // The project that could be read is still said to be quiet, and only that one.
-    assert.match(html, /Nothing is waiting in <a href="#\/one\/home">Project one<\/a>\./);
-    assert.doesNotMatch(html, /Nothing is waiting in [^.]*Project bad/);
+    assert.match(html, /Nothing is waiting in:<\/p><ul class="plain"><li><a href="#\/one\/home">Project one<\/a>/);
+    assert.doesNotMatch(html, /Nothing is waiting in:(?:(?!<\/ul>).)*Project bad/);
   }
 });
 

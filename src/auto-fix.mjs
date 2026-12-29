@@ -17,6 +17,7 @@ export const HELD = {
   waits: (keys) => `Waits on ${keys}, so the board doesn’t send this back yet.`,
   unread: 'The board can’t read everything of this project, so it doesn’t send this back. It waits for you.',
   failed: 'The board could not send this back to the coder, so it waits for you. It tries again.',
+  paused: 'On pause: the board sends this back after Play.',
 };
 
 export const noLeadText = (code) => `No lead has picked this up. Type /team ${code} in Claude.`;
@@ -104,8 +105,9 @@ const attemptView = (a) => ({
  * A card only says it goes back when the board can ask: not when the project can't be read (`blocked`), and not after a try
  * that failed (`failed`, 'unread' or 'failed' per pull request). Then it stays, with the reason, and the board tries again.
  * A pull request in `broken` has a file that can't be read: nothing goes back.
+ * `pause` is that of the project (src/pause.mjs): on pause nothing goes back, and the time a lead has starts again at Play.
  */
-export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, code = '', now = Date.now(), blocked = false, failed = {}, broken = new Set() } = {}) {
+export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, code = '', now = Date.now(), blocked = false, failed = {}, broken = new Set(), pause = {} } = {}) {
   const send = new Map();
   for (const card of cards) {
     const { pr } = card;
@@ -125,10 +127,12 @@ export function applyAutoFix(cards, { on = false, attempts = {}, fixes = {}, cod
     // Numbered as they count: an attempt that never happened is not shown.
     const shown = mine.filter((a) => !dropped(card, a)).map((a) => ({ ...a, n: nthOf(card, mine, a) }));
     if (shown.length && pr.state !== 'MERGED') card.autoFix = { n: shown.at(-1).n, of: OF, attempts: shown.map(attemptView) };
-    if (fix?.by === 'board' && fix.status === 'new' && now - Date.parse(fix.requestedAt) >= NO_LEAD_AFTER) card.noLead = noLeadText(code);
+    const since = Math.max(Date.parse(fix?.requestedAt), Date.parse(pause.changedAt ?? fix?.requestedAt));
+    if (!pause.paused && fix?.by === 'board' && fix.status === 'new' && now - since >= NO_LEAD_AFTER) card.noLead = noLeadText(code);
     if (!on || card.column !== 'review' || broken.has(pr.number)) continue;
     const what = decide(card, mine, request);
     if (what?.held) card.autoHeld = what.held;
+    else if (what && pause.paused) card.autoHeld = HELD.paused;
     else if (what) {
       send.set(pr.number, what);
       const why = blocked ? 'unread' : failed[pr.number];
