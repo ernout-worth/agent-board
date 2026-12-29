@@ -448,6 +448,7 @@ test('Overview has the button and the mark for a project with work, one without 
 // The page itself (public/app.js) with a made-up browser.
 test('the button and the line are there on every tab of the project on pause, and nothing of it at another', async (t) => {
   const listeners = {};
+  let pauseOfB = PLAYS;
   const elements = new Map();
   const element = (id) => {
     if (!elements.has(id)) elements.set(id, { innerHTML: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, close() {} });
@@ -466,7 +467,7 @@ test('the button and the line are there on every tab of the project on pause, an
       disconnect() {}
     },
     fetch: async (url) => {
-      const body = url === '/api/projects' ? [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }] : url === '/api/projects/a' ? read('a', PAUSED) : url === '/api/projects/b' ? read('b', PLAYS) : { projects: [] };
+      const body = url === '/api/projects' ? [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }] : url === '/api/projects/a' ? read('a', PAUSED) : url === '/api/projects/b' ? read('b', pauseOfB) : { projects: [] };
       return { ok: true, json: async () => body, text: async () => JSON.stringify(body) };
     },
   };
@@ -508,4 +509,19 @@ test('the button and the line are there on every tab of the project on pause, an
   assert.match(element('projects').innerHTML, />b<\/a><button [^>]*data-pause="b"[^>]*>Pause/);
   assert.doesNotMatch(element('projects').innerHTML, /data-pause="a"|>Play/);
   assert.equal(element('paused').innerHTML, '');
+
+  // Pause on Overview, then open the project: it is read again, without waiting for the next poll.
+  const reading = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (options?.method !== 'POST') return reading(url);
+    pauseOfB = PAUSED;
+    return { ok: true, json: async () => ({ message: 'b is on pause.' }) };
+  };
+  await go('#/overview');
+  await import('../public/pause.js?overview');
+  press('b');
+  await sleep(50);
+  await go('#/b/board');
+  assert.match(element('projects').innerHTML, />b<\/a><button [^>]*data-pause="b"[^>]*>Play/);
+  assert.match(element('paused').innerHTML, /On pause since/);
 });

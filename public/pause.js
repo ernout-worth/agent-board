@@ -2,7 +2,7 @@
 // tabs, and the click. On pause nothing new starts, and only these buttons pause and play.
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
-import { $, hooks, sinceText, SWITCH_NAMES } from './shared.js';
+import { $, hooks, route, sinceText, state, SWITCH_NAMES } from './shared.js';
 
 export const pauseMarkHtml = (pause, now) => (pause?.paused ? markHtml('later', `On pause${pause.since ? ` since ${sinceText(pause.since, now)}` : ''}`) : '');
 
@@ -38,6 +38,8 @@ async function click(button) {
   } finally {
     busy.delete(id);
   }
+  // Clicked on Overview: what the page still holds of that project is from before, so opening it reads it again.
+  if (state.data?.id === id && route().project !== id) state.data = null;
   await hooks.load();
   await hooks.overview();
 }
