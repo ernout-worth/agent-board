@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { readLocal } from '../src/project.mjs';
 import { fakeGh } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const UNREAD_WAIT = 'The advice to wait in data/demo/waits/99.json can’t be read, so PR #99 asks for you as usual.';
 const project = { id: 'demo', name: 'Demo', repo: 'example/demo' };
@@ -18,7 +19,7 @@ const project = { id: 'demo', name: 'Demo', repo: 'example/demo' };
 async function boardFolder(t) {
   const here = fileURLToPath(new URL('..', import.meta.url));
   const root = await mkdtemp(join(tmpdir(), 'waits-notices-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   for (const part of ['server.mjs', 'src', 'public', 'team', 'package.json', 'test']) await cp(join(here, part), join(root, part), { recursive: true });
   await writeFile(join(root, 'config.json'), JSON.stringify({ port: 4999, refreshSeconds: 60, projects: [project] }));
   const waits = join(root, 'data', 'demo', 'waits');
@@ -42,7 +43,7 @@ test('the answer of the server carries what is wrong with the advice to wait and
   const at = '2026-01-01T00:00:00Z';
   const prs = [51, 52].map((number) => ({ number, title: `AB-${number - 50} · Thing`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${number}`, headRefOid: 'a'.repeat(40), closingIssuesReferences: nodes(), commits: nodes() }));
   const fake = await fakeGh({ isPrivate: true, prs });
-  t.after(() => rm(fake.bin, { recursive: true, force: true }));
+  t.after(() => removeTempDir(fake.bin));
   // Only the stand-in: the server never reaches the real gh.
   const { server, port } = await startServer({ cwd: root, env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root, AGENT_BOARD_SESSIONS: join(root, 'no-sessions') } });
   t.after(() => server.kill());
@@ -57,7 +58,7 @@ test('the answer of the server carries what is wrong with the advice to wait and
 // The board is built once more when a reviewer's report is taken over, so the advice and the bundles go on it after that.
 test('advice to wait and a planned bundle are on the board that the report is taken over into', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'waits-taken-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   const here = fileURLToPath(new URL('..', import.meta.url));
   for (const part of ['server.mjs', 'team.mjs', 'src', 'public', 'team', 'package.json']) await cp(join(here, part), join(root, part), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const code = join(root, 'code');
@@ -84,7 +85,7 @@ test('advice to wait and a planned bundle are on the board that the report is ta
   const issues = [1, 2, 3, 4].map((n) => ({ number: n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }));
   const prs = [1, 2].map((n) => ({ number: 50 + n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${n}`, headRefOid: sha, closingIssuesReferences: nodes([{ number: n, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }));
   const fake = await fakeGh({ isPrivate: true, issues, prs });
-  t.after(() => rm(fake.bin, { recursive: true, force: true }));
+  t.after(() => removeTempDir(fake.bin));
   // Only the stand-in: neither reaches the real gh.
   const env = { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root, AGENT_BOARD_SESSIONS: sessions };
   const status = () => new Promise((done, fail) => execFile(process.execPath, ['team.mjs', 'status', 'demo'], { cwd: root, env, timeout: 20_000 }, (error, stdout, stderr) => (error ? fail(new Error(stderr)) : done(stdout))));

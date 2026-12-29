@@ -2,11 +2,12 @@
 // the demo server and `team.mjs check-lookback`. Everything here is invented. The page files touch the document when they load, so it is faked first.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const element = () => ({ addEventListener() {}, classList: { add() {}, remove() {}, toggle() {} }, style: {}, dataset: {}, innerHTML: '', textContent: '' });
 globalThis.document = { getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
@@ -66,7 +67,7 @@ test('Home shows the look-back under a plan that has outcomes', () => {
 
 async function inFolder(fn) {
   const dir = await mkdtemp(join(tmpdir(), 'agent-board-callers-'));
-  try { await fn(dir); } finally { await rm(dir, { recursive: true, force: true }); }
+  try { await fn(dir); } finally { await removeTempDir(dir); }
 }
 
 test('reading a project: a broken outcomes.json is one notice, and the other plan is still read', () => inFolder(async (root) => {

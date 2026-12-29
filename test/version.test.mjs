@@ -1,16 +1,17 @@
 // A page that is still open goes along when the board gets a new version (AB-201). Every file and answer here is invented.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { boardVersion, markOf } from '../src/version.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 /* ---------- the mark of the code on disk ---------- */
 const folders = [];
-after(() => Promise.all(folders.map((f) => rm(f, { recursive: true, force: true }))));
+after(() => Promise.all(folders.map((f) => removeTempDir(f))));
 async function put(root, file, text) {
   await mkdir(dirname(join(root, file)), { recursive: true });
   await writeFile(join(root, file), text);

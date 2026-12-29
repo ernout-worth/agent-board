@@ -1,10 +1,11 @@
 // What the tab Designs shows: every design in one list and one open beside it. Everything here is invented.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { designFile, readDesigns, withDesigner } from '../src/designs.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // Every element by its id, with what listens on it, so a test can type in the page.
 const elements = {};
@@ -95,7 +96,7 @@ test('what the board does not have is said, not left out', () => {
 /** A folder with the given files, removed after the test. */
 async function folder(t, files) {
   const root = await mkdtemp(join(tmpdir(), 'board-designs-view-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   for (const [name, text] of Object.entries(files)) {
     await mkdir(join(root, name, '..'), { recursive: true });
     await writeFile(join(root, name), text);

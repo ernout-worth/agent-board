@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import './no-github.mjs';
 import { parseBaselines } from '../public/baselines.js';
 import { fakeGh } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
 const top = (code, name) => `https://top10.owasp.org/2025/${code}_2025-${name}/`;
@@ -217,7 +218,7 @@ test('`node team.mjs baselines` checks a file and the default branch, against th
     assert.match(refused.err, /Couldn’t read docs\/security-baselines\.md on GitHub: gh: invented \(HTTP 403\)/);
     assert.doesNotMatch(refused.err, /Not compared/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 

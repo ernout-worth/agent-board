@@ -21,7 +21,7 @@ if (!process.env.AGENT_BOARD_GH_GUARD) {
   process.env.AGENT_BOARD_SESSIONS = join(dir, 'no-chats');
   Object.assign(process.env, { AGENT_BOARD_GH_GUARD: dir, PATH: `${dir}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'signed-out'), GH_TOKEN: 'invented' });
   delete process.env.GITHUB_TOKEN;
-  process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 }
 
 // A log of its own for each test file; the programs it starts inherit it.

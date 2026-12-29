@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { WAIT_LINE, chatsByProject, projectOf, readSessions, sessionsOf, waitsForOf } from '../src/local.mjs';
 import { waitingChatHtml, waitingHeadHtml, waitingOf } from '../public/decision.js';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // An invented session file, as Claude desktop writes it. `over` changes a field; undefined removes it.
 const file = (id, over = {}) => {
@@ -206,7 +207,7 @@ test('who started a session is read from the file itself: the session never wait
     assert.deepEqual((await readSessions('/work/lead-folder', dirs)).chats.map((c) => c.id), []);
   } finally {
     if (was === undefined) delete process.env.AGENT_BOARD_SESSIONS; else process.env.AGENT_BOARD_SESSIONS = was;
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -267,7 +268,7 @@ test('the server hands over the chats of each project, weighed against the folde
       server.kill();
       await new Promise((resolve) => (server.exitCode !== null ? resolve() : server.once('close', resolve)));
     }
-    await rm(sessions, { recursive: true, force: true });
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(sessions);
+    await removeTempDir(root);
   }
 });

@@ -2,7 +2,7 @@
 // Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { fixInstructions, fixRequest, squashMessage } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { partNames, reportProblems, startInstructions } from '../src/team.mjs';
 import { issue, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // The pages hook their buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
@@ -115,7 +116,7 @@ test('`start reviewer` and `check-report` use the parts of the map', async () =>
     const right = await check('Stock');
     assert.equal(right.code, 0, right.err);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 

@@ -1,13 +1,14 @@
 // No test reaches GitHub or reads your chats, and no server is left behind. Each case runs as a test file of its own, the way `npm test` does.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import './no-github.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
 const here = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -16,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Runs `body` as a test file of its own, the way `npm test` does. */
 async function inATestRun(t, body, over = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'board-guard-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   const file = join(dir, 'x.test.mjs');
   await writeFile(file, `import assert from 'node:assert/strict';\nimport { execFileSync } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nimport { test } from 'node:test';\nimport { startServer } from ${JSON.stringify(pathToFileURL(join(here, 'test', 'free-port.mjs')).href)};\nconst dir = ${JSON.stringify(dir)};\n${body}`);
   // A value of undefined is left out of the environment.

@@ -2,7 +2,7 @@
 // notices a role, setting, document or folder in data/ that no point and no row of NEVER_ASKED covers. All invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readDocs, readDocsAndFolder, readReleases } from '../src/github.mjs';
 import { countOf, momentReached, NEVER_ASKED, POINTS, saysNone, setupOf, standing, toAsk } from '../src/setup-points.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -21,7 +22,7 @@ const temp = async () => {
   temps.push(dir);
   return dir;
 };
-after(() => Promise.all(temps.map((d) => rm(d, { recursive: true, force: true }))));
+after(() => Promise.all(temps.map((d) => removeTempDir(d))));
 
 /* ---------- where a point stands ---------- */
 

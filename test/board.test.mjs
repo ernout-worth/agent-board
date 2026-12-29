@@ -4,6 +4,7 @@ import { buildBoard, checksState, externalRefs, isEpic, keysInTitle, latestCheck
 import { markdown } from '../public/markdown.js';
 import { findCard } from '../src/team.mjs';
 import { issue, pull, session } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const board = (over) => buildBoard({ repo: 'example/demo', issues: [], prs: [], sessions: [], reports: {}, ...over });
 const column = (over) => board(over).cards[0].column;
@@ -203,7 +204,7 @@ test('a session "Security review of PR #n" is no builder and no ordinary reviewe
 });
 
 test('the reader keeps <n>-security.json apart from <n>.json, and a plan has its security.md', async () => {
-  const { mkdtemp, mkdir, rm, writeFile } = await import('node:fs/promises');
+  const { mkdtemp, mkdir, writeFile } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const { readReports } = await import('../src/local.mjs');
@@ -229,6 +230,6 @@ test('the reader keeps <n>-security.json apart from <n>.json, and a plan has its
     assert.equal(p.tickets, 1); // security.md is no ticket
     assert.equal(p.security, 'Fine.');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });

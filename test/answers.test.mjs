@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
-import { cp, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -12,6 +12,7 @@ import { readBriefs } from '../src/local.mjs';
 import { givenHtml, keyOf, questionsHtml, strayHtml } from '../public/questions.js';
 import { questions } from '../public/brief.js';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const TEXT = '# Returns\nStatus: draft\n\n## Open questions\n- How long?\n  - Advies: 30 days.\n    - Most shops do this.\n  - 14 days.\n- Who pays? Advies: the customer.\n';
 const brief = (text = TEXT) => ({ slug: 'returns', path: 'data/demo/briefs/returns.md', ...parseBrief(text, 'returns') });
@@ -58,7 +59,7 @@ test('an answer is saved in its own file and the brief stays as it was', async (
     // Two answers that were made at the same moment never replace each other.
     assert.equal((await writeAnswer(root, 'demo', 'returns', { ...first, n: 1 })).n, 3);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -149,7 +150,7 @@ test('watch prints a waiting answer with what to run after it, and brief-done en
     quiet.kill();
     assert.equal(out, '');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 

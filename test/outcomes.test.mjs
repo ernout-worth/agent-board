@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,7 @@ import { readPlans } from '../src/start.mjs';
 import { findingHtml, planLookbackHtml } from '../public/report-view.js';
 import { state } from '../public/shared.js';
 import { issue, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const entry = (over = {}) => ({ pr: 5, report: 'review', title: 'Invented point', outcome: 'here', note: 'Invented line.', ...over });
 const plan = (slug, outcomes) => JSON.stringify({ plan: slug, updatedAt: '2026-01-01T00:00:00Z', outcomes });
@@ -22,7 +23,7 @@ async function withPlans(files, fn) {
     }
     await fn(root);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 }
 

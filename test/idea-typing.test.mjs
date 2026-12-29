@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { readIdeaRequests, writeIdeaRequest } from '../src/idea-requests.mjs';
 import { cleanIdea, ideaBlocks, ideaTitle, MAX_IDEA } from '../src/ideas.mjs';
 import { addHtml, inputHtml } from '../public/input.js';
 import { demoProject } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 test('the gh calls: label create idea, then issue create with title, text and label only', () => {
   const a = ideaArgs({ repo: 'o/mine', isPrivate: true, text: '  Show earlier orders\n\nOf the same customer.  ' });
@@ -51,7 +52,7 @@ test('a request for the lead is written and read again, and no half file is left
     assert.ok(!Number.isNaN(Date.parse(found[31].requestedAt)));
     assert.deepEqual(await readdir(join(root, 'data', 'demo', 'ideas')), ['31.json']);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 

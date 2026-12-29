@@ -14,6 +14,7 @@ import { statusText } from '../src/team.mjs';
 import { board, click, later, sleep } from './board-on-fake.mjs';
 import { checks, issue as ghIssue, pull as ghPull } from './fake-gh.mjs';
 import { issue, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // Just enough of a page: the modules of the page look for their elements when they load.
 const elements = new Map();
@@ -269,9 +270,9 @@ test('the message for the coder says who asks, and only for the board gives the 
 
 /* ---------- what is saved ---------- */
 const temp = async (t) => {
-  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { mkdtemp } = await import('node:fs/promises');
   const dir = await mkdtemp(join((await import('node:os')).tmpdir(), 'auto-fix-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   return dir;
 };
 

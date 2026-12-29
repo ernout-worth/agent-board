@@ -1,6 +1,6 @@
 // The screen Input: ideas, feedback and bug reports in one list, and the panel "Add". Every `gh` here is a stand-in with invented answers.
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ import { partsOf } from '../public/parts.js';
 import { addHtml, inputHtml, SHOWN } from '../public/input.js';
 import { demoProject, issue } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const MAP = '# Parts\n\n## Shop\nSells.\n- place: middle, module\n\n## Checkout\nTakes the order.\n- place: middle, module\n';
@@ -378,8 +379,8 @@ async function board(isPrivate, run) {
     await run({ add, read: async () => (await fetch(`${at}/api/projects/demo`)).json(), writes: async () => (await fake.calls()).filter((a) => a[0] !== 'api') });
   } finally {
     server.kill();
-    await rm(dir, { recursive: true, force: true });
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(dir);
+    await removeTempDir(fake.bin);
   }
 }
 

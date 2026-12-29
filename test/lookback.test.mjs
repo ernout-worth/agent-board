@@ -12,6 +12,7 @@ import { buildBoard } from '../src/board.mjs';
 import { waitingForArchitect } from '../src/outcomes.mjs';
 import { architectRows, handoffName, startInstructions, statusText } from '../src/team.mjs';
 import { issue, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
 const sha = 'a'.repeat(40);
@@ -158,7 +159,7 @@ async function scratch(fn) {
     const run = (...args) => new Promise((resolve) => execFile('node', ['team.mjs', ...args], { cwd: dir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, AGENT_BOARD_SESSIONS: `${dir}/sessions` } }, (e, out, err) => resolve({ code: e?.code ?? 0, out, err })));
     await fn(dir, run);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 }
 

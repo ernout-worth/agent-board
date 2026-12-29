@@ -1,6 +1,6 @@
 // A ticket with a security review waits in Pre-review until both reports are about the newest commit (D59b). Invented tickets only.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,6 +12,7 @@ import { createRecorder } from '../src/recorder.mjs';
 import { startInstructions, statusText } from '../src/team.mjs';
 import { turnOf } from '../src/turns.mjs';
 import { issue, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 globalThis.document = { addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
@@ -202,7 +203,7 @@ test('after a fix the security specialist may start beside the reviewer', () => 
 
 test('the ticket came into Your review with the later of the two reports', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'agent-board-wait-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   const reviews = join(root, 'data', 'demo', 'reviews');
   await mkdir(reviews, { recursive: true });
   const T = Date.parse('2030-01-01T00:00:00Z');

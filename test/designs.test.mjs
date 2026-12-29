@@ -1,12 +1,13 @@
 // The designs of a project: one folder with sketches is one design. Everything here is invented.
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { designFile, readDesigns } from '../src/designs.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
 globalThis.document ??= { getElementById: element };
@@ -19,7 +20,7 @@ const here = new URL('..', import.meta.url).pathname;
 /** A folder with the given files, `{ 'a/b.html': text }`, removed after the test. */
 async function folder(t, files) {
   const root = await mkdtemp(join(tmpdir(), 'board-designs-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   for (const [name, text] of Object.entries(files)) {
     await mkdir(dirname(join(root, name)), { recursive: true });
     await writeFile(join(root, name), text);
@@ -236,6 +237,6 @@ test('the server finds the designs by itself and serves a sketch from its own fo
       server.kill();
       await new Promise((resolve) => (server.exitCode !== null || server.signalCode !== null ? resolve() : server.once('close', resolve)));
     }
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });

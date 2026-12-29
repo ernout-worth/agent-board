@@ -1,7 +1,7 @@
 // Asking to change or withdraw a decision on the Specs tab (docs/map.md). Everything here is invented.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,6 +14,7 @@ import { askAbout, readRequests, Refused, requestFrom, requestInstructions, requ
 import { startInstructions } from '../src/team.mjs';
 import { demoProject } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const here = new URL('..', import.meta.url).pathname;
 const adr = { name: '0001.md', path: 'docs/adr/0001.md', version: 'v1', title: 'Keep files', status: 'Accepted', summary: null, text: '# x', url: 'https://example.test/0001' };
@@ -305,7 +306,7 @@ if (args[0] === 'api' && args[1] === 'graphql') {
     assert.deepEqual(shown.requests.map((r) => [r.tab, r.decision, r.linked]), [['specs', '0001', 'docs/adr/0001.md']]);
   } finally {
     server?.kill();
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 

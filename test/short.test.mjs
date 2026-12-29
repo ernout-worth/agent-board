@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,6 +13,7 @@ import { requestBody, requestTitle } from '../src/request-issue.mjs';
 import { readDocs } from '../src/docs.mjs';
 import { markedText, markOf, markShort, sentencesOf, shortOf } from '../src/short.mjs';
 import { startInstructions } from '../src/team.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const FILE = '# Orders are kept\n\nStatus: Accepted\nPart: Checkout\n\n## In short\nAn order is never deleted. A cancelled one stays visible.\n\n## Why\nWe answer questions about old orders.\n';
 const checked = (text = FILE) => markedText(text, '2026-09-09');
@@ -91,7 +92,7 @@ test('node team.mjs short writes the line in the file, and refuses a text that i
     assert.match(run().stderr, /at most 3/);
     await assert.rejects(markShort(join(dir, 'gone.md')), /There is no file/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 

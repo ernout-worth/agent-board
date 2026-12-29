@@ -1,7 +1,7 @@
 // The tester of the team: what it is told to test, and when a plan waits for it. Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { startInstructions, statusText, testerWaiting } from '../src/team.mjs';
 import { readTests } from '../src/test-reports.mjs';
 import { issue, pull } from './demo.mjs';
 import { fakeGh } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
 const project = { id: 'shop', name: 'Shop', repo: 'example/shop', dir: '/shop' };
@@ -93,7 +94,7 @@ test('the number is the first free one, and a report that can not be read is sai
     assert.deepEqual(found.reports, [{ n: 1, brief: 'gifts', createdAt: '2027-03-06T10:00:00Z' }]);
     assert.match(testerWaiting({ project: 'shop', tests: found })[0], /Cannot tell for sure.*4\.json/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -138,9 +139,9 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
     const silent = await fakeGh({ isPrivate: false });
     env.PATH = silent.path;
     await assert.rejects(run('start', 'tester', 'shop'), /GitHub could not be read/);
-    await rm(silent.bin, { recursive: true, force: true });
+    await removeTempDir(silent.bin);
   } finally {
-    await rm(dir, { recursive: true, force: true });
-    await rm(gh.bin, { recursive: true, force: true });
+    await removeTempDir(dir);
+    await removeTempDir(gh.bin);
   }
 });

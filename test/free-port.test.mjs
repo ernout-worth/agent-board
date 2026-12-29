@@ -1,12 +1,13 @@
 // The helper that gives a test its port and starts a server, and the check that every test uses it.
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { freePort, startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 
@@ -53,7 +54,7 @@ test('after three more tries with a taken port it stops trying', { timeout: 30_0
 
 test('a server that stops for another reason fails at once and says why', { timeout: 30_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'board-free-port-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   await writeFile(join(dir, 'server.mjs'), "console.error('config.json is not there'); process.exit(7);\n");
   const { pick, given } = picker();
   await assert.rejects(startServer({ cwd: dir, pick }), /The server stopped with 7: config\.json is not there/);
@@ -75,7 +76,7 @@ async function hanging(t) {
   t.after(async () => {
     const id = await pid();
     if (id) try { process.kill(id, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   });
   return { dir, pid };
 }

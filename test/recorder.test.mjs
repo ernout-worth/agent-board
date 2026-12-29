@@ -1,7 +1,7 @@
 // The recorder writes what the board sees, and its clock reads the projects when no page is open. Every clock here is its own
 // or short, every folder is temporary and GitHub is a stand-in that writes down each call: nothing reaches the real one.
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,13 +10,14 @@ import { buildBoard } from '../src/board.mjs';
 import { createRecorder, EVERY } from '../src/recorder.mjs';
 import { issue, pull } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const start = Date.UTC(2026, 0, 1, 8);
 const minutes = (n) => start + n * 60_000;
 const temp = async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'board-recorder-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   return dir;
 };
 const reading = ({ of = {}, pr = null } = {}) => {
@@ -221,7 +222,7 @@ async function board(t, { demo = false, every = 500, refreshSeconds = 60 } = {})
       server.kill();
       await new Promise((resolve) => (server.exitCode !== null || server.signalCode ? resolve() : server.once('close', resolve)));
     }
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   });
   for (const f of ['server.mjs', 'src', 'public', 'team', 'test']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');

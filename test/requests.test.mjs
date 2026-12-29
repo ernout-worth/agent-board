@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -11,6 +11,7 @@ import { isWithdrawn, kindsOf, requestHtml, requestsOn, signalHtml } from '../pu
 import { askAbout, markRequest, prPatch, Refused, readRequests, requestFrom, requestInstructions, requestState, requestsOnPage, takenPatch, waitingRequests, writeRequest } from '../src/requests.mjs';
 import { startInstructions, statusText } from '../src/team.mjs';
 import { docsHtml } from '../public/docs.js';
+import { removeTempDir } from './temp-dir.mjs';
 
 const doc = (name, status, version = 'v1', dir = 'docs/adr/') => ({ name, path: `${dir}${name}`, version, title: name.replace('.md', ''), status, summary: null, text: `# ${name}`, url: `https://example.test/${name}` });
 const DOCS = [
@@ -169,7 +170,7 @@ test('requests are files, one per request, next free number, never replaced', as
     assert.deepEqual((await readRequests(root, 'demo')).map((r) => r.status), ['new', 'taken']);
     assert.deepEqual((await readRequests(root, 'demo')).map((r) => r.text).sort(), ['second', 'x']);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -233,7 +234,7 @@ test('watch prints a new request once, request-taken ends it, request-pr sets th
     assert.equal(again, 'waiting');
     assert.equal(await readFile(join(root, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -268,7 +269,7 @@ test('the click on a public repository only reads from GitHub: a stand-in gh on 
     assert.equal(await readFile(join(dir, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
     process.env.PATH = was;
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
   const none = (over) => askAbout({ project: { id: 'demo', repo: 'example/demo' }, body: {}, load: async () => ({ data: null, error: 'GitHub says no.' }), list: async () => [], save: async () => assert.fail('saved'), ...over });
   await assert.rejects(none({}), /GitHub says no\./);
@@ -333,6 +334,6 @@ test('node team.mjs start … request <n> prints that prompt, and says why when 
     await assert.rejects(team('start', 'designer', 'demo', 'request', '1'), /goes to the architect/);
     assert.equal(await readFile(join(root, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });

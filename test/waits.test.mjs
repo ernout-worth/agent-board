@@ -1,7 +1,7 @@
 // A pull request that is better merged later says so, and does not ask for the user yet (AB-206). Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import './no-github.mjs';
 import { issue, pull } from './demo.mjs';
 import { fakeGh } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const elements = new Map();
 const element = (id) => {
@@ -173,7 +174,7 @@ test('the command refuses each advice that can not be, and says why', () => {
 
 test('an unreadable file is named and hides nothing, and a reason with HTML is shown as text', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'waits-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   assert.deepEqual(await readWaits(root, 'demo'), { waits: {}, notices: [] });
   await writeWait(root, 'demo', advice(52, 51, { reason: '<img src=x onerror=alert(1)>' }));
   await writeFile(join(root, 'data', 'demo', 'waits', '51.json'), '{ not json');
@@ -215,7 +216,7 @@ test('the status of the lead does not list it as waiting for the user', () => {
 test('node team.mjs wait writes the advice down and takes it away', async (t) => {
   const here = fileURLToPath(new URL('..', import.meta.url));
   const root = await mkdtemp(join(tmpdir(), 'waits-cli-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   for (const part of ['team.mjs', 'src', 'public', 'team', 'package.json', 'test']) await cp(join(here, part), join(root, part), { recursive: true });
   await writeFile(join(root, 'config.json'), JSON.stringify({ port: 4999, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', repo: 'example/demo' }] }));
   // Only the stand-in: the command never reaches the real gh. It answers with two open pull requests and their tickets.
@@ -224,7 +225,7 @@ test('node team.mjs wait writes the advice down and takes it away', async (t) =>
   const issues = [1, 2].map((n) => ({ number: n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }));
   const prs = [1, 2].map((n) => ({ number: 50 + n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${n}`, headRefOid: sha, closingIssuesReferences: nodes([{ number: n, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }));
   const fake = await fakeGh({ isPrivate: true, issues, prs });
-  t.after(() => rm(fake.bin, { recursive: true, force: true }));
+  t.after(() => removeTempDir(fake.bin));
   const run = (...args) => new Promise((done) => execFile(process.execPath, [join(root, 'team.mjs'), ...args], { env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root }, timeout: 20_000 }, (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout, stderr })));
   const written = await run('wait', 'demo', '52', 'AB-1', 'Same list.');
   assert.equal(written.stdout.trim(), 'On the board, PR #52 is advised to wait for AB-1. It ends by itself when PR #51 is merged or closed.', written.stderr);

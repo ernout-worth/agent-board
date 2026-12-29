@@ -1,13 +1,14 @@
 // "Fix recommended": one click asks for what the writers of the reports advise to fix now, and an answer that was
 // just given goes along (AB-208). Invented data; the only `gh` here is a stand-in, so nothing reaches GitHub.
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { fakeGh } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // ticket.js, brief-view.js and shared.js listen on the page when they load; only that much of a page is needed.
 const element = () => ({ addEventListener() {}, click() {}, focus() {}, querySelectorAll: () => [], value: '', textContent: '' });
@@ -61,8 +62,8 @@ async function inBoard(run) {
     await run({ root, post, fix, card });
   } finally {
     server?.kill();
-    await rm(root, { recursive: true, force: true });
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(root);
+    await removeTempDir(fake.bin);
   }
 }
 

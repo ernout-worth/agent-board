@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { requestBody, requestTitle } from '../src/request-issue.mjs';
 import { askAbout, readRequests, Refused, requestFrom, requestInstructions, requestsOnPage, waitingRequests } from '../src/requests.mjs';
 import { startInstructions } from '../src/team.mjs';
 import { demoProject } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const here = new URL('..', import.meta.url).pathname;
 const BASE = ['# Parts', '## Shop', '- place: middle', '# Decisions', '- 0001 Shop: Does it keep files? Yes.'];
@@ -86,7 +87,7 @@ test('node team.mjs map finds nothing in a map with options, and finds a mistake
     assert.match(check().stderr, /Line 7: There is no part called "Nowhere"/);
     assert.equal(await readFile(join(dir, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 

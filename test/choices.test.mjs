@@ -1,7 +1,7 @@
 // The choices the lead puts on the board: asking, finishing, what waits, how a row looks, and what the overview counts. Invented choices only.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,6 +13,7 @@ import { barCount, countOf, overviewHtml, totalOf } from '../public/overview.js'
 import { waitListHtml } from '../public/waiting.js';
 import { waitingPart } from '../src/overview.mjs';
 import { statusText } from '../src/team.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const GOOD = '- **Which tab first?** Both are small.\n  - Advies: Specs\n    - It is the busier one.\n  - Board';
 const CHAT = 'local_abc-123';
@@ -104,7 +105,7 @@ test('ask saves the choice in data/, refuses a wrong question without a file, an
     assert.doesNotMatch((await team(root, ['status', 'demo'], '')).out, /- 1: \*\*Which tab/);
     assert.match((await team(root, ['status', 'demo'], '')).out, /- 2: /);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -117,7 +118,7 @@ test('two asks at the same time give two files with their own number, and none i
     assert.deepEqual(saved.map((c) => c.n), [1, 2, 3, 4]);
     assert.deepEqual(saved.map((c) => c.q.match(/Which tab (\d)/)[1]).sort(), ['0', '1', '2', '3']);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -145,7 +146,7 @@ test('writeChoice never replaces a file, and finishChoice changes only the statu
     assert.deepEqual(read.unread.map((p) => p.replace(/: .*/, '')), ['Choice 7.json is not valid JSON', 'Choice 8.json has no number, question or options, so it is not shown']);
     assert.deepEqual((await readChoiceFiles(root, 'none')).unread, [], 'no folder is not a problem');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -287,6 +288,6 @@ test('a choice file the board cannot read is one of the lines of the project, wh
     assert.match(overviewHtml({ projects: [part] }), /Not everything could be read: Choice 5\.json/);
   } finally {
     if (was === undefined) delete process.env.AGENT_BOARD_SESSIONS; else process.env.AGENT_BOARD_SESSIONS = was;
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });

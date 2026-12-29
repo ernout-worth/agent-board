@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import './no-github.mjs';
 import { parseSecurity } from '../public/security.js';
 import { fakeGh } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -169,7 +170,7 @@ test('`node team.mjs security` checks a file and the default branch, with the pa
     assert.ok(failed.failed);
     assert.match(failed.err, /Couldn’t read docs\/security\.md on GitHub: gh: invented \(HTTP 403\)/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 

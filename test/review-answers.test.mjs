@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +15,7 @@ import { questionsHtml } from '../public/questions.js';
 import { afterText, decisionQuestions, openFindingsOf, placeOf } from '../public/review.js';
 import { issue, pull, session } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
 const SHA = 'a'.repeat(40);
@@ -83,7 +84,7 @@ test('an answer is a file of its own, the report stays byte for byte, and mergin
     assert.deepEqual([first.status, first.choice, first.question], ['done', '30 days', question.title]);
     await assert.rejects(markReviewAnswer(root, 'demo', 5, 9, 'done'), /no answer 9/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -117,7 +118,7 @@ test('an answer only reads and writes through what it is given, and calls no gh,
     // And nothing in the code of an answer can reach GitHub.
     for (const f of ['src/review-answers.mjs', 'public/review.js']) assert.doesNotMatch(await readFile(new URL(`../${f}`, import.meta.url), 'utf8'), /github\.mjs|child_process|\bgh\b/, f);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -291,7 +292,7 @@ test('watch prints an answer that asks nothing or later once, review-answer-done
     for (const command of ['open', 'status']) assert.doesNotMatch((await team(command, 'demo')).stdout, /review answer/);
     assert.equal(await readFile(join(root, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -345,6 +346,6 @@ test('the board takes an answer only from its own page, and Fix selected carries
     assert.equal(await readFile(join(dir, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
     server.kill();
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });

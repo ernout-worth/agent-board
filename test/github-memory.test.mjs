@@ -1,12 +1,13 @@
 // The board asks GitHub only for what changed. Every `gh` here is a stand-in
 // with an invented project.
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createMemory, FULL_EVERY, REFRESH_GAP } from '../src/github-memory.mjs';
 import { askedForPull, board, click, later, ready, report, sleep } from './board-on-fake.mjs';
 import { checks, fakeGitHub, issue, pull } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 /** A time after everything `many` holds. */
 const after = (s) => later(1_000_000 + s);
@@ -18,7 +19,7 @@ async function github(t, start) {
   process.env.PATH = fake.path;
   t.after(async () => {
     process.env.PATH = was;
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   });
   return fake;
 }

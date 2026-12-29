@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -9,6 +9,7 @@ import { addIdea, sortIdea } from '../src/github.mjs';
 import { markIdeaRequest, readIdeaRequests, writeIdeaRequest } from '../src/idea-requests.mjs';
 import { statusText, waitingIdeas } from '../src/team.mjs';
 import { issue } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const project = { id: 'demo', name: 'Demo', repo: 'o/mine' };
 const epic = (n, over = {}) => issue(n, `Release ${n}`, { labels: ['epic'], ...over });
@@ -82,7 +83,7 @@ test('the gh calls that sorting makes touch only epic: labels, as a recording st
     ]);
   } finally {
     process.env.PATH = was;
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -113,7 +114,7 @@ test('a request is marked sent or outdated and keeps its other fields; status li
     await markIdeaRequest(root, 'demo', 11, 'outdated');
     assert.deepEqual(waitingIdeas(await readIdeaRequests(root, 'demo')), []);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 

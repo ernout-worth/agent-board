@@ -1,7 +1,7 @@
 // The open questions of the specs as one row under "Waiting for you": the count, the row, the overview and `status`. Invented maps only.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { waitingPart } from '../src/overview.mjs';
 import { writeRequest } from '../src/requests.mjs';
 import { statusText } from '../src/team.mjs';
 import { demoProject } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const MAP = '# Parts\n\n## Shop\nSells.\n- place: middle\n\n# Open questions\n- Shop: How long may a return take?\n  - Recommendation: 30 days.\n  - 14 days.\n- Shop: Which colour is the button?\n  - Blue.\n  - Green.\n- Shop: Which countries?\n- Shop: Not written down yet [gap]\n';
 const RETURN = 'Shop: How long may a return take?';
@@ -197,7 +198,7 @@ test('node team.mjs status counts the map on GitHub, without the question that h
     const { stdout } = await promisify(execFile)('node', ['team.mjs', 'status', 'demo'], { cwd: root, env });
     assert.match(stdout, /Specs: 1 open question, answered/);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
