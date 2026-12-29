@@ -78,8 +78,8 @@ test('its lines are strong, also those to and from outside', () => {
   assert.match(page({ mark: 'lonely' }), /talks to no other part<\/span>/);
   assert.match(page({ mark: 'desk' }), /and the 2 parts it talks to<\/span>/);
   assert.match(page({ mark: 'shop' }), /<strong>Shop<\/strong> <span class="muted">and what goes in and out of it</);
-  // What goes into or out of a frame is strong, what runs inside it is not.
-  assert.equal(page({ mark: 'shop' }).match(/class="d-road d-strong"/g).length, 5);
+  // Of a frame the lines of all parts in it, those inside it too.
+  assert.equal(page({ mark: 'shop' }).match(/class="d-road d-strong"/g).length, 6);
 });
 
 test('the panel of a marked part is short: what it is, how much it talks, and the ways on', () => {
@@ -191,15 +191,16 @@ test('on a busy map what is marked and what is drawn are the same parts as the l
     const html = busy({ mark: chosen.slug });
     const own = setOf(map, chosen.slug);
     // The other end of every strong line: what is not the marked part, nor in it.
-    const drawn = new Set(strong(html).flatMap(([a, b]) => (own.has(a) === own.has(b) ? [a, b].filter((s) => s !== chosen.slug) : [own.has(a) ? b : a])));
+    // A line between two parts in it is strong too, and has no other end.
+    const drawn = new Set(strong(html).flatMap(([a, b]) => (own.has(a) === own.has(b) ? [] : [own.has(a) ? b : a])));
     const near = new Set(linesOf(map, chosen.slug).map((l) => l.near).filter((s) => s !== chosen.slug));
     assert.deepEqual([...drawn].sort(), [...near].sort(), chosen.name);
     assert.deepEqual(marked(blocks(html), 'near'), [...near].filter((slug) => !own.has(slug)).sort(), chosen.name);
   }
   // With nothing marked only the lines inside the product are drawn, and none stands out.
   const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
-  const all = [...busy({}).matchAll(/data-ends="([^" ]+) ([^" ]+)"/g)];
-  assert.ok(all.length > 20 && all.every(([, a, b]) => !outside.has(a) && !outside.has(b)));
+  const all = [...busy({}).matchAll(/class="d-road " data-ends="([^" ]+) ([^" ]+)"/g)];
+  assert.ok(all.length === 10 && all.every(([, a, b]) => !outside.has(a) && !outside.has(b)));
   assert.equal(strong(busy({})).length, 0);
 });
 

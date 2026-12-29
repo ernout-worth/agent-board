@@ -119,8 +119,10 @@ function kindOf(part, modules, frames) {
 }
 
 /**
- * How the choice shows in the drawing. A marked part has a thick border and its neighbours (what it has a line with,
- * for a frame everything in it) stand out; of a shown line its two parts do. The rest is calm. Null: nothing is marked.
+ * How the choice shows in the drawing, and what pointing at a part looks like: a marked part and a pointed one are the
+ * same. It has a thick border and its neighbours (what it has a line with, for a frame everything in it) stand out; of
+ * a shown line its two parts do. The rest is calm. Its own lines, for a frame also those inside it, are strong.
+ * Null: nothing is marked.
  */
 function marksOf(map, c) {
   if (!c.marked && !c.line) return null;
@@ -131,29 +133,75 @@ function marksOf(map, c) {
   const mark = (slug) => (slug === c.marked?.slug ? 'chosen' : near.has(slug) ? 'near' : set.has(slug) || around.has(slug) ? '' : 'calm');
   const road = (r) => {
     if (c.line) return r.links.some((l) => l === c.line || (l.from === c.line.from && l.to === c.line.to && l.text === c.line.text && l.step === c.line.step)) ? 'd-strong' : 'd-calm';
-    return set.has(r.a) !== set.has(r.b) || [r.a, r.b].includes(c.marked.slug) ? 'd-strong' : 'd-calm';
+    return set.has(r.a) || set.has(r.b) ? 'd-strong' : 'd-calm';
   };
   return { set, near, mark, road };
 }
 
+/** For every part, the choice as if it were the marked one: what the drawing looks like while you point at it. */
+const pointingOf = (map) => new Map(map.parts.map((p) => [p.slug, marksOf(map, { marked: p })]));
+
+/** The slugs of the parts that `test` holds for, as one attribute. */
+const slugsWhere = (points, test) => [...points].filter(([, marks]) => test(marks)).map(([slug]) => slug).join(' ');
+
+/**
+ * How each arrow and line of the drawing looks now, and how it changes with what is pointed at. A view that draws the
+ * whole product combines (`whole`): at rest a group has one arrow per neighbour, and pointing or marking shows the
+ * lines of the part separately, also those the view leaves out. Any other view keeps its own lines.
+ */
+export function linesLook(places, { line: draws, whole, only }, marks, points, asked) {
+  const roads = new Set(places.roads);
+  const arrows = new Set(places.arrows);
+  return (road) => {
+    const single = roads.has(road);
+    // What a view that does not combine draws are the lines of the map, each on its own. The lines of what is marked
+    // are drawn also where the view would leave them out; a view that draws only its own adds one when asked with "Show".
+    const added = marks?.road(road) === 'd-strong' && !(only && !asked);
+    // What the view says of its own line: its arrowheads and which lines its number counts.
+    const own = draws(road);
+    if (!whole && (!single || !(own || added))) return null;
+    const strong = single ? slugsWhere(points, (m) => m.road(road) === 'd-strong') : '';
+    const rest = !whole || (arrows.has(road) && Boolean(own));
+    // Behind the arrows, or left out by the view, and no part to show it for.
+    if (!rest && !strong) return null;
+    // A combined arrow goes when every line it stands for is shown on its own.
+    const all = (m) => road.links.every((link) => places.roads.some((r) => r.links.includes(link) && m.road(r) === 'd-strong'));
+    const gone = single ? '' : slugsWhere(points, all);
+    const cls = !marks ? (rest ? '' : 'd-off')
+      : single && marks.road(road) === 'd-strong' ? 'd-strong'
+        // A view whose marks leave a line plain ('') keeps it plain: one flow is not faint.
+        : !rest || (gone && all(marks)) ? 'd-off' : marks.road(road) === '' ? '' : 'd-calm';
+    return { ...own, cls, data: points.size ? { strong, gone, else: rest ? 'd-calm' : 'd-off' } : undefined };
+  };
+}
+
+/** What the line above the drawing says of the part you point at. */
+function pointSays(part, marks) {
+  const n = marks.near.size;
+  return `${part.name} talks to ${n ? many(n, 'part') : 'no other part'} · click to put it in the middle`;
+}
+
 /** What the drawing says about one part. It names every part it has a line with. */
-function looksOf(map, c, modules, frames, marks, says) {
+function looksOf(map, c, modules, frames, marks, says, points, whole) {
   const bySlug = new Map(map.parts.map((p) => [p.slug, p]));
   return (slug) => {
     const p = bySlug.get(slug);
     const [kind, kindWords] = kindOf(p, modules, frames);
-    const talks = map.parts.filter((o) => o !== p && map.links.some((l) => (l.from === slug && l.to === o.slug) || (l.to === slug && l.from === o.slug))).map((o) => o.name);
+    // The parts pointing counts: for a frame also those that what it holds has a line with.
+    const talks = map.parts.filter((o) => points.get(slug).near.has(o.slug)).map((o) => o.name);
     const about = c.plain(firstSentence(p.about));
     const mark = marks?.mark(slug) ?? '';
+    const where = (value) => slugsWhere(points, (m) => m.mark(slug) === value);
     return {
       kind, kindWords, name: p.name, id: `part-${slug}`, marked: p === c.marked, mark, note: says?.(slug),
+      inside: whole, point: { near: where('near'), calm: where('calm'), says: pointSays(p, points.get(slug)) },
       about, aboutText: about.replace(/<[^>]+>/g, ''), talks: talks.length ? `Talks to: ${talks.join(', ')}` : 'Talks to no other part',
     };
   };
 }
 
 /** What it is made of in numbers, how to read the drawing, and where the lines to the outside are. */
-function keyHtml(map, modules, inner, groups) {
+function keyHtml(map, modules, inner, groups, arrows) {
   const outside = map.parts.filter((p) => p.outside).length;
   const module = inner.filter((p) => modules.has(p.slug)).length;
   const made = modules.size ? `${many(module, 'module')} and ${many(inner.length - module, 'technical part')}` : many(inner.length, 'part');
@@ -165,8 +213,10 @@ function keyHtml(map, modules, inner, groups) {
   ].filter(Boolean);
   return `<aside class="d-panel" aria-label="About this drawing"><div><h3>What is it made of?</h3><p>${made}${groups ? `, in ${many(groups, 'group')}` : ''}.${outside ? ` ${outside} outside.` : ''}</p>${
     modules.size ? '' : '<p class="muted">The map names no modules yet. The architect can mark them.</p>'}</div>
-    <div><h4>How to read it</h4><ul class="d-key">${kinds.map(([kind, words]) => `<li${kind === 'line' ? ' class="d-wide-only"' : ''}><i class="d-${kind}"></i>${words}</li>`).join('')}</ul></div>
-    ${outside ? '<p class="muted d-wide-only">With nothing chosen, only the lines inside the product are drawn here. Click a part to see all its lines. All lines to the outside are in <button type="button" class="d-link" data-specs-view="io" data-focus="view-io">What goes in and out?</button></p>' : ''}</aside>`;
+    <div><h4>How to read it</h4><ul class="d-key">${kinds.map(([kind, words]) => `<li${kind === 'line' ? ' class="d-wide-only"' : ''}><i class="d-${kind}"></i>${words}</li>`).join('')}</ul>${
+      arrows.some((a) => a.group) ? '<p class="muted d-wide-only">A frame around parts has one arrow to each neighbour.</p>' : ''}${
+      arrows.some((a) => a.count) ? '<p class="muted d-wide-only">A number on an arrow says how many lines it stands for.</p>' : ''}${outside ? '' : '<p class="muted d-wide-only">Point at a part to see each of its lines.</p>'}</div>
+    ${outside ? '<p class="muted d-wide-only">With nothing chosen, only the lines inside the product are drawn here. Point at a part to see all its lines. All lines to the outside are in <button type="button" class="d-link" data-specs-view="io" data-focus="view-io">What goes in and out?</button></p>' : ''}</aside>`;
 }
 
 /** Every line of the map in words, under the part that gives it, with the flow and the name of its step, and a button that shows it in the drawing. */
@@ -188,7 +238,9 @@ function wordsHtml(map, c) {
 function madeView(map, c, { places, modules, marks }) {
   const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
   const inside = (road) => !outside.has(road.a) && !outside.has(road.b);
-  const lines = places.roads.filter(inside).length;
+  // With a group the drawing has numbers, and they add up to this: every line counts. Without one, two lines between
+  // the same two parts are one.
+  const lines = places.roads.filter(inside).reduce((sum, r) => sum + (places.frames.size ? r.links.length : 1), 0);
   // Counted as they are seen: a frame that is no module is a group, not one of the parts.
   const inner = map.parts.filter((p) => !p.outside && (modules.has(p.slug) || !places.frames.has(p.slug)));
   const groups = map.parts.length - outside.size - inner.length;
@@ -198,7 +250,7 @@ function madeView(map, c, { places, modules, marks }) {
     : c.marked
       ? `<strong>${esc(c.marked.name)}</strong> <span class="muted">${places.frames.has(c.marked.slug) ? 'and what goes in and out of it' : near ? `and the ${many(near, 'part')} it talks to` : 'talks to no other part'}</span>`
       : `<strong>The whole product</strong> <span class="muted">${many(inner.length, 'part')}${groups ? ` in ${many(groups, 'group')}` : ''} and ${lines === 0 ? 'no lines' : lines === 1 ? 'the 1 line' : `the ${lines} lines`} between them</span>`;
-  return { caption, line: (road) => (inside(road) ? {} : null), idle: keyHtml(map, modules, inner, groups), under: wordsHtml(map, c) };
+  return { caption, whole: true, line: (road) => (inside(road) ? {} : null), idle: keyHtml(map, modules, inner, groups, places.arrows), under: wordsHtml(map, c) };
 }
 
 /** The third view: the whole product in the middle, who is outside on both sides. */
@@ -208,9 +260,10 @@ const ioView = (map, c, { places }) => ({ list: ioOfProduct(map, c, places) });
  * What a view hands over. This is the one place for a view to come (a file of its own, and a line in VIEW_OF):
  * a function `(map, c, { places, modules, marks })` that gives either
  *   { list }                              a view in words, or
- *   { caption, line(road), idle, under, says(slug) }   a view of the drawing: the line above it, which lines it draws
- *                                         ({} or null), the panel while nothing is chosen, what stands under it, and
- *                                         optionally what a block says instead of its sentence (HTML, like the sentence).
+ *   { caption, line(road), idle, under, says(slug), whole }   a view of the drawing: the line above it, which lines it
+ *                                         draws ({} or null), the panel while nothing is chosen, what stands under it,
+ *                                         optionally what a block says instead of its sentence (HTML, like the sentence),
+ *                                         and `whole` when it shows the whole product: one arrow per neighbour of a group.
  * The mark and, next to the drawing, the panel of the marked part or the shown line are added here. A part in the
  * middle takes the place of all of this (public/part-middle.js).
  */
@@ -233,20 +286,14 @@ function viewHtml(map, c) {
     : asked ? linePanelHtml(map, c, asked) : view.idle ?? '';
   let body = view.list;
   if (!body) {
-    const line = (road) => {
-      const chosen = shown && shown.road(road);
-      // The lines of what is marked are drawn also where the view would leave them out: those to and from outside.
-      // A view that draws only its own lines adds one only when it is asked for, with "Show".
-      const look = view.line(road);
-      if (!look && (chosen !== 'd-strong' || (view.only && !asked))) return null;
-      return chosen ? { ...look, cls: chosen } : { ...look };
-    };
-    body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, shown, view.says), line });
+    const points = pointingOf(map);
+    body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, shown, view.says, points, view.whole), line: linesLook(places, view, shown, points, asked) });
   }
   // Narrow, the places or the parts with work come first, and the other parts in a fold, in place of the list of all.
   const narrow = view.other && panel === view.idle;
   if (narrow && view.other.length) body += `<details class="rest pr-other" data-fold-id="specs/other"${c.folds?.['specs/other'] ? ' open' : ''}><summary>Other parts (${view.other.length})</summary><ul class="m-plain">${view.other.join('')}</ul></details>`;
-  return `<div class="d-wrap${panel ? ' s-with' : ''}${view.list ? ' s-list' : ''}${narrow ? ' s-places' : ''}"><div class="s-head">${view.caption ? `<p class="d-cap" role="status">${view.caption}</p>` : ''}</div><div class="d-main">${body}</div>${panel}${view.under ? `<div class="s-under">${view.under}</div>` : ''}</div>`;
+  // What pointing says stands over the status line, which keeps its words: nothing is announced, and nothing moves.
+  return `<div class="d-wrap${panel ? ' s-with' : ''}${view.list ? ' s-list' : ''}${narrow ? ' s-places' : ''}"><div class="s-head">${view.caption ? `<p class="d-cap" role="status">${view.caption}</p>` : ''}${view.list ? '' : '<p class="d-point" aria-hidden="true"></p>'}</div><div class="d-main">${body}</div>${panel}${view.under ? `<div class="s-under">${view.under}</div>` : ''}</div>`;
 }
 
 /** The list next to the views with every part of the map: choosing there is the same as clicking the block. */

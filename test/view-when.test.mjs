@@ -172,6 +172,21 @@ test('in the drawing every part has the place it has in "What is it made of?", i
   }
 });
 
+test('with a group in the drawing one flow keeps each of its lines on its own, plain, and a number counts the lines of this flow only', () => {
+  const text = mapOf([flowOf('Order', [1]), flowOf('Back', [2])], [
+    part('Shop', 'place: middle'), part('Cart', 'place: in Shop', 'to Bank: an order [1]'), part('Till', 'place: in Shop', 'to Bank: a sum [1]'),
+    part('Bank', 'place: middle', 'to Post: a slip [1]', 'to Cart: it back [2]'),
+    part('Post', 'place: middle', 'to Bank: a stamp [2]'), part('Desk', 'place: middle', 'to Store: a note [1]', 'to Store: a form [1]'), part('Store', 'place: middle'),
+  ]);
+  const numbers = (at) => [...drawing(page(text, at)).matchAll(/<li class="([^"]*)"[^>]*><span aria-hidden="true">(\d+)<\/span>/g)].map((m) => [m[1], Number(m[2])]);
+  const html = page(text, {});
+  assert.deepEqual(roads(html).map(([ends, cls]) => [ends, cls]).sort(), [['Bank Cart', ''], ['Bank Post', ''], ['Bank Till', ''], ['Desk Store', '']].map(([e, c]) => [e.toLowerCase(), c]));
+  assert.deepEqual(heads(html), ['bank>post', 'cart>bank', 'desk>store', 'till>bank']);
+  // Cart and Bank, and Bank and Post, have two lines on the map and one in this flow: no number.
+  assert.deepEqual(numbers({}), [['', 2]]);
+  assert.deepEqual(numbers({ flow: 'back' }), []);
+});
+
 test('under the drawing every line of the map stands in words', () => {
   assert.match(viewOf(page(busyText, {})), /<div class="s-under"><details class="rest d-words"/);
 });

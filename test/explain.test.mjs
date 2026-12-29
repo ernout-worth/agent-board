@@ -26,7 +26,8 @@ const rows = (html) => Object.fromEntries([...html.matchAll(/<li><label>(<input 
 test('every tick box has its own explanation and advice beside it, not in its label', () => {
   const card = cardOf('DEMO-2');
   const found = rows(panel(card));
-  const points = [...card.report.findings.map((f, i) => [`pick-${i}`, f, 'the reviewer', `explain-f${i}`]), ...card.securityReport.findings.map((f, i) => [`pick-s${i}`, f, 'the security specialist', `explain-s${i}`])];
+  // A question with answers to choose from stands with its buttons, without a tick box.
+  const points = [...card.report.findings.map((f, i) => [`pick-${i}`, f, 'the reviewer', `explain-f${i}`]).filter(([, f]) => !f.options), ...card.securityReport.findings.map((f, i) => [`pick-s${i}`, f, 'the security specialist', `explain-s${i}`])];
   const explained = points.filter(([, f]) => f.ifLeft);
   assert.ok(explained.some(([, f]) => f.severity === 'minor' && f.advice.do === 'now'), 'the demo has a minor finding to do now');
   assert.ok(explained.some(([, f]) => f.severity === 'minor' && f.advice.do === 'leave'), 'the demo has a minor finding to leave');

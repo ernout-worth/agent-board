@@ -107,7 +107,7 @@ export function whenOfProduct(map, c, { places }) {
     // Two parts share one road: only the lines that are shown here give it an arrowhead.
     line: (road) => {
       const own = road.links.filter((l) => shown.links.has(l) || l === c.line);
-      return own.length ? { atA: own.some((l) => l.to === road.a), atB: own.some((l) => l.to === road.b) } : null;
+      return own.length ? { atA: own.some((l) => l.to === road.a), atB: own.some((l) => l.to === road.b), links: own } : null;
     },
     // A shown line marks the drawing instead: it and its two parts stand out, also when it is in another flow.
     marks: c.line ? undefined : marks,

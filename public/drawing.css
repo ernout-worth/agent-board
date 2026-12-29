@@ -13,6 +13,11 @@
 }
 .s-head, .s-under { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
 .s-head:empty { display: none; }
+/* What pointing says lies over the status line, on one line, so the drawing under it stays where it is. */
+.s-head { position: relative; }
+.d-point { position: absolute; inset: 0 0 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.d-point:empty { display: none; }
+.d-cap:has(+ .d-point:not(:empty)) { opacity: 0; }
 .d-main { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
 .d-cap { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: baseline; }
 .d-scroll { overflow-x: auto; padding: 4px 0; }
@@ -55,7 +60,13 @@ button.d-box, button.d-name { font-family: inherit; font-weight: 400; text-align
 .d-road.d-strong { stroke: var(--link); stroke-width: 3; }
 .d-tip.d-strong { fill: var(--link); }
 /* The others stand far back, but stay. */
-.d-road.d-calm, .d-tip.d-calm { opacity: .4; }
+.d-road.d-calm, .d-tip.d-calm, .d-counts .d-calm { opacity: .4; }
+.d-road.d-off, .d-tip.d-off, .d-counts .d-off { display: none; }
+/* How many lines a combined arrow stands for. The mouse goes through it. */
+.m-page .d-parts ~ .d-counts { list-style: none; margin: 0; padding: 0; }
+.d-counts li { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); pointer-events: none; font-size: .72rem; font-weight: 600; line-height: 14px; min-width: 14px; text-align: center; padding: 0 3px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); }
+.d-counts .d-strong { border-color: var(--link); }
+.d-inside { font-weight: 400; color: var(--soft); }
 .d-about { color: var(--soft); }
 .d-cut { display: none; }
 /* In the drawing, what a part talks to is for a screen reader: the lines show it. */
@@ -210,7 +221,7 @@ button.pm-mini:hover { background: var(--tag); }
 @media (max-width: 60rem) {
   .d-scroll { overflow: visible; }
   .d-draw { width: auto; height: auto; }
-  .d-svg { display: none; }
+  .d-svg, .d-counts, .d-inside, .d-point { display: none; }
   /* What is marked or shown is said above the list of all parts. */
   .d-wrap > .s-panel { order: -1; }
   .d-wrap > .s-head { order: -2; }
