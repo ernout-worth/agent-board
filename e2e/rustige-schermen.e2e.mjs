@@ -106,6 +106,8 @@ test('a glide that is skipped is no error', async ({ page }) => {
   await expect(column(page, 'Ready').first()).toBeVisible();
   await page.locator('#refresh').click();
   await expect.poll(() => page.evaluate(() => window.skipped)).toBeGreaterThan(0);
+  // A read of the page's own may still be under way.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('an old address of one ADR opens that document, under Context', async ({ page }) => {
@@ -172,6 +174,7 @@ test('Home: what waits, then the epics, then the team with who has the turn on e
   const rows = team.locator('.rows > li');
   await expect(rows.first()).toBeVisible();
   for (const row of await rows.all()) await expect(row.locator('.tag.turn')).toHaveText(/^With (the designer|the architect|a coder|the reviewer|the security specialist|the lead)$/);
+  for (const role of ['the designer', 'the architect', 'a coder', 'the reviewer']) await expect(team.locator('.tag.turn', { hasText: `With ${role}` }).first(), role).toBeVisible();
   await expect(team.locator('button, input, textarea')).toHaveCount(0);
 });
 
@@ -243,7 +246,7 @@ test('"Needs you" shows the tickets that stand under "Waiting for you" on Home',
   // Read together and again when they differ: another test may merge a ticket in between.
   await expect(async () => {
     const you = await waiting(page);
-    // Not what is folded away as better merged later: Board's button does count it.
+    // Not what is folded away as better merged later: Board does not count that either.
     const home = await keys(you.locator(':scope > ul.rows > li > a .key'));
     await page.goto('/#/demo/board');
     await page.getByRole('button', { name: /^Needs you/ }).click();
@@ -276,12 +279,16 @@ test('Done lists the last two days, and the rest opens with a click', async ({ p
   await expect(hidden).toBeVisible();
 });
 
-test('Board opens compact: every column has its number and every ticket is one line', async ({ page }) => {
+test('Board opens compact: every column has its number, and a ticket is one line, except in "Your review"', async ({ page }) => {
   await page.goto('/#/demo/board');
   await expect(page.getByRole('button', { name: 'Compact' })).toHaveAttribute('aria-pressed', 'true');
   for (const id of ['brief', 'ready', 'building', 'prereview', 'review', 'done']) await expect(page.locator(`#column-${id} .count`)).toHaveText(/\d+/);
-  await expect(column(page, 'Ready').locator('.lines li').first()).toBeVisible();
-  await expect(column(page, 'Ready').locator('a.card:not(.slim)')).toHaveCount(0);
+  for (const name of ['Ready', 'Building', 'Done']) {
+    await expect(column(page, name).locator('.lines li').first()).toBeVisible();
+    await expect(column(page, name).locator('a.card')).toHaveCount(0);
+  }
+  // There the verdict is what you came for: short cards.
+  await expect(column(page, 'Your review').locator('a.card:not(.slim)')).toHaveCount(0);
 });
 
 test('a closed epic with a ticket in "Your review" still says on its heading that something waits', async ({ page }) => {
