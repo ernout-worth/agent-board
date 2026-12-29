@@ -305,6 +305,47 @@ test('a long word in a line that is in no step does not push the page sideways',
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 
+test('Back and Forward leave the keyboard on the block you came from, or on the name of the part in the middle', async ({ page }) => {
+  await page.goto('/#/demo/specs');
+  const block = page.locator('#part-checkout');
+  await block.press('Enter');
+  await expect(middle(page)).toBeFocused();
+  await page.goBack();
+  await expect(block).toBeFocused();
+  await page.goForward();
+  await expect(middle(page)).toBeFocused();
+  // From the whole product with your part marked, where the panel has a name of its own.
+  await page.keyboard.press('Escape');
+  await expect(block).toBeFocused();
+  await page.goBack();
+  await expect(middle(page)).toBeFocused();
+  await page.goForward();
+  await expect(block).toBeFocused();
+  // Who reads with the mouse is not moved.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.goBack();
+  await expect(middle(page)).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+});
+
+test('a long word in what goes in and out of the whole product does not push the page sideways', async ({ page }) => {
+  // An invented address of 60 characters, on a line to outside and on one between two outside.
+  const word = 'https://example.com/'.padEnd(60, 'a');
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const text = data.map.text.replace(/^## (Cart|Customer)$[\s\S]*?(?=^- )/gm, (head) => `${head}- to Warehouse: ${word}\n`);
+    await route.fulfill({ response, json: { ...data, map: { ...data.map, text } } });
+  });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#/demo/specs?view=io');
+    await expect(page.locator('.io-block').filter({ hasText: word })).toHaveCount(1);
+    await expect(page.locator('.io ~ .m-plain')).toContainText(word);
+    expect(await sideways(page)).toBe(0);
+  }
+});
+
 // The demo's project with the large invented map in place of its own.
 const withLargeMap = async (page, change = (text) => text) => {
   const map = readFileSync(new URL('../test/large-map.md', import.meta.url), 'utf8');

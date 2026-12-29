@@ -243,10 +243,19 @@ const backTo = (slug) => {
   return button?.offsetParent ? button : $('specs-view');
 };
 const navigate = () => {
+  // Where the keyboard was in the page, and which part stood in the middle: both are gone once it is drawn again.
+  const held = $('view').contains?.(document.activeElement);
+  const came = $('chosen-back')?.dataset?.focus?.slice('part-'.length);
   const landed = render();
   // The page is drawn again, so the keyboard goes to what was opened, or back to where it was, unless a link asked for another place.
   const part = route().view === 'specs' ? route().item : null;
   if (!landed && part !== openPart) (part ? $('detail-title') : backTo(openPart))?.focus();
+  // Back and Forward between the whole product and a part in the middle: the name of that part, or the block you came from.
+  // Only for who had the keyboard in the page, and a control that is still there keeps it.
+  else if (!landed && held && !part && route().view === 'specs' && [document.body, $('chosen-title')].includes(document.activeElement)) {
+    if ($('chosen-back')) $('chosen-title').focus();
+    else if (came) backTo(came)?.focus();
+  }
   openPart = part;
   if (route().overview) {
     if (!state.overview) load();
