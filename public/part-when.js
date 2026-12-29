@@ -67,10 +67,11 @@ export function whenOfPart(map, c, part) {
     };
     const row = (r, n) => {
       if (r.line) {
-        const { link, mine } = r.line;
+        const { link, mine, near } = r.line;
         const who = mine === part.slug ? '' : `${esc(name(mine).name)} `;
-        const what = `${who}${who ? (r.gives ? 'gives' : 'gets') : (r.gives ? 'Gives' : 'Gets')}: ${link.text ? c.inl(link.text) : 'the map does not say what'}`;
-        return `<li class="pw-row">${side('pw-before', 'From', r.gives ? -1 : r.at, `${n}-b`)}<div class="pw-mid"><p>${what}</p></div>${side('pw-after', 'To', r.gives ? r.at : -1, `${n}-a`)}</li>`;
+        const verb = r.gives ? 'gives' : 'gets from';
+        const what = `${who}${who ? verb : `${verb[0].toUpperCase()}${verb.slice(1)}`} ${esc(name(near).name)}: ${link.text ? c.inl(link.text) : 'the map does not say what'}`;
+        return `<li class="pw-row">${side('pw-before', 'At step', r.gives ? -1 : r.at, `${n}-b`)}<div class="pw-mid"><p>${what}</p></div>${side('pw-after', 'At step', r.gives ? r.at : -1, `${n}-a`)}</li>`;
       }
       const steps = Array.from({ length: r.last - r.first + 1 }, (_, k) => r.first + k);
       return `<li class="pw-row">${side('pw-before', 'Before', r.first - 1, `${n}-b`, 'The process starts here')}<div class="pw-mid"><ol class="pw-own">${

@@ -36,7 +36,8 @@ function tipOf(end, from) {
 function lineSvg(road, look) {
   const { points } = road;
   // A road goes from `a` to `b`: its first point is at `a`.
-  const tips = [road.atA && tipOf(points[0], points[1]), road.atB && tipOf(points.at(-1), points.at(-2))].filter(Boolean);
+  const { atA = road.atA, atB = road.atB } = look;
+  const tips = [atA && tipOf(points[0], points[1]), atB && tipOf(points.at(-1), points.at(-2))].filter(Boolean);
   return `<path class="d-road ${look.cls ?? ''}" data-ends="${esc(`${road.a} ${road.b}`)}" d="${pathOf(points)}"/>${tips.map((d) => `<path class="d-tip ${look.cls ?? ''}" d="${d}"/>`).join('')}`;
 }
 
@@ -93,7 +94,7 @@ export function inReading(places) {
 /**
  * `places`: what draw() gave. `looks`: { name, part(slug) -> { kind, kindWords, name, id, marked, mark ('chosen',
  * 'near', 'calm' or ''), note (HTML, instead of the sentence), about (HTML), aboutText, talks },
- * line(road) -> { cls } or null when this road is not drawn }.
+ * line(road) -> { cls, atA, atB } or null when this road is not drawn; without atA and atB every line of it gives heads }.
  */
 export function drawingHtml(places, { name, part, line }) {
   const parts = (slugs) => slugs.map((slug) => partHtml(places, slug, part)).join('');

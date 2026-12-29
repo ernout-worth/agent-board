@@ -15,6 +15,9 @@ const viewOf = (html) => /<section class="v-view.*<\/section>/s.exec(html.slice(
 const drawing = (html) => /<div class="d-scroll">.*<\/ul><\/div><\/div>/s.exec(viewOf(html))[0];
 const panel = (html) => /<aside class="d-panel wl-panel".*?<\/aside>/s.exec(viewOf(html))[0];
 const roads = (html) => [...drawing(html).matchAll(/<path class="d-road ([^"]*)" data-ends="([^"]*)"/g)].map((m) => [m[2], m[1]]);
+// Who gives to whom, as the arrowheads say it: a head stands at the first or the last point of its road.
+const heads = (html) => [...drawing(html).matchAll(/<path class="d-road [^"]*" data-ends="([^ "]*) ([^"]*)" d="M([^LQ"]*)[^"]*"\/>((?:<path class="d-tip [^"]*" d="[^"]*"\/>)*)/g)]
+  .flatMap(([, a, b, start, tips]) => [...tips.matchAll(/d="M([^L]*)L/g)].map((tip) => (tip[1] === start ? `${b}>${a}` : `${a}>${b}`))).sort();
 const block = (html, name) => drawing(html).split('<button class="d-').find((b) => b.includes(`<strong>${name}</strong>`)).split('</button>')[0];
 
 const busyText = readFileSync(new URL('./busy-map.md', import.meta.url), 'utf8');
@@ -25,14 +28,26 @@ test('in the drawing every line of the flow is drawn and no other, and every lin
     const map = parseMap(text);
     const ends = (links) => [...new Set(links.map((l) => [l.from, l.to].sort().join(' ')))].sort();
     const drawn = (at) => roads(page(text, at)).map(([e]) => e).sort();
-    for (const flow of map.flows) assert.deepEqual(drawn({ flow: flowKey(map, flow) }), ends(map.links.filter((l) => flow.steps.some((s) => s.id === l.step))), flow.title);
+    const directed = (links) => [...new Set(links.map((l) => `${l.from}>${l.to}`))].sort();
+    for (const flow of map.flows) {
+      const own = map.links.filter((l) => flow.steps.some((s) => s.id === l.step));
+      assert.deepEqual(drawn({ flow: flowKey(map, flow) }), ends(own), flow.title);
+      assert.deepEqual(heads(page(text, { flow: flowKey(map, flow) })), directed(own), flow.title);
+    }
     const loose = map.links.filter((l) => !map.flows.some((f) => f.steps.some((s) => s.id === l.step)));
     assert.ok(loose.length > 0);
     assert.deepEqual(drawn({ flow: 'in no flow' }), ends(loose));
+    assert.deepEqual(heads(page(text, { flow: 'in no flow' })), directed(loose));
     const listed = panel(page(text, { flow: 'in no flow' })).match(/<li class="m-mini">/g);
     assert.equal(listed.length, loose.length);
     assert.match(panel(page(text, {})), new RegExp(`${loose.length} lines? of the map (is|are) in no flow.*data-specs-go="flow=in\\+no\\+flow"`));
   }
+});
+
+test('a line that goes back in another flow gives no arrowhead, until it is the shown line', () => {
+  const text = mapOf([flowOf('Order', [1]), flowOf('Back', [2])], [part('Cart', 'place: middle', 'to Store: an order [1]'), part('Store', 'place: middle', 'to Cart: it back [2]')]);
+  assert.deepEqual(heads(page(text, {})), ['cart>store']);
+  assert.deepEqual(heads(page(text, { line: 'store.cart' })), ['cart>store', 'store>cart']);
 });
 
 test('a shown line is drawn in the flow and stands out, also when it is in no flow', () => {
@@ -83,6 +98,9 @@ test('a block with more steps than fit says how many and no names, and the panel
   assert.doesNotMatch(block(at(10), 'Cart'), /Do \d/);
   for (const id of ids) assert.match(panel(at(10)), new RegExp(`>Do ${id}\\.</button>`));
   assert.deepEqual(note(at(2), 'Cart'), ['1 Do 1.', '2 Do 2.']);
+  // Long names that the two measures of a block do not agree on: it says how many, and is never empty.
+  const long = page(mapOf(['# Order\n1. **Pick the book from the shelf and scan.** Text.\n'], [part('The library desk downstairs', 'place: middle', 'steps: 1')]), {});
+  assert.match(block(long, 'The library desk downstairs'), /class="d-about d-note">(<span aria-hidden="true">)?(1 step|<span class="d-st">)/);
 });
 
 test('only the lines of the flow are drawn, the parts that take part stand out and the others are calm', () => {

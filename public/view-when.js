@@ -16,9 +16,9 @@ function noteOf(map, c, places, part, steps) {
   const all = steps.map(({ at, step }) => `<span class="d-st"><i><span class="visually-hidden">Step </span>${at + 1}</i> ${c.plain(step.title)}</span>`).join(' ');
   const box = places.boxes.get(part.slug);
   const count = [`${many(steps.length, 'step')}, named in the list`, many(steps.length, 'step')];
-  // A frame has one line on its edge: the drawing takes the first form that fits on it (public/drawing-view.js).
-  if (!box) return [all, ...count];
-  return fits(part.name, steps.map((s) => s.step.title), box) ? [all] : count;
+  // The drawing takes the first form that fits (public/drawing-view.js): on the one line of the edge of a frame, or in a
+  // block, where it measures again, so the count stays behind the names.
+  return !box || fits(part.name, steps.map((s) => s.step.title), box) ? [all, ...count] : count;
 }
 
 /** The lines of this flow, or with `loose` those of no flow, and the parts at their ends and at a step. */
@@ -104,7 +104,11 @@ export function whenOfProduct(map, c, { places }) {
   }
   return {
     caption,
-    line: (road) => (road.links.some((l) => shown.links.has(l)) ? {} : null),
+    // Two parts share one road: only the lines that are shown here give it an arrowhead.
+    line: (road) => {
+      const own = road.links.filter((l) => shown.links.has(l) || l === c.line);
+      return own.length ? { atA: own.some((l) => l.to === road.a), atB: own.some((l) => l.to === road.b) } : null;
+    },
     // A shown line marks the drawing instead: it and its two parts stand out, also when it is in another flow.
     marks: c.line ? undefined : marks,
     // Only its own lines, also of a marked part.

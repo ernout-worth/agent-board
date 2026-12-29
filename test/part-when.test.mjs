@@ -102,8 +102,19 @@ test('a part that does no step has a row per line it gives or gets, the step on 
   const [flow] = flowsOf(page(LINES, { part: 'reader' }));
   assert.equal(flow.does, 'Does no step itself');
   assert.deepEqual(flow.rows.map((r) => [r.before, seen(r.html.mid), r.after]), [
-    [null, 'Gives: a title', 1], [1, 'Gets: what was found', null], [null, 'Gives: a card number', 2],
+    [null, 'Gives Search: a title', 1], [1, 'Gets from Search: what was found', null], [null, 'Gives Search: a card number', 2],
   ]);
+  assert.match(flow.rows[1].html.before, /<span class="pw-label" aria-hidden="true">At step<\/span>/);
+});
+
+test('a row names the other end of its line, also when another part does the step', () => {
+  const map = mapOf([flowOf('Order', [1])], [
+    part('Till', 'place: middle', 'to Bank: the amount [1]', 'from Cart: what was picked [1]'),
+    part('Shop', 'place: middle', 'steps: 1'), part('Cart', 'place: middle'), part('Bank', 'place: middle'),
+  ]);
+  const [flow] = flowsOf(page(map, { part: 'till' }));
+  assert.deepEqual(flow.rows.map((r) => seen(r.html.mid)), ['Gives Bank: the amount', 'Gets from Cart: what was picked']);
+  assert.match(flow.rows[0].html.after, />Shop</);
 });
 
 test('a step with no part and a part in no flow say so', () => {

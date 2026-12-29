@@ -237,8 +237,9 @@ function viewHtml(map, c) {
       const chosen = shown && shown.road(road);
       // The lines of what is marked are drawn also where the view would leave them out: those to and from outside.
       // A view that draws only its own lines adds one only when it is asked for, with "Show".
-      if (!view.line(road) && (chosen !== 'd-strong' || (view.only && !asked))) return null;
-      return chosen ? { cls: chosen } : {};
+      const look = view.line(road);
+      if (!look && (chosen !== 'd-strong' || (view.only && !asked))) return null;
+      return chosen ? { ...look, cls: chosen } : { ...look };
     };
     body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, shown, view.says), line });
   }
