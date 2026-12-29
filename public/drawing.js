@@ -442,10 +442,65 @@ const straighten = (points) => points.filter((p, i) => {
   return !a || !b || !((a.i === p.i && p.i === b.i) || (a.j === p.j && p.j === b.j));
 });
 
-/** Every road gets its points on the grid, the short ones first. */
-function routeAll(grid, roads) {
-  grid.blocked = new Set([...grid.cells.values()].filter((c) => !c.frame).map((c) => `${2 * c.c + 1},${2 * c.r + 1}`));
-  const used = new Map();
+/* ---- one arrow per neighbour of a group ---- */
+
+/** The outer group or block a part stands in, or itself, by slug: in a group within a group the outer one counts. */
+function unitsOf(root, sides) {
+  const units = new Map([...sides.left, ...sides.right].map((p) => [p.slug, p.slug]));
+  const under = (node, unit) => {
+    units.set(node.slug, unit);
+    for (const kid of node.kids) under(kid, unit);
+  };
+  for (const kid of root.kids) under(kid, kid.slug);
+  return units;
+}
+
+/**
+ * What the drawing shows at rest: one arrow between two units (a group, or a block that is in none), with a head at
+ * each end where one of its lines arrives. Between two blocks that is the road itself. `inside` counts per group the
+ * lines between what it holds: they make no arrow.
+ */
+function arrowsOf(roads, units, groups) {
+  const arrows = [];
+  const combined = new Map();
+  const inside = new Map();
+  for (const road of roads) {
+    const [ua, ub] = [units.get(road.a), units.get(road.b)];
+    if (ua === ub && groups.has(ua)) {
+      inside.set(ua, (inside.get(ua) ?? 0) + road.links.length);
+    } else if (!groups.has(ua) && !groups.has(ub)) {
+      arrows.push(road);
+    } else {
+      const [a, b] = [ua, ub].sort();
+      let arrow = combined.get(`${a}|${b}`);
+      if (!arrow) {
+        arrow = { a, b, links: [], atA: false, atB: false, group: true };
+        combined.set(`${a}|${b}`, arrow);
+        arrows.push(arrow);
+      }
+      arrow.links.push(...road.links);
+      for (const link of road.links) {
+        arrow.atA ||= units.get(link.to) === a;
+        arrow.atB ||= units.get(link.to) === b;
+      }
+    }
+  }
+  return { arrows, inside };
+}
+
+/** What a group says about the lines that are not drawn at rest. */
+export const insideWords = (n) => `${n} line${n === 1 ? '' : 's'} inside`;
+
+/** The points inside a frame: an arrow that ends on its edge never runs through it. */
+function within({ c, r, w, h }) {
+  const points = [];
+  for (let i = 2 * c + 1; i < 2 * (c + w); i++) for (let j = 2 * r + 1; j < 2 * (r + h); j++) points.push(`${i},${j}`);
+  return points;
+}
+
+/** Every road gets its points on the grid, the short ones first. `used` is what other roads took already. */
+function routeAll(grid, roads, used = new Map()) {
+  const blocks = [...grid.cells.values()].filter((c) => !c.frame).map((c) => `${2 * c.c + 1},${2 * c.r + 1}`);
   const use = (key) => used.set(key, (used.get(key) ?? 0) + 1);
   const far = (road) => {
     const [a, b] = [middle(grid.cells.get(road.a)), middle(grid.cells.get(road.b))];
@@ -453,11 +508,13 @@ function routeAll(grid, roads) {
   };
   for (const road of [...roads].sort((x, y) => far(x) - far(y))) {
     const [from, to] = [grid.cells.get(road.a), grid.cells.get(road.b)];
+    grid.blocked = new Set([...blocks, ...(road.group ? [from, to].flatMap((cell) => (cell.frame ? within(cell) : [])) : [])]);
     const { points, start, stop } = road.a === road.b ? loop(from) : route(grid, used, from, to);
     for (let i = 1; i < points.length; i++) use([`${points[i - 1].i},${points[i - 1].j}`, `${points[i].i},${points[i].j}`].sort().join('~'));
     for (const port of [start, stop]) use(`${port.i},${port.j},${port.side}`);
     road.path = straighten([edgeOf(start, road.a), ...points, edgeOf(stop, road.b)]);
   }
+  return used;
 }
 
 /** Lines that would lie on each other get a lane each. Returns how many lanes each channel and middle line needs. */
@@ -579,7 +636,7 @@ function framesOf(root, grid, heads) {
 }
 
 /** Columns first, for the names of the frames need their width; then the rows. */
-function measure(root, names, grid, lanes, width) {
+function measure(root, names, grid, lanes, width, inside) {
   const heads = new Map(containersOf(root).map((n) => [n.slug, 22]));
   const sides = framesOf(root, grid, heads);
   const columnsAt = (bw) => axis(grid.columns, Array(grid.columns).fill(bw), lanes, 'i', GAP.x, sides, ['left', 'right']);
@@ -589,7 +646,10 @@ function measure(root, names, grid, lanes, width) {
   const x = columnsAt(bw);
 
   const acrossOf = ({ cell, margin }) => ({ x: x.starts[cell.c] - margin.left, w: x.starts[cell.c + cell.w - 1] + bw - x.starts[cell.c] + margin.left + margin.right });
-  for (const frame of sides) heads.set(frame.node.slug, headOf(names.get(frame.node.slug), acrossOf(frame).w));
+  for (const frame of sides) {
+    const note = inside.has(frame.node.slug) ? `, ${insideWords(inside.get(frame.node.slug))}` : '';
+    heads.set(frame.node.slug, headOf(`${names.get(frame.node.slug)}${note}`, acrossOf(frame).w));
+  }
   const frames = framesOf(root, grid, heads);
 
   const heights = Array(grid.rows).fill(HIGH);
@@ -628,11 +688,52 @@ function pointsOf(road, lanes, rects, boxes, x, y, sizes) {
   });
 }
 
+/** The room of a number on an arrow. */
+const countBox = ([x, y], n) => ({ x: x - (5 + 4 * String(n).length), y: y - 8, w: 10 + 8 * String(n).length, h: 16 });
+const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** The points every 3px along a line, those closest to its middle first. Not at its ends, where the heads are. */
+function along(points) {
+  const spots = [];
+  let far = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [[x1, y1], [x2, y2]] = [points[i - 1], points[i]];
+    const long = Math.abs(x2 - x1) + Math.abs(y2 - y1);
+    for (let t = 0; t < long; t += 3) spots.push({ at: [x1 + ((x2 - x1) * t) / long, y1 + ((y2 - y1) * t) / long].map((v) => Math.round(v * 10) / 10), far: far + t });
+    far += long;
+  }
+  const off = (spot) => (spot.far < 12 || spot.far > far - 12 ? far : 0) + Math.abs(spot.far - far / 2);
+  return spots.sort((a, b) => off(a) - off(b));
+}
+
+/**
+ * Gives each arrow of a group that stands for more than one line the place of its number: on the arrow, on no block,
+ * name or other number, and where there is room also on no other arrow.
+ */
+function placeCounts(arrows, { boxes, frames, product, sides }) {
+  const names = [...boxes.values()];
+  for (const r of [...frames.values(), product]) names.push({ x: r.x + 8, y: r.y + 3, w: r.w - 16, h: r.head });
+  for (const column of [sides.left, sides.right]) if (column) names.push({ x: column.x, y: 4, w: column.w, h: 16 });
+  const crosses = (arrow, box) => arrow.points.slice(1).some(([x2, y2], i) => {
+    const [x1, y1] = arrow.points[i];
+    return meets(box, { x: Math.min(x1, x2) - 0.5, y: Math.min(y1, y2) - 0.5, w: Math.abs(x2 - x1) + 1, h: Math.abs(y2 - y1) + 1 });
+  });
+  for (const arrow of arrows.filter((a) => a.group && a.links.length > 1)) {
+    const spots = along(arrow.points);
+    const free = (spot) => !names.some((r) => meets(countBox(spot.at, arrow.links.length), r));
+    const alone = (spot) => free(spot) && !arrows.some((other) => other !== arrow && crosses(other, countBox(spot.at, arrow.links.length)));
+    arrow.count = (spots.find(alone) ?? spots.find(free) ?? spots[0]).at;
+    names.push(countBox(arrow.count, arrow.links.length));
+  }
+}
+
 /**
  * The drawing of a parsed map. `boxes` are the blocks and `frames` the parts that hold others, by the slug of the
  * part; `holds` says what each frame holds (null is the product) and `outside` what stands left and right, both in
  * the order they are read. `product` is the frame of the product, `sides` the columns outside, and `roads` the lines,
- * one per pair of parts. `memory` is what draw() said of the places last time; the one it gives back is what to keep.
+ * one per pair of parts. `arrows` is what stands there at rest (see arrowsOf), with `count` the place of its number
+ * where it has one, and `inside` how many lines each group holds. All have their places at once, so showing the one
+ * or the other moves nothing. `memory` is what draw() said of the places last time; the one it gives back is what to keep.
  */
 export function draw(map, { width = 880, name = '', memory = '' } = {}) {
   const sides = { left: map.parts.filter((p) => p.outside && p.place === 'left'), right: map.parts.filter((p) => p.outside && p.place !== 'left') };
@@ -647,34 +748,41 @@ export function draw(map, { width = 880, name = '', memory = '' } = {}) {
     root.w ??= 1;
     grid = arrange(root, sides, roads);
   }
-  routeAll(grid, roads);
-  const lanes = laneAll(roads);
+  const { arrows, inside } = arrowsOf(roads, unitsOf(root, sides), new Set(root.kids.filter((k) => k.kids.length).map((k) => k.slug)));
+  // What is seen at rest finds its way first. The lines behind it share the grid, so each has a lane of its own.
+  const drawn = [...arrows, ...roads.filter((road) => !arrows.includes(road))];
+  routeAll(grid, drawn.slice(arrows.length), routeAll(grid, arrows));
+  const lanes = laneAll(drawn);
   const names = new Map([[null, name], ...map.parts.map((p) => [p.slug, p.name])]);
-  const { bw, x, y, heights, rects } = measure(root, names, grid, lanes, width);
+  const { bw, x, y, heights, rects } = measure(root, names, grid, lanes, width, inside);
 
   const boxes = new Map();
   for (const [slug, c] of grid.cells) if (!c.frame) boxes.set(slug, { x: x.starts[c.c], y: y.starts[c.r], w: bw, h: heights[c.r] });
   const product = rects.get(null);
   rects.delete(null);
-  for (const road of roads) {
+  for (const road of drawn) {
     road.points = pointsOf(road, lanes, rects, boxes, x, y, { bw, heights });
     delete road.path;
     delete road.pieces;
   }
+  const sideColumn = (at) => ({ x: x.starts[at], w: bw });
+  const columns = { left: sides.left.length ? sideColumn(0) : null, right: sides.right.length ? sideColumn(grid.columns - 1) : null };
+  placeCounts(arrows, { boxes, frames: rects, product, sides: columns });
   // Row by row, then from left to right.
   const inReading = (slugs) => [...slugs].sort((a, b) => grid.cells.get(a).r - grid.cells.get(b).r || grid.cells.get(a).c - grid.cells.get(b).c);
   const holds = new Map(containersOf(root).map((n) => [n.slug, inReading(n.kids.map((k) => k.slug))]));
-  const column = (at) => ({ x: x.starts[at], w: bw });
   return {
     width: Math.ceil(x.size),
     height: Math.ceil(y.size),
     product,
-    sides: { left: sides.left.length ? column(0) : null, right: sides.right.length ? column(grid.columns - 1) : null },
+    sides: columns,
     boxes,
     frames: rects,
     holds,
     outside: { left: inReading(sides.left.map((p) => p.slug)), right: inReading(sides.right.map((p) => p.slug)) },
     roads,
+    arrows,
+    inside,
     memory: remember(root, grid, sides, roads),
   };
 }

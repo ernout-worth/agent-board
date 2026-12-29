@@ -139,9 +139,7 @@ test('the arrows of a marked part are coloured and thicker, also to the outside,
   expect(own).not.toBe(plain);
   expect(ownWidth).toBeGreaterThanOrEqual(2 * width);
   expect(ownOpacity).toBe(1);
-  const [, , other] = await look('.d-road.d-calm');
-  expect(other).toBeLessThan(0.5);
-  expect(other).toBeGreaterThan(0.2);
+  // That the others stand far back is in the test of the groups below: in the demo every line inside is in one group.
 });
 
 test('marking a part moves no block and saves no new places, also from the address', async ({ page }) => {
@@ -478,4 +476,85 @@ test('at 1280 no text falls out of a block with a group of twelve in the middle,
     expect(box.y + 18).toBeLessThan(mid.y + mid.height);
   }
   expect(await sideways(page)).toBe(0);
+});
+
+// What the drawing shows: the classes of every part and line, and what the line above it says.
+const looks = (page) => page.evaluate(() => [
+  ...[...document.querySelectorAll('.d-draw [data-choose-part], .d-road, .d-tip, .d-counts li')].map((e) => e.getAttribute('class')),
+  document.querySelector('.d-point').textContent,
+]);
+const ownLine = (page) => page.locator('.d-road[data-ends="checkout payment-provider"]');
+
+test('point at a block or reach it with Tab: its lines show, also to outside, and away it is as it was', async ({ page }) => {
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) return; // No lines are drawn on a phone.
+  for (const [start, address] of [['/#/demo/specs', /\/specs$/], ['/#/demo/specs?view=made&mark=cart', /mark=cart$/]]) {
+    await page.goto(start);
+    await expect(page.locator('#part-checkout')).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(ownLine(page)).toBeHidden();
+    const rest = await looks(page);
+    const stood = await layout(page);
+    const says = await page.locator('.d-cap').textContent();
+    await page.locator('#part-checkout').hover();
+    await expect(ownLine(page)).toBeVisible();
+    await expect(ownLine(page)).toHaveClass(/d-strong/);
+    await expect(page.locator('#part-checkout')).toHaveClass(/d-chosen/);
+    await expect(page.locator('.d-point')).toHaveText(/^Checkout talks to \d+ parts · click to put it in the middle$/);
+    await expect(page.locator('.d-cap')).toHaveText(says);
+    expect(await layout(page)).toEqual(stood);
+    await expect(page).toHaveURL(address);
+    await page.mouse.move(0, 0);
+    await expect(ownLine(page)).toBeHidden();
+    expect(await looks(page)).toEqual(rest);
+    // The same with the keyboard.
+    await page.locator('#part-cart').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#part-cart')).toBeFocused();
+    await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+    await page.locator('#part-checkout').focus();
+    await expect(ownLine(page)).toBeVisible();
+    await expect(page).toHaveURL(address);
+    expect(await layout(page)).toEqual(stood);
+    await page.locator('#part-checkout').blur();
+    expect(await looks(page)).toEqual(rest);
+  }
+});
+
+test('new data while you point leaves the keyboard on the block and its lines in colour', async ({ page }) => {
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) return;
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), name: 'Renamed shop' } });
+  });
+  await page.locator('#part-cart').focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.locator('#part-checkout').focus();
+  await expect(ownLine(page)).toHaveClass(/d-strong/);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('.screen-head')).toContainText('Renamed shop');
+  await expect(page.locator('#part-checkout')).toBeFocused();
+  await expect(ownLine(page)).toHaveClass(/d-strong/);
+  await expect(ownLine(page)).toBeVisible();
+  await expect(page.locator('.d-point')).toHaveText(/^Checkout talks to /);
+});
+
+test('a group has one arrow to each neighbour with its number, and pointing at its name shows each line', async ({ page }) => {
+  await withLargeMap(page);
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) return;
+  await expect(page.locator('.d-inside').first()).toHaveText(/^, \d+ lines inside$/);
+  const count = page.locator('.d-counts li').first();
+  await expect(count.locator('[aria-hidden]')).toHaveText(/^\d+$/);
+  await expect(count.locator('.visually-hidden')).toHaveText(/^\d+ lines between /);
+  const shown = () => page.locator('.d-road:visible').count();
+  const rest = await shown();
+  await page.locator('#part-lending').hover();
+  await expect.poll(shown).toBeGreaterThan(rest);
+  await expect(page.locator('.d-road.d-calm').first()).toHaveCSS('opacity', '0.4');
+  await page.mouse.move(0, 0);
+  await expect.poll(shown).toBe(rest);
 });
