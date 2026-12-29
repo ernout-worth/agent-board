@@ -7,7 +7,7 @@ import { $, hooks, route, sinceText, state, SWITCH_NAMES } from './shared.js';
 export const pauseMarkHtml = (pause, now) => (pause?.paused ? markHtml('later', `On pause${pause.since ? ` since ${sinceText(pause.since, now)}` : ''}`) : '');
 
 /** The button with its word, on Overview. `p` is { id, name, pause }. The name is for a screen reader: there is one button per project. */
-export const pauseButtonHtml = (p, id) =>
+export const pauseButtonHtml = (p, id = 'pause') =>
   (p?.pause ? `<button type="button" class="quiet pause" id="${esc(id)}" data-pause="${esc(p.id)}" data-paused="${!p.pause.paused}">${p.pause.paused ? 'Play' : 'Pause'}<span class="visually-hidden"> ${esc(p.name)}</span></button>` : '');
 
 // The signs of a music player, in the colour of the tab: what they show is what a click does.

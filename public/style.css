@@ -90,8 +90,8 @@ button:disabled { opacity: .6; cursor: default; }
 .top :focus-visible { outline-color: #fff; }
 /* The open project with a known pause: its name and the icon share one box, so they read as one tab. */
 .projects .tab { display: flex; align-items: center; background: var(--ground); color: var(--ink); border-radius: 7px 7px 0 0; }
-.projects .tab a { padding-right: .1rem; }
-.projects .pause { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-right: .25rem; padding: 0; border: 0; color: inherit; }
+.projects .tab a { padding-right: .2rem; }
+.projects .pause { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-right: .15rem; padding: 0; border: 0; color: inherit; }
 /* Inside the light box the white outline of the bar would not show. */
 .top .tab :focus-visible { outline-color: var(--link); outline-offset: -2px; }
 .pause-line { margin: .75rem 1.25rem 0; }
