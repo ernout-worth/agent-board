@@ -19,6 +19,7 @@ const ALLOWED = [
   ['test/map-files.test.mjs', 'rm(folder, { recursive: true })', 1, 'the test is about a map folder that is gone'],
   ['test/no-github.mjs', 'rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })', 1, 'runs while the process exits, where nothing can be awaited'],
   ['test/own-tickets.test.mjs', "rm(join(b.dir, 'data', 'p', 'own-tickets'), { recursive: true })", 1, 'the test is about a project without this folder'],
+  ['test/pause.test.mjs', "rm(join(b.dir, 'data', 'q'), { recursive: true })", 1, 'the test is about a watch after the files of the other project are gone'],
   ['test/prototype.test.mjs', 'rm(dir, { recursive: true })', 2, 'the test empties the folder and fills it again'],
   ['test/rounds.test.mjs', "rm(join(root, 'data', 'p', 'fixes', 'rounds'), { recursive: true })", 1, 'the test is about rounds that are gone'],
   ['test/rounds.test.mjs', "rm(join(dir, 'data', 'p', 'reviews', 'rounds'), { recursive: true })", 2, 'the test is about rounds that are gone'],
