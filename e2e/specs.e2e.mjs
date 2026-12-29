@@ -558,3 +558,21 @@ test('a group has one arrow to each neighbour with its number, and pointing at i
   await page.mouse.move(0, 0);
   await expect.poll(shown).toBe(rest);
 });
+
+test('after Escape a block shows again once you come back to it, and the keyboard goes before a resting mouse', async ({ page }) => {
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) return;
+  await page.locator('#part-checkout').hover();
+  await expect(ownLine(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(ownLine(page)).toBeHidden();
+  await page.mouse.move(0, 0);
+  await page.locator('#part-checkout').hover();
+  await expect(ownLine(page)).toBeVisible();
+  // The mouse stays where it is, and the keyboard goes to another block.
+  await page.locator('#part-cart').focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('#part-cart')).toBeFocused();
+  await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+});

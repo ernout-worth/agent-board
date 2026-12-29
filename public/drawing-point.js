@@ -35,13 +35,12 @@ let mouse = null;
 let keys = null;
 let shown = null;
 let restore = null;
-let put = null; // the part that Escape put away, by its id: a redraw gives it a new element
+let focused = ''; // the id of what had the keyboard last
+const put = new Set(); // the parts Escape put away, by their id: a redraw gives each a new element
 
 /** The mouse goes before the keyboard. Narrow there is no drawing, so nothing shows. */
 function show() {
-  let button = [mouse, keys].find((element) => element?.isConnected && element.closest('.d-draw').querySelector('.d-svg').checkVisibility()) ?? null;
-  if (button && button.id !== put) put = null;
-  if (button?.id === put) button = null;
+  const button = [mouse, keys].find((element) => element?.isConnected && !put.has(element.id) && element.closest('.d-draw').querySelector('.d-svg').checkVisibility()) ?? null;
   if (button === shown) return;
   restore?.();
   shown = button;
@@ -50,26 +49,31 @@ function show() {
 
 const partAt = (target) => target.closest?.('.d-draw [data-choose-part]') ?? null;
 
+/** The mouse is on `next` now. A part it leaves may show again. */
+function mouseOn(next) {
+  if (mouse && mouse.id !== next?.id) put.delete(mouse.id);
+  mouse = next;
+  show();
+}
+
 // A finger does not point: a tap puts the part in the middle.
 globalThis.document?.addEventListener('pointerover', (e) => {
-  if (e.pointerType === 'touch') return;
-  mouse = partAt(e.target);
-  show();
+  if (e.pointerType !== 'touch') mouseOn(partAt(e.target));
 });
-globalThis.document?.documentElement?.addEventListener('pointerleave', () => {
-  mouse = null;
-  show();
-});
+globalThis.document?.documentElement?.addEventListener('pointerleave', () => mouseOn(null));
 globalThis.document?.addEventListener('focusin', (e) => {
+  if (focused !== e.target.id) put.delete(focused);
+  focused = e.target.id;
   keys = e.target.matches(':focus-visible') ? partAt(e.target) : null;
+  // The last one used wins: a mouse that only rests on a block does not hide where the keyboard goes.
+  if (keys) mouse = null;
   show();
 });
 // Escape clears a mark (public/docs-tab.js). The part you are on would still look marked, so it stops showing too,
-// until you go to another one.
+// until you leave it.
 globalThis.document?.addEventListener('keydown', (e) => {
-  const at = e.key === 'Escape' ? shown ?? partAt(e.target) : null;
-  if (!at) return;
-  put = at.id;
+  if (e.key !== 'Escape') return;
+  for (const element of [mouse, keys, partAt(e.target)]) if (element?.isConnected) put.add(element.id);
   show();
 }, true);
 globalThis.document?.addEventListener('focusout', () => {

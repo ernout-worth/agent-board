@@ -115,6 +115,13 @@ test('a group says how many lines are inside, and an arrow of more than one line
   assert.equal(html.match(/data-show-line="/g).length, MAP.links.length);
 });
 
+test('the key explains the arrows of a frame, also when the map calls it a module', () => {
+  const key = (text) => specsHtml({ id: 'x', name: 'X', repo: 'a/b', epics: [], cards: [], docs: [], map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: {} });
+  const shop = (...lines) => `# Parts\n\n## Shop\nSells.\n- place: middle, module\n\n## Till\nTills.\n${lines.map((l) => `- ${l}\n`).join('')}`;
+  assert.match(key(shop('place: in Shop')), /A frame around parts has one arrow to each neighbour/);
+  assert.doesNotMatch(key(shop('place: middle')), /A frame around parts/);
+});
+
 test('a view that does not show the whole product keeps its own lines, and pointing colours only those', () => {
   const places = draw(MAP, { name: 'x' });
   const mine = (road) => road.a === 'intake' || road.b === 'intake';

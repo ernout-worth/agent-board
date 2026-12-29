@@ -184,7 +184,7 @@ function looksOf(map, c, modules, frames, marks, says, points, whole) {
 }
 
 /** What it is made of in numbers, how to read the drawing, and where the lines to the outside are. */
-function keyHtml(map, modules, inner, groups) {
+function keyHtml(map, modules, inner, groups, framed) {
   const outside = map.parts.filter((p) => p.outside).length;
   const module = inner.filter((p) => modules.has(p.slug)).length;
   const made = modules.size ? `${many(module, 'module')} and ${many(inner.length - module, 'technical part')}` : many(inner.length, 'part');
@@ -197,7 +197,7 @@ function keyHtml(map, modules, inner, groups) {
   return `<aside class="d-panel" aria-label="About this drawing"><div><h3>What is it made of?</h3><p>${made}${groups ? `, in ${many(groups, 'group')}` : ''}.${outside ? ` ${outside} outside.` : ''}</p>${
     modules.size ? '' : '<p class="muted">The map names no modules yet. The architect can mark them.</p>'}</div>
     <div><h4>How to read it</h4><ul class="d-key">${kinds.map(([kind, words]) => `<li${kind === 'line' ? ' class="d-wide-only"' : ''}><i class="d-${kind}"></i>${words}</li>`).join('')}</ul>${
-      groups ? '<p class="muted d-wide-only">A group has one arrow to each neighbour, with the number of lines it stands for.</p>' : ''}${outside ? '' : '<p class="muted d-wide-only">Point at a part to see each of its lines.</p>'}</div>
+      framed ? '<p class="muted d-wide-only">A frame around parts has one arrow to each neighbour, with the number of lines it stands for.</p>' : ''}${outside ? '' : '<p class="muted d-wide-only">Point at a part to see each of its lines.</p>'}</div>
     ${outside ? '<p class="muted d-wide-only">With nothing chosen, only the lines inside the product are drawn here. Point at a part to see all its lines. All lines to the outside are in <button type="button" class="d-link" data-specs-view="io" data-focus="view-io">What goes in and out?</button></p>' : ''}</aside>`;
 }
 
@@ -230,7 +230,7 @@ function madeView(map, c, { places, modules, marks }) {
     : c.marked
       ? `<strong>${esc(c.marked.name)}</strong> <span class="muted">${places.frames.has(c.marked.slug) ? 'and what goes in and out of it' : near ? `and the ${many(near, 'part')} it talks to` : 'talks to no other part'}</span>`
       : `<strong>The whole product</strong> <span class="muted">${many(inner.length, 'part')}${groups ? ` in ${many(groups, 'group')}` : ''} and ${lines === 0 ? 'no lines' : lines === 1 ? 'the 1 line' : `the ${lines} lines`} between them</span>`;
-  return { caption, whole: true, line: (road) => (inside(road) ? {} : null), idle: keyHtml(map, modules, inner, groups), under: wordsHtml(map, c) };
+  return { caption, whole: true, line: (road) => (inside(road) ? {} : null), idle: keyHtml(map, modules, inner, groups, places.frames.size > 0), under: wordsHtml(map, c) };
 }
 
 /** Lines between parts as text, each with its kind and both ends: who gives what to whom. Sorted by kind, then as the map has them. */
