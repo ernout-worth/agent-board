@@ -3,7 +3,7 @@ import { docsHtml } from './docs.js';
 import { releasesHtml } from './releases.js';
 import { read, specsHtml } from './specs.js';
 import { slugOf } from './map.js';
-import { choiceIn } from './specs-views.js';
+import { choiceIn, KEYS, moved, VIEWS } from './specs-views.js';
 import { requestDraft } from './request-tab.js';
 import { answerParams } from './brief-view.js';
 import { answerSaysHtml } from './request.js';
@@ -55,21 +55,22 @@ const write = (project, at) => globalThis.history?.replaceState(null, '', href({
 function specsAt(d) {
   const { project, view, item, query = {} } = route();
   if (view !== 'specs' || item || !d.map) return query;
-  const said = ['view', 'part', 'flow', 'line'].some((key) => query[key]);
+  const said = KEYS.some((key) => query[key]);
   const at = said
     ? { ...query, view: query.view || kept(`specs-view:${project}`) }
     : { view: kept(`specs-view:${project}`) || 'made', part: slugKept(partChosen(project)), flow: flows.get(project) };
   const map = read(d.map.text);
-  const { part: chosen = null, line } = choiceIn(map, at);
+  const { view: seenAs, part: chosen = null, marked, line, step } = choiceIn(map, at);
   if (said) {
-    if (query.view) keep(`specs-view:${project}`, query.view);
+    // A view the board does not have is no reason to forget the one you had.
+    if (VIEWS.some(([id]) => id === query.view)) keep(`specs-view:${project}`, seenAs);
     if (chosen) keep(`part:${project}`, `${chosen.module && !chosen.outside ? 'm' : 'p'}:${chosen.name}`);
     // No part in the address: none is chosen. A choice such as "Whole product" is the other screens' own.
     else if (slugKept(partChosen(project))) keep(`part:${project}`, '');
-  } else if (at.view !== 'made' || chosen || at.flow) write(project, at);
+  } else if (seenAs !== 'made' || chosen || at.flow) write(project, { ...at, view: seenAs });
   if (at.flow) flows.set(project, at.flow);
   // What the map does not have is not chosen: Escape has nothing to clear there.
-  shown.set(project, { ...at, part: chosen?.slug, line: line ? at.line : undefined });
+  shown.set(project, { ...at, view: seenAs, part: chosen?.slug, mark: marked?.slug, step: step ? at.step : undefined, line: line ? at.line : undefined });
   return at;
 }
 
@@ -81,11 +82,12 @@ const focusOn = (...ids) => ids.map((id) => id && $(id)).find(seen)?.focus();
 function go(changes, ...keyboard) {
   const { project } = route();
   const was = shown.get(project) ?? {};
-  const at = { ...was, ...changes };
+  const at = moved(was, changes);
   shown.set(project, at);
   keep(`specs-view:${project}`, at.view || 'made');
   if (changes.flow) flows.set(project, at.flow);
-  if ('part' in changes && !at.part && slugKept(partChosen(project))) keep(`part:${project}`, '');
+  // With nothing in the middle the list Part says so, on every screen that has it.
+  if (!at.part && slugKept(partChosen(project))) keep(`part:${project}`, '');
   const chosen = state.data?.map && read(state.data.map.text).parts.find((p) => p.slug === at.part);
   if (chosen) keep(`part:${project}`, `${chosen.module && !chosen.outside ? 'm' : 'p'}:${chosen.name}`);
   const address = href({ project, view: 'specs', query: at });
@@ -97,20 +99,22 @@ function go(changes, ...keyboard) {
   }
   render();
   // The control that was used; gone with the redraw, what stands for it now.
-  if (keyboard[0] !== null) focusOn(...keyboard, was.part && `part-${was.part}`, 'chosen-title', `view-${at.view || 'made'}`, 'specs-view');
+  if (keyboard[0] !== null) focusOn(...keyboard, was.part && `part-${was.part}`, was.mark && `part-${was.mark}`, 'chosen-title', `view-${at.view || 'made'}`, 'specs-view');
+  // Filled after the drawing, so a screen reader hears it as news.
+  const says = chosen && at.part !== was.part && $('middle-says');
+  if (says) says.textContent = `${chosen.name} is in the middle`;
 }
-/** Choosing the chosen part again, or nothing, shows everything. */
-const choose = (slug, ...keyboard) => go({ part: slug && slug !== shown.get(route().project)?.part ? slug : undefined, line: undefined }, ...keyboard);
 
-// Escape shows everything again, except while you type or a panel of the board is open: there it has its own work.
+// Escape goes back to the whole product and then shows everything again, except while you type or a panel of the board is open: there it has its own work.
 globalThis.addEventListener?.('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || e.target?.closest?.('input, textarea, select, [contenteditable]')) return;
   const { project, view, item } = route();
   const at = shown.get(project);
-  if (view !== 'specs' || item || !(at?.part || at?.line) || document.querySelector?.('dialog[open]')) return;
+  if (view !== 'specs' || item || !(at?.part || at?.mark || at?.line) || document.querySelector?.('dialog[open]')) return;
+  if (at.part) return go({ mark: at.part }, `part-${at.part}`);
   // With the keyboard nowhere, or on something above the page, it stays there, and so does what you are reading.
   const held = document.activeElement;
-  go({ part: undefined, line: undefined }, $('view').contains?.(held) ? held.id : null);
+  go({ mark: undefined, line: undefined }, $('view').contains?.(held) ? held.id : null);
 });
 /** "All" or "High, not fully covered" on Security, per project, as long as the page is. */
 const securityShown = new Map();
@@ -144,7 +148,7 @@ $('view').addEventListener('input', (e) => {
 });
 
 $('view').addEventListener('change', (e) => {
-  if (e.target.id === 'part-filter' && route().view === 'specs') go({ part: slugKept(e.target.value), line: undefined }, 'part-filter');
+  if (e.target.id === 'part-filter' && route().view === 'specs') go({ part: slugKept(e.target.value), mark: undefined, line: undefined }, 'part-filter');
   else if (e.target.id === 'part-filter') choosePart(e.target.value);
   if (e.target.id === 'specs-view') go({ view: e.target.value }, 'specs-view');
   if (e.target.id === 'specs-flow') go({ flow: e.target.value }, 'specs-flow');
@@ -165,20 +169,22 @@ $('view').addEventListener('click', (e) => {
   if (link) keepPart(link.dataset.partChoose);
   const view = e.target.closest('[data-specs-view]');
   const flow = e.target.closest('[data-specs-flow]');
-  // A button under the drawing that opens another view hands the keyboard to the switch (`data-focus`). A flow in the
-  // panel opens its view and itself in one step.
+  // A button under the drawing that opens another view hands the keyboard to the switch (`data-focus`).
   if (view || flow) {
     const asked = { ...(view && { view: view.dataset.specsView }), ...(flow && { flow: flow.dataset.specsFlow }) };
     const from = view ?? flow;
     go(asked, from.dataset.focus ?? from.id, `view-${asked.view}`);
   }
+  // A part you click goes to the middle, and the keyboard to its name.
   const part = e.target.closest('[data-choose-part]');
-  // From the fold under the panel, narrow, the keyboard goes up to what the panel now says.
-  if (part) choose(part.dataset.choosePart, /^part-(more|panel|in)-/.test(part.id) ? 'chosen-title' : part.id);
+  if (part) go({ part: part.dataset.choosePart }, 'chosen-title');
+  // A button that says where it goes, in the words of the address (KEYS).
+  const to = e.target.closest('[data-specs-go]');
+  if (to) go(Object.fromEntries([...new URLSearchParams(to.dataset.specsGo)].filter(([key]) => KEYS.includes(key))), to.dataset.focus ?? 'chosen-title');
   const line = e.target.closest('[data-show-line]');
-  if (line) go({ part: undefined, line: line.dataset.showLine === shown.get(route().project)?.line ? undefined : line.dataset.showLine }, line.id);
+  if (line) go({ part: undefined, mark: undefined, line: line.dataset.showLine === shown.get(route().project)?.line ? undefined : line.dataset.showLine }, line.id);
   const nothing = e.target.closest('[data-choose-nothing]');
-  if (nothing) go({ part: undefined, line: undefined });
+  if (nothing) go({ mark: undefined, line: undefined });
   const risk = e.target.closest('[data-open-attack]')?.dataset.openAttack;
   if (risk) openAttack(risk);
   const count = e.target.closest('[data-goto]');

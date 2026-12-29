@@ -85,7 +85,7 @@ export function partPageHtml(d, r, map, part, ui, drawn) {
   return `<div class="m-page m-part-page"><a class="m-back" href="${at('specs')}">${ui.ic('back')}The map of ${esc(d.name)}</a>
     <header><p class="muted">Part</p><h1 id="detail-title" tabindex="-1">${esc(part.name)}</h1>
       <p>Everything that holds for this part of ${esc(d.name)}, on one page. The same cards as on ADR and Design system, and nothing that is not there too.</p>
-      <p class="muted">${d.map.draft ? 'The block below is this part in a draft of docs/map.md.' : `The block below is this part in docs/map.md${d.map.folder ? ' and docs/map/, the files' : ', the file'} the agents read.`} <a href="${esc(ui.href({ project: r.project, view: 'specs', query: { view: 'made', part: part.slug } }))}" data-want-spot="chosen-title">Show it in the drawing</a></p></header>
+      <p class="muted">${d.map.draft ? 'The block below is this part in a draft of docs/map.md.' : `The block below is this part in docs/map.md${d.map.folder ? ' and docs/map/, the files' : ', the file'} the agents read.`} <a href="${esc(ui.href({ project: r.project, view: 'specs', query: { view: 'made', mark: part.slug } }))}" data-want-spot="chosen-title">Show it in the drawing</a></p></header>
     ${drawn.notices}
     <section class="p-map">${drawn.about}${drawn.facts}</section>
     ${unread ? `<p class="notice">${many(unread, 'document')} could not be read, so more may hold for this part.</p>` : ''}
