@@ -73,3 +73,11 @@ test('a place is shown as text', () => {
   assert.doesNotMatch(page('alone'), /<b>Attic/);
   assert.match(page('alone'), /&lt;b&gt;Attic&lt;\/b&gt;/);
 });
+
+test('a group of one part, and a group whose parts have no place, are said rightly', () => {
+  const one = mapOf(part('Office', 'place: middle'), part('Till', 'place: in Office', 'runs: Desk'));
+  assert.match(words(page('office', one)), /Its one part runs on Desk\./);
+  const none = mapOf(part('Office', 'place: middle'), part('Till', 'place: in Office'), part('Store', 'place: middle', 'runs: Desk'));
+  assert.match(words(page('office', none)), /Not known The map does not say where the parts of Office run/);
+  assert.doesNotMatch(words(page('office', none)), /0 places/);
+});

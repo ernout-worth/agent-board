@@ -46,7 +46,7 @@ test('each part says its place or that it is not known, a part in another has it
   assert.doesNotMatch(words(every), /Not known/);
   assert.match(words(every), /3 places/);
   const none = words(page({}, TEXT.replace(/- runs: .*\n/g, '')));
-  assert.match(none, /Not known The map does not say where the parts run.*add one line under a part .*You don’t have to do anything/);
+  assert.match(none, /Not known The map does not say where the parts run, so the board draws no places and no lines\..*add one line under a part .*You don’t have to do anything/);
 });
 
 test('a chosen place stands in the address and its parts and lines stand out', () => {
@@ -66,4 +66,13 @@ test('a chosen place stands in the address and its parts and lines stand out', (
 
 test('a line you ask to see is drawn, also inside one place', () => {
   assert.deepEqual(drawn(page({ line: 'till.stock' })), ['stock-till', 'store-till']);
+});
+
+test('a mark leaves the places where they are, and a long place keeps its start in a small frame', () => {
+  const marked = page({ mark: 'till' });
+  assert.match(words(marked), /Where it runs 2 places/);
+  assert.doesNotMatch(marked, /class="d-panel s-panel"/);
+  const one = mapOf(part('Office', 'place: middle', 'runs: The server of the whole office'), part('Till', 'place: in Office'));
+  const long = page({}, one);
+  assert.match(long, /<span class="d-edge"> <span aria-hidden="true">The server of…<\/span><\/span><span class="visually-hidden">The server of the whole office<\/span>/);
 });

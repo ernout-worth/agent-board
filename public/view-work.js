@@ -38,7 +38,7 @@ export function workOf(d, map) {
     }
     return found.get(slug);
   };
-  const loose = modules ? cards.filter((c) => c.column !== 'done' && !c.parts?.parts.length).length : 0;
+  const loose = modules ? cards.filter((c) => c.column !== 'done' && !c.parts?.parts.length && !c.parts?.whole).length : 0;
   return { modules, unread: unreadOf(d) != null, of, loose };
 }
 
@@ -51,7 +51,8 @@ function saysHtml(work, w) {
     w.waiting.length && markHtml('you', `${many(w.waiting.length, 'ticket')} for you`),
     w.making.length && markHtml('making', `${w.making.length} being made`),
   ].filter(Boolean);
-  if (marks.length) return marks.join(' ');
+  // A small block or frame shows the short words: what waits for you goes before what is being made.
+  if (marks.length) return [marks.join(' '), w.questions.length || w.waiting.length ? markHtml('you', 'Waits for you') : markHtml('making', 'Being made')];
   if (work.unread) return markHtml('later', 'Not known');
   if (!work.modules) return 'Tickets not known';
   if (w.tickets) return w.done === w.tickets ? `All ${many(w.tickets, 'ticket')} done` : `${w.done} of ${many(w.tickets, 'ticket')} done`;
@@ -83,9 +84,10 @@ export function workOfProduct(map, c, { places }) {
     caption: '<strong>The whole product</strong> <span class="muted">where the work is</span>',
     line: () => null,
     only: true,
+    bare: true,
     idle,
     says: (slug) => saysHtml(work, work.of(slug)),
-    other: order.filter((slug) => !some.includes(slug)).map((slug) => `<li>${c.who(part(slug), `part-other-${slug}`)} <span class="muted">${saysHtml(work, work.of(slug))}</span></li>`),
+    other: order.filter((slug) => !some.includes(slug)).map((slug) => `<li>${c.who(part(slug), `part-other-${slug}`)} <span class="muted">${[saysHtml(work, work.of(slug))].flat()[0]}</span></li>`),
   };
 }
 

@@ -35,7 +35,7 @@ export const crosses = (map, road) => {
 };
 
 export function runsOfProduct(map, c, { places }) {
-  if (!map.parts.some((p) => p.runs)) return { list: notKnownHtml(map, 'the parts run', 'a part') };
+  if (!map.parts.some((p) => p.runs)) return { list: notKnownHtml(map, 'the parts run', 'a part', 'no places and no lines') };
   const found = placesOfProduct(map, inReading(places));
   const part = (slug) => map.parts.find((p) => p.slug === slug);
   const lines = places.roads.filter((road) => crosses(map, road)).length;
@@ -62,7 +62,13 @@ export function runsOfProduct(map, c, { places }) {
     only: true,
     marks,
     idle,
-    says: (slug) => (part(slug).outside ? undefined : part(slug).runs ? esc(part(slug).runs) : markHtml('later', 'Not known')),
+    says: (slug) => {
+      const { outside, runs } = part(slug);
+      if (outside) return undefined;
+      if (!runs) return markHtml('later', 'Not known');
+      // A small block or frame shows the start of a long name; the panel has it whole.
+      return runs.length > 14 ? [esc(runs), `${esc(runs.slice(0, 13).trimEnd())}…`] : esc(runs);
+    },
     other: other.map((slug) => `<li>${who(slug, 'other')} <span class="muted">${part(slug).outside ? 'outside' : 'place not known'}</span></li>`),
   };
 }

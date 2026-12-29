@@ -65,16 +65,22 @@ function partHtml(places, slug, part) {
   const me = part(slug);
   const cls = me.mark ? ` d-${me.mark}` : '';
   const box = places.boxes.get(slug);
+  // A note can come with shorter forms, the longest first. The first that fits is seen; the whole one is always read.
+  const notes = [me.note || []].flat();
+  const seen = (fitting) => {
+    const note = notes.find(fitting) ?? '';
+    const rest = notes.length && note !== notes[0] ? `<span class="visually-hidden">${notes[0]}</span>` : '';
+    return [note && rest ? `<span aria-hidden="true">${note}</span>` : note, rest];
+  };
   if (box) {
-    // A note that does not fit is only read out; the lines still show who talks.
-    const note = me.note && fits({ name: me.name, aboutText: textOf(me.note) }, box) ? me.note : '';
+    const [note, rest] = seen((n) => fits({ name: me.name, aboutText: textOf(n) }, box));
     return `<li><button class="d-box d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot(box)}><strong>${esc(me.name)}</strong>${
-      saysHtml({ ...me, note, about: me.note ? '' : me.about }, fits(me, box))}${me.note && !note ? `<span class="visually-hidden">${me.note}</span>` : ''}</button></li>`;
+      saysHtml({ ...me, note, about: notes.length ? '' : me.about }, fits(me, box))}${rest}</button></li>`;
   }
   const frame = places.frames.get(slug);
-  // A note of a frame stands on its edge, behind the name, when it fits on that one line; else it is read out.
-  const edge = me.note && (me.name.length + textOf(me.note).trim().length + 2) * 7.5 < frame.w - 16;
-  return `<li class="d-holder"><button class="d-name d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot({ x: frame.x + 8, y: frame.y + 3, w: frame.w - 16 })}><strong>${esc(me.name)}</strong>${saysHtml({ ...me, note: '', about: me.note ? '' : me.about }, false)}${me.note ? `<span class="${edge ? 'd-edge' : 'visually-hidden'}"> ${me.note}</span>` : ''}</button><ul>${
+  // A note of a frame stands on its edge, behind the name, when it fits on that one line.
+  const [edge, rest] = seen((n) => (me.name.length + textOf(n).trim().length + 2) * 7.5 < frame.w - 16);
+  return `<li class="d-holder"><button class="d-name d-${me.kind}${cls}" ${buttonAttrs(me, slug)}${spot({ x: frame.x + 8, y: frame.y + 3, w: frame.w - 16 })}><strong>${esc(me.name)}</strong>${saysHtml({ ...me, note: '', about: notes.length ? '' : me.about }, false)}${edge ? `<span class="d-edge"> ${edge}</span>` : ''}${rest}</button><ul>${
     places.holds.get(slug).map((s) => partHtml(places, s, part)).join('')}</ul></li>`;
 }
 

@@ -254,16 +254,19 @@ function viewHtml(map, c) {
   if (c.chosen) return partMiddleHtml(map, c, c.chosen, kindOf(c.chosen, modules, places.frames)[1], places);
   const marks = marksOf(map, c);
   const view = VIEW_OF[c.view](map, c, { places, modules, marks });
-  const shown = view.marks ?? marks;
-  const panel = view.list ? '' : c.marked ? markedPanelHtml(map, c, c.marked, kindOf(c.marked, modules, places.frames)[1], firstSentence(c.marked.about))
-    : c.line ? linePanelHtml(map, c, c.line) : view.idle ?? '';
+  // "Where is the work?" draws no lines, so a line that was shown waits for another view.
+  const asked = view.bare ? null : c.line;
+  const shown = view.bare && c.line ? null : view.marks ?? marks;
+  // Where the panel is what the view says (the places, the parts with work), a mark does not take its place.
+  const panel = view.list ? '' : c.marked && !view.other ? markedPanelHtml(map, c, c.marked, kindOf(c.marked, modules, places.frames)[1], firstSentence(c.marked.about))
+    : asked ? linePanelHtml(map, c, asked) : view.idle ?? '';
   let body = view.list;
   if (!body) {
     const line = (road) => {
       const chosen = shown && shown.road(road);
       // The lines of what is marked are drawn also where the view would leave them out: those to and from outside.
       // A view that draws only its own lines adds one only when it is asked for, with "Show".
-      if (!view.line(road) && (chosen !== 'd-strong' || (view.only && !c.line))) return null;
+      if (!view.line(road) && (chosen !== 'd-strong' || (view.only && !asked))) return null;
       return chosen ? { cls: chosen } : {};
     };
     body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, shown, view.says), line });

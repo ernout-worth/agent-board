@@ -8,9 +8,9 @@ import { linesOf, setOf } from './specs-panel.js';
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** What a part can do about a place that is not known. `what` says of what it is not known. */
-export function notKnownHtml(map, what, under) {
+export function notKnownHtml(map, what, under, draws = 'no other parts here') {
   const example = map.parts.find((p) => p.runs)?.runs ?? 'Web server';
-  return `<div class="pr-none"><p>${markHtml('later', 'Not known')}</p><p>The map does not say where ${what}, so the board draws no other parts here.</p><p>The architect can add one line under ${under} in docs/map.md, such as <code>- runs: ${esc(example)}</code>. You don’t have to do anything.</p></div>`;
+  return `<div class="pr-none"><p>${markHtml('later', 'Not known')}</p><p>The map does not say where ${what}, so the board draws ${draws}.</p><p>The architect can add one line under ${under} in docs/map.md, such as <code>- runs: ${esc(example)}</code>. You don’t have to do anything.</p></div>`;
 }
 
 /** The places of these parts, in the order of the drawing, each with its parts; `null`, the parts without one, last. */
@@ -63,8 +63,9 @@ function groupHtml(map, c, part, slugs) {
   const groups = byPlace(map, slugs);
   const known = groups.filter(([runs]) => runs);
   const unknown = groups.find(([runs]) => !runs)?.[1].length ?? 0;
+  if (!known.length) return notKnownHtml(map, `the parts of ${esc(part.name)} run`, esc(part.name));
   const head = !unknown && known.length === 1
-    ? `All its ${many(slugs.length, 'part')} run on ${esc(known[0][0])}.`
+    ? `${slugs.length === 1 ? 'Its one part runs' : `All its ${slugs.length} parts run`} on ${esc(known[0][0])}.`
     : `${esc(part.name)} does not run in one place: its ${many(slugs.length, 'part')} are on ${many(known.length, 'place')}${unknown ? `, and of ${unknown} the map does not say it` : ''}.`;
   const frame = ([runs, some]) => `<li class="pr-place"><h3>${runs ? esc(runs) : 'Not known'}</h3><p class="muted">${many(some.length, 'part')} of ${esc(part.name)}</p><ul class="pr-parts">${
     some.map((s) => `<li class="pr-part">${c.who(map.parts.find((p) => p.slug === s), `part-group-${s}`)}</li>`).join('')}</ul></li>`;

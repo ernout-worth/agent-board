@@ -84,3 +84,26 @@ test('what could not be read is not known, never no work, and a map without modu
   assert.match(block(loose, 'stock'), /Tickets not known/);
   assert.match(above(page(plain, { view: 'io', part: 'stock' })), /Not known The map names no modules/);
 });
+
+test('no mark or shown line takes the place of the work, and this view draws no line', () => {
+  const d = project({ map: { text: TEXT.replace('- place: middle, module\n', '- place: middle, module\n- to Stock: a count\n'), base: null } });
+  for (const at of [{ mark: 'till' }, { line: 'till.stock' }]) {
+    const html = page(d, at);
+    assert.match(html, /class="d-panel pr-panel"/);
+    assert.doesNotMatch(html, /class="d-panel s-panel"|class="d-road/);
+  }
+});
+
+test('a block too small for all its marks shows that it waits for you', () => {
+  const many = ['Till', 'Stock'].reduce((text, n) => text.replace(`## ${n}\n`, `## ${n} of the longest possible name for a part\n`), TEXT).replace('- Till: Which', '- Till of the longest possible name for a part: Which').replace('- Till: Without', '- Till of the longest possible name for a part: Without');
+  const long = 'Till of the longest possible name for a part';
+  const html = page(project({ map: { text: many, base: null }, cards: CARDS.map((c) => ({ ...c, parts: { ...c.parts, parts: c.parts.parts.map((p) => (p === 'Till' ? long : p)) } })) }));
+  const button = new RegExp('id="part-till-of-the-longest-possible-name-for-a-part".*?</button>', 's').exec(html)[0];
+  assert.match(button, /<span aria-hidden="true"><span class="tag waits">Waits for you<\/span><\/span><\/span>/);
+  assert.match(words(button), /1 question for you 1 ticket for you 2 being made/);
+});
+
+test('a ticket for the whole product is not one that names no part', () => {
+  const whole = card('w', 'ready', [], { parts: { parts: [], whole: true, unknown: [] } });
+  assert.equal(workOf(project({ cards: [...CARDS, whole] }), parseMap(TEXT)).loose, 1);
+});
