@@ -4,11 +4,11 @@
 // command for it. The server reads the files of its projects at the start and keeps the switches itself after that, so
 // whatever changes a file while it runs never turns anything on: it turns both off. The same goes for a project that
 // joins later, and one that leaves the board has both off.
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeFix } from './fixes.mjs';
 import { Refused } from './requests.mjs';
-import { createJson, saveJson } from './store.mjs';
+import { createJson, readJsonDir, saveJson } from './store.mjs';
 
 const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
 const KEYS = Object.keys(NAMES);
@@ -201,30 +201,18 @@ export async function readAttempts(root, id) {
   const attempts = {};
   const broken = new Set();
   const notices = [];
-  let names;
-  try {
-    names = await readdir(dirOf(root, id));
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw e;
-    return { attempts, broken, notices };
-  }
-  for (const name of names) {
-    const m = attemptName.exec(name);
-    if (!m) continue;
-    const [pr, n] = [Number(m[1]), Number(m[2])];
-    const file = await readText(join(dirOf(root, id), name));
-    let value = null;
-    try {
-      value = JSON.parse(file.text);
-    } catch (e) {
-      if (!(e instanceof SyntaxError)) throw e;
-    }
-    if (n >= 1 && isAttempt(value, pr, n)) (attempts[pr] ??= []).push(value);
-    else {
-      broken.add(pr);
-      notices.push(`The board can’t read data/${id}/auto-merge/${name}, so it sends PR #${pr} back no more by itself.`);
-    }
-  }
+  const at = (name) => attemptName.exec(name).slice(1, 3).map(Number);
+  const check = (value, name) => {
+    const [pr, n] = at(name);
+    return n >= 1 && isAttempt(value, pr, n) ? null : 'is no attempt';
+  };
+  const line = (name) => {
+    const [pr] = at(name);
+    broken.add(pr);
+    return `The board can’t read data/${id}/auto-merge/${name}, so it sends PR #${pr} back no more by itself.`;
+  };
+  // `strict`: without the folder the board can't tell how often it sent something back.
+  for (const { value } of await readJsonDir(dirOf(root, id), { match: attemptName, check, line, unread: notices, strict: true })) (attempts[value.pr] ??= []).push(value);
   for (const list of Object.values(attempts)) list.sort((a, b) => a.n - b.n);
   return { attempts, broken, notices };
 }

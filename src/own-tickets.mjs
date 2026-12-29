@@ -2,9 +2,9 @@
 // { pr, headSha, ticket, titles, at }. The lead chooses it with `node team.mjs own-ticket`, the board checks the rules here.
 // The file is not taken on its word: what counts is checked against the finding, the request and the attempt themselves.
 // Nothing here writes to GitHub or asks the server anything. The command, `watch`, `status` and the server use these functions.
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createJson } from './store.mjs';
+import { createJson, readJsonDir } from './store.mjs';
 import { mayHaveOwnTicket, ownTicketOf } from '../public/own-tickets.js';
 import { conflictBase, openFindingsOf, securityPicksOf } from '../public/review.js';
 
@@ -19,23 +19,9 @@ const isRecord = (r) => Boolean(r) && Number.isInteger(r.pr) && typeof r.headSha
 export async function readOwnTickets(root, id) {
   const records = {};
   const notices = [];
-  let names;
-  try {
-    names = await readdir(dirOf(root, id));
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw e;
-    return { records, notices };
-  }
-  for (const name of names.filter((n) => NAME.test(n))) {
-    let value = null;
-    try {
-      value = JSON.parse(await readFile(join(dirOf(root, id), name), 'utf8'));
-    } catch (e) {
-      if (!(e instanceof SyntaxError) && !e.code) throw e;
-    }
-    if (isRecord(value)) (records[value.pr] ??= []).push(value);
-    else notices.push(`The board can’t read data/${id}/own-tickets/${name}, so it can’t tell which findings of that pull request have a ticket of their own.`);
-  }
+  const line = (name) => `The board can’t read data/${id}/own-tickets/${name}, so it can’t tell which findings of that pull request have a ticket of their own.`;
+  // `strict`: a folder that can't be opened may hold any record, so nothing is decided without it.
+  for (const { value } of await readJsonDir(dirOf(root, id), { match: NAME, check: (r) => (isRecord(r) ? null : 'is no record'), line, unread: notices, strict: true })) (records[value.pr] ??= []).push(value);
   for (const list of Object.values(records)) list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return { records, notices };
 }

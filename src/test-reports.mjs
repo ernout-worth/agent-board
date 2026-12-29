@@ -1,9 +1,10 @@
 // The report of the tester, data/<project>/tests/<n>.json, with its screenshots in data/<project>/tests/<n>/.
 // Reads the disk to see which reports there are, and that a screenshot is there.
 import { realpathSync, statSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { TEST_KINDS } from '../public/kinds.js';
+import { readJsonDir } from './store.mjs';
 
 const WIDTHS = [1280, 390];
 const PROOF = ['error', 'test', 'screenshot'];
@@ -23,23 +24,19 @@ export async function readTests(dir) {
     if (e.code !== 'ENOENT') problems.push(`The test reports are not readable: ${e.message}`);
     return [];
   });
-  const used = new Set();
-  const reports = [];
-  for (const name of names) {
-    const m = /^([1-9]\d*)(\.json)?$/.exec(name);
-    if (!m) continue;
-    used.add(Number(m[1]));
-    if (!m[2]) continue;
-    try {
-      const report = JSON.parse(await readFile(join(dir, name), 'utf8'));
-      reports.push({ n: Number(m[1]), brief: report?.brief ?? null, createdAt: report?.createdAt ?? null });
-    } catch (e) {
-      problems.push(`Test report ${name} is not readable: ${e.message}`);
-    }
-  }
+  const used = new Set(names.flatMap((name) => /^([1-9]\d*)(\.json)?$/.exec(name)?.[1] ?? []).map(Number));
+  const found = await readJsonDir(dir, {
+    match: /^[1-9]\d*\.json$/,
+    // The folder itself has its line already.
+    folderLine: () => null,
+    check: (report) => (isObject(report) && filled(report.createdAt) ? null : 'has no "createdAt"'),
+    line: (name, why) => `Test report ${name} is not readable: it ${why}`,
+    unread: problems,
+  });
+  const reports = found.map(({ name, value }) => ({ n: Number.parseInt(name, 10), brief: value.brief ?? null, createdAt: value.createdAt ?? null }));
   let next = 1;
   while (used.has(next)) next++;
-  return { next, reports, problems };
+  return { next, reports: reports.sort((a, b) => a.n - b.n), problems: problems.filter(Boolean) };
 }
 
 /** Why the address is not one the tester may test, or null. */

@@ -1,16 +1,17 @@
 // Answers to the open questions of a brief, on disk: data/<project>/answers/<brief>/<n>.json
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readJsonDir, saveJson, saveNext } from './store.mjs';
+import { readFolders, readJsonDir, readJsonFile, saveJson, saveNext } from './store.mjs';
 
 const dirOf = (root, id, slug) => join(root, 'data', id, 'answers', slug);
 
 /** { [brief slug]: [answer] }, each list in the order the answers were given. */
-export async function readAnswers(root, id) {
+export async function readAnswers(root, id, unread = []) {
   const base = join(root, 'data', id, 'answers');
   const out = {};
-  for (const slug of await readdir(base).catch(() => [])) {
-    const list = (await readJsonDir(join(base, slug))).map((f) => f.value).filter((answer) => answer?.n);
+  for (const slug of await readFolders(base, { unread })) {
+    const line = (name, why) => `The answer ${name} to the brief “${slug}” ${why}, so the lead does not get it.`;
+    const list = (await readJsonDir(join(base, slug), { check: (a) => (a?.n ? null : 'has no number'), line, unread })).map((f) => f.value);
     if (list.length) out[slug] = list.sort((a, b) => a.n - b.n);
   }
   return out;
@@ -34,12 +35,14 @@ export async function markAnswers(root, id, slug, n, status) {
 const approveFile = (root, id, slug) => join(dirOf(root, id, slug), 'approve.json');
 
 /** { [brief slug]: { at, status } } for the briefs the user approved on the board. */
-export async function readApprovals(root, id) {
+export async function readApprovals(root, id, unread = []) {
   const base = join(root, 'data', id, 'answers');
   const out = {};
-  for (const slug of await readdir(base).catch(() => [])) {
-    const approval = await readFile(approveFile(root, id, slug), 'utf8').then(JSON.parse).catch(() => null);
-    if (approval?.at) out[slug] = approval;
+  // `readAnswers` names a folder that can't be opened, so this one does not say it again.
+  for (const slug of await readFolders(base)) {
+    const line = (name, why) => `The approval ${name} of the brief “${slug}” ${why}, so the lead does not get it.`;
+    const approval = await readJsonFile(approveFile(root, id, slug), { check: (a) => (a?.at ? null : 'has no time'), line, unread });
+    if (approval) out[slug] = approval;
   }
   return out;
 }
