@@ -83,7 +83,7 @@ test('every part of the panel of a review stands exactly once, in its place', ()
 test('a point to choose has its kind and its explanation at the choice, and is not listed under Details', () => {
   const p = parts(draw(full()));
   assert.match(p.head, /data-pick="0"> <span class="tag sev sev-important">Important<\/span> <span class="tag kind">Breaks<\/span> <span>open-title<\/span>/);
-  assert.match(p.head, /data-pick-security="0"> <span class="tag sev sev-minor">Minor<\/span> <span class="tag security">Security<\/span> <span class="tag kind">Security<\/span> <span>secure-title/);
+  assert.match(p.head, /data-pick-security="0"> <span class="tag sev sev-minor">Minor<\/span> <span class="tag security">Security<\/span> <span>secure-title/);
   assert.match(p.head, /<p class="q[^"]*">asked-title <span class="tag waits">Question<\/span> <span class="tag kind">Open choice<\/span><\/p>/);
   for (const name of ['open', 'asked', 'secure']) assert.doesNotMatch(p.details, new RegExp(`${name}-(title|plain|why)`), name);
   assert.equal(count(p.details, '2 open findings are under Your decision.'), 1);
@@ -196,6 +196,13 @@ test('one important point and three minor ones give one line in the box and one 
   for (const name of ['conflict', 'f1', 'f0', 'f2', 's0']) assert.equal(count(choice(html), `<summary id="explain-${name}">`), 1, name);
   assert.match(choice(html), /What you notice<\/h4><p>This pull request conflicts with main, so you can’t merge it\.<\/p><h4>If you leave it<\/h4><p>The pull request keeps waiting until the conflict is fixed\.<\/p><\/details>/);
   assert.match(foldOf(html, 'minor')[2], /<span class="tag security">Security<\/span>/);
+});
+
+test('"Security" stands once on a point of the kind security, and a point of another kind keeps both labels', () => {
+  const html = draw(simple({ security: [finding('sec', { severity: 'important', kind: 'security' }), finding('other', { severity: 'important', kind: 'bug' })] }));
+  const labels = (i) => [...choice(html).matchAll(/<input type="checkbox" id="pick-s(\d)"[^>]*>([\s\S]*?)<\/label>/g)].find((m) => m[1] === String(i))[2].match(/class="tag[^"]*">[^<]*/g).map((t) => t.split('>')[1]);
+  assert.deepEqual(labels(0), ['Important', 'Security']);
+  assert.deepEqual(labels(1), ['Important', 'Security', 'Breaks']);
 });
 
 test('a question in the old form stands in the box, not in the fold', () => {
