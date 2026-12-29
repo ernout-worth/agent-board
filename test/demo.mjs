@@ -641,8 +641,8 @@ export function demoProject() {
         issue(23, 'DEMO-14 · Sort the orders by date', { body: '**Depends on:** #1\n**Sensitive:** no\n\n## Done when\n\n- [ ] The newest order is at the top.' }),
         issue(24, 'DEMO-15 · Show the order date', { body: '**Depends on:** #23\n**Sensitive:** no\n\n## Done when\n\n- [ ] Every order shows its date.' }),
         // A bundle that is only planned (the plan says so), and one a coder is building now.
-        issue(71, 'DEMO-16 · Sort the products by name', { body: '**Sensitive:** no' }),
-        issue(72, 'DEMO-17 · Filter the products', { body: '**Sensitive:** no' }),
+        issue(71, 'DEMO-16 · Sort the products by name', { body: '**Sensitive:** no\n**Part:** Catalogue' }),
+        issue(72, 'DEMO-17 · Filter the products', { body: '**Sensitive:** no\n**Part:** Catalogue, Cart, Checkout, Mail' }),
         issue(73, 'DEMO-18 · Keep the stock per product', { body: '**Sensitive:** no' }),
         issue(74, 'DEMO-19 · Say when a product is sold out', { body: '**Sensitive:** no' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**Part:** Checkout\n**Page:** Checkout\n\n**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),

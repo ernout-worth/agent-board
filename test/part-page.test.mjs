@@ -75,6 +75,8 @@ test('the page of a module has its block of the map, the counts and the four blo
   assert.match(decisions, /data-part-choose="m:Cart">All on ADR →/);
   assert.match(block(html, 'page-design'), /Buttons rule.*All on Design system →/s);
   assert.match(block(html, 'page-work'), /<strong>Ordering<\/strong><span class="muted">1 of 2 here done, 1 being made<\/span>.*1 ticket without an epic.*These tickets on Board →/s);
+  // The link opens Board with this module chosen (AB-153).
+  assert.match(html, /data-part-choose="m:Cart">These tickets on Board →/);
 });
 
 test('what holds for the whole product is counted apart; what has two parts is on both pages', () => {

@@ -418,3 +418,71 @@ test('a brief is one line with who has the turn', () => {
   const ticket = view_(project({ cards: [card(1, 'ready', { turn: { who: null, line: 'x' } })] }));
   assert.doesNotMatch(lineOf(ticket, 'A-1'), /class="marks"/);
 });
+
+/* ---------- the filter Part (AB-153) ---------- */
+const MODULES = ['Checkout', 'Cart', 'Mail', 'Accounts'];
+const MAP = `# Parts\n\n## Shop\nSells.\n- place: middle\n\n${MODULES.map((m) => `## ${m}\nDoes.\n- place: in Shop, module\n`).join('\n')}`;
+const parts = (...names) => ({ parts: names, whole: false, unknown: [] });
+const shop = (cards, over = {}) => project({ map: { text: MAP }, cards, ...over });
+
+test('a chosen module shows its tickets, also those of two modules; with "Needs you" only what fits both', () => {
+  const d = shop([
+    card(1, 'review', { parts: parts('Cart') }), card(2, 'ready', { parts: parts('Checkout', 'Cart') }),
+    card(3, 'review', { parts: parts('Mail') }), card(4, 'ready', { parts: parts() }),
+  ]);
+  const html = view_(d, { part: 'm:Cart' });
+  assert.deepEqual(keys(html), ['A-1', 'A-2']);
+  assert.match(html, /id="part-filter"/);
+  assert.ok(html.indexOf('id="part-filter"') < html.indexOf('id="show-all"'));
+  assert.match(html, /<span class="chip">Part: Cart <button/);
+  assert.match(html, /id="column-ready"[^>]*>Ready <span class="count">1</);
+  const both = view_(d, { part: 'm:Cart', needs: true });
+  assert.deepEqual(keys(both), ['A-1']);
+  assert.match(both, /Part: Cart, only what needs you/);
+  assert.match(view_(d, { part: 'm:Cart', column: 'ready' }), /Part: Cart, only the column Ready/);
+});
+
+test('what the part hides and waits for you is counted, and so is a brief that is not shown', () => {
+  const brief = { ...card(5, 'brief'), id: 'brief-x', key: 'B-X', number: null };
+  const d = shop([card(1, 'review', { parts: parts('Mail') }), card(2, 'ready', { parts: parts('Cart') }), brief], { briefs: [{ slug: 'x', status: 'draft', body: '## Why\n\nx' }] });
+  const html = view_(d, { part: 'm:Cart' });
+  assert.match(html, /This filter hides 2 tickets that wait for you:<\/strong> A-1, B-X\./);
+  assert.match(html, /data-board-hidden="review" data-part-show="" data-then="part-filter">/);
+  assert.match(html, /1 brief is not shown\./);
+  assert.doesNotMatch(view_(d), /not shown|This filter hides/);
+});
+
+test('a line and a card show two tags and how many more', () => {
+  const d = shop([card(1, 'ready', { parts: parts('Checkout', 'Cart', 'Mail', 'Accounts') })]);
+  for (const html of [lines(view_(d).replace(/<span class="head">/g, ''))[0] ?? view_(d), view_(d, CARDS)]) {
+    assert.match(html, /tag part">Checkout<\/span><span class="tag part">Cart<\/span><span class="muted">\+2</);
+    assert.doesNotMatch(html, /tag part">Mail/);
+  }
+});
+
+test('a project without modules has no filter and no tag, and its board is as before', () => {
+  const d = project({ cards: [card(1, 'ready'), card(2, 'review')] });
+  for (const over of [{}, CARDS]) {
+    const without = view_({ ...d, map: { text: '# Parts\n\n## Shop\nSells.\n- place: middle\n' } }, { ...over, part: 'm:Cart' });
+    assert.equal(without, view_(d, over));
+    assert.doesNotMatch(without, /part-filter|tag part|class="head"/);
+  }
+});
+
+test('the choice of Context holds on Board, and "Show everything" lets go of the other filters too', () => {
+  stored.clear();
+  const d = shop([card(1, 'review', { parts: parts('Mail') }), card(2, 'ready', { parts: parts('Cart') })], { id: 'demo' });
+  state.data = d;
+  arrive();
+  stored.set('part:demo', 'm:Cart');
+  const show = () => boardHtml(d, r);
+  show();
+  click({ boardShow: 'needs' });
+  assert.match(show(), /Part: Cart, only what needs you/);
+  // docs-tab.js hears the same click and empties the choice of the part.
+  stored.set('part:demo', '');
+  click({ boardEverything: '' }, 'all-everything');
+  assert.deepEqual(keys(show()), ['A-1', 'A-2']);
+  assert.ok(pressed(show(), 'show-all'));
+  stored.clear();
+});

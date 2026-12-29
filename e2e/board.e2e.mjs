@@ -142,3 +142,25 @@ test('names that are long push no column wider', async ({ page }) => {
   await fits(page);
   expect(await page.evaluate(() => [...document.querySelectorAll('.cell')].filter((c) => c.scrollWidth > c.clientWidth).length)).toBe(0);
 });
+
+test('a module chosen on ADR with the keyboard is chosen on Board and on Stories, and one button shows everything again', async ({ page }) => {
+  await page.goto('/#/demo/adr');
+  const part = page.getByLabel('Part', { exact: true });
+  await expect(part).toBeVisible();
+  await part.selectOption('m:Checkout');
+  await page.goto('/#/demo/board');
+  await expect(part).toHaveValue('m:Checkout');
+  await expect(page.locator('.filter-line')).toContainText('Part: Checkout');
+  await fits(page);
+  const needs = page.getByRole('button', { name: /^Needs you/ });
+  await press(page, needs);
+  await expect(page.locator('.filter-line')).toContainText('only what needs you');
+  await page.goto('/#/demo/stories');
+  await expect(part).toHaveValue('m:Checkout');
+  await fits(page);
+  await page.goto('/#/demo/board');
+  await press(page, page.getByRole('button', { name: 'Show everything', exact: true }).last());
+  await expect(page.locator('.filter-line')).toHaveCount(0);
+  await expect(part).toBeFocused();
+  await expect(part).toHaveValue('');
+});

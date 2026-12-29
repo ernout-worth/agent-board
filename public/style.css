@@ -236,6 +236,12 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 /* Two lines at most, so a long name stays readable in a narrow column and pushes nothing wider. */
 .lines a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: inherit; text-decoration: none; font-size: .9rem; line-height: 1.35; padding: .12rem .3rem; border-radius: 4px; }
 .lines a:hover { background: var(--paper); }
+.lines a:focus-visible { outline-offset: -2px; }
+/* A name and its tags (AB-153): two lines together. Tags that would be a third line are not shown, so the name is never cut for them. */
+.lines .head { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; max-height: 2.75rem; overflow: hidden; }
+.lines .head a { flex: 0 1 auto; min-width: 0; }
+.lines .part-tags { flex-wrap: nowrap; line-height: 1.2; }
+.story .part-tags { margin-left: .4rem; }
 .lines .key { color: var(--soft); font-size: .8rem; margin-right: .1rem; }
 .lines .marks { display: flex; flex-wrap: wrap; gap: .25rem; padding: 0 .3rem .25rem; }
 .lines .is-blocked a { color: var(--soft); }

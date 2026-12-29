@@ -7,6 +7,7 @@ import { workHtml } from './report-view.js';
 import { ownTicketLineHtml } from './own-tickets.js';
 import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
+import { partFilterOf, partTagsHtml } from './parts.js';
 
 /* What holds for the whole pull request. A card says it itself; a group of one pull request says it once, under its last card. */
 function reviewerBit(card) {
@@ -45,7 +46,7 @@ const matesOf = (card) => (card.together?.length ? card.together : card.plannedW
 /** `group` are the cards that stand with this one; `shared` says their pull request is told under the group. */
 function cardHtml(card, r, { group = [card], shared = false } = {}) {
   const agent = card.sessions[0];
-  const bits = [];
+  const bits = [partTagsHtml(card.parts)];
   // A mate that stands elsewhere is named on the card.
   const elsewhere = matesOf(card).filter((t) => !group.some((c) => c.id === t.id));
   const together = card.together?.length ? 'Together with' : 'Planned together with';
@@ -86,12 +87,15 @@ const lineKey = (card) => `<span class="key">${esc(refOf(card))}</span>`;
 /** One ticket, one line. A brief says who has the turn, also when that is not you. */
 function lineHtml(card, r, needs) {
   const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}`;
-  return `<li${card.waitsOn.length ? ' class="is-blocked"' : ''} style="view-transition-name:card-${esc(card.id)}"><a href="${esc(href({ ...r, item: card.id }))}">${lineKey(card)} ${esc(card.name)}</a>${marks ? `<span class="marks">${marks}</span>` : ''}</li>`;
+  const name = `<a href="${esc(href({ ...r, item: card.id }))}">${lineKey(card)} ${esc(card.name)}</a>`;
+  // The tags stand after the name, and are the first to go when there is no room for both (style.css).
+  const parts = partTagsHtml(card.parts);
+  return `<li${card.waitsOn.length ? ' class="is-blocked"' : ''} style="view-transition-name:card-${esc(card.id)}">${parts ? `<span class="head">${name}${parts}</span>` : name}${marks ? `<span class="marks">${marks}</span>` : ''}</li>`;
 }
 
 /** "Your review" stays open, as a small card with the verdict and the counts. `shared`: its bundle says those once, under it. */
 function slimCardHtml(card, r, { shared = false } = {}) {
-  const marks = shared ? waitsOnTag(card) : `${verdictHtml(card)}${card.noLead ? markHtml('you', card.noLead) : ''}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
+  const marks = shared ? `${partTagsHtml(card.parts)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${verdictHtml(card)}${card.noLead ? markHtml('you', card.noLead) : ''}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
   const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
   return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
 }
@@ -128,7 +132,7 @@ function groupHtml(group, r, draw = cardHtml) {
 }
 
 /** The tickets that wait for the user: those of the list Home has under "Waiting for you", so the two never differ. A row of a bundle stands for every ticket in it. */
-const needsOf = (d, waiting) => waiting.flatMap((x) => (x.card ? bundleOf(x.card).flatMap((t) => d.cards.filter((c) => c.id === t.id)) : []));
+export const needsOf = (d, waiting = waitingOf(d)) => waiting.flatMap((x) => (x.card ? bundleOf(x.card).flatMap((t) => d.cards.filter((c) => c.id === t.id)) : []));
 
 /** How long a finished ticket stays listed in Done. */
 const DONE_LISTED_MS = 2 * 86_400_000;
@@ -210,13 +214,15 @@ function needsLinesHtml(d, r, waiting, needs, folds) {
 }
 
 /** The tickets that wait for the user and that the chosen column or epic hides: how many, which, and the way to them. */
-function hiddenHtml(d, hidden, ofEpic) {
+function hiddenHtml(d, hidden, ofEpic, ofPart) {
   if (!hidden.length) return '';
   const column = d.columns.find((c) => c.id === (hidden.find((x) => x.column === 'review') ?? hidden[0]).column);
   // The chosen epic can be what hides them: then the button lets go of it too.
   const clear = hidden.some((x) => x.column === column.id && !ofEpic(x));
+  // Hidden by the part: the button lets go of that too.
+  const part = hidden.some((x) => !ofPart(x)) ? ' data-part-show="" data-then="part-filter"' : '';
   return `<p class="hides"><strong>This filter hides ${tickets(hidden.length)} that wait${hidden.length === 1 ? 's' : ''} for you:</strong> ${hidden.map((x) => esc(x.key || x.number || x.pr ? refOf(x) : x.name)).join(', ')}.
-    <button type="button" class="quiet" id="show-hidden" data-board-hidden="${column.id}"${clear ? ' data-board-clear' : ''}>Show “${esc(column.title)}”</button></p>`;
+    <button type="button" class="quiet" id="show-hidden" data-board-hidden="${column.id}"${clear ? ' data-board-clear' : ''}${part}>Show “${esc(column.title)}”</button></p>`;
 }
 
 /* What the board asks before a switch goes on. */
@@ -252,13 +258,16 @@ function switchesHtml(d, { asking = null, busy = null, error = null } = {}, now)
  * `folds` what the user opened and closed, `filterFolds` the same for the lanes while a filter is on,
  * and `now` the time that decides what is older in Done.
  */
-export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, folds = {}, filterFolds = {}, auto, now = Date.now() } = {}) {
+export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needsOn = false, column = null, part = '', folds = {}, filterFolds = {}, auto, now = Date.now() } = {}) {
   const chosen = epicOf(d, epic);
   const only = d.columns.find((c) => c.id === column) ?? null;
   const waiting = waitingOf(d);
   const needs = needsOf(d, waiting);
   const ofEpic = chosen ? inEpic(chosen) : () => true;
-  const wanted = (c) => !needsOn || needs.includes(c);
+  const byPart = partFilterOf(d, part);
+  const ofPart = byPart?.keeps ?? (() => true);
+  const asked = (c) => !needsOn || needs.includes(c);
+  const wanted = (c) => asked(c) && ofPart(c);
   const all = chosen
     ? [{ id: String(chosen.number ?? 'none'), epic: chosen === 'none' ? null : chosen, cards: d.cards.filter(ofEpic), rank: 0 }]
     : lanesOf(d);
@@ -283,7 +292,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const rows = lanes.map((l) => {
     const title = titleOf(l.epic);
     // With a filter on, every lane that is left is open: what you asked for is in sight. A fold lasts as long as the filter.
-    const forced = Boolean(chosen || needsOn || only);
+    const forced = Boolean(chosen || needsOn || only || byPart?.name);
     const open = forced ? (filterFolds[l.id] ?? true) : (folds[l.id] ?? (l.rank < 2 || !someWork));
     // A total is a button outside the fold: that column, for that epic.
     const totals = columns.filter((c) => count(l.cards, c)).map((c) => {
@@ -298,12 +307,18 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const tools = lanes.length > 1 ? '<p class="fold"><button type="button" class="quiet" data-fold="collapse">Collapse all</button><button type="button" class="quiet" data-fold="expand">Expand all</button></p>' : '';
   // The list of epics says which epic was picked there; the epic of a total is said in the line, as it goes with the column.
   const ofEpicText = ofTotal && chosen ? (chosen === 'none' ? ', not in an epic' : ` of ${titleOf(chosen)}`) : '';
-  const filterLine = only
+  // With a part chosen the line names every filter that is on, and one click shows everything again.
+  const everything = 'class="quiet" data-board-everything data-part-show="" data-then="part-filter"';
+  const briefs = byPart?.name && (!only || only.id === 'brief') ? all.flatMap((l) => l.cards).filter((c) => c.column === 'brief' && asked(c)).length : 0;
+  const on = [`Part: ${byPart?.name}`, only && `only the column ${only.title}${ofEpicText}`, needsOn && 'only what needs you'].filter(Boolean).join(', ');
+  const filterLine = byPart?.name
+    ? `<p class="filter-line"><span class="chip">${esc(on)} <button type="button" id="all-everything-cross" ${everything} aria-label="Show everything">✕</button></span><button type="button" id="all-everything" ${everything}>Show everything</button>${briefs ? `<span class="muted">${briefs} brief${briefs === 1 ? ' is' : 's are'} not shown.</span>` : ''}</p>`
+    : only
     ? `<p class="filter-line"><span class="chip">Only the column ${esc(only.title)}${esc(ofEpicText)} <button type="button" class="quiet" id="all-cross" data-board-all="${only.id}" aria-label="Show all columns">✕</button></span><button type="button" class="quiet" id="all-columns" data-board-all="${only.id}">All columns</button></p>`
     : '';
-  const nothing = !shown.length && (only || chosen) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
+  const nothing = !shown.length && (only || chosen || byPart?.name) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
   const hidden = needs.filter((c) => !shown.includes(c));
-  return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
-    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen ? hiddenHtml(d, hidden, ofEpic) : ''}
+  return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
+    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
     <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
 }
