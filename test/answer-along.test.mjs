@@ -79,7 +79,7 @@ test('Specs says where an answer is: it waits, it goes along with a ticket, or i
   assert.match(on([answer(1, { status: 'new' })]), /the specs\. A lead that watches the board hears it now/);
   assert.match(on([answer(1, { ticket: 1 })], [card(1)]), /Your answer is noted\. It goes along with ticket <a href="#\/demo\/board\/1">T-1 · Ticket 1<\/a>\./);
   assert.match(on([answer(1, { ticket: 1 })]), /It goes along with ticket #1\./);
-  assert.match(on([answer(1, { status: 'pr', pr: 9, ticket: 1 })], [card(1)], [pr(9, 'OPEN')]), /PR #9 waits for you\./);
+  assert.match(on([answer(1, { status: 'pr', pr: 9, ticket: 1 })], [card(1)], [pr(9, 'OPEN')]), /<a href="https:\/\/example\.test\/pull\/9"[^>]*>PR #9<\/a> waits for you\./);
   // In all three the question takes no second answer.
   assert.doesNotMatch(on([answer(1, { ticket: 1 })], [card(1)]), /data-answer-choice="30 days\."/);
 });

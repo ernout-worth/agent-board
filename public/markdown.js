@@ -9,9 +9,11 @@ export const safeUrl = (url) => (/^https?:\/\//i.test(url ?? '') ? url : null);
 
 /** "docs/spec.md" in a README points at that file on GitHub. Links inside the page become plain text. */
 const resolveUrl = (url, base) => {
-  if (safeUrl(url)) return url;
+  // An address nothing can read, such as only backslashes, gives no link: `new URL` would stop the whole page.
+  if (safeUrl(url)) return URL.canParse(url) ? url : null;
   if (!base || /^(#|\/\/|[a-z][a-z0-9+.-]*:)/i.test(url)) return null;
-  return safeUrl(new URL(url.replace(/^\//, ''), base).href);
+  const path = url.replace(/^\//, '');
+  return URL.canParse(path, base) ? safeUrl(new URL(path, base).href) : null;
 };
 
 function inline(text, repo, base) {
