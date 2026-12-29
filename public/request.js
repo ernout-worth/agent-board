@@ -6,8 +6,24 @@ export const MAX_REQUEST = 2000;
 /** The states of a request that has not ended: the document waits for it. */
 export const RUNNING = ['new', 'taken', 'pr'];
 
-/** A status that says the document is withdrawn or replaced. Case does not matter. */
-export const isWithdrawn = (status) => /\b(withdrawn|ingetrokken|superseded|vervangen|deprecated)\b/i.test(status ?? '');
+// A status is known only as a whole: one of these words, in English or Dutch, and after it nothing or a known form.
+const HOLDS = 'accepted|decided|in force|geaccepteerd|aanvaard|aangenomen|besloten|vastgesteld|van kracht|geldig';
+const WITHDRAWN = 'withdrawn|ingetrokken|superseded|vervangen|deprecated';
+const MONTH = '(?:january|february|march|april|may|june|july|august|september|october|november|december|januari|februari|maart|mei|juni|juli|augustus|oktober)';
+const DATE = String.raw`(?:\d{4}-\d\d-\d\d|\d{1,2}[-./]\d{1,2}[-./]\d{4}|\d{1,2} ${MONTH} \d{4}|${MONTH} \d{1,2},? \d{4})`;
+const FORM = String.raw`(?:(?:(?:on|op) )?${DATE}|\((?:(?:on|op) )?${DATE}\)|(?:by|door|supersedes) ADR[- ]?\d+)`;
+const KNOWN = new RegExp(String.raw`^(?:(${HOLDS})|(${WITHDRAWN}))(?:(?:,? *[-–—:] *|, *| +)${FORM})*\.?$`, 'i');
+
+/** 'holds', 'withdrawn', or null when the board is not sure (or there is no status): then the card shows the words of the file. */
+export function statusKind(status) {
+  // A link counts as its words. A comment and a line break at the end are not part of the status.
+  const said = String(status ?? '').replace(/<!--.*?(-->|$)/g, '').replace(/\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1').replace(/(?:\\|<br *\/?>)\s*$/i, '').trim();
+  const found = KNOWN.exec(said);
+  return !found ? null : found[1] ? 'holds' : 'withdrawn';
+}
+
+/** A status that says the document is withdrawn or replaced: what gives the mark "Withdrawn" and takes away the button. */
+export const isWithdrawn = (status) => statusKind(status) === 'withdrawn';
 
 export const ASKS = {
   change: { button: 'Change', verb: 'change', label: 'What should be different?', empty: 'Say what should be different first.' },

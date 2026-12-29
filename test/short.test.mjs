@@ -106,7 +106,7 @@ const cards = (html) => html.match(/<li class="rule[\s\S]*?<\/li>/g);
 
 test('a card in step shows the rule and what it means; one to check says since when; one without shows the first lines and nothing made up', () => {
   const [step, check, none] = cards(list());
-  assert.match(step, /<span class="ref">0001<\/span><span class="tag holds">/);
+  assert.match(step, /<span class="ref">0001<\/span><span class="tag holds" id="[^"]*">/);
   assert.match(step, /0001-a\.md">An order is never deleted\.<\/a><\/strong><p>A cancelled one stays visible\.<\/p><\/li>/);
   assert.match(check, /<span class="tag later">Check the short text<\/span>/);
   assert.match(check, /The details changed after the short text was checked on 9 Sept? 2026\. <a href="#\/demo\/adr\/0002-b\.md">Compare<\/a>/);
