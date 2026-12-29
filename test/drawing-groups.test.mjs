@@ -136,3 +136,8 @@ test('a number stands on its arrow, on no block, name or other number', () => {
   }
   assert.ok(numbers > 100);
 });
+
+test('the name of a group has room for how many lines are inside', () => {
+  const head = (...lines) => draw(mapOf(part('Back office', 'place: middle'), part('Till', 'place: in Back office', ...lines), part('Desk', 'place: middle'))).frames.get('back-office').head;
+  assert.ok(head('to Back office: x') > head('to Desk: x'));
+});
