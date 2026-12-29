@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -65,7 +65,7 @@ test('a config.json that is a broken link gives one sentence within a second, an
 
 test('a folder with more files than the computer opens at once is read whole', { skip: process.platform === 'win32' }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'board-store-many-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   await Promise.all(Array.from({ length: 400 }, (_, n) => writeFile(join(dir, `${n}.json`), '{"n":1}')));
   const script = `import { readJsonDir } from ${JSON.stringify(new URL('../src/store.mjs', import.meta.url).href)};
 const unread = [];
