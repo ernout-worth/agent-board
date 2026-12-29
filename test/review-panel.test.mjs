@@ -132,7 +132,7 @@ test('the other columns keep the panel they had', () => {
   for (const column of ['building', 'prereview', 'done']) {
     const html = draw(full({ column }));
     assert.doesNotMatch(html, /more-fold|under Your decision|Notes for the agent|for-coder|id="finding-/, column);
-    assert.deepEqual([...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]).slice(0, 5), ['Agent', 'Pull request', 'Review report', 'Security report', 'Findings'], column);
+    assert.deepEqual([...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]).slice(0, 5), ['Agent', 'Pull request', 'Review report', 'Findings', 'Security report'], column);
     assert.match(html.split('</header>')[0], /Issue #41 on GitHub/, column);
     // A finding is whole there: what you read, then the code and the text for the pull request.
     assert.match(html, /open-why[\s\S]{0,200}open-code[\s\S]{0,400}data-copy="open-comment"/, column);
@@ -203,6 +203,15 @@ test('"Security" stands once on a point of the kind security, and a point of ano
   const labels = (i) => [...choice(html).matchAll(/<input type="checkbox" id="pick-s(\d)"[^>]*>([\s\S]*?)<\/label>/g)].find((m) => m[1] === String(i))[2].match(/class="tag[^"]*">[^<]*/g).map((t) => t.split('>')[1]);
   assert.deepEqual(labels(0), ['Important', 'Security']);
   assert.deepEqual(labels(1), ['Important', 'Security', 'Breaks']);
+});
+
+test('while the security report is still to come, the findings of the reviewer stand between the two reports', () => {
+  const card = { ...simple({ over: { column: 'prereview', securityReview: true } }), securityReport: null };
+  const html = draw(card);
+  const at = (text) => html.indexOf(text);
+  const order = ['<h3>Review report</h3>', '<h3>Findings</h3>', '<h3>Security report</h3>', 'The security report is still to come.'].map(at);
+  assert.ok(order.every((n) => n >= 0), order.join());
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
 
 test('a question in the old form stands in the box, not in the fold', () => {

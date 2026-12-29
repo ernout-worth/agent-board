@@ -386,8 +386,8 @@ export function ticketHtml(current, d, r) {
     ${section('Agent', card.brief ? '' : sessions ? `<ul class="plain">${sessions}</ul>` : `<p class="muted">${noSessionText(card)}</p>`)}
     ${section('Pull request', pullHtml(card))}
     ${section('Review report', summaryHtml(card))}
-    ${securitySection(card, ago, modelName, agentRows)}
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agentRows(card.reviewers)}</ul>` : ''))}
+    ${securitySection(card, ago, modelName, agentRows)}
     ${section('Your own review', own)}
     ${section('Fix asked for', `${card.fix && card.fix.kind !== 'reviewed' ? fixHtml(card) : ''}${attemptsHtml(card)}`)}
     ${waits}
