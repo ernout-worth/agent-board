@@ -115,12 +115,11 @@ export async function readJsonFile(file, { check = () => null, line = (name, why
  */
 export async function readJsonDir(dir, { match = NUMBERED, check, line, unread = [], strict, folderLine } = {}) {
   const names = (await entriesOf(dir, { unread, strict, folderLine })).map((e) => e.name).filter((n) => match.test(n)).sort();
-  // One list per file, so the lines come in the order of the names, however the reads end.
-  const read = await Promise.all(names.map(async (name) => {
-    const bad = [];
-    const value = await readJsonFile(join(dir, name), { check, ...(line && { line }), unread: bad });
-    return { name, value, bad };
-  }));
-  unread.push(...read.flatMap((f) => f.bad));
-  return read.filter((f) => f.value != null).map(({ name, value }) => ({ name, value }));
+  const found = [];
+  // One after another: opening a large folder at once runs out of file handles, and then a whole file reads as broken.
+  for (const name of names) {
+    const value = await readJsonFile(join(dir, name), { check, line, unread });
+    if (value != null) found.push({ name, value });
+  }
+  return found;
 }

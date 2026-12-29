@@ -115,7 +115,7 @@ export async function readLocal(project, root, projects = [project]) {
   const [tests, found] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs)]);
   const outcomes = outcomeProblems(plans);
   // Every file of data/ that could not be read. The fix requests, own tickets and attempts are read, and named, by `autoFix`.
-  const files = [...review.notices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...outcomes, ...waitNotices];
+  const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...outcomes, ...waitNotices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
   return { ...sessions, tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: files, architectUnread, notices: [...files, ...found.notices], waits, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };

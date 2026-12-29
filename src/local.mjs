@@ -236,13 +236,14 @@ export async function readSessions(projectDir, dirs) {
 
 /**
  * data/<project>/reviews/<pr>.json -> { [pr]: report }, and <pr>-security.json -> { [pr]: report }. `notices` has one line for
- * each file that could not be read. `unreadableReviews` has that line by pull request for a review report: the board does
+ * each report that could not be read, `noteNotices` for each note in reviews/found. `unreadableReviews` has that line by pull request for a review report: the board does
  * nothing with that pull request then. A broken security report is shown, but it never stops the board from merging or fixing.
  */
 export async function readReports(dir) {
   const reports = {};
   const security = {};
   const notices = [];
+  const noteNotices = []; // apart: a broken note is not a broken report
   const unreadableSecurity = []; // pull requests whose security report is there but can't be read
   const unreadableReviews = {};
   const NAME = /^(\d+)(-security)?\.json$/;
@@ -267,14 +268,14 @@ export async function readReports(dir) {
     check: (note) => (note?.headSha ? null : 'has no commit'),
     // A note that is broken marks nothing.
     line: (name, why) => `The note reviews/found/${name}, which says where a report came from, ${why}`,
-    unread: notices,
+    unread: noteNotices,
   });
   for (const { name, value: note } of found) {
     const [, pr, sec] = NAME.exec(name);
     const report = (sec ? security : reports)[pr];
     if (report && note.headSha === report.headSha && note.createdAt === report.createdAt) (sec ? fromSpecialist : fromReviewer)[pr] = true;
   }
-  return { reports, security, fromReviewer, fromSpecialist, unreadableSecurity, unreadableReviews, notices };
+  return { reports, security, fromReviewer, fromSpecialist, unreadableSecurity, unreadableReviews, notices, noteNotices };
 }
 
 /** data/<project>/briefs/<slug>.md -> [{ slug, name, status, epic, body, path, dir, files, updatedAt }] */

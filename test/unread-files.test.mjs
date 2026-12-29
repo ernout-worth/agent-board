@@ -126,16 +126,16 @@ test('a map that can’t be read is a line that stops no click', async (t) => {
 });
 
 test('the architect hears of a broken report before the list, and nothing of a broken choice', async (t) => {
-  const b = await running(t, { 'reviews/5.json': report(5, [finding({ severity: 'important' })]), 'reviews/9.json': BROKEN, 'choices/9.json': BROKEN });
+  const b = await running(t, { 'reviews/5.json': report(5, [finding({ severity: 'important' })]), 'reviews/9.json': BROKEN, 'reviews/found/8.json': BROKEN, 'choices/9.json': BROKEN });
   const team = async (...args) => (await run(process.execPath, ['team.mjs', ...args], { cwd: b.dir, env: b.env })).stdout;
   const status = await team('status', 'p');
   const section = status.slice(status.indexOf('For the architect')).split('\n\n')[0];
   assert.match(section, /Cannot tell everything that waits: Review report 9\.json[^]*PR #5, review report/);
-  assert.doesNotMatch(section, /Choice 9\.json/);
+  assert.doesNotMatch(section, /Choice 9\.json|found\/8\.json/);
   assert.match(status, /Problem: Choice 9\.json is not valid JSON/, 'the choice is still said');
   const { prompt } = JSON.parse(await team('start', 'architect', 'p', 'lookback', '--lead', 'claude-opus-5-5', 'xhigh'));
   assert.match(prompt, /The board could not read these[^]*Review report 9\.json[^]*Points without an outcome/);
-  assert.doesNotMatch(prompt, /Choice 9\.json/);
+  assert.doesNotMatch(prompt, /Choice 9\.json|found\/8\.json/);
 });
 
 test('an entry of outcomes.json with an unknown outcome gives a line that says which one', async (t) => {
