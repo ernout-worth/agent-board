@@ -161,6 +161,9 @@ function turnOf(s, now) {
   return now - s.lastActivityAt > QUIET_AFTER ? 'silent' : 'work';
 }
 
+/** Per session id whether it is 'open' or 'archived'; one that is not in here has no file. */
+export const sessionStates = (all) => new Map([...byId(all)].map(([id, s]) => [id, s.isArchived ? 'archived' : 'open']));
+
 /**
  * The sessions that are in a turn, of every role and the chat of the lead: a Map from a folder in `dirs` to
  * [{ id, title, link, lastActivityAt, state }], `state` 'work' or 'silent'. Each session is under one project at most.

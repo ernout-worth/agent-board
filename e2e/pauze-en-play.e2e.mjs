@@ -75,6 +75,11 @@ test('pause with the keyboard, the agents finish, it stands still, and after Pla
   await page.goto(`${base}/#/demo/board`);
   await expect(line).toContainText('The lead has not picked up Play yet.');
   await expect(line).toContainText('/team');
+  const copy = line.getByRole('button', { name: /^Copy the line: \/team/ });
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await press(page, copy);
+  await expect(copy).toHaveText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^\/team /);
   // The tickets go back to the coder, and auto-fix is still on.
   await expect(held).toHaveCount(0);
   await expect(page.locator('#auto-fix')).toHaveText(/^Auto-fix: on since /);

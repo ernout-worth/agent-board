@@ -117,7 +117,9 @@ async function watched(t, b, wait = 20_000) {
 
 test('after Play `watch` gives one request with every note, first, until `play-taken`; and again after the next Play', async (t) => {
   const b = await running(t);
-  await writeFile(join(b.sessions, 'local_one.json'), JSON.stringify({ sessionId: 'local_one', title: 'DEMO-1: One', cwd: '/nowhere', lastActivityAt: Date.now() }));
+  const file = (id, more) => writeFile(join(b.sessions, `${id}.json`), JSON.stringify({ sessionId: id, cwd: '/nowhere', lastActivityAt: Date.now(), ...more }));
+  await file('local_one', { title: 'DEMO-1: One' });
+  await file('local_two', { title: 'Two' });
   await mkdir(join(b.data, 'briefs'), { recursive: true });
   await writeFile(join(b.data, 'briefs', 'shop.md'), '# Shop\nStatus: draft\n');
   await b.pause(true);
@@ -128,24 +130,57 @@ test('after Play `watch` gives one request with every note, first, until `play-t
   await writeFile(join(b.data, 'answers', 'shop', '1.json'), JSON.stringify({ n: 1, question: 'Which colour?', choice: 'Green', status: 'new', at: later() }));
   await b.pause(false);
   const status = (await b.team(null, 'status', 'p')).stdout;
-  assert.match(status, /## Waits to go on after the pause\n- DEMO-1: One: open the pull request\n- local_two: write the report/);
+  assert.match(status, /## Waits to go on after the pause\n- DEMO-1: One: open the pull request\n- Two: write the report/);
 
   const given = await watched(t, b);
   assert.equal(given.length, 2, JSON.stringify(given));
+  const after = `node team.mjs play-taken p ${(await b.get()).pause.changedAt}`;
   assert.deepEqual(given[0], {
-    kind: 'play', project: 'p', after: 'node team.mjs play-taken p',
+    kind: 'play', project: 'p', after,
     notes: [
       { to: 'local_one', title: 'DEMO-1: One', message: 'The project plays again. Run `next` first, then go on with: open the pull request' },
-      { to: 'local_two', message: 'The project plays again. Run `next` first, then go on with: write the report' },
+      { to: 'local_two', title: 'Two', message: 'The project plays again. Run `next` first, then go on with: write the report' },
     ],
   });
   assert.match(JSON.stringify(given[1]), /Which colour/);
-  await b.team(null, 'play-taken', 'p');
+  await b.team(null, ...after.split(' ').slice(2));
   await b.team(null, 'brief-done', 'p', 'shop', '1');
   assert.equal(await watched(t, b, 5000), null);
   await b.pause(true);
   await b.pause(false);
   assert.equal((await watched(t, b))[0].kind, 'play');
+});
+
+test('`play-taken` takes the Play the lead was handed, and drops the notes of sessions that are archived or gone', async (t) => {
+  const b = await running(t);
+  const file = (id, more) => writeFile(join(b.sessions, `${id}.json`), JSON.stringify({ sessionId: id, title: id, cwd: '/nowhere', lastActivityAt: Date.now(), ...more }));
+  await file('local_open');
+  await file('local_shut', { isArchived: true });
+  await b.pause(true);
+  for (const id of ['local_open', 'local_shut', 'local_gone']) await assert.rejects(b.team(id, 'next', 'p', 'build'));
+  await b.pause(false);
+  const [first] = await watched(t, b);
+  await b.pause(true);
+  await b.pause(false);
+  // The command of the earlier Play: the later one is still to be taken, and no note is dropped.
+  await b.team(null, ...first.after.split(' ').slice(2));
+  assert.equal((await b.notes()).length, 3);
+  const [second] = await watched(t, b);
+  assert.notEqual(second.after, first.after);
+  await b.team(null, ...second.after.split(' ').slice(2));
+  assert.deepEqual((await b.notes()).map((n) => n.session), ['local_open']);
+  assert.equal(await watched(t, b, 5000), null);
+});
+
+test('`open` says who is at work and who waits, also for a project without tickets', async (t) => {
+  const b = await board(t, { start: { issues: [], prs: [] }, refreshSeconds: 1 });
+  const open = async () => (await run(process.execPath, ['team.mjs', 'open', 'p'], { cwd: b.dir, env: b.env, timeout: 30_000 })).stdout;
+  assert.doesNotMatch(await open(), /nobody is at work|Waits to go on/);
+  assert.equal((await b.post('pause', { paused: true })).status, 200);
+  await assert.rejects(run(process.execPath, ['team.mjs', 'next', 'p', 'draw the map'], { cwd: b.dir, env: { ...b.env, CLAUDE_CODE_HOST_SESSION_ID: 'local_x' } }));
+  const said = await open();
+  assert.match(said, /Stands still: nobody is at work\./);
+  assert.match(said, /## Waits to go on after the pause\n- Invented: draw the map/);
 });
 
 test('`status` says who is at work, and names a note that can’t be read', async (t) => {

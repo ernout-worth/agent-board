@@ -229,14 +229,16 @@ $('view').addEventListener(
   true,
 );
 $('view').addEventListener('click', wantSpot);
-// A copied line (the commands under /team) is on Home and on Specs.
-$('view').addEventListener('click', async (e) => {
-  const copy = e.target.closest('[data-copy]');
-  if (!copy) return;
-  await navigator.clipboard.writeText(copy.dataset.copy);
-  copy.textContent = 'Copied';
-  setTimeout(() => (copy.textContent = 'Copy'), 1500);
-});
+// A copied line (the commands under /team) is on Home, on Specs and under the tabs after Play.
+for (const id of ['view', 'paused']) {
+  $(id).addEventListener('click', async (e) => {
+    const copy = e.target.closest('[data-copy]');
+    if (!copy) return;
+    await navigator.clipboard.writeText(copy.dataset.copy);
+    copy.textContent = 'Copied';
+    setTimeout(() => (copy.textContent = 'Copy'), 1500);
+  });
+}
 $('refresh').addEventListener('click', async (e) => {
   e.target.disabled = true;
   $('sync').textContent = 'Reading GitHub…';

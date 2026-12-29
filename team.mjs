@@ -18,7 +18,7 @@ import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
 import { patient } from './src/github-memory.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
-import { readAllSessions, readBriefs, readReports } from './src/local.mjs';
+import { readAllSessions, readBriefs, readReports, sessionStates } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { playWaits, readNotes, readPause, readPlayTaken, removeNote, savePlayTaken, writeNote } from './src/pause.mjs';
@@ -43,7 +43,7 @@ node team.mjs install                      makes /team available in Claude
 node team.mjs open <project>               where it stands, and what the last lead left
 node team.mjs status <project>
 node team.mjs next <project> "<what you do next>"   every role asks this before each step (team/pause.md)
-node team.mjs play-taken <project>        the lead sent every agent on after Play
+node team.mjs play-taken <project> [time of the Play]   the lead sent every agent on after Play
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
@@ -154,7 +154,18 @@ async function main() {
     const project = projectOf(rest[0]);
     const pause = await readPause(here, project.id);
     if (pause.paused || !pause.changedAt) throw new Error(`There is no Play to take for ${project.name}.`);
-    await savePlayTaken(here, project.id, pause.changedAt);
+    // The Play the lead was handed: a later one, made while the lead was still sending, stays to be taken.
+    const taken = rest[1] ?? pause.changedAt;
+    if (Number.isNaN(Date.parse(taken))) throw new Error('Run the command under "after", as printed.');
+    await savePlayTaken(here, project.id, taken);
+    // The note of a session that is archived or gone: the lead has put another one in its place, and only its own `next` would remove it.
+    if (taken === pause.changedAt) {
+      const { notes } = await readNotes(here, project.id);
+      const { all, unreadAt } = await readAllSessions();
+      const state = sessionStates(all);
+      // Where a session file can't be read, "gone" is not known.
+      for (const { session } of notes) if (state.get(session) === 'archived' || (!state.has(session) && !unreadAt && state.size)) await removeNote(here, project.id, session);
+    }
     console.log('Noted on the board.');
   } else if (command === 'install') {
     const file = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'skills', 'team', 'SKILL.md');
@@ -170,7 +181,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await withTitles(await readProject(project, here, { setup: true, projects }));
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false, setup: false, pauseSaid: true }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup, pause: board.pause }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) || board.pause.stands || board.pause.notes.length || board.pause.unread.length ? await status(project, board, { mistakes: false, setup: false, pauseSaid: true }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup, pause: board.pause }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const board = rest[1] ? null : await readProject(project, here);
@@ -364,7 +375,7 @@ async function main() {
         kind: 'play',
         project: project.id,
         notes: notes.map((n) => ({ to: n.session, ...(known.has(n.session) && { title: known.get(n.session) }), message: `The project plays again. Run \`next\` first, then go on with: ${n.step}` })),
-        after: `node team.mjs play-taken ${project.id}`,
+        after: `node team.mjs play-taken ${project.id} ${pause.changedAt}`,
       }];
     };
     // Ends at the first request, which wakes the session that started this in the background.
