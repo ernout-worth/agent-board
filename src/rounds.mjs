@@ -5,7 +5,7 @@
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readReviewAnswers } from './review-answers.mjs';
-import { createJson, saveJson } from './store.mjs';
+import { createJson, readJsonDir, saveJson } from './store.mjs';
 
 const reportDir = (root, id) => join(root, 'data', id, 'reviews', 'rounds');
 const fixDir = (root, id) => join(root, 'data', id, 'fixes', 'rounds');
@@ -127,24 +127,23 @@ export async function readRounds(root, id, last = {}) {
   const byPr = {};
   const notices = [];
   const of = (pr) => (byPr[pr] ??= { reports: [], security: [], fixes: [], request: null, answers: [], broken: false });
-  const readCopy = async (file, pr) => {
-    try {
-      return await readJson(file);
-    } catch (e) {
-      notices.push(`The board can’t read an earlier review round: ${e.message}`);
-      of(pr).broken = true;
-      return null;
-    }
-  };
+  const readCopies = (dir, match) => readJsonDir(dir, {
+    match,
+    strict: true,
+    unread: notices,
+    line: (name, why) => {
+      of(match.exec(name)[1]).broken = true;
+      return `The board can’t read an earlier review round: ${join(dir, name)} ${why}`;
+    },
+  });
 
   const dir = reportDir(root, id);
+  const REPORT = /^(\d+)-([0-9a-z]+?)(-security)?\.json$/i;
   const copies = [];
-  for (const name of await readdir(dir).catch(missing([]))) {
-    const m = /^(\d+)-([0-9a-z]+?)(-security)?\.json$/i.exec(name);
-    if (!m) continue;
-    const report = await readCopy(join(dir, name), m[1]);
+  for (const { name, value: report } of await readCopies(dir, REPORT)) {
+    const m = REPORT.exec(name);
     // When the copy was written says which round came first; `createdAt` is typed by the reviewer and can be off.
-    if (report) copies.push({ pr: m[1], security: Boolean(m[3]), report, at: (await stat(join(dir, name))).mtimeMs });
+    copies.push({ pr: m[1], security: Boolean(m[3]), report, at: (await stat(join(dir, name))).mtimeMs });
   }
   for (const c of copies.sort((a, b) => a.at - b.at)) of(c.pr)[c.security ? 'security' : 'reports'].push(c.report);
   for (const [kind, reports] of [['reports', last.reports], ['security', last.security]]) {
@@ -155,11 +154,8 @@ export async function readRounds(root, id, last = {}) {
     }
   }
 
-  for (const name of await readdir(fixDir(root, id)).catch(missing([]))) {
-    const m = /^(\d+)-[0-9a-z]+\.json$/i.exec(name);
-    const fix = m && (await readCopy(join(fixDir(root, id), name), m[1]));
-    if (fix) of(m[1]).fixes.push(fix);
-  }
+  const FIX = /^(\d+)-[0-9a-z]+\.json$/i;
+  for (const { name, value: fix } of await readCopies(fixDir(root, id), FIX)) of(FIX.exec(name)[1]).fixes.push(fix);
   for (const [pr, fix] of Object.entries(last.fixes ?? {})) {
     if (!of(pr).fixes.some((f) => f.headSha === fix?.headSha)) of(pr).request = fix;
   }

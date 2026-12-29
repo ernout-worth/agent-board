@@ -1,18 +1,19 @@
 // Answers to the questions of a review report, on disk: data/<project>/review-answers/<pr>/<n>.json
 // The report itself is never changed, and nothing here talks to GitHub.
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { reviewAnswerRequest } from './actions.mjs';
-import { readJsonDir, saveJson, saveNext } from './store.mjs';
+import { readFolders, readJsonDir, saveJson, saveNext } from './store.mjs';
 
 const dirOf = (root, id, pr) => join(root, 'data', id, 'review-answers', String(Number(pr)));
 
 /** { [pr number]: [answer] }, each list in the order the answers were given. */
-export async function readReviewAnswers(root, id) {
+export async function readReviewAnswers(root, id, unread = []) {
   const base = join(root, 'data', id, 'review-answers');
   const out = {};
-  for (const pr of (await readdir(base).catch(() => [])).filter((n) => /^\d+$/.test(n))) {
-    const list = (await readJsonDir(join(base, pr))).map((f) => f.value).filter((answer) => answer?.n && answer.question).map((answer) => ({ ...answer, pr: Number(pr) }));
+  for (const pr of (await readFolders(base, { unread })).filter((n) => /^\d+$/.test(n))) {
+    const line = (name, why) => `Your answer ${name} to a question on PR #${pr} ${why}, so the lead does not get it.`;
+    const list = (await readJsonDir(join(base, pr), { check: (a) => (a?.n && a.question ? null : 'has no number or question'), line, unread })).map((f) => ({ ...f.value, pr: Number(pr) }));
     if (list.length) out[Number(pr)] = list.sort((a, b) => a.n - b.n);
   }
   return out;
