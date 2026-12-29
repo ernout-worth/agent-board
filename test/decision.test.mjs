@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { approveButton, countsText, openMarksHtml, openNoteHtml, staysOpenText, reasonHtml, reviewQuestions, verdictHtml, waitingReviewHtml, waitsLineHtml } from '../public/decision.js';
 import { approveHtml } from '../public/approve.js';
 import { parseBrief } from '../src/board.mjs';
+import { demoProject } from './demo.mjs';
 import { questionsHtml } from '../public/questions.js';
 
 const report = { summary: 'Works, one message leaks.', findings: [{ severity: 'important' }, { severity: 'minor' }, { severity: 'minor' }, { severity: 'question' }, { severity: 'important', status: 'resolved' }] };
@@ -210,4 +211,14 @@ test('the part and the sentence from a report are escaped', () => {
   const html = waitingReviewHtml(card({ report: { ...told, part: '<b>p</b>', about: ['<i>s</i>'] } }), '#x');
   assert.doesNotMatch(html, /<b>|<i>/);
   assert.match(html, /&lt;b&gt;p&lt;\/b&gt;.*&lt;i&gt;s&lt;\/i&gt;/);
+});
+
+test('every open question in a new review report of the demo has answers to choose from and one advice', () => {
+  // A report without "wouldMerge" is in the old form, where a question keeps its tick box. A security report has none.
+  const questions = Object.values(demoProject().reports()).filter((r) => r.wouldMerge !== undefined).flatMap((r) => r.findings.filter((f) => f.severity === 'question' && f.status === 'open'));
+  assert.ok(questions.some((f) => f.title === 'How long does a sign-in link work?'));
+  for (const f of questions) {
+    assert.ok(f.options?.length >= 2, f.title);
+    assert.equal(f.options.filter((o) => o.advice === true).length, 1, f.title);
+  }
 });

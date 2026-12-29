@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 // ticket.js and shared.js listen on the page when they load; only that much of a page is needed.
-const element = () => ({ addEventListener() {}, click() {}, focus() {}, value: '', textContent: '' });
+const elements = new Map();
+const element = (id) => elements.get(id) ?? elements.set(id, { addEventListener() {}, click() {}, focus() {}, value: '', textContent: '' }).get(id);
 globalThis.document = { getElementById: element };
 const { justMerged } = await import('../public/decision.js');
 const { foldKey, startsOpen } = await import('../public/folds.js');
@@ -11,7 +12,7 @@ const { aboutHtml } = await import('../public/about.js');
 const { state } = await import('../public/shared.js');
 const { justAnswered } = await import('../public/brief-view.js');
 const { hooks } = await import('../public/shared.js');
-const { ticketClick, ticketHtml } = await import('../public/ticket.js');
+const { applyDraft, ticketClick, ticketHtml } = await import('../public/ticket.js');
 
 const sha = 'a'.repeat(40);
 const at = new Date().toISOString();
@@ -83,7 +84,7 @@ test('every part of the panel of a review stands exactly once, in its place', ()
 test('a point to choose has its kind and its explanation at the choice, and is not listed under Details', () => {
   const p = parts(draw(full()));
   assert.match(p.head, /data-pick="0"> <span class="tag sev sev-important">Important<\/span> <span class="tag kind">Breaks<\/span> <span>open-title<\/span>/);
-  assert.match(p.head, /data-pick-security="0"> <span class="tag sev sev-minor">Minor<\/span> <span class="tag security">Security<\/span> <span class="tag kind">Security<\/span> <span>secure-title/);
+  assert.match(p.head, /data-pick-security="0"> <span class="tag sev sev-minor">Minor<\/span> <span class="tag security">Security<\/span> <span>secure-title/);
   assert.match(p.head, /<p class="q[^"]*">asked-title <span class="tag waits">Question<\/span> <span class="tag kind">Open choice<\/span><\/p>/);
   for (const name of ['open', 'asked', 'secure']) assert.doesNotMatch(p.details, new RegExp(`${name}-(title|plain|why)`), name);
   assert.equal(count(p.details, '2 open findings are under Your decision.'), 1);
@@ -132,7 +133,7 @@ test('the other columns keep the panel they had', () => {
   for (const column of ['building', 'prereview', 'done']) {
     const html = draw(full({ column }));
     assert.doesNotMatch(html, /more-fold|under Your decision|Notes for the agent|for-coder|id="finding-/, column);
-    assert.deepEqual([...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]).slice(0, 5), ['Agent', 'Pull request', 'Review report', 'Security report', 'Findings'], column);
+    assert.deepEqual([...html.matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]).slice(0, 5), ['Agent', 'Pull request', 'Review report', 'Findings', 'Security report'], column);
     assert.match(html.split('</header>')[0], /Issue #41 on GitHub/, column);
     // A finding is whole there: what you read, then the code and the text for the pull request.
     assert.match(html, /open-why[\s\S]{0,200}open-code[\s\S]{0,400}data-copy="open-comment"/, column);
@@ -196,6 +197,69 @@ test('one important point and three minor ones give one line in the box and one 
   for (const name of ['conflict', 'f1', 'f0', 'f2', 's0']) assert.equal(count(choice(html), `<summary id="explain-${name}">`), 1, name);
   assert.match(choice(html), /What you notice<\/h4><p>This pull request conflicts with main, so you can’t merge it\.<\/p><h4>If you leave it<\/h4><p>The pull request keeps waiting until the conflict is fixed\.<\/p><\/details>/);
   assert.match(foldOf(html, 'minor')[2], /<span class="tag security">Security<\/span>/);
+});
+
+test('"Security" stands once on a point of the kind security, and a point of another kind keeps both labels', () => {
+  const html = draw(simple({ security: [finding('sec', { severity: 'important', kind: 'security' }), finding('other', { severity: 'important', kind: 'bug' })] }));
+  const labels = (i) => [...choice(html).matchAll(/<input type="checkbox" id="pick-s(\d)"[^>]*>([\s\S]*?)<\/label>/g)].find((m) => m[1] === String(i))[2].match(/class="tag[^"]*">[^<]*/g).map((t) => t.split('>')[1]);
+  assert.deepEqual(labels(0), ['Important', 'Security']);
+  assert.deepEqual(labels(1), ['Important', 'Security', 'Breaks']);
+});
+
+test('while the security report is still to come, the findings of the reviewer stand between the two reports', () => {
+  const card = { ...simple({ over: { column: 'prereview', securityReview: true } }), securityReport: null };
+  const html = draw(card);
+  const at = (text) => html.indexOf(text);
+  const order = ['<h3>Review report</h3>', '<h3>Findings</h3>', '<h3>Security report</h3>', 'The security report is still to come.'].map(at);
+  assert.ok(order.every((n) => n >= 0), order.join());
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+/** Draws the card with a fix asked for, clicks "Withdraw", and gives what the form holds when the points are back, `after` that. */
+async function withdrawn(card, fix, after = (c) => c) {
+  const asked = { ...card, column: 'building', fix: { kind: undefined, headSha: sha, status: 'new', requestedAt: at, findings: [], answers: [], note: '', ...fix } };
+  draw(asked);
+  globalThis.location = { hash: `#/demo/board/${card.id}` };
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ message: 'Withdrawn.' }) });
+  Object.assign(hooks, { render() {}, load: async () => {} });
+  await ticketClick({ target: { closest: (s) => (s === '[data-act]' ? { dataset: { act: 'withdraw' } } : null) } });
+  const html = draw(after(card));
+  const boxes = (kind) => [...html.matchAll(new RegExp(`data-${kind}="(\\d+)"`, 'g'))].map((m) => ({ dataset: { [kind === 'pick' ? 'pick' : 'pickSecurity']: m[1] }, checked: false }));
+  const [review, security, conflict] = [boxes('pick'), boxes('pick-security'), [{ checked: false }]];
+  applyDraft({ querySelectorAll: (s) => ({ '[data-pick]': review, '[data-pick-security]': security, '[data-pick-conflict]': conflict })[s] });
+  const ticked = (list, key) => list.filter((b) => b.checked).map((b) => Number(b.dataset[key]));
+  return { picked: ticked(review, 'pick'), security: ticked(security, 'pickSecurity'), conflict: conflict[0].checked, note: element('fix-note').value, html };
+}
+const request = () => simple({ findings: [big, small('one'), small('two')], security: [finding('sec', { severity: 'important' }), finding('other')] });
+const asksFor = { findings: [{ title: 'two-title' }], securityFindings: [{ title: 'other-title' }], note: 'my-words', conflict: undefined };
+
+test('after "Withdraw the fix request" the ticks and the text are those of the request', async () => {
+  const card = request();
+  const got = await withdrawn(card, asksFor);
+  assert.deepEqual([got.picked, got.security, got.conflict, got.note], [[2], [1], false, 'my-words']);
+  assert.match(got.html, /<details class="drop note-fold" data-key="note" open>/);
+});
+
+test('a point of the request that is no longer in the report is left out without an error', async () => {
+  const card = request();
+  const got = await withdrawn(card, asksFor, (c) => ({ ...c, report: { ...c.report, findings: [big] }, securityReport: { ...c.securityReport, findings: [finding('other')] } }));
+  assert.deepEqual([got.picked, got.security, got.note], [[], [0], 'my-words']);
+  assert.doesNotMatch(got.html, /role="alert"/);
+});
+
+test('a request you took back fills the form once: a later report has its own ticks', async () => {
+  const card = request();
+  await withdrawn(card, asksFor);
+  const ticks = (html) => {
+    const boxes = [...html.matchAll(/data-pick="(\d+)"/g)].map((m) => ({ dataset: { pick: m[1] }, checked: false }));
+    applyDraft({ querySelectorAll: (s) => (s === '[data-pick]' ? boxes : []) });
+    return boxes.filter((b) => b.checked).map((b) => Number(b.dataset.pick));
+  };
+  const later = { ...card, report: { ...card.report, findings: [...card.report.findings, finding('new', { severity: 'important' })] } };
+  assert.deepEqual(ticks(draw(later)), [0, 3]);
+  // Another ticket, and back: the request does not come over what the form holds by then.
+  draw(simple());
+  assert.deepEqual(ticks(draw(card)), [0]);
 });
 
 test('a question in the old form stands in the box, not in the fold', () => {
