@@ -518,6 +518,7 @@ test('a question at a part is named above it and brings you to the buttons that 
 test('where it runs and where the work is say the same at 390 wide, without a page that scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/demo/specs?view=runs');
+  await expect(page.locator('.pr-panel')).toBeVisible();
   await expect(page.locator('.d-scroll')).toBeHidden();
   for (const text of ['Web server', 'Mail server', 'Not known', 'Shop – Checkout']) await expect(page.locator('.pr-panel')).toContainText(text);
   await page.locator('.pr-other summary').click();
