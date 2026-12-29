@@ -1,0 +1,150 @@
+// The cards of Releases, the rows under them and the short document. Every project, commit and address here is invented.
+import assert from 'node:assert/strict';
+import { writeFile, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { environmentsOf, withAddresses } from '../src/releases.mjs';
+import { partsOfDoc, releasesHtml, stepsIn, ticketHtml } from '../public/releases.js';
+import { envCardsHtml } from '../public/releases-view.js';
+import { board } from './board-on-fake.mjs';
+
+globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+
+const ui = { ago: (at) => `ago(${at.slice(0, 10)})` };
+const d = { id: 'p', name: 'Lemon Shop', repo: 'o/r' };
+const sha = (c) => c.repeat(40);
+const ticket = (number, lines = null, parts) => ({ number, id: String(number), key: `LS-${number}`, name: `Invented ${number}`, lines, also: false, ...(parts && { parts }) });
+const group = (...tickets) => ({ epic: null, tickets });
+const prRef = (number) => ({ number, title: `Pull ${number}`, url: `https://github.com/o/r/pull/${number}` });
+const change = (at, over = {}) => ({ kind: 'change', at, commit: sha('d'), commitUrl: '', built: null, prs: [prRef(9)], title: 'Invented change', tickets: [], noTicket: [], ...over });
+const report = (withLines, withoutLines = [], noTicket = [], commits = 0) => {
+  const size = (g) => g.reduce((n, x) => n + x.tickets.length, 0);
+  return { counts: { prs: size(withLines) + size(withoutLines) + noTicket.length, tickets: size(withLines) + size(withoutLines), lines: size(withLines), commits }, withLines, withoutLines, noTicket, more: false };
+};
+const build = (at, built, r, over = {}) => ({ kind: 'build', at, commit: sha(built), commitUrl: '', built: built.repeat(7), builtUrl: '', prs: [prRef(5)], title: 'Build', status: 'ahead', ...r, ...over });
+const env = (name, rows, over = {}) => ({ name, what: 'where we try', path: `deploy/${name}`, rows, more: false, pending: null, ...over });
+const rel = (...environments) => ({ doc: { path: 'docs/releases.md', url: 'https://github.com/o/r/blob/main/docs/releases.md', title: 'Releases', text: '# Releases\n\nEvery build goes to the sandbox first.\n\n## When we roll out\nOn Fridays.\n' }, branch: 'main', environments, error: null });
+const cards = (r) => envCardsHtml(d, r, { ui });
+/** What can be read: without the tags and their spaces. */
+const words = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+
+const full = () => {
+  const b = build('2026-01-05T10:00:00Z', 'a', report([group(ticket(1, '- one\n- two'), ticket(2, '- three'))], [group(ticket(3))]));
+  const pending = { ...report([group(ticket(4, '- x'), ticket(5))], [group(ticket(6), ticket(7), ticket(8))], [prRef(30)]), base: 'a' };
+  return env('sandbox', [change('2026-01-07T10:00:00Z'), change('2026-01-06T10:00:00Z'), b], { pending });
+};
+
+test('the card names the latest build, the changes after it, what is in no build yet, and how many tickets have steps', () => {
+  const text = words(cards(rel(full())));
+  assert.match(text, /Latest build Merged ago\(2026-01-05\)/);
+  assert.match(text, /made from aaaaaaa/);
+  assert.match(text, /3 tickets in it · 2 changes merged after it/);
+  assert.match(text, /Merged, in no build yet 5/);
+  assert.match(text, /LS-4 Invented 4 LS-5 Invented 5 LS-6 Invented 6 and 2 more tickets LS-7 Invented 7 LS-8 Invented 8/);
+  assert.match(text, /and 1 pull request without a ticket/);
+  assert.match(text, /To click through 2 2 of the 3 tickets in the latest build have steps for you to follow in sandbox \./);
+  assert.match(cards(rel(full())), /data-rel-env="sandbox" data-rel-steps="releases\/sandbox\/aaaaaaa"/);
+  // With four tickets all of them stand by name.
+  const four = env('sandbox', full().rows, { pending: { ...report([group(ticket(1), ticket(2), ticket(3), ticket(4))]), base: 'a' } });
+  assert.doesNotMatch(words(cards(rel(four))), /more ticket/);
+});
+
+test('an address in the document becomes a link, the one on this computer wins, and anything but http or https is text', () => {
+  const text = '## Environments\n- `sandbox`: x\n  - path: `a/`\n  - address: <https://sandbox.example.com/>\n- `shop`: y\n  - address: [there](http://shop.example.com)\n- `odd`: z\n  - address: `javascript:alert(1)`\n- `plain`: n\n';
+  assert.deepEqual(environmentsOf(text).map((e) => e.address), ['https://sandbox.example.com/', 'http://shop.example.com', 'javascript:alert(1)', undefined]);
+  const html = cards(rel(...environmentsOf(text).map((e) => env(e.name, [], e))));
+  assert.match(html, /<a class="env-open" href="https:\/\/sandbox\.example\.com\/" target="_blank" rel="noopener noreferrer">Open <span class="addr">sandbox\.example\.com<\/span>/);
+  assert.match(html, /<a class="env-open" href="http:\/\/shop\.example\.com"/);
+  assert.match(html, /Address: <code>javascript:alert\(1\)<\/code>\. It does not start with https:\/\/ or http:\/\/, so it is no link\./);
+  assert.doesNotMatch(html, /href="javascript/);
+  assert.equal(html.match(/Which build is there, the board does not know\./g).length, 2, 'only next to a link');
+
+  const own = withAddresses(rel(...environmentsOf(text).map((e) => env(e.name, [], e))), { sandbox: 'https://mine.example.org', plain: 'https://plain.example.org', gone: 'https://gone.example.org', odd: 4 });
+  assert.deepEqual(own.environments.map((e) => e.address), ['https://mine.example.org', 'http://shop.example.com', 'javascript:alert(1)', 'https://plain.example.org']);
+  assert.deepEqual(withAddresses(rel(env('constructor', [])), {}).environments[0].address, undefined);
+});
+
+test('the board puts the address of the settings of the project on its environment', async (t) => {
+  const releases = '# Releases\n\n## Environments\n- `sandbox`: x\n  - path: `a/`\n  - address: https://sandbox.example.com\n';
+  const b = await board(t, { start: { releases } });
+  const file = join(b.dir, 'config.json');
+  const config = JSON.parse(await readFile(file, 'utf8'));
+  config.projects[0].addresses = { sandbox: 'https://mine.example.org' };
+  await writeFile(file, JSON.stringify(config));
+  assert.equal((await b.get()).releases.environments[0].address, 'https://mine.example.org');
+});
+
+test('a rolled back build, no environment and an environment without a path say what they know, and nothing says that something runs', () => {
+  const before = build('2026-01-04T10:00:00Z', 'c', report([group(ticket(1, '- one'))]));
+  const earlier = build('2026-01-02T10:00:00Z', 'b', report([group(ticket(2, '- two'))]));
+  const back = build('2026-01-05T10:00:00Z', 'b', report([]), { status: 'behind', lost: { prs: 2, groups: [group(ticket(1), ticket(9))], noTicket: [], more: false } });
+  const rolled = releasesHtml(d, rel(env('shop', [back, before, earlier])), ui);
+  assert.match(words(rolled), /Latest build Rolled back Back to bbbbbbb/);
+  assert.match(words(rolled), /the build of ccccccc was merged 1 day before 2 tickets are no longer in it\./);
+  assert.match(words(rolled), /The steps to click through are with the build of bbbbbbb/);
+  assert.match(rolled, /data-rel-steps="releases\/shop\/bbbbbbb"/);
+  assert.match(words(rolled), /Rolled back 2 tickets no longer in it/);
+  assert.match(words(rolled), /No longer in it:/);
+
+  const none = releasesHtml(d, rel(), ui);
+  assert.match(words(none), /No environment\. This project has no environment: nothing is rolled out\./);
+  assert.doesNotMatch(none, /class="envs"/);
+
+  const nowhere = releasesHtml(d, rel(env('preview', [], { path: null })), ui);
+  assert.match(words(nowhere), /Latest build Not known The document names no path for this environment, so the board cannot see what was merged for it\. That does not mean nothing was\./);
+  assert.doesNotMatch(nowhere, /env-open|What was merged/);
+
+  for (const html of [rolled, none, nowhere, releasesHtml(d, rel(full()), ui)]) assert.doesNotMatch(words(html), /\b(running|runs|deployed|is live|succeeded)\b/i);
+});
+
+test('the merges that could not be read give no claim of "no build"', () => {
+  const html = releasesHtml(d, { ...rel(env('shop', [])), error: 'GitHub could not be read: timeout' }, ui);
+  assert.match(words(html), /Not read What was merged under deploy\/shop is not known\./);
+  assert.doesNotMatch(html, /No build yet|Nothing has been merged/);
+});
+
+test('the rows under the cards are those of the chosen environment, and a ticket opens to its steps', () => {
+  const two = rel(full(), env('shop', [build('2026-01-03T10:00:00Z', 'e', report([group(ticket(20, '1. Open it.\n2. Close it.\n3. Look.'))]))]));
+  const first = releasesHtml(d, two, ui);
+  assert.match(first, /aria-pressed="true" data-rel-env="sandbox"/);
+  assert.doesNotMatch(first, /data-fold-id="releases\/shop\/eeeeeee\/ticket-20"/);
+  const shop = releasesHtml(d, two, { ...ui, env: 'shop' });
+  assert.match(shop, /<details data-fold-id="releases\/shop\/eeeeeee\/ticket-20"><summary><a href="#\/p\/board\/20">[\s\S]*?3 steps[\s\S]*?<ol>[\s\S]*?Close it\./);
+  assert.equal(stepsIn('- a\n  - inside a\n- b\nprose'), 2);
+  assert.doesNotMatch(ticketHtml(d, ticket(3), 'p/'), /<details/);
+  // Five environments or more: a list takes the place of the buttons.
+  const many = releasesHtml(d, rel(...['a', 'b', 'c', 'd', 'e'].map((n) => env(n, []))), ui);
+  assert.match(many, /<select id="rel-env">/);
+  assert.doesNotMatch(many, /class="seg"/);
+});
+
+test('the filter Part narrows the tickets under the cards, and the cards keep their counts', () => {
+  const map = { text: '# Parts\n\n## Cart\nHolds.\n- place: middle, module\n\n## Mail\nSends.\n- place: middle, module\n' };
+  const part = (name) => ({ parts: [name], whole: false, unknown: [] });
+  const b = build('2026-01-05T10:00:00Z', 'a', report([group(ticket(1, '- one', part('Cart')), ticket(2, '- two', part('Mail')))], [], [prRef(31)]));
+  const c = change('2026-01-06T10:00:00Z', { tickets: [ticket(3, null, part('Mail'))] });
+  const r = rel(env('sandbox', [c, change('2026-01-05T11:00:00Z', { title: 'Loose end' }), b]));
+  const all = releasesHtml({ ...d, map }, r, ui);
+  assert.match(all, /<select id="part-filter">/);
+  assert.match(all, /LS-3[\s\S]*Loose end[\s\S]*LS-1[\s\S]*LS-2/);
+  assert.match(all, /class="tag part">Cart</);
+  const cart = releasesHtml({ ...d, map }, r, { ...ui, part: 'm:Cart' });
+  const history = cart.slice(cart.indexOf('class="sect history"'));
+  assert.match(history, /LS-1/);
+  assert.doesNotMatch(history, /LS-2|LS-3|Loose end|without a ticket/);
+  assert.match(words(history), /1 in Cart/);
+  assert.match(words(cart), /2 of the 2 tickets in the latest build/);
+  assert.doesNotMatch(releasesHtml(d, r, { ...ui, part: 'm:Cart' }), /part-filter/, 'no modules, no filter');
+});
+
+test('the document stands short: its first paragraph, every heading folded, and the whole file behind a link', () => {
+  const text = '# Title\n<!-- a note -->\n\nFirst paragraph.\n\nSecond one.\n\n## When\n```\n## not a heading\n```\n\n## Who\nThe lead.\n';
+  const doc = partsOfDoc(text);
+  assert.equal(doc.first, 'First paragraph.');
+  assert.deepEqual(doc.sections.map((s) => s.title), ['When', 'Who']);
+  const html = releasesHtml(d, { ...rel(), doc: { ...rel().doc, text } }, ui);
+  assert.match(html, /<h2 id="rel-doc" tabindex="-1">How Lemon Shop rolls out<\/h2>/);
+  assert.match(html, /Open the whole file/);
+  assert.match(html, /<details class="more rest" data-fold-id="releases\/doc\/Who"><summary>Who<\/summary>/);
+  assert.doesNotMatch(html, /Second one|a note/);
+});

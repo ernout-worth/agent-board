@@ -1,138 +1,176 @@
 // The tab Releases: what was merged under the path of each environment, which tickets went with it, and the document about releases.
 // It says when something was merged, never that it runs: the board does not see that.
-import { esc, markdown, safeUrl } from './markdown.js';
-import { markHtml } from './marks.js';
+import { esc, markdown } from './markdown.js';
+import { choiceFor, inChoice, mapWithModules, partFilterHtml, partTagsHtml } from './parts.js';
+import { buildId, count, envCardsHtml, out, short, size, ticketLink, wentBackTo, when } from './releases-view.js';
+import { screenHeadHtml } from './screen-head.js';
 import { foldsOf, href } from './shared.js';
 
-const a = (url, text, cls = '') => (safeUrl(url) ? `<a${cls ? ` class="${cls}"` : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>` : text);
-const short = (sha) => String(sha ?? '').slice(0, 7);
-const when = (at) => {
-  const t = Date.parse(at);
-  return t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
-};
-const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** From this many environments on, the buttons that pick one become a list. */
+const AS_LIST = 5;
 
-/** One ticket: its key and name, linked to the ticket on Board, then the sentence when its change also went with its merge, then its lines to click through. */
-export function ticketHtml(d, t, path) {
-  const link = `<a href="${esc(href({ project: d.id, view: 'board', item: t.id }))}">${t.key ? `<span class="key">${esc(t.key)}</span> ` : ''}${esc(t.name)}</a>`;
+/** How many steps the lines to click through are: the items of its list. Zero for prose. */
+export const stepsIn = (lines) => String(lines ?? '').split(/\r?\n/).filter((l) => /^ ?(?:[-*+]|\d+[.)])\s/.test(l)).length;
+
+/** A list that is folded: it opens and closes with Enter and Space, and is remembered like the lanes of the board. */
+const foldHtml = (folds, id, title, html) => `<details class="more rest" data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary>${esc(title)}</summary>${html}</details>`;
+
+/** One ticket: its key and name, linked to the ticket on Board, and the module it is about. With lines to click through it opens to them. */
+export function ticketHtml(d, t, path, { id = 'releases', folds = {} } = {}) {
+  const tags = partTagsHtml(t.parts, { all: true });
   const also = t.also ? `<p class="muted">Its change under <code>${esc(path)}</code> already went with its merge.</p>` : '';
-  const lines = t.lines ? `<div class="md rel-lines">${markdown(t.lines, d.repo)}</div>` : '';
-  return `<li class="rel-ticket"><p class="rel-ticket-name">${link}</p>${also}${lines}</li>`;
+  const head = `${ticketLink(d, t)}${tags ? ` ${tags}` : ''}`;
+  if (!t.lines) return `<li class="rel-ticket"><p class="rel-ticket-name">${head}</p>${also}</li>`;
+  const steps = stepsIn(t.lines);
+  const fold = `${id}/ticket-${t.number}`;
+  return `<li class="rel-ticket"><details data-fold-id="${esc(fold)}"${folds[fold] ? ' open' : ''}><summary>${head}${steps ? ` <span class="muted">${count(steps, 'step')}</span>` : ''}</summary>${also}<div class="md rel-lines">${markdown(t.lines, d.repo)}</div></details></li>`;
 }
 
 /** Tickets under the name of their epic (the ticket's own epic, or "No epic" when that is the only group there is, without a heading). */
-const groupsHtml = (d, groups, path) =>
+const groupsHtml = (d, groups, path, opts) =>
   groups
-    .map((g) => `<section class="rel-epic">${g.epic || groups.length > 1 ? `<h4>${g.epic ? `${g.epic.key ? `<span class="key">${esc(g.epic.key)}</span> ` : ''}${esc(g.epic.name)}` : 'No epic'}</h4>` : ''}<ul class="rel-tickets">${g.tickets.map((t) => ticketHtml(d, t, path)).join('')}</ul></section>`)
+    .map((g) => `<section class="rel-group">${g.epic || groups.length > 1 ? `<h4>${g.epic ? `${g.epic.key ? `<span class="key">${esc(g.epic.key)}</span> ` : ''}${esc(g.epic.name)}` : 'No epic'}</h4>` : ''}<ul class="steps-list">${g.tickets.map((t) => ticketHtml(d, t, path, opts)).join('')}</ul></section>`)
     .join('');
 
-const size = (groups) => groups.reduce((n, g) => n + g.tickets.length, 0);
+/** Only the tickets the filter Part keeps, without the groups that are left empty. */
+const kept = (groups, keeps) => (groups ?? []).map((g) => ({ ...g, tickets: g.tickets.filter(keeps) })).filter((g) => g.tickets.length);
 
-/** A list that is folded: it opens and closes with Enter and Space, and is remembered like the lanes of the board. */
-const foldHtml = (folds, id, title, html) => `<details class="more rel-fold" data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary>${esc(title)}</summary>${html}</details>`;
+/** The counts of a build in one line. */
+export const countsText = (r) => `${count(r.counts.tickets, 'ticket')} · ${r.counts.lines} with steps to click through · ${count(r.counts.prs, 'pull request')}${r.more ? ' · and more' : ''}`;
 
-/** The counts in one line: pull requests, tickets, and how many tickets have lines to click through. */
-export const countsText = (r) => `${count(r.counts.prs, 'pull request')} · ${count(r.counts.tickets, 'ticket')} · ${r.counts.lines} with lines to click through${r.more ? ' · and more' : ''}`;
+const prLinks = (row) => row.prs.map((p) => out(p.url, `#${p.number}`)).join(', ');
 
-/**
- * What went with a build, or what is merged and in no build: the counts, the tickets with lines to click through under their epic, and folded the rest.
- * `r` is what the server gives: { counts: { prs, tickets, lines, commits }, withLines, withoutLines, noTicket, more }.
- */
-export function reportHtml(d, r, { path, id, folds, counts = true }) {
-  const without = size(r.withoutLines);
-  return `${counts ? `<p class="rel-counts">${esc(countsText(r))}</p>` : ''}
-    ${r.more ? '<p class="muted">The first 1000 commits were read; there are more.</p>' : ''}
-    ${groupsHtml(d, r.withLines, path)}
-    ${without ? foldHtml(folds, `${id}/without`, `${count(without, 'ticket')} without lines to click through`, groupsHtml(d, r.withoutLines, path)) : ''}
-    ${r.noTicket.length ? foldHtml(folds, `${id}/prs`, `${count(r.noTicket.length, 'pull request')} without a ticket`, `<ul class="rel-tickets">${r.noTicket.map((p) => `<li>${a(p.url, `#${p.number}`)} ${esc(p.title)}</li>`).join('')}</ul>`) : ''}
-    ${r.counts.commits ? `<p class="muted">${count(r.counts.commits, 'commit')} without a pull request</p>` : ''}`;
-}
-
-const metaHtml = (row, ui) => {
-  const prs = row.prs.map((p) => a(p.url, `#${p.number}`)).join(', ');
-  return `<p class="release-meta muted"><time datetime="${esc(row.at)}">${esc(ui.ago(row.at))}, ${esc(when(row.at))}</time> · ${prs ? `pull request ${prs}` : 'no pull request'} · commit ${a(row.commitUrl, `<code>${esc(short(row.commit))}</code>`)}</p>`;
-};
-
-/** What a rolled back build no longer has. */
-function lostHtml(d, lost, env) {
-  if (!lost) return '<p class="notice" role="alert">GitHub could not say what is no longer in it.</p>';
-  if (!lost.prs) return '<p class="muted">No pull request is lost with it.</p>';
-  const more = lost.more ? '<p class="muted">The first 1000 commits were read; there are more.</p>' : '';
-  return `<p>No longer in it:</p>${groupsHtml(d, lost.groups, env.path)}${lost.noTicket.length ? `<p class="muted">${count(lost.noTicket.length, 'pull request')} without a ticket</p>` : ''}${more}`;
-}
-
-/** What a build says about its tickets: the sentence for the first build, the rollback, a commit off the default branch, or what went with it. */
-function buildBody(d, row, env, folds) {
-  const id = `releases/${env.name}/${short(row.commit)}`;
+/** What a build opens to: the rollback, or its tickets per epic. `filter` is the module that is chosen, when one is. */
+function buildBody(d, row, env, { folds, keeps, filter }) {
+  const id = buildId(env, row);
+  const opts = { id, folds };
+  const none = `<p class="muted">No ticket in ${esc(filter)} here.</p>`;
   if (row.first) return `<p class="muted">The board sees no earlier build to <code>${esc(env.name)}</code>.</p>`;
   if (row.failed) return '<p class="notice" role="alert">GitHub could not compare this build with the one before it.</p>';
-  const back = row.status === 'behind'
-    ? `<p class="rel-back"><strong>Rolled back to <code>${esc(short(row.built))}</code></strong></p>${lostHtml(d, row.lost, env)}`
-    : '';
-  const off = row.status === 'diverged' ? '<p class="muted">This build was not made from a commit on the default branch.</p>' : '';
-  return `${back}${off}${row.status === 'behind' ? '' : reportHtml(d, row, { path: env.path, id, folds, counts: false })}`;
-}
-
-/** One row: a build (a fold, open for the newest of its environment), or a change (one short row). `ui.ago(time)` says how long ago. */
-export function rowHtml(d, row, env, ui, { folds = {}, open = false } = {}) {
-  const prs = row.prs;
-  if (row.kind === 'build') {
-    const id = `releases/${env.name}/${short(row.commit)}`;
-    const steps = prs.length > 1 ? ` <span class="tag">in ${prs.length} steps</span>` : '';
-    const counts = row.status === 'behind' ? ' <span class="muted">· rolled back</span>' : row.first || row.failed ? '' : ` <span class="muted">· ${esc(countsText(row))}</span>`;
-    const title = prs.length ? prs.map((p) => esc(p.title)).join('<br>') : esc(row.title);
-    return `<li class="release build"><details data-fold-id="${esc(id)}"${(folds[id] ?? open) ? ' open' : ''}><summary><strong>Build of <code>${esc(short(row.built))}</code> merged</strong>${steps}${counts}</summary>
-      <p class="release-what">${title}</p>${metaHtml(row, ui)}
-      <p class="muted">Made from ${a(row.builtUrl, `<code>${esc(short(row.built))}</code>`)}</p>
-      ${buildBody(d, row, env, folds)}</details></li>`;
+  if (row.status === 'behind') {
+    const back = `<p class="rel-back"><strong>Rolled back to <code>${esc(short(row.built))}</code></strong></p>`;
+    if (!row.lost) return `${back}<p class="notice" role="alert">GitHub could not say what is no longer in it.</p>`;
+    if (!row.lost.prs) return `${back}<p class="muted">No pull request is lost with it.</p>`;
+    const groups = kept(row.lost.groups, keeps);
+    const target = wentBackTo(env, row);
+    return `${back}<p><strong>No longer in it:</strong></p>${filter && !groups.length ? none : groupsHtml(d, groups, env.path, opts)}
+      ${!filter && row.lost.noTicket.length ? `<p class="muted">${count(row.lost.noTicket.length, 'pull request')} without a ticket</p>` : ''}
+      ${row.lost.more ? '<p class="muted">The first 1000 commits were read; there are more.</p>' : ''}
+      ${target ? `<p class="muted">The steps to click through are with the build of <code>${esc(short(target.built))}</code> of ${esc(when(target.at))}.</p>` : ''}`;
   }
-  const tickets = (row.tickets ?? []).map((t) => ticketHtml(d, t, env.path)).join('');
-  const what = tickets ? `<ul class="rel-tickets">${tickets}</ul>` : `<p class="release-what">${row.noTicket?.length ? row.noTicket.map((p) => esc(p.title)).join('<br>') : esc(row.title)}</p>`;
-  return `<li class="release change"><p class="release-head"><strong>Change merged</strong></p>${what}${metaHtml(row, ui)}</li>`;
+  const off = row.status === 'diverged' ? '<p class="muted">This build was not made from a commit on the default branch.</p>' : '';
+  const withLines = kept(row.withLines, keeps);
+  const without = kept(row.withoutLines, keeps);
+  return `${off}${row.more ? '<p class="muted">The first 1000 commits were read; there are more.</p>' : ''}
+    ${filter && !withLines.length && !without.length ? none : ''}
+    ${withLines.length ? `<h3 class="yours">Your steps, in <code>${esc(env.name)}</code></h3>${groupsHtml(d, withLines, env.path, opts)}` : ''}
+    ${size(without) ? foldHtml(folds, `${id}/without`, `${count(size(without), 'ticket')} without steps to click through`, groupsHtml(d, without, env.path, opts)) : ''}
+    ${!filter && row.noTicket.length ? foldHtml(folds, `${id}/prs`, `${count(row.noTicket.length, 'pull request')} without a ticket`, `<ul class="steps-list">${row.noTicket.map((p) => `<li>${out(p.url, `#${p.number}`)} ${esc(p.title)}</li>`).join('')}</ul>`) : ''}
+    ${!filter && row.counts.commits ? `<p class="muted">${count(row.counts.commits, 'commit')} without a pull request</p>` : ''}`;
 }
 
-/** What is merged and in no build yet, under the environment's name. Nothing without a build. */
-function pendingHtml(d, e, folds) {
-  const p = e.pending;
-  if (!p) return '';
-  const id = `releases/${e.name}/pending`;
-  const body = p.failed
-    ? '<p class="notice" role="alert">GitHub could not compare the latest build with the default branch.</p>'
-    : !p.counts.prs && !p.counts.commits
-      ? `<p class="muted">Everything that was merged is in the latest build to <code>${esc(e.name)}</code>.</p>`
-      : reportHtml(d, p, { path: e.path, id, folds });
-  return `<section class="rel-pending"><h3>Merged, in no build</h3>${body}</section>`;
+const timeHtml = (row, ui) => `<time datetime="${esc(row.at)}" title="${esc(when(row.at))}">${esc(ui.ago(row.at))}</time>`;
+
+/** One row: a build (a fold, open for the newest of its environment), or a change (one short row). `ui.ago(time)` says how long ago. Gives '' for a change the filter Part leaves out. */
+export function rowHtml(d, row, env, ui, { folds = {}, open = false, keeps = () => true, filter = '' } = {}) {
+  const prs = prLinks(row);
+  if (row.kind === 'build') {
+    const id = buildId(env, row);
+    const steps = row.prs.length > 1 ? ` <span class="tag">in ${row.prs.length} steps</span>` : '';
+    const lost = row.lost ? size(row.lost.groups) : 0;
+    const says = row.status === 'behind'
+      ? `<span class="tag stops">Rolled back</span>${lost ? ` ${count(lost, 'ticket')} no longer in it` : ''}`
+      : row.first
+        ? '<span class="muted">No earlier build to compare with</span>'
+        : row.failed
+          ? '<span class="muted">Not compared</span>'
+          : esc(countsText(row));
+    const inPart = filter && row.withLines ? ` <span class="muted">· ${size(kept(row.withLines, keeps)) + size(kept(row.withoutLines, keeps))} in ${esc(filter)}</span>` : '';
+    const title = row.prs.length ? row.prs.map((p) => esc(p.title)).join('<br>') : esc(row.title);
+    return `<li class="build"><details data-fold-id="${esc(id)}"${(folds[id] ?? open) ? ' open' : ''}><summary><span class="kind">Build of <code>${esc(short(row.built))}</code></span><span>${says}${inPart}${steps}</span><span class="when">${timeHtml(row, ui)}</span><span class="chev" aria-hidden="true"></span></summary>
+      <div class="build-body"><p class="release-what">${title}</p>
+      <p class="muted">Merged ${esc(when(row.at))} · made from ${out(row.builtUrl, `<code>${esc(short(row.built))}</code>`)} · ${prs ? `pull request ${prs}` : 'no pull request'} · commit ${out(row.commitUrl, `<code>${esc(short(row.commit))}</code>`)}</p>
+      ${buildBody(d, row, env, { folds, keeps, filter })}</div></details></li>`;
+  }
+  const tickets = (row.tickets ?? []).filter(keeps);
+  if (filter && !tickets.length) return '';
+  const what = tickets.length
+    ? `<ul class="steps-list">${tickets.map((t) => ticketHtml(d, t, env.path, { id: `releases/${env.name}/${short(row.commit)}`, folds })).join('')}</ul>`
+    : `<span class="release-what">${row.noTicket?.length ? row.noTicket.map((p) => esc(p.title)).join('<br>') : esc(row.title)} <span class="muted">· no ticket</span></span>`;
+  return `<li class="change"><span class="kind">Change</span><div>${what}</div><span class="when">${timeHtml(row, ui)} · ${prs || out(row.commitUrl, `<code>${esc(short(row.commit))}</code>`)}</span></li>`;
 }
 
-/** `unread`: the builds and merged changes could not be read, so nothing is said about what is under the path. */
-function environmentHtml(d, e, branch, ui, folds, unread) {
-  const what = e.what ? ` <span class="muted">${esc(e.what)}</span>` : '';
-  const newest = e.rows.find((r) => r.kind === 'build');
-  const body = !e.path
-    ? '<p class="muted">The document names no path for this environment.</p>'
-    : unread
-      ? `<p>${markHtml('later', 'Not read')} What was merged under <code>${esc(e.path)}</code> is not known.</p>`
-      : e.rows.length
-      ? `${pendingHtml(d, e, folds)}<ol class="releases-rows">${e.rows.map((r) => rowHtml(d, r, e, ui, { folds, open: r === newest })).join('')}</ol>${e.more ? `<p class="muted">Only the last 30 commits under this path are shown; older ones are on GitHub.</p>` : ''}`
-      : `<p class="muted">Nothing has been merged under <code>${esc(e.path)}</code> on <code>${esc(branch)}</code> yet.</p>`;
-  return `<section class="release-env"><h2>${esc(e.name)}${what}</h2>${e.path ? `<p class="muted release-path">Path: <code>${esc(e.path)}</code></p>` : ''}${body}</section>`;
+/** The buttons, or from five environments on the list, that pick whose rows are shown. */
+function pickHtml(envs, chosen) {
+  if (envs.length < 2) return '';
+  if (envs.length >= AS_LIST) return `<p class="part-filter"><label for="rel-env">Environment</label><select id="rel-env">${envs.map((e) => `<option value="${esc(e.name)}"${e === chosen ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</select></p>`;
+  return `<div class="seg" role="group" aria-label="Environment">${envs.map((e, i) => `<button type="button" id="rel-env-${i}" aria-pressed="${e === chosen}" data-rel-env="${esc(e.name)}">${esc(e.name)}</button>`).join('')}</div>`;
 }
 
-/** `rel`: what the server gives under `releases`. `ui`: { ago }. */
+/** What was merged under the path of the chosen environment. */
+function historyHtml(d, rel, ui, opts) {
+  const envs = rel.environments.filter((e) => e.path);
+  if (!envs.length) return '';
+  const env = envs.find((e) => e.name === opts.env) ?? envs[0];
+  const newest = env.rows.find((r) => r.kind === 'build');
+  const rows = env.rows.map((r) => rowHtml(d, r, env, ui, { ...opts, open: r === newest })).join('');
+  const body = rel.error
+    ? `<p class="muted">What was merged under <code>${esc(env.path)}</code> is not known.</p>`
+    : !env.rows.length
+      ? `<p class="muted">Nothing has been merged under <code>${esc(env.path)}</code> on <code>${esc(rel.branch)}</code> yet.</p>`
+      : rows
+        ? `<ol class="hist-rows">${rows}</ol>`
+        : `<p class="muted">Nothing in ${esc(opts.filter)} was merged here.</p>`;
+  return `<section class="sect history"><header><h2 id="rel-history" tabindex="-1">What was merged, newest first</h2>${pickHtml(envs, env)}</header>${body}${env.more && !rel.error ? '<p class="muted">Only the last 30 commits under this path are shown; older ones are on GitHub.</p>' : ''}</section>`;
+}
+
+/** The document in its parts: what stands above the first `##`, and each `##` heading with what is under it. Comments and the title are left out. */
+export function partsOfDoc(text) {
+  const lines = String(text ?? '').replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
+  const top = [];
+  const sections = [];
+  let fence = false;
+  for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    const heading = !fence && line.match(/^## +(.+?) *#*\s*$/);
+    if (heading) sections.push({ title: heading[1], lines: [] });
+    else if (sections.length) sections.at(-1).lines.push(line);
+    else if (fence || !/^# /.test(line)) top.push(line);
+  }
+  const first = top.join('\n').trim().split(/\n\s*\n/)[0] ?? '';
+  return { first, sections: sections.map((s) => ({ title: s.title, text: s.lines.join('\n').trim() })) };
+}
+
+/** The document about releases, short: its first paragraph, and each heading folded. */
+function docShortHtml(d, doc, folds) {
+  const whole = out(doc.url, 'Open the whole file');
+  const head = `<header><h2 id="rel-doc" tabindex="-1">How ${esc(d.name)} rolls out</h2><span class="muted">The top of <strong>${esc(doc.path)}</strong>, the file the agents read${doc.url ? ` · ${whole}` : ''}</span></header>`;
+  if (doc.text == null) return `<section class="doc-short">${head}<p class="muted">This document is too large, or is not text, to show here.</p></section>`;
+  const { first, sections } = partsOfDoc(doc.text);
+  const md = (text) => markdown(text, d.repo, { levels: true, base: doc.url });
+  return `<section class="doc-short">${head}${first ? `<div class="md short">${md(first)}</div>` : ''}${sections.map((s) => foldHtml(folds, `releases/doc/${s.title}`, s.title, `<div class="md">${md(s.text)}</div>`)).join('')}</section>`;
+}
+
+/** `rel`: what the server gives under `releases`. `ui`: { ago, part, env }: what is chosen in the filter Part and which environment the rows are of. */
 export function releasesHtml(d, rel, ui) {
-  if (!rel) return '<div class="docs releases"><p class="empty">This project has no document about releases.</p></div>';
+  const page = (html) => `<div class="pg releases">${screenHeadHtml('releases', d)}${html}</div>`;
+  if (!rel) return page('<p class="empty">This project has no document about releases.</p>');
   // The project could not be read at all: whether it has a document about releases is not known either.
-  if (!rel.doc) return `<div class="docs releases"><h1>Releases</h1><p class="notice" role="alert">The releases could not be read. ${esc(rel.error)}</p></div>`;
+  if (!rel.doc) return page(`<p class="notice" role="alert">The releases could not be read. ${esc(rel.error)}</p>`);
   const folds = foldsOf(d);
-  const doc = rel.doc.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : `<div class="md page">${markdown(rel.doc.text, d.repo, { levels: true, base: rel.doc.url })}</div>`;
+  const about = mapWithModules(d.map?.text);
+  const on = about ? choiceFor(ui.part, about.modules) : '';
+  const filter = on.startsWith('m:') ? on.slice(2) : ({ whole: 'Whole product', other: 'Other parts', none: 'No part yet' }[on] ?? '');
+  const keeps = (t) => !on || inChoice(t.parts ?? null, on, about.modules);
+  const tickets = rel.environments.flatMap((e) => e.rows.flatMap((r) => [...(r.tickets ?? []), ...[r.withLines, r.withoutLines, r.lost?.groups].flatMap((g) => (g ?? []).flatMap((x) => x.tickets))]));
   // Without the text of the document, its environments are not known.
   const none = rel.environments.length === 0 && !rel.error && rel.doc.text != null;
-  return `<div class="docs releases"><h1>Releases</h1>
-    <p class="releases-say">The board sees when something was merged under the path of an environment, not whether it runs there. How the project rolls out is in the document below.</p>
-    ${rel.error ? `<p class="notice" role="alert">The builds and the merged changes could not be read. ${esc(rel.error)}</p>` : ''}
-    ${none ? '<p>This project has no environment: nothing is rolled out.</p>' : rel.environments.map((e) => environmentHtml(d, e, rel.branch, ui, folds, Boolean(rel.error))).join('')}
-    <p class="docs-meta"><span class="muted">${esc(rel.doc.path)}</span> · ${a(rel.doc.url, 'Open on GitHub')}</p>
-    ${doc}</div>`;
+  const bar = none ? '' : `<div class="bar"><div class="bar-left">${about ? partFilterHtml(tickets.map((t) => t.parts ?? null), about.modules, on) : ''}</div>
+    <p class="muted">Where you see whether a rollout worked is in <button type="button" class="link-like" data-rel-doc>the document below</button>.</p></div>`;
+  const body = none
+    ? `<div class="empty-state"><strong>No environment.</strong><p>This project has no environment: nothing is rolled out. What is merged stands under Done on <a href="${esc(href({ project: d.id, view: 'board' }))}">Board</a>.</p></div>`
+    : `${envCardsHtml(d, rel, { folds, ui })}${historyHtml(d, rel, ui, { folds, keeps, filter, env: ui.env })}`;
+  return page(`${rel.error ? `<p class="notice" role="alert">The builds and the merged changes could not be read. ${esc(rel.error)}</p>` : ''}${bar}${body}${docShortHtml(d, rel.doc, folds)}`);
 }
 
 /**

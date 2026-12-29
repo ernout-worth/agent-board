@@ -10,10 +10,20 @@ export const HISTORY = 30;
 
 const unquote = (s) => s.replace(/^`+|`+$/g, '').trim();
 
+/** An address as people write it: bare, in backticks, between < and >, or as a link. */
+const addressIn = (s) => unquote(s).replace(/^\[[^\]]*\]\((.*)\)$/, '$1').replace(/^<(.*)>$/, '$1').trim();
+
+/** The addresses the settings of the project give, only on this computer: { <environment>: <address> }. One of those wins over the document's. */
+export function withAddresses(rel, addresses) {
+  if (!rel || !addresses || typeof addresses !== 'object') return rel;
+  const own = (name) => (Object.hasOwn(addresses, name) && typeof addresses[name] === 'string' ? addresses[name].trim() : '');
+  return { ...rel, environments: rel.environments.map((env) => (own(env.name) ? { ...env, address: own(env.name) } : env)) };
+}
+
 /**
- * The environments in the list under `## Environments` of the releases document: [{ name, what, path }].
+ * The environments in the list under `## Environments` of the releases document: [{ name, what, path, address? }].
  * A line is `- `name`: what it is` (the name may be without backticks), with under it an indented `- path: `the path``.
- * `path` is null when the document names none. `None.`, no list or no such heading gives no environment.
+ * `path` is null when the document names none. An indented `- address: <where it is>` gives `address`. `None.`, no list or no such heading gives no environment.
  */
 export function environmentsOf(text) {
   const out = [];
@@ -38,6 +48,9 @@ export function environmentsOf(text) {
     const sub = line.match(/^\s+[-*+] +path *: *(.*?) *$/i);
     const last = out.at(-1);
     if (sub && last && last.path === null) last.path = unquote(sub[1]).replace(/^\/+/, '') || null;
+    const at = line.match(/^\s+[-*+] +address *: *(.*?) *$/i);
+    const address = at && addressIn(at[1]);
+    if (address && last && !last.address) last.address = address;
   }
   return out.filter((e) => e && e.name && !/^none\.?$/i.test(e.name));
 }
@@ -218,7 +231,7 @@ export function withTickets(rel, { cards, epics, prs }) {
     const order = new Map(epics.map((e, i) => [e.number, i]));
     return [...out.values()].sort((a, b) => (a.epic ? order.get(a.epic.number) : Infinity) - (b.epic ? order.get(b.epic.number) : Infinity));
   };
-  const show = (t, lines) => ({ number: t.number, id: t.card.id, key: t.card.key, name: t.card.name, lines: lines ? clickThrough(t.card.body) : null, also: t.also });
+  const show = (t, lines) => ({ number: t.number, id: t.card.id, key: t.card.key, name: t.card.name, lines: lines ? clickThrough(t.card.body) : null, also: t.also, ...(t.card.parts && { parts: t.card.parts }) });
   const showGroups = (list, lines = true) => groups(list).map((g) => ({ epic: g.epic, tickets: g.tickets.map((t) => show(t, lines)) }));
   const loose = (pr) => ({ number: pr.number, title: pr.title, url: pr.url });
 

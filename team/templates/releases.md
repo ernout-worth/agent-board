@@ -3,7 +3,7 @@
 <One or two sentences: how this project rolls out, and to which environments.>
 
 ## Environments
-<!-- The board reads this list and nothing else in this file. Every commit on the default branch that changes a path below is on the tab Releases: as a build when its pull request has the line `Built from: <commit>`, otherwise as a change. `None.` when the project has no environment. -->
+<!-- The board reads this list and nothing else in this file. Every commit on the default branch that changes a path below is on the tab Releases: as a build when its pull request has the line `Built from: <commit>`, otherwise as a change. `None.` when the project has no environment. An environment with an address may have a line `- address: https://…` next to `path:`; the board only shows it as a link. In a public repository, leave it out and keep the address on this computer: `addresses` in the project's settings in config.json, `{ "<name>": "https://…" }`. -->
 - `<name>`: <what this environment is>
   - path: `<the folder or file of this environment>`
 

@@ -12,7 +12,32 @@ import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from 
 /** What the page lends to the Specs tab. */
 export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, ...placesOf(r.project), at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
 /** What the page lends to the tab Releases. */
-export const drawReleases = (d) => releasesHtml(d, d.releases, { ago });
+export const drawReleases = (d) => releasesHtml(d, d.releases, { ago, part: partChosen(route().project), env: releasesEnv.get(route().project) });
+// Whose rows Releases shows, per project, as long as the page is.
+const releasesEnv = new Map();
+/** A click on Releases: the rows of an environment, the steps of a build, or the document. */
+function releasesClick(e) {
+  const doc = e.target.closest('[data-rel-doc]');
+  if (doc) {
+    $('rel-doc')?.focus({ preventScroll: true });
+    $('rel-doc')?.scrollIntoView();
+    return;
+  }
+  const button = e.target.closest('[data-rel-env]');
+  if (!button) return;
+  const { project } = route();
+  releasesEnv.set(project, button.dataset.relEnv);
+  const fold = button.dataset.relSteps;
+  if (fold) {
+    const folds = foldsOf(state.data);
+    folds[fold] = true;
+    keep(`lanes:${state.data.id}`, JSON.stringify(folds));
+  }
+  render();
+  const to = fold ? [...$('view').querySelectorAll('[data-fold-id]')].find((el) => el.dataset.foldId === fold)?.querySelector('summary') : $(button.id) ?? $('rel-history');
+  to?.focus({ preventScroll: true });
+  to?.scrollIntoView({ block: fold || !button.id ? 'start' : 'nearest' });
+}
 let docQuery = '';
 keeps(() => Boolean(docQuery.trim()));
 // What is chosen is kept per project, in this browser: the part (on every screen with the filter) and the view of Specs.
@@ -148,10 +173,16 @@ $('view').addEventListener('input', (e) => {
 });
 
 $('view').addEventListener('change', (e) => {
+  if (e.target.id === 'rel-env') {
+    releasesEnv.set(route().project, e.target.value);
+    render();
+    $('rel-env')?.focus();
+  }
   if (e.target.id === 'part-filter' && route().view === 'specs') go({ part: slugKept(e.target.value), mark: undefined, line: undefined }, 'part-filter');
   else if (e.target.id === 'part-filter') choosePart(e.target.value);
   if (e.target.id === 'specs-view') go({ view: e.target.value }, 'specs-view');
 });
+$('view').addEventListener('click', releasesClick);
 $('view').addEventListener('click', (e) => {
   // Before the part filter: one button can set both, and choosing the part draws the page.
   const show = e.target.closest('[data-security-show]');

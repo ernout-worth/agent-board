@@ -136,7 +136,7 @@ export const POINTS = [
     advise: 'Advise yes as soon as someone else uses it or you want to show it.',
     arrange: 'Write docs/releases.md with the user from team/templates/releases.md, with each address and when it rolls out, as a pull request in the project.',
     moment: 'finished',
-    covers: { roles: [], settings: [], documents: ['docs/releases.md'], data: [] },
+    covers: { roles: [], settings: ['addresses'], documents: ['docs/releases.md'], data: [] },
     look({ releases }) {
       if (releases?.unread) return { unknown: releases.unread };
       if (environmentsOf(releases).length) return { there: true };
