@@ -95,7 +95,7 @@ function lineHtml(card, r, needs) {
 
 /** "Your review" stays open, as a small card with the verdict and the counts. `shared`: its bundle says those once, under it. */
 function slimCardHtml(card, r, { shared = false } = {}) {
-  const marks = shared ? `${partTagsHtml(card.parts)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${verdictHtml(card)}${card.noLead ? markHtml('you', card.noLead) : ''}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
+  const marks = shared ? `${partTagsHtml(card.parts)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
   const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
   return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
 }
@@ -220,7 +220,7 @@ function hiddenHtml(d, hidden, ofEpic, ofPart) {
   // The chosen epic can be what hides them: then the button lets go of it too.
   const clear = hidden.some((x) => x.column === column.id && !ofEpic(x));
   // Hidden by the part: the button lets go of that too.
-  const part = hidden.some((x) => !ofPart(x)) ? ' data-part-show="" data-then="part-filter"' : '';
+  const part = hidden.some((x) => !ofPart(x)) ? ` data-part-show="" data-then="column-${column.id}"` : '';
   return `<p class="hides"><strong>This filter hides ${tickets(hidden.length)} that wait${hidden.length === 1 ? 's' : ''} for you:</strong> ${hidden.map((x) => esc(x.key || x.number || x.pr ? refOf(x) : x.name)).join(', ')}.
     <button type="button" class="quiet" id="show-hidden" data-board-hidden="${column.id}"${clear ? ' data-board-clear' : ''}${part}>Show “${esc(column.title)}”</button></p>`;
 }

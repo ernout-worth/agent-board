@@ -447,7 +447,8 @@ test('what the part hides and waits for you is counted, and so is a brief that i
   const d = shop([card(1, 'review', { parts: parts('Mail') }), card(2, 'ready', { parts: parts('Cart') }), brief], { briefs: [{ slug: 'x', status: 'draft', body: '## Why\n\nx' }] });
   const html = view_(d, { part: 'm:Cart' });
   assert.match(html, /This filter hides 2 tickets that wait for you:<\/strong> A-1, B-X\./);
-  assert.match(html, /data-board-hidden="review" data-part-show="" data-then="part-filter">/);
+  // The keyboard goes to the column, not back to the list Part.
+  assert.match(html, /data-board-hidden="review" data-part-show="" data-then="column-review">/);
   assert.match(html, /1 brief is not shown\./);
   assert.doesNotMatch(view_(d), /not shown|This filter hides/);
 });
@@ -485,4 +486,10 @@ test('the choice of Context holds on Board, and "Show everything" lets go of the
   assert.deepEqual(keys(show()), ['A-1', 'A-2']);
   assert.ok(pressed(show(), 'show-all'));
   stored.clear();
+});
+
+test('a small card in "Your review" says that auto-fix sends it back, and why it stays with you', () => {
+  const d = project({ cards: [card(1, 'review', { goesBack: true }), card(2, 'review', { autoHeld: 'Auto-fix tried twice' })] });
+  assert.match(slimOf(view_(d), 'A-1'), /Goes back to the coder/);
+  assert.match(slimOf(view_(d), 'A-2'), /Auto-fix tried twice/);
 });

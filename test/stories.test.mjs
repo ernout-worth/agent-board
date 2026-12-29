@@ -50,7 +50,11 @@ test('the filter Part narrows Stories the same way, counts what it shows and say
   assert.match(html, /1 of 1 stories done/);
   assert.match(html, /<select id="part-filter">/);
   assert.match(html, /class="tag part">Cart</);
-  assert.match(html, /This filter hides 1 ticket that waits for you\./);
+  assert.match(html, /This filter hides 1 ticket that waits for you:<\/strong> SH-2\./);
+  // A brief without a number is never on Stories, so the filter does not hide it there.
+  const brief = { id: 'brief-x', number: null, key: null, name: 'Returns', column: 'brief' };
+  const also = storiesHtml({ ...d, cards: [...d.cards, brief], briefs: [{ slug: 'x', status: 'draft', body: '## Why\n\nx' }] }, r, 'm:Cart');
+  assert.match(also, /This filter hides 1 ticket that waits/);
   assert.match(storiesHtml(d, r, ''), />SH-2<[^]*1 of 2 stories done|1 of 2 stories done[^]*>SH-2</);
   assert.doesNotMatch(storiesHtml({ ...d, map: undefined }, r, 'm:Cart'), /part-filter|tag part/);
 });

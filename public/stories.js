@@ -43,8 +43,9 @@ export function storiesHtml(d, r, part = globalThis.localStorage?.getItem(`part:
   if (loose.length) epics.push(`<section class="epic"><header>${heading('none', d.epics.length ? 'Not in an epic' : 'All stories')}</header><ul class="stories">${loose.map(row).join('')}</ul></section>`);
   const rows = epics.join('');
   if (!byPart) return rows || NONE;
-  const hidden = on ? needsOf(d).filter((c) => !byPart.keeps(c)) : [];
+  // Only what Stories lists without a part: a brief without a number is not on it.
+  const hidden = on ? needsOf(d).filter((c) => c.number != null && !byPart.keeps(c)) : [];
   const line = on ? `<p class="filter-line"><span class="chip">${esc(`Part: ${on}`)}</span><button type="button" class="quiet" id="all-everything" data-part-show="" data-then="part-filter">Show everything</button>${
-    hidden.length ? `<strong>This filter hides ${hidden.length} ticket${hidden.length === 1 ? ' that waits' : 's that wait'} for you.</strong>` : ''}</p>` : '';
+    hidden.length ? `<span><strong>This filter hides ${hidden.length} ticket${hidden.length === 1 ? ' that waits' : 's that wait'} for you:</strong> ${hidden.map((c) => esc(c.key ?? `#${c.number}`)).join(', ')}.</span>` : ''}</p>` : '';
   return `<div class="tools"><div class="bar-left">${byPart.html}</div></div>${line}${rows || (on ? '<p class="none-line">No stories in this part.</p>' : NONE)}`;
 }

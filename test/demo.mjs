@@ -411,10 +411,6 @@ const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {},
 const greenhouseDocs = () =>
   readDocs({ defaultBranchRef: { name: 'main' }, security: { oid: createHash('sha1').update(OLD_SECURITY).digest('hex'), byteSize: OLD_SECURITY.length, isBinary: false, isTruncated: false, text: OLD_SECURITY } }, 'example/greenhouse');
 
-/**
- * A second invented project, with nothing that waits for the user, so the overview has a block and a quiet project.
- * AGENT_BOARD_DEMO_PROJECTS=1 leaves it out, to see the board with one project.
- */
 // Two epics for the compact board (AB-147): one with names that are long, and one with many tickets.
 const LONG_NAMES = [
   'Open the roof vents by themselves when it is warmer inside than the plants of the season can stand',
@@ -430,6 +426,10 @@ function greenhouseEpics() {
   return [...long, ...many, epicOf(10, 'Everything the two greenhouses behind the shed do by themselves, the whole season long', long.map((t) => t.number)), epicOf(20, 'Stocktaking', many.map((t) => t.number))];
 }
 
+/**
+ * A second invented project, with nothing that waits for the user, so the overview has a block and a quiet project.
+ * AGENT_BOARD_DEMO_PROJECTS=1 leaves it out, to see the board with one project.
+ */
 function quietProject() {
   return {
     project: { id: 'greenhouse', name: 'Greenhouse', code: 'GR33', repo: 'example/greenhouse', dir: '.', designs: null, roles: ['security'] },

@@ -241,6 +241,7 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .lines .head { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; max-height: 2.75rem; overflow: hidden; }
 .lines .head a { flex: 0 1 auto; min-width: 0; }
 .lines .part-tags { flex-wrap: nowrap; line-height: 1.2; }
+.lines .part-tags > * { flex: none; white-space: nowrap; }
 .story .part-tags { margin-left: .4rem; }
 .lines .key { color: var(--soft); font-size: .8rem; margin-right: .1rem; }
 .lines .marks { display: flex; flex-wrap: wrap; gap: .25rem; padding: 0 .3rem .25rem; }

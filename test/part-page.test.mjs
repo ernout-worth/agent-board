@@ -98,6 +98,8 @@ test('a block without content is left out, and a part that is no module has a pa
   assert.doesNotMatch(empty, /p-block|p-counts/);
   assert.match(empty, /No decision, rule or ticket names this part yet\./);
   const store = page('store', { cards: [card(7, 'Store', 'done')] });
+  // Board opens with the same choice as ADR, so a module chosen earlier does not stay on (AB-153).
+  assert.match(store, /data-part-choose="other">These tickets on Board →/);
   assert.match(store, /<div class="m-page m-part-page">.*<h1 id="detail-title" tabindex="-1">Store<\/h1>/s);
   // ADR and Design system know modules only.
   assert.match(page('store', { docs: [{ id: 'adr', name: 'ADR', docs: [doc('s.md', 'Store', 'Store rule')] }] }), /data-part-choose="other">All on ADR/);
