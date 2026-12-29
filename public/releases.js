@@ -48,7 +48,7 @@ function buildBody(d, row, env, { folds, keeps, filter }) {
   if (row.first) return `<p class="muted">The board sees no earlier build to <code>${esc(env.name)}</code>.</p>`;
   if (row.failed) return '<p class="notice" role="alert">GitHub could not compare this build with the one before it.</p>';
   if (row.status === 'behind') {
-    const back = `<p class="rel-back"><strong>Rolled back to <code>${esc(short(row.built))}</code></strong></p>`;
+    const back = `<p><strong>Rolled back to <code>${esc(short(row.built))}</code></strong></p>`;
     if (!row.lost) return `${back}<p class="notice" role="alert">GitHub could not say what is no longer in it.</p>`;
     if (!row.lost.prs) return `${back}<p class="muted">No pull request is lost with it.</p>`;
     const groups = kept(row.lost.groups, keeps);

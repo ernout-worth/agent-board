@@ -190,3 +190,24 @@ test('a rolled back row counts nothing for the chosen part', () => {
   assert.doesNotMatch(words(html), /0 in Cart/);
   assert.match(html, /LS-1/);
 });
+
+test('a build that was read only in part is not given as the whole, and no steps means no button for them', () => {
+  const cell = (r, more) => cards(rel(env('shop', [build('2026-01-05T10:00:00Z', 'a', r, { more })]))).split('To click through')[1];
+  const none = cell(report([]), true);
+  assert.match(words(none), /No ticket was found in the commits that were read\. The first 1000 commits were read; there are more\./);
+  assert.doesNotMatch(none, /has no tickets|class="count"/);
+  const stepless = cell(report([], [group(ticket(1))]), true);
+  assert.match(words(stepless), /No ticket that was read of the latest build has steps to click through\. The first 1000/);
+  assert.doesNotMatch(stepless, /data-rel-steps|class="count"/);
+  const some = cell(report([group(ticket(1, '- one'))], [group(ticket(2))]), true);
+  assert.match(words(some), /1 of the 2 tickets that were read in the latest build has steps .* The first 1000/);
+  assert.match(some, /<span class="count">1\+<\/span>/);
+  assert.doesNotMatch(cell(report([], [group(ticket(1))]), false), /data-rel-steps|first 1000/);
+});
+
+test('a rollback to a build the board does not see says nothing of what is there now', () => {
+  const back = build('2026-01-05T10:00:00Z', 'b', report([]), { status: 'behind', lost: { prs: 0, groups: [], noTicket: [], more: false } });
+  const text = words(cards(rel(env('shop', [back]))));
+  assert.match(text, /so the steps for this build are not known\./);
+  assert.doesNotMatch(text, /there now/);
+});

@@ -96,14 +96,17 @@ function clickCell(env, row) {
   const button = (target) => `<p><button type="button" class="quiet" data-rel-env="${esc(env.name)}" data-rel-steps="${esc(buildId(env, target))}">Show the steps</button></p>`;
   if (row.status === 'behind') {
     const target = wentBackTo(env, row);
-    if (!target) return cell(title, `<p>The board sees no build of <code>${esc(short(row.built))}</code> with steps to click through, so the steps for what is there now are not known.</p>`);
+    if (!target) return cell(title, `<p>The board sees no build of <code>${esc(short(row.built))}</code> with steps to click through, so the steps for this build are not known.</p>`);
     return cell(title, `<p>The steps to click through are with the build of <code>${esc(short(target.built))}</code> of ${esc(when(target.at))}.</p>${button(target)}`);
   }
   if (row.first || row.failed) return cell(title, '<p>Not known: the board cannot say which tickets are in this build.</p>');
   const { lines, tickets } = row.counts;
-  if (!tickets) return cell(title, '<p>The latest build has no tickets.</p>', 0);
-  if (!lines) return cell(title, `<p>No ticket of the latest build has steps to click through.</p>${button(row)}`, 0);
-  return cell(title, `<p>${lines} of the ${count(tickets, 'ticket')} in the latest build ${lines === 1 ? 'has' : 'have'} steps for you to follow in <code>${esc(env.name)}</code>.</p>${button(row)}`, lines);
+  // A very large build is read only in part: then nothing here is said of the whole.
+  const rest = row.more ? '<p class="muted">The first 1000 commits were read; there are more.</p>' : '';
+  const read = row.more ? ' that were read' : '';
+  if (!tickets) return cell(title, `<p>${row.more ? 'No ticket was found in the commits that were read.' : 'The latest build has no tickets.'}</p>${rest}`, row.more ? null : 0);
+  if (!lines) return cell(title, `<p>No ticket${row.more ? ' that was read' : ''} of the latest build has steps to click through.</p>${rest}`, row.more ? null : 0);
+  return cell(title, `<p>${lines} of the ${count(tickets, 'ticket')}${read} in the latest build ${lines === 1 ? 'has' : 'have'} steps for you to follow in <code>${esc(env.name)}</code>.</p>${rest}${button(row)}`, row.more ? `${lines}+` : lines);
 }
 
 /** `unread`: the builds and merged changes could not be read, so nothing is said about what is under the path. */
