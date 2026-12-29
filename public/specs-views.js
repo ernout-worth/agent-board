@@ -7,13 +7,15 @@ import { drawingHtml, inReading } from './drawing-view.js';
 import { modulesOf, slugOf } from './map.js';
 import { esc, markdown } from './markdown.js';
 import { partMiddleHtml } from './part-middle.js';
+import { runsOfProduct } from './view-runs.js';
+import { workOfProduct } from './view-work.js';
 import { linePanelHtml, linesOf, looseLines, markedPanelHtml, setOf, stepKey, stepOf } from './specs-panel.js';
 import { ioOfProduct } from './view-io.js';
 import { whenOfProduct } from './view-when.js';
 
-export const VIEWS = [['made', 'What is it made of?'], ['when', 'What happens when?'], ['io', 'What goes in and out?']];
+export const VIEWS = [['made', 'What is it made of?'], ['when', 'What happens when?'], ['io', 'What goes in and out?'], ['runs', 'Where does it run?'], ['work', 'Where is the work?']];
 /** The views about one part in the middle, in the order of the switch. */
-export const PART_VIEWS = ['io', 'when'];
+export const PART_VIEWS = ['io', 'when', 'runs'];
 /** The view you land in with a part in the middle: a view that is not about one part becomes "What goes in and out?". */
 export const viewFor = (view) => (PART_VIEWS.includes(view) ? view : 'io');
 /** What `flow` in the address says for the lines that are in no flow. A flow never goes by it: it has no dash or letters only. */
@@ -51,13 +53,14 @@ export const lineKey = (map, link) => {
 
 /**
  * The keys of the address of Specs, all of which a button can go to with `data-specs-go`: the view, the part in the
- * middle, the part that is marked in the whole product, the flow, the step of that flow, and the line that is shown.
+ * middle, the part that is marked in the whole product, the flow, the step of that flow, the line that is shown, and the
+ * place that is chosen in "Where does it run?".
  */
-export const KEYS = ['view', 'part', 'mark', 'flow', 'step', 'line'];
+export const KEYS = ['view', 'part', 'mark', 'flow', 'step', 'line', 'place'];
 
 /**
  * What the address asks for, as far as the map has it: what is not there is left out, without a word. Of a part in the
- * middle, a marked part and a shown line there is one at most, in that order. `at`: by KEYS, as the address writes it.
+ * middle, a marked part, a shown line and a chosen place there is one at most, in that order. `at`: by KEYS, as the address writes it.
  */
 export function choiceIn(map, at = {}) {
   const named = (slug) => map.parts.find((p) => p.slug === slug) ?? null;
@@ -66,11 +69,14 @@ export function choiceIn(map, at = {}) {
   // -1: the lines that are in no flow, instead of a flow. Not when the map has no such line any more.
   const flow = at.flow === LOOSE && looseLines(map).length ? -1 : Math.max(0, map.flows.findIndex((f) => flowKey(map, f) === at.flow));
   const view = VIEWS.some(([id]) => id === at.view) ? at.view : 'made';
+  const line = part || marked ? null : map.links.find((l) => lineKey(map, l) === at.line) ?? null;
+  const place = view === 'runs' && !part && !marked && !line && map.parts.find((p) => p.runs && p.runs === at.place)?.runs;
   return {
+    ...(place && { place }),
     view: part ? viewFor(view) : view,
     part,
     marked,
-    line: part || marked ? null : map.links.find((l) => lineKey(map, l) === at.line) ?? null,
+    line,
     flow,
     step: (part && map.flows[flow]?.steps.find((s) => stepKey(map.flows[flow], s) === at.step)) || null,
   };
@@ -79,6 +85,11 @@ export function choiceIn(map, at = {}) {
 /** What stands after `changes` (by KEYS) to what was there: the rules for where you land. */
 export function moved(was, changes) {
   const at = { ...was, ...changes };
+  // A chosen place goes with its view of the whole product only.
+  if (['place', 'part', 'mark', 'line', 'view'].some((key) => key in changes)) {
+    delete at.place;
+    if (changes.place) at.place = changes.place;
+  }
   if (changes.part) return { ...at, view: viewFor(changes.view ?? was.view), mark: undefined, line: undefined, step: changes.step };
   if (changes.mark) return { ...at, view: changes.view ?? 'made', part: undefined, line: undefined, step: undefined };
   if (changes.line) at.mark = undefined;
@@ -203,7 +214,7 @@ const ioView = (map, c, { places }) => ({ list: ioOfProduct(map, c, places) });
  * The mark and, next to the drawing, the panel of the marked part or the shown line are added here. A part in the
  * middle takes the place of all of this (public/part-middle.js).
  */
-const VIEW_OF = { made: madeView, when: (map, c, drawing) => ({ under: wordsHtml(map, c), ...whenOfProduct(map, c, drawing) }), io: ioView };
+const VIEW_OF = { made: madeView, when: (map, c, drawing) => ({ under: wordsHtml(map, c), ...whenOfProduct(map, c, drawing) }), io: ioView, runs: (map, c, drawing) => ({ under: wordsHtml(map, c), ...runsOfProduct(map, c, drawing) }), work: workOfProduct };
 
 function viewHtml(map, c) {
   if (!map.parts.length) return '<p class="muted">The map names no parts yet.</p>';

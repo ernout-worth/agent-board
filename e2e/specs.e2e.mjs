@@ -532,3 +532,83 @@ test('at 1280 no text falls out of a block with a group of twelve in the middle,
   }
   expect(await sideways(page)).toBe(0);
 });
+
+test('with only the keyboard: to a place, to a part on it and back', async ({ page }) => {
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) await control(page, 'runs').selectOption('runs');
+  else await control(page, 'runs').press('Enter');
+  const place = page.getByRole('button', { name: /^Web server 3 parts/ });
+  await place.press('Enter');
+  await expect(place).toHaveAttribute('aria-pressed', 'true');
+  await expect(place).toBeFocused();
+  await expect(page).toHaveURL(/view=runs&place=Web\+server$/);
+  await page.locator('.pr-list').getByRole('button', { name: 'Checkout' }).press('Enter');
+  await expect(middle(page)).toHaveText('Checkout');
+  await expect(middle(page)).toBeFocused();
+  await expect(page.locator('.pr-mid')).toContainText('Web server');
+  await page.locator('.pr-mid').getByRole('button', { name: 'Accounts' }).press('Enter');
+  await expect(middle(page)).toHaveText('Accounts');
+  await expect(page).toHaveURL(/view=runs&part=accounts$/);
+  await page.goBack();
+  await page.goBack();
+  await expect(place).toHaveAttribute('aria-pressed', 'true');
+  // Escape puts the place down, from anywhere but a field or a list.
+  await place.focus();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/view=runs$/);
+});
+
+test('a question at a part is named above it and brings you to the buttons that answer it', async ({ page }) => {
+  await page.goto('/#/demo/specs?view=work');
+  const found = page.locator('.pr-panel').getByRole('button', { name: 'Shop', exact: true });
+  await found.click();
+  await expect(middle(page)).toHaveText('Shop');
+  await expect(page).toHaveURL(/view=io&part=shop$/);
+  await page.locator('.pr-above').getByRole('button', { name: /question waits for you/ }).press('Enter');
+  await expect(page.locator('.m-open [data-answer-choice]').first()).toBeFocused();
+});
+
+test('where it runs and where the work is say the same at 390 wide, without a page that scrolls sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/demo/specs?view=runs');
+  await expect(page.locator('.pr-panel')).toBeVisible();
+  await expect(page.locator('.d-scroll')).toBeHidden();
+  for (const text of ['Web server', 'Mail server', 'Not known', 'Shop – Checkout']) await expect(page.locator('.pr-panel')).toContainText(text);
+  await page.locator('.pr-other summary').click();
+  await expect(page.locator('.pr-other')).toContainText('Payment provider');
+  expect(await sideways(page)).toBe(0);
+  await page.goto('/#/demo/specs?view=work');
+  for (const text of ['waits for you', 'being made', 'name no part']) await expect(page.locator('.pr-panel')).toContainText(text);
+  await page.locator('.pr-other summary').click();
+  await expect(page.locator('.pr-other')).toContainText('No ticket or question');
+  expect(await sideways(page)).toBe(0);
+  await page.goto('/#/demo/specs?view=runs&part=checkout');
+  const top = (selector) => page.locator(selector).boundingBox().then((b) => b.y);
+  expect(await top('.pr-from')).toBeLessThan(await top('.pr-mid'));
+  expect(await top('.pr-mid')).toBeLessThan(await top('.pr-to'));
+  expect(await sideways(page)).toBe(0);
+});
+
+test('with fifteen other parts on one place no text falls out of a block, and no block moves between the views', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const names = Array.from({ length: 16 }, (_, i) => `Service number ${i + 1}`);
+  const text = `# Parts\n\n${names.map((n) => `## ${n}\nDoes its thing.\n- place: middle, module\n- runs: The server of the whole library\n- to Service number 1: what it has\n`).join('\n')}`;
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({ response, json: { ...data, map: { ...data.map, text } } });
+  });
+  const spilled = () => page.locator('.d-box, .d-name').evaluateAll((all) => all.filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.id));
+  await page.goto('/#/demo/specs?view=made');
+  await expect(page.locator('#part-service-number-16')).toBeVisible();
+  const stood = await layout(page);
+  for (const view of ['runs', 'work']) {
+    await page.goto(`/#/demo/specs?view=${view}`);
+    await expect(page.locator('#part-service-number-16 .d-note'), view).toBeVisible();
+    expect(await spilled(), view).toEqual([]);
+    expect(await layout(page), view).toEqual(stood);
+  }
+  await page.goto('/#/demo/specs?view=runs&part=service-number-1');
+  await expect(page.locator('.pr-mid')).toContainText('and 15 other parts run here');
+  expect(await sideways(page)).toBe(0);
+});

@@ -37,7 +37,7 @@ test('in the middle stand the way back, the kind, the name, what it is, its page
   // A button holds no paragraph or block of its own.
   assert.doesNotMatch(/<button type="button" class="pm-mini".*?<\/button>/s.exec(html)[0], /<(div|p)\b/);
   // The switch has only the views about one part, and the list Part names it.
-  assert.deepEqual([...html.matchAll(/id="view-(\w+)" data-specs-view/g)].map((m) => m[1]), ['io', 'when']);
+  assert.deepEqual([...html.matchAll(/id="view-(\w+)" data-specs-view/g)].map((m) => m[1]), ['io', 'when', 'runs']);
   assert.match(html, /<option value="m:Cart" selected>/);
   assert.match(html, /<p class="visually-hidden" role="status" id="middle-says"><\/p>/);
   assert.doesNotMatch(html, /d-wrap|d-draw/);
