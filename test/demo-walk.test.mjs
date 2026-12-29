@@ -171,6 +171,7 @@ const CARD_PARTS = {
   report: someCard('report', (c, panel) => has(section(panel, 'Review report'), escaped(c.report.summary)) && Boolean(c.report.about) && has(panel, 'class="about-text"', escaped(c.report.about[0]))),
   reportCurrent: someCard('reportCurrent', (c, panel, p) => /<span class="tag waits">(\d+ findings?|No findings)<\/span>/.test(p.board)),
   reviewAnswers: someCard('reviewAnswers', (c, panel) => has(section(panel, 'Findings') || section(panel, 'Review report'), '<strong>Your answer</strong>: “Ten”')),
+  ownTickets: someCard('ownTickets', (c, panel, p) => has(p.board, 'has its own ticket') && has(panel, 'Own ticket')),
   outcomes: someCard('outcomes', (c, panel) => has(panel, 'class="outcome ')),
   sensitive: someCard('sensitive', (c, panel) => has(panel, 'The security report is still to come.') && !c.securityReport),
   // Only with attempts, which the demo has with the switches off too. What a switch that is on adds: test/auto-page.test.mjs.

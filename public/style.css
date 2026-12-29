@@ -469,6 +469,10 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .review-questions .q.large { font-size: 1.2rem; }
 .tags .verdict-yes, .tags .verdict-no { justify-self: start; }
 .card .verdict-why { font-size: .8rem; }
+/* A minor finding with its own ticket (D95): under the card, joined to it, because its number is a link of its own. */
+.cards li.has-own { flex-direction: column; }
+.has-own > .card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.cards .own-tickets { margin: 0; font-size: .8rem; background: var(--paper); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: .35rem .7rem; }
 .card .auto-held, .bundle-foot .auto-held, .tag + .auto-held { font-size: .8rem; }
 .attempts > li { margin-bottom: .4rem; }
 .own { display: grid; gap: .3rem; justify-items: start; margin-top: .3rem; }
@@ -505,6 +509,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .rows a:hover { text-decoration: underline; }
 .rows .key { color: var(--link); }
 .rows .waits-on a { display: inline; font-weight: inherit; color: var(--link); text-decoration: underline; }
+.rows .own-tickets a { display: inline; font-weight: inherit; color: var(--link); text-decoration: underline; }
 .rows .muted { font-size: .93rem; }
 .legend { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; font-size: .93rem; }
 .legend span { display: flex; align-items: center; gap: .4rem; }

@@ -204,7 +204,7 @@ Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or 
 
 ## Decide
 
-In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. **Auto-merge** still says **Coming later**, so merging stays your click.
+In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** still says **Coming later**, so merging stays your click.
 
 A pull request in review can say “waits on” a ticket, on Home, on Overview, on the card and above your choices in the ticket. It means the team wants that other ticket merged first, because the finding is best fixed in the whole solution. The merge button stays on: you decide whether to wait, and you tell the lead when to go on.
 
