@@ -54,6 +54,18 @@ async function writing(dir) {
   });
 }
 
+/**
+ * Looks until `look` gives something, and gives that. A busy computer makes the board and its `gh` late, so a test waits
+ * for what it checks and not for a fixed time. Not there after `limit` ms, then the test fails and says what is missing.
+ */
+async function seen(what, look, limit = 5000) {
+  for (const end = Date.now() + limit; ; await sleep(50)) {
+    const found = await look();
+    if (found) return found;
+    if (Date.now() > end) assert.fail(`not there after ${limit / 1000} seconds: ${what}`);
+  }
+}
+
 test('the folders of a test go also while a program still writes in them', async (t) => {
   await t.test('the copy of a board', async (t) => writing((await board(t)).dir));
   await t.test('the stand-in of a board', async (t) => writing((await board(t)).fake.bin));
@@ -73,7 +85,10 @@ test('after "limit used up" the server asks nothing until that time, says so on 
   // This one starts the reading that runs into the limit; the page does not wait for it.
   await get();
   await sleep(600);
-  const limited = await get();
+  const limited = await seen('the line that the limit is used up', async () => {
+    const page = await get();
+    return page.problems.some((p) => /limit/i.test(p)) && page;
+  });
   const said = `GitHub’s limit is used up: the board asks again at ${clock(until)}. What you see of GitHub was read at ${clock(readAt)}.`;
   assert.deepEqual(limited.problems.filter((p) => /limit/i.test(p)), [said]);
   assert.equal(limited.cards.length, first.cards.length);
@@ -97,9 +112,10 @@ test('after "limit used up" the server asks nothing until that time, says so on 
 
   // It goes on by itself: the page only looks, as it does every few seconds.
   await sleep(until - Date.now() + 1100);
-  await get();
-  await sleep(1500);
-  const again = await get();
+  const again = await seen('a new reading after the limit', async () => {
+    const page = await get();
+    return page.readAt > readAt && !page.problems.some((p) => /limit/i.test(p)) && page;
+  });
   assert.ok((await fake.calls()).length > asked);
   assert.ok(again.readAt > readAt);
   assert.deepEqual(again.problems.filter((p) => /limit/i.test(p)), []);
@@ -112,7 +128,9 @@ test('with less than a tenth of the limit left a page is read every five minutes
     const one = (await fake.counted()).length;
     await sleep(1100);
     await get();
-    await sleep(200);
+    // A reading that has to come is waited for. That none comes can only be seen by waiting a while.
+    if (readings === 2) await seen(`a second reading, ${remaining} left`, async () => (await fake.counted()).length > one);
+    else await sleep(200);
     assert.equal((await fake.counted()).length > one, readings === 2, `${remaining} left`);
   }
 });
@@ -143,7 +161,9 @@ test('`watch` waits longer after each failure, and an answer on this computer co
   t.after(() => watch.kill());
   let out = '';
   watch.stdout.on('data', (c) => (out += c));
-  await sleep(5000); // asked at 0 and 2 seconds; the next is at 12
+  // Asked at 0 and 2 seconds, and the next is at 12: after the second time it stays quiet for a while.
+  await seen('the second reading of `watch`', async () => (await fake.calls()).length >= 4, 8000);
+  await sleep(3000);
   const asked = (await fake.calls()).length;
   assert.equal(asked, 4, 'two readings of two lists each');
   await mkdir(join(dir, 'data', 'p', 'briefs'), { recursive: true });
