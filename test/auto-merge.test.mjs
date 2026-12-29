@@ -8,6 +8,7 @@ import { autoMergeBlocks, mergeBlocks } from '../src/actions.mjs';
 import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
 import { buildBoard, changesDependency, columnFor, securityBelongs } from '../src/board.mjs';
 import { setAutoMerge } from '../src/project.mjs';
+import { holdWaits } from '../src/waits.mjs';
 import { statusText } from '../src/team.mjs';
 import { board as server, click, later, report as saveReport } from './board-on-fake.mjs';
 import { demoProject, issue, pull, session } from './demo.mjs';
@@ -98,6 +99,11 @@ const ALONE = [
   ['files', "The board can't see all files of this pull request.", { pr: { filesComplete: undefined } }],
   // GitHub does not say where a moved file came from: it can be .github/.
   ['files', "The board can't see all files of this pull request.", { pr: { filesMoved: true } }],
+  ['ticket-closed', 'Its ticket is closed already.', { issues: [issue(1, 'A-1 · One', { state: 'CLOSED', stateReason: 'NOT_PLANNED' })] }],
+  ['not-taken', 'There is another report that the board did not take.', { atReview: { 5: { review: { state: 'stopped', why: 'it is not complete' } } } }],
+  ['not-taken', 'There is another report that the board did not take.', { roleOn: true, security: secured(), atReview: { 5: { security: { state: 'stopped', why: 'it is not complete' } } } }],
+  ['advised', 'The advice to wait goes round.', {}, { round: true }],
+  ['unread', "The board can't read everything it needs to decide this.", { pr: { restComplete: false } }],
   ['tried', 'The board already tried to merge this commit.', {}, { tried: 1 }],
   ['unread', "The board can't read everything it needs to decide this.", {}, { unread: true }],
 ];
@@ -166,13 +172,13 @@ test('the files, the checks and the path of an environment stop it with and with
 /* ---------- together with auto-fix ---------- */
 const NOW = { advice: { do: 'now', because: 'It is one line.' } };
 /** The card after both switches did their part, as `projectData` and `readProject` do it. */
-function both({ fix = true, merge = true, attempts = [], broken = [], pause = {}, own = null, releases = null, releasesUnread = null, blocked = false, ...over } = {}) {
+function both({ fix = true, merge = true, attempts = [], broken = [], pause = {}, own = null, releases = null, releasesUnread = null, waitsUnread = false, blocked = false, ...over } = {}) {
   const { cards } = boardOf(over);
   const card = cards.find((c) => c.pr?.number === 5);
   if (own) card.ownTickets = own;
   const given = { attempts: { 5: attempts }, broken: new Set(broken) };
   const send = applyAutoFix(cards, { on: fix, ...given, pause, blocked });
-  setAutoMerge(cards, { on: merge, fixing: { send, ...given }, pause, releases, releasesUnread, blocked });
+  setAutoMerge(cards, { on: merge, fixing: { send, ...given }, pause, releases, releasesUnread, waitsUnread, blocked });
   return card;
 }
 const heldBy = (over) => ids(both(over).autoMerge.blocks);
@@ -219,6 +225,25 @@ test('what could not be read of the project or of its releases holds it', () => 
   assert.deepEqual(heldBy({ blocked: true }), ['unread']);
   assert.deepEqual(heldBy({ releasesUnread: 'HTTP 502' }), ['unread']);
   assert.deepEqual(heldBy({ releases: { doc: { text: null }, environments: [] } }), ['unread']);
+});
+
+test('advice to wait that can’t be read or that goes round holds it', () => {
+  assert.deepEqual(heldBy({ waitsUnread: true }), ['unread']);
+  const prs = [5, 6].map((n) => pull(n, `A-${n - 4} · Work`, { closes: [n - 4], headSha: HEAD }));
+  const { cards } = boardOf({ issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two')], prs });
+  const circles = holdWaits(cards, { 5: { pr: 5, on: 6, reason: 'x' }, 6: { pr: 6, on: 5, reason: 'x' } });
+  setAutoMerge(cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles });
+  assert.deepEqual(ids(cards.find((c) => c.pr.number === 5).autoMerge.blocks), ['advised']);
+});
+
+test('a security report with a finding that is nothing holds it and breaks nothing, also with the switch off', () => {
+  for (const merge of [true, false]) assert.deepEqual(heldBy({ fix: false, merge, security: secured({ findings: [null] }) }), ['security-report']);
+});
+
+test('a text of many blank lines is looked through at once', () => {
+  const start = Date.now();
+  assert.deepEqual(blocksOf({ pr: { body: `${'\n'.repeat(65_000)}x` } }), []);
+  assert.ok(Date.now() - start < 1000);
 });
 
 test('only a card in "Your review" gets it', () => {
@@ -306,7 +331,7 @@ test('what comes from an issue, a report or a document stays text', () => {
 
 /* ---------- the server ---------- */
 const mine = async (b) => (await b.get()).cards.find((c) => c.pr?.number === 5);
-const one = (more = {}) => ({ issues: [ghIssue(1)], prs: [ghPull(5, { commits: checks('SUCCESS'), closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] }, ...more })] });
+const one = (more = {}) => ({ issues: [ghIssue(1)], prs: [ghPull(5, { commits: checks('SUCCESS'), closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] }, ...more })] });
 
 test('the board asks the paths along with the pull requests, and knows when it did not get them all', async (t) => {
   const nodes = [{ path: 'src/a.js', changeType: 'MODIFIED' }, { path: 'b.js', changeType: 'ADDED' }];
@@ -329,6 +354,27 @@ test('the board asks the paths along with the pull requests, and knows when it d
   await b.fake.set({ prs: [{ ...b.fake.state.prs[0], files: { pageInfo: { hasNextPage: true }, nodes }, changedFiles: 101 }] });
   await b.post('prs/5/fix', click(all));
   assert.equal((await mine(b)).pr.filesComplete, false);
+});
+
+test('more checks or tickets than GitHub gives at once hold it, and so does broken advice to wait', async (t) => {
+  const more = { hasNextPage: true };
+  const start = one();
+  const b = await server(t, { start });
+  await saveReport(b.dir);
+  assert.equal((await mine(b)).pr.restComplete, true);
+  assert.ok(!ids((await mine(b)).autoMerge.blocks).includes('unread'));
+  await mkdir(join(b.dir, 'data', 'p', 'waits'), { recursive: true });
+  await writeFile(join(b.dir, 'data', 'p', 'waits', '5.json'), '{"pr": 5');
+  assert.ok(ids((await mine(b)).autoMerge.blocks).includes('unread'));
+  const full = checks('SUCCESS');
+  full.nodes[0].commit.statusCheckRollup.contexts.pageInfo = more;
+  for (const change of [{ commits: full }, { closingIssuesReferences: { ...start.prs[0].closingIssuesReferences, pageInfo: more } }]) {
+    const c = await server(t, { start: one(change) });
+    await saveReport(c.dir);
+    const card = await mine(c);
+    assert.equal(card.pr.restComplete, false);
+    assert.ok(ids(card.autoMerge.blocks).includes('unread'));
+  }
 });
 
 test('the server says it on the card, off on a real board, and refuses a merge while a fix is asked', async (t) => {

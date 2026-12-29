@@ -24,7 +24,7 @@ export function issue(number, title, over = {}) {
 export function pull(number, title, over = {}) {
   return {
     number, title, url: `https://github.com/${REPO}/pull/${number}`, state: 'OPEN', isDraft: false, body: '',
-    createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6, files: ['src/demo.ts'], filesComplete: true, filesMoved: false,
+    createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6, files: ['src/demo.ts'], filesComplete: true, filesMoved: false, restComplete: true,
     baseRefName: 'main', mergeable: 'MERGEABLE', branch: `feature/pr-${number}`, headSha: sha('a'), closes: [], checks: [{ name: 'build', result: 'SUCCESS', url: null }], ...over,
   };
 }

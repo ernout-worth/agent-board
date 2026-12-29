@@ -230,15 +230,15 @@ Two switches in the head of the column **Your review** on Board say what the boa
 - **The verdict on the whole pull request** is "Would merge": an open important finding of security stops it, also one in an older security report.
 - **No question is open** in the reviewer's report. A question you answered still stops it, until a reviewer sets it to `resolved`: an answer is a file, and any program on this computer can write one. So merge it yourself once you have answered.
 - **The security report**, where a security review belongs, is there, complete and about the newest commit, with no important finding and no question open. What a specialist left counts here also when the role is off by now.
-- **The reviewer** has a session "Review of PR #n" on this computer.
+- **The reviewer** has a session "Review of PR #n" on this computer, and no other report about the pull request was left that the board did not take.
 - **The ticket is not sensitive:** it belongs to a ticket, and no ticket it belongs to is marked sensitive.
 - **Nothing goes back first.** With auto-fix on, what the board sends back to the coder goes before the merge. Apart from that a minor finding never stops it.
 - **The project is not on pause**, you withdrew no request of the board on this commit, and you did not say your own review is done.
-- **It waits on nothing** (another ticket, or the lead's advice to merge something else first), and it says `Closes #<ticket>`.
+- **It waits on nothing** (another ticket, or the lead's advice to merge something else first, also when that advice goes round), its ticket is still open, and it says `Closes #<ticket>`.
 - **It rolls nothing out:** no line `Built from:` in its text, and no file under the path of an environment in `docs/releases.md`.
 - **It leaves the checks alone:** no file under `.github/`.
 - **The board sees all its files.** It asks GitHub for the first 100. With more, or with a file that was moved (GitHub doesn't say from where), it is held.
-- **The board could read everything** it needs for this: the project, `docs/releases.md` and its own files about the pull request.
+- **The board could read everything** it needs for this: the project, `docs/releases.md`, the advice to wait, its own files about the pull request, and all its checks and tickets (it asks GitHub for the first 50 and 20).
 
 Turning auto-fix off stops new requests; one that is there goes on, and the attempts still count when you turn it on again.
 

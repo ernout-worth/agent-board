@@ -476,8 +476,8 @@ const ISSUE = 'number title url state stateReason body createdAt updatedAt close
 
 const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
   files(first:100){pageInfo{hasNextPage} nodes{path changeType}}
-  closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
-  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{
+  closingIssuesReferences(first:20){pageInfo{hasNextPage} nodes{number repository{nameWithOwner}}}
+  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){pageInfo{hasNextPage} nodes{
     ... on CheckRun{name conclusion status detailsUrl startedAt checkSuite{workflowRun{event workflow{name}}}}
     ... on StatusContext{context state targetUrl}}}}}}}`;
 
@@ -533,6 +533,8 @@ const filesOf = (files, changed) => ({
 const toPr = (repo) => ({ headRefName, headRefOid, closingIssuesReferences, commits, files, ...p }) => ({
   ...p,
   ...filesOf(files, p.changedFiles),
+  // Whether these are all its checks and all the tickets it closes.
+  restComplete: [closingIssuesReferences, commits.nodes[0]?.commit.statusCheckRollup?.contexts].every((list) => !list || list.pageInfo?.hasNextPage === false),
   branch: headRefName,
   headSha: headRefOid,
   closes: closingIssuesReferences.nodes

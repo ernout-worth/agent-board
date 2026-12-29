@@ -68,15 +68,16 @@ export async function autoFix(cards, { project, root, on, fixes, attempts = null
 /**
  * Puts on every card in "Your review" whether the board may merge it by itself: `card.autoMerge` = { on, blocks }. For the page and for
  * `status`, after `autoFix` (`fixing` is what that gave) and `holdWaits`. `releases` is what docs/releases.md says, null without one.
+ * `circles` is what `holdWaits` gave, `waitsUnread` whether some advice to wait can't be read.
  */
-export function setAutoMerge(cards, { on, fixing, pause, releases = null, releasesUnread = null, blocked = false }) {
+export function setAutoMerge(cards, { on, fixing, pause, releases = null, releasesUnread = null, waitsUnread = false, circles = [], blocked = false }) {
   // A document that is there without its text says nothing about its environments.
-  const unread = blocked || Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
+  const unread = blocked || waitsUnread || Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
   for (const card of cards.filter((c) => c.column === 'review' && c.pr)) {
     const { number } = card.pr;
     card.autoMerge = {
       on: Boolean(on),
-      blocks: autoMergeBlocks(card, { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, unread: unread || fixing.broken.has(number) }),
+      blocks: autoMergeBlocks(card, { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) }),
     };
   }
 }
@@ -136,7 +137,7 @@ export async function readLocal(project, root, projects = [project]) {
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...outcomes, ...waitNotices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices], waits, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices], waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 /**
@@ -170,8 +171,9 @@ export async function readProject(project, root, { setup = false } = {}) {
   const fixing = await autoFix(board.cards, { project, root, on: auto.fix.on, fixes: local.fixes, blocked, pause });
   const { notices: attemptNotices, ownTickets } = fixing;
   // The lead gave the advice, so `status` says which of it goes round.
-  const adviceRound = holdWaits(board.cards, local.waits).map((circle) => circle.text);
-  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases: gh.releases, releasesUnread: gh.releasesUnread, blocked });
+  const circles = holdWaits(board.cards, local.waits);
+  const adviceRound = circles.map((circle) => circle.text);
+  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases: gh.releases, releasesUnread: gh.releasesUnread, waitsUnread: local.waitsUnread, circles, blocked });
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: local.architectUnread });
   local.problems.push(...attemptNotices);

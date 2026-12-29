@@ -222,9 +222,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   // Which pull requests the lead advised to merge later (AB-206).
-  notices.push(...holdWaits(board.cards, local.waits).map((circle) => circle.notice));
+  const circles = holdWaits(board.cards, local.waits);
+  notices.push(...circles.map((circle) => circle.notice));
   // Whether each may merge by itself, and why not (D76). The board merges nothing by itself yet.
-  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, blocked });
+  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {

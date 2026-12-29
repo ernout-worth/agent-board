@@ -39,10 +39,10 @@ const isUnder = (path, folder) => folder === '' || path === folder || path.start
  * `text` is the sentence on the board, `id` a fixed name. In doubt there is always a reason. The button goes by `mergeBlocks` alone.
  * `cards` are all cards of the board: a pull request can stand on more than one. `goesBack` says auto-fix sends it to the coder,
  * `attempts` are its attempts of auto-fix as saved, `pause` is that of the project, `environments` those of docs/releases.md.
- * `unread`: the board could not read something it needs. `sensitiveSeen` are the numbers of the tickets that were ever
+ * `round`: the advice to wait goes round, so it names no one to wait for. `unread`: the board could not read something it needs. `sensitiveSeen` are the numbers of the tickets that were ever
  * sensitive, and `tried` how often the board tried to merge this commit.
  */
-export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], unread = false, sensitiveSeen = [], tried = 0 } = {}) {
+export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], tried = 0 } = {}) {
   const { pr, report, securityReport } = card;
   const why = buttonBlocks(pr, report, card.fix);
   if (pr.state !== 'OPEN') return why;
@@ -63,11 +63,15 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   // Security. What the specialist left counts also with the role off: then the card doesn't wait for it, but the board merges nothing past it.
   const belongs = card.securityReview || securityReport || card.securitySessions?.length || card.securityUnreadable;
   if (belongs && (card.securityUnreadable || !securityReport || reportProblems(securityReport, pr, { security: true }).length)) add('security-report', 'Waits for the security report.');
-  const security = verdictOf(card);
-  if (!card.securityUnreadable && security?.why) add('security-important', security.why);
+  // A finding that is no finding at all: the report is broken, as said above, and there is no verdict to ask of it.
+  const readable = !card.securityUnreadable && (securityReport?.findings ?? []).every((f) => f && typeof f === 'object');
+  const security = readable ? verdictOf(card) : null;
+  if (security?.why) add('security-important', security.why);
   if (openOf(securityReport, 'question').length) add('security-question', 'The security report asks you a question. Merge it yourself once you have answered.');
 
   if (!card.reviewers?.length) add('reviewer', "The board can't see the reviewer's session for this report.");
+  // Another report lies ready that the board refused: what it found is not in the one the board goes by.
+  if ([card.reviewerWork, card.securityWork].some((w) => w?.why)) add('not-taken', 'There is another report that the board did not take.');
 
   const same = cards.filter((c) => c.pr?.number === pr.number || c.otherPrs?.some((p) => p.number === pr.number));
   const tickets = same.filter((c) => c.number != null);
@@ -83,16 +87,18 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   const waits = new Set(same.flatMap((c) => c.waitsOn ?? []).map((d) => d.key ?? d.ref));
   if (waits.size) add('waits', `Waits on ${[...waits].join(', ')}: merge that first.`);
   if (card.advisedWait) add('advised', `The advice is to wait for ${card.advisedWait.ref}.`);
+  else if (round) add('advised', 'The advice to wait goes round.');
+  if (tickets.some((c) => c.closedOpenPr)) add('ticket-closed', 'Its ticket is closed already.');
   const left = tickets.filter((c) => c.wontClose).map((c) => `#${c.number}`);
   if (left.length) add('closes', `It doesn't say Closes ${left.join(', ')}, so the ticket stays open after the merge.`);
 
-  if (/^[\s>*_-]*Built from\b[*_]*:/im.test(pr.body ?? '')) add('build', 'This is a build: it rolls out.');
+  if (/^[ \t>*_-]*Built from\b[*_]*:/im.test(pr.body ?? '')) add('build', 'This is a build: it rolls out.');
   const files = (pr.files ?? []).map(plainPath);
   for (const env of environments) if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
   if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
   if (pr.filesComplete !== true || pr.filesMoved) add('files', "The board can't see all files of this pull request.");
   if (tried) add('tried', 'The board already tried to merge this commit.');
-  if (unread) add('unread', "The board can't read everything it needs to decide this.");
+  if (unread || pr.restComplete !== true) add('unread', "The board can't read everything it needs to decide this.");
   return why;
 }
 
