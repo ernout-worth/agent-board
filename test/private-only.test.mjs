@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
+import './no-github.mjs';
 import { privateOnly } from '../src/private-only.mjs';
 import { addIdea, addRequestIssue, decideFeedback, ideaToTicket } from '../src/github.mjs';
 import { askAbout } from '../src/requests.mjs';

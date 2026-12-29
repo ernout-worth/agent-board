@@ -5,6 +5,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import './no-github.mjs';
 import { buildBoard, parseBrief } from '../src/board.mjs';
 import { parseMap } from '../public/map.js';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';

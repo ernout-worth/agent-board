@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import './no-github.mjs';
 import { docsHtml } from '../public/docs.js';
 import { requestsOnPage, requestFrom, requestInstructions, askAbout } from '../src/requests.mjs';
 import { requestBody, requestTitle } from '../src/request-issue.mjs';

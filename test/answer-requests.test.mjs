@@ -6,6 +6,7 @@ import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import './no-github.mjs';
 import { parseMap } from '../public/map.js';
 import { questions } from '../public/brief.js';
 import { answerSaysHtml } from '../public/request.js';

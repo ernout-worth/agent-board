@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
+import './no-github.mjs';
 import { KIND_KEYS, TEST_KINDS } from '../public/kinds.js';
 import { testReportProblems } from '../src/test-reports.mjs';
 
