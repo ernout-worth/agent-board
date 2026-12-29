@@ -39,8 +39,10 @@ function keepView(view) {
 /** What a click chooses; false when the click is on none of the filters. */
 function choose({ boardShow, boardColumn, boardTotal, boardLane, boardAll, boardHidden, boardClear, boardEverything }) {
   // The part itself is let go of by docs-tab.js, which hears the same click.
-  if (boardEverything !== undefined) Object.assign(chosen, { needs: false, column: null });
-  else if (boardShow) chosen.needs = boardShow === 'needs' && !chosen.needs;
+  if (boardEverything !== undefined) {
+    Object.assign(chosen, { needs: false, column: null });
+    localStorage.setItem(epicKey(), '');
+  } else if (boardShow) chosen.needs = boardShow === 'needs' && !chosen.needs;
   else if (boardColumn) chosen.column = chosen.column === boardColumn ? null : boardColumn;
   else if (boardTotal) {
     // A total that is pressed lets go of its column.

@@ -240,8 +240,11 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 /* A name and its tags (AB-153): two lines together. Tags that would be a third line are not shown, so the name is never cut for them. */
 .lines .head { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; max-height: 2.75rem; overflow: hidden; }
 .lines .head a { flex: 0 1 auto; min-width: 0; }
-.lines .part-tags { flex-wrap: nowrap; line-height: 1.2; }
-.lines .part-tags > * { flex: none; white-space: nowrap; }
+.lines .part-tags { flex-wrap: nowrap; line-height: 1.2; padding-left: .3rem; }
+/* A long name of a part ends in three dots; how many more there are always stays. */
+.lines .part-tags > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lines .part-tags > .muted { flex: none; }
+.lines .head + .marks { padding-top: .2rem; }
 .story .part-tags { margin-left: .4rem; }
 .lines .key { color: var(--soft); font-size: .8rem; margin-right: .1rem; }
 .lines .marks { display: flex; flex-wrap: wrap; gap: .25rem; padding: 0 .3rem .25rem; }

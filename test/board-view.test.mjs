@@ -332,7 +332,7 @@ test('a link that asks for the column "Your review" opens only that column, a pl
 
 /* ---------- the compact view (AB-147) ---------- */
 const CARDS = { folds: { 'board/cards': true } };
-const lines = (html) => [...html.matchAll(/<li[^>]*><a href="[^"]*"><span class="key">[^<]*<\/span>[^<]*<\/a>(?:<span class="marks">.*?<\/span><\/li>|<\/li>)/g)].map((m) => m[0]);
+const lines = (html) => [...html.matchAll(/<li[^>]*><a href="[^"]*" title="[^"]*"><span class="key">[^<]*<\/span>[^<]*<\/a>(?:<span class="marks">.*?<\/span><\/li>|<\/li>)/g)].map((m) => m[0]);
 const lineOf = (html, key) => lines(html).find((l) => l.includes(`>${key}<`));
 const slimOf = (html, key) => html.match(new RegExp(`<a class="card slim[^"]*" href="[^"]*"><span class="name"><span class="key">${key}</span>.*?</a>`))?.[0];
 const pr = (over = {}) => ({ number: 1, url: 'u', state: 'OPEN', checksState: 'pass', ...over });
@@ -341,7 +341,7 @@ test('compact gives a line per ticket with key and name, no model or time; "Your
   const report = { wouldMerge: true, findings: [{ severity: 'minor', title: 'x', status: 'open' }] };
   const d = project({ cards: [card(1, 'building', { sessions: [{ model: 'claude-sonnet-5-5', lastActivityAt: NOW }] }), card(2, 'review', { reportCurrent: true, report, pr: pr() })] });
   const html = view_(d);
-  assert.match(lineOf(html, 'A-1'), /<a href="#\/demo\/board\/1"><span class="key">A-1<\/span> Ticket 1<\/a><\/li>/);
+  assert.match(lineOf(html, 'A-1'), /<a href="#\/demo\/board\/1" title="Ticket 1"><span class="key">A-1<\/span> Ticket 1<\/a><\/li>/);
   assert.doesNotMatch(html, /Sonnet|No own session|class="foot"/);
   assert.match(slimOf(html, 'A-2'), /verdict-yes">Would merge<.*1 minor · /);
   assert.equal(lineOf(html, 'A-2'), undefined);
@@ -492,4 +492,39 @@ test('a small card in "Your review" says that auto-fix sends it back, and why it
   const d = project({ cards: [card(1, 'review', { goesBack: true }), card(2, 'review', { autoHeld: 'Auto-fix tried twice' })] });
   assert.match(slimOf(view_(d), 'A-1'), /Goes back to the coder/);
   assert.match(slimOf(view_(d), 'A-2'), /Auto-fix tried twice/);
+});
+
+test('a small card in "Your review" keeps its conflict, its failing check and what it waits on', () => {
+  const d = project({ cards: [card(1, 'review', { pr: pr({ checksState: 'fail', mergeable: 'CONFLICTING', baseRefName: 'main' }), waitsOn: [{ ref: '#9', key: 'A-9' }] })] });
+  const slim = slimOf(view_(d), 'A-1');
+  assert.match(slim, /Conflicts with main</);
+  assert.match(slim, /Checks fail</);
+  assert.match(slim, />Waits on A-9</);
+});
+
+test('a line has its whole name for the pointer', () => {
+  const d = project({ cards: [card(1, 'ready', { name: 'A "long" name' })] });
+  assert.match(view_(d), / title="A &quot;long&quot; name"><span class="key">A-1</);
+});
+
+test('"Show everything" lets go of the epic picked in the list, and the line names it until then', () => {
+  state.data = shop([card(1, 'ready', { epic: 8, parts: parts('Cart') }), card(2, 'ready', { parts: parts('Cart') })], { id: 'every', epics: [epic(8, 'First release', [1])] });
+  stored.set('part:every', 'm:Cart');
+  stored.set('epic:every', '8');
+  const before = boardHtml(state.data, { ...r, project: 'every' });
+  assert.match(before, /<span class="chip">Part: Cart, only First release /);
+  assert.deepEqual(keys(before), ['A-1']);
+  click({ boardEverything: '' }, 'all-everything');
+  assert.equal(stored.get('epic:every'), '');
+});
+
+test('the lanes folded while a filter is on open again when another part is chosen', () => {
+  const d = shop([card(1, 'ready', { parts: parts('Cart', 'Mail') })], { id: 'folded' });
+  stored.set('part:folded', 'm:Cart');
+  const draw = () => boardHtml(d, { ...r, project: 'folded' });
+  draw();
+  listeners.toggle({ target: { dataset: { filterFold: 'none' }, open: false } });
+  assert.doesNotMatch(draw(), /data-filter-fold="none" open/);
+  stored.set('part:folded', 'm:Mail');
+  assert.match(draw(), /data-filter-fold="none" open/);
 });

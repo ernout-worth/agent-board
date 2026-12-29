@@ -164,3 +164,21 @@ test('a module chosen on ADR with the keyboard is chosen on Board and on Stories
   await expect(part).toBeFocused();
   await expect(part).toHaveValue('');
 });
+
+test('long names of parts end in three dots on a line, and how many more there are stays in sight', async ({ page }) => {
+  await page.goto('/#/demo/board');
+  const head = page.locator('.lines .head', { has: page.locator('.part-tags .muted') }).first();
+  await expect(head).toBeVisible();
+  const measured = await head.evaluate((el) => {
+    const tags = [...el.querySelectorAll('.tag.part')];
+    for (const t of tags) t.textContent = 'Login and accounts of the customers';
+    const box = el.getBoundingClientRect();
+    const more = el.querySelector('.part-tags .muted').getBoundingClientRect();
+    return {
+      moreInSight: more.width > 0 && more.right <= box.right + 0.5,
+      inside: tags.every((t) => t.getBoundingClientRect().right <= box.right + 0.5),
+      cutWithDots: tags.every((t) => t.scrollWidth <= t.clientWidth || getComputedStyle(t).textOverflow === 'ellipsis'),
+    };
+  });
+  expect(measured).toEqual({ moreInSight: true, inside: true, cutWithDots: true });
+});

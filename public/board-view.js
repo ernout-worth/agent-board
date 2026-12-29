@@ -87,7 +87,7 @@ const lineKey = (card) => `<span class="key">${esc(refOf(card))}</span>`;
 /** One ticket, one line. A brief says who has the turn, also when that is not you. */
 function lineHtml(card, r, needs) {
   const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}`;
-  const name = `<a href="${esc(href({ ...r, item: card.id }))}">${lineKey(card)} ${esc(card.name)}</a>`;
+  const name = `<a href="${esc(href({ ...r, item: card.id }))}" title="${esc(card.name)}">${lineKey(card)} ${esc(card.name)}</a>`;
   // The tags stand after the name, and are the first to go when there is no room for both (style.css).
   const parts = partTagsHtml(card.parts);
   return `<li${card.waitsOn.length ? ' class="is-blocked"' : ''} style="view-transition-name:card-${esc(card.id)}">${parts ? `<span class="head">${name}${parts}</span>` : name}${marks ? `<span class="marks">${marks}</span>` : ''}</li>`;
@@ -310,7 +310,9 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   // With a part chosen the line names every filter that is on, and one click shows everything again.
   const everything = 'class="quiet" data-board-everything data-part-show="" data-then="part-filter"';
   const briefs = byPart?.name && (!only || only.id === 'brief') ? all.flatMap((l) => l.cards).filter((c) => c.column === 'brief' && asked(c)).length : 0;
-  const on = [`Part: ${byPart?.name}`, only && `only the column ${only.title}${ofEpicText}`, needsOn && 'only what needs you'].filter(Boolean).join(', ');
+  // An epic picked in the list is named by itself; the epic of a total is said with its column.
+  const picked = chosen && !ofEpicText && (chosen === 'none' ? 'only what is not in an epic' : `only ${titleOf(chosen)}`);
+  const on = [`Part: ${byPart?.name}`, picked, only && `only the column ${only.title}${ofEpicText}`, needsOn && 'only what needs you'].filter(Boolean).join(', ');
   const filterLine = byPart?.name
     ? `<p class="filter-line"><span class="chip">${esc(on)} <button type="button" id="all-everything-cross" ${everything} aria-label="Show everything">✕</button></span><button type="button" id="all-everything" ${everything}>Show everything</button>${briefs ? `<span class="muted">${briefs} brief${briefs === 1 ? ' is' : 's are'} not shown.</span>` : ''}</p>`
     : only

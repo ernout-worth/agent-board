@@ -2,15 +2,24 @@
 import { needsOf } from './board-view.js';
 import { esc } from './markdown.js';
 import { partFilterOf, partTagsHtml } from './parts.js';
-import { href, link } from './shared.js';
+import { href, link, spot } from './shared.js';
 
 const NONE = '<p class="empty">No issues in this repository yet. Create one on GitHub and it shows up here.</p>';
 
 /** The heading of an epic, a place a link can ask for (`data-want-spot="epic-<number>"`): `none` is what is in no epic. */
 const heading = (number, text) => `<h2 id="epic-${number}" tabindex="-1">${esc(text)}</h2>`;
 
+/* The epic a link asked for keeps its heading while you stay on that address, also when the part leaves it no stories. */
+let wanted = null;
+globalThis.addEventListener?.('hashchange', () => { if (wanted && wanted.address !== location.hash) wanted = null; });
+function askedSpot() {
+  if (spot.id?.startsWith('epic-') && spot.address === globalThis.location?.hash) wanted = { id: spot.id, address: spot.address };
+  return wanted && wanted.address === globalThis.location?.hash ? wanted.id : null;
+}
+
 /** `part` is the choice of the filter Part, the same one as on every screen. */
 export function storiesHtml(d, r, part = globalThis.localStorage?.getItem(`part:${d.id}`) ?? '') {
+  const asked = askedSpot();
   const byPart = partFilterOf(d, part);
   const on = byPart?.name ?? '';
   const title = Object.fromEntries(d.columns.map((c) => [c.id, c.title]));
@@ -34,13 +43,15 @@ export function storiesHtml(d, r, part = globalThis.localStorage?.getItem(`part:
       });
       return on && !rows.length ? '' : `<h3>${esc(g.title)}</h3><ul class="stories">${rows.join('')}</ul>`;
     });
-    if (on && !all.length) return '';
+    const title = e.key ? `${e.key} · ${e.name}` : e.name;
+    const onGitHub = link(e.url, e.state === 'CLOSED' ? 'Epic on GitHub (closed)' : 'Epic on GitHub');
+    if (on && !all.length) return asked === `epic-${e.number}` ? `<section class="epic"><header>${heading(e.number, title)}<p>No stories in this part. ${onGitHub}</p></header></section>` : '';
     const done = all.filter((i) => i.state === 'CLOSED').length;
-    return `<section class="epic"><header>${heading(e.number, e.key ? `${e.key} · ${e.name}` : e.name)}
-      <p>${done} of ${all.length} stories done. ${link(e.url, e.state === 'CLOSED' ? 'Epic on GitHub (closed)' : 'Epic on GitHub')}</p></header>${groups.join('')}</section>`;
+    return `<section class="epic"><header>${heading(e.number, title)}
+      <p>${done} of ${all.length} stories done. ${onGitHub}</p></header>${groups.join('')}</section>`;
   });
   const loose = d.cards.filter((c) => c.number != null && !used.has(c.id) && shows(c));
-  if (loose.length) epics.push(`<section class="epic"><header>${heading('none', d.epics.length ? 'Not in an epic' : 'All stories')}</header><ul class="stories">${loose.map(row).join('')}</ul></section>`);
+  if (loose.length || (on && asked === 'epic-none')) epics.push(`<section class="epic"><header>${heading('none', d.epics.length ? 'Not in an epic' : 'All stories')}${loose.length ? '' : '<p>No stories in this part.</p>'}</header><ul class="stories">${loose.map(row).join('')}</ul></section>`);
   const rows = epics.join('');
   if (!byPart) return rows || NONE;
   // Only what Stories lists without a part: a brief without a number is not on it.
