@@ -7,7 +7,7 @@ import { partRisks } from './security-view.js';
 import { cardRowHtml, waitNote } from './waiting.js';
 
 const SHOWN = 3;
-const MAKING = ['building', 'prereview', 'review'];
+export const MAKING = ['building', 'prereview', 'review'];
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** What names the module `part`: the ADR cards, design rules, map decisions, open items and tickets. What holds for the whole product is only counted. */

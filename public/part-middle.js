@@ -5,7 +5,9 @@
 // with a function `(map, c, part, places) -> HTML`. A button in it goes anywhere with `data-specs-go="<address>"`.
 import { esc } from './markdown.js';
 import { miniHtml, setOf, stepsOf } from './specs-panel.js';
+import { runsOfOne } from './part-runs.js';
 import { ioOfPart } from './view-io.js';
+import { aboveHtml } from './view-work.js';
 
 /** Until AB-229: the flows of the part with the name of each of its steps. The step the address names stands out. */
 function whenOfPart(map, c, part) {
@@ -19,7 +21,7 @@ function whenOfPart(map, c, part) {
   return flows ? `<ul class="io-flows">${flows}</ul>` : '<p class="muted">It takes part in no flow.</p>';
 }
 
-const BODY = { io: ioOfPart, when: whenOfPart };
+const BODY = { io: ioOfPart, when: whenOfPart, runs: runsOfOne };
 
 /** The head: the way back, the kind and name, what it is, its page, and the drawing, small, as a button back. */
 function headHtml(map, c, part, kind, places) {
@@ -35,5 +37,5 @@ function headHtml(map, c, part, kind, places) {
 }
 
 export function partMiddleHtml(map, c, part, kind, places) {
-  return `<p class="visually-hidden" role="status" id="middle-says"></p><div class="pm">${headHtml(map, c, part, kind, places)}${BODY[c.view](map, c, part, places)}</div>`;
+  return `<p class="visually-hidden" role="status" id="middle-says"></p><div class="pm">${headHtml(map, c, part, kind, places)}${aboveHtml(map, c, part)}${BODY[c.view](map, c, part, places)}</div>`;
 }
