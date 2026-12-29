@@ -163,3 +163,11 @@ test('the number of lines above the drawing is what the numbers in the drawing a
   assert.equal(said(loose), 3);
   assert.equal(added(loose), 3);
 });
+
+test('a number of a line that only shows when pointed at or marked comes and goes with it', () => {
+  const text = '# Parts\n\n## Office\nWorks.\n- place: middle\n\n## Post\nSends.\n- place: in Office\n- to Mail: a\n- from Mail: b\n\n## Mail\nSorts.\n- place: in Office\n\n## Desk\nHelps.\n- place: middle\n';
+  const numbers = (html) => [...html.matchAll(/<li class="([^"]*)"[^>]*><span aria-hidden="true">2<\/span><span class="visually-hidden">2 lines between (?:Mail and Post|Post and Mail)</g)].map((m) => m[1]);
+  assert.deepEqual(numbers(pageOf(text)), ['d-off']);
+  const marked = specsHtml({ id: 'x', name: 'X', repo: 'a/b', epics: [], cards: [], docs: [], map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: { mark: 'post' } });
+  assert.deepEqual(numbers(marked), ['d-strong']);
+});
