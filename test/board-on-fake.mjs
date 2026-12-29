@@ -1,9 +1,10 @@
 // The board's own server on a copy, for the tests that play GitHub with `fakeGitHub`. Every project here is invented.
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checks, fakeGitHub, issue, pull } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const here = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,8 +22,9 @@ export async function board(t, { start = {}, refreshSeconds = 60, account, click
       running.kill();
       await gone;
     }
-    await rm(dir, { recursive: true, force: true });
-    await rm(fake.bin, { recursive: true, force: true });
+    // Its `gh` may still be running, and `watch` of a test that failed.
+    await removeTempDir(dir);
+    await removeTempDir(fake.bin);
   });
   for (const f of ['server.mjs', 'team.mjs', 'src', 'public', 'team']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');

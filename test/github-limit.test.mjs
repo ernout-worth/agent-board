@@ -2,7 +2,7 @@
 // Every `gh` here is a stand-in with an invented project.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { writeAnswer } from '../src/answers.mjs';
@@ -12,6 +12,7 @@ import { writeIdeaRequest } from '../src/idea-requests.mjs';
 import { board, click, later, ready, report as writeReport, sleep } from './board-on-fake.mjs';
 import { fakeGitHub, issue } from './fake-gh.mjs';
 import { END_WITH_US } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 /** A fake GitHub on the PATH of this process, for as long as the test lasts. */
 async function github(t, start) {
@@ -20,10 +21,56 @@ async function github(t, start) {
   process.env.PATH = fake.path;
   t.after(async () => {
     process.env.PATH = was;
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   });
   return fake;
 }
+
+/**
+ * Another program that writes new files in `dir`, until half a second after the removal of the folder has begun: it sees
+ * that on its first file, which it writes only once. So it is still writing then, however long the test takes to get there.
+ * The folder holds many files by then, so a removal takes long enough for a new one to land in it. It stops by itself after
+ * half a minute at the latest. Resolves once it writes.
+ */
+async function writing(dir) {
+  const script = `const { existsSync, writeFileSync } = require('node:fs');
+    const [dir] = process.argv.slice(1);
+    const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+    let end = Date.now() + 30_000, seen = false;
+    try {
+      writeFileSync(dir + '/first', '');
+      for (let i = 0; i < 2000; i++) writeFileSync(dir + '/early-' + i, '');
+      process.stdout.write('writing');
+      for (let i = 0; Date.now() < end; i++) {
+        if (!seen && !existsSync(dir + '/first')) [seen, end] = [true, Date.now() + 500];
+        writeFileSync(dir + '/late-' + i, '');
+        pause();
+      }
+    } catch (e) { if (e.code !== 'ENOENT') throw e; }`;
+  const writer = spawn(process.execPath, ['-e', script, dir]);
+  await new Promise((resolve, reject) => {
+    writer.stdout.once('data', resolve);
+    writer.once('close', (code) => reject(new Error(`The writer stopped with ${code}`)));
+  });
+}
+
+/**
+ * Looks until `look` gives something, and gives that. A busy computer makes the board and its `gh` late, so a test waits
+ * for what it checks and not for a fixed time. Not there after `limit` ms, then the test fails and says what is missing.
+ */
+async function seen(what, look, limit = 5000) {
+  for (const end = Date.now() + limit; ; await sleep(50)) {
+    const found = await look();
+    if (found) return found;
+    if (Date.now() > end) assert.fail(`not there after ${limit / 1000} seconds: ${what}`);
+  }
+}
+
+test('the folders of a test go also while a program still writes in them', async (t) => {
+  await t.test('the copy of a board', async (t) => writing((await board(t)).dir));
+  await t.test('the stand-in of a board', async (t) => writing((await board(t)).fake.bin));
+  await t.test('a stand-in alone', async (t) => writing((await github(t, {})).bin));
+});
 
 test('after "limit used up" the server asks nothing until that time, says so on the page, and then goes on by itself', async (t) => {
   const { fake, dir, get, post } = await board(t, { start: ready(), refreshSeconds: 1 });
@@ -38,7 +85,10 @@ test('after "limit used up" the server asks nothing until that time, says so on 
   // This one starts the reading that runs into the limit; the page does not wait for it.
   await get();
   await sleep(600);
-  const limited = await get();
+  const limited = await seen('the line that the limit is used up', async () => {
+    const page = await get();
+    return page.problems.some((p) => /limit/i.test(p)) && page;
+  });
   const said = `GitHub’s limit is used up: the board asks again at ${clock(until)}. What you see of GitHub was read at ${clock(readAt)}.`;
   assert.deepEqual(limited.problems.filter((p) => /limit/i.test(p)), [said]);
   assert.equal(limited.cards.length, first.cards.length);
@@ -62,9 +112,10 @@ test('after "limit used up" the server asks nothing until that time, says so on 
 
   // It goes on by itself: the page only looks, as it does every few seconds.
   await sleep(until - Date.now() + 1100);
-  await get();
-  await sleep(1500);
-  const again = await get();
+  const again = await seen('a new reading after the limit', async () => {
+    const page = await get();
+    return page.readAt > readAt && !page.problems.some((p) => /limit/i.test(p)) && page;
+  });
   assert.ok((await fake.calls()).length > asked);
   assert.ok(again.readAt > readAt);
   assert.deepEqual(again.problems.filter((p) => /limit/i.test(p)), []);
@@ -77,7 +128,9 @@ test('with less than a tenth of the limit left a page is read every five minutes
     const one = (await fake.counted()).length;
     await sleep(1100);
     await get();
-    await sleep(200);
+    // A reading that has to come is waited for. That none comes can only be seen by waiting a while.
+    if (readings === 2) await seen(`a second reading, ${remaining} left`, async () => (await fake.counted()).length > one);
+    else await sleep(200);
     assert.equal((await fake.counted()).length > one, readings === 2, `${remaining} left`);
   }
 });
@@ -108,7 +161,9 @@ test('`watch` waits longer after each failure, and an answer on this computer co
   t.after(() => watch.kill());
   let out = '';
   watch.stdout.on('data', (c) => (out += c));
-  await sleep(5000); // asked at 0 and 2 seconds; the next is at 12
+  // Asked at 0 and 2 seconds, and the next is at 12: after the second time it stays quiet for a while.
+  await seen('the second reading of `watch`', async () => (await fake.calls()).length >= 4, 8000);
+  await sleep(3000);
   const asked = (await fake.calls()).length;
   assert.equal(asked, 4, 'two readings of two lists each');
   await mkdir(join(dir, 'data', 'p', 'briefs'), { recursive: true });
