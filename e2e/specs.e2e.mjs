@@ -542,6 +542,27 @@ test('new data while you point leaves the keyboard on the block and its lines in
   await expect(page.locator('.d-point')).toHaveText(/^Checkout talks to /);
 });
 
+test('new data while you point leaves the lines in colour under a mouse that rests', async ({ page }) => {
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) return;
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), name: 'Renamed shop' } });
+  });
+  await page.locator('#part-checkout').hover();
+  await expect(ownLine(page)).toHaveClass(/d-strong/);
+  const before = await page.locator('#part-checkout').elementHandle();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => before.evaluate((el) => el.isConnected)).toBe(false);
+  // Looked at once, not waited for: the colours are there as soon as the new page is, and they stay.
+  for (const wait of [0, 100, 600]) {
+    await page.waitForTimeout(wait);
+    expect(await ownLine(page).getAttribute('class'), `after ${wait} ms`).toMatch(/d-strong/);
+  }
+  await page.mouse.move(0, 0);
+  await expect(ownLine(page)).toBeHidden();
+});
+
 test('a group has one arrow to each neighbour with its number, and pointing at its name shows each line', async ({ page }) => {
   await withLargeMap(page);
   await page.goto('/#/demo/specs');

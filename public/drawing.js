@@ -718,7 +718,9 @@ function placeCounts(arrows, { boxes, frames, product, sides }) {
     const [x1, y1] = arrow.points[i];
     return meets(box, { x: Math.min(x1, x2) - 0.5, y: Math.min(y1, y2) - 0.5, w: Math.abs(x2 - x1) + 1, h: Math.abs(y2 - y1) + 1 });
   });
-  for (const arrow of arrows.filter((a) => a.group && a.links.length > 1)) {
+  // The shortest first: a short arrow has few places, a long one can move up.
+  const long = (arrow) => arrow.points.slice(1).reduce((sum, [x, y], i) => sum + Math.abs(x - arrow.points[i][0]) + Math.abs(y - arrow.points[i][1]), 0);
+  for (const arrow of arrows.filter((a) => a.group && a.links.length > 1).sort((a, b) => long(a) - long(b))) {
     const spots = along(arrow.points);
     const free = (spot) => !names.some((r) => meets(countBox(spot.at, arrow.links.length), r));
     const alone = (spot) => free(spot) && !arrows.some((other) => other !== arrow && crosses(other, countBox(spot.at, arrow.links.length)));

@@ -29,8 +29,25 @@ test('the busy map shows at most 15 arrows inside the product at rest', () => {
   assert.ok(inProduct.length <= 15, `${inProduct.length} arrows`);
 });
 
+// Invented maps by the hundred, always the same ones: groups, also in groups, and lines between any two.
+function inventedMaps(count) {
+  let seed = 7;
+  const next = (below) => (seed = (seed * 48271) % 2147483647) % below;
+  return Array.from({ length: count }, () => {
+    const parts = 4 + next(14);
+    const outside = next(3);
+    return mapOf(...Array.from({ length: parts }, (_, i) => {
+      const holder = i > outside && next(3) ? outside + next(i - outside) : null;
+      const place = i < outside ? `${next(2) ? 'left' : 'right'}, outside` : holder === null ? 'middle' : `middle, in P${holder}`;
+      return part(`P${i}`, `place: ${place}`, ...Array.from({ length: next(4) }, () => `to P${next(parts)}: x`));
+    }));
+  });
+}
+const ALL = [...MAPS, ...inventedMaps(300)];
+
 test('every line of the map is in exactly one arrow or counted inside its group, and the numbers add up', () => {
-  for (const map of MAPS) {
+  // The invented maps hold groups in groups, and more than one line between the same two parts of one group.
+  for (const map of ALL) {
     const d = draw(map);
     const within = (link) => d.frames.has(unitOf(map, link.from)) && unitOf(map, link.from) === unitOf(map, link.to);
     for (const link of map.links) assert.equal(d.arrows.filter((a) => a.links.includes(link)).length, within(link) ? 0 : 1, `${link.from} -> ${link.to}`);
@@ -79,22 +96,6 @@ test('a map without groups is drawn at rest as it was', () => {
     'stock stock 405,204 420,204 420,258 317,258 317,250',
   ]);
 });
-
-// Invented maps by the hundred, always the same ones: groups, also in groups, and lines between any two.
-function inventedMaps(count) {
-  let seed = 7;
-  const next = (below) => (seed = (seed * 48271) % 2147483647) % below;
-  return Array.from({ length: count }, () => {
-    const parts = 4 + next(14);
-    const outside = next(3);
-    return mapOf(...Array.from({ length: parts }, (_, i) => {
-      const holder = i > outside && next(3) ? outside + next(i - outside) : null;
-      const place = i < outside ? `${next(2) ? 'left' : 'right'}, outside` : holder === null ? 'middle' : `in P${holder}`;
-      return part(`P${i}`, `place: ${place}`, ...Array.from({ length: next(4) }, () => `to P${next(parts)}: x`));
-    }));
-  });
-}
-const ALL = [...MAPS, ...inventedMaps(300)];
 
 test('no arrow runs through the group it ends on', () => {
   for (const [i, map] of ALL.entries()) {

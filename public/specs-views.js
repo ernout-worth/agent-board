@@ -171,7 +171,8 @@ function looksOf(map, c, modules, frames, marks, says, points, whole) {
   return (slug) => {
     const p = bySlug.get(slug);
     const [kind, kindWords] = kindOf(p, modules, frames);
-    const talks = map.parts.filter((o) => o !== p && map.links.some((l) => (l.from === slug && l.to === o.slug) || (l.to === slug && l.from === o.slug))).map((o) => o.name);
+    // The parts pointing counts: for a frame also those that what it holds has a line with.
+    const talks = map.parts.filter((o) => points.get(slug).near.has(o.slug)).map((o) => o.name);
     const about = c.plain(firstSentence(p.about));
     const mark = marks?.mark(slug) ?? '';
     const where = (value) => slugsWhere(points, (m) => m.mark(slug) === value);
@@ -220,7 +221,10 @@ function wordsHtml(map, c) {
 function madeView(map, c, { places, modules, marks }) {
   const outside = new Set(map.parts.filter((p) => p.outside).map((p) => p.slug));
   const inside = (road) => !outside.has(road.a) && !outside.has(road.b);
-  const lines = places.roads.filter(inside).length;
+  // What the numbers in the drawing add up to: those on the arrows of a group count each line, those inside a frame
+  // too, and an arrow without a number is one.
+  const lines = places.arrows.filter(inside).reduce((sum, a) => sum + (a.group ? a.links.length : 1), 0)
+    + [...places.inside.values()].reduce((sum, n) => sum + n, 0);
   // Counted as they are seen: a frame that is no module is a group, not one of the parts.
   const inner = map.parts.filter((p) => !p.outside && (modules.has(p.slug) || !places.frames.has(p.slug)));
   const groups = map.parts.length - outside.size - inner.length;

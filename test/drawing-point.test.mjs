@@ -131,3 +131,31 @@ test('a view that does not show the whole product keeps its own lines, and point
   assert.deepEqual(drawn, places.roads.filter(mine));
   assert.deepEqual(look(places.roads.find((r) => r.a === 'calendar' && r.b === 'intake')).data, { strong: 'calendar', gone: '', else: 'd-calm' });
 });
+
+const pageOf = (text) => specsHtml({ id: 'x', name: 'X', repo: 'a/b', epics: [], cards: [], docs: [], map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: {} });
+
+test('for every part and group, what a block says it talks to is as many as the line above says', () => {
+  const blocks = [...page({}).matchAll(/<button [^>]*data-says="([^"]*)"[^>]*>(.*?)<\/button>/gs)];
+  assert.equal(blocks.length, MAP.parts.length);
+  for (const [, says, inside] of blocks) {
+    const named = /<span class="d-talks">Talks to(?:: ([^<]*)| no other part)</.exec(inside)[1]?.split(', ').length ?? 0;
+    assert.equal(named, Number(/ talks to (\d+) part/.exec(says)?.[1] ?? 0), says);
+  }
+});
+
+test('the number of lines above the drawing is what the numbers in the drawing add up to', () => {
+  const added = (html) => {
+    const numbers = [...html.matchAll(/<li class=""[^>]*><span aria-hidden="true">(\d+)</g)].map((m) => Number(m[1]));
+    const inside = [...html.matchAll(/<span class="d-inside">, (\d+) line/g)].map((m) => Number(m[1]));
+    // An arrow at rest that carries no number is one.
+    const bare = (html.match(/class="d-road "/g) ?? []).length - numbers.length;
+    return [...numbers, ...inside].reduce((sum, n) => sum + n, bare);
+  };
+  const said = (html) => Number(/ and the (\d+) lines between them/.exec(html)[1]);
+  assert.equal(said(page({})), 34);
+  assert.equal(added(page({})), 34);
+  // Two lines between two parts that are in no group are one arrow without a number, and count once, as before.
+  const loose = pageOf('# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop\n- to Desk: a\n\n## Desk\nHelps.\n- place: middle\n- to Stock: b\n- from Stock: c\n\n## Stock\nKeeps.\n- place: middle\n');
+  assert.equal(said(loose), 2);
+  assert.equal(added(loose), 2);
+});

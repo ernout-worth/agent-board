@@ -58,8 +58,18 @@ function mouseOn(next) {
 
 // A finger does not point: a tap puts the part in the middle.
 globalThis.document?.addEventListener('pointerover', (e) => {
-  if (e.pointerType !== 'touch') mouseOn(partAt(e.target));
+  // While the page changes into a new one (a view transition) the whole document lies under the mouse: that is not
+  // leaving a part. Leaving the page is `pointerleave`.
+  if (e.pointerType !== 'touch' && e.target !== document.documentElement) mouseOn(partAt(e.target));
 });
+// A redraw gives each part a new element, and the browser does not always say that the mouse is on it again.
+const view = globalThis.document?.getElementById?.('view');
+if (view && globalThis.MutationObserver) {
+  new MutationObserver(() => {
+    if (mouse && !mouse.isConnected) mouse = document.getElementById(mouse.id)?.closest('.d-draw [data-choose-part]') ?? null;
+    show();
+  }).observe(view, { childList: true });
+}
 globalThis.document?.documentElement?.addEventListener('pointerleave', () => mouseOn(null));
 globalThis.document?.addEventListener('focusin', (e) => {
   if (focused !== e.target.id) put.delete(focused);
