@@ -143,6 +143,17 @@ test('where a button lands: a marked part keeps the view it asks for, a shown li
   assert.equal(choiceIn(map, { view: 'when', flow: 'order' }).flow, 0);
 });
 
+test('in the drawing every part has the place it has in "What is it made of?", in every flow and with a part marked', () => {
+  const spots = (html) => [...drawing(html).matchAll(/id="(part-[^"]*)"[^>]*? style="([^"]*)"/g)].map((m) => `${m[1]} ${m[2]}`);
+  for (const text of [busyText, largeText]) {
+    const map = parseMap(text);
+    const made = spots(page(text, { view: 'made' }));
+    assert.ok(made.length >= map.parts.length);
+    for (const flow of map.flows) assert.deepEqual(spots(page(text, { flow: flowKey(map, flow), mark: map.parts[0].slug })), made, flow.title);
+    assert.deepEqual(spots(page(text, { flow: 'in no flow' })), made);
+  }
+});
+
 test('under the drawing every line of the map stands in words', () => {
   assert.match(viewOf(page(busyText, {})), /<div class="s-under"><details class="rest d-words"/);
 });
