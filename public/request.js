@@ -12,12 +12,12 @@ const WITHDRAWN = 'withdrawn|ingetrokken|superseded|vervangen|deprecated';
 const MONTH = '(?:january|february|march|april|may|june|july|august|september|october|november|december|januari|februari|maart|mei|juni|juli|augustus|oktober)';
 const DATE = String.raw`(?:\d{4}-\d\d-\d\d|\d{1,2}[-./]\d{1,2}[-./]\d{4}|\d{1,2} ${MONTH} \d{4}|${MONTH} \d{1,2},? \d{4})`;
 const FORM = String.raw`(?:(?:(?:on|op) )?${DATE}|\((?:(?:on|op) )?${DATE}\)|(?:by|door|supersedes) ADR[- ]?\d+)`;
-const KNOWN = new RegExp(String.raw`^(?:(${HOLDS})|(${WITHDRAWN}))(?:(?:, *| +)${FORM})*\.?$`, 'i');
+const KNOWN = new RegExp(String.raw`^(?:(${HOLDS})|(${WITHDRAWN}))(?:(?:,? *[-–—:] *|, *| +)${FORM})*\.?$`, 'i');
 
 /** 'holds', 'withdrawn', or null when the board is not sure (or there is no status): then the card shows the words of the file. */
 export function statusKind(status) {
-  // A link counts as its words, and a comment is not part of the status.
-  const said = String(status ?? '').replace(/<!--.*?-->/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim();
+  // A link counts as its words. A comment and a line break at the end are not part of the status.
+  const said = String(status ?? '').replace(/<!--.*?(-->|$)/g, '').replace(/\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1').replace(/(?:\\|<br *\/?>)\s*$/i, '').trim();
   const found = KNOWN.exec(said);
   return !found ? null : found[1] ? 'holds' : 'withdrawn';
 }

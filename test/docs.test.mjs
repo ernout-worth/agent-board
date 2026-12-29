@@ -249,6 +249,23 @@ test('a status under its own heading is read, and is not the description', () =>
   assert.equal(summaryOf('# T\n\nStatus: Proposed\n\n## Status\n\nIt waits for a second look.'), 'It waits for a second look.');
 });
 
+test('a `Status:` line in a comment or a code block does not hide the heading, and a date line under it is passed over', () => {
+  for (const hidden of ['<!--\nStatus: Proposed | Accepted\n-->', '```yaml\nstatus: active\n```']) {
+    const file = `# T\n\n## Status\n\n${hidden}\nAccepted\n\n## Context\n\nText.`;
+    assert.deepEqual([statusOf(file), summaryOf(file)], ['Accepted', 'Text.'], hidden);
+  }
+  const dated = '# T\n\n## Status\n\nDate: 2026-01-01\n\nAccepted\n\n## Context\n\nText.';
+  assert.deepEqual([statusOf(dated), summaryOf(dated)], ['Accepted', 'Text.']);
+  // Without a heading, what was read before is still read.
+  assert.equal(statusOf('# T\n\n<!--\nStatus: Proposed\n-->\nText.'), 'Proposed');
+});
+
+test('a dash or colon before a date, and markup at the end that nobody sees, keep the mark', () => {
+  for (const s of ['Accepted - 2026-01-31', 'Accepted — 2026-01-31', 'Accepted: 2026-01-31', 'Accepted, – 31 January 2026', 'Accepted\\', 'Accepted<br>', 'Accepted <br/>', 'Accepted <!-- still to']) assert.equal(statusKind(s), 'holds', s);
+  for (const s of ['Superseded by [ADR-7][1]', 'Withdrawn: 2026-01-31']) assert.equal(statusKind(s), 'withdrawn', s);
+  for (const s of ['Accepted - no', 'Accepted: ', 'Accepted -', 'Accepted <br> not']) assert.equal(statusKind(s), null, s);
+});
+
 test('the link of a card is described by its mark, and a card without one has no such reference', () => {
   const described = (file, requests) => {
     const html = oneCard(file, requests);

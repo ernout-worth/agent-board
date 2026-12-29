@@ -44,22 +44,29 @@ function underHeading(lines) {
   let below = false;
   for (const [i, line] of lines.entries()) {
     const t = line.trim();
-    if (/^(```|~~~)/.test(t)) { if (below) return -1; fence = !fence; continue; }
+    if (/^(```|~~~)/.test(t)) { fence = !fence; continue; }
     if (fence || (below && !t)) continue;
+    if (below && /^[*_]*(Date|Datum)[*_]*[ \t]*:/i.test(t)) continue;
     if (below) return /^(#{1,6}\s|\||[-*_]{3,}$)/.test(t) ? -1 : i;
     below = /^##[ \t]+Status[ \t#]*$/i.test(line);
   }
   return -1;
 }
 
+/** The lines outside code blocks: what a reader sees as text. */
+const outsideCode = (lines) => {
+  let fence = false;
+  return lines.filter((l) => (/^\s*(```|~~~)/.test(l) ? (fence = !fence, false) : !fence)).join('\n');
+};
+/** The index of the status under `## Status`, or -1 when there is none or the text has a `Status:` line. One in a comment or a code block does not count against the heading. */
+const headingStatus = (lines) => (STATUS_LINE.test(outsideCode(lines)) ? -1 : underHeading(lines));
+
 /** The `Status:` line, otherwise the first line under `## Status`, without the `*` or `_` around it. */
 export function statusOf(text) {
   if (!text) return null;
-  let found = text.match(STATUS_LINE)?.[1];
-  if (found === undefined) {
-    const lines = linesOf(text);
-    found = lines[underHeading(lines)]?.trim().replace(/^([-*+>]|\d+[.)])\s+/, '');
-  }
+  const lines = linesOf(text);
+  const at = headingStatus(lines);
+  const found = at < 0 ? text.match(STATUS_LINE)?.[1] : lines[at].trim().replace(/^([-*+>]|\d+[.)])\s+/, '');
   return found?.replace(/[*_]/g, '').trim() || null;
 }
 
@@ -80,7 +87,7 @@ export function summaryOf(text) {
   if (!text) return null;
   const lines = linesOf(text);
   // A status under its own heading is not the description. A `Status:` line is dropped further on, as a `Key: value` line.
-  const status = STATUS_LINE.test(text) ? -1 : underHeading(lines);
+  const status = headingStatus(lines);
   if (status >= 0) lines[status] = '';
   const title = lines.findIndex((l) => /^# +\S/.test(l));
   let fence = false;
