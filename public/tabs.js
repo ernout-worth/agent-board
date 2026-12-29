@@ -12,7 +12,7 @@ export const TABS = [
   { name: 'Home', screens: [{ id: 'home', name: 'Home', has: always }] },
   { name: 'Context', screens: [{ id: 'specs', name: 'Specs', has: always }, docScreen('adr', 'ADR'), docScreen('design', 'Design system'), docScreen('security', 'Security', false)] },
   { name: 'Board', screens: [{ id: 'board', name: 'Tickets', has: always }, { id: 'stories', name: 'Stories', has: always }] },
-  { name: 'Input', screens: [{ id: 'feedback', name: 'Feedback', has: (d) => d.feedback }] },
+  { name: 'Input', screens: [{ id: 'feedback', name: 'Input', has: (d) => d.feedback }] },
   { name: 'Designs', screens: [{ id: 'designs', name: 'Designs', has: (d) => d.designs?.length }] },
   { name: 'Tests & releases', alone: true, screens: [{ id: 'tests', name: 'Tests', has: (d) => d.tests }, { id: 'releases', name: 'Releases', has: (d) => d.releases }] },
 ];
