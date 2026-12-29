@@ -94,6 +94,16 @@ test('a broken file, a folder in its place, a changed file and a removed file ea
   for (const [i, words] of [/not valid JSON/, /does not say "paused"/, /EISDIR/, /changed outside the board/, /removed outside the board/].entries()) assert.match(notices[i], words);
 });
 
+test('a Play that itself finds the file changed outside the board is refused once', async (t) => {
+  const root = await inFolder(t);
+  const pauses = createPauses({ root });
+  await pauses.set('shop', true);
+  await put(root, { paused: false, changedAt: later(9) });
+  await assert.rejects(pauses.set('shop', false), /was changed outside the board, so the project is on pause\. Press Play again/);
+  assert.deepEqual([(await pauses.look('shop')).paused, (await saved(root, 'shop')).paused], [true, true]);
+  assert.equal(await pauses.set('shop', false), 'Playing again.');
+});
+
 test('a pause that can’t be saved counts at once and is saved later, and a Play that can’t be saved leaves the project on pause', canLock, async (t) => {
   const root = await inFolder(t);
   await mkdir(dirOf(root), { recursive: true });
@@ -307,9 +317,13 @@ test('`start` refuses every role on pause and when the file can’t be read, and
   await refused(/Invented is on pause since \d\d:\d\d, so nothing starts\. Only the user can press Play, on the board\./);
   const status = (await b.team('status', 'p')).stdout;
   assert.match(status, /^On pause since \d\d:\d\d: start nothing and send nothing on\./);
-  assert.match((await b.team('open', 'p')).stdout, /^On pause since \d\d:\d\d: start nothing and send nothing on\./);
+  const opened = (await b.team('open', 'p')).stdout;
+  assert.match(opened, /^On pause since \d\d:\d\d: start nothing and send nothing on\./);
+  assert.equal(opened.match(/start nothing and send nothing on/g).length, 1, opened);
   await writeFile(join(b.data, 'auto-merge', 'pause.json'), '{ half');
   await refused(/Invented is on pause, so nothing starts\. Only the user can press Play, on the board\. The board can’t read/);
+  // The board reads the change first, so this Play is not the one that finds it.
+  await b.get();
   await b.pause(false);
   assert.ok((await b.team('start', 'scrum', 'p')).stdout.length);
 });
@@ -380,6 +394,28 @@ test('a click on Pause while `watch` is reading GitHub holds back what it found'
   assert.deepEqual([out, watch.exitCode], ['', null]);
 });
 
+test('a click on Pause while `watch` is still reading a later project holds back the earlier one too', async (t) => {
+  const b = await running(t, { files: { 'briefs/shop.md': '# Shop\nStatus: draft\n', 'answers/shop/1.json': { n: 1, question: 'Which colour?', choice: 'Green', status: 'new', at: later() } } });
+  const config = JSON.parse(await readFile(join(b.dir, 'config.json'), 'utf8'));
+  config.projects.push({ id: 'q', name: 'Other', code: 'Q1CD', repo: 'o/r' });
+  await writeFile(join(b.dir, 'config.json'), JSON.stringify(config));
+  await mkdir(join(b.dir, 'data', 'q', 'fixes'), { recursive: true });
+  await writeFile(join(b.dir, 'data', 'q', 'fixes', '5.json'), JSON.stringify({ pr: 5, headSha: SHA, status: 'new', kind: 'reviewed', requestedAt: later() }));
+  await b.fake.set({ slow: 3000 });
+  const before = (await b.fake.calls()).length;
+  const watch = spawn(process.execPath, ['team.mjs', 'watch'], { cwd: b.dir, env: b.env });
+  t.after(() => watch.kill());
+  let out = '';
+  watch.stdout.on('data', (c) => (out += c));
+  const ended = new Promise((resolve) => watch.on('exit', resolve));
+  // GitHub is asked for the second project only, so the first one is read by now.
+  await until(async () => (await b.fake.calls()).slice(before).length, 'watch reads GitHub');
+  await b.pause(true);
+  assert.equal(await ended, 0);
+  assert.match(out, /pulls?\/5|PR #5/);
+  assert.doesNotMatch(out, /Which colour/);
+});
+
 /* ---------- the page ---------- */
 const PAUSED = { paused: true, since: '2030-01-01T12:00:00.000Z', changedAt: '2030-01-01T12:00:00.000Z', notice: null };
 const PLAYS = { paused: false, since: null, changedAt: null, notice: null };
@@ -404,6 +440,9 @@ test('Overview has the button and the mark for a project with work, one without 
   assert.match(at('work'), /On pause since[\s\S]*>Play</);
   assert.match(html, /<li><a href="#\/quiet\/home">quiet<\/a> <button[^>]*>Pause</);
   assert.match(at('bad'), /On pause since[\s\S]*>Play</);
+  const broken = { ...PAUSED, notice: 'It <broke>.' };
+  const said = overviewHtml({ projects: [part('work', broken, { specQuestions: 1 }), part('quiet', broken), part('bad', broken, { error: 'Gone.' })] });
+  assert.equal(said.match(/It &lt;broke&gt;\./g).length, 3, said);
 });
 
 // The page itself (public/app.js) with a made-up browser.
@@ -436,6 +475,24 @@ test('the button and the line are there on every tab of the project on pause, an
   t.after(() => {
     for (const [k, d] of Object.entries(before)) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k];
   });
+  const clicks = [];
+  fake.document.addEventListener = (type, fn) => type === 'click' && clicks.push(fn);
+  const posted = [];
+  const answer = fake.fetch;
+  fake.fetch = async (url, options) => {
+    if (options?.method !== 'POST') return answer(url);
+    posted.push(url);
+    return new Promise(() => {});
+  };
+  globalThis.fetch = fake.fetch;
+  // A fresh copy of the module, so it listens to this document.
+  await import('../public/pause.js?clicks');
+  const press = (id) => clicks.forEach((fn) => fn({ target: { closest: () => ({ dataset: { pause: id, paused: 'true' } }) } }));
+  press('a');
+  press('a');
+  press('b');
+  assert.deepEqual(posted, ['/api/projects/a/pause', '/api/projects/b/pause'], 'once per project, and one does not hold up another');
+  globalThis.fetch = answer;
   await import('../public/app.js');
   const go = async (hash) => {
     location.hash = hash;

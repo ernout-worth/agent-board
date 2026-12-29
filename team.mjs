@@ -113,10 +113,10 @@ async function main() {
   };
 
   // `mistakes` and `setup` off: `open` names them itself.
-  const status = async (project, board, { mistakes = true, setup = true } = {}) => {
+  const status = async (project, board, { mistakes = true, setup = true, pauseSaid = false } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -136,7 +136,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await readProject(project, here, { setup: true });
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false, setup: false }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup, pause: board.pause }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) ? await status(project, board, { mistakes: false, setup: false, pauseSaid: true }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup, pause: board.pause }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const board = rest[1] ? null : await readProject(project, here);
@@ -394,14 +394,16 @@ async function main() {
       return true;
     };
     for (;;) {
-      const found = [];
+      const read = [];
       for (const project of watched) {
         if (await held(project)) continue;
         const theirs = [];
-        for (const read of readers) theirs.push(...(await read(project)));
-        // A click on Pause while GitHub was being read counts too.
-        if (!(await held(project))) found.push(...theirs);
+        for (const reader of readers) theirs.push(...(await reader(project)));
+        read.push({ project, theirs });
       }
+      // Looked at once more when all are read: a click on Pause while GitHub was being read counts, also for one read earlier.
+      const found = [];
+      for (const { project, theirs } of read) if (theirs.length && !(await held(project))) found.push(...theirs);
       if (found.length) return console.log(JSON.stringify(found, null, 2));
       await new Promise((r) => setTimeout(r, 2000));
     }

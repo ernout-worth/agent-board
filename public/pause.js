@@ -23,12 +23,12 @@ export function pauseLineHtml(d, now) {
   return `<p class="pause-line">${pauseMarkHtml(pause, now)} Nothing new starts. What an agent is doing now it finishes. What you choose is kept until Play, and you can still merge.${waits(d.auto)}${pause.notice ? ` ${esc(pause.notice)}` : ''}</p>`;
 }
 
-// Not `disabled`: a button that is disabled loses the keyboard.
-let busy = false;
+// The projects a click is on its way for. Not `disabled`: a button that is disabled loses the keyboard.
+const busy = new Set();
 async function click(button) {
-  if (busy) return;
-  busy = true;
   const { pause: id, paused } = button.dataset;
+  if (busy.has(id)) return;
+  busy.add(id);
   try {
     const res = await fetch(`/api/projects/${id}/pause`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paused: paused === 'true' }) });
     $('said').textContent = res.ok ? (await res.json()).message : await res.text();
@@ -36,7 +36,7 @@ async function click(button) {
     if (!(e instanceof TypeError)) throw e;
     $('said').textContent = 'The board’s server did not answer. Reload the page to see whether it went through.';
   } finally {
-    busy = false;
+    busy.delete(id);
   }
   await hooks.load();
   await hooks.overview();

@@ -80,6 +80,7 @@ export function createPauses({ root, demo = false, now = () => new Date() }) {
   async function check(id) {
     const { value, why } = await read(id);
     let entry = projects.get(id);
+    if (entry) entry.changed = false;
     if (!entry) {
       entry = value === null ? { paused: true, changedAt: stamp(), notice: unreadNotice(id, why) } : { paused: value?.paused ?? false, changedAt: value?.changedAt ?? null, notice: null };
       Object.assign(entry, { seen: markOf(value), unsaved: false, said: null });
@@ -90,6 +91,7 @@ export function createPauses({ root, demo = false, now = () => new Date() }) {
       const what = value === null ? `The board can’t read ${pathOf(id)} (it ${why})` : `${pathOf(id)} was ${value === undefined ? 'removed' : 'changed'} outside the board`;
       if (!entry.paused) entry.changedAt = stamp();
       entry.paused = true;
+      entry.changed = true;
       // Kept for the next look, which would otherwise see the same change again.
       entry.seen = markOf(value);
       entry.said = `${what}, ${stays}`;
@@ -115,6 +117,8 @@ export function createPauses({ root, demo = false, now = () => new Date() }) {
         if (entry.unsaved) throw new Refused(`On pause. ${entry.notice}`);
         return 'On pause.';
       }
+      // A Play that itself finds the change would play before the user has read of it.
+      if (entry.changed) throw new Refused(`${entry.notice} Press Play again if you still want it.`);
       const next = { paused: false, changedAt: entry.paused ? stamp() : entry.changedAt ?? stamp() };
       try {
         await save(id, entry, next);
