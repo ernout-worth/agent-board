@@ -59,7 +59,7 @@ test('the only part on its place, a group, a part outside and a part without a p
   assert.match(alone, /only Alone runs here/);
   assert.match(alone, /It talks to no other part here\./);
   const group = words(page('office'));
-  assert.match(group, /Office does not run in one place: its 5 parts are on 2 places, and of 1 the map does not say it\./);
+  assert.match(group, /Office does not run in one place: 4 of its 5 parts are on 2 places; of 1 the map does not say it\./);
   assert.match(group, /Web server 3 parts of Office .*Shop floor 1 part of Office .*Not known 1 part of Office Scanner/);
   assert.match(words(page('bank')), /Stands outside X, so it does not run on a place of ours\./);
   const unknown = words(page('scanner'));
@@ -80,4 +80,10 @@ test('a group of one part, and a group whose parts have no place, are said right
   const none = mapOf(part('Office', 'place: middle'), part('Till', 'place: in Office'), part('Store', 'place: middle', 'runs: Desk'));
   assert.match(words(page('office', none)), /Not known The map does not say where the parts of Office run/);
   assert.doesNotMatch(words(page('office', none)), /0 places/);
+});
+
+test('a group with one known place and a part without one is not said to run on more than one', () => {
+  const text = mapOf(part('Office', 'place: middle'), part('Till', 'place: in Office', 'runs: Desk'), part('Stock', 'place: in Office'));
+  assert.match(words(page('office', text)), /1 of its 2 parts runs on Desk; of 1 the map does not say it\./);
+  assert.doesNotMatch(words(page('office', text)), /does not run in one place/);
 });

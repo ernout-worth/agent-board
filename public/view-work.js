@@ -30,6 +30,8 @@ export function workOf(d, map) {
       const tickets = cards.filter(names);
       found.set(slug, {
         questions: asked.filter((q) => q.parts.includes(slug)),
+        // Any question of the map for this part, also one Home does not count: then the words don't say there is none.
+        open: map.questions.some((q) => q.parts.includes(slug)),
         waiting: rows.filter((c) => together(c).some(names)),
         making: tickets.filter((c) => MAKING.includes(c.column) && !forYou.has(c.id)),
         tickets: tickets.length,
@@ -56,7 +58,7 @@ function saysHtml(work, w) {
   if (work.unread) return markHtml('later', 'Not known');
   if (!work.modules) return 'Tickets not known';
   if (w.tickets) return w.done === w.tickets ? `All ${many(w.tickets, 'ticket')} done` : `${w.done} of ${many(w.tickets, 'ticket')} done`;
-  return 'No ticket or question';
+  return w.open ? 'Nothing waits for you' : 'No ticket or question';
 }
 
 const UNREAD = 'The board could not read everything just now, so there may be more work than it shows.';
@@ -102,7 +104,7 @@ export function aboveHtml(map, c, part) {
     w.waiting.length && toWork(markHtml('you', waits(w.waiting.length, 'ticket'))),
     w.making.length && toWork(markHtml('making', `${many(w.making.length, 'ticket')} being made`)),
   ].filter(Boolean);
-  if (!said.length && !work.unread && work.modules) said.push('<span class="muted">No question and no ticket going on</span>');
+  if (!said.length && !work.unread && work.modules) said.push(`<span class="muted">${w.open ? 'Nothing waits for you here, and no ticket is going on' : 'No question and no ticket going on'}</span>`);
   const not = work.unread ? `${markHtml('later', 'Not known')} ${UNREAD}` : work.modules ? '' : `${markHtml('later', 'Not known')} ${NO_MODULES}`;
   return `<div class="pr-above">${said.length ? `<p>${said.join(' ')}</p>` : ''}${not ? `<p class="muted">${not}</p>` : ''}</div>`;
 }

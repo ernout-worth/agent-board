@@ -107,3 +107,15 @@ test('a ticket for the whole product is not one that names no part', () => {
   const whole = card('w', 'ready', [], { parts: { parts: [], whole: true, unknown: [] } });
   assert.equal(workOf(project({ cards: [...CARDS, whole] }), parseMap(TEXT)).loose, 1);
 });
+
+test('a question you answered no longer counts, as on Home, and the words do not say there is none', () => {
+  const requests = [{ n: 1, kind: 'answer', tab: 'specs', question: 'Till: Which <coins>?', state: 'taken' }];
+  const d = project({ cards: [], requests });
+  assert.equal(workOf(d, parseMap(TEXT)).of('till').questions.length, 0);
+  assert.equal(waitingOf(d).length, 0);
+  const specs = (at) => specsHtml(d, { project: 'x', view: 'specs' }, null, { ...ui, requests, at });
+  assert.match(block(specs({ view: 'work' }), 'till'), /Nothing waits for you/);
+  assert.match(above(specs({ view: 'io', part: 'till' })), /Nothing waits for you here, and no ticket is going on/);
+  assert.doesNotMatch(above(specs({ view: 'io', part: 'till' })), /No question/);
+  assert.match(above(specs({ view: 'io', part: 'stock' })), /No question and no ticket going on/);
+});

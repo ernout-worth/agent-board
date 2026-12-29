@@ -64,9 +64,14 @@ function groupHtml(map, c, part, slugs) {
   const known = groups.filter(([runs]) => runs);
   const unknown = groups.find(([runs]) => !runs)?.[1].length ?? 0;
   if (!known.length) return notKnownHtml(map, `the parts of ${esc(part.name)} run`, esc(part.name));
-  const head = !unknown && known.length === 1
-    ? `${slugs.length === 1 ? 'Its one part runs' : `All its ${slugs.length} parts run`} on ${esc(known[0][0])}.`
-    : `${esc(part.name)} does not run in one place: its ${many(slugs.length, 'part')} are on ${many(known.length, 'place')}${unknown ? `, and of ${unknown} the map does not say it` : ''}.`;
+  // "Not in one place" is said only when the map names two: of a part without a place nothing is guessed.
+  const placed = slugs.length - unknown;
+  const some = unknown ? `${placed} of its ${many(slugs.length, 'part')}` : `its ${many(slugs.length, 'part')}`;
+  const rest = unknown ? `; of ${unknown} the map does not say it` : '';
+  const head = known.length > 1
+    ? `${esc(part.name)} does not run in one place: ${some} are on ${many(known.length, 'place')}${rest}.`
+    : unknown ? `${some} ${placed === 1 ? 'runs' : 'run'} on ${esc(known[0][0])}${rest}.`
+      : `${slugs.length === 1 ? 'Its one part runs' : `All its ${slugs.length} parts run`} on ${esc(known[0][0])}.`;
   const frame = ([runs, some]) => `<li class="pr-place"><h3>${runs ? esc(runs) : 'Not known'}</h3><p class="muted">${many(some.length, 'part')} of ${esc(part.name)}</p><ul class="pr-parts">${
     some.map((s) => `<li class="pr-part">${c.who(map.parts.find((p) => p.slug === s), `part-group-${s}`)}</li>`).join('')}</ul></li>`;
   return `<p>${head}</p><ul class="pr-places">${groups.map(frame).join('')}</ul>`;
