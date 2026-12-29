@@ -168,8 +168,8 @@ test('the text of a line is escaped once', () => {
 test('two flows whose names give the same key can each be read', () => {
   const text = `# Return\n1. **One.** a\n\n# Return?\n2. **Two.** b\n\n# Parts\n\n${part('Cart', 'place: middle')}`;
   const at = (flow) => specsHtml({ ...d, map: { text, base: null } }, { project: 'x', view: 'specs' }, null, { ...ui, at: { view: 'when', flow } });
-  assert.match(at('return'), /<h3>Return<\/h3>/);
-  assert.match(at('return.1'), /<h3>Return\?<\/h3>/);
+  assert.match(at('return'), /<h3 id="flow-title" tabindex="-1">Return, step by step<\/h3>/);
+  assert.match(at('return.1'), /<h3 id="flow-title" tabindex="-1">Return\?, step by step<\/h3>/);
   assert.match(at('return'), /data-specs-flow="return.1"/);
 });
 

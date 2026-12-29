@@ -975,8 +975,8 @@ button.small { padding: .05rem .5rem; font-size: .87rem; }
 .v-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; background: var(--paper); border-radius: 12px; padding: .7rem 1.1rem; overflow-wrap: break-word; }
 .v-is { flex: 1 1 22rem; min-width: 0; }
 button.v-waits { background: var(--amber-bg); color: var(--amber); }
-.v-switch > .part-filter, .v-pick > .part-filter { display: none; }
-.v-switch .seg, .v-pick .seg { flex-wrap: wrap; }
+.v-switch > .part-filter { display: none; }
+.v-switch .seg { flex-wrap: wrap; }
 .v-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 .v-main.v-with { grid-template-columns: minmax(0, 1fr) 25rem; }
 /* After the two columns, or the panel stays next to the view in a narrow window. */
@@ -984,13 +984,10 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .v-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; margin-top: .8rem; overflow-wrap: break-word; }
 .m-page .v-steps, .m-page .v-code { display: grid; gap: .6rem; }
 .v-steps > li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); gap: .65rem; }
-.v-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
 @media (max-width: 760px) {
-  .v-switch .seg, .v-pick .seg { display: none; }
-  .v-switch > .part-filter, .v-pick > .part-filter { display: flex; }
+  .v-switch .seg { display: none; }
+  .v-switch > .part-filter { display: flex; }
 }
-.v-pick.v-long .seg { display: none; }
-.v-pick.v-long > .part-filter { display: flex; }
 
 /* The comparison with the baselines, under the attacks (public/baselines-view.js). */
 .baselines { display: grid; gap: .6rem; min-width: 0; overflow-wrap: anywhere; }

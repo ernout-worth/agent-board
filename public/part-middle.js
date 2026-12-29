@@ -4,22 +4,11 @@
 // A new view about one part (AB-229, AB-230): add it to PART_VIEWS in public/specs-views.js, and a line in BODY here
 // with a function `(map, c, part, places) -> HTML`. A button in it goes anywhere with `data-specs-go="<address>"`.
 import { esc } from './markdown.js';
-import { miniHtml, setOf, stepsOf } from './specs-panel.js';
 import { runsOfOne } from './part-runs.js';
+import { whenOfPart } from './part-when.js';
+import { miniHtml, setOf } from './specs-panel.js';
 import { ioOfPart } from './view-io.js';
 import { aboveHtml } from './view-work.js';
-
-/** Until AB-229: the flows of the part with the name of each of its steps. The step the address names stands out. */
-function whenOfPart(map, c, part) {
-  const flows = map.flows.map((flow) => {
-    const steps = stepsOf(map, part.slug, flow).map(({ step, at }) => {
-      const on = step === c.step;
-      return `<li${on ? ' class="io-step" id="chosen-step" tabindex="-1" aria-current="step"' : ''}>Step ${at + 1} of ${flow.steps.length}: ${c.plain(step.title)}</li>`;
-    });
-    return steps.length ? `<li><h3>${esc(flow.title)}</h3><ul class="m-plain">${steps.join('')}</ul></li>` : '';
-  }).join('');
-  return flows ? `<ul class="io-flows">${flows}</ul>` : '<p class="muted">It takes part in no flow.</p>';
-}
 
 const BODY = { io: ioOfPart, when: whenOfPart, runs: runsOfOne };
 

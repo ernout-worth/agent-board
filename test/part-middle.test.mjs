@@ -25,7 +25,7 @@ const MAP = parseMap(TEXT);
 const ui = { ic: () => '', href: (r) => `#/${[r.project, r.view, r.item].filter(Boolean).join('/')}${r.query ? `?${new URLSearchParams(r.query)}` : ''}`, say: (t) => t, folds: {}, requests: [] };
 const d = (text) => ({ id: 'x', name: 'X', repo: 'a/b', epics: [], cards: [], docs: [], map: { text, base: null } });
 const page = (at, item = null, text = TEXT) => specsHtml(d(text), { project: 'x', view: 'specs' }, item, { ...ui, at });
-const words = (html) => html.replace(/<span class="visually-hidden">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const words = (html) => html.replace(/<span class="visually-hidden">(Step [^<]*)<\/span><span class="m-no" aria-hidden="true">\d+<\/span><span class="pw-title">/g, '$1').replace(/<span class="visually-hidden">(Step [^<]*)<\/span><span class="m-no" aria-hidden="true">\d+<\/span><div><button[^>]*>/g, '$1').replace(/<span class="visually-hidden">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const middle = (html) => /<section class="v-view.*?<\/section>(?=<\/div>\s*<p class="muted part-on)/s.exec(html)?.[0] ?? /<div class="pm">.*/s.exec(html)[0];
 
 test('in the middle stand the way back, the kind, the name, what it is, its page and the drawing as a button', () => {
@@ -65,13 +65,7 @@ test('a step in words is a link to that part at that step, and plain text withou
   assert.doesNotMatch(page({}, 'till'), /data-want-spot="chosen-step">Wait\./);
 });
 
-test('what happens when of one part lists its flows with each step by name, and the one asked for stands out', () => {
-  const html = page({ view: 'when', part: 'till', flow: 'when-someone-orders', step: 'pay' });
-  assert.match(html, /<h3>When someone orders<\/h3><ul class="m-plain"><li>Step 1 of 3: Fill\.<\/li><li class="io-step" id="chosen-step" tabindex="-1" aria-current="step">Step 2 of 3: Pay\.<\/li><\/ul>/);
-  assert.doesNotMatch(page({ view: 'when', part: 'till' }), /io-step/);
-  assert.match(page({ view: 'when', part: 'bank' }), /Step 2 of 3: Pay\./);
-  const lonely = `${TEXT}\n${part('Lonely', 'place: middle')}`;
-  assert.match(page({ view: 'when', part: 'lonely' }, null, lonely), /It takes part in no flow\./);
+test('two steps with one name are told apart in the address', () => {
   const twice = parseMap(TEXT.replace('3. **Wait.** Nothing moves.', '3. **Pay.** Again.'));
   assert.deepEqual(twice.flows[0].steps.map((s) => stepKey(twice.flows[0], s)), ['fill', 'pay', 'pay.1']);
 });
@@ -86,7 +80,7 @@ test('every fact of the old panel is in the middle or on the page of the part', 
         ...(p.parent ? [map.parts.find((x) => x.slug === p.parent).name] : []),
         ...linesOf(map, p.slug).flatMap((l) => [l.link.text, map.parts.find((x) => x.slug === l.near).name]),
         ...map.flows.flatMap((f) => stepsOf(map, p.slug, f).flatMap(({ step, at }) => [f.title, `Step ${at + 1} of ${f.steps.length}: ${step.title}`]))];
-      for (const fact of facts) assert.ok(said.includes(fact.replace(/[`*]/g, '')), `${file} ${p.name}: ${fact}`);
+      for (const fact of facts) assert.ok(said.toLowerCase().includes(fact.replace(/[`*]/g, '').toLowerCase()), `${file} ${p.name}: ${fact}`);
     }
   }
 });

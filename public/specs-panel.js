@@ -34,6 +34,12 @@ export function linesOf(map, slug) {
   });
 }
 
+/** The lines that are in no flow. A step number that no flow has is a mistake of the map: its line is one of them. */
+export function looseLines(map) {
+  const inFlows = new Set(map.flows.flatMap((f) => f.steps.map((s) => s.id)));
+  return map.links.filter((l) => !inFlows.has(l.step));
+}
+
 /** "Step 2 of 5: Address and day", for one step of the map, with its flow. Null: the line or the part is in no flow. */
 export function stepOf(map, id) {
   for (const [i, flow] of map.flows.entries()) {
@@ -50,11 +56,16 @@ export function stepsOf(map, slug, flow) {
   return flow.steps.flatMap((step, at) => (ids.has(step.id) ? [{ step, at }] : []));
 }
 
-/** The part that does a step: the one with it on `steps:`, else the one that gets its first line. Null: the map names none. */
-export function doerOf(map, id) {
+/** The parts that do a step: those with it on `steps:`, else the one that gets its first line. Empty: the map names none. */
+export function doersOf(map, id) {
+  const listed = map.parts.filter((p) => p.steps.includes(id));
+  if (listed.length) return listed;
   const to = map.links.find((l) => l.step === id)?.to;
-  return map.parts.find((p) => p.steps.includes(id)) ?? map.parts.find((p) => p.slug === to) ?? null;
+  return map.parts.filter((p) => p.slug === to);
 }
+
+/** The first of them, where a link needs one part. Null: the map names none. */
+export const doerOf = (map, id) => doersOf(map, id)[0] ?? null;
 
 /** A step goes by its name in the address, as a flow does. */
 export const stepKey = (flow, step) => {

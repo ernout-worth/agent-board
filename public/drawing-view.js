@@ -39,7 +39,8 @@ const pointed = (data = {}) => Object.entries(data).filter(([, value]) => value)
 function lineSvg(road, look) {
   const { points } = road;
   // A road goes from `a` to `b`: its first point is at `a`.
-  const tips = [road.atA && tipOf(points[0], points[1]), road.atB && tipOf(points.at(-1), points.at(-2))].filter(Boolean);
+  const { atA = road.atA, atB = road.atB } = look;
+  const tips = [atA && tipOf(points[0], points[1]), atB && tipOf(points.at(-1), points.at(-2))].filter(Boolean);
   const paths = `<path class="d-road ${look.cls ?? ''}" data-ends="${esc(`${road.a} ${road.b}`)}" d="${pathOf(points)}"/>${tips.map((d) => `<path class="d-tip ${look.cls ?? ''}" d="${d}"/>`).join('')}`;
   return look.data ? `<g${pointed(look.data)}>${paths}</g>` : paths;
 }
@@ -71,9 +72,11 @@ const buttonAttrs = (part, slug) => `type="button" id="${esc(part.id)}" data-cho
 function countsHtml(places, line, nameOf) {
   const items = allLines(places).filter((arrow) => arrow.count).flatMap((arrow) => {
     const look = line(arrow);
-    if (!look) return [];
+    const count = (look?.links ?? arrow.links).length;
+    // One line has no number, also where the view leaves the others of this arrow out.
+    if (!look || count < 2) return [];
     const [x, y] = arrow.count;
-    return `<li class="${look.cls ?? ''}"${pointed(look.data)} style="--x:${px(x)};--y:${px(y)}"><span aria-hidden="true">${arrow.links.length}</span><span class="visually-hidden">${arrow.links.length} lines between ${esc(nameOf(arrow.a))} and ${esc(nameOf(arrow.b))}</span></li>`;
+    return `<li class="${look.cls ?? ''}"${pointed(look.data)} style="--x:${px(x)};--y:${px(y)}"><span aria-hidden="true">${count}</span><span class="visually-hidden">${count} lines between ${esc(nameOf(arrow.a))} and ${esc(nameOf(arrow.b))}</span></li>`;
   });
   return items.length ? `<ul class="d-counts">${items.join('')}</ul>` : '';
 }
@@ -113,8 +116,9 @@ export function inReading(places) {
 /**
  * `places`: what draw() gave. `looks`: { name, part(slug) -> { kind, kindWords, name, id, marked, mark ('chosen',
  * 'near', 'calm' or ''), note (HTML, instead of the sentence), about (HTML), aboutText, talks, inside (whether a
- * group says how many lines it holds), point (data attributes) }, line(road) -> { cls, data } or null when this road
- * is not drawn; it is asked for every arrow of places.arrows and every other road }.
+ * group says how many lines it holds), point (data attributes) }, line(road) -> { cls, data, atA, atB, links } or null
+ * when this road is not drawn; it is asked for every arrow of places.arrows and every other road. Without atA and atB
+ * every line of the road gives heads, and without links its number counts them all }.
  */
 export function drawingHtml(places, { name, part, line }) {
   const parts = (slugs) => slugs.map((slug) => partHtml(places, slug, part)).join('');

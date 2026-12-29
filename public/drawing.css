@@ -122,8 +122,8 @@ button.d-link[aria-pressed="true"] { font-weight: 700; }
 .pm-head { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: start; }
 .pm-head > div { flex: 1 1 18rem; min-width: 0; display: grid; gap: .3rem; }
 .pm-head h2 { font-size: 1.5rem; }
-.pm-head h2:focus, .io-step:focus { outline: none; }
-.pm-head h2:focus-visible, .io-step:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.pm-head h2:focus, .pw-on:focus, .wl-panel h3:focus { outline: none; }
+.pm-head h2:focus-visible, .pw-on:focus-visible, .wl-panel h3:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
 button.pm-mini { flex: 0 1 15rem; display: grid; gap: .2rem; background: var(--paper); border: 1px solid var(--line); color: var(--link); padding: .4rem; white-space: normal; font-weight: 400; }
 button.pm-mini:hover { background: var(--tag); }
 
@@ -149,9 +149,6 @@ button.pm-mini:hover { background: var(--tag); }
 .io-mid { display: grid; gap: .75rem; align-content: start; background: var(--paper); border: 3px solid var(--link); border-radius: 10px; padding: .75rem .9rem; min-width: 0; }
 .io-name { font-size: 1.2rem; font-weight: 600; }
 .io-parts { display: flex; flex-wrap: wrap; gap: .3rem; }
-.m-page ul.io-flows { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
-.io-step { background: var(--paper); border-left: 4px solid var(--link); border-radius: 4px; padding: .2rem .5rem; font-weight: 600; }
-
 /* Narrow: goes in, the part, goes out, from top to bottom, and one arrow down between them. */
 @container (max-width: 48rem) {
   .io { grid-template-columns: minmax(0, 1fr); row-gap: 2.2rem; }
@@ -159,6 +156,58 @@ button.pm-mini:hover { background: var(--tag); }
   .io-mid, .io-out { position: relative; }
   .io-mid::before, .io-out::before { content: ""; position: absolute; left: 50%; bottom: calc(100% + .5rem); height: 1.2rem; border-left: 2px solid var(--edge); }
   .io-mid::after, .io-out::after { content: ""; position: absolute; left: calc(50% - 5px); bottom: calc(100% + .2rem); border: 6px solid transparent; border-top: 8px solid var(--edge); border-bottom: 0; }
+}
+
+/* What happens when (public/part-when.js, view-when.js). The part is one high block: every row is three cells, and the
+   middle cells together are the block. */
+.pw { --gap: 2.5rem; overflow-wrap: anywhere; }
+.m-page ul.pw-flows, .m-page ul.pw-rows, .m-page ol.pw-own { list-style: none; margin: 0; padding: 0; }
+.pw-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); column-gap: var(--gap); }
+.pw-row > * { align-self: center; margin-block: .35rem; }
+.pw-row > .pw-mid { align-self: stretch; margin: 0; padding: .45rem .8rem; background: var(--paper); border-inline: 3px solid var(--link); min-width: 0; }
+.pw-head { font-weight: 600; }
+.pw-head > .pw-mid { border-top: 3px solid var(--link); border-radius: 10px 10px 0 0; }
+.pw-flow { border-top: 1px solid var(--edge); }
+.pw-flow:last-child .pw-rows > li:last-child > .pw-mid { border-bottom: 3px solid var(--link); border-radius: 0 0 10px 10px; }
+.pw-lane > .pw-name { grid-column: 1; }
+.pw-name h3 { font-size: 1.05rem; }
+.pw-does { color: var(--soft); font-size: .9rem; }
+.pw-own { display: grid; gap: .45rem; }
+.pw-own li, .pw-card { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); gap: 0 .5rem; align-content: start; }
+.pw-own li > div, .pw-own li > div > * { display: block; justify-self: start; }
+.pw-on { background: var(--tag); border-radius: 4px; }
+.pw-card { position: relative; background: var(--paper); border: 1px solid var(--edge); border-radius: 8px; padding: .45rem .65rem; font-size: .9rem; }
+.pw-card > .m-no { grid-row: span 2; grid-column: 1; }
+.pw-by { grid-column: 2; }
+.pw-label { display: none; grid-column: 1 / -1; font-size: .82rem; color: var(--soft); }
+.pw-end { font-size: .9rem; }
+.pw-before { grid-column: 1; }
+.pw-mid { grid-column: 2; }
+.pw-after { grid-column: 3; }
+.pw-card::after { content: ""; position: absolute; top: 50%; width: var(--gap); border-top: 2px solid var(--link); }
+.pw-before.pw-card::after { left: 100%; }
+.pw-after.pw-card::after { right: 100%; }
+/* The arrow points where the flow goes: into the block on the left, out of it on the right. */
+.pw-card::before { content: ""; position: absolute; top: calc(50% - 5px); border: 6px solid transparent; border-left: 8px solid var(--link); border-right: 0; }
+.pw-before.pw-card::before { left: calc(100% + var(--gap) - 8px); }
+.pw-after.pw-card::before { right: calc(100% + 1px); }
+.d-st { display: block; }
+.d-st i { font-style: normal; font-weight: 700; }
+.d-edge .d-st { display: inline; }
+.wl-panel { align-content: start; overflow-wrap: anywhere; }
+.wl-panel h3:not(:only-child) { margin-bottom: .3rem; }
+.wl-by { display: block; font-size: .87rem; }
+.wl-mine > .m-no { outline: 3px solid var(--link); outline-offset: 2px; }
+@container (max-width: 48rem) {
+  .pw-row { grid-template-columns: minmax(0, 1fr); }
+  .pw-row > * { grid-column: 1; }
+  .pw-lane > .pw-name { grid-column: 1; }
+  .pw-head, .pw-none { display: none; }
+  .pw-label { display: block; }
+  .pw-card::before, .pw-card::after { display: none; }
+  .pw-row > .pw-mid { border: 3px solid var(--link); border-radius: 10px; margin-block: .35rem; }
+  .pw-flow:last-child .pw-rows > li:last-child > .pw-mid { border-bottom: 3px solid var(--link); border-radius: 10px; }
+  .pw-lane > .pw-mid.pw-does { border: 0; background: none; padding: 0; }
 }
 
 .m-why > summary h2 { display: inline; }
