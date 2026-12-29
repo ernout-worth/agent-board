@@ -180,7 +180,7 @@ test('the first build has no tickets and its sentence; a build off the default b
   assert.match(releasesHtml({ id: 'p', repo: 'o/r' }, off, ui), /This build was not made from a commit on the default branch\./);
 });
 
-test('a change shows the ticket of its own pull request; a ticket that also changed the path says so at the build and under "in no build"', () => {
+test('a change shows the ticket of its own pull request; a ticket that also changed the path says so at the build', () => {
   const prs = [
     mergedPr(70, 5, { closes: [1] }),
     mergedPr(80, 7, { closes: [7] }), // a change under the path, in the range of the build

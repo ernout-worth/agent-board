@@ -842,7 +842,6 @@ dialog .brief section { padding-top: 1.1rem; }
 .env-cell h3 { font-size: .87rem; color: var(--soft); font-weight: 600; display: flex; gap: .4rem; align-items: baseline; }
 .env-cell .big { font-size: 1.25rem; font-weight: 650; line-height: 1.3; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .env-cell .lines { margin-left: -.3rem; }
-.env-cell .lines a { -webkit-line-clamp: 1; }
 .releases .sect { display: grid; gap: .6rem; }
 .releases .sect > header { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: space-between; }
 .releases .sect > header h2, .doc-short h2 { font-size: 1.3rem; }
@@ -870,6 +869,7 @@ dialog .brief section { padding-top: 1.1rem; }
 .rel-back { color: var(--red); }
 .rel-lines { font-size: .93rem; }
 .rel-lines ul, .rel-lines ol { margin: .1rem 0 0; padding-left: 1.3rem; }
+.releases .md > * + * { margin-top: .45rem; }
 .tag.stops { background: var(--red-bg); color: var(--red); font-weight: 600; }
 .doc-short { background: var(--paper); border-radius: 12px; padding: .9rem 1.1rem 1rem; display: grid; gap: .55rem; max-width: 62rem; min-width: 0; }
 .doc-short > header { display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: baseline; justify-content: space-between; }

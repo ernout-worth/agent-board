@@ -55,7 +55,9 @@ test('an address in the document becomes a link, the one on this computer wins, 
   const html = cards(rel(...environmentsOf(text).map((e) => env(e.name, [], e))));
   assert.match(html, /<a class="env-open" href="https:\/\/sandbox\.example\.com\/" target="_blank" rel="noopener noreferrer">Open <span class="addr">sandbox\.example\.com<\/span>/);
   assert.match(html, /<a class="env-open" href="http:\/\/shop\.example\.com"/);
-  assert.match(html, /Address: <code>javascript:alert\(1\)<\/code>\. It does not start with https:\/\/ or http:\/\/, so it is no link\./);
+  assert.match(html, /Address: <code>javascript:alert\(1\)<\/code>\. It is not one web address that starts with https:\/\/ or http:\/\/, so it is no link\./);
+  const spaced = cards(rel(env('sandbox', [], { address: 'https://shop.example.com (customers)' })));
+  assert.doesNotMatch(spaced, /env-open/);
   assert.doesNotMatch(html, /href="javascript/);
   assert.equal(html.match(/Which build is there, the board does not know\./g).length, 2, 'only next to a link');
 
@@ -154,4 +156,37 @@ test('a ticket of the releases keeps the module the board read from it', () => {
   const rows = [{ kind: 'change', prs: [{ number: 9 }] }];
   const joined = withTickets(rel(env('sandbox', rows)), { cards: [{ id: '1', number: 1, key: 'LS-1', name: 'One', body: '', parts }], epics: [], prs: [{ number: 9, state: 'MERGED', closes: [1], title: 'Pull 9' }] });
   assert.deepEqual(joined.environments[0].rows[0].tickets[0].parts, parts);
+});
+
+test('a rollback points only to a build that shows steps, and says when it counts at least', () => {
+  const lost = { prs: 1, groups: [group(ticket(9))], noTicket: [], more: true };
+  const back = build('2026-01-05T10:00:00Z', 'b', report([]), { status: 'behind', lost });
+  const first = build('2026-01-02T10:00:00Z', 'b', {}, { first: true, status: undefined });
+  const html = cards(rel(env('shop', [back, first])));
+  assert.match(words(html), /At least 1 ticket is no longer in it\./);
+  assert.match(words(html), /sees no build of bbbbbbb with steps to click through/);
+  assert.doesNotMatch(html, /data-rel-steps/);
+  // An earlier rollback to the same commit has no steps either: the build before it has.
+  const again = build('2026-01-04T10:00:00Z', 'b', report([]), { status: 'behind', commit: sha('c'), lost });
+  const real = build('2026-01-01T10:00:00Z', 'b', report([group(ticket(2, '- two'))]), { commit: sha('e') });
+  assert.match(cards(rel(env('shop', [back, again, real]))), /data-rel-steps="releases\/shop\/eeeeeee"/);
+});
+
+test('a card claims no more than was read, and counts no ticket where there is none', () => {
+  assert.match(words(cards(rel(env('shop', [change('2026-01-06T10:00:00Z')])))), /No build yet 1 change merged/);
+  const old = words(cards(rel(env('shop', [change('2026-01-06T10:00:00Z')], { more: true }))));
+  assert.match(old, /No build seen .*Older commits were not read\./);
+  assert.doesNotMatch(old, /No build yet/);
+  const b = build('2026-01-05T10:00:00Z', 'a', report([]));
+  const loose = words(cards(rel(env('shop', [b], { pending: { ...report([], [], [prRef(30)]), base: 'a' } }))));
+  assert.match(loose, /Merged, in no build yet 1 pull request without a ticket/);
+});
+
+test('a rolled back row counts nothing for the chosen part', () => {
+  const map = { text: '# Parts\n\n## Cart\nHolds.\n- place: middle, module\n' };
+  const tagged = ticket(1, null, { parts: ['Cart'], whole: false, unknown: [] });
+  const back = build('2026-01-05T10:00:00Z', 'b', report([]), { status: 'behind', lost: { prs: 1, groups: [group(tagged)], noTicket: [], more: false } });
+  const html = releasesHtml({ ...d, map }, rel(env('shop', [back])), { ...ui, part: 'm:Cart' });
+  assert.doesNotMatch(words(html), /0 in Cart/);
+  assert.match(html, /LS-1/);
 });

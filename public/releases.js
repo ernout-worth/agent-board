@@ -85,7 +85,7 @@ export function rowHtml(d, row, env, ui, { folds = {}, open = false, keeps = () 
         : row.failed
           ? '<span class="muted">Not compared</span>'
           : esc(countsText(row));
-    const inPart = filter && row.withLines ? ` <span class="muted">· ${size(kept(row.withLines, keeps)) + size(kept(row.withoutLines, keeps))} in ${esc(filter)}</span>` : '';
+    const inPart = filter && row.withLines && row.status !== 'behind' ? ` <span class="muted">· ${size(kept(row.withLines, keeps)) + size(kept(row.withoutLines, keeps))} in ${esc(filter)}</span>` : '';
     const title = row.prs.length ? row.prs.map((p) => esc(p.title)).join('<br>') : esc(row.title);
     return `<li class="build"><details data-fold-id="${esc(id)}"${(folds[id] ?? open) ? ' open' : ''}><summary><span class="kind">Build of <code>${esc(short(row.built))}</code></span><span>${says}${inPart}${steps}</span><span class="when">${timeHtml(row, ui)}</span><span class="chev" aria-hidden="true"></span></summary>
       <div class="build-body"><p class="release-what">${title}</p>

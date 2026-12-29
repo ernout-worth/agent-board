@@ -20,13 +20,13 @@ export const buildId = (env, row) => `releases/${env.name}/${short(row.commit)}`
 export const size = (groups) => (groups ?? []).reduce((n, g) => n + g.tickets.length, 0);
 export const ticketLink = (d, t) => `<a href="${esc(href({ project: d.id, view: 'board', item: t.id }))}">${t.key ? `<span class="key">${esc(t.key)}</span> ` : ''}${esc(t.name)}</a>`;
 
-/** The build a rolled back build went back to, when the board sees it: an earlier one made from the same commit. */
+/** The build whose steps count after a rollback: an earlier one made from the same commit that has steps to show, when the board sees one. */
 export const wentBackTo = (env, row) =>
-  env.rows.slice(env.rows.indexOf(row) + 1).find((r) => r.kind === 'build' && (r.built.startsWith(row.built) || row.built.startsWith(r.built)));
+  env.rows.slice(env.rows.indexOf(row) + 1).find((r) => r.kind === 'build' && r.status !== 'behind' && r.counts?.lines && (r.built.startsWith(row.built) || row.built.startsWith(r.built)));
 
 function openHtml(env) {
   if (!env.address) return '';
-  if (!safeUrl(env.address)) return `<p class="muted">Address: <code>${esc(env.address)}</code>. It does not start with https:// or http://, so it is no link.</p>`;
+  if (!safeUrl(env.address) || /\s/.test(env.address)) return `<p class="muted">Address: <code>${esc(env.address)}</code>. It is not one web address that starts with https:// or http://, so it is no link.</p>`;
   const shown = env.address.replace(/^https:\/\//i, '').replace(/\/$/, '');
   return `<p class="env-address">${out(env.address, `Open <span class="addr">${esc(shown)}</span> <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new window)</span>`, 'env-open')} <span class="muted">Which build is there, the board does not know.</span></p>`;
 }
@@ -51,7 +51,7 @@ function lostText(lost) {
   if (!lost.prs) return '<p>No pull request is lost with it.</p>';
   const tickets = size(lost.groups);
   const what = tickets ? count(tickets, 'ticket') : count(lost.prs, 'pull request');
-  return `<p><strong>${what} ${(tickets || lost.prs) === 1 ? 'is' : 'are'} no longer in it.</strong> What is merged and not in it stands under “Merged, in no build yet”.</p>`;
+  return `<p><strong>${lost.more ? 'At least ' : ''}${what} ${(tickets || lost.prs) === 1 ? 'is' : 'are'} no longer in it.</strong> What is merged and not in it stands under “Merged, in no build yet”.</p>`;
 }
 
 function latestCell(env, row, ui) {
@@ -88,7 +88,7 @@ function pendingCell(d, env, folds) {
     ${tickets.length > shown ? restHtml(folds, `${id}/more`, `and ${count(tickets.length - shown, 'more ticket')}`, tickets.slice(shown).map(line).join('')) : ''}
     ${p.noTicket.length ? restHtml(folds, `${id}/prs`, `${tickets.length ? 'and ' : ''}${count(p.noTicket.length, 'pull request')} without a ticket`, p.noTicket.map((pr) => `<li>${out(pr.url, `#${pr.number}`)} ${esc(pr.title)}</li>`).join('')) : ''}
     ${p.counts.commits ? `<p class="muted">${count(p.counts.commits, 'commit')} without a pull request</p>` : ''}
-    ${p.more ? '<p class="muted">The first 1000 commits were read; there are more.</p>' : ''}`, `${tickets.length}${p.more ? '+' : ''}`);
+    ${p.more ? '<p class="muted">The first 1000 commits were read; there are more.</p>' : ''}`, tickets.length ? `${tickets.length}${p.more ? '+' : ''}` : null);
 }
 
 function clickCell(env, row) {
@@ -96,7 +96,7 @@ function clickCell(env, row) {
   const button = (target) => `<p><button type="button" class="quiet" data-rel-env="${esc(env.name)}" data-rel-steps="${esc(buildId(env, target))}">Show the steps</button></p>`;
   if (row.status === 'behind') {
     const target = wentBackTo(env, row);
-    if (!target) return cell(title, '<p>The board does not see the build it went back to, so its steps are not known.</p>');
+    if (!target) return cell(title, `<p>The board sees no build of <code>${esc(short(row.built))}</code> with steps to click through, so the steps for what is there now are not known.</p>`);
     return cell(title, `<p>The steps to click through are with the build of <code>${esc(short(target.built))}</code> of ${esc(when(target.at))}.</p>${button(target)}`);
   }
   if (row.first || row.failed) return cell(title, '<p>Not known: the board cannot say which tickets are in this build.</p>');
@@ -114,7 +114,7 @@ function cardHtml(d, env, { branch, unread, folds, ui }) {
   if (!env.path) cells = cell('Latest build', '<p class="big muted">Not known</p><p>The document names no path for this environment, so the board cannot see what was merged for it. That does not mean nothing was.</p>');
   else if (unread) cells = cell('Latest build', `<p>${markHtml('later', 'Not read')} What was merged under <code>${esc(env.path)}</code> is not known.</p>`);
   else if (!env.rows.length) cells = cell('Latest build', `<p class="big">No build yet</p><p>Nothing has been merged under <code>${esc(env.path)}</code> on <code>${esc(branch)}</code> yet.</p>`);
-  else if (!newest) cells = cell('Latest build', `<p class="big">No build yet</p><p><button type="button" class="link-like" data-rel-env="${esc(env.name)}">${count(env.rows.length, 'change')} merged</button> under <code>${esc(env.path)}</code>, none of them a build.</p>`);
+  else if (!newest) cells = cell('Latest build', `<p class="big">${env.more ? 'No build seen' : 'No build yet'}</p><p><button type="button" class="link-like" data-rel-env="${esc(env.name)}">${count(env.rows.length, 'change')} merged</button> under <code>${esc(env.path)}</code>, none of them a build.${env.more ? ' Older commits were not read.' : ''}</p>`);
   else cells = `${latestCell(env, newest, ui)}${pendingCell(d, env, folds)}${clickCell(env, newest)}`;
   return `<section class="env"><header><h2><code>${esc(env.name)}</code></h2>${what ? `<span class="muted">${what}</span>` : ''}${openHtml(env)}</header>${cells}</section>`;
 }
