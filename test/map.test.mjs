@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -13,9 +13,10 @@ import { findProject, newCode, newProject, withCodes } from '../src/setup.mjs';
 import { renameProject, startProject, startSteps } from '../src/start.mjs';
 import { mapSummary, openText, startInstructions } from '../src/team.mjs';
 import { demoProject, issue, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'agent-board-'));
-after(() => rm(root, { recursive: true, force: true }));
+after(() => removeTempDir(root));
 const template = await readFile(new URL('../team/templates/map.md', import.meta.url), 'utf8');
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
 const ui = { ic: () => '', href: (r) => `#/${r.view}/${r.item ?? ''}`, say: (t) => `<pre>${t}</pre>`, folds: {} };

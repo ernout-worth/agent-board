@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -130,7 +130,7 @@ test('gh is called once for the label and once for the issue, as the stand-in se
     assert.match(lines[1], /^issue create --repo example\/demo --title Board request: Change · Keep files in the cloud --body A request from the agent board/);
   } finally {
     process.env.PATH = saved;
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -146,6 +146,7 @@ test('the real server, on a copy with an invented project and a stand-in gh: the
     // The stand-in answers the questions of the board. `private.txt` says what GitHub says about the repository.
     await writeFile(join(root, 'bin', 'gh'), `#!/usr/bin/env node
 import { appendFileSync, readFileSync } from 'node:fs';
+import { removeTempDir } from './temp-dir.mjs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 const priv = readFileSync(${JSON.stringify(join(root, 'private.txt'))}, 'utf8').trim();
@@ -203,7 +204,7 @@ if (args[0] === 'api' && args[1] === 'graphql') {
     assert.ok(!(await readdir(join(root, 'data', 'demo', 'requests'))).some((n) => n.endsWith('.tmp')));
   } finally {
     server?.kill();
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 

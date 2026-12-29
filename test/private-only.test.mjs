@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,6 +15,7 @@ import { privateRole, roleOn, startInstructions } from '../src/team.mjs';
 import { sortIdeaArgs } from '../src/actions.mjs';
 import { buildFeedback, feedbackBlocks } from '../src/feedback.mjs';
 import { fakeGh } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
 const ACTIONS = ['feedback', 'idea', 'idea-ticket', 'request', 'role'];
@@ -137,7 +138,7 @@ test('`start security` asks GitHub again, and refuses a repository that GitHub d
     assert.match((await turnOn(await fakeGh({ isPrivate: true }))).stdout, /The security is on for On\./);
   } finally {
     process.env.PATH = was;
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -175,7 +176,7 @@ test('the security specialist stays behind the private check, also when the sett
     assert.equal((await readProject({ id: 'd', name: 'Demo', dir: root, roles: ['security'] }, root)).securityRole, true);
     assert.equal((await readProject({ id: 'd', name: 'Demo', dir: root }, root)).securityRole, false);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
   // What a project lists as off is off.
   assert.equal(roleOn({ ...project, roles: ['security'], rolesOff: ['security'] }, 'security', settings), false);

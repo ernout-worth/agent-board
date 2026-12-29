@@ -1,6 +1,6 @@
 // Whose turn a ticket is, on cards the board itself makes from invented data.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { waitingPart } from '../src/overview.mjs';
 import { statusText } from '../src/team.mjs';
 import { turnOf } from '../src/turns.mjs';
 import { issue, demoProject, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const card = ({ of = {}, pr = null, report = null, fix = null } = {}) =>
   buildBoard({ repo: 'example/demo', issues: [issue(1, 'T-1 · One', of)], prs: pr ? [pr] : [], sessions: [], reports: report ? { 7: report } : {}, fixes: fix ? { 7: fix } : {} }).cards[0];
@@ -200,6 +201,6 @@ test('only the server\'s own readings decide whether the sessions were read', as
   } finally {
     if (was === undefined) delete process.env.AGENT_BOARD_SESSIONS;
     else process.env.AGENT_BOARD_SESSIONS = was;
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });

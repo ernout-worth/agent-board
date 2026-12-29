@@ -1,6 +1,6 @@
 // Home, the overview and the Releases tab say the same: what waits, and what could not be read. Everything here is invented.
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { createRecorder } from '../src/recorder.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { keepReports } from '../src/rounds.mjs';
 import { firstBrief, readPlans } from '../src/start.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // Home hooks its buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
@@ -32,7 +33,7 @@ const overview = (d) => overviewHtml({ projects: [waitingPart(d)] });
 
 async function folder(t) {
   const dir = await mkdtemp(join(tmpdir(), 'agent-board-waits-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   return dir;
 }
 
@@ -190,7 +191,7 @@ async function serve(t, fails, { none = false } = {}) {
       server.kill();
       await gone;
     }
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   });
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });

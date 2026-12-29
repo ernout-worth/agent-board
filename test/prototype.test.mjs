@@ -10,6 +10,7 @@ import './no-github.mjs';
 import { portsOf, readStories, storiesProblems } from '../src/prototype.mjs';
 import { lookInGit } from '../src/prototype-git.mjs';
 import { fakeGh } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
 const source = new URL('..', import.meta.url);
@@ -182,7 +183,7 @@ before(async () => {
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-q', '-m', 'invented');
   commit = git('rev-parse', 'HEAD').trim();
 });
-after(() => rm(base, { recursive: true, force: true }));
+after(() => removeTempDir(base));
 
 test('Git says what is in the folder on a commit, with spaces and accents as they are', async () => {
   const found = await lookInGit(project, 'prototype', commit);
@@ -207,7 +208,7 @@ test('Git says what is in the folder on a commit, with spaces and accents as the
 /** A small repository of its own, with one commit unless `empty`; `at` runs Git in it. */
 async function repository(t, { empty = false, files = ['proto/a.js'] } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'prototype-git-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   const at = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: join(dir, 'no-config'), GIT_CONFIG_NOSYSTEM: '1' } }).trim();
   at('init', '-q');
   for (const file of files) {
@@ -269,7 +270,7 @@ test('a repository without a commit and a folder outside Git are not an error', 
   assert.deepEqual(await lookInGit(dir, 'proto', null), { prefix: 'proto', tracked: false, files: null });
   assert.deepEqual(await lookInGit(dir, 'proto', 'f'.repeat(40)), { prefix: 'proto', tracked: false, files: null });
   const loose = await mkdtemp(join(tmpdir(), 'prototype-loose-'));
-  t.after(() => rm(loose, { recursive: true, force: true }));
+  t.after(() => removeTempDir(loose));
   assert.deepEqual(await lookInGit(loose, 'proto', null), { prefix: 'proto', tracked: false, files: null });
 });
 
@@ -282,7 +283,7 @@ test('a folder whose name Git could read as a pattern is read as a name', { skip
 
 test('`team.mjs prototype` and `check-prototype` from the command line', async (t) => {
   const here = await mkdtemp(join(tmpdir(), 'prototype-cli-'));
-  t.after(() => rm(here, { recursive: true, force: true }));
+  t.after(() => removeTempDir(here));
   for (const path of ['team.mjs', 'src', 'public', 'package.json']) await cp(new URL(path, source), join(here, path), { recursive: true });
   const config = { port: 5000, refreshSeconds: 45, own: { kept: true }, projects: [
     { id: 'shop', code: 'S2AB', name: 'Shop', repo: 'example/shop', dir: project, designs: 'ux' },
@@ -290,7 +291,7 @@ test('`team.mjs prototype` and `check-prototype` from the command line', async (
   ] };
   await writeFile(join(here, 'config.json'), JSON.stringify(config));
   const gh = await fakeGh({ isPrivate: true });
-  t.after(() => rm(gh.bin, { recursive: true, force: true }));
+  t.after(() => removeTempDir(gh.bin));
   const team = (args, path = gh.path) => run(process.execPath, ['team.mjs', ...args], { cwd: here, env: { ...process.env, PATH: path } });
   const saved = async () => JSON.parse(await readFile(join(here, 'config.json'), 'utf8'));
   const refused = (args, pattern) => assert.rejects(team(args), (e) => (assert.match(e.stderr, pattern), true));
@@ -346,7 +347,7 @@ test('`team.mjs prototype` and `check-prototype` from the command line', async (
 
   // GitHub can't be read: what was not looked at is said, and the rest is checked.
   const noGh = await mkdtemp(join(tmpdir(), 'no-gh-'));
-  t.after(() => rm(noGh, { recursive: true, force: true }));
+  t.after(() => removeTempDir(noGh));
   await writeFile(join(noGh, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   await save(2, good);
   const out = (await team(['check-prototype', 'shop'], `${noGh}:${process.env.PATH}`)).stdout;
@@ -371,7 +372,7 @@ test('`team.mjs prototype` and `check-prototype` from the command line', async (
   await writeFile(join(here, 'data', 'shop', 'map.md'), '# Parts\n\n## Till\nAn old draft, without the part of the stories.\n- place: middle\n');
   await assert.rejects(team(['check-prototype', 'shop']), (e) => (assert.match(e.stderr, /there is no part "Shop" on the map/), true));
   const down = await fakeGh({ isPrivate: true, map: 'HTTP 502' });
-  t.after(() => rm(down.bin, { recursive: true, force: true }));
+  t.after(() => removeTempDir(down.bin));
   const unread = await team(['check-prototype', 'shop'], down.path).catch((e) => e);
   assert.match(unread.stderr, /Story P1: there is no ticket #12[\s\S]*Not checked: the parts: Couldn’t read docs\/map\.md on GitHub: gh: invented \(HTTP 502\)\./);
   assert.doesNotMatch(unread.stderr, /there is no part/);
@@ -418,7 +419,7 @@ test('`team.mjs prototype` and `check-prototype` from the command line', async (
 
 test('readStories gives the newest version that is right of form', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'prototype-read-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   assert.equal(await readStories(root, 'shop'), null);
   const dir = join(root, 'data', 'shop', 'prototype', 'stories');
   await mkdir(dir, { recursive: true });

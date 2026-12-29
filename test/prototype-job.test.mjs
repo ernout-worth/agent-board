@@ -1,7 +1,7 @@
 // The architect writes the stories of a prototype: `start architect <project> prototype-stories`. Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,7 @@ import { lastCommitOf } from '../src/prototype-git.mjs';
 import { storiesJob } from '../src/prototype.mjs';
 import { handoffName, startInstructions } from '../src/team.mjs';
 import { fakeGh } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
 const source = new URL('..', import.meta.url);
@@ -94,7 +95,7 @@ test('`map`, `lookback` and a brief give the same instructions as before', () =>
 /** A project in Git with a prototype, in a temporary folder. `under` puts the project in a folder of the repository. */
 async function repository(t, { under = '' } = {}) {
   const base = await mkdtemp(join(tmpdir(), 'prototype-job-'));
-  t.after(() => rm(base, { recursive: true, force: true }));
+  t.after(() => removeTempDir(base));
   const top = join(base, 'repo');
   const dir = join(top, under);
   const git = (...args) => execFileSync('git', args, { cwd: top, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: join(base, 'no-config'), GIT_CONFIG_NOSYSTEM: '1' } });
@@ -189,7 +190,7 @@ test('`start architect <project> prototype-stories` runs from the command line a
   const { dir, save } = await repository(t);
   const commit = save();
   const here = await mkdtemp(join(tmpdir(), 'prototype-start-'));
-  t.after(() => rm(here, { recursive: true, force: true }));
+  t.after(() => removeTempDir(here));
   for (const path of ['team.mjs', 'src', 'public', 'package.json']) await cp(new URL(path, source), join(here, path), { recursive: true });
   await cp(new URL('team/', source), join(here, 'team'), { recursive: true, filter: (f) => !f.endsWith('my-rules.md') });
   await writeFile(join(here, 'config.json'), JSON.stringify({ port: 4999, projects: [
@@ -197,7 +198,7 @@ test('`start architect <project> prototype-stories` runs from the command line a
     { id: 'idea', code: 'I2AB', name: 'Idea' },
   ] }));
   const gh = await fakeGh({ isPrivate: true });
-  t.after(() => rm(gh.bin, { recursive: true, force: true }));
+  t.after(() => removeTempDir(gh.bin));
   const team = (id) => run(process.execPath, ['team.mjs', 'start', 'architect', id, 'prototype-stories', '--lead', 'claude-opus-5-6', 'high'], { cwd: here, env: { ...process.env, PATH: gh.path } });
   const out = JSON.parse((await team('S2AB')).stdout);
   assert.equal(out.title, 'Prototype stories: Shop');

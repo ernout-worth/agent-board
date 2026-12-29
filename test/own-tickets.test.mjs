@@ -15,6 +15,7 @@ import { startInstructions, statusText } from '../src/team.mjs';
 import { board, sleep } from './board-on-fake.mjs';
 import { checks, issue as ghIssue, pull as ghPull } from './fake-gh.mjs';
 import { issue, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // Just enough of a page: the modules of the page look for their elements when they load.
 const elements = new Map();
@@ -175,7 +176,7 @@ test('an attempt keeps that its request was sent', async (t) => {
   const sent = { 5: boardFix({ status: 'sent', sentAt: '2026-01-01T01:00:00Z' }) };
   assert.equal(after(boardOf({ over: { headSha: NEXT }, records: [record()] }), [attempt(1, HEAD)], sent).n, 1);
   const root = await mkdtemp(join(tmpdir(), 'own-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   await createAttempt(root, 'p', attempt(1, HEAD));
   assert.deepEqual(await noteSent(root, 'p', sent), []);
   assert.equal((await readAttempts(root, 'p')).attempts[5][0].sentAt, '2026-01-01T01:00:00Z');
@@ -183,7 +184,7 @@ test('an attempt keeps that its request was sent', async (t) => {
 
 test('a withdrawal is written in the newest attempt of the commit, not in one that never happened', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'own-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   await createAttempt(root, 'p', attempt(1, HEAD));
   await createAttempt(root, 'p', attempt(2, HEAD, { minorOnly: false }));
   await withdrawAttempt(root, 'p', 5, HEAD);
@@ -219,7 +220,7 @@ test('a file written by hand for an important finding, a finding of security or 
 
 test('the records are saved next to each other, and one that can’t be read counts for nothing and is named', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'own-tickets-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   await saveOwnTicket(root, 'p', record());
   await saveOwnTicket(root, 'p', record({ ticket: 4, at: '2026-01-03T00:00:00Z' }));
   await writeFile(join(root, 'data', 'p', 'own-tickets', `6-${HEAD}.json`), '{"pr":6}');

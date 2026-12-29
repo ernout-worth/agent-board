@@ -12,6 +12,7 @@ import { readReports } from '../src/local.mjs';
 import { writeReviewAnswer } from '../src/review-answers.mjs';
 import { keepFixes, keepReport, keepReports, readRounds, roundsOf } from '../src/rounds.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -24,7 +25,7 @@ const of = (history) => roundsOf(5, { 5: history });
 
 async function folder(t) {
   const root = await mkdtemp(join(tmpdir(), 'agent-board-rounds-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   return root;
 }
 const names = (root, kind) => readdir(join(root, 'data', 'p', kind, 'rounds')).then((n) => n.sort(), () => []);
@@ -307,7 +308,7 @@ test('a broken copy of a request is left as it is and said; the request and the 
 /** A copy of the board with one pull request, a `gh` of its own and a data folder of its own. */
 async function board(t) {
   const dir = await mkdtemp(join(tmpdir(), 'agent-board-rounds-'));
-  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+  t.after(() => removeTempDir(dir));
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const sha = 'a'.repeat(40);
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });

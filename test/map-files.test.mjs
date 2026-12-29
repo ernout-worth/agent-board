@@ -18,6 +18,7 @@ import { mapOf, readFiles } from '../src/project.mjs';
 import { requestFrom, requestInstructions } from '../src/requests.mjs';
 import { startInstructions, statusText } from '../src/team.mjs';
 import { fakeGitHub } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const lines = (...all) => all.join('\n');
@@ -226,7 +227,7 @@ async function github(t, start) {
   process.env.PATH = fake.path;
   t.after(async () => {
     process.env.PATH = old;
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   });
   return fake;
 }
@@ -296,7 +297,7 @@ test('GitHub: a change in one piece is noticed by the next reading that is kept'
 
 async function copy(t) {
   const dir = await mkdtemp(join(tmpdir(), 'agent-board-pieces-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   for (const f of ['team', 'team.mjs', 'src', 'public', 'package.json']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   await mkdir(join(dir, 'work', 'docs', 'map'), { recursive: true });
   await mkdir(join(dir, 'sessions'));
@@ -349,7 +350,7 @@ test('`map` finds a mistake that is only in map/, and `security` knows a part th
 test('`status` and `open` name a mistake of a piece once', async (t) => {
   const dir = await copy(t);
   const fake = await fakeGitHub({ map: MAIN, folder: { 'AB-2.md': 'loose' }, issues: [{ number: 1, title: 'P-1 · One', url: 'https://example.test/1', state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] } }] });
-  t.after(() => rm(fake.bin, { recursive: true, force: true }));
+  t.after(() => removeTempDir(fake.bin));
   for (const name of ['status', 'open']) {
     const got = await command(dir, `${fake.bin}${delimiter}${process.env.PATH}`, name, 'p');
     assert.equal(got.out.match(/## Mistakes in the specs map\n- docs\/map\/AB-2\.md line 1:/g)?.length, 1, `${name}: ${got.err}${got.out}`);

@@ -2,12 +2,13 @@
 // the two tests of a page the browser brings back change the code of a demo of their own.
 import { chromium, expect, test } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { END_WITH_US, freePort } from '../test/ports.mjs';
 import { LOCAL_ONLY } from './setup.mjs';
+import { removeTempDir } from '../test/temp-dir.mjs';
 
 /** The pages of this test whose answers go through `boardWith`. */
 const passingOn = [];
@@ -115,7 +116,7 @@ async function ownBoard() {
     },
     close: async () => {
       await stop();
-      await rm(dir, { recursive: true, force: true });
+      await removeTempDir(dir);
     },
   };
 }

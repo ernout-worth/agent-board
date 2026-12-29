@@ -13,6 +13,7 @@ import { buildBoard } from '../src/board.mjs';
 import { MAX_REPORT, takeReports } from '../src/found-reports.mjs';
 import { atWork, QUIET_AFTER, readReports, readSessions } from '../src/local.mjs';
 import { buildWithReports } from '../src/project.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // The page files hook their buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
@@ -37,7 +38,7 @@ const exists = (file) => stat(file).then(() => true, () => false);
 /** A project folder, the board's data folder and the session files of Claude desktop, all in a folder of their own. */
 async function world(t) {
   const root = await mkdtemp(join(tmpdir(), 'agent-board-found-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   const project = join(root, 'code');
   const sessions = join(root, 'sessions');
   await mkdir(join(root, 'data', 'p', 'reviews'), { recursive: true });

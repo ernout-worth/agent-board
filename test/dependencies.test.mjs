@@ -1,10 +1,11 @@
 // The board runs without packages. Playwright is only for testing, pinned to one version.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { removeTempDir } from './temp-dir.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PLAYWRIGHT = /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`](?:@playwright\/test|playwright(?:-core)?)(?:\/[^'"`]*)?['"`]/;
@@ -24,7 +25,7 @@ async function problems(root) {
 /** An invented project with the given packages and files. */
 async function project(t, pkg, files = {}) {
   const root = await mkdtemp(join(tmpdir(), 'board-deps-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   const all = { 'package.json': JSON.stringify(pkg), 'server.mjs': '', 'team.mjs': '', 'src/a.mjs': '', 'public/a.js': '', ...files };
   for (const [name, text] of Object.entries(all)) {
     await mkdir(dirname(join(root, name)), { recursive: true });

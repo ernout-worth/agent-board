@@ -3,7 +3,7 @@
 // the demo and what shows it on the page. A part the server gives and the list does not have fails too. Everything here is invented.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -12,6 +12,7 @@ import { verdictHtml } from '../public/decision.js';
 import { WINDOW } from '../src/review-stats.mjs';
 import { demoProject } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 /* ---------- just enough of a page ---------- */
 const elements = new Map();
@@ -97,7 +98,7 @@ after(async () => {
     server.kill();
     await gone;
   }
-  if (copy) await rm(copy, { recursive: true, force: true });
+  if (copy) await removeTempDir(copy);
 });
 
 /* ---------- the parts ---------- */

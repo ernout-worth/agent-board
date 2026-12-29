@@ -1,7 +1,7 @@
 // The report of the tester and `team.mjs check-test-report`. Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { KIND_KEYS, TEST_KINDS } from '../public/kinds.js';
 import { testReportProblems } from '../src/test-reports.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
 const root = new URL('..', import.meta.url);
@@ -23,7 +24,7 @@ before(async () => {
   await mkdir(join(folder, 'dir.png'));
   for (const file of [join(folder, 'cart-390.png'), join(folder, 'sub', 'a.png'), join(folder, '..dots.png'), join(base, 'outside.png')]) await writeFile(file, 'png');
 });
-after(() => rm(base, { recursive: true, force: true }));
+after(() => removeTempDir(base));
 
 const problems = (report, over = {}) => testReportProblems(report, { boardPort: 4317, folder, ...over });
 const changed = (change) => {
@@ -231,7 +232,7 @@ test('every mistake has its own line', () => {
 
 test('`team.mjs check-test-report` reads the report of a project and says each mistake', async (t) => {
   const here = await mkdtemp(join(tmpdir(), 'test-report-cli-'));
-  t.after(() => rm(here, { recursive: true, force: true }));
+  t.after(() => removeTempDir(here));
   for (const path of ['team.mjs', 'src', 'public', 'package.json']) await cp(new URL(path, root), join(here, path), { recursive: true });
   await writeFile(join(here, 'config.json'), JSON.stringify({ port: 4999, projects: [{ id: 'demo', code: 'D2XY', name: 'Demo' }] }));
   const tests = join(here, 'data', 'demo', 'tests');

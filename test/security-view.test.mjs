@@ -1,6 +1,6 @@
 // The screen Security: the attacks, their marks and the states of their measures. Every attack is one of an invented shop.
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,6 +13,7 @@ import { requestBody, requestTitle } from '../src/request-issue.mjs';
 import { measureState, parseSecurity } from '../public/security.js';
 import { attackMark, inOrder, partRisks, securityHtml } from '../public/security-view.js';
 import { demoProject } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const settings = (await import('../team/settings.json', { with: { type: 'json' } })).default;
 const built = 'a check on the server [built, seen 2026-03-05] Proof: `src/pay.js`';
@@ -327,7 +328,7 @@ test('a click on Make ticket reaches the server, which makes the request', async
     assert.deepEqual((await get()).requests.filter((r) => r.kind === 'ticket').map((r) => [r.risk, r.issue.number > 0]), [[4, true]]);
     server.kill();
   } finally {
-    await rm(copy, { recursive: true, force: true });
+    await removeTempDir(copy);
   }
 });
 

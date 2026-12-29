@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createJson, readJsonDir, saveJson, saveNext } from '../src/store.mjs';
 import { readConfig } from '../src/setup.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const inFolder = async (fn) => {
   const dir = await mkdtemp(join(tmpdir(), 'agent-board-store-'));
-  try { await fn(dir); } finally { await rm(dir, { recursive: true, force: true }); }
+  try { await fn(dir); } finally { await removeTempDir(dir); }
 };
 
 test('saving twice at once to the same file leaves one whole file and no .tmp', () => inFolder(async (dir) => {

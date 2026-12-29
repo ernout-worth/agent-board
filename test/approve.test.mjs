@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -14,6 +14,7 @@ import { approveHtml, ASK } from '../public/approve.js';
 import { approveBlocks } from '../public/brief.js';
 import { briefWaitsFor, waitingBriefHtml } from '../public/decision.js';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const head = '# Returns\nStatus: draft\n\n';
 const OPEN = `${head}## What it is\n- Returns.\n\n## Open questions\n- How long?\n  - Advies: 30 days.\n  - 14 days.\n- Who pays? Advies: the customer.\n`;
@@ -71,7 +72,7 @@ test('an approval is its own file, and the brief stays as it was', async () => {
     await writeAnswer(root, 'demo', 'returns', { n: 1, question: 'q', status: 'new' });
     assert.deepEqual((await readAnswers(root, 'demo')).returns.map((a) => a.n), [1]);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 
@@ -170,7 +171,7 @@ test('watch prints a waiting approval, and brief-done approve ends it', async ()
     quiet.kill();
     assert.equal(out, '');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 

@@ -1,6 +1,6 @@
 // One verdict on a pull request: an important security finding turns it red (D62b). Everything here is invented.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,7 @@ import { verdictHtml, verdictOf } from '../public/decision.js';
 import { buildBoard } from '../src/board.mjs';
 import { readReports } from '../src/local.mjs';
 import { statusText } from '../src/team.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const finding = (severity, status = 'open') => ({ severity, title: `${severity} ${status}`, status });
 const card = (over, findings = null, current = true) => ({
@@ -53,7 +54,7 @@ const board = (over) => buildBoard({ repo: 'x/y', issues: [issue], prs: [pr([1])
 
 test('a security report that can’t be read is never green, also on a pull request that closes no ticket', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'agent-board-verdict-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   await writeFile(join(dir, '5-security.json'), '{nope');
   const read = await readReports(dir);
   assert.deepEqual(read.unreadableSecurity, ['5']);

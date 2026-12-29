@@ -1,7 +1,7 @@
 // When GitHub hangs, the rest goes on: `watch`, a rejection that stopped halfway, and a new idea. Every `gh` here is a stand-in with invented answers.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { chmod, cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,6 +15,7 @@ import { decideFeedback } from '../src/github.mjs';
 import { isGitHubTrouble } from '../src/team.mjs';
 import { writeIdeaRequest } from '../src/idea-requests.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -88,7 +89,7 @@ test('a rejection that stops at the comment says what worked, and the second try
     assert.equal(await count(fake, 'issue comment'), 2); // the first one failed
     assert.equal(await count(fake, 'issue close'), 1);
   } finally {
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   }
 });
 
@@ -104,7 +105,7 @@ test('a rejection that stops at the close: the second try only closes, with no s
     assert.equal(await count(fake, 'issue edit'), 1);
     assert.equal(await count(fake, 'issue comment'), 1);
   } finally {
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   }
 });
 
@@ -117,7 +118,7 @@ test('a rejection that fails at the first step says nothing worked, and still re
     });
     assert.equal(await count(fake, 'issue comment'), 0);
   } finally {
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   }
 });
 
@@ -170,8 +171,8 @@ test('watch goes on when GitHub cannot be read: it says so once, and still passe
     assert.equal(err.match(/GitHub can't be read/g).length, 1);
   } finally {
     watch?.kill();
-    await rm(dir, { recursive: true, force: true });
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(dir);
+    await removeTempDir(fake.bin);
   }
 });
 
@@ -196,8 +197,8 @@ test('a new idea: the note for the lead is there before the board reads GitHub a
     assert.equal(JSON.parse(await readFile(note, 'utf8')).number, 7);
   } finally {
     server.kill();
-    await rm(dir, { recursive: true, force: true });
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(dir);
+    await removeTempDir(fake.bin);
   }
 });
 
@@ -220,8 +221,8 @@ test('watch stops and shows the error when its own code breaks while GitHub answ
     const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') };
     await assert.rejects(run('node', ['team.mjs', 'watch', 'demo'], { cwd: dir, env, timeout: 15_000 }), (e) => /Cannot destructure property 'headRefName'/.test(e.stderr) && !/can't be read/.test(e.stderr));
   } finally {
-    await rm(dir, { recursive: true, force: true });
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(dir);
+    await removeTempDir(fake.bin);
   }
 });
 
@@ -256,7 +257,7 @@ test('the route: a half-done rejection is finished from the board, with no secon
     assert.equal(await count(fake, 'issue edit'), 0);
   } finally {
     server.kill();
-    await rm(dir, { recursive: true, force: true });
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(dir);
+    await removeTempDir(fake.bin);
   }
 });

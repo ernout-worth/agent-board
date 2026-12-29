@@ -2,7 +2,7 @@
 // The page files touch the document when they load, so it is faked first.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { choiceAnswerRequest, choiceInstructions } from '../src/actions.mjs';
 import { answeredLines, choiceFrom, choiceLines, choicesOnPage, finishChoice, giveChoiceAnswer, readChoiceFiles, readChoices, writeChoice, writeChoiceAnswer } from '../src/choices.mjs';
 import { answeredChoices, waitingOf } from '../public/decision.js';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const typing = []; // what the page does when something is typed
 const element = () => ({ addEventListener(type, listener) { if (type === 'input') typing.push(listener); }, focus() {}, textContent: '', querySelectorAll: () => [] });
@@ -31,7 +32,7 @@ const give = (over = {}) => choiceAnswerRequest({ choice: open(), question: ITEM
 
 async function inFolder(fn) {
   const root = await mkdtemp(join(tmpdir(), 'board-answers-'));
-  try { await fn(root); } finally { await rm(root, { recursive: true, force: true }); }
+  try { await fn(root); } finally { await removeTempDir(root); }
 }
 const answersDir = (root, n = 1) => join(root, 'data', 'demo', 'choice-answers', String(n));
 const click = (root, body, n = 1) => giveChoiceAnswer({ project: 'demo', n, body, list: () => readChoices(root, 'demo'), save: (a) => writeChoiceAnswer(root, 'demo', n, a) });

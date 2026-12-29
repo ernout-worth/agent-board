@@ -16,12 +16,13 @@ import { BUILT, CHANGED_OUTSIDE, createSwitches, readSwitches } from '../src/aut
 import { waitingPart } from '../src/overview.mjs';
 import { statusText } from '../src/team.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const OPEN = { fix: true, merge: true };
 const NONE = { fix: false, merge: false };
 const inFolder = async (fn) => {
   const root = await mkdtemp(join(tmpdir(), 'agent-board-auto-'));
-  try { await fn(root); } finally { await rm(root, { recursive: true, force: true }); }
+  try { await fn(root); } finally { await removeTempDir(root); }
 };
 const dirOf = (root, id = 'shop') => join(root, 'data', id, 'auto-merge');
 const fileOf = (root, id) => join(dirOf(root, id), 'switch.json');
@@ -340,7 +341,7 @@ async function withBoard({ open = true }, fn) {
     await fn({ copy, start, env });
   } finally {
     for (const server of running) server.kill();
-    await rm(copy, { recursive: true, force: true });
+    await removeTempDir(copy);
   }
 }
 

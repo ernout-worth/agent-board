@@ -1,10 +1,11 @@
 // Your answers about what a project has set up, in a folder of our own.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from '../src/setup-answers.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const temps = [];
 const temp = async () => {
@@ -12,7 +13,7 @@ const temp = async () => {
   temps.push(dir);
   return dir;
 };
-after(() => Promise.all(temps.map((d) => rm(d, { recursive: true, force: true }))));
+after(() => Promise.all(temps.map((d) => removeTempDir(d))));
 
 test('an answer is saved with its time and moment, replaced, and taken away; the other points keep theirs', async () => {
   const root = await temp();

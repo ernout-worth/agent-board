@@ -1,7 +1,7 @@
 // Asking to change or withdraw a decision on the Specs tab (docs/map.md). Everything here is invented.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -265,6 +265,7 @@ test('the real server, with a stand-in gh: another origin is refused, a click on
     const log = join(root, 'calls.txt');
     await writeFile(join(root, 'bin', 'gh'), `#!/usr/bin/env node
 import { appendFileSync } from 'node:fs';
+import { removeTempDir } from './temp-dir.mjs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 const query = args.find((a) => a.startsWith('query=')) ?? '';
@@ -305,7 +306,7 @@ if (args[0] === 'api' && args[1] === 'graphql') {
     assert.deepEqual(shown.requests.map((r) => [r.tab, r.decision, r.linked]), [['specs', '0001', 'docs/adr/0001.md']]);
   } finally {
     server?.kill();
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
 

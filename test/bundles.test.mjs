@@ -1,13 +1,14 @@
 // Small tickets built together, in one pull request (AB-199). Everything here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import './no-github.mjs';
 import { issue, pull, session } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // Just enough of a page: the elements by their id and what listens on them.
 const elements = new Map();
@@ -176,7 +177,7 @@ test('`start coder` takes the tickets of a bundle from the command line', async 
     assert.match((await run('AB-1', 'AB-9')).err, /Nothing called "AB-9" in Demo\./);
     assert.match((await run('AB-4', 'AB-5')).err, /not tickets of one plan/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 

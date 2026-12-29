@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { overviewHtml } from '../public/overview.js';
 import { specsHtml } from '../public/specs.js';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 // Home hooks its buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
@@ -26,7 +27,7 @@ const report = { ...JSON.parse(await readFile(join(here, 'team', 'templates', 'r
 /** A copy of the board with a project that has an epic and one pull request. `map` is the text of docs/map.md, or the HTTP status GitHub refuses it with. */
 async function board(t, map) {
   const dir = await mkdtemp(join(tmpdir(), 'agent-board-unread-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => removeTempDir(dir));
   for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
   const issue = (number, title, labels) => ({ number, title, url: `https://example.test/${number}`, state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: labels.map((name) => ({ name })) }, subIssues: { nodes: [] } });

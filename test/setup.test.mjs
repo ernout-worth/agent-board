@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -11,9 +11,10 @@ import { readBriefs } from '../src/local.mjs';
 import { accountFor, findClones, idFor, nameFor, newProject, put, readConfig, repoFromConfig, saveProjects, setPrototype, setRole } from '../src/setup.mjs';
 import { roleOn } from '../src/team.mjs';
 import { startProject, startSteps } from '../src/start.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'agent-board-'));
-after(() => rm(root, { recursive: true, force: true }));
+after(() => removeTempDir(root));
 const gitConfig = (url) => `[core]\n\tbare = false\n[remote "upstream"]\n\turl = https://github.com/Other/thing.git\n[remote "origin"]\n\turl = ${url}\n\tfetch = +refs/heads/*\n`;
 async function clone(name, url) {
   await mkdir(join(root, name, '.git'), { recursive: true });
@@ -67,7 +68,7 @@ test('clones in Documents/GitHub of the user are found, and one found two ways i
       else process.env[name] = value;
     }
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -82,7 +83,7 @@ test('a Documents/GitHub that is a link to a folder with projects lists a clone 
     const found = await findClones([{ id: 'other', repo: 'Example/other', dir: join(code, 'other') }], join(dir, 'elsewhere', 'board'), home);
     assert.deepEqual(found.map((c) => c.repo), ['Example/kite']);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -99,7 +100,7 @@ test('a missing or unreadable Documents/GitHub gives no error and hides nothing 
     await writeFile(join(home, 'Documents', 'GitHub'), '');
     assert.deepEqual(await names(), ['Example/sail']);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -196,7 +197,7 @@ test('twenty servers starting at once on a fresh folder all get the usual settin
     assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { port: 4317, refreshSeconds: 60, projects: [] });
     assert.deepEqual(await readdir(dir), ['config.json']);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -208,7 +209,7 @@ test('a config.json that is still empty because another process is writing it is
     setTimeout(() => writeFile(file, '{"port":1,"projects":[]}'), 100);
     assert.deepEqual(await readConfig(file), { port: 1, projects: [] });
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -222,7 +223,7 @@ test('an existing config.json with a project is exactly the same after twenty re
     assert.equal(await readFile(file, 'utf8'), text);
     assert.deepEqual(await readdir(dir), ['config.json']);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 

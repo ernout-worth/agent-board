@@ -1,6 +1,5 @@
 // The block "Compared with the baselines" on Security. Every item and gap is one of an invented shop.
 import assert from 'node:assert/strict';
-import { rm } from 'node:fs/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { changedSince, changedThatDay } from '../public/baselines-view.js';
@@ -9,6 +8,7 @@ import { buildBoard } from '../src/board.mjs';
 import { readFiles } from '../src/project.mjs';
 import { fakeGitHub } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const item = (code, name, said, url = `https://example.test/${code}`) => `- ${code} [${name}](${url}): ${said}`;
 const comparison = ({ compared = 'Compared: 2026-03-10, by the security specialist.', items, gaps = [], more = [] } = {}) => [
@@ -207,7 +207,7 @@ test('GitHub: the comparison and docs/conventions.md are read with the documents
   process.env.PATH = fake.path;
   t.after(async () => {
     process.env.PATH = old;
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   });
   const repo = { repo: 'o/r', account: 'invented' };
   assert.equal((await readFiles(repo)).baselines, null);

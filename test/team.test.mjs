@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { promisify } from 'node:util';
 import { roleOf } from '../src/session-titles.mjs';
 import { documentRows, findCard, mapSummary, reportProblems, settingsProblems, startInstructions, statusText } from '../src/team.mjs';
 import { issue, pull, session } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
 const settings = JSON.parse(await read('team/settings.json'));
@@ -384,7 +385,7 @@ test('a sensitive ticket without the security role waits for no security report'
 });
 
 test('`start security` runs from the command line, and is refused where the role is off', async () => {
-  const { cp, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { cp, mkdtemp, writeFile } = await import('node:fs/promises');
   const { execFile } = await import('node:child_process');
   const { tmpdir } = await import('node:os');
   const dir = await mkdtemp(`${tmpdir()}/team-start-`);
@@ -398,7 +399,7 @@ test('`start security` runs from the command line, and is refused where the role
     const on = await run('on');
     assert.match(on.err, /has no repository yet/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -487,12 +488,12 @@ test('node team.mjs map prints that sentence', async () => {
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout, /2 parts, 0 decisions, 0 open questions\. It does not say where the parts run\. 1 of the parts is a module\./);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
 test('`start security <project> threat-model` runs from the command line', async () => {
-  const { cp, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { cp, mkdtemp, writeFile } = await import('node:fs/promises');
   const { execFile } = await import('node:child_process');
   const { tmpdir } = await import('node:os');
   const { fakeGh } = await import('./fake-gh.mjs');
@@ -506,12 +507,12 @@ test('`start security <project> threat-model` runs from the command line', async
     const got = await new Promise((resolve) => execFile('node', ['team.mjs', 'start', 'security', 'on', 'threat-model'], { cwd: dir, env: { ...process.env, PATH: gh.path }, timeout: 30_000 }, (e, out, err) => resolve({ out, err })));
     assert.match(got.err, /On has no docs\/security\.md on its default branch yet/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
 test('`start security <project> baselines` runs from the command line', async () => {
-  const { cp, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { cp, mkdtemp, writeFile } = await import('node:fs/promises');
   const { execFile } = await import('node:child_process');
   const { tmpdir } = await import('node:os');
   const { fakeGh } = await import('./fake-gh.mjs');
@@ -525,7 +526,7 @@ test('`start security <project> baselines` runs from the command line', async ()
     const got = await new Promise((resolve) => execFile('node', ['team.mjs', 'start', 'security', 'on', 'baselines'], { cwd: dir, env: { ...process.env, PATH: gh.path }, timeout: 30_000 }, (e, out, err) => resolve({ out, err })));
     assert.match(got.err, /On has no docs\/security\.md on its default branch yet/);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await removeTempDir(dir);
   }
 });
 
@@ -571,6 +572,6 @@ test('the commands: "start architect <project> context" and "status" with the do
     assert.match(await run('status', 'demo'), /1 of 1 ADRs and design rules has no short version\n- 1 of 1 ADRs and design rules says no part/);
     assert.equal(JSON.parse(await run('start', 'architect', 'demo', 'context')).title, 'Context: Demo');
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTempDir(root);
   }
 });
