@@ -61,7 +61,7 @@ function reportHtml(card) {
 let draft = { id: null };
 // The question before a merge, your note, a tick you changed, or what a click asked and is still on its way.
 keeps(() => Boolean(draft.id && (draft.confirm || draft.touched || draft.note.trim() || draft.busy)));
-/** The fix requests you took back, by the draft they belong to: their ticks and text come back with the points. */
+/** The fix requests you took back, by the draft they belong to. Each fills in its form once; from then on that is a draft like any other. */
 const takenBack = new Map();
 const draftId = (card) => `${state.data.id}/${bundleOf(card)[0].id}/${card.pr.headSha}`;
 /** The points that start ticked, by their number: the important ones, or those of a request you took back that are still there. */
@@ -74,17 +74,18 @@ const securityTicks = (card, fix) => tickedIn(securityPicksOf(card.securityRepor
 /** The security ticks are set again when a new security report arrives; the rest of the draft stays. */
 function draftFor(card) {
   const id = draftId(card);
-  const back = takenBack.get(id);
   const securityId = card.securityCurrent ? JSON.stringify(card.securityReport) : '';
   const reportId = JSON.stringify(card.report);
   const seen = `${card.reportSeen} ${card.securitySeen}`;
   if (draft.id !== id) {
+    const back = takenBack.get(id);
+    takenBack.delete(id);
     // The security report's findings are ticked by their number in that report, apart from the reviewer's.
     draft = { id, securityId, reportId, seen, picked: reviewTicks(card, back), pickedSecurity: securityTicks(card, back), conflict: back ? Boolean(back.conflict) : true, note: back?.note ?? '', touched: Boolean(back), confirm: false, busy: false, error: null };
   } else if (draft.reportId !== reportId || draft.securityId !== securityId || draft.seen !== seen) {
     // Another report: its ticks are set again. That, or a new line about one that was not taken, asks about merging again.
-    if (draft.reportId !== reportId) draft.picked = reviewTicks(card, back);
-    if (draft.securityId !== securityId) draft.pickedSecurity = securityTicks(card, back);
+    if (draft.reportId !== reportId) draft.picked = reviewTicks(card);
+    if (draft.securityId !== securityId) draft.pickedSecurity = securityTicks(card);
     Object.assign(draft, { reportId, securityId, seen, confirm: false });
   }
   return draft;

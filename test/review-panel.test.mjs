@@ -247,6 +247,21 @@ test('a point of the request that is no longer in the report is left out without
   assert.doesNotMatch(got.html, /role="alert"/);
 });
 
+test('a request you took back fills the form once: a later report has its own ticks', async () => {
+  const card = request();
+  await withdrawn(card, asksFor);
+  const ticks = (html) => {
+    const boxes = [...html.matchAll(/data-pick="(\d+)"/g)].map((m) => ({ dataset: { pick: m[1] }, checked: false }));
+    applyDraft({ querySelectorAll: (s) => (s === '[data-pick]' ? boxes : []) });
+    return boxes.filter((b) => b.checked).map((b) => Number(b.dataset.pick));
+  };
+  const later = { ...card, report: { ...card.report, findings: [...card.report.findings, finding('new', { severity: 'important' })] } };
+  assert.deepEqual(ticks(draw(later)), [0, 3]);
+  // Another ticket, and back: the request does not come over what the form holds by then.
+  draw(simple());
+  assert.deepEqual(ticks(draw(card)), [0]);
+});
+
 test('a question in the old form stands in the box, not in the fold', () => {
   const html = draw(simple({ findings: [finding('old', { severity: 'question' })] }));
   assert.deepEqual(titles(boxOf(html)), ['old-title']);
