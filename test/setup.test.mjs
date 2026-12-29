@@ -42,8 +42,127 @@ test('name, id and account are filled in sensibly', () => {
 });
 
 test('clones next to a project are found, without the ones already on the board', async () => {
-  const found = (await findClones([one], join(root, 'board'))).filter((c) => c.dir.toLowerCase().startsWith(root.replaceAll('\\', '/').toLowerCase()));
+  const found = (await findClones([one], join(root, 'board'), join(root, 'no-home'))).filter((c) => c.dir.toLowerCase().startsWith(root.replaceAll('\\', '/').toLowerCase()));
   assert.deepEqual(found.map((c) => [c.repo, c.designs]), [['Example/two-things', 'ux']]);
+});
+
+test('clones in Documents/GitHub of the user are found, and one found two ways is listed once', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-board-home-'));
+  try {
+    const [home, here] = [join(dir, 'home'), join(dir, 'elsewhere', 'board')];
+    const desktop = join(home, 'Documents', 'GitHub');
+    await mkdir(join(desktop, 'kite', '.git'), { recursive: true });
+    await writeFile(join(desktop, 'kite', '.git', 'config'), gitConfig('https://github.com/Example/kite.git'));
+    const names = async (projects) => (await findClones(projects, here, home)).map((c) => c.repo);
+    assert.deepEqual(await names([]), ['Example/kite']);
+    // A project on the board in that folder makes it a place to look for two reasons.
+    assert.deepEqual(await names([{ id: 'other', repo: 'Example/other', dir: join(desktop, 'other') }]), ['Example/kite']);
+    // Without a folder to look in it takes the user's own, here an invented one.
+    const real = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+    Object.assign(process.env, { HOME: home, USERPROFILE: home });
+    try {
+      assert.ok((await findClones([], here)).some((c) => c.repo === 'Example/kite'));
+    } finally {
+      for (const [name, value] of Object.entries(real)) if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a Documents/GitHub that is a link to a folder with projects lists a clone once', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-board-home-'));
+  try {
+    const [home, code] = [join(dir, 'home'), join(dir, 'code')];
+    await mkdir(join(code, 'kite', '.git'), { recursive: true });
+    await writeFile(join(code, 'kite', '.git', 'config'), gitConfig('https://github.com/Example/kite.git'));
+    await mkdir(join(home, 'Documents'), { recursive: true });
+    await symlink(code, join(home, 'Documents', 'GitHub'), 'junction');
+    const found = await findClones([{ id: 'other', repo: 'Example/other', dir: join(code, 'other') }], join(dir, 'elsewhere', 'board'), home);
+    assert.deepEqual(found.map((c) => c.repo), ['Example/kite']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a missing or unreadable Documents/GitHub gives no error and hides nothing else', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-board-home-'));
+  try {
+    const home = join(dir, 'home');
+    await mkdir(join(home, 'sail', '.git'), { recursive: true });
+    await writeFile(join(home, 'sail', '.git', 'config'), gitConfig('https://github.com/Example/sail.git'));
+    const names = async () => (await findClones([], join(dir, 'elsewhere', 'board'), home)).map((c) => c.repo);
+    assert.deepEqual(await names(), ['Example/sail']);
+    // A file where the folder should be can't be listed, on any system and also for root.
+    await mkdir(join(home, 'Documents'));
+    await writeFile(join(home, 'Documents', 'GitHub'), '');
+    assert.deepEqual(await names(), ['Example/sail']);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('above fifteen found repositories a field filters them on folder and repository name', async () => {
+  // The page without a browser: elements that keep what is written in them and who listens.
+  const elements = new Map();
+  const element = (id) => {
+    if (!elements.has(id)) {
+      const on = {};
+      elements.set(id, { id, on, open: false, innerHTML: '', textContent: '', addEventListener: (type, f) => (on[type] = f), showModal() { this.open = true; }, focus() {} });
+    }
+    return elements.get(id);
+  };
+  const found = (n) => Array.from({ length: n }, (_, i) => ({ dir: `/home/x/folder-${i}`, repo: `Example/repo-${i}` }));
+  let clones = found(15);
+  const real = { document: globalThis.document, fetch: globalThis.fetch };
+  globalThis.document = { getElementById: element };
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ projects: [], accounts: [], clones }) });
+  try {
+    const { openSetup } = await import('../public/setup.js');
+    const window = element('setup');
+    await openSetup();
+    assert.doesNotMatch(window.innerHTML, /find-clone/);
+    assert.match(window.innerHTML, /Documents\/GitHub[^<]*Another folder…/);
+
+    clones = [...found(14), { dir: '/home/x/Harbour', repo: 'Example/quay' }, { dir: '/home/x/<i>plain', repo: 'Example/<b>"Lantern"' }];
+    await openSetup();
+    assert.match(window.innerHTML, /<input id="find-clone" type="search"/);
+    assert.match(window.innerHTML, /role="status">16 repositories found\./);
+    assert.doesNotMatch(window.innerHTML, /<b>|<i>/);
+    assert.match(window.innerHTML, /<strong>&lt;i&gt;plain</);
+    assert.match(window.innerHTML, /Example\/&lt;b&gt;&quot;Lantern&quot;/);
+
+    const type = (value) => {
+      window.on.input({ target: { id: 'find-clone', value } });
+      return [element('found-list').innerHTML, element('find-left').textContent];
+    };
+    const drawn = window.innerHTML;
+    // The name of the folder, then of the repository. The button keeps the place in the whole list.
+    let [list, left] = type(' harbOUR ');
+    assert.deepEqual([list.match(/<li>/g).length, left], [1, '1 of 16 left.']);
+    assert.match(list, /data-choose="14"/);
+    [list, left] = type('quay');
+    assert.deepEqual([list.match(/<li>/g).length, left], [1, '1 of 16 left.']);
+    [list, left] = type('<b>');
+    assert.doesNotMatch(list, /<b>/);
+    [list, left] = type('nothing like it');
+    assert.equal(list, '');
+    assert.match(left, /^0 of 16 left\. Try another part of the name/);
+    // The window itself is not drawn again, so the field keeps the focus.
+    assert.equal(window.innerHTML, drawn);
+    // Choosing and going back keeps what was typed, escaped.
+    type('"quay');
+    const click = (dataset) => window.on.click({ target: { closest: (s) => (s === 'button' ? { dataset } : null) } });
+    click({ choose: 'other' });
+    click({ back: '' });
+    assert.match(window.innerHTML, /id="find-clone" type="search" value="&quot;quay"/);
+    // Opened again, the field is empty.
+    await openSetup();
+    assert.match(window.innerHTML, /id="find-clone" type="search" value=""/);
+  } finally {
+    Object.assign(globalThis, real);
+  }
 });
 
 test('a new project is checked before it is saved', async () => {
