@@ -477,6 +477,8 @@ test('stars that were not saved: the row says so, shows the stars it had and off
   const calls = await sent(() => click('view', '[data-star-again]', { starAgain: '3', n: '1' }));
   assert.deepEqual(calls, [['/api/projects/unsaved/feedback/1/stars', { stars: 3 }]]);
   assert.doesNotMatch(drawFeedback(d, R), /stars were not saved/);
+  // Also after stars that were saved.
+  assert.match(drawFeedback(d, R), /data-fb-form="2"/);
   await click('view', '[data-fb]', { fb: 'cancel', n: '2' });
 });
 

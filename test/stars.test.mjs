@@ -98,7 +98,8 @@ async function board(gh, run) {
   const at = `http://localhost:${port}`;
   const give = (stars) => fetch(`${at}/api/projects/demo/feedback/5/stars`, { method: 'POST', headers: { 'content-type': 'application/json', origin: at }, body: JSON.stringify({ stars }) });
   try {
-    await run({ give, writes: fake.writes });
+    const add = (body) => fetch(`${at}/api/projects/demo/ideas`, { method: 'POST', headers: { 'content-type': 'application/json', origin: at }, body: JSON.stringify(body) });
+    await run({ give, add, writes: fake.writes });
   } finally {
     server.kill();
     await rm(dir, { recursive: true, force: true });
@@ -130,5 +131,14 @@ test('a project with a public repository gets no stars, and the server refuses t
     assert.equal(res.status, 409);
     assert.match(await res.text(), /not private, so the board gives no stars/);
     assert.deepEqual(await writes(), []);
+  });
+});
+
+test('the server makes what you add with stars carry their label', async () => {
+  await board({ isPrivate: true, labels: [] }, async ({ add, writes }) => {
+    assert.equal((await add({ kind: 'idea', text: 'A gift card', stars: 9 })).status, 409);
+    assert.deepEqual(await writes(), []);
+    assert.equal((await add({ kind: 'idea', text: 'A gift card', stars: 2 })).status, 200);
+    assert.deepEqual((await writes()).find((a) => a[0] === 'issue').slice(-4), ['--label', 'idea', '--label', 'stars:2']);
   });
 });
