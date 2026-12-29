@@ -13,6 +13,7 @@ import { askAbout, readRequests, Refused, requestInstructions, requestsOnPage, w
 import { startInstructions } from '../src/team.mjs';
 import { demoProject } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
 const here = new URL('..', import.meta.url).pathname;
@@ -146,7 +147,6 @@ test('the real server, on a copy with an invented project and a stand-in gh: the
     // The stand-in answers the questions of the board. `private.txt` says what GitHub says about the repository.
     await writeFile(join(root, 'bin', 'gh'), `#!/usr/bin/env node
 import { appendFileSync, readFileSync } from 'node:fs';
-import { removeTempDir } from './temp-dir.mjs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 const priv = readFileSync(${JSON.stringify(join(root, 'private.txt'))}, 'utf8').trim();

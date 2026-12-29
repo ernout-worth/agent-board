@@ -14,6 +14,7 @@ import { askAbout, readRequests, Refused, requestFrom, requestInstructions, requ
 import { startInstructions } from '../src/team.mjs';
 import { demoProject } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const here = new URL('..', import.meta.url).pathname;
 const adr = { name: '0001.md', path: 'docs/adr/0001.md', version: 'v1', title: 'Keep files', status: 'Accepted', summary: null, text: '# x', url: 'https://example.test/0001' };
@@ -265,7 +266,6 @@ test('the real server, with a stand-in gh: another origin is refused, a click on
     const log = join(root, 'calls.txt');
     await writeFile(join(root, 'bin', 'gh'), `#!/usr/bin/env node
 import { appendFileSync } from 'node:fs';
-import { removeTempDir } from './temp-dir.mjs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 const query = args.find((a) => a.startsWith('query=')) ?? '';
