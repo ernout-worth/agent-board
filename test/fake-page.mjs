@@ -32,11 +32,9 @@ export class Node {
     return this.all().filter((n) => selector.split(',').some((s) => matchesChain(n, s.trim().split(/\s+/), this)));
   }
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
-  get tabIndex() { return this.tab ?? (this.hasAttribute('tabindex') ? Number(this.attrs.tabindex) : undefined); }
-  set tabIndex(value) { this.tab = value; }
   focus() {
     // As a browser: only a control, or what has a tabindex, takes the focus.
-    if (!this.disabled && (['a', 'button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex === -1)) document.activeElement = this;
+    if (!this.disabled && (['a', 'button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex === -1 || this.attrs.tabindex === '-1')) document.activeElement = this;
   }
 }
 
