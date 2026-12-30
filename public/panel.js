@@ -1,5 +1,5 @@
 // The panel on top of the page: which screen's panel is open, and what a click in it does.
-import { answerClick, fileItem, pickFile } from './brief-view.js';
+import { answerClick, briefPanelHtml, fileItem, pickFile } from './brief-view.js';
 import { closesTo, designPanelHtml, fit, screenClick, screenKey } from './designs.js';
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
 import { foldKey, startsOpen } from './folds.js';
@@ -21,7 +21,9 @@ export function renderPanel(d, r) {
   const design = r.item && r.view === 'designs' && designPanelHtml(d, r.item);
   const owner = r.item && r.view === 'home' && d.briefs.find((b) => b.files.some((f) => fileItem(b, f) === r.item));
   const file = owner && owner.files.find((f) => fileItem(owner, f) === r.item);
-  const html = file ? fileHtml(owner, file, d) : card ? ticketHtml(card, d, r) : design || '';
+  // A brief whose tickets exist has no card: its link in the epic opens it here.
+  const brief = !card && r.item && !['designs', 'specs'].includes(r.view) && d.briefs.find((b) => `brief-${b.slug}` === r.item);
+  const html = file ? fileHtml(owner, file, d) : card ? ticketHtml(card, d, r) : brief ? briefPanelHtml(brief, d) : design || '';
   if (!html) {
     panelItem = null;
     panelHtml = '';
