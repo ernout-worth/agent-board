@@ -66,7 +66,10 @@ test('nothing is kept of a project that is gone from the board', async ({ page }
   });
   await projects.getByRole('link', { name: first.name, exact: true }).click();
   await expect(projects.getByRole('link', { name: second.name, exact: true })).toHaveCount(0);
+  // It is added again under the same id: what the page had of the old one is not shown for it.
+  await page.unroute(`**/api/projects/${first.id}`);
+  await page.getByRole('button', { name: 'Refresh' }).click();
   await held(page, second.id);
-  await page.evaluate((id) => (location.hash = `#/${id}/board`), second.id);
+  await projects.getByRole('link', { name: second.name, exact: true }).click();
   await expect(page.locator('#view')).toHaveText('Reading the board…');
 });
