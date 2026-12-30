@@ -176,9 +176,11 @@ async function answerAct(qa, choice, own) {
     answerDraft.errors[key] = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
   }
   answerDraft.busy = false;
+  const before = state.data;
   await load();
-  // Decided once, now: a refusal whose choice is still on the page is said in its row, and Home never brings it up later.
-  if (!sent && choiceOnPage(state.data, qa.dataset.to, qa.dataset.q)) answerDraft.inRow = key;
+  // Decided once, by a page read after the refusal: a refusal whose choice is still on it is said in its row, and Home never brings it up later.
+  // A page that could not be read, or that you left for Overview, is still the old one and decides nothing.
+  if (!sent && state.data !== before && choiceOnPage(state.data, qa.dataset.to, qa.dataset.q)) answerDraft.inRow = key;
   render();
   // A choice that is answered no longer counts, so the number at "Overview" is read again.
   if (sent) loadOverview();
@@ -288,6 +290,8 @@ export function answerClick(e) {
     reply = tile.querySelector('[data-answer-choice]');
     if (!reply || reply.disabled) return true;
   }
+  // The second click of a double click answers nothing: the next question may have taken the place under the mouse.
+  if (e.detail > 1) return true;
   const qa = reply.closest('.qa');
   if (reply.dataset.answerSend != null) answerAct(qa, undefined, qa.querySelector('textarea').value);
   else answerAct(qa, reply.dataset.answerChoice, undefined);

@@ -463,3 +463,57 @@ test('the route takes a click only from the board itself and calls no gh; `watch
   assert.equal(await Promise.race([ended, new Promise((r) => setTimeout(() => r('waiting'), 2500))]), 'waiting', said);
   waiting.kill();
 }));
+
+// ---- a click does only what you meant (AB-250)
+
+test('the second click of a double click answers nothing, with less motion on or off; a click a moment later does', async () => {
+  const was = globalThis.matchMedia;
+  try {
+    for (const less of [true, false]) {
+      globalThis.matchMedia = () => ({ matches: less });
+      let rows = [{ choice: 1 }, { choice: 2 }];
+      await onPage(() => rows, async () => {
+        const sent = [];
+        globalThis.fetch = async (url) => { sent.push(url); rows = rows.slice(1); return { ok: true, json: async () => ({ message: 'ok' }) }; };
+        // The number of the click, as the browser counts it: the mouse stays put, and choice 2 is under it after the first answer.
+        const click = async (n, detail, tile) => {
+          const qa = { dataset: { to: `demo/choices/${n}`, q: ITEM, scope: `choice-${n}-`, key: 'k' } };
+          const reply = { dataset: { answerChoice: 'Board' }, closest: () => qa };
+          const li = { querySelector: () => reply };
+          answerClick({ detail, target: { closest: (s) => (tile ? (s === 'li.pick' ? li : null) : s.includes('data-answer') ? reply : null) } });
+          await pause();
+        };
+        await click(1, 1);
+        await click(2, 2);
+        await click(2, 2, true);
+        assert.deepEqual(sent, ['/api/projects/demo/choices/1/answer'], `less motion ${less}`);
+        await click(2, 1);
+        assert.deepEqual(sent.slice(1), ['/api/projects/demo/choices/2/answer'], `less motion ${less}`);
+      });
+    }
+  } finally {
+    globalThis.matchMedia = was;
+  }
+});
+
+test('a refused answer is said on Home also when the page could not be read right after it, or you went to Overview and back', async () => {
+  const was = { fetch: globalThis.fetch, load: hooks.load, data: state.data };
+  const home = (d) => homeHtml(d, { project: 'demo', view: 'home' });
+  const page = (choices) => project(choices, { id: 'demo', chats: [] });
+  // Both leave the page as it was: the read failed, or "Overview" was open and the project was not read.
+  try {
+    for (const [n, leftOld] of [[11, 'the read failed'], [12, 'Overview was open']]) {
+      state.data = page(choicesOnPage([open({ n })]));
+      hooks.load = async () => {};
+      globalThis.fetch = async () => ({ ok: false, text: async () => 'The lead took this choice off the board.' });
+      await pick(n);
+      // While the old page still has the choice, its row says why.
+      assert.doesNotMatch(home(state.data), /was not saved/, leftOld);
+      assert.match(home(page([])), /was not saved\. The lead took this choice off the board\./, leftOld);
+    }
+  } finally {
+    globalThis.fetch = was.fetch;
+    hooks.load = was.load;
+    state.data = was.data;
+  }
+});
