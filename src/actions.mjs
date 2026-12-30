@@ -10,8 +10,11 @@ import { ticketsText, verdictOf } from '../public/decision.js';
 import { atWork } from './local.mjs';
 import { reportProblems } from './team.mjs';
 
-/** What holds the button, each with a short fixed name: `mergeBlocks` gives the sentences, `autoMergeBlocks` starts with them. */
-function buttonBlocks(pr, report, fix) {
+/**
+ * What holds the button, each with a short fixed name: `mergeBlocks` gives the sentences, `autoMergeBlocks` starts with them.
+ * `wait` is `card.checksWait`: it only gives the words for checks that are not there yet, and never opens the button.
+ */
+function buttonBlocks(pr, report, fix, wait) {
   if (pr.state !== 'OPEN') return [pr.state === 'MERGED' ? { id: 'merged', text: 'The PR is already merged.' } : { id: 'closed', text: 'The PR is closed.' }];
   const why = [];
   const add = (id, text) => why.push({ id, text });
@@ -20,8 +23,8 @@ function buttonBlocks(pr, report, fix) {
   else if (!reportIsCurrent(report, pr)) add('old-report', 'The report is about an older commit. The newest one needs a review first.');
   const checks = checksState(pr.checks);
   if (checks === 'fail') add('checks-fail', 'A check fails.');
-  if (checks === 'running') add('checks-running', 'The checks are still running.');
-  if (checks === 'none') add('no-checks', 'No checks ran on this PR.');
+  if (checks === 'running') add('checks-running', wait?.text ?? 'The checks are still running.');
+  if (checks === 'none') add('no-checks', wait?.text ?? 'No checks ran on this PR.');
   if (pr.mergeable === 'CONFLICTING') add('conflict', 'The PR conflicts with the branch it goes into.');
   if (fix && fix.kind !== 'reviewed') add('fix', 'A fix was asked for on this commit.');
   return why;
@@ -74,8 +77,8 @@ function triedText({ at, result, reason }) {
 /** Whether the board may merge it now, going by `card.autoMerge`: nothing holds it but a look that could not go on. */
 export const mayMerge = ({ autoMerge }) => Boolean(autoMerge?.on) && autoMerge.blocks.every((b) => b.id === 'again');
 
-/** Why a PR can't be merged from the board. Empty means it can. `fix` is the request on this commit, as the card has it. */
-export const mergeBlocks = (pr, report, fix = null) => buttonBlocks(pr, report, fix).map((b) => b.text);
+/** Why a PR can't be merged from the board. Empty means it can. `fix` is the request on this commit and `wait` what its checks wait for, as the card has them. */
+export const mergeBlocks = (pr, report, fix = null, wait = null) => buttonBlocks(pr, report, fix, wait).map((b) => b.text);
 
 const openOf = (report, severity) => (Array.isArray(report?.findings) ? report.findings : []).filter((f) => f?.severity === severity && f.status !== 'resolved');
 /** A path as GitHub gives it, or as docs/releases.md has it: without "./" in front and a slash at the end. */
@@ -93,7 +96,7 @@ const isUnder = (path, folder) => folder === '' || path === folder || path.start
  */
 export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], largeSeen = [], tried = null, again = null, main = null, now = Date.now() } = {}) {
   const { pr, report, securityReport } = card;
-  const why = buttonBlocks(pr, report, card.fix);
+  const why = buttonBlocks(pr, report, card.fix, card.checksWait);
   if (pr.state !== 'OPEN') return why;
   const add = (id, text) => why.push({ id, text });
 

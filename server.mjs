@@ -15,7 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
-import { buildBoard, withFoundEpics } from './src/board.mjs';
+import { buildBoard, rememberChecks, withFoundEpics } from './src/board.mjs';
 import { buildFeedback, cleanReason, feedbackBlocks } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
@@ -152,7 +152,7 @@ async function seed(entry, project) {
 
 /** A list with this one in it: in its place, or where a new one of its kind goes. */
 const withOne = (list, one, atEnd) => (list.some((x) => x.number === one.number) ? list.map((x) => (x.number === one.number ? one : x)) : atEnd ? [...list, one] : [one, ...list]);
-const withAsked = (data, { isPrivate, main, pr, issue, issues = issue ? [issue] : [] }) => ({ ...data, isPrivate, ...(main !== undefined && { main }), ...(pr && { prs: withOne(data.prs, pr) }), ...(issues.length && { issues: issues.reduce((all, one) => withOne(all, one, true), data.issues) }) });
+const withAsked = (data, { isPrivate, main, pr, issue, issues = issue ? [issue] : [] }) => ({ ...data, isPrivate, ...(main !== undefined && { main }), ...(pr && { prs: withOne(data.prs, rememberChecks([pr], data.prs)[0]) }), ...(issues.length && { issues: issues.reduce((all, one) => withOne(all, one, true), data.issues) }) });
 
 /** Starts the one reading of a project. Only when none is running. */
 function startReading(entry, project) {
@@ -210,7 +210,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -271,7 +271,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     for (const list of ['sessions', 'reviewers', 'securitySessions']) if (card[list]) card[list] = card[list].map(({ work, ...s }) => s);
     // Which report the page shows: a click for another one is refused.
     if (card.pr) Object.assign(card, { reportSeen: seen(card.report, card.reviewerWork), securitySeen: seen(card.securityReport, card.securityWork) });
-    if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
+    if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report, null, card.checksWait);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
   const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
@@ -640,7 +640,7 @@ async function act(project, number, action, body) {
     else await writeFix(here, project.id, fix);
     return { message: 'Asked for.' };
   }
-  const why = mergeBlocks(pr, report, card.fix);
+  const why = mergeBlocks(pr, report, card.fix, card.checksWait);
   if (why.length) throw new Refused(why.join(' '));
   try {
     if (demo) demo.merge(number);

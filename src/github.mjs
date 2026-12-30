@@ -482,7 +482,7 @@ const rollup = (n) => `statusCheckRollup{contexts(first:${n}){pageInfo{hasNextPa
 const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName isMergeQueueEnabled headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
   files(first:100){pageInfo{hasNextPage} nodes{path changeType}}
   closingIssuesReferences(first:20){pageInfo{hasNextPage} nodes{number repository{nameWithOwner}}}
-  commits(last:1){nodes{commit{${rollup(50)}}}}`;
+  commits(last:1){nodes{commit{committedDate ${rollup(50)}}}}`;
 
 /** How many commits before the newest one are looked at, to know which checks the main branch usually gets. GitHub takes a question of 25 levels deep at most. */
 const EARLIER = 5;
@@ -543,6 +543,8 @@ const checksOf = (commit) => latestChecks((commit?.statusCheckRollup?.contexts.n
   name: c.name ?? c.context,
   source: [c.checkSuite?.workflowRun?.workflow.name, c.checkSuite?.workflowRun?.event].join('/'),
   startedAt: c.startedAt ?? null,
+  // A commit status has no start, only when it was set.
+  since: c.startedAt ?? c.createdAt ?? null,
   result: c.conclusion ?? c.state ?? c.status,
   url: c.detailsUrl ?? c.targetUrl,
 })));
@@ -585,6 +587,7 @@ const toPr = (repo, main) => ({ headRefName, headRefOid, isMergeQueueEnabled, cl
   restComplete: [closingIssuesReferences, commits.nodes[0]?.commit.statusCheckRollup?.contexts].every((list) => !list || list.pageInfo?.hasNextPage === false),
   branch: headRefName,
   headSha: headRefOid,
+  committedAt: commits.nodes[0]?.commit.committedDate ?? null,
   closes: closingIssuesReferences.nodes
     .filter((n) => n.repository.nameWithOwner.toLowerCase() === repo.toLowerCase())
     .map((n) => n.number),

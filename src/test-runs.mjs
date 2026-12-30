@@ -188,7 +188,14 @@ export function commandOf([file, ...args], platform = process.platform, node = p
   return npm ? [node, [join(dirname(node), 'node_modules', 'npm', 'bin', `${npm.toLowerCase()}-cli.js`), ...args]] : [file, args];
 }
 
-const commitOf = (cwd) => run('git', ['rev-parse', 'HEAD'], { cwd }).then((r) => r.stdout.trim(), () => null);
+/**
+ * What a run in this folder tests: { commit, clean }. `clean` only when git says that nothing in it differs from the commit, new
+ * files included: otherwise the run says nothing about that commit.
+ */
+async function folderOf(cwd) {
+  const git = (...args) => run('git', ['--no-optional-locks', ...args], { cwd }).then((r) => r.stdout.trim(), () => null);
+  return { commit: await git('rev-parse', 'HEAD'), clean: (await git('status', '--porcelain')) === '' };
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clock = () => new Date().toTimeString().slice(0, 8);
 
@@ -201,7 +208,7 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
   const { loadNow = load, processors = cores(), freeNow = freeOn, bornAt = bornOf, save = saveJson } = deps;
   const id = `${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
   const self = { pid: process.pid, born: await bornAt(process.pid) };
-  const record = { ticket, commit: await commitOf(cwd), light, state: 'waits', askedAt: new Date().toISOString(), ...self };
+  const record = { ticket, ...(await folderOf(cwd)), light, state: 'waits', askedAt: new Date().toISOString(), ...self };
   const file = join(runsDir(root, project.id), `${id}.json`);
   let written = true;
   /** Writing down is for the board; it never stops the run. */
@@ -278,7 +285,9 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
     // A full disk is also what keeps a run from being written down.
     if (record.state !== 'goes' && (await full())) return await noRoom();
     say(`It is your turn, since ${clock()}.`);
-    if (record.state !== 'goes') await write({ state: 'goes', since: new Date().toISOString() });
+    // The folder can have changed while it waited: what it holds now is what is tested.
+    const now = await folderOf(cwd);
+    await write({ ...now, ...(record.state !== 'goes' && { state: 'goes', since: new Date().toISOString() }) });
     return await go();
   } finally {
     for (const signal of heard) signals.off(signal, stop);
