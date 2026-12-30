@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { tabsOf } from '../public/tabs.js';
 import { VIEWS } from '../public/specs-views.js';
+import { sideways } from './specs-help.mjs';
 
 /** 70 characters without a place to break of their own. Invented. */
 const LONG = 'Lantern'.repeat(10);
@@ -43,7 +44,7 @@ const sticksOut = (page) => page.evaluate(({ long, tabs }) => {
     // Words of the board itself that are kept whole: a button or a mark that never wraps or never shrinks, a time, a level.
     const own = parent.closest('button, .button, .tag');
     if (own && (getComputedStyle(own).whiteSpace === 'nowrap' || getComputedStyle(own).flexShrink === '0')) continue;
-    if (parent.closest('.turn-when, .lvl b')) continue;
+    if (parent.closest('.turn-when, .lvl b, .sync a, .filter label, .dmn')) continue;
     node.data = `${node.data} ${long}`;
     count += 1;
   }
@@ -103,4 +104,57 @@ test('a word that fits nowhere breaks, on every screen of the demo, in a ticket,
     await own.close();
   }
   expect(found).toEqual([]);
+});
+
+/** The words in `selector` that are cut over two lines. */
+const split = (page, selector) => page.locator(selector).first().evaluate((element) => {
+  const found = [];
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement.closest('select')) continue;
+    for (const { 0: word, index } of node.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      if (new Set([...range.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top))).size > 1) found.push(word);
+    }
+  }
+  return found;
+});
+
+// A box may get narrower than a word, so a short word next to a long text could be cut where nothing is too long for it.
+test('a short word next to a long text stays whole', async ({ page }, info) => {
+  test.skip(info.project.name !== 'narrow', 'only at 390 wide');
+  const SENTENCE = 'and then the board said what it could not read from there today '.repeat(3);
+  const open = async (screen) => {
+    await page.goto(`/#/demo/${screen}`);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('#view > *').first()).toBeAttached();
+  };
+
+  await open('home');
+  await page.locator('#sync').evaluate((e, text) => (e.textContent = text), SENTENCE);
+  expect(await split(page, '.sync a'), 'the link to the guide').toEqual([]);
+
+  await open('board');
+  // The list takes the width of its longest choice, as with a long name of an epic.
+  await page.locator('#epic').evaluate((list, text) => list.add(new Option(text, 'long', true, true)), SENTENCE);
+  expect(await split(page, '.filter label'), 'the word before the filter').toEqual([]);
+
+  await open('adr');
+  const group = page.locator('.docs-group > summary').first();
+  await group.evaluate((summary, text) => {
+    summary.querySelector('h2').textContent = text;
+    summary.querySelector('.count').textContent = '12';
+  }, SENTENCE);
+  expect(await split(page, '.docs-group > summary .count'), 'the number behind a group').toEqual([]);
+
+  // The demo has no file with a table of decisions, so one is drawn as public/diagrams.js does.
+  await page.locator('#view').evaluate((view) => {
+    const cells = '<th scope="col">Delivery window</th>'.repeat(9);
+    view.innerHTML = `<div class="table dmn"><table><thead><tr>${cells}</tr></thead></table></div>`;
+  });
+  expect(await split(page, '.dmn'), 'the words in a table of decisions').toEqual([]);
+  expect(await page.locator('.dmn').evaluate((box) => box.scrollWidth > box.clientWidth), 'the table scrolls in its box').toBe(true);
+  expect(await sideways(page)).toBe(0);
 });

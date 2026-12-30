@@ -128,7 +128,7 @@ html:has(.merged:not([hidden])) body { height: calc(100vh - 4rem); height: calc(
 .tools { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
 .tools:empty { display: none; }
 .filter { min-width: 0; max-width: 100%; }
-.filter label { display: flex; align-items: center; gap: .35rem; }
+.filter label { display: flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .filter select { min-width: 0; }
 .fold { display: flex; gap: .5rem; font-size: .87rem; }
 select { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: .25rem .5rem; max-width: 100%; }
@@ -192,7 +192,7 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .more { margin-top: .5rem; }
 .more summary { font-size: .87rem; color: var(--link); padding: .1rem .25rem; }
 .more .cards { margin-top: .5rem; }
-.count { font-weight: 400; color: var(--soft); font-variant-numeric: tabular-nums; }
+.count { font-weight: 400; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hint { font-size: .82rem; line-height: 1.35; color: var(--soft); margin: .1rem 0 0; }
 .cards { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); }
 .cards li { display: flex; }
@@ -406,7 +406,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 #setup .panel-head h2 { grid-column: auto; }
 
 /* ---------- home and guide ---------- */
-.sync a { color: inherit; }
+.sync a { color: inherit; white-space: nowrap; }
 .say { display: flex; gap: .5rem; align-items: center; background: var(--col); border-radius: 8px; padding: .4rem .5rem .4rem .75rem; color: var(--ink); min-width: 0; }
 .say pre { flex: 1; min-width: 0; margin: 0; padding: 0; background: none; border: 0; white-space: pre-wrap; }
 .say button { flex: none; background: var(--paper); }
@@ -451,7 +451,8 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .drawing .small { font-size: 11px; }
 .drawing .left { text-align: left; padding: 3px; }
 .drawing .kind { font-size: 9px; text-align: left; }
-.dmn table { font-size: 1rem; }
+/* A wide table of decisions scrolls in its box: its columns keep their longest word. */
+.dmn table { font-size: 1rem; overflow-wrap: normal; }
 .dmn th, .dmn td { padding-right: 1.25rem; }
 .dmn .result { color: var(--link); }
 
