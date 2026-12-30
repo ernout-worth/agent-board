@@ -11,7 +11,8 @@ export const projectTabs = (project) => tabsOf(state.data?.id === project ? stat
 /** The screens of the project, in the order of the tabs that hold them. */
 export const viewsOf = (project) => projectTabs(project).flatMap((t) => t.screens.map((s) => [s.id, s.name]));
 
-export const state = { projects: [], data: null, seen: '', failed: null, overview: null };
+// `pages`: per project what this page showed last of it, to show at once when you go back.
+export const state = { projects: [], data: null, seen: '', failed: null, overview: null, pages: new Map() };
 
 /* ---------- address: #/project/view/item, or #/overview ---------- */
 /** The overview is a place of its own, above the projects. The board opens there when the address is empty and there is more than one project. */

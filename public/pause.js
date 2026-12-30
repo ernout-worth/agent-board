@@ -76,7 +76,10 @@ async function click(button) {
     busy.delete(id);
   }
   // Clicked on Overview: what the page still holds of that project is from before, so opening it reads it again.
-  if (state.data?.id === id && route().project !== id) state.data = null;
+  if (route().project !== id) {
+    state.pages.delete(id);
+    if (state.data?.id === id) state.data = null;
+  }
   await hooks.load();
   await hooks.overview();
 }

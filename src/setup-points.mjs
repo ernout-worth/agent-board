@@ -173,6 +173,7 @@ export const NEVER_ASKED = {
     answers: 'made by your clicks',
     'auto-merge': 'made by your clicks',
     'auto-fix-stuck.json': 'the board notes it itself',
+    github: 'the board keeps its last reading there',
     'play-taken.json': 'the lead notes it',
     'waiting-for-play': 'made by the work',
     'own-tickets': 'made by the work',

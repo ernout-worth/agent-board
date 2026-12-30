@@ -19,6 +19,7 @@ export function waitingPart(d) {
     auto: d.auto,
     pause: d.pause,
     readAt: d.readAt ?? null,
+    ...(d.reading && { reading: true }),
     cards,
     briefs: d.briefs.filter((b) => cards.some((c) => c.id === `brief-${b.slug}`)),
     chats: waiting.filter((x) => x.chat).map((x) => x.chat),
@@ -39,5 +40,5 @@ export async function overviewOf(projects, read, pauseOf = async () => undefined
   const list = await Promise.all(settled.map(async (s, i) => (s.status === 'fulfilled' ? waitingPart(s.value)
     : failed(projects[i], s.reason, await pauseOf(projects[i]).catch(() => undefined)))));
   const times = list.map((p) => p.readAt).filter(Boolean);
-  return { projects: list, readAt: times.length ? Math.min(...times) : null };
+  return { projects: list, readAt: times.length ? Math.min(...times) : null, ...(list.some((p) => p.reading) && { reading: true }) };
 }

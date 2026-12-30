@@ -31,8 +31,10 @@ const POLL_MS = 15_000;
 const FOLLOW_MS = 3000;
 
 function renderSync() {
-  const d = route().overview ? state.overview : state.data;
-  $('sync').textContent = state.failed ? 'Not connected to the board' : d?.readAt ? `GitHub read ${ago(d.readAt)}` : '';
+  // Not the time or a message of the project you came from.
+  const d = route().overview ? state.overview : state.data?.id === route().project ? state.data : null;
+  // With what was saved before the board started, the time is of then, and the new reading is named next to it.
+  $('sync').textContent = state.failed ? 'Not connected to the board' : d?.readAt ? `GitHub read ${ago(d.readAt)}${d.reading ? ' · Reading GitHub…' : ''}` : '';
   const problems = state.failed ? [state.failed] : route().overview ? [] : [...(d?.problems ?? []), ...(d?.notices ?? [])];
   $('problems').innerHTML = problems.map((p) => `<p class="notice" role="alert">${esc(p)}</p>`).join('');
 }
@@ -127,7 +129,7 @@ function render() {
 function drawOverview() {
   document.title = 'Overview · Agent board';
   if (!state.overview) {
-    if (viewHtml !== 'loading') $('view').innerHTML = '<p class="empty">Reading GitHub…</p>';
+    if (viewHtml !== 'loading') $('view').innerHTML = '<p class="empty">Reading the board…</p>';
     viewHtml = 'loading';
     return;
   }
@@ -181,6 +183,7 @@ async function load({ refresh = false } = {}) {
     state.failed = null;
     state.seen = text;
     state.data = JSON.parse(text);
+    state.pages.set(project, { text, data: state.data });
     noteNew(state.data);
     if (state.data.projects) {
       const more = state.data.projects.length !== state.projects.length;
@@ -245,6 +248,15 @@ const backTo = (slug) => {
   return button?.offsetParent ? button : $('specs-view');
 };
 const navigate = () => {
+  // A project this page showed before is there at once; `load` then brings what is new.
+  const to = route();
+  const kept = !to.overview && state.data?.id !== to.project && state.pages.get(to.project);
+  if (kept) {
+    state.data = kept.data;
+    state.seen = kept.text;
+    viewHtml = '';
+    $('view').innerHTML = '';
+  }
   // Where the keyboard was in the page, and which part stood in the middle: both are gone once it is drawn again.
   const held = $('view').contains?.(document.activeElement);
   const came = $('chosen-back')?.dataset?.focus?.slice('part-'.length);
@@ -263,9 +275,11 @@ const navigate = () => {
   openPart = part;
   if (route().overview) {
     if (!state.overview) load();
+  } else if (kept) {
+    load();
   } else if (state.data?.id !== route().project) {
     viewHtml = '';
-    $('view').innerHTML = '<p class="empty">Reading GitHub…</p>';
+    $('view').innerHTML = '<p class="empty">Reading the board…</p>';
     load();
   }
 };
@@ -293,7 +307,9 @@ if (!route().overview) loadOverview();
 let loadedAt = Date.now();
 setInterval(() => {
   const following = !route().overview && route().view === 'home' && state.data?.briefs.some((b) => b.status !== 'approved');
-  if (document.hidden || Date.now() - loadedAt < (following ? FOLLOW_MS : POLL_MS) - 100) return;
+  // Also while the board reads anew what it showed from before its start.
+  const soon = following || (route().overview ? state.overview : state.data)?.reading;
+  if (document.hidden || Date.now() - loadedAt < (soon ? FOLLOW_MS : POLL_MS) - 100) return;
   loadedAt = Date.now();
   load();
   if (!route().overview) loadOverview();
