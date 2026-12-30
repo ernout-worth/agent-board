@@ -10,7 +10,7 @@ import { buildBoard } from '../src/board.mjs';
 import { startInstructions, statusText, testerWaiting } from '../src/team.mjs';
 import { readTests } from '../src/test-reports.mjs';
 import { issue, pull } from './demo.mjs';
-import { fakeGh } from './fake-gh.mjs';
+import { fakeGh, pull as ghPull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
@@ -107,7 +107,7 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
       { ...epic, body: '## Tickets\n- [ ] #1', labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: [] } },
       { ...closed(1, 'S-1 · One', { body: '## Click through\n- Open the cart.' }), labels: { nodes: [] }, subIssues: { nodes: [] } },
     ],
-    prs: [{ number: 11, title: 'S-1', url: 'u', state: 'MERGED', body: '', mergedAt: '2027-03-01T10:00:00Z', headRefName: 'b', headRefOid: 'a', closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'example/shop' } }] }, commits: { nodes: [] } }],
+    prs: [{ ...ghPull(11), number: 11, title: 'S-1', url: 'u', state: 'MERGED', body: '', mergedAt: '2027-03-01T10:00:00Z', headRefName: 'b', headRefOid: 'a', closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'example/shop' } }] }, commits: { nodes: [] } }],
   });
   try {
     for (const f of ['team.mjs', 'src', 'public', 'team']) await cp(new URL(`../${f}`, import.meta.url), join(dir, f), { recursive: true, filter: (from) => !from.endsWith('my-rules.md') });
