@@ -122,10 +122,10 @@ test('"Show all parts" under the drawing leaves the page where it is', async ({ 
 });
 
 test('half an answer does not pull the page back while you read something else', async ({ page }) => {
-  for (const address of ['/#/demo/specs?view=io', '/#/library/home']) {
+  for (const address of ['/#/demo/specs?view=io', '/#/demo/home']) {
     await open(page, address);
     const field = page.locator('#view textarea:visible').last();
-    if (!(await field.count())) continue;
+    await expect(field).toBeVisible();
     await field.fill('Half an answer');
     await scrollToTop(page);
     await redraw(page);
@@ -133,4 +133,62 @@ test('half an answer does not pull the page back while you read something else',
     await expect(field).toBeFocused();
     await expect(field).toHaveValue('Half an answer');
   }
+});
+
+test('another screen does not take the keyboard to a heading of its own', async ({ page }) => {
+  await open(page, '/#/demo/home');
+  await page.locator('.tiles .you .rows > li > a:visible').first().evaluate((el) => el.focus({ preventScroll: true }));
+  await page.evaluate(() => (location.hash = '#/demo/stories'));
+  await expect(page.locator('#view .home')).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement.tagName)).toBe('BODY');
+});
+
+test('a row of tabs that is written again keeps the keyboard', async ({ page }) => {
+  await open(page, '/#/demo/home');
+  const last = page.locator('#projects a').last();
+  const href = await last.getAttribute('href');
+  await last.focus();
+  await page.evaluate(async () => {
+    const { hooks, state: s } = await import('/shared.js');
+    s.projects[0].name += ' again';
+    hooks.render();
+  });
+  await expect(page.locator('#projects')).toContainText(' again');
+  await expect(page.locator(`#projects a[href="${href}"]`)).toBeFocused();
+});
+
+test('a link that leaves with its design gives the keyboard to the title of the design that opens', async ({ page }) => {
+  await open(page, '/#/demo/designs');
+  // A design that says what it replaces, where the one it replaces says nothing of the kind.
+  const addresses = await page.locator('#view a[id^="design-row-"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+  const link = page.locator('#design-replaces');
+  for (const address of addresses) {
+    await page.goto(`/${address}`);
+    await expect(page.locator('#design-title')).toBeVisible();
+    if (await link.isVisible()) break;
+  }
+  const title = await link.textContent();
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#design-title')).toHaveText(title);
+  await expect(link).toHaveCount(0);
+  await expect(page.locator('#design-title')).toBeFocused();
+});
+
+test('another ticket in the panel starts at its top', async ({ page }) => {
+  await open(page, '/#/demo/board');
+  const addresses = await page.locator('#view a.card').evaluateAll((all) => all.map((a) => a.getAttribute('href')));
+  const panel = page.locator('#panel');
+  const show = async (address) => {
+    await page.evaluate((hash) => (location.hash = hash), address);
+    await expect(panel).toBeVisible();
+    return panel.evaluate((el) => el.scrollHeight - el.clientHeight);
+  };
+  await page.setViewportSize({ width: page.viewportSize().width, height: 300 });
+  expect(await show(addresses[0])).toBeGreaterThan(40);
+  await panel.evaluate((el) => (el.scrollTop = 40));
+  const title = await panel.locator('#panel-title').textContent();
+  expect(await show(addresses[1])).toBeGreaterThan(40);
+  await expect(panel.locator('#panel-title')).not.toHaveText(title);
+  expect(await panel.evaluate((el) => el.scrollTop)).toBe(0);
 });

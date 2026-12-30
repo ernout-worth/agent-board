@@ -104,6 +104,83 @@ test('an element with its own Tab stop keeps it', () => {
   assert.equal(drawn.tabIndex, undefined, 'not set to -1');
 });
 
+/** A question with the same two answers as any other. */
+const question = (to, q, extra = '') => `<div class="qa" data-to="${to}" data-q="${q}" data-scope=""><p>${q}</p><button type="button" data-answer-choice="30 days" ${extra}>30 days</button><textarea id="own-same"></textarea></div>`;
+const brief = (to, ...questions) => `<section class="t"><h2>Questions</h2>${questions.map((q) => question(to, q)).join('')}</section>`;
+const onQuestion = () => document.activeElement?.closest('.qa').dataset;
+
+test('two briefs with the same answers: the keyboard stays with its own question', () => {
+  for (const control of ['button', 'textarea']) {
+    draw(brief('returns', 'How long?') + brief('payments', 'How long?'));
+    root.querySelectorAll(control)[1].focus();
+    const back = keepPlace(root);
+    draw(brief('returns', 'How long?') + brief('payments', 'How long?'));
+    back();
+    assert.equal(onQuestion().to, 'payments', control);
+  }
+});
+
+test('a question that is gone never leaves the keyboard on the same answer of another', () => {
+  draw(brief('returns', 'Gift cards?', 'Partial returns?'));
+  root.querySelector('button').focus();
+  const back = keepPlace(root);
+  draw(brief('returns', 'Partial returns?'));
+  back();
+  assert.equal(document.activeElement, null);
+});
+
+test('a question that moved keeps its answer, and a locked one is left alone', () => {
+  draw(brief('returns', 'One?', 'Two?'));
+  root.querySelectorAll('button')[1].focus();
+  let back = keepPlace(root);
+  draw(brief('returns', 'Two?', 'One?'));
+  back();
+  assert.equal(onQuestion().q, 'Two?');
+  back = keepPlace(root);
+  draw(`<section class="t"><h2>Questions</h2>${question('returns', 'Two?', 'disabled')}</section>`);
+  back();
+  assert.equal(document.activeElement, null);
+});
+
+test('an answer is found by its question, also when another brief stands where its own was', () => {
+  draw(brief('one', 'How long?') + brief('two', 'How long?') + brief('three', 'How long?'));
+  root.querySelectorAll('button')[1].focus();
+  const back = keepPlace(root);
+  // The first brief is approved and leaves.
+  draw(brief('two', 'How long?') + brief('three', 'How long?'));
+  back();
+  assert.equal(onQuestion().to, 'two');
+});
+
+test('two sections with one heading and the same control: the one at the same place', () => {
+  const two = '<section class="t"><h2>Files</h2><button type="button" class="quiet">Add a file</button></section>'.repeat(2);
+  draw(two);
+  root.querySelectorAll('button')[1].focus();
+  const back = keepPlace(root);
+  draw(two);
+  back();
+  assert.equal(document.activeElement, root.querySelectorAll('button')[1]);
+});
+
+test('a row that is itself in focus is known by its question, also when its words change', () => {
+  const choices = (ago, ...qs) => `<ul class="rows">${qs.map((q) => `<li class="choice">${question('c', q)}<p>asked ${ago}</p></li>`).join('')}</ul>`;
+  draw(choices('1 h ago', 'One?'));
+  const li = () => root.querySelectorAll('li');
+  li()[0].tabIndex = -1;
+  li()[0].focus();
+  const back = keepPlace(root);
+  draw(choices('2 h ago', 'Zero?', 'One?'));
+  back();
+  assert.equal(document.activeElement, li()[1]);
+});
+
+test('a row is named by its own link and not by the link to its part', () => {
+  const doc = (n) => `<li class="rule"><a class="part-link" href="#/part/checkout">Checkout</a><strong><a href="#/adr/${n}">ADR ${n}</a></strong></li>`;
+  const list = (...ns) => `<ul class="rules">${ns.map(doc).join('')}</ul>`;
+  assert.equal(redraw(list(2, 5), () => root.querySelectorAll('a')[3], list(2, 5)), 'a ADR 5');
+  assert.equal(redraw(list(2, 5), () => root.querySelectorAll('a')[1], list(5)), 'a ADR 5', 'the row that took its place, on its own link');
+});
+
 test('a control without a row is found by its name in its section, and two of one look by their place', () => {
   const two = '<section><h2>Views</h2><button type="button" class="v">Map</button><button type="button" class="v">List</button></section>';
   assert.equal(redraw(two, button(1), two), 'button List');

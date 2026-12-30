@@ -46,18 +46,25 @@ function headingName(section) {
 const foldOf = (list) => list.closest('details')?.className ?? '';
 const listsOf = (scope, fold) => [...(scope?.querySelectorAll('ul, ol, tbody') ?? [])].filter((l) => foldOf(l) === fold);
 const rowOf = (el) => el.closest?.(ROWS) ?? el.closest?.('li, tr') ?? null;
+/** Which question a control answers, or "" for one that answers none. Two questions can offer the same answers. */
+function questionOf(el) {
+  const asked = el.closest?.('.qa')?.dataset;
+  return asked ? JSON.stringify([asked.to, asked.q, asked.scope]) : '';
+}
+/** The link that says where a row goes. The link to its part, as on ADR, is the same for many rows. */
+const ownLinkOf = (row) => [...row.querySelectorAll('a[href]')].find((a) => !a.classList.contains('part-link'));
 /** What a row is about: its id, its question, the name of its part, where its first link goes, or else its words. */
 function rowName(row) {
   if (row.id) return row.id;
   const asked = row.querySelector('.qa[data-to]')?.dataset;
   if (asked) return [asked.to, asked.q].join(' ');
-  return row.querySelector(':scope > a > strong')?.textContent ?? row.querySelector('a[href]')?.getAttribute('href') ?? row.textContent.slice(0, 80);
+  return row.querySelector(':scope > a > strong')?.textContent ?? ownLinkOf(row)?.getAttribute('href') ?? row.textContent.slice(0, 80);
 }
 /** A control within its row or section: two buttons of a row can go where its name goes, so their look tells them apart. */
 function controlName(el) {
   // A summary is named by its fold: its words hold a number that changes.
   const fold = el.tagName === 'SUMMARY' ? { ...el.parentElement.dataset } : {};
-  return JSON.stringify([el.tagName, el.getAttribute?.('href'), el.getAttribute?.('name'), el.className, { ...el.dataset }, fold]);
+  return JSON.stringify([el.tagName, el.getAttribute?.('href'), el.getAttribute?.('name'), el.className, { ...el.dataset }, fold, questionOf(el)]);
 }
 const named = (scope, name) => [...scope.querySelectorAll(`${CONTROLS}, h2, h3, [tabindex]`)].filter((x) => controlName(x) === name);
 
@@ -72,9 +79,9 @@ function keyboardIn(root, doc) {
   if (!el.closest) return at;
   const section = el.closest('section');
   const row = rowOf(el);
-  Object.assign(at, { section: section && { name: headingName(section), cls: section.className, at: [...root.querySelectorAll('section')].indexOf(section) }, control: controlName(el) });
-  // The same control can stand more than once in its row or section.
-  const scope = row ?? section ?? root;
+  Object.assign(at, { section: section && { name: headingName(section), cls: section.className, at: [...root.querySelectorAll('section')].indexOf(section) }, control: controlName(el), asked: questionOf(el) });
+  // The same control can stand more than once in its question, row or section.
+  const scope = (at.asked ? el.closest('.qa') : row) ?? section ?? root;
   at.nth = Math.max(0, named(scope, at.control).indexOf(el));
   if (row) {
     const list = row.parentElement;
@@ -106,7 +113,7 @@ export function placeOf(root, doc = root.ownerDocument ?? document) {
 }
 
 /** A choice gets the keyboard on its row and not on a control in it, so a second Enter answers nothing. */
-const focusRow = (row) => focusOn((row.classList.contains('choice') ? null : row.querySelector('a[href]')) ?? row);
+const focusRow = (row) => focusOn((row.classList.contains('choice') ? null : ownLinkOf(row)) ?? row);
 
 function putKeyboard(root, was, doc, moved) {
   const give = (el) => {
@@ -116,15 +123,23 @@ function putKeyboard(root, was, doc, moved) {
     if (was.caret) el.setSelectionRange?.(...was.caret);
   };
   const found = was.id ? doc.getElementById(was.id) : null;
-  // Only what stands in the part that was drawn again.
-  const byId = found && (!root.contains || root.contains(found)) ? found : null;
+  // Only what stands in the part that was drawn again, and only under the same question: two can have one id.
+  const byId = found && (!root.contains || root.contains(found)) && questionOf(found) === (was.asked ?? '') ? found : null;
   if (byId && !byId.disabled) return give(byId);
-  if (moved || !was.control || byId?.closest('.qa')) return;
+  if (moved || !was.control) return;
+  // An answer is found by its question, wherever that stands now. Never the same answer of another question.
+  if (was.asked) {
+    const again = named(root, was.control)[was.nth];
+    if (again) return give(again);
+  }
 
   // The section with the same heading. Without one, those of the same look, the one at the same place first.
   const sections = was.section ? [...root.querySelectorAll('section')] : [];
-  const titled = was.section?.name ? sections.find((s) => headingName(s) === was.section.name) : null;
-  const alike = titled ? [titled] : [sections[was.section?.at], ...sections].filter((s) => s && s.className === was.section.cls);
+  const there = sections[was.section?.at];
+  const titled = was.section?.name ? sections.filter((s) => headingName(s) === was.section.name) : [];
+  // Two sections can have one heading: the one at the same place goes first.
+  if (titled.includes(there)) titled.unshift(...titled.splice(titled.indexOf(there), 1));
+  const alike = titled.length ? titled : [there, ...sections].filter((s) => s && s.className === was.section.cls);
   const section = alike[0];
   /** The heading over a section: its own, or that of the block it stands in. */
   const headingOver = (s) => s && (s.querySelector('h2') ?? headingOver(s.parentElement?.closest('section')));
