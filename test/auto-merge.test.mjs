@@ -318,6 +318,16 @@ test('advice to wait for a step of yours or for a ticket without a pull request 
   }
 });
 
+test('advice to wait for a ticket that was split up holds it, until that epic is closed', () => {
+  const prs = [pull(5, 'A-1 · Work', { closes: [1], headSha: HEAD })];
+  for (const [state, held] of [['OPEN', ['The advice is to wait for A-2.']], ['CLOSED', []]]) {
+    const board = boardOf({ issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two', { labels: ['epic'], state })], prs });
+    holdWaits(board.cards, { 5: { pr: 5, issue: 2, ticket: 'A-2', reason: 'x' } }, board.closed);
+    setAutoMerge(board.cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles: [], main: PASSES });
+    assert.deepEqual(board.cards.find((c) => c.pr?.number === 5).autoMerge.blocks.filter((b) => b.id === 'advised').map((b) => b.text), held, state);
+  }
+});
+
 test('a security report with a finding that is nothing holds it and breaks nothing, also with the switch off', () => {
   for (const merge of [true, false]) assert.deepEqual(heldBy({ fix: false, merge, security: secured({ findings: [null] }) }), ['security-report']);
 });

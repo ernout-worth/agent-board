@@ -275,7 +275,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   }
   const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
   // The page gets each brief with its epic; what was found is for `status`.
-  const { forgotten: _, ...shown } = board;
+  const { forgotten: _, closed: __, ...shown } = board;
   return {
     id: project.id,
     name: project.name,

@@ -108,9 +108,13 @@ function goesRound(cards, { prs, tickets }) {
   return { prs, text, notice: `The advice to wait goes round: ${text}, so ${one ? 'it asks' : 'they ask'} for you as usual.` };
 }
 
-/** What the card says it waits for, or nothing when that holds no more. */
-function waitsFor(cards, wait) {
+/**
+ * What the card says it waits for, or nothing when that holds no more. A ticket without a card, as one that was split up into an epic,
+ * is not known to be done: the advice holds, without `id`, until `closed` has its number.
+ */
+function waitsFor(cards, wait, closed) {
   if (wait.step) return { ref: 'a step of yours', step: true };
+  if (wait.issue && !cards.some((c) => c.number === wait.issue)) return closed.includes(wait.issue) ? null : { ref: wait.ticket ?? `#${wait.issue}` };
   const on = wait.on ? openCardsOf(cards, wait.on) : [];
   const target = wait.on ? on.find((c) => refOf(c) === wait.ticket) ?? on[0] : unfinished(cards, wait.issue);
   return target && { id: target.id, ref: refOf(target), name: target.name };
@@ -118,15 +122,15 @@ function waitsFor(cards, wait) {
 
 /**
  * Gives every card of a pull request that is advised to wait `advisedWait` ({ ref, reason, at }, with `id` and `name` of the ticket or
- * `step: true`), for as long as what it waits for holds. A bundle shares its pull request, so it waits as one. Advice that goes round
+ * `step: true`, neither for a ticket without a card), for as long as what it waits for holds. `closed` are the numbers of the closed issues. A bundle shares its pull request, so it waits as one. Advice that goes round
  * would hide all of it, so it counts for none of them: each circle is handed back.
  */
-export function holdWaits(cards, waits = {}) {
+export function holdWaits(cards, waits = {}, closed = []) {
   const circles = circlesOf(cards, waits);
   const round = new Set(circles.flatMap((c) => c.prs));
   for (const card of cards) {
     const wait = card.pr?.state === 'OPEN' && !round.has(card.pr.number) ? waits[card.pr.number] : null;
-    const what = wait && waitsFor(cards, wait);
+    const what = wait && waitsFor(cards, wait, closed);
     if (!what) continue;
     card.advisedWait = { ...what, reason: wait.reason, at: wait.at };
     // With the advice, who has the turn on it changes too (AB-142).

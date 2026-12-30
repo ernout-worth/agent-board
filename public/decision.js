@@ -142,6 +142,9 @@ export function advisedSinceText(at, now = Date.now()) {
   return `since ${then.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...year })}`;
 }
 
+/** A reason as a sentence of its own, for where more text follows it. */
+export const sentence = (text) => (/[.!?…]["'”’)\]]*$/.test(text) ? text : `${text}.`);
+
 /** The reason of an advice to wait and since when, as text for a row. */
 export const advisedWhyText = (card) => [card.advisedWait.reason, advisedSinceText(card.advisedWait.at)].filter(Boolean).join(' · ');
 

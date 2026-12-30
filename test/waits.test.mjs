@@ -35,7 +35,7 @@ const { holdWaits, readWaits, waitFor, writeWait, removeWait } = await import('.
 const { turnOf } = await import('../src/turns.mjs');
 const { statusText } = await import('../src/team.mjs');
 const { overviewOf, waitingPart } = await import('../src/overview.mjs');
-const { advisedSinceText, laterOf, unreadOf, waitingOf, waitsLater } = await import('../public/decision.js');
+const { advisedSinceText, sentence, laterOf, unreadOf, waitingOf, waitsLater } = await import('../public/decision.js');
 const { homeHtml } = await import('../public/home.js');
 const { boardViewHtml } = await import('../public/board-view.js');
 const { countOf, overviewHtml } = await import('../public/overview.js');
@@ -53,7 +53,7 @@ const advice = (number, on, over = {}) => ({ pr: number, on, ticket: 'AB-1', rea
 const PRS = () => [pr(51, [1]), pr(52, [2, 3])];
 function build({ prs = PRS(), waits = { 52: advice(52, 51) }, issues = [ticket(1), ticket(2), ticket(3), ticket(4), ticket(5, { state: 'CLOSED' })] } = {}) {
   const board = buildBoard({ repo: 'example/demo', issues, prs, sessions: [], reports: { 51: report(51), 52: report(52) } });
-  holdWaits(board.cards, waits);
+  holdWaits(board.cards, waits, board.closed);
   return { id: 'demo', name: 'Demo', repo: 'example/demo', ...board, briefs: [], chats: [], choices: [], requests: [], plans: [], problems: [], notices: [], docs: [], releases: null, steps: null, specQuestions: 0 };
 }
 const of = (d, n) => d.cards.find((c) => c.number === n);
@@ -408,8 +408,8 @@ test('a ticket without a pull request holds, also after its pull request opens, 
     assert.deepEqual([of(d, 2).advisedWait?.ref, of(d, 2).advisedWait?.id], ['AB-4', '4'], why);
   }
   const without = [ticket(1), ticket(2), ticket(3)];
-  for (const [why, last, prs] of [['done', ticket(4, { state: 'CLOSED' }), [...PRS(), pr(54, [4], { state: 'MERGED' })]], ['closed without a merge', ticket(4, { state: 'CLOSED', stateReason: 'NOT_PLANNED' }), PRS()], ['not on the board at all', null, PRS()]]) {
-    const d = build({ prs, issues: [...without, ...(last ? [last] : [])], waits: { 52: wait } });
+  for (const [why, last, prs] of [['done', ticket(4, { state: 'CLOSED' }), [...PRS(), pr(54, [4], { state: 'MERGED' })]], ['closed without a merge', ticket(4, { state: 'CLOSED', stateReason: 'NOT_PLANNED' }), PRS()], ['closed, and split up before that', ticket(4, { state: 'CLOSED', labels: ['epic'] }), PRS()]]) {
+    const d = build({ prs, issues: [...without, last], waits: { 52: wait } });
     assert.equal(of(d, 2).advisedWait, undefined, why);
     assert.deepEqual(waitingOf(d).map((x) => x.card.number).sort(), [1, 2], why);
   }
@@ -478,5 +478,29 @@ test('a dependency on another repository leads nowhere, also not to a pull reque
   assert.equal(of(d, 4).waitsOn.length, 1);
   assert.deepEqual(holdWaits(d.cards, { 51: onIssue(51, 4), 60: advice(60, 51) }), []);
   assert.equal(of(d, 1).advisedWait.ref, 'AB-4');
+});
+
+test('a ticket that has no card any more holds on, as it is not known to be done', () => {
+  const rest = [ticket(1), ticket(2), ticket(3)];
+  const prs = PRS();
+  for (const [why, issues] of [['an epic by its label', [...rest, ticket(4, { labels: ['epic'] })]], ['an epic by its sub-issues', [...rest, ticket(4, { subIssues: [{ repo: 'example/demo', number: 1 }] })]], ['not among the issues at all', rest]]) {
+    const d = build({ prs, issues, waits: { 52: onIssue(52, 4) } });
+    assert.equal(of(d, 4), undefined, why);
+    const { ref, id } = of(d, 2).advisedWait ?? {};
+    assert.deepEqual([ref, id], ['AB-4', undefined], why);
+    assert.deepEqual(waitingOf(d).map((x) => x.card.number), [1], why);
+    assert.match(panel(d, 2), /<p class="advised">AB-4 comes first\. You can still merge/, why);
+    assert.match(statusText({ name: 'Demo', ...d }), /Waits for a ticket that is not on the board any more[^\n]*\n[^\n]*PR #52 waits for AB-4\. AB-4 comes first\. Since 2026-01-01\./, why);
+  }
+  assert.doesNotMatch(statusText({ name: 'Demo', ...build({ waits: { 52: onIssue(52, 4) } }) }), /not on the board any more/);
+});
+
+test('a reason without a full stop does not run into what follows it', () => {
+  const d = build({ waits: { 52: step(52, { reason: 'First build the new version', at: '2026-01-01T12:00:00.000Z' }) } });
+  state.data = d;
+  for (const c of d.cards) c.mergeBlocks = [];
+  assert.match(panel(d, 2), /<p class="advised">First build the new version\. You can still merge/);
+  assert.match(statusText({ name: 'Demo', ...d }), /First build the new version\. Since 2026-01-01\./);
+  for (const [said, shown] of [['Is it built?', 'Is it built?'], ['Wait for "the build."', 'Wait for "the build."'], ['Build it (on both.)', 'Build it (on both.)'], ['Build it (both)', 'Build it (both).']]) assert.equal(sentence(said), shown);
 });
 
