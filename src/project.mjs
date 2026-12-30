@@ -52,7 +52,7 @@ export function mapOf({ repo }, map, draft, unread = null) {
  * that need a request. `attempts` can be given by the demo, which writes nothing. `blocked` and `failed` as in `applyAutoFix`.
  * Gives { send, notices, ownTickets, attempts, broken }: the last two are what `setAutoMerge` goes by.
  */
-export async function autoFix(cards, { project, root, on, fixes, attempts = null, ownTickets = null, blocked = false, failed = null, pause }) {
+async function autoFix(cards, { project, root, on, fixes, attempts = null, ownTickets = null, blocked = false, failed = null, pause }) {
   // Before anything that goes by the findings: one with its own ticket doesn't go back and doesn't count (D95).
   const own = ownTickets ? { records: ownTickets, notices: [] } : await readOwnTickets(root, project.id);
   applyOwnTickets(cards, own.records);
@@ -95,7 +95,7 @@ export function setAutoMerge(cards, { on, fixing, pause, releases = null, releas
 }
 
 /** The default branch as GitHub gave it, with when the last pull request was merged into it: what `mainBlock` goes by. */
-export const withLastMerge = (main, prs) => main && { ...main, mergedAt: prs.filter((p) => p.intoMain && p.mergedAt).map((p) => p.mergedAt).sort().at(-1) ?? null };
+export const withLastMerge = (main, prs) => (main ? { ...main, mergedAt: prs.filter((p) => p.intoMain && p.mergedAt).map((p) => p.mergedAt).sort().at(-1) ?? null } : null);
 
 const NO_MERGING = { merges: {}, broken: new Set(), sensitive: [], large: [], sensitiveUnread: false, notices: [] };
 
@@ -118,6 +118,35 @@ const numbersOf = (tickets, key) => Object.entries(tickets).filter(([, t]) => t[
 export async function readMerging(root, id, { read = readMerges(root, id), sensitive = readRemembered(root, id, null) } = {}) {
   const [{ merges, broken = new Set(), notices = [] }, seen] = await Promise.all([read, sensitive]);
   return { merges, broken, sensitive: numbersOf(seen.tickets, 'sensitive'), large: numbersOf(seen.tickets, 'large'), sensitiveUnread: Boolean(seen.unread), notices: [...notices, ...(seen.unread ? [seen.unread] : [])] };
+}
+
+/** What `applyRules` can't do without. A fact that is not there would read as "no", and a rule for merging would let through what it should hold. */
+const NEEDED = ['project', 'root', 'board', 'local', 'auto', 'pause', 'blocked', 'remembered', 'releases', 'releasesUnread', 'main'];
+
+/**
+ * Puts the rules on a board that was just built, the one place for the page and for `status` (D283): what goes back to the coder, what is
+ * advised to wait and what may merge by itself, in this order, and each brief with the epic the board found. Changes the cards.
+ * Both give all of `NEEDED`, null for what is not there: `local` is what `readLocal` gave, `auto` the switches, `pause` the pause, `blocked`
+ * whether something of the project could not be read, `remembered` which tickets were ever sensitive or large, `releases` and `releasesUnread`
+ * docs/releases.md or why it can't be read, `main` what `withLastMerge` gave.
+ * What only the server knows: `old`, what it has of GitHub was saved before this start, so nothing goes by itself (AB-249, AB-265);
+ * `failed`, why its last try to send something back failed, which `status` reads from disk; `again`, by pull request why its last look
+ * could not go on. The demo writes nothing: `invented` is its own { attempts, ownTickets, merges }.
+ * Gives { fixing, circles, merging, briefs }: what `autoFix`, `holdWaits`, `readMerging` and `withFoundEpics` gave.
+ */
+export async function applyRules(given) {
+  const missing = NEEDED.filter((name) => given[name] === undefined);
+  if (missing.length) throw new TypeError(`The rules of the board need ${missing.join(', ')}.`);
+  const { project, root, board, local, auto, pause, blocked, remembered, releases, releasesUnread, main, old = false, failed = null, again = {}, invented = null } = given;
+  // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
+  const fixing = await autoFix(board.cards, { project, root, on: auto.fix.on && !old, fixes: local.fixes, attempts: invented?.attempts, ownTickets: invented?.ownTickets, blocked, failed, pause });
+  // Which pull requests the lead advised to merge later (AB-206).
+  const circles = holdWaits(board.cards, local.waits);
+  // Whether each may merge by itself, and why not (D76, D77).
+  const merging = await readMerging(root, project.id, { ...(invented && { read: invented.merges }), sensitive: remembered });
+  // Old data: what was known then of the checks on the main branch counts as not known (AB-249).
+  setAutoMerge(board.cards, { on: auto.merge.on && !old, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again, main: old ? null : main });
+  return { fixing, circles, merging, briefs: withFoundEpics(local.briefs, board.forgotten) };
 }
 
 /** What a project has as files on its default branch. `complete` is false when a part could not be read. */
@@ -218,15 +247,11 @@ export async function readProject(project, root, { setup = false, projects } = {
   const remembered = await readRemembered(root, project.id, gh.issues);
   const board = await buildWithReports({ project, root, gh, local, memory: remembered.tickets });
   const blocked = local.problems.length > 0 || !local.found;
-  const fixing = await autoFix(board.cards, { project, root, on: auto.fix.on, fixes: local.fixes, blocked, pause });
+  const main = withLastMerge(gh.main, gh.prs);
+  const { fixing, circles, merging, briefs } = await applyRules({ project, root, board, local, auto, pause, blocked, remembered, releases: gh.releases, releasesUnread: gh.releasesUnread ?? null, main });
   const { notices: attemptNotices, ownTickets } = fixing;
   // The lead gave the advice, so `status` says which of it goes round.
-  const circles = holdWaits(board.cards, local.waits);
   const adviceRound = circles.map((circle) => circle.text);
-  const merging = await readMerging(root, project.id, { sensitive: remembered });
-  const main = withLastMerge(gh.main, gh.prs);
-  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases: gh.releases, releasesUnread: gh.releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, main });
-  const briefs = withFoundEpics(local.briefs, board.forgotten);
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: local.architectUnread });
   local.problems.push(...attemptNotices, ...merging.notices);
