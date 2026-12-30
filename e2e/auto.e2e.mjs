@@ -9,7 +9,7 @@ const press = async (page, locator) => {
 const fits = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
 test('a switch asks before it goes on, goes off at once, and the keyboard stays on it', async ({ page }, info) => {
-  const id = info.project.name === 'wide' ? 'greenhouse' : 'library';
+  const id = info.project.name === 'wide' ? 'planner' : 'library';
   await page.goto(`/#/${id}/board`);
   const fix = page.locator('#auto-fix');
   const merge = page.locator('#auto-merge');
