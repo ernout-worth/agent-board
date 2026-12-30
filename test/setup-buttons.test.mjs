@@ -166,7 +166,8 @@ test('without a repository "Turn on" saves yes for the security specialist, and 
 
 test('the demo keeps what is clicked in memory', async (t) => {
   const cwd = fileURLToPath(new URL('..', import.meta.url));
-  const data = () => readdir(join(cwd, 'data'), { recursive: true }).catch(() => []);
+  // Only where the demo's answers would go: a board that runs in this folder writes elsewhere in data/.
+  const data = () => readdir(join(cwd, 'data', 'demo', 'setup')).catch(() => []);
   const before = await data();
   const { server, port } = await startServer({ args: ['server.mjs', '--demo'], cwd, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_PROJECTS: '' } });
   t.after(() => server.kill());

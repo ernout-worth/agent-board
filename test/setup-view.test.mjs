@@ -233,3 +233,24 @@ test('a click sends the value, keeps you on the row, opens the fold it moves to 
   await press('on', 'security');
   assert.doesNotMatch(at(), /Invented reason/);
 });
+
+test('a refusal stays at its row when a click on another row answers later', async (t) => {
+  state.data = { id: 'late', setup: { points: [], count: {} } };
+  const was = { load: hooks.load, render: hooks.render, fetch: globalThis.fetch };
+  t.after(() => (Object.assign(globalThis, { fetch: was.fetch }), Object.assign(hooks, { load: was.load, render: was.render })));
+  hooks.load = async () => {};
+  hooks.render = () => {};
+  const answers = {};
+  globalThis.fetch = (url) => new Promise((resolve) => (answers[url.split('/').at(-1)] = resolve));
+  const press = (does, point) => {
+    const button = { dataset: { setupDo: does, point }, closest: () => ({ focus() {} }) };
+    for (const f of listeners) f({ target: { closest: (s) => (s === '[data-setup-do]' ? button : null) } });
+  };
+  press('on', 'security');
+  press('later', 'language');
+  answers.security({ ok: false, text: async () => 'Invented refusal.' });
+  await new Promise((r) => setTimeout(r, 10));
+  answers.language({ ok: true, json: async () => ({ message: 'Language: later.' }) });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.match(homeHtml({ ...project([point('security', 'not-set-up')]), id: 'late' }, { project: 'late', view: 'home' }), /Invented refusal\./);
+});

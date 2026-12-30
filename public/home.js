@@ -99,25 +99,26 @@ async function clickSetup(button) {
   busySetup.add(key);
   const row = button.closest('li');
   row.focus({ preventScroll: true });
-  const failed = { ...failedSetup.get(project) };
-  delete failed[point];
+  let why;
   try {
     const res = await fetch(`/api/projects/${project}/setup/${point}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ do: does }) });
     if (res.ok) {
       $('said').textContent = (await res.json()).message;
       // The row moves under "Not needed": that fold opens, or you would lose it.
       if (does === 'no' || does === 'off') keepOpen(project, 'home/setup-off');
-    } else failed[point] = await res.text();
+    } else why = await res.text();
   } catch (e) {
     if (!(e instanceof TypeError)) throw e;
-    failed[point] = 'The board’s server did not answer. Reload the page to see whether it went through.';
+    why = 'The board’s server did not answer. Reload the page to see whether it went through.';
   } finally {
     busySetup.delete(key);
   }
-  failedSetup.set(project, failed);
+  // Read only now: another row may have been refused while this one was on its way.
+  const { [point]: _, ...others } = failedSetup.get(project) ?? {};
+  failedSetup.set(project, why ? { ...others, [point]: why } : others);
   await hooks.load();
   // A refusal changes nothing of the project, so the page is drawn here.
-  if (failed[point]) hooks.render();
+  if (why) hooks.render();
 }
 
 function keepOpen(project, fold) {
