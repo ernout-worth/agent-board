@@ -162,7 +162,7 @@ You can also ask the lead to make one: "Draw this as a process". It stays under 
 
 **The lead asks what the project needs.** Who is in the team and in which language, once you approve the brief; what a module is, designs and a prototype, once there is a repository; and where it runs, after the first finished epic. One question at a time, with advice. Answer "later" and it comes back at the next moment; "not needed" is fine too. You may skip all of it. With a project that already has tickets and never got these questions, it only asks when you ask it to: type `/team K7QF set up`.
 
-That's the start. Home now shows what waits for you, how far each epic is, and under **With the team** who has the turn on what. Nothing there asks anything of you. What the project is, and its story, are under **Context, Specs**. Where each ticket is, you see on the Board. At the foot of Home, **How the work flows** unfolds into one picture of the cycle, with a link to each part and a mark where you decide.
+That's the start. Home now shows what waits for you, how far each epic is, and under **With the team** who has the turn on what. Nothing there asks anything of you. What the project is, and its story, are under **Context, Specs**. Where each ticket is, you see on the Board. Near the foot of Home, a folded line such as **Set up: 4 of 6** shows what your project has set up and what you could still add. Nothing there waits for you: copy its line for the lead when you want to arrange something. At the foot of Home, **How the work flows** unfolds into one picture of the cycle, with a link to each part and a mark where you decide.
 
 ## Add a project that already exists
 

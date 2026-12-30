@@ -410,6 +410,14 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .doc { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .9rem; background: var(--paper); min-width: 0; }
 .doc > summary { font-weight: 600; cursor: pointer; }
 .doc > .md { margin-top: .75rem; }
+/* What a project has set up, at the foot of Home (AB-213). */
+.setup > summary .muted { font-weight: 400; margin-left: .5rem; }
+.setup .rows { margin: .9rem 0; }
+.setup p { margin: 0; overflow-wrap: anywhere; }
+.setup .tag { margin-left: .35rem; }
+.setup-off { margin: .9rem 0; }
+.setup-off ul { margin: .4rem 0 0; }
+.setup > p, .setup > .say { margin-top: .6rem; }
 .page { gap: .8rem; line-height: 1.6; }
 .page h2 { font-size: 1.4rem; margin-top: .75rem; }
 .page h3 { font-size: 1.2rem; margin-top: .75rem; }

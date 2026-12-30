@@ -44,7 +44,7 @@ import { createRecorder } from './src/recorder.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, readMerging, setAutoMerge } from './src/project.mjs';
+import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, readMerging, setAutoMerge, setupOfPage } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -232,6 +232,9 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id) });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
+  // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
+  const { setup: setUp, notice: setupNotice } = await setupOfPage({ project, root: here, gh: gh.data, error: gh.error, briefs: local.briefs, designs: demo ? designs.length > 0 : local.designsFact, board, saved: demo?.setup(project.id) });
+  if (setupNotice) notices.push(setupNotice);
   for (const card of board.cards) {
     // When a session was in a turn is for this computer only, and decided above.
     for (const list of ['sessions', 'reviewers', 'securitySessions']) if (card[list]) card[list] = card[list].map(({ work, ...s }) => s);
@@ -251,6 +254,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     readme,
     docs,
     baselines,
+    setup: setUp,
     // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
     // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
     // The same when only the releases document could not be read.

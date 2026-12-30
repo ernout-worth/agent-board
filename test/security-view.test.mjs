@@ -317,7 +317,7 @@ test('a click on Make ticket reaches the server, which makes the request', async
   const copy = await mkdtemp(join(tmpdir(), 'agent-board-security-'));
   try {
     const here = fileURLToPath(new URL('..', import.meta.url));
-    for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs')]) await cp(join(here, f), join(copy, f), { recursive: true });
+    for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs'), join('team', 'settings.json')]) await cp(join(here, f), join(copy, f), { recursive: true });
     const { port, server } = await startServer({ args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1' } });
     const base = `http://127.0.0.1:${port}`;
     const get = async () => (await fetch(`${base}/api/projects/demo`)).json();
