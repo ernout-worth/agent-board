@@ -822,13 +822,16 @@ async function answerSetup(project, id, body) {
   const does = typeof body.do === 'string' && Object.hasOwn(SETUP_DOES, body.do) ? body.do : null;
   if (!does) throw new Refused('Choose on, off, later, no or open.');
   const [role] = point.covers.roles;
-  if (does === 'on' || does === 'off') {
-    if (!role) throw new Refused(`${point.name} is not a role, so it can’t be turned on or off.`);
-    return turnFromPage(project, point, role, does);
-  }
+  const turns = does === 'on' || does === 'off';
+  if (turns && !role) throw new Refused(`${point.name} is not a role, so it can’t be turned on or off.`);
   // As `node team.mjs setup`: the answer keeps the moment the project has come to, so "later" comes back after it.
   const { setup } = await projectData(project, false);
+  if (turns) return turnFromPage(project, point, role, does, setup?.reached ?? null);
   if (!setup) throw new Refused('Nothing changed: the board could not read what is set up.');
+  // An old page: the role was turned on elsewhere in the meantime, and these two would leave it on.
+  if (role && does !== 'open' && setup.points.find((p) => p.id === id).state === 'there') {
+    throw new Refused(`Nothing changed: the ${point.name.toLowerCase()} was turned on in the meantime. Choose “Turn off” if it is not needed.`);
+  }
   if (demo) demo.answerSetup(project.id, id, SETUP_DOES[does]);
   else if (does === 'open') await removeSetupAnswer(here, project.id, id);
   else await saveSetupAnswer(here, project.id, id, SETUP_DOES[does], setup.reached);
@@ -836,12 +839,12 @@ async function answerSetup(project, id, body) {
 }
 
 /** The private check is made with what GitHub says now, never with what was read before. */
-async function turnFromPage(project, point, role, does) {
+async function turnFromPage(project, point, role, does, reached) {
   const settings = JSON.parse(await readFile(join(here, 'team', 'settings.json'), 'utf8'));
   const asks = does === 'on' && privateRole(role, settings);
   if (asks && !project.repo) {
     if (demo) demo.answerSetup(project.id, point.id, 'yes');
-    else await saveSetupAnswer(here, project.id, point.id, 'yes', null);
+    else await saveSetupAnswer(here, project.id, point.id, 'yes', reached);
     return { message: `${point.name} goes on once the repository of ${project.name} is there.` };
   }
   let isPrivate = false;
@@ -858,7 +861,7 @@ async function turnFromPage(project, point, role, does) {
     if (demo) {
       await setProjects(projects.map((p) => (p.id === project.id ? setRole(p, role, does, settings, isPrivate) : p)));
       demo.answerSetup(project.id, point.id, SETUP_DOES[does]);
-    } else await turnRole({ root: here, project, role, state: does, settings, isPrivate });
+    } else await turnRole({ root: here, project, role, state: does, settings, isPrivate, moment: reached });
   } catch (e) {
     // A refusal of `setRole` is a sentence for the user; what the disk refuses is not.
     if (e.code) throw e;

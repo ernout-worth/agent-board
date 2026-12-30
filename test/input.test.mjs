@@ -126,7 +126,7 @@ const pageEvents = {};
 globalThis.addEventListener = (type, f) => (pageEvents[type] = f);
 globalThis.location = { hash: '#/demo/feedback' };
 const { hooks, state } = await import('../public/shared.js');
-const { drawFeedback } = await import('../public/feedback-tab.js');
+const { drawFeedback, inputShown } = await import('../public/feedback-tab.js');
 Object.assign(hooks, { render() {}, load: async () => {} });
 
 const fire = (id, type, target) => Promise.all((element(id).on[type] ?? []).map((f) => f({ target: { id: '', value: '', dataset: {}, closest: () => null, ...target }, preventDefault() {} })));
@@ -533,4 +533,144 @@ test('the panel "Add" asks how much you want it, sends the stars, and a second c
   await fire('add', 'input', { id: 'add-text', value: 'A gift card' });
   const calls = await sent(() => fire('add', 'submit'));
   assert.equal(calls[0][1].stars, 3);
+});
+
+/** "Add to the list" of project `id`, with the answer held back until `answer` is called. */
+async function addLater(id, text) {
+  state.data = { id, map: { text: MAP }, feedback: list() };
+  await click('view', '[data-in-add]');
+  await fire('add', 'input', { id: 'add-text', value: text });
+  const was = globalThis.fetch;
+  let reply;
+  globalThis.fetch = () => new Promise((resolve, reject) => (reply = { resolve, reject }));
+  const going = fire('add', 'submit');
+  globalThis.fetch = was;
+  return async (answer) => {
+    if (answer) reply.resolve({ ok: false, text: async () => answer });
+    else reply.reject(new TypeError('lost'));
+    await going;
+  };
+}
+/** Another address, as a click on a link leaves it. */
+const goTo = (hash) => {
+  globalThis.location.hash = hash;
+  pageEvents.hashchange();
+};
+
+test('"Add to the list" that fails after you left the page says so where you are, and Input opens the text again', async () => {
+  state.projects = [{ id: 'left', name: 'Left' }, { id: 'away', name: 'Away' }];
+  try {
+    const answer = await addLater('left', 'The <mail> is late');
+    goTo('#/away/feedback');
+    state.data = { id: 'away', map: { text: MAP }, feedback: list() };
+    assert.equal(element('add-failed').innerHTML, '');
+    await answer('GitHub did not answer.');
+    assert.equal(element('add').open, false);
+    assert.match(element('add-failed').innerHTML, /role="alert">“The &lt;mail&gt; is late” was not added to Left\. GitHub did not answer\. <a href="#\/left\/feedback">Open it on Input<\/a>/);
+    // Input of another project stays as it is.
+    inputShown('away');
+    assert.equal(element('add').open, false);
+    // Back on its own Input, by a link: the panel opens, and the word about the address that follows leaves it open.
+    goTo('#/left/home');
+    globalThis.location.hash = '#/left/feedback';
+    state.data = { id: 'left', map: { text: MAP }, feedback: list() };
+    const focused = [];
+    element('add-text').focus = () => focused.push('text');
+    inputShown('left');
+    pageEvents.hashchange();
+    assert.equal(element('add').open, true);
+    assert.match(element('add').innerHTML, />The &lt;mail&gt; is late<\/textarea>[\s\S]*This was not added[\s\S]*GitHub did not answer\./);
+    assert.ok(focused.length);
+    assert.equal(element('add-failed').innerHTML, '');
+    // Going on from there closes it, and it does not open by itself a second time.
+    goTo('#/left/home');
+    assert.equal(element('add').open, false);
+    inputShown('left');
+    assert.equal(element('add').open, false);
+    await click('view', '[data-in-add]');
+    await fire('add', 'cancel');
+  } finally {
+    state.projects = [];
+    goTo('#/demo/feedback');
+  }
+});
+
+test('a lost reply after you left says that nobody knows, and you find the panel open when you are already back', async () => {
+  state.projects = [{ id: 'gone', name: 'Gone' }];
+  try {
+    const answer = await addLater('gone', `${'x'.repeat(70)}`);
+    goTo('#/gone/home');
+    await answer();
+    assert.match(element('add-failed').innerHTML, new RegExp(`It is not known whether “x{60}…” was added to Gone\\. The board’s server did not answer\\.`));
+    // Another window is open: the panel waits.
+    element('panel').open = true;
+    goTo('#/gone/feedback');
+    inputShown('gone');
+    assert.equal(element('add').open, false);
+    element('panel').open = false;
+    inputShown('gone');
+    assert.equal(element('add').open, true);
+    await fire('add', 'cancel');
+    assert.equal(element('add-failed').innerHTML, '');
+
+    // Back on Input before the answer is there.
+    const late = await addLater('gone', 'Slow one');
+    goTo('#/gone/home');
+    goTo('#/gone/feedback');
+    await late('GitHub did not answer.');
+    assert.equal(element('add').open, true);
+    await fire('add', 'cancel');
+  } finally {
+    state.projects = [];
+    goTo('#/demo/feedback');
+  }
+});
+
+test('a click that failed, and a rejection that is typed, stay with their own project', async () => {
+  const d = (id) => ({ ...D, id, columns: [], feedback: list([report(1)]) });
+  const drawn = (id) => drawFeedback(d(id), R);
+  state.data = d('shop');
+  await sent(() => click('view', '[data-fb]', { fb: 'accept', n: '1' }), { ok: false, message: 'GitHub did not answer.' });
+  assert.match(drawn('shop'), /role="alert">GitHub did not answer\./);
+  assert.doesNotMatch(drawn('farm'), /did not answer/);
+  // A click in another project takes nothing away here.
+  state.data = d('farm');
+  await click('view', '[data-fb]', { fb: 'reject', n: '1' });
+  await fire('view', 'input', { id: 'fb-reason', value: 'Not for the farm' });
+  assert.match(drawn('shop'), /role="alert">GitHub did not answer\./);
+  assert.doesNotMatch(drawn('shop'), /data-fb-form|Not for the farm/);
+  assert.match(drawn('farm'), /value="Not for the farm"/);
+});
+
+test('an answer that comes when you are on another project leaves the keyboard there', async () => {
+  state.data = { id: 'slow', columns: [], feedback: list([report(1)]) };
+  const view = element('view');
+  const find = view.querySelector;
+  const asked = [];
+  view.querySelector = (s) => (asked.push(s), null);
+  try {
+    await sent(async () => {
+      const going = click('view', '[data-fb]', { fb: 'accept', n: '1' });
+      asked.length = 0;
+      state.data = { id: 'elsewhere', columns: [], feedback: list([report(1)]) };
+      await going;
+    }, { ok: false, message: 'GitHub did not answer.' });
+    assert.deepEqual(asked, []);
+  } finally {
+    view.querySelector = find;
+  }
+});
+
+test('"Show more" on Input puts the keyboard on the first of the rows that came', async () => {
+  state.data = { ...D, id: 'keys', columns: [], feedback: list(Array.from({ length: SHOWN + 2 }, (_, i) => report(100 + i))) };
+  const view = element('view');
+  const all = view.querySelectorAll;
+  let focused = null;
+  view.querySelectorAll = (s) => (s === '.in-unrated .in-name' ? Array.from({ length: SHOWN + 2 }, (_, i) => ({ focus: () => (focused = i) })) : []);
+  try {
+    await click('view', '[data-in-more]', { inMore: 'unrated' });
+    assert.equal(focused, SHOWN);
+  } finally {
+    view.querySelectorAll = all;
+  }
 });

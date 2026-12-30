@@ -254,3 +254,46 @@ test('the focus stays in "With the team" while the number behind its heading cha
   await redraw(drafts(1, 2));
   assert.equal(focused(), team().querySelector('h2'));
 });
+
+test('a click in "Set up" is said on its row while it is on its way, and the row is in view after it', async () => {
+  const point = (state) => ({ points: [{ id: 'language', name: 'Language', gives: 'Words.', moment: 'start', state, ...(state === 'not-needed' && { answer: 'no' }) }], count: { there: 0, of: 1, unknown: 0 } });
+  await start(project([1], { setup: point('not-set-up') }));
+  const real = globalThis.fetch;
+  let reply;
+  globalThis.fetch = (url, options) => (options?.method === 'POST' ? new Promise((resolve) => (reply = () => resolve({ ok: true, json: async () => ({ message: 'Language: later.' }) }))) : real(url, options));
+  const click = () => {
+    const later = view.querySelector('[data-setup-do]');
+    for (const listen of view.listeners.click) listen({ target: later, preventDefault() {} });
+  };
+  const row = () => view.querySelector('#setup-language');
+  const store = globalThis.localStorage;
+  const kept = new Map();
+  globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  try {
+    click();
+    assert.match(row().textContent, /Your click is on its way…/);
+    assert.equal(focused(), row());
+    assert.equal(element('said').textContent, 'Your click is on its way.');
+    // Also when the page had not yet heard that you opened the list: the click was in it, so it stays open.
+    assert.equal(JSON.parse(localStorage.getItem('lanes:demo'))['home/setup'], true);
+    answer = { ...project([1], { setup: point('later') }), name: 'Demo after' };
+    const up = (n) => n.id === 'setup-language';
+    const scrolled = await scrolledWith(up, async () => {
+      reply();
+      for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    });
+    assert.doesNotMatch(row().textContent, /on its way/);
+    assert.deepEqual(scrolled, ['setup-language']);
+    // A row under "Not needed" is in the small list: that one stays open too.
+    kept.clear();
+    await redraw(project([1], { setup: point('not-needed') }));
+    const back = view.querySelector('[data-setup-do]');
+    for (const listen of view.listeners.click) listen({ target: back, preventDefault() {} });
+    assert.equal(JSON.parse(kept.get('lanes:demo'))['home/setup-off'], true);
+    reply();
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    globalThis.localStorage = store;
+    globalThis.fetch = real;
+  }
+});

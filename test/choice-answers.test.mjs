@@ -20,7 +20,7 @@ globalThis.location = { hash: '' };
 globalThis.window = globalThis;
 const { homeHtml } = await import('../public/home.js');
 const { overviewHtml, countOf } = await import('../public/overview.js');
-const { answerClick } = await import('../public/brief-view.js');
+const { answerClick, briefHtml } = await import('../public/brief-view.js');
 const { focusRow } = await import('../public/merged.js');
 const { hooks, state } = await import('../public/shared.js');
 const { waitingPart } = await import('../src/overview.mjs');
@@ -528,6 +528,35 @@ test('a lost reply with a page that could not be read is never said later as not
     await pick(13);
     assert.match(homeHtml(state.data, { project: 'demo', view: 'home' }), /role="alert">The board’s server did not answer/);
     assert.doesNotMatch(homeHtml(page([]), { project: 'demo', view: 'home' }), /was not saved/);
+  } finally {
+    globalThis.fetch = was.fetch;
+    hooks.load = was.load;
+    state.data = was.data;
+  }
+});
+
+test('the page of a brief says after a lost reply that it may have gone through, under the question and at "Approve"', async () => {
+  const was = { fetch: globalThis.fetch, load: hooks.load, data: state.data };
+  const brief = { slug: 'returns', name: 'Returns', status: 'draft', files: [], updatedAt: '2026-12-20T10:00:00Z', body: '# Returns\n\n## Why\nBecause.\n\n## Still open\n- Which tab first? Both are small. Options: Board; Specs\n' };
+  const page = () => briefHtml(brief, state.data);
+  const said = /role="alert">The board’s server did not answer\. Reload the page to see whether it went through\./;
+  state.data = project([], { id: 'demo', chats: [], briefs: [brief], requests: [] });
+  hooks.load = async () => {};
+  globalThis.fetch = async () => { throw new TypeError('lost'); };
+  try {
+    assert.doesNotMatch(page(), said);
+    const item = /data-q="([^"]*)"/.exec(page())[1];
+    const qa = { dataset: { to: 'demo/briefs/returns', q: item, scope: '', key: 'k' } };
+    const reply = { dataset: { answerChoice: 'Board' }, closest: () => qa };
+    answerClick({ target: { closest: (s) => (s.includes('data-answer') ? reply : null) } });
+    await pause();
+    assert.match(page(), said);
+    const box = { dataset: { to: 'demo/briefs/returns', scope: '' } };
+    const yes = { dataset: { approveYes: '' }, closest: () => box };
+    brief.body = '# Returns\n\n## Why\nBecause.\n';
+    answerClick({ target: { closest: (s) => (s.includes('approve') ? yes : null) } });
+    await pause();
+    assert.match(page(), said);
   } finally {
     globalThis.fetch = was.fetch;
     hooks.load = was.load;

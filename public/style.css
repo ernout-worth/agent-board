@@ -136,6 +136,8 @@ main { padding: 1rem 1.25rem 2rem; outline: none; }
 #problems { padding: 0 1.25rem; }
 .version:not(:empty) { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; padding: .35rem 1.25rem; border-bottom: 1px solid var(--line); background: var(--paper); }
 .notice { background: var(--amber-bg); color: var(--amber); border-radius: 6px; padding: .5rem .75rem; margin-top: .75rem; }
+/* A link in such a line, in its colour: the link colour of the dark theme can’t be read on it. */
+.notice a { color: inherit; }
 /* What a merge did. It stays in view wherever the page is scrolled to, in a strip of its own: while it is shown the page scrolls
    in the body, above the strip. So it lies over nothing, and the control with the keyboard is never under it. The body is positioned,
    so that the text for screen readers scrolls with it and does not keep the window as tall as the page. */

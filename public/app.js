@@ -5,7 +5,7 @@ import { noteNew } from './brief-view.js';
 import { boardHtml } from './board.js';
 import { designsHtml, fit, keepDesign } from './designs.js';
 import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
-import { drawFeedback } from './feedback-tab.js';
+import { drawFeedback, inputShown } from './feedback-tab.js';
 import { homeHtml } from './home.js';
 import './drawing-point.js';
 import { drawMerged } from './merged.js';
@@ -138,6 +138,7 @@ function render() {
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }
   renderPanel(d, r);
+  if (r.view === 'feedback') inputShown(r.project);
   const reached = goToSpot($);
   // An epic that is gone by now: Stories opens at its top, not as far down as Home was.
   if (!reached && r.view === 'stories' && spot.id?.startsWith('epic-')) {
