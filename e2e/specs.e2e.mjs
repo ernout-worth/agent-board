@@ -305,12 +305,13 @@ test('new data while you point leaves the keyboard on the block and its lines in
 test('new data while you point leaves the lines in colour under a mouse that rests', async ({ page }) => {
   await page.goto('/#/demo/specs');
   if (narrow(page)) return;
+  await page.locator('#part-checkout').hover();
+  await expect(ownLine(page)).toHaveClass(/d-strong/);
+  // Only now: on a busy computer the page has not read its data yet when goto returns, and that first read must not be renamed already.
   await page.route('**/api/projects/demo', async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), name: 'Renamed shop' } });
   });
-  await page.locator('#part-checkout').hover();
-  await expect(ownLine(page)).toHaveClass(/d-strong/);
   const before = await page.locator('#part-checkout').elementHandle();
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect.poll(() => before.evaluate((el) => el.isConnected)).toBe(false);
