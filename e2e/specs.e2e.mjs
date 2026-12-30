@@ -163,11 +163,13 @@ test('a question that the filter keeps out is said, with the way to it', async (
 
 test('a redraw with new data leaves the keyboard on a name and on a step of a part in the middle', async ({ page }) => {
   await page.goto('/#/demo/specs?view=io&part=checkout');
+  // The page has read and drawn the real data before this test changes what it gets.
+  await expect(page.locator('.io button.io-at').first()).toBeVisible();
+  let name;
   await page.route('**/api/projects/demo', async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), name } });
   });
-  let name;
   for (const [control, next] of [[page.locator('.io-in').getByRole('button', { name: 'Cart', exact: true }), 'Renamed shop'], [page.locator('.io button.io-at').first(), 'Another shop']]) {
     name = next;
     await control.focus();
@@ -285,15 +287,16 @@ const ownLine = (page) => page.locator('.d-road[data-ends="checkout payment-prov
 test('new data while you point leaves the keyboard on the block and its lines in colour', async ({ page }) => {
   await page.goto('/#/demo/specs');
   if (narrow(page)) return;
-  await page.route('**/api/projects/demo', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json(), name: 'Renamed shop' } });
-  });
   await page.locator('#part-cart').focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
   await page.locator('#part-checkout').focus();
   await expect(ownLine(page)).toHaveClass(/d-strong/);
+  // Only now, with the page drawn from its own first read: see the next test.
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), name: 'Renamed shop' } });
+  });
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('.screen-head')).toContainText('Renamed shop');
   await expect(page.locator('#part-checkout')).toBeFocused();
