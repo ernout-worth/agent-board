@@ -102,6 +102,13 @@ test('each thing that can not be one bundle is refused with its own sentence', (
   assert.doesNotThrow(() => start(board, [3, 2, 4]));
 });
 
+test('a large ticket is built alone: refused in a bundle, taken by itself', () => {
+  const issues = tickets().map((i) => (i.number === 2 ? { ...i, body: `${i.body}\n**Large:** yes, 17 files` } : i));
+  const board = build({ issues });
+  assert.throws(() => start(board, [1, 2]), { message: 'AB-2 is large, so it is built alone.' });
+  assert.match(start(board, [2]).title, /^AB-2\b/);
+});
+
 test('a ticket without a plan, or without a key, is no part of a bundle', () => {
   const loose = [ticket(1), ticket(2), issue(7, 'No key here')];
   const board = build({ issues: loose });

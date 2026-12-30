@@ -1,7 +1,7 @@
 // Reads everything about one project and turns it into a board. Used by the server and by team.mjs.
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildBoard, externalRefs, withFoundEpics } from './board.mjs';
+import { buildBoard, externalRefs, ticketSays, withFoundEpics } from './board.mjs';
 import { readExternal, readDocsAndFolder, readMapFile, readMapFolder, readReadme, readReleases, readRepo } from './github.mjs';
 import { piecesOf, withPieces } from './map-files.mjs';
 import { readAnswers, readApprovals } from './answers.mjs';
@@ -21,7 +21,7 @@ import { readSetupAnswers, saveSetupAnswer } from './setup-answers.mjs';
 import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
 import { roleOf } from './session-titles.mjs';
 import { proveReports, takeReports } from './found-reports.mjs';
-import { readAttempts, readMerges, readSensitive, readStuck, readSwitches } from './auto.mjs';
+import { readAttempts, readMerges, readSensitive, readStuck, readSwitches, remember } from './auto.mjs';
 import { applyAutoFix } from './auto-fix.mjs';
 import { autoMergeBlocks, mainBlock } from './actions.mjs';
 import { applyOwnTickets, readOwnTickets } from './own-tickets.mjs';
@@ -83,7 +83,7 @@ export function setAutoMerge(cards, { on, fixing, pause, releases = null, releas
     card.autoMerge = {
       on: Boolean(on),
       blocks: autoMergeBlocks(card, { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
-        sensitiveSeen: merging.sensitive, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number], main: onMain }),
+        sensitiveSeen: merging.sensitive, largeSeen: merging.large, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number], main: onMain }),
     };
   }
   for (const card of cards.filter((c) => c.column === 'done' && c.pr?.state === 'MERGED')) {
@@ -95,12 +95,27 @@ export function setAutoMerge(cards, { on, fixing, pause, releases = null, releas
 /** The default branch as GitHub gave it, with when the last pull request was merged into it: what `mainBlock` goes by. */
 export const withLastMerge = (main, prs) => main && { ...main, mergedAt: prs.filter((p) => p.intoMain && p.mergedAt).map((p) => p.mergedAt).sort().at(-1) ?? null };
 
-const NO_MERGING = { merges: {}, broken: new Set(), sensitive: [], sensitiveUnread: false, notices: [] };
+const NO_MERGING = { merges: {}, broken: new Set(), sensitive: [], large: [], sensitiveUnread: false, notices: [] };
 
-/** What `setAutoMerge` needs of the merges the board tried and of the tickets that were ever sensitive. The server and the demo give what they keep themselves. */
-export async function readMerging(root, id, { read = readMerges(root, id), sensitive = readSensitive(root, id) } = {}) {
+/** What each ticket says, for the memory of the sensitive and large ones. */
+export const saidByTickets = (issues) => issues.map((i) => [i.number, ticketSays(i)]);
+
+/** The memory without saving it, as `status` reads it. */
+export async function readRemembered(root, id, issues) {
+  const { saved, unread } = await readSensitive(root, id);
+  return { tickets: remember(saved, issues && saidByTickets(issues)), unread };
+}
+
+/** The numbers the memory has as `key`: 'sensitive' or 'large'. */
+const numbersOf = (tickets, key) => Object.entries(tickets).filter(([, t]) => t[key] != null).map(([n]) => Number(n));
+
+/**
+ * What `setAutoMerge` needs of the merges the board tried and of the tickets that were ever sensitive or large. The server and the
+ * demo give what they keep themselves.
+ */
+export async function readMerging(root, id, { read = readMerges(root, id), sensitive = readRemembered(root, id, null) } = {}) {
   const [{ merges, broken = new Set(), notices = [] }, seen] = await Promise.all([read, sensitive]);
-  return { merges, broken, sensitive: seen.numbers, sensitiveUnread: Boolean(seen.unread), notices: [...notices, ...(seen.unread ? [seen.unread] : [])] };
+  return { merges, broken, sensitive: numbersOf(seen.tickets, 'sensitive'), large: numbersOf(seen.tickets, 'large'), sensitiveUnread: Boolean(seen.unread), notices: [...notices, ...(seen.unread ? [seen.unread] : [])] };
 }
 
 /** What a project has as files on its default branch. `complete` is false when a part could not be read. */
@@ -165,10 +180,10 @@ export async function readLocal(project, root, projects = [project]) {
  * The board of a project, with the review reports that are ready taken over from the reviewers' folders (and written
  * into data/, so `local` changes too). `take` false when GitHub did not say what the newest commits are.
  */
-export async function buildWithReports({ project, root, gh, local, take = true }) {
+export async function buildWithReports({ project, root, gh, local, memory = {}, take = true }) {
   const map = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
   // `map` of GitHub is not what `buildBoard` takes: it gets the text of the map that is shown, for the modules.
-  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, securityRole: roleOn(project, 'security'), ...more });
+  const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, securityRole: roleOn(project, 'security'), memory, ...more });
   const board = build();
   const partsOf = (card) => partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card);
   // Who wrote each report, for auto-merge (D77).
@@ -194,14 +209,15 @@ export async function buildWithReports({ project, root, gh, local, take = true }
 
 export async function readProject(project, root, { setup = false, projects } = {}) {
   const [gh, local, auto, pause] = await Promise.all([readGitHub(project), readLocal(project, root, projects), readSwitches(root, project.id), readPause(root, project.id)]);
-  const board = await buildWithReports({ project, root, gh, local });
+  const remembered = await readRemembered(root, project.id, gh.issues);
+  const board = await buildWithReports({ project, root, gh, local, memory: remembered.tickets });
   const blocked = local.problems.length > 0 || !local.found;
   const fixing = await autoFix(board.cards, { project, root, on: auto.fix.on, fixes: local.fixes, blocked, pause });
   const { notices: attemptNotices, ownTickets } = fixing;
   // The lead gave the advice, so `status` says which of it goes round.
   const circles = holdWaits(board.cards, local.waits);
   const adviceRound = circles.map((circle) => circle.text);
-  const merging = await readMerging(root, project.id);
+  const merging = await readMerging(root, project.id, { sensitive: remembered });
   const main = withLastMerge(gh.main, gh.prs);
   setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases: gh.releases, releasesUnread: gh.releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, main });
   const briefs = withFoundEpics(local.briefs, board.forgotten);

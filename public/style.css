@@ -236,6 +236,10 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .board ~ .later, .none-line + .later { margin-bottom: .75rem; }
 .is-waiting .name { font-weight: 400; }
 .ref { font-size: .82rem; color: var(--soft); }
+/* "Sensitive" and "Large" behind a number: grey and light, also inside a coloured number. */
+.flags { font-weight: 400; color: var(--soft); }
+.card .flags, .lines .flags { font-size: .8rem; }
+.flags-why { overflow-wrap: anywhere; }
 .foot { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-top: auto; padding-top: .2rem; font-size: .8rem; color: var(--soft); }
 .tags { display: flex; flex-wrap: wrap; gap: .3rem; }
 .tag { display: inline-block; background: var(--tag); border-radius: 4px; padding: .05rem .4rem; font-size: .8rem; font-weight: 400; white-space: normal; }

@@ -87,11 +87,11 @@ const isUnder = (path, folder) => folder === '' || path === folder || path.start
  * `text` is the sentence on the board, `id` a fixed name. In doubt there is always a reason. The button goes by `mergeBlocks` alone.
  * `cards` are all cards of the board: a pull request can stand on more than one. `goesBack` says auto-fix sends it to the coder,
  * `attempts` are its attempts of auto-fix as saved, `pause` is that of the project, `environments` those of docs/releases.md.
- * `round`: the advice to wait goes round, so it names no one to wait for. `unread`: the board could not read something it needs. `sensitiveSeen` are the numbers of the tickets that were ever
- * sensitive, `tried` is what the board tried on this commit (src/auto.mjs), and `again` why its last look could not go on: that one alone
+ * `round`: the advice to wait goes round, so it names no one to wait for. `unread`: the board could not read something it needs. `sensitiveSeen` and `largeSeen` are the numbers of the tickets
+ * that were ever sensitive or large, `tried` is what the board tried on this commit (src/auto.mjs), and `again` why its last look could not go on: that one alone
  * does not keep it from trying again (`mayMerge`). `main` is what `mainBlock` gave.
  */
-export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], tried = null, again = null, main = null, now = Date.now() } = {}) {
+export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], largeSeen = [], tried = null, again = null, main = null, now = Date.now() } = {}) {
   const { pr, report, securityReport } = card;
   const why = buttonBlocks(pr, report, card.fix);
   if (pr.state !== 'OPEN') return why;
@@ -142,6 +142,7 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   const numbers = new Set([...tickets.map((c) => c.number), ...(pr.closes ?? [])]);
   if (!tickets.length) add('no-ticket', "This pull request has no ticket, so the board can't tell whether it is sensitive.");
   if ([card, ...same].some((c) => c.sensitive || c.prSensitive) || sensitiveSeen.some((n) => numbers.has(n))) add('sensitive', 'The ticket is marked sensitive.');
+  if ([card, ...same].some((c) => c.large || c.prLarge) || largeSeen.some((n) => numbers.has(n))) add('large', 'The ticket is large.');
   const doubts = card.ticketDoubts ?? [];
   if (doubts.includes('unsaid')) add('sensitive-unsaid', "The ticket doesn't clearly say whether it is sensitive.");
   if (doubts.includes('title')) add('title', "Its title and the tickets it closes don't agree.");

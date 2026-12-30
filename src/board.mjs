@@ -209,23 +209,61 @@ export const reviewedPr = (s) => (roleOf(s).job === 'review' ? roleOf(s).about.p
 /** The security specialist's review of a pull request: neither builder nor reviewer. */
 export const securityPr = (s) => (roleOf(s).job === 'securityReview' ? roleOf(s).about.pr : null);
 
-/**
- * What the lines about "Sensitive" in the issue say: 'yes', 'no', or null when that is not clear. A yes counts in any notation, so a
- * small difference never hides it. A no only counts as the line the team writes, `**Sensitive:** no`, with no other line that says
- * something else, and not in a comment or a piece of code.
- */
-export function sensitiveSays(issue) {
-  const body = String(issue?.body ?? '');
-  const said = body.split(/\r\n|\r|\n/).map((line) => /^(?:[-+#]+ +|\d+[.)] +|\[.\] +)*sensitive\s*:\s*(.*)$/i.exec(line.replace(/<\/?\w+>|[*_`>]/g, '').trim())?.[1]).filter((x) => x != null);
-  if (said.some((x) => /^yes\b/i.test(x))) return 'yes';
-  const own = body.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '');
-  return said.every((x) => /^no *(?:[.,;(]|$)/i.test(x)) && /^(?:[-*] +)?\*\*Sensitive:\*\*[ \t]*no[ \t]*(?:[.,;(]|\r?$)/im.test(own) ? 'no' : null;
+/** Comments and pieces of code taken out: what is there is not what the ticket says. */
+const ownText = (body) => body.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '');
+
+/** The lines "<word>: <value>" of a body, in any notation: [{ value, why }]. `why` keeps what the ticket wrote, HTML too: the page shows it as text. */
+function linesAbout(body, word) {
+  const line = new RegExp(`^(?:[-+#]+ +|\\d+[.)] +|\\[.\\] +)*${word}\\s*:\\s*(.*)$`, 'i');
+  return body.split(/\r\n|\r|\n/).flatMap((raw) => {
+    const value = line.exec(raw.replace(/<\/?\w+>|[*_`>]/g, '').trim())?.[1];
+    if (value == null) return [];
+    const written = raw.replace(/<!--.*?(?:-->|$)/g, '').replace(/\*\*|__|`/g, '');
+    const why = (new RegExp(`${word}[*_\\s]*:(.*)$`, 'i').exec(written)?.[1] ?? '')
+      .replace(/^(?:\s|<\/?\w+>|[*_])*(?:yes\b)?[\s,;:.—–-]*/i, '').replace(/[\s.*_]+$/, '').replace(/^\((.*)\)$/, '$1');
+    return [{ value, why }];
+  });
 }
+
+const saysNo = (x) => /^no *(?:[.,;(]|$)/i.test(x.value);
+const saysYes = (x) => /^yes\b/i.test(x.value);
+/** The line of before "Large": a yes whose whole reason is that it touches many files, also as written: a tag counts as a word. */
+const oldLarge = (x) => /^yes[\s,;:.(—–-]*(?:it +)?touches +many +files[\s.)]*$/i.test(x.value) && /^(?:it +)?touches +many +files$/i.test(x.why);
+
+/**
+ * What a ticket says in its lines "Sensitive" and "Large":
+ * { sensitive: 'yes' | 'no' | null, sensitiveWhy, large, largeWhy, oldLine }. null is "not clear". A yes counts in any notation, so
+ * a small difference never hides it. A no only counts as the line the team writes, `**Sensitive:** no`, with no other line that
+ * says something else, and not in a comment or a piece of code. A "Large" line counts unless it says no. `oldLine`: it says
+ * "Sensitive: yes, touches many files", which is read as large.
+ */
+export function ticketSays(issue) {
+  const body = String(issue?.body ?? '');
+  const sensitive = linesAbout(body, 'sensitive');
+  const yes = sensitive.filter((x) => saysYes(x) && !oldLarge(x));
+  const old = sensitive.filter(oldLarge);
+  const large = [...linesAbout(body, 'large').filter((x) => !saysNo(x)), ...old];
+  let answer = 'yes';
+  if (!yes.length) {
+    const own = ownText(body);
+    const clear = /^(?:[-*] +)?\*\*Sensitive:\*\*[ \t]*no[ \t]*(?:[.,;(]|\r?$)/im.test(own) || linesAbout(own, 'sensitive').some(oldLarge);
+    answer = clear && sensitive.every((x) => saysNo(x) || oldLarge(x)) ? 'no' : null;
+  }
+  return {
+    sensitive: answer,
+    sensitiveWhy: yes.find((x) => x.why)?.why ?? '',
+    large: large.length > 0,
+    largeWhy: large.find((x) => x.why)?.why ?? '',
+    oldLine: old.length > 0,
+  };
+}
+
+export const sensitiveSays = (issue) => ticketSays(issue).sensitive;
 
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => sensitiveSays(issue) === 'yes';
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, mapText = null, securityRole = false }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, mapText = null, securityRole = false, memory = {} }) {
   const about = mapWithModules(mapText);
   // Where the reviewer and the security specialist of a pull request are, and whether their report came out of their own folder. Only there when there is something to say.
   const reviewOf = (pr) => ({
@@ -259,6 +297,21 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const reviewersOf = (pr) => [...(reviewing.get(pr?.number) ?? [])];
   const securityOf = (pr) => [...(securing.get(pr?.number) ?? [])];
   const byNumber = new Map(issues.map((i) => [i.number, i]));
+  // What each ticket says about "Sensitive" and "Large" is read once per build; the cards look it up here.
+  const says = new Map(issues.map((i) => [i.number, ticketSays(i)]));
+  // With what the board remembers (`memory`, src/auto.mjs): a ticket that was sensitive or large stays it, also when its line is gone.
+  const flagsOf = (n) => {
+    const said = says.get(n);
+    const before = memory[n] ?? {};
+    const sensitive = said?.sensitive === 'yes' || before.sensitive != null;
+    const large = Boolean(said?.large) || before.large != null;
+    return {
+      sensitive,
+      large,
+      ...(sensitive && { sensitiveWhy: said?.sensitive === 'yes' ? said.sensitiveWhy : before.sensitive, ...(said?.sensitive !== 'yes' && { sensitiveBefore: true }) }),
+      ...(large && { largeWhy: said?.large ? said.largeWhy : before.large, ...(!said?.large && { largeBefore: true }) }),
+    };
+  };
   const stateOf = (d) => {
     const here = !d.repo || d.repo.toLowerCase() === repo.toLowerCase();
     return here ? byNumber.get(d.number)?.state : external[`${d.repo}#${d.number}`.toLowerCase()]?.state;
@@ -296,7 +349,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
     if (pr?.state !== 'OPEN') return {};
     const tickets = ticketsOf.get(pr);
     const ticketDoubts = [
-      tickets.some((n) => sensitiveSays(byNumber.get(n)) === null) && 'unsaid',
+      tickets.some((n) => (says.get(n)?.sensitive ?? null) === null) && 'unsaid',
       ([...startKeys(pr.title)].some((k) => !tickets.includes(numberOf.get(k))) || [...keysInTitle(pr.title)].some((k) => numberOf.has(k) && !tickets.includes(numberOf.get(k)))) && 'title',
       (pr.closesElsewhere !== false || pr.closes.some((n) => !byNumber.has(n))) && 'unknown',
     ].filter(Boolean);
@@ -322,8 +375,10 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       const report = pr ? reports[pr.number] ?? null : null;
       const dependsOn = parseDependencies(issue.body).map(describe);
       // Every issue the pull request belongs to counts, also one that has no card or shows a newer pull request.
-      const prSensitive = Boolean(pr && ticketsOf.get(pr).some((n) => isSensitive(byNumber.get(n))));
-      const securityReview = securityFor(pr, isSensitive(issue) || prSensitive);
+      const flags = flagsOf(issue.number);
+      const prSensitive = Boolean(pr && ticketsOf.get(pr).some((n) => flagsOf(n).sensitive));
+      const prLarge = Boolean(pr && ticketsOf.get(pr).some((n) => flagsOf(n).large));
+      const securityReview = securityFor(pr, flags.sensitive || prSensitive);
       const column = columnFor({ issue, pr, sessions: own, report, fix: fixFor(pr), securityReview, securityReport: pr ? security[pr.number] : null });
       return {
         id: String(issue.number),
@@ -353,8 +408,11 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         reportCurrent: reportIsCurrent(report, pr),
         reviewAnswers: pr ? reviewAnswers[pr.number] ?? [] : [],
         outcomes: pr ? outcomes[pr.number] ?? [] : [],
-        sensitive: isSensitive(issue),
+        ...flags,
         ...(prSensitive && { prSensitive }),
+        ...(prLarge && { prLarge }),
+        // Only an open ticket can still say it.
+        ...(issue.state === 'OPEN' && column !== 'brief' && !flags.sensitive && says.get(issue.number).sensitive === null && { sensitiveUnsaid: true }),
         ...doubtsOf(pr),
         ...(securityReview && { securityReview }),
         // Only on a project with modules on its map.
@@ -420,6 +478,10 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   }
 
   dropRequestCards(cards);
+  // When no open ticket says whether it is sensitive, the board says that once and the cards have no mark.
+  const open = cards.filter((c) => c.number != null && !['done', 'brief'].includes(c.column) && !c.closedOpenPr);
+  const noneSays = open.length && open.every((c) => c.sensitiveUnsaid) ? open.length : 0;
+  for (const c of cards) if (c.sensitiveUnsaid && !noneSays) c.unsaidMark = true;
   holdTogether(cards, startKeysOf);
   // A brief has its turn already. A card of an issue with the label `brief` and no brief file gets none named.
   for (const card of cards) card.turn ??= ticketTurn(card, { read: found });
@@ -462,7 +524,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const forgotten = forgottenEpics(cards, briefs, plans);
   const placed = new Set(forgotten.filter((f) => f.epic).map((f) => `brief-${f.slug}`));
 
-  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten };
+  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays };
 }
 
 /**
@@ -498,7 +560,7 @@ function holdTogether(cards, startKeysOf) {
     const inside = new Set(bundle.map((c) => c.number));
     const outside = [...new Map(bundle.flatMap((c) => c.waitsOn).filter((d) => !inside.has(d.number)).map((d) => [d.ref, d])).values()];
     for (const card of bundle) {
-      card.together = bundle.filter((c) => c !== card).sort((a, b) => a.number - b.number).map(({ id, key, name, number, url, wontClose }) => ({ id, key, name, number, url, wontClose }));
+      card.together = bundle.filter((c) => c !== card).sort((a, b) => a.number - b.number).map(({ id, key, name, number, url, wontClose, sensitive, large, unsaidMark }) => ({ id, key, name, number, url, wontClose, ...(sensitive && { sensitive }), ...(large && { large }), ...(unsaidMark && { unsaidMark }) }));
       card.waitsOn = card.column === 'done' ? [] : outside;
     }
   }
