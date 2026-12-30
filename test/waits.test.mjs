@@ -501,6 +501,15 @@ test('a reason without a full stop does not run into what follows it', () => {
   for (const c of d.cards) c.mergeBlocks = [];
   assert.match(panel(d, 2), /<p class="advised">First build the new version\. You can still merge/);
   assert.match(statusText({ name: 'Demo', ...d }), /First build the new version\. Since 2026-01-01\./);
+  // Both lists of `status`: not asked yet, and asked all the same for an important finding.
+  const fresh = build({ waits: { 52: step(52, { reason: 'Build it first', at: new Date().toISOString() }) } });
+  const asks = asked({ review: [{ severity: 'important', title: 'x', status: 'open' }] });
+  holdWaits(asks.cards, { 52: step(52, { reason: 'Build it first', at: new Date().toISOString() }) });
+  for (const [list, board] of [['Advised to wait, not asked', fresh], ['Waiting for the user', asks]]) {
+    const text = statusText({ name: 'Demo', cards: board.cards, columns: board.columns });
+    assert.match(text.slice(text.indexOf(list)), /Build it first\. Since /, list);
+    assert.doesNotMatch(text, /Build it first Since/, list);
+  }
   for (const [said, shown] of [['Is it built?', 'Is it built?'], ['Wait for "the build."', 'Wait for "the build."'], ['Build it (on both.)', 'Build it (on both.)'], ['Build it (both)', 'Build it (both).']]) assert.equal(sentence(said), shown);
 });
 
