@@ -70,9 +70,65 @@ test('nothing is kept of a project that is gone from the board', async ({ page }
   await projects.getByRole('link', linkTo(first)).click();
   await expect(projects.getByRole('link', linkTo(second))).toHaveCount(0);
   // It is added again under the same id: what the page had of the old one is not shown for it.
-  await page.unroute(`**/api/projects/${first.id}`);
+  // A second read of the first one can still be running, so it is waited for.
+  await page.unrouteAll({ behavior: 'wait' });
   await page.getByRole('button', { name: 'Refresh' }).click();
   await held(page, second.id);
   await projects.getByRole('link', linkTo(second)).click();
   await expect(page.locator('#view')).toHaveText('Reading the board…');
 });
+
+/**
+ * Answers a choice on Home, goes `away` while the answer is being sent, lets `end` finish the request, and comes back to a page
+ * on which the lead has taken the choice off. The demo keeps its choices: nothing reaches its server.
+ */
+async function answerAndLeave(page, away, end) {
+  let taken = null;
+  let finish;
+  const going = new Promise((resolve) => (finish = resolve));
+  let asked = null;
+  await page.route(/\/api\/projects\/demo\/choices\/(\d+)\/answer$/, async (route) => {
+    asked = Number(route.request().url().match(/choices\/(\d+)/)[1]);
+    await going;
+    taken = asked;
+    await end(route);
+  });
+  await page.route(/\/api\/projects\/demo$/, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.choices = data.choices.filter((c) => c.n !== taken);
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto('/#/demo/home');
+  const rows = page.locator('.tiles .you .rows > li.choice');
+  await expect(rows.first()).toBeVisible();
+  const before = await rows.count();
+  await rows.first().locator('[data-answer-choice]').first().click();
+  await expect.poll(() => asked).not.toBeNull();
+  const projects = page.getByRole('navigation', { name: 'Projects' });
+  await projects.getByRole('link', { name: away.link }).click();
+  await expect.poll(() => page.title()).toBe(away.title);
+  const read = page.waitForResponse((r) => r.url().endsWith(away.reads));
+  finish();
+  await read;
+  await projects.getByRole('link', { name: /^Demo\b/ }).click();
+  await expect(rows).toHaveCount(before - 1);
+}
+
+const AWAY = {
+  'by way of Overview': { link: /^Overview\b/, title: 'Overview · Agent board', reads: '/api/overview' },
+  'by way of another project': { link: /^Greenhouse\b/, title: 'Greenhouse · Agent board', reads: '/api/projects/greenhouse' },
+};
+const notSaved = (page) => page.getByRole('alert').filter({ hasText: 'was not saved' });
+
+for (const [how, away] of Object.entries(AWAY)) {
+  test(`a lost reply is not called a refusal, ${how}`, async ({ page }) => {
+    await answerAndLeave(page, away, (route) => route.abort());
+    await expect(notSaved(page)).toHaveCount(0);
+  });
+
+  test(`a refused answer is said on Home, ${how}`, async ({ page }) => {
+    await answerAndLeave(page, away, (route) => route.fulfill({ status: 409, body: 'The lead took this choice off the board.' }));
+    await expect(notSaved(page)).toContainText('The lead took this choice off the board.');
+  });
+}

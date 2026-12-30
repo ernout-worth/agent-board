@@ -1,9 +1,10 @@
 // The page keeps what it showed of a project (AB-265), but nothing from before a click that writes in it. The page itself
 // (public/app.js) with a made-up browser: two invented projects, and a server that answers when the test says so.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 
-test('after a click that writes, what was kept of the project from before it is not shown again', async (t) => {
+/** The page, started once for this file: `public/app.js` with the made-up browser. */
+async function startPage() {
   const listeners = {};
   const elements = new Map();
   const element = (id) => {
@@ -24,6 +25,8 @@ test('after a click that writes, what was kept of the project from before it is 
     };
   };
   const settle = () => new Promise((done) => setImmediate(done));
+  /** Projects the server can't read. */
+  const failing = new Set();
   const fake = {
     location: { hash: '#/a/board' },
     document: { hidden: false, activeElement: null, getElementById: element, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] },
@@ -38,13 +41,14 @@ test('after a click that writes, what was kept of the project from before it is 
     fetch: async (url) => {
       await held.get(url);
       const id = /projects\/(\w+)/.exec(url)?.[1];
+      if (failing.has(id)) return { ok: false, headers: { get: () => null }, text: async () => `Invented: ${id} can't be read.` };
       const body = id ? read(id) : url === '/api/projects' ? projects : { projects: [] };
       return { ok: true, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) };
     },
   };
   const before = Object.fromEntries(Object.keys(fake).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
   for (const [k, value] of Object.entries(fake)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
-  t.after(() => {
+  after(() => {
     for (const [k, d] of Object.entries(before)) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k];
   });
   await import('../public/app.js');
@@ -54,6 +58,12 @@ test('after a click that writes, what was kept of the project from before it is 
     listeners.hashchange();
     await settle();
   };
+  return { element, hold, go, failing, hooks };
+}
+
+const { element, hold, go, failing, hooks } = await startPage();
+
+test('after a click that writes, what was kept of the project from before it is not shown again', async () => {
   const beingRead = '<p class="empty">Reading the board…</p>';
   /** Whether going to a project shows something of it before the server answers. */
   const atOnce = async (id) => {
@@ -98,4 +108,39 @@ test('after a click that writes, what was kept of the project from before it is 
   // With no click on its way it is kept again.
   await go('#/b/board');
   assert.equal(await atOnce('a'), true);
+});
+
+test('a message of a project that can\'t be read goes when you leave it, and comes back with it', async () => {
+  const said = () => `${element('sync').textContent} ${element('problems').innerHTML}`;
+  const nothing = (where) => assert.doesNotMatch(said(), /Not connected|read\./, where);
+  const there = (where) => assert.match(said(), /Not connected to the board .*a can/, where);
+  await go('#/b/board');
+  failing.add('a');
+  await go('#/a/board');
+  await hooks.load();
+  there('on the project itself');
+  // The other one is still being read.
+  let release = hold('/api/projects/b');
+  await go('#/b/board');
+  nothing('on another project');
+  await release();
+  await go('#/a/board');
+  there('back again');
+  // Another tab of the same project is not leaving it.
+  release = hold('/api/projects/a');
+  await go('#/a/home');
+  there('on another tab of the same project');
+  await release();
+  await go('#/overview');
+  nothing('on the overview');
+  await go('#/a/board');
+  there('back from the overview, with the project still in the page');
+  // The read fails only after you left.
+  await go('#/overview');
+  release = hold('/api/projects/a');
+  await go('#/a/board');
+  await go('#/b/board');
+  await release();
+  nothing('after a read that failed once you were gone');
+  failing.clear();
 });

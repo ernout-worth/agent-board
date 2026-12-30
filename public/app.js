@@ -226,6 +226,8 @@ async function load({ refresh = false } = {}) {
     if (changed && sameProject && document.startViewTransition && !still) document.startViewTransition(render).ready.catch((e) => { if (e.name !== 'AbortError') throw e; });
     else render();
   } catch (e) {
+    // Of a project you left in the meantime nothing is said.
+    if (route().project !== project) return;
     state.failed = e instanceof TypeError ? 'The board’s server is not running. Start it again with start-board.cmd; this page picks it up by itself.' : e.message;
     renderSync();
   }
@@ -277,7 +279,14 @@ const backTo = (slug) => {
   const button = $('view').querySelector('[data-specs-view][aria-pressed="true"]');
   return button?.offsetParent ? button : $('specs-view');
 };
+/** What the address shows: a project, or the overview. */
+const onScreen = () => (route().overview ? 'overview' : route().project);
+let shownOnScreen = null;
 const navigate = () => {
+  // A failed read says something of what you are leaving. Back there, the next read says it again.
+  const moved = onScreen() !== shownOnScreen;
+  if (moved) state.failed = null;
+  shownOnScreen = onScreen();
   // A project this page showed before is there at once; `load` then brings what is new.
   const to = route();
   const kept = !to.overview && state.data?.id !== to.project && state.pages.get(to.project);
@@ -311,6 +320,8 @@ const navigate = () => {
     viewHtml = '';
     $('view').innerHTML = '<p class="empty">Reading the board…</p>';
     load();
+  } else if (moved) {
+    load();
   }
 };
 addEventListener('hashchange', navigate);
@@ -329,6 +340,7 @@ hooks.navigate = navigate;
 state.projects = await fetch('/api/projects').then((r) => r.json());
 // The demo has invented projects, so there is nothing to add.
 $('manage').hidden = state.projects[0]?.id === 'demo';
+shownOnScreen = onScreen();
 render();
 await load();
 backToPlace(globalThis);
