@@ -106,6 +106,7 @@ test('the lead and the specialist say the same about a model that can’t be use
     assert.match(role, /which model did the work/);
   }
   assert.match(security, /^## When the model declines$/m);
-  // In each question for the go of such a job.
-  assert.equal(lead.match(/in the same question that it runs on a stronger model, which costs more/g)?.length, 3);
+  // In each question for the go of such a job, and only as long as the settings have it so.
+  assert.equal(lead.match(/in the same question that it runs on a stronger model, which costs more, if `jobs` in `team\/settings\.json` has it so/g)?.length, 3);
+  assert.match(lead, /Did the user take the job out of `jobs`[^.]*\? Then it runs on the ordinary setting, and you say nothing about cost/);
 });

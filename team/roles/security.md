@@ -64,7 +64,7 @@ A job of its own: compare the project with the lists of OWASP that fit it, as a 
 - Work on a branch of your own, in the project's repository. It counts only when the user merges the pull request. Your brief quotes the go for it, or doesn't: then stage and stop.
 
 ## When the model declines
-The first job, the threat model and the baselines run on a model of their own, stronger than the one for your other work.
+The first job, the threat model and the baselines can run on a model of their own, stronger than the one for your other work. Your brief says so when it is.
 - **It can't run on that model,** because the user's plan does not have it, the user says no, or the model declines the work: the job goes on with the ordinary setting of the role. The lead sets that and says so to the user. Is the whole job declined while you work? Stop, and tell the lead in one line what was declined.
 - **A part is declined:** go on with the rest. That part is `not looked at`, never left out: in the baselines at the item itself, in `docs/security.md` as a line under "Open", and in your report. Don't write the question another way to get around it. `Looked at as a whole` then keeps its old date.
 - **Which model:** say in the text of the pull request and in your report which model did the work, and which part when there were two.
