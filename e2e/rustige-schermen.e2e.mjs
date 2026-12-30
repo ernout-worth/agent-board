@@ -239,7 +239,8 @@ test('the small project has a shorter cycle, with nothing empty in it', async ({
   // No Input, Releases or Designs: it has none of those screens. Every project has Tests.
   await expect(cycle.locator('a')).toHaveText(['Board', 'Tests', 'Context', 'Reviews']);
   for (const part of await cycle.locator('.cy-st').all()) await expect(part).toHaveText(/\S/);
-  await expect(cycle.locator('.cy-grp, .cy-a-input')).toHaveCount(0);
+  await expect(cycle.locator('.cy-a-input')).toHaveCount(0);
+  await expect(cycle.locator('.cy-grp h4')).toHaveText(['Tests']);
 });
 
 test('"Needs you" shows the tickets that stand under "Waiting for you" on Home', async ({ page }) => {

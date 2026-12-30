@@ -77,7 +77,7 @@ test('in a window that gets narrow, and with the keyboard, the whole name of the
   await tabs.evaluate((row) => (row.scrollLeft = 0));
   const [row, cut] = [await tabs.boundingBox(), await last.boundingBox()];
   await page.mouse.click(row.x + row.width - 3, cut.y + cut.height / 2);
-  await expect(page).toHaveURL(/#\/demo\/releases$/);
+  await expect(page).toHaveURL(/#\/demo\/tests$/);
 
   await page.goto('/#/demo/designs');
   await expect(designs).toHaveAttribute('aria-current', 'page');
