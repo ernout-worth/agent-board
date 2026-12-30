@@ -1,6 +1,9 @@
 // What the board showed is there at once (AB-265). Both widths: playwright.config.mjs runs this file wide and at 390.
 import { expect, test } from '@playwright/test';
 
+/** The link in the bar: its name goes on with how the project stands (AB-221). */
+const linkTo = (p) => ({ name: new RegExp(`^${p.name}\\b`) });
+
 /** Holds every answer about this project until `go()`, so only what the page already has can be on the screen. */
 async function held(page, id) {
   let go;
@@ -22,7 +25,7 @@ test('going back to a project shows it at once, and one not seen yet says it is 
   await page.goto(`/#/${first.id}/board`);
   await expect(view.locator('[data-ticket], .card').first()).toBeVisible();
   const shown = await view.innerText();
-  await projects.getByRole('link', { name: second.name, exact: true }).click();
+  await projects.getByRole('link', linkTo(second)).click();
   await expect(view).toHaveText('Reading the board…');
   // Not the time of the project you came from.
   await expect(page.locator('#sync')).toHaveText('');
@@ -30,7 +33,7 @@ test('going back to a project shows it at once, and one not seen yet says it is 
   await expect.poll(title).toBe(`${second.name} · Agent board`);
 
   const goFirst = await held(page, first.id);
-  await projects.getByRole('link', { name: first.name, exact: true }).click();
+  await projects.getByRole('link', linkTo(first)).click();
   await expect.poll(title).toBe(`${first.name} · Agent board`);
   expect(await view.innerText()).toBe(shown);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
@@ -64,12 +67,12 @@ test('nothing is kept of a project that is gone from the board', async ({ page }
     const data = await (await route.fetch()).json();
     await route.fulfill({ json: { ...data, projects: data.projects.filter((p) => p.id !== second.id) } });
   });
-  await projects.getByRole('link', { name: first.name, exact: true }).click();
-  await expect(projects.getByRole('link', { name: second.name, exact: true })).toHaveCount(0);
+  await projects.getByRole('link', linkTo(first)).click();
+  await expect(projects.getByRole('link', linkTo(second))).toHaveCount(0);
   // It is added again under the same id: what the page had of the old one is not shown for it.
   await page.unroute(`**/api/projects/${first.id}`);
   await page.getByRole('button', { name: 'Refresh' }).click();
   await held(page, second.id);
-  await projects.getByRole('link', { name: second.name, exact: true }).click();
+  await projects.getByRole('link', linkTo(second)).click();
   await expect(page.locator('#view')).toHaveText('Reading the board…');
 });
