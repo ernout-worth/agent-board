@@ -201,7 +201,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const startedAt = Date.now();
   const [gh, local] = await Promise.all([
     // Only the page asks a project's data with `force`: its Refresh button.
-    asked ?? fromGitHub(project, force, wait, force),
+    // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
+    asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
     demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;

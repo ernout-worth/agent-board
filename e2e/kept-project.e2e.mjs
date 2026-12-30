@@ -24,6 +24,8 @@ test('going back to a project shows it at once, and one not seen yet says it is 
   const shown = await view.innerText();
   await projects.getByRole('link', { name: second.name, exact: true }).click();
   await expect(view).toHaveText('Reading the board…');
+  // Not the time of the project you came from.
+  await expect(page.locator('#sync')).toHaveText('');
   goSecond();
   await expect.poll(title).toBe(`${second.name} · Agent board`);
 
@@ -49,4 +51,22 @@ test('while the board reads anew, the top says how old GitHub is and that it is 
   // The page asks again soon, and takes the words away when the new reading is in.
   reading = false;
   await expect(sync).toHaveText('GitHub read 3 h ago', { timeout: 8000 });
+});
+
+test('nothing is kept of a project that is gone from the board', async ({ page }) => {
+  const all = await (await page.request.get('/api/projects')).json();
+  const [first, second] = all;
+  const projects = page.getByRole('navigation', { name: 'Projects' });
+  await page.goto(`/#/${second.id}/board`);
+  await expect.poll(() => page.title()).toBe(`${second.name} · Agent board`);
+  // The answer for the first one no longer names the second.
+  await page.route(`**/api/projects/${first.id}`, async (route) => {
+    const data = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...data, projects: data.projects.filter((p) => p.id !== second.id) } });
+  });
+  await projects.getByRole('link', { name: first.name, exact: true }).click();
+  await expect(projects.getByRole('link', { name: second.name, exact: true })).toHaveCount(0);
+  await held(page, second.id);
+  await page.evaluate((id) => (location.hash = `#/${id}/board`), second.id);
+  await expect(page.locator('#view')).toHaveText('Reading the board…');
 });

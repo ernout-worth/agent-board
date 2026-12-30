@@ -188,6 +188,8 @@ async function load({ refresh = false } = {}) {
     if (state.data.projects) {
       const more = state.data.projects.length !== state.projects.length;
       state.projects = state.data.projects;
+      // Of a project that is gone nothing is kept: its id can be given to another one.
+      for (const id of state.pages.keys()) if (!state.projects.some((p) => p.id === id)) state.pages.delete(id);
       if (more) loadOverview();
     }
     // Cards glide to their new column when only the data changed.
@@ -251,15 +253,15 @@ const navigate = () => {
   // A project this page showed before is there at once; `load` then brings what is new.
   const to = route();
   const kept = !to.overview && state.data?.id !== to.project && state.pages.get(to.project);
+  // Where the keyboard was in the page, and which part stood in the middle: both are gone once it is drawn again.
+  const held = $('view').contains?.(document.activeElement);
+  const came = $('chosen-back')?.dataset?.focus?.slice('part-'.length);
   if (kept) {
     state.data = kept.data;
     state.seen = kept.text;
     viewHtml = '';
     $('view').innerHTML = '';
   }
-  // Where the keyboard was in the page, and which part stood in the middle: both are gone once it is drawn again.
-  const held = $('view').contains?.(document.activeElement);
-  const came = $('chosen-back')?.dataset?.focus?.slice('part-'.length);
   navigating = true;
   const landed = render();
   navigating = false;

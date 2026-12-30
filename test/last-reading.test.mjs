@@ -167,6 +167,25 @@ test('with only old data auto-fix sends nothing back, auto-merge merges nothing,
   await until(() => exists(join(b.data, 'reviews', 'found', '7.json')), 'the report is taken in');
 });
 
+test('a reading that ends while the board puts a project together does not make the old data new', async (t) => {
+  const saved = await savedReading(t, ready(5));
+  // Reading the order of the ideas takes longer than the reading of GitHub, so that one ends halfway through the answer.
+  const slowly = async (dir) => {
+    await put(dir, saved);
+    await mkdir(join(dir, 'data', 'p', 'reviews'), { recursive: true });
+    await writeFile(join(dir, 'data', 'p', 'reviews', '5.json'), JSON.stringify(report(5)));
+    const file = join(dir, 'src', 'order.mjs');
+    const code = await readFile(file, 'utf8');
+    assert.ok(code.includes('export async function readOrder(root, id) {'), 'src/order.mjs has no readOrder any more');
+    await writeFile(file, code.replace('export async function readOrder(root, id) {', '$&\n  await new Promise((r) => setTimeout(r, 4000));'));
+  };
+  const b = await board(t, { start: { ...ready(5), slow: 1500 }, auto: { merge: true }, prepare: slowly });
+  const shown = await b.get();
+  assert.equal(shown.readAt, saved.readAt);
+  assert.equal(shown.reading, true);
+  assert.equal(shown.cards.find((c) => c.pr?.number === 5).autoMerge.on, false);
+});
+
 test('when GitHub cannot be read after a restart, the old data stays for looking and a click is refused', async (t) => {
   const saved = await savedReading(t, world());
   // The lists fail, and one pull request can still be asked: without the rule a click would merge on the old data.
