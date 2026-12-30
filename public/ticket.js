@@ -2,7 +2,7 @@
 import { aboutHtml } from './about.js';
 import { answerParams, answerSaving, briefHtml, justAnswered } from './brief-view.js';
 import { epicLineHtml } from './board-view.js';
-import { MERGED_HERE, attemptText, advisedMarkHtml, approveButton, bundleOf, checksWaitText, conflictPickHtml, conflictUnknownHtml, explainHtml, flagWordsHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, attemptText, advisedMarkHtml, advisedSinceText, approveButton, bundleOf, checksWaitText, conflictPickHtml, conflictUnknownHtml, explainHtml, flagWordsHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml, starsHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -61,6 +61,8 @@ function reportHtml(card) {
 /* What you ticked and typed for the open ticket. Gone when the PR gets a new commit. */
 let draft = { id: null };
 // The question before a merge, your note, a tick you changed, or what a click asked and is still on its way.
+/** The last words about an advice to wait in the panel. */
+const advisedSince = (card) => (advisedSinceText(card.advisedWait.at) ? ` Advised ${advisedSinceText(card.advisedWait.at)}.` : '');
 keeps(() => Boolean(draft.id && (draft.confirm || draft.touched || draft.note.trim() || draft.busy)));
 /** The fix requests you took back, by the draft they belong to. Each fills in its form once; from then on that is a draft like any other. */
 const takenBack = new Map();
@@ -399,7 +401,7 @@ export function ticketHtml(current, d, r) {
       ${epicLineHtml(d, r, card.epic)}
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
-    ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
+    ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} ${card.advisedWait.id ? `<a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. ` : ''}You can still merge or choose what to fix.${advisedSince(card)}</p>` : ''}
     ${checksWaitText(card) ? `<p class="checks-wait">${esc(checksWaitText(card))}</p>` : ''}
     ${autoLineHtml(card)}${ownLineHtml(card)}
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;

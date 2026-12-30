@@ -855,20 +855,24 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   const attempt = (c) => (c.autoFix ? ` ${autoFixText(c)}.` : '');
   // What auto-merge does with it, only with that switch on (D76).
   const merges = (c) => { const said = mergeText(c.autoMerge); return said ? ` Auto-merge: ${said}` : ''; };
+  // The day an advice to wait was given. One without a time that can be read says nothing.
+  const advisedOn = (c) => { const at = Date.parse(c.advisedWait.at); return at ? ` Since ${new Date(at).toISOString().slice(0, 10)}.` : ''; };
   const own = (c) => { const said = ownTicketText(c); return said ? ` ${said}` : ''; };
   add('Waiting for the user', [
     ...rows(active.filter((c) => c.noLead)).map((c) => `${all(c)}:${attempt(c)} ${c.noLead} ${c.pr.url}`),
     ...rows(active.filter((c) => c.column === 'review' && !waitsLater(c))).map((c) => {
       // What security does to the verdict, in the words the board shows.
       const why = verdictOf(c)?.why;
-      const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${c.advisedWait.reason}` : '';
+      const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${c.advisedWait.reason}${advisedOn(c)}` : '';
       return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised}${checksWaitText(c) && ` ${checksWaitText(c)}`}${merges(c)} ${c.pr.url}`;
     }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);
   add('Advice to wait that goes round, so it counts for none of them. End one: node team.mjs wait <project> <PR number> off', adviceRound);
-  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => advisedLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)}${merges(c)} ${c.pr.url}`));
+  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => advisedLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${advisedOn(c)}${own(c)}${merges(c)} ${c.pr.url}`));
+  // A step of the user ends by itself only with the pull request: after two days the lead asks about it.
+  add('Waits for a step of the user for more than two days. Ask whether it is done; then: node team.mjs wait <project> <PR number> off', rows(active.filter((c) => c.advisedWait?.step && now - Date.parse(c.advisedWait.at) > 2 * 86_400_000)).map((c) => `${all(c)}: PR #${c.pr.number}. ${c.advisedWait.reason}${advisedOn(c)}`));
   add('Waits for its checks, not asked of the user yet', rows(active.filter((c) => checksLater(c))).map((c) => `${all(c)}: ${checksWaitText(c)}${own(c)}${merges(c)} ${c.pr.url}`));
   // An approved brief without a running session: the architect can start only when nothing says otherwise (AB-250).
   const next = (c) => {

@@ -131,6 +131,20 @@ export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is al
 /** The advice to wait, as a grey mark (AB-206). Empty without the advice. */
 export const advisedMarkHtml = (card) => (card.advisedWait ? markHtml('later', `Advised to wait for ${card.advisedWait.ref}`) : '');
 
+/** "since today", "since yesterday" or "since 27 December": how long an advice to wait stands. Empty without a time that can be read. */
+export function advisedSinceText(at, now = Date.now()) {
+  const then = new Date(at ?? NaN);
+  if (Number.isNaN(then.getTime())) return '';
+  const day = (d) => new Date(d).setHours(0, 0, 0, 0);
+  const days = Math.round((day(now) - day(then)) / 86_400_000);
+  if (days <= 1) return days < 1 ? 'since today' : 'since yesterday';
+  const year = then.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' };
+  return `since ${then.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...year })}`;
+}
+
+/** The reason of an advice to wait and since when, as text for a row. */
+export const advisedWhyText = (card) => [card.advisedWait.reason, advisedSinceText(card.advisedWait.at)].filter(Boolean).join(' · ');
+
 /** The reviews that would wait for the user, but are better merged later: one per pull request. */
 export const laterOf = (d) => oneRowEach(d.cards.filter((c) => c.column === 'review' && advisedLater(c)));
 
@@ -280,7 +294,7 @@ export function waitingReviewHtml(card, url, { buttons = true, targetUrl, ownUrl
     <span class="state-line">${card.advisedWait ? `${advisedMarkHtml(card)} ` : ''}${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span>${auto ? ` <span class="tag">${esc(auto)}</span>` : ''}</span>${card.autoHeld ? `
     <span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}${own ? `
     <span class="muted own-tickets">${own}</span>` : ''}${card.advisedWait ? `
-    <span class="muted advised-why">${esc(card.advisedWait.reason)}</span>` : ''}${holdsUp ? `
+    <span class="muted advised-why">${esc(advisedWhyText(card))}</span>` : ''}${holdsUp ? `
     <span class="muted holds-up">${holdsUp}</span>` : ''}${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}
     ${!buttons ? checksWaitText(card) && `<span class="muted">${esc(checksWaitText(card))}</span>` : justMerged.has(card.pr?.url) ? `<span class="muted">${MERGED_HERE}</span>` : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>

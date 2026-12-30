@@ -35,7 +35,7 @@ const { holdWaits, readWaits, waitFor, writeWait, removeWait } = await import('.
 const { turnOf } = await import('../src/turns.mjs');
 const { statusText } = await import('../src/team.mjs');
 const { overviewOf, waitingPart } = await import('../src/overview.mjs');
-const { laterOf, unreadOf, waitingOf, waitsLater } = await import('../public/decision.js');
+const { advisedSinceText, laterOf, unreadOf, waitingOf, waitsLater } = await import('../public/decision.js');
 const { homeHtml } = await import('../public/home.js');
 const { boardViewHtml } = await import('../public/board-view.js');
 const { countOf, overviewHtml } = await import('../public/overview.js');
@@ -157,8 +157,6 @@ test('the command refuses each advice that can not be, and says why', () => {
   const ask = (number, n, over = {}) => waitFor({ cards: d.cards, waits: over.waits ?? {}, pr: number, target: of(d, n), reason: over.reason ?? 'Same list.' });
   assert.deepEqual({ ...ask(52, 1), at: '' }, { pr: 52, on: 51, ticket: 'AB-1', reason: 'Same list.', at: '' });
   assert.throws(() => ask(52, 5), { message: 'AB-5 is done, so there is nothing to wait for.' });
-  const bare = build({ waits: {} });
-  assert.throws(() => waitFor({ cards: bare.cards, waits: {}, pr: 52, target: of(bare, 4), reason: 'x' }), { message: 'AB-4 has no open pull request, so there is nothing to wait for.' });
   // A merged pull request with its issue still open is nothing to wait for.
   const left = build({ prs: [pr(51, [1], { state: 'MERGED' }), pr(52, [2, 3])], waits: {} });
   assert.throws(() => waitFor({ cards: left.cards, waits: {}, pr: 52, target: of(left, 1), reason: 'x' }), { message: 'AB-1 has no open pull request, so there is nothing to wait for.' });
@@ -222,7 +220,7 @@ test('node team.mjs wait writes the advice down and takes it away', async (t) =>
   // Only the stand-in: the command never reaches the real gh. It answers with two open pull requests and their tickets.
   const nodes = (list = []) => ({ nodes: list });
   const at = '2026-01-01T00:00:00Z';
-  const issues = [1, 2].map((n) => ({ number: n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }));
+  const issues = [1, 2, 3].map((n) => ({ number: n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }));
   const prs = [1, 2].map((n) => ({ number: 50 + n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${n}`, headRefOid: sha, closingIssuesReferences: nodes([{ number: n, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }));
   const fake = await fakeGh({ isPrivate: true, issues, prs });
   t.after(() => removeTempDir(fake.bin));
@@ -235,6 +233,14 @@ test('node team.mjs wait writes the advice down and takes it away', async (t) =>
   // Two files that name each other, as two commands at once can leave them: the lead reads that in status.
   await writeWait(root, 'demo', { pr: 51, on: 52, ticket: 'AB-2', reason: 'Back.', at: at });
   assert.match((await run('status', 'demo')).stdout, /## Advice to wait that goes round, so it counts for none of them\. End one: node team\.mjs wait <project> <PR number> off\n- AB-1 \(PR #51\) and AB-2 \(PR #52\) wait for each other\n/);
+  assert.equal((await run('wait', 'demo', '51', 'off')).code, 0);
+  const own = await run('wait', 'demo', '51', 'step', 'First build it.');
+  assert.equal(own.stdout.trim(), 'On the board, PR #51 is advised to wait for a step of yours. Take it away when that is done: node team.mjs wait demo 51 off', own.stderr);
+  assert.equal((await readWaits(root, 'demo')).waits[51].step, true);
+  assert.equal((await run('wait', 'demo', '51', 'off')).code, 0);
+  const later = await run('wait', 'demo', '51', 'AB-3', 'That one first.');
+  assert.equal(later.stdout.trim(), 'On the board, PR #51 is advised to wait for AB-3. It ends by itself when AB-3 is done or closed.', later.stderr);
+  assert.equal((await readWaits(root, 'demo')).waits[51].issue, 3);
   assert.equal((await run('wait', 'demo', '51', 'off')).code, 0);
   const off = await run('wait', 'demo', '53', 'off');
   assert.equal(off.stdout.trim(), 'There is no advice to wait for PR #53.', off.stderr);
@@ -359,3 +365,107 @@ test('both forms of the panel give the advice, and the verdict in the panel is q
   assert.notEqual(of(building, 2).column, 'review');
   assert.match(panel(building, 2), /class="advised">Both change the same list\.[\s\S]*<h3>Pull request<\/h3>/);
 });
+
+/* ---------- a step of the user, and a ticket without a pull request (AB-279) ---------- */
+
+const step = (number, over = {}) => ({ pr: number, step: true, reason: 'First build the new version.', at: '2026-01-01T12:00:00.000Z', ...over });
+const onIssue = (number, issueNumber, over = {}) => ({ pr: number, issue: issueNumber, ticket: `AB-${issueNumber}`, reason: 'AB-4 comes first.', at: '2026-01-01T12:00:00.000Z', ...over });
+
+test('a step of the user holds until the lead takes it away, and a merged or closed pull request no longer counts', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'waits-'));
+  t.after(() => removeTempDir(root));
+  await writeWait(root, 'demo', waitFor({ cards: build({ waits: {} }).cards, waits: {}, pr: 52, step: true, reason: ' First build the new version. ', now: new Date('2026-01-01T12:00:00Z') }));
+  const { waits, notices } = await readWaits(root, 'demo');
+  assert.deepEqual([waits[52], notices], [step(52), []]);
+
+  const d = build({ waits });
+  assert.deepEqual(of(d, 2).advisedWait, { ref: 'a step of yours', step: true, reason: 'First build the new version.', at: '2026-01-01T12:00:00.000Z' });
+  assert.deepEqual(waitingOf(d).map((x) => x.card.number), [1]);
+  const [list, later] = split(home(d));
+  assert.doesNotMatch(list.slice(list.indexOf('<h2>Waiting for you')), /Thing 2/);
+  for (const text of ['>Advised to wait for a step of yours<', 'First build the new version. · since 1 January']) assert.ok(later.includes(text), text);
+  assert.match(split(board(d, { needs: true }))[1], /Advised to wait for a step of yours.*First build the new version\. · since 1 January/s);
+  state.data = d;
+  for (const c of d.cards) c.mergeBlocks = [];
+  // Nothing to open: there is no ticket behind a step.
+  assert.match(panel(d, 2), /<p class="advised">First build the new version\. You can still merge or choose what to fix\. Advised since 1 January[^<]*<\/p>/);
+  assert.equal(of(d, 2).turn.line, 'better merged after a step of yours');
+
+  for (const gone of ['MERGED', 'CLOSED']) assert.equal(of(build({ prs: [pr(51, [1]), pr(52, [2, 3], { state: gone })], waits }), 2).advisedWait, undefined, gone);
+  assert.equal(await removeWait(root, 'demo', 52), true);
+  assert.equal(of(build({ waits: (await readWaits(root, 'demo')).waits }), 2).advisedWait, undefined);
+});
+
+test('a ticket without a pull request holds, also after its pull request opens, until it is done or closed', () => {
+  const bare = build({ waits: {} });
+  const wait = waitFor({ cards: bare.cards, waits: {}, pr: 52, target: of(bare, 4), reason: 'AB-4 comes first.', now: new Date('2026-01-01T12:00:00Z') });
+  assert.deepEqual(wait, onIssue(52, 4));
+  for (const [why, over] of [['no pull request yet', {}], ['its pull request is open', { prs: [...PRS(), pr(54, [4])] }], ['that one was closed, the ticket is open', { prs: [...PRS(), pr(54, [4], { state: 'CLOSED' })] }]]) {
+    const d = build({ ...over, waits: { 52: wait } });
+    assert.deepEqual([of(d, 2).advisedWait?.ref, of(d, 2).advisedWait?.id], ['AB-4', '4'], why);
+  }
+  const without = [ticket(1), ticket(2), ticket(3)];
+  for (const [why, last, prs] of [['done', ticket(4, { state: 'CLOSED' }), [...PRS(), pr(54, [4], { state: 'MERGED' })]], ['closed without a merge', ticket(4, { state: 'CLOSED', stateReason: 'NOT_PLANNED' }), PRS()], ['not on the board at all', null, PRS()]]) {
+    const d = build({ prs, issues: [...without, ...(last ? [last] : [])], waits: { 52: wait } });
+    assert.equal(of(d, 2).advisedWait, undefined, why);
+    assert.deepEqual(waitingOf(d).map((x) => x.card.number).sort(), [1, 2], why);
+  }
+});
+
+test('advice that goes round through a ticket without a pull request is refused, and counts for none when it arises later', () => {
+  // AB-4 can't be built before AB-5, and that one not before AB-1, which is in PR 51.
+  const after = (n, on) => ticket(n, { body: `**Depends on:** #${on}` });
+  const issues = [ticket(1), ticket(2), ticket(3), after(4, 5), after(5, 1)];
+  const d = build({ issues, waits: {} });
+  const ask = (number, waits = {}) => waitFor({ cards: d.cards, waits, pr: number, target: of(d, 4), reason: 'x' });
+  assert.throws(() => ask(51), { message: 'AB-4 already waits for PR #51, so the two would wait for each other.' });
+  // Also when the way back goes over another advice: PR 52 waits for AB-4, AB-4 for AB-1, and PR 51 for PR 52.
+  assert.throws(() => ask(52, { 51: advice(51, 52) }), { message: 'AB-4 already waits for PR #52, so the two would wait for each other.' });
+  assert.doesNotThrow(() => ask(52));
+
+  // The dependency was not there when the lead said it.
+  const late = build({ issues, waits: {} });
+  const circles = holdWaits(late.cards, { 51: onIssue(51, 4), 52: onIssue(52, 4) });
+  assert.deepEqual(circles.map((c) => [c.prs, c.notice]), [[[51], 'The advice to wait goes round: AB-1 (PR #51), AB-4 and AB-5 wait for each other, so they ask for you as usual.']]);
+  // PR 51 is in the circle, so its advice counts for nothing. PR 52 waits for one in it, and keeps waiting.
+  assert.equal(of(late, 1).advisedWait, undefined);
+  assert.equal(of(late, 2).advisedWait.ref, 'AB-4');
+});
+
+test('an advice that does not say one thing to wait for is named, and hides nothing', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'waits-'));
+  t.after(() => removeTempDir(root));
+  await writeWait(root, 'demo', advice(1, 51));
+  await writeWait(root, 'demo', step(2));
+  await writeWait(root, 'demo', onIssue(3, 4));
+  await writeWait(root, 'demo', step(4, { on: 51 }));
+  await writeWait(root, 'demo', step(5, { step: 'yes' }));
+  await writeWait(root, 'demo', onIssue(6, 0));
+  const { waits, notices } = await readWaits(root, 'demo');
+  assert.deepEqual(Object.keys(waits), ['1', '2', '3']);
+  assert.equal(notices.length, 3);
+});
+
+test('how long an advice stands is said in days', () => {
+  const now = new Date(2026, 4, 20, 9, 0).getTime();
+  const said = (...at) => advisedSinceText(new Date(...at).toISOString(), now);
+  assert.deepEqual([said(2026, 4, 20, 0, 5), said(2026, 4, 19, 23, 55), said(2026, 4, 18, 12, 0), said(2025, 11, 31)], ['since today', 'since yesterday', 'since 18 May', 'since 31 December 2025']);
+  assert.deepEqual([advisedSinceText(undefined), advisedSinceText('soon')], ['', '']);
+});
+
+test('status gives the date of each advice, and names a step that is older than two days', () => {
+  const now = Date.parse('2026-01-05T12:00:00Z');
+  const status = (waits) => {
+    const d = build({ waits });
+    return statusText({ name: 'Demo', cards: d.cards, columns: d.columns, now });
+  };
+  const old = 'Waits for a step of the user for more than two days';
+  const text = status({ 51: step(51, { at: '2026-01-03T12:00:00Z' }), 52: step(52) });
+  assert.match(text, /PR #51 waits for a step of yours\. First build the new version\. Since 2026-01-03\./);
+  assert.match(text, /## Waits for a step of the user for more than two days\. Ask whether it is done; then: node team\.mjs wait <project> <PR number> off\n- AB-2 · Thing 2, AB-3 · Thing 3: PR #52\. First build the new version\. Since 2026-01-01\.\n(?!- )/);
+  assert.ok(!status({ 52: step(52, { at: '2026-01-03T12:00:00Z' }) }).includes(old), 'two days is not older than two days');
+  // Another kind is never named there, however old.
+  assert.ok(!status({ 52: advice(52, 51) }).includes(old));
+  assert.match(status({ 52: advice(52, 51) }), /PR #52 waits for AB-1\. Both change the same list\. Since 2026-01-01\./);
+});
+

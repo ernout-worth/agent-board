@@ -303,6 +303,21 @@ test('advice to wait that can’t be read or that goes round holds it', () => {
   assert.deepEqual(ids(cards.find((c) => c.pr.number === 5).autoMerge.blocks), ['advised']);
 });
 
+test('advice to wait for a step of yours or for a ticket without a pull request holds it, until it is taken away', () => {
+  const issues = [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two')];
+  const prs = [pull(5, 'A-1 · Work', { closes: [1], headSha: HEAD })];
+  for (const [wait, said] of [[{ pr: 5, step: true, reason: 'x' }, 'a step of yours'], [{ pr: 5, issue: 2, ticket: 'A-2', reason: 'x' }, 'A-2']]) {
+    const held = (waits) => {
+      const { cards } = boardOf({ issues, prs });
+      holdWaits(cards, waits);
+      setAutoMerge(cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles: [], main: PASSES });
+      return cards.find((c) => c.pr?.number === 5).autoMerge.blocks.filter((b) => b.id === 'advised').map((b) => b.text);
+    };
+    assert.deepEqual(held({ 5: wait }), [`The advice is to wait for ${said}.`]);
+    assert.deepEqual(held({}), []);
+  }
+});
+
 test('a security report with a finding that is nothing holds it and breaks nothing, also with the switch off', () => {
   for (const merge of [true, false]) assert.deepEqual(heldBy({ fix: false, merge, security: secured({ findings: [null] }) }), ['security-report']);
 });
