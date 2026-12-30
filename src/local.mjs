@@ -166,8 +166,8 @@ function turnOf(s, now) {
 /** Per session id whether it is 'open' or 'archived'; one that is not in here has no file. */
 export const sessionStates = (all) => new Map([...byId(all)].map(([id, s]) => [id, s.isArchived ? 'archived' : 'open']));
 
-/** The lead: a chat that no other session started and that its title gives no other role, or a ticket. */
-const isLead = (s) => !s.spawnedBy && [null, 'lead'].includes(roleOf(s).role) && !keysInTitle(s.title).size;
+/** The lead: a chat that no other session started, with no title the team gives (`titleOf`) and no ticket in it. */
+const isLead = (s) => !s.spawnedBy && !roleOf(s).job && !/^Request \d+:/i.test(s.title) && !keysInTitle(s.title).size;
 
 /**
  * The sessions that are in a turn, of every role and the chat of the lead: a Map from a folder in `dirs` to

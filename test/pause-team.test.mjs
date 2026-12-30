@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { overviewHtml } from '../public/overview.js';
 import { pauseLineHtml } from '../public/pause.js';
 import { QUIET_AFTER, workByProject } from '../src/local.mjs';
-import { playStage, standOf, STEP_MAX } from '../src/pause.mjs';
+import { pauseWithTeam, playStage, standOf, STEP_MAX } from '../src/pause.mjs';
 import { startInstructions } from '../src/team.mjs';
 import { board, later, sleep } from './board-on-fake.mjs';
 import { issue } from './fake-gh.mjs';
@@ -285,6 +285,8 @@ test('the lead is a chat nobody started, with no other role and no ticket in its
     session('hand', 'Water the plants', '/a', { spawnedBy: 'lead' }),
     session('review', 'Review of PR #4', '/a'),
     session('plan', 'Plan: watering', '/a'),
+    session('status', 'Status: Invented', '/a'),
+    session('request', 'Request 3: more water', '/a'),
     session('other', 'Another lead', '/b'),
     session('gone', 'A silent lead', '/a', { lastActivityAt: now - 3 * 3600e3 }),
     session('closed', 'An archived lead', '/a', { isArchived: true }),
@@ -300,4 +302,12 @@ test('`watch` hands out Play right after the click', async (t) => {
   assert.equal((await b.get()).pause.playStage, 'soon');
   const said = (await b.team(null, 'watch', 'p')).stdout;
   assert.match(said, /"kind": ?"play"/);
+});
+
+test('after two minutes the board looks at the sessions it read, to name a busy lead', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'agent-board-stage-'));
+  t.after(() => removeTempDir(root));
+  const plays = { paused: false, changedAt: new Date(Date.now() - 3600e3).toISOString() };
+  const stage = async (inTurn) => (await pauseWithTeam(root, 'p', plays, { found: true, inTurn })).playStage;
+  assert.deepEqual([await stage([{ lead: true, state: 'work' }]), await stage([{ state: 'work' }])], ['busy', 'away']);
 });
