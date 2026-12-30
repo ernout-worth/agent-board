@@ -1,6 +1,7 @@
 // `npm run untested`, on a small invented project.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -8,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import './no-github.mjs';
 import { removeTempDir } from './temp-dir.mjs';
-import { report, testsThatLoad, untested } from './untested.mjs';
+import { changedLines, report, testsThatLoad, untested } from './untested.mjs';
 
 const git = (dir, ...args) => execFileSync('git', ['-c', 'user.name=A', '-c', 'user.email=a@example.com', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...args], { cwd: dir, encoding: 'utf8' });
 const write = async (dir, files) => {
@@ -153,7 +154,8 @@ test('the test runs have low priority', { timeout: 110_000 }, async (t) => {
   assert.deepEqual(r.failing, []);
 });
 
-test('the command looks at the folder it is started in, and stopped by a signal it says what it did not look at', { timeout: 110_000 }, async (t) => {
+// Ctrl+C, and the terminal that is closed.
+for (const sent of ['SIGINT', 'SIGHUP']) test(`the command looks at the folder it is started in, and stopped by ${sent} it says what it did not look at`, { timeout: 110_000 }, async (t) => {
   // Each line takes a while, so the signal is there long before the last one.
   const slow = "import { test } from 'node:test';\nimport '../src/shop.mjs';\ntest('slow', () => new Promise((done) => setTimeout(done, 1500)));\n";
   const dir = await project(t, { 'test/slow.test.mjs': slow });
@@ -168,11 +170,51 @@ test('the command looks at the folder it is started in, and stopped by a signal 
   run.stdout.on('data', (c) => (out += c));
   run.stderr.on('data', (c) => {
     told += c;
-    if (/shop\.mjs:\d+/.test(told)) run.kill('SIGINT');
+    if (/shop\.mjs:\d+/.test(told)) run.kill(sent);
   });
   const code = await new Promise((done) => run.on('close', done));
   assert.equal(code, 0, told);
   assert.match(out, /\d+ lines were not looked at/);
   assert.deepEqual(await snapshot(dir), before);
   assert.deepEqual((await copies()).filter((c) => !had.includes(c)), []);
+});
+
+// A test file that takes a while and notices nothing: the command is still at its first line when it is stopped.
+const SLOW = "import { test } from 'node:test';\nimport { price } from '../src/shop.mjs';\ntest('slow', () => new Promise((done) => { try { price(20); } catch {} setTimeout(done, 2000); }));\n";
+
+test('a line whose test run was stopped with the command does not count as noticed', { timeout: 110_000 }, async (t) => {
+  const dir = await project(t, { 'test/shop.test.mjs': SLOW });
+  const stop = new AbortController();
+  const r = await untested({ dir, base: 'main', jobs: 1, signal: stop.signal, log: (l) => /ran once/.test(l) && setTimeout(() => stop.abort(), 1000) });
+  assert.equal(r.noticed, 0);
+  assert.ok(r.notLooked.length > 0);
+});
+
+test('the changed lines are found whatever Git is set to call the two sides', async (t) => {
+  const dir = await project(t);
+  for (const setting of ['diff.mnemonicPrefix', 'diff.noprefix']) {
+    git(dir, 'config', setting, 'true');
+    assert.ok(changedLines(dir, 'main').get('src/shop.mjs')?.includes(3), setting);
+    git(dir, 'config', '--unset', setting);
+  }
+});
+
+test('the temporary folders of a test run are gone afterwards, also those it did not remove', { timeout: 110_000 }, async (t) => {
+  const dir = await project(t);
+  const told = join(dir, 'data', 'left.txt');
+  await write(dir, { 'test/leaves.test.mjs': `import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import '../src/shop.mjs';
+test('leaves a folder', () => writeFileSync(${JSON.stringify(told)}, mkdtempSync(join(tmpdir(), 'left-'))));
+` });
+  await untested({ dir, base: 'main', jobs: 1 });
+  assert.equal(existsSync(await readFile(told, 'utf8')), false);
+});
+
+test('without a main branch the command says so, and names no option it does not have', async (t) => {
+  const dir = await project(t);
+  git(dir, 'branch', '-m', 'trunk');
+  await assert.rejects(untested({ dir }), (e) => /no origin\/main or main branch/.test(e.message) && !/--/.test(e.message));
 });

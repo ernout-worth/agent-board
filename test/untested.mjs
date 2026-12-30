@@ -124,7 +124,7 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
   const began = Date.now();
   const deadline = began + Math.min(minutes, MINUTES) * 60_000;
   const against = base ?? ['origin/main', 'main'].find((ref) => spawnSync('git', ['rev-parse', '-q', '--verify', ref], { cwd: dir }).status === 0);
-  if (!against) throw new Error('There is no main branch to compare with: give one with --base.');
+  if (!against) throw new Error('There is no origin/main or main branch to compare with.');
   const changed = changedLines(dir, against);
   const result = { lines: 0, noticed: 0, skipped: 0, unnoticed: [], notRun: [], unknown: [], notLooked: [], failing: [], tests: 0, seconds: 0 };
   if (!changed.size) return result;
@@ -155,7 +155,9 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
     const root = join(tmp, 'copy');
     copyOf(dir, root);
     const guard = existsSync(join(root, 'test/no-github.mjs')) ? ['--import', pathToFileURL(join(root, 'test/no-github.mjs')).href] : [];
-    const env = { ...process.env };
+    // A run that is killed removes none of its temporary folders, so they are made in here.
+    mkdirSync(join(tmp, 'tmp'));
+    const env = { ...process.env, TMPDIR: join(tmp, 'tmp') };
     // Inside another test run Node would take this one for a part of it.
     delete env.NODE_TEST_CONTEXT;
     delete env.NODE_V8_COVERAGE;
@@ -267,7 +269,8 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
           let unsure = false;
           await pool(loading, async ([test, t], stopped) => {
             const passed = await run(test, t.took * 3 + 15_000);
-            if (stopped()) return false; // stopped because another file had already failed
+            // Killed because another file had already failed, or because the command was stopped: that is no answer.
+            if (stopped() || signal?.aborted) return false;
             if (passed === 'late') unsure = true;
             else if (!passed) {
               noticed = true;
@@ -312,6 +315,6 @@ export function report(r) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const stop = new AbortController();
-  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => stop.abort());
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => stop.abort());
   console.log(report(await untested({ log: (l) => console.error(l), signal: stop.signal })));
 }
