@@ -1,20 +1,23 @@
 // What `npm run e2e` relies on, checked without Playwright installed.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { register } from 'node:module';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import config from '../playwright.config.mjs';
 import { checkChrome, e2ePort, listening, LISTENING, LOCAL_ONLY, NO_CHROME, startDemo } from '../e2e/setup.mjs';
 import { demoProject } from './demo.mjs';
 
 /** The config as a process with this environment reads it: the one that starts the demo, or a worker. */
 let read = 0;
+const NAMES = ['AGENT_BOARD_E2E_PORT', 'AGENT_BOARD_E2E_FOUND'];
+const OUTSIDE = NAMES.map((name) => [name, process.env[name]]);
 async function configWith(t, env) {
-  const names = ['AGENT_BOARD_E2E_PORT', 'AGENT_BOARD_E2E_FOUND'];
-  const had = names.map((name) => [name, process.env[name]]);
-  t.after(() => had.forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value))));
-  names.forEach((name) => delete process.env[name]);
+  t.after(() => OUTSIDE.forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value))));
+  NAMES.forEach((name) => delete process.env[name]);
   Object.assign(process.env, env);
   return (await import(`../playwright.config.mjs?${read++}`)).default;
 }
@@ -64,6 +67,43 @@ test('the demo starts on a free port of 127.0.0.1 and answers there', async (t) 
   const { port, server } = await startDemo({ ...process.env, AGENT_BOARD_E2E_PORT: '', AGENT_BOARD_DEMO_STILL: '1' });
   t.after(() => server.kill('SIGKILL'));
   assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
+});
+
+/** `node e2e/setup.mjs`, as Playwright starts it; it ends with the test. */
+function script(t, env) {
+  const run = spawn(process.execPath, [fileURLToPath(new URL('../e2e/setup.mjs', import.meta.url))], { env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_E2E_PORT: '', ...env } });
+  t.after(() => run.kill('SIGKILL'));
+  const said = { out: '', err: '' };
+  run.stdout.on('data', (d) => (said.out += d));
+  run.stderr.on('data', (d) => (said.err += d));
+  return { run, said, ended: new Promise((done) => run.once('close', done)) };
+}
+
+/** Is somebody listening there? */
+const answers = (port) => new Promise((done) => {
+  const socket = connect(port, '127.0.0.1').once('connect', () => done(true)).once('error', () => done(false));
+  socket.once('connect', () => socket.destroy());
+});
+
+test('for a port that is in use the start says one sentence, without a stack', { timeout: 60_000 }, async (t) => {
+  const other = createServer();
+  await new Promise((done) => other.listen(0, '127.0.0.1', done));
+  t.after(() => other.close());
+  const { port } = other.address();
+  const { said, ended } = script(t, { AGENT_BOARD_E2E_PORT: String(port) });
+  assert.equal(await ended, 1);
+  assert.equal(said.err, `Port ${port} is in use. Choose another in AGENT_BOARD_E2E_PORT, or leave it out.\n`);
+  assert.equal(said.out, '');
+});
+
+test('the demo ends with the program that started it, also when that one is killed', { timeout: 60_000 }, async (t) => {
+  const { run, said, ended } = script(t, {});
+  while (!LISTENING.test(said.out) && run.exitCode === null) await sleep(50);
+  const port = Number(LISTENING.exec(said.out).groups.agent_board_e2e_found);
+  assert.equal(await answers(port), true);
+  run.kill('SIGKILL');
+  for (let i = 0; i < 200 && (await answers(port)); i++) await sleep(50);
+  assert.equal(await answers(port), false);
 });
 
 test('every worker gets the port the demo said it has', async (t) => {

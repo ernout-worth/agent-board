@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { freePort } from '../test/ports.mjs';
+import { END_WITH_US, freePort } from '../test/ports.mjs';
 
 const BOARDS = [4317, 4318]; // the board itself and `npm run demo`
 /** How often another port is tried, when the one that was found is taken before the demo has it. */
@@ -25,19 +25,28 @@ export const LISTENING = /The demo of the tests listens on port (?<agent_board_e
 /** The demo on one port: the running program, or null when another program has that port. */
 function startServer(port, env) {
   return new Promise((done, failed) => {
-    const server = spawn(process.execPath, ['server.mjs', '--demo'], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Its input closes when this program is gone, also one that was killed, and that ends the demo.
+    const server = spawn(process.execPath, ['--import', END_WITH_US, 'server.mjs', '--demo'], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...env, PORT: String(port) } });
     let said = '';
+    // What it says there is kept until it listens: of a port that is taken, this program says it in its own words.
     let errors = '';
+    let up = false;
     server.stdout.on('data', (d) => {
+      if (up) return;
       said += d;
-      if (said.includes('Agent board: ')) done(server);
+      if (!said.includes('Agent board: ')) return;
+      up = true;
+      process.stderr.write(errors);
+      done(server);
     });
-    server.stderr.on('data', (d) => {
-      errors += d;
-      process.stderr.write(d);
-    });
+    server.stderr.on('data', (d) => (up ? process.stderr.write(d) : (errors += d)));
     server.once('error', failed);
-    server.once('close', (code) => (errors.includes(`Port ${port} is in use`) ? done(null) : failed(new Error(`The demo of the tests stopped with ${code}.`))));
+    server.once('close', (code) => {
+      if (up) return;
+      if (errors.includes(`Port ${port} is in use`)) return done(null);
+      process.stderr.write(errors);
+      failed(new Error(`The demo of the tests stopped with ${code}.`));
+    });
   });
 }
 
@@ -74,7 +83,12 @@ export async function checkChrome(launch) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { port, server } = await startDemo(process.env);
-  server.on('exit', (code) => process.exit(code ?? 1));
-  console.log(listening(port));
+  try {
+    const { port, server } = await startDemo(process.env);
+    server.on('exit', (code) => process.exit(code ?? 1));
+    console.log(listening(port));
+  } catch (e) {
+    console.error(e.message); // Playwright shows it: one sentence, no stack
+    process.exit(1);
+  }
 }
