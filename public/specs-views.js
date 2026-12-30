@@ -141,12 +141,16 @@ function marksOf(map, c) {
 /** For every part, the choice as if it were the marked one: what the drawing looks like while you point at it. */
 const pointingOf = (map) => new Map(map.parts.map((p) => [p.slug, marksOf(map, { marked: p })]));
 
-/** The map with only the lines that a view draws: what pointing goes by in a view that keeps its own lines. */
-const onlyDrawn = (map, places, draws) => ({
+/**
+ * The map with only the lines that a view draws: what pointing goes by in a view that keeps its own lines. `asked` is
+ * the line shown with "Show": it is drawn also where the view would leave it out.
+ */
+const onlyDrawn = (map, places, draws, asked) => ({
   ...map,
   links: places.roads.flatMap((road) => {
     const own = draws(road);
-    return own ? own.links ?? road.links : [];
+    if (own) return own.links ?? road.links;
+    return road.links.filter((link) => link === asked);
   }),
 });
 
@@ -297,7 +301,7 @@ function viewHtml(map, c) {
   if (!body) {
     const all = pointingOf(map);
     // "Where is the work?" draws no lines at all, so there pointing still goes by the lines of the map.
-    const points = view.whole || view.bare ? all : pointingOf(onlyDrawn(map, places, view.line));
+    const points = view.whole || view.bare ? all : pointingOf(onlyDrawn(map, places, view.line, asked));
     body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, shown, view.says, points, all, view.whole), line: linesLook(places, view, shown, points, asked) });
   }
   // Narrow, the places or the parts with work come first, and the other parts in a fold, in place of the list of all.
