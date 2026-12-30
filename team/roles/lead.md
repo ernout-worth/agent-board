@@ -178,7 +178,7 @@ With auto-fix on, the board makes a fix request by itself (the request says `"by
 - **The coder's session is gone** (`to` is empty)? Start a new coder with the message, the ticket and its handoff, without asking.
 - **After the push,** start a new reviewer (and the security specialist where one belongs), also above the number of rounds in `team/settings.json`. Does the app refuse to start a session on a turn the user didn't begin? Then send the text that `node team.mjs start` prints for the second look to the reviewer session you already have, and say so in one line.
 - **The coder says a finding is wrong,** or needs an answer of the user, and there is no new commit? Put it on the board as a choice.
-- **A conflict.** With auto-fix on, don't ask the coder yourself to solve a conflict on a card with a report on its newest commit: the board does. Without such a report you still do (below), and that is not an attempt of the board.
+- **A conflict.** With auto-fix on, don't ask the coder yourself to solve a conflict on a card with a report on its newest commit: the board does. Without such a report you still do ("After a merge", under step 8 of "From idea to merged"), and that is not an attempt of the board.
 
 ## Testing
 The tester walks through the screens of a finished epic with invented data and writes a test report. It changes nothing.

@@ -290,6 +290,7 @@ The icon in the tab of the open project, right after its name (two bars while it
 - **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
 - **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`), and what auto-merge tried (`<pull request>-<commit>.json` and `sensitive.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
+- **Attempts of auto-fix that failed:** `data/<project>/auto-fix-stuck.json`, per pull request why the last try made no request (`unread` or `failed`). The board writes it itself.
 - **Pause and play:** `data/<project>/auto-merge/pause.json`, the notes of the agents that wait in `data/<project>/waiting-for-play/`, and the Play the lead has taken in `data/<project>/play-taken.json`. See [Pause and play](#pause-and-play).
 - **Minor findings with their own ticket:** `data/<project>/own-tickets/`. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
@@ -350,7 +351,7 @@ node team.mjs connect my-project C:/path/to/my-project your-github-account
 
 **When the board merged.** With auto-merge on, a lead that runs `watch` hears every merge of the board, and every one that was refused or cut off; `status` lists them until the lead ran `node team.mjs merged-seen <project> <PR number>`, which writes only in `data/<project>/merged-seen/`. After a merge the lead does what they do after your click. The reviewer's report is what the board merges on, and it needs the reviewer's session and folder (the security specialist's too) until then, so the lead keeps them. No role changes a switch.
 
-**Security specialist.** `node team.mjs role <project> security on|off` puts `"roles": ["security"]` on the project in `config.json`, or takes it off. It refuses a repository that isn't private. Only `config.json` changes. `start security` refuses a project that has the role off. Without a ticket it writes the first `docs/security.md`; with a brief it reads the plan (report in `data/<project>/plans/<brief>/security.md`); with a ticket or PR it reads the change after the reviewer (`data/<project>/reviews/<PR number>-security.json`, checked with `node team.mjs check-report <project> <PR number> security`). He never stops your click: you decide. With auto-merge on, an open important finding or question of his stops the board's own merge.
+**Security specialist.** `node team.mjs role <project> security on|off` puts `"roles": ["security"]` on the project in `config.json`, or takes it off. It refuses a repository that isn't private. It changes `config.json`; `off` also turns an earlier `yes` on the setup list (`data/<project>/setup/security.json`) into a `no`. `start security` refuses a project that has the role off. Without a ticket it writes the first `docs/security.md`; with a brief it reads the plan (report in `data/<project>/plans/<brief>/security.md`); with a ticket or PR it reads the change after the reviewer (`data/<project>/reviews/<PR number>-security.json`, checked with `node team.mjs check-report <project> <PR number> security`). He never stops your click: you decide. With auto-merge on, an open important finding or question of his stops the board's own merge.
 
 **Threat model.** A fourth job: `node team.mjs start security <project> threat-model`, after your yes. The specialist thinks up the attacks on paper, from the specs, the decisions and the code, and writes each as a risk in `docs/security.md`, with who, what for, the modules it goes through, a chance and an impact (an estimate, with the reason) and what makes it smaller. He attacks nothing and writes no attack that works. It counts when you merge the pull request. `node team.mjs security <project> [file]` checks the file and names the lines that are not right; without a file it reads the default branch. `public/security.js` reads it, also a file with one line per risk. The roles say when it is updated; the lead advises the moment and you decide.
 
@@ -396,7 +397,7 @@ says how many are set up and where each point stands. What is really there alway
 node team.mjs setup <project> <point> yes|later|no|open
 ```
 
-saves your answer, and `open` takes it away. It saves only the answer: it turns no role on and changes no folder. The answers stay on this computer, in `data/<project>/setup/<point>.json`.
+saves your answer, and `open` takes it away. It saves only the answer: it turns no role on and changes no folder. The other way round, `node team.mjs role <project> <role> off` turns an earlier `yes` for that role into a `no`, so it no longer stands as agreed and not there yet. The answers stay on this computer, in `data/<project>/setup/<point>.json`.
 
 A new role, setting of a project, document or folder in `data/` needs a point in the list, or a row in its second table with why it is never asked. `test/setup-points.test.mjs` fails until it has one.
 
@@ -499,6 +500,12 @@ npm test
 ```
 
 No test reaches GitHub: `npm test` puts a `gh` first that refuses every question a test did not prepare, and that test fails.
+
+```powershell
+npm run untested
+```
+
+Which lines you added or changed (against `main`, in `src/`, `public/`, `server.mjs` and `team.mjs`) can be taken out without a test failing? It is for the coder of a sensitive ticket: a help, no check, and a line it names may stay. It works in a copy in the temporary folder, so your folder is not written. It runs the tests with low priority on at most half of the processors, for at most fifteen minutes, and says which lines it did not get to. A test file that already fails or takes too long can notice nothing: the command names it, and says of the lines that depend on it that it does not know. It runs no tests through the screens.
 
 Every pull request runs these tests on GitHub, and the board's merge button waits for that check.
 

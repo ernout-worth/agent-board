@@ -30,7 +30,7 @@
 
 .m-page .d-parts, .m-page .d-parts ul { list-style: none; margin: 0; padding: 0; }
 button.d-box, button.d-name { font-family: inherit; font-weight: 400; text-align: left; white-space: normal; cursor: pointer; }
-.d-head, .d-name, .d-box { position: absolute; left: var(--x); top: var(--y); width: var(--w); box-sizing: border-box; overflow-wrap: anywhere; }
+.d-head, .d-name, .d-box { position: absolute; left: var(--x); top: var(--y); width: var(--w); box-sizing: border-box; }
 .d-head { font-size: .82rem; font-weight: 600; color: var(--soft); line-height: 16px; }
 .d-narrow { display: none; }
 .d-name { width: auto; max-width: var(--w); background: var(--col); border-radius: 4px; padding: 0 .3rem; font-size: .82rem; line-height: 16px; color: var(--ink); text-decoration: none; }
@@ -91,7 +91,7 @@ button.d-who.tag.d-marked { border: 3px solid var(--link); padding: 0 .25rem; }
 button.d-link[aria-pressed="true"] { font-weight: 700; }
 
 /* What the panel says of the chosen part or line. */
-.s-panel { overflow-wrap: break-word; align-content: start; border-top: 5px solid var(--link); }
+.s-panel { align-content: start; border-top: 5px solid var(--link); }
 .s-panel h3 { font-size: 1.3rem; }
 .s-panel h3:focus { outline: none; }
 .s-panel h3:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
@@ -117,7 +117,7 @@ button.d-link[aria-pressed="true"] { font-weight: 700; }
 .s-mini .d-frame.d-chosen { fill: none; stroke-width: 8; }
 
 /* One part in the middle (public/part-middle.js), and what goes in and out (public/view-io.js). */
-.pm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; overflow-wrap: anywhere; }
+.pm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .pm-path { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; }
 .pm-head { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: start; }
 .pm-head > div { flex: 1 1 18rem; min-width: 0; display: grid; gap: .3rem; }
@@ -129,7 +129,6 @@ button.pm-mini:hover { background: var(--tag); }
 
 .io { --gap: 3rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--gap); }
 /* A long word breaks, so it never widens the page. */
-.io { overflow-wrap: anywhere; }
 .io-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; align-content: start; grid-template-rows: auto auto 1fr; }
 .io-none { align-self: start; }
 .m-page .io ul { list-style: none; margin: 0; padding: 0; }
@@ -160,7 +159,7 @@ button.pm-mini:hover { background: var(--tag); }
 
 /* What happens when (public/part-when.js, view-when.js). The part is one high block: every row is three cells, and the
    middle cells together are the block. */
-.pw { --gap: 2.5rem; overflow-wrap: anywhere; }
+.pw { --gap: 2.5rem; }
 .m-page ul.pw-flows, .m-page ul.pw-rows, .m-page ol.pw-own { list-style: none; margin: 0; padding: 0; }
 .pw-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); column-gap: var(--gap); }
 .pw-row > * { align-self: center; margin-block: .35rem; }
@@ -194,7 +193,7 @@ button.pm-mini:hover { background: var(--tag); }
 .d-st { display: block; }
 .d-st i { font-style: normal; font-weight: 700; }
 .d-edge .d-st { display: inline; }
-.wl-panel { align-content: start; overflow-wrap: anywhere; }
+.wl-panel { align-content: start; }
 .wl-panel h3:not(:only-child) { margin-bottom: .3rem; }
 .wl-by { display: block; font-size: .87rem; }
 .wl-mine > .m-no { outline: 3px solid var(--link); outline-offset: 2px; }
@@ -212,7 +211,7 @@ button.pm-mini:hover { background: var(--tag); }
 
 .m-why > summary h2 { display: inline; }
 
-.d-words { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .95rem; overflow-wrap: anywhere; }
+.d-words { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .95rem; }
 .d-words summary { font-weight: 600; }
 .d-cols { columns: 2 20rem; column-gap: 2rem; margin-top: .5rem; }
 .d-cols section { break-inside: avoid; margin-bottom: .6rem; }
@@ -242,7 +241,7 @@ button.pm-mini:hover { background: var(--tag); }
 /* Where it runs and where the work is (public/view-runs.js, view-work.js, part-runs.js). */
 .d-note .tag { font-size: .75rem; padding: 0 .3rem; }
 .d-edge { font-weight: 400; color: var(--soft); }
-.pr-panel { align-content: start; overflow-wrap: anywhere; }
+.pr-panel { align-content: start; }
 .m-page ul.pr-list, .m-page ul.pr-on, .m-page .pr-list ul, .m-page .pr ul, .m-page ul.pr-places, .m-page ul.pr-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; align-content: start; }
 .m-page .pr-list ul { padding-left: .7rem; }
 button.pr-pick { white-space: normal; text-align: left; }

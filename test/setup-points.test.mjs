@@ -554,3 +554,35 @@ test('a scan that finds nothing fails too', () => {
   assert.equal(wrong.length, Object.keys(WHAT).reduce((n, kind) => n + listed(kind).length, 0));
   assert.match(wrong[0], /does not find it/);
 });
+
+test('a role that is turned off takes the earlier yes back, and open and status no longer say it has to be arranged', async () => {
+  const [{ dir }, gh] = [await board(), await standIn()];
+  await answer(dir, 'idea', 'security', 'start', 'yes');
+  await answer(dir, 'shop', 'tester', 'start', 'yes');
+  await answer(dir, 'shop', 'security', 'start', 'later');
+  assert.match(await team(dir, gh, 'open', 'idea'), /Agreed, not there yet: Security specialist/);
+  await team(dir, gh, 'role', 'idea', 'security', 'off');
+  await team(dir, gh, 'role', 'shop', 'tester', 'off');
+  await team(dir, gh, 'role', 'shop', 'security', 'off');
+  for (const command of ['open', 'status']) assert.doesNotMatch(await team(dir, gh, command, 'idea'), /Agreed, not there yet/);
+  assert.match(await team(dir, gh, 'setup', 'idea'), /Security specialist \(security\): Not needed/);
+  assert.match(await team(dir, gh, 'setup', 'shop'), /Tester \(tester\): Not needed/);
+  // Only a yes is taken back, and the moment it was given at stays.
+  const saved = async (id, point) => JSON.parse(await readFile(join(dir, 'data', id, 'setup', `${point}.json`), 'utf8'));
+  assert.deepEqual([(await saved('shop', 'security')).answer, (await saved('idea', 'security')).moment], ['later', 'start']);
+});
+
+test('status reads the plan and a quiet architect from this computer before it says the architect can start', async () => {
+  const [{ dir, project }, gh] = [await board(), await standIn()];
+  const brief = join(dir, 'data', 'plain', 'briefs');
+  const sessions = join(dir, 'sessions');
+  await mkdir(brief, { recursive: true });
+  await mkdir(sessions);
+  await writeFile(join(brief, 'returns.md'), '# Returns\n\nStatus: approved\n\n## Why\nBecause\n');
+  const status = () => run(process.execPath, [join(dir, 'team.mjs'), 'status', 'plain'], { env: { ...process.env, PATH: gh.path, AGENT_BOARD_SESSIONS: sessions }, timeout: 30_000 }).then((r) => r.stdout);
+  await writeFile(join(sessions, 'local_a.json'), JSON.stringify({ sessionId: 'local_a', title: 'Plan: Returns', cwd: project, lastActivityAt: Date.now() - 3 * 86_400_000 }));
+  assert.match(await status(), /Returns: approved by the user, it has no tickets yet: an architect is there, quiet for more than a day$/m);
+  await mkdir(join(dir, 'data', 'plain', 'plans', 'returns'), { recursive: true });
+  await writeFile(join(dir, 'data', 'plain', 'plans', 'returns', 'plan.md'), '# Plan\n');
+  assert.match(await status(), /Returns: approved by the user, the plan is written and the tickets are not placed yet$/m);
+});

@@ -3,7 +3,7 @@ import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
 import { autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
-import { cutTitle, titleOf } from './session-titles.mjs';
+import { cutTitle, isFor, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
@@ -750,7 +750,7 @@ function forgottenRow({ name, path, epic, epics }) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, pause = null, pauseSaid = false, forgotten = [], merged = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
@@ -790,6 +790,13 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   ]);
   add('Advice to wait that goes round, so it counts for none of them. End one: node team.mjs wait <project> <PR number> off', adviceRound);
   add('Advised to wait, not asked of the user yet', rows(active.filter((c) => waitsLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)}${merges(c)} ${c.pr.url}`));
+  // An approved brief without a running session: the architect can start only when nothing says otherwise (AB-250).
+  const next = (c) => {
+    if (plans.some((p) => c.id === `brief-${p.slug}`)) return 'the plan is written and the tickets are not placed yet';
+    const there = architects.find((s) => isFor(s, 'plan', c.name));
+    if (there) return `it has no tickets yet: an architect is there${there.lastActivityAt > 0 ? ', quiet for more than a day' : ''}`;
+    return c.turn?.unknown ? 'it has no tickets yet. Not known whether an architect is on it: the sessions could not be read' : 'it has no tickets yet: the architect can start';
+  };
   // One that stays because the board can't pick its epic has tickets already: it is said below, with why.
   const unsure = new Set(forgotten.filter((f) => !f.epic).map((f) => `brief-${f.slug}`));
   add('Brief with the lead, not waiting for the user', active.filter((c) => leads(c) && !unsure.has(c.id)).map((c) => {
@@ -797,7 +804,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     const approved = !b || briefState(b).kind === 'approved';
     // A session that is on it comes first: then nobody starts a second one.
     const onIt = withRoleText(c);
-    return `${label(c)}: ${onIt ?? (approved ? 'approved by the user, it has no tickets yet: the architect can start' : briefWaitsFor(b))}`;
+    return `${label(c)}: ${onIt ?? (approved ? `approved by the user, ${next(c)}` : briefWaitsFor(b))}`;
   }));
   add('Tickets of a brief are on GitHub, and the brief has no line "Epic: #n"', forgotten.map(forgottenRow));
   add('Choices on the board, waiting for the user', choices);

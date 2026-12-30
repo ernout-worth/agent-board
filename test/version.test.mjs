@@ -282,13 +282,13 @@ test('the line is written only when it changes, and its button loads the page', 
 function win({ hash = '#/demo/home', stored = new Map() } = {}) {
   const fold = { dataset: { key: 'minor' }, open: true };
   const field = { id: 'fix-note', focused: false, focus: () => (field.focused = true) };
-  const panel = { scrollTop: 120, querySelectorAll: () => [fold] };
-  const list = { scrollTop: 300 };
+  const panel = { id: 'panel', scrollTop: 120, scrollLeft: 0, querySelectorAll: () => [fold] };
+  const list = { className: 'design-list', scrollTop: 300, scrollLeft: 0 };
   const w = {
-    fold, field, panel, list, scrolled: null, scrollY: 640, scrollTo: (x, y) => (w.scrolled = y),
+    fold, field, panel, list,
     location: { hash }, history: { scrollRestoration: 'auto' },
     sessionStorage: { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: (k) => stored.delete(k) },
-    document: { activeElement: field, body: { scrollTop: 0 }, querySelector: (s) => (s === '.design-list' ? list : null), getElementById: (id) => (id === 'panel' ? panel : id === 'fix-note' ? field : null) },
+    document: { activeElement: field, documentElement: { scrollTop: 640 }, body: { scrollTop: 0, querySelectorAll: (s) => (s === '*' ? [panel, list] : s === '.design-list' ? [list] : []) }, getElementById: (id) => (id === 'panel' ? panel : id === 'fix-note' ? field : null) },
   };
   return w;
 }
@@ -300,22 +300,25 @@ test('after loading again you are at the same place: how far down, in the panel,
   Object.assign(next.panel, { scrollTop: 0 });
   next.fold.open = false;
   next.list.scrollTop = 0;
+  next.document.documentElement.scrollTop = 0;
   backToPlace(next);
-  assert.deepEqual([next.scrolled, next.panel.scrollTop, next.list.scrollTop, next.fold.open, next.field.focused], [640, 120, 300, true, true]);
+  assert.deepEqual([next.document.documentElement.scrollTop, next.panel.scrollTop, next.list.scrollTop, next.fold.open, next.field.focused], [640, 120, 300, true, true]);
   const later = win({ stored });
+  later.document.documentElement.scrollTop = 0;
   backToPlace(later);
-  assert.equal(later.scrolled, null, 'only once');
+  assert.equal(later.document.documentElement.scrollTop, 0, 'only once');
 });
 
 test('while the sentence about a merge shows, the place is how far the body is scrolled', () => {
   const stored = new Map();
   const merged = win({ stored });
-  merged.scrollY = 0;
+  merged.document.documentElement.scrollTop = 0;
   merged.document.body.scrollTop = 480;
   keepPlaceFor(merged);
   const next = win({ stored });
+  next.document.documentElement.scrollTop = 0;
   backToPlace(next);
-  assert.equal(next.scrolled, 480);
+  assert.equal(next.document.body.scrollTop, 480);
 });
 
 test('a browser that keeps nothing still starts, and only says there is a new version', async () => {
@@ -333,11 +336,18 @@ test('a browser that keeps nothing still starts, and only says there is a new ve
   assert.deepEqual(seen, [null, 'new']);
 });
 
+test('a place kept by the page from before an update is left alone', () => {
+  const stored = new Map([['board-version-place', JSON.stringify({ hash: '#/demo/home', y: 1, folds: [] })]]);
+  backToPlace(win({ stored }));
+  assert.equal(stored.size, 0);
+});
+
 test('at another address the kept place is dropped', () => {
   const stored = new Map();
   keepPlaceFor(win({ stored }));
   const other = win({ stored, hash: '#/demo/board' });
+  other.document.documentElement.scrollTop = 0;
   backToPlace(other);
-  assert.equal(other.scrolled, null);
+  assert.equal(other.document.documentElement.scrollTop, 0);
   assert.equal(stored.size, 0);
 });
