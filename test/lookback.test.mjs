@@ -66,6 +66,53 @@ test('a point that came back waits: the same kind in the same file as an earlier
   assert.equal(wait({ reports: { 3: report([finding('Old', { kind: 'nope' })], 3), 5: report([finding('New', { kind: 'nope' })]) } }).points.length, 0);
 });
 
+const repaired = (title, over = {}) => finding(title, { status: 'resolved', ...over });
+
+test('a repaired minor point that came back does not wait; an open one does, and so does an important one, repaired or not', () => {
+  const reports = { 3: report([finding('Old point')], 3), 5: report([repaired('Repaired'), finding('Still open'), repaired('Important repaired', { severity: 'important' }), finding('Important open', { severity: 'important' })]) };
+  assert.deepEqual(wait({ reports }).points.map((p) => p.title), ['Still open', 'Important repaired', 'Important open']);
+});
+
+test('a repaired point still makes a later one in the same file come back', () => {
+  const got = wait({ reports: { 3: report([repaired('Old point')], 3), 5: report([finding('Same place')]) } }).points;
+  assert.deepEqual(got.map((p) => [p.title, p.earlier]), [['Same place', [3]]]);
+});
+
+test('a point that is repaired in one round and open again in the next waits', () => {
+  const round = (status) => wait({ reports: { 3: report([finding('Old point')], 3), 5: report([finding('Same place', { status })]) } }).points.map((p) => p.title);
+  assert.deepEqual(round('resolved'), []);
+  assert.deepEqual(round('open'), ['Same place']);
+});
+
+const repairedReports = () => ({
+  3: report([repaired('Invented one'), repaired('Invented two'), repaired('Invented three', { kind: 'test' }), repaired('Invented big', { severity: 'important' }), finding('Invented open', { file: 'src/z.js' })], 3),
+  5: { ...report([repaired('Invented four'), repaired('Invented five', { file: 'README.md' }), repaired('Invented question', { severity: 'question', kind: 'choice' })]), createdAt: '2026-03-01T00:00:00Z' },
+});
+
+test('the start of a look-back has a line per kind and file of repaired minor points, the largest first, without titles; status counts only what waits', () => {
+  const waiting = wait({ plans: [plan()], reports: repairedReports() });
+  assert.deepEqual(waiting.repaired, [{ kind: 'bug', file: 'src/a.js', count: 3 }, { kind: 'bug', file: 'README.md', count: 1 }, { kind: 'test', file: 'src/a.js', count: 1 }]);
+  const text = textOf(start({ waiting }));
+  assert.match(text, /Small points repaired since the last look-back.*\n- Breaks in src\/a\.js: 3\n- Breaks in README\.md: 1\n- [^\n]+ in src\/a\.js: 1\n\n/);
+  assert.doesNotMatch(text, /Invented (one|two|three|four|five|question)/);
+  assert.deepEqual(architectRows(waiting).filter((r) => r.startsWith('PR #')).map((r) => /"(.+?)"/.exec(r)[1]), ['Invented big']);
+  assert.doesNotMatch(architectRows(waiting).join('\n'), /repaired|README/);
+  assert.doesNotMatch(textOf(start()), /Small points repaired/);
+  // On their own they start nothing.
+  assert.equal(wait({ reports: { 3: report([repaired('Invented one')], 3) } }).any, false);
+});
+
+test('only the reports written after the last look-back count, and a point with an outcome does not', () => {
+  const count = (over) => wait({ reports: repairedReports(), plans: [plan({ lookback: 'x', ...over })] }).repaired.reduce((n, r) => n + r.count, 0);
+  assert.equal(count({}), 5);
+  assert.equal(count({ outcomesUpdatedAt: '2026-02-01T00:00:00Z' }), 2);
+  assert.equal(count({ outcomesUpdatedAt: 'not a date' }), 5);
+  assert.equal(count({ outcomes: [outcome({ title: 'Invented four' })] }), 4);
+  // The newest of all plans is the last look-back.
+  const two = [plan({ lookback: 'x', outcomesUpdatedAt: '2026-04-01T00:00:00Z' }), plan({ slug: 'two', lookback: 'x', outcomesUpdatedAt: '2026-02-01T00:00:00Z' })];
+  assert.deepEqual(wait({ reports: repairedReports(), plans: two }).repaired, []);
+});
+
 test('the plan an outcome belongs in: the plan of the epic of the ticket, else the newest plan, else none', () => {
   const two = { slug: 'two', name: 'Plan two', epic: 9, status: 'approved', body: '', updatedAt: '2026-06-01T00:00:00Z' };
   const reports = { 5: report([finding('Important point', { severity: 'important' })]), 7: report([finding('Important point', { severity: 'important' })], 7) };
@@ -189,6 +236,16 @@ test('`status`, `open` and `start architect lookback` run as commands: the plan 
   assert.notEqual(refused.code, 0);
   assert.match(refused.err, /Nothing waits for the architect in P/);
 
+  // Repaired points are counted from the `updatedAt` of the outcomes file on.
+  await writeFile(`${dir}/data/p/reviews/6.json`, JSON.stringify(report([finding('Invented repaired', { status: 'resolved', file: 'README.md' })], 6)));
+  await writeFile(`${dir}/data/p/reviews/8.json`, JSON.stringify(report([finding('Invented waiting', { severity: 'important', file: 'src/q.js' })], 8)));
+  const prompt = async () => JSON.parse((await run('start', 'architect', 'p', 'lookback', '--lead', 'claude-opus-5-5', 'xhigh')).out).prompt;
+  assert.match(await prompt(), /- Breaks in README\.md: 1/);
+  await writeFile(`${dir}/data/p/plans/one/outcomes.json`, JSON.stringify({ updatedAt: '2026-02-01T00:00:00Z', outcomes: [{ pr: 5, report: 'review', title: 'Same place', outcome: 'here', note: 'Invented line.' }] }));
+  assert.doesNotMatch(await prompt(), /Small points repaired/);
+  await rm(`${dir}/data/p/reviews/8.json`);
+  await rm(`${dir}/data/p/reviews/6.json`);
+
   // A broken outcomes file is said, not read as "no outcomes": the point shows again, with the reason.
   await writeFile(`${dir}/data/p/plans/one/outcomes.json`, '{ not json');
   const broken = await run('status', 'p');
@@ -225,5 +282,7 @@ test('the roles say what the look-back is, who starts it, and where it stays', a
   assert.match(lead, /"For the architect"[\s\S]*start architect <project> lookback/);
   assert.match(lead, /\*\*Sensitive:\*\* yes/);
   assert.match(lead, /Never put them in a repository/);
+  for (const text of [architect, lead]) assert.match(text, /minor point that came back and is still open/);
+  assert.match(architect, /`updatedAt`/);
   assert.match(await role('security'), /security point in more places[\s\S]*docs\/security\.md[\s\S]*"Against it"/);
 });

@@ -183,7 +183,7 @@ The tester walks through the screens of a finished epic with invented data and w
 - A tester never starts from the board.
 
 ## Looking back
-After every report and every merge, read `node team.mjs status`. Is there something under "For the architect"? Then start the architect with `node team.mjs start architect <project> lookback`, as in "Starting a role": one at a time, after the user's yes or without asking first, as the user chose in the plan. It is one look-back over everything that waits.
+After every report and every merge, read `node team.mjs status`. Is there something under "For the architect"? Then start the architect with `node team.mjs start architect <project> lookback`, as in "Starting a role": one at a time, after the user's yes or without asking first, as the user chose in the plan. It is one look-back over everything that waits: a finished plan without a look-back, every important point without an outcome, and a minor point that came back and is still open. A repaired minor point does not wait.
 - Its report has proposals: wide tickets and agreements. Put each to the user with the advice. After the yes you place the ticket; for an agreement the architect gets the go for a pull request with it. With the security specialist on, it reads a draft with `**Sensitive:** yes` before you place it, as it does for a plan.
 - The outcomes and the look-back stay in `data/<project>/plans/` on this computer. Never put them in a repository, also not in a ticket you place.
 
