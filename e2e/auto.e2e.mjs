@@ -53,7 +53,8 @@ test('a switch asks before it goes on, goes off at once, and the keyboard stays 
   await expect(merge).toHaveAttribute('aria-pressed', 'true');
 
   await page.goto('/#/overview');
-  await expect(page.locator('#view')).toContainText('Auto-merge on');
+  // Week Planner, the wide one, starts on pause: there the switch waits.
+  await expect(page.locator('#view')).toContainText(id === 'planner' ? 'Auto-merge waits' : 'Auto-merge on');
   await page.goto(`/#/${id}/board`);
   await press(page, merge);
   await expect(merge).toHaveText('Auto-merge: off');
