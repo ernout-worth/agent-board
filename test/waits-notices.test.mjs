@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readLocal } from '../src/project.mjs';
-import { fakeGh } from './fake-gh.mjs';
+import { fakeGh, issue as ghIssue, pull as ghPull } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -41,7 +41,7 @@ test('the answer of the server carries what is wrong with the advice to wait and
   const root = await boardFolder(t);
   const nodes = (list = []) => ({ nodes: list });
   const at = '2026-01-01T00:00:00Z';
-  const prs = [51, 52].map((number) => ({ number, title: `AB-${number - 50} · Thing`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${number}`, headRefOid: 'a'.repeat(40), closingIssuesReferences: nodes(), commits: nodes() }));
+  const prs = [51, 52].map((number) => ({ ...ghPull(number), number, title: `AB-${number - 50} · Thing`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${number}`, headRefOid: 'a'.repeat(40), closingIssuesReferences: nodes(), commits: nodes() }));
   const fake = await fakeGh({ isPrivate: true, prs });
   t.after(() => removeTempDir(fake.bin));
   // Only the stand-in: the server never reaches the real gh.
@@ -82,8 +82,8 @@ test('advice to wait and a planned bundle are on the board that the report is ta
 
   const nodes = (list = []) => ({ nodes: list });
   const at = '2026-01-01T00:00:00Z';
-  const issues = [1, 2, 3, 4].map((n) => ({ number: n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }));
-  const prs = [1, 2].map((n) => ({ number: 50 + n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${n}`, headRefOid: sha, closingIssuesReferences: nodes([{ number: n, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }));
+  const issues = [1, 2, 3, 4].map((n) => ({ ...ghIssue(n), number: n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }));
+  const prs = [1, 2].map((n) => ({ ...ghPull(50 + n), number: 50 + n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${n}`, headRefOid: sha, closingIssuesReferences: nodes([{ number: n, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }));
   const fake = await fakeGh({ isPrivate: true, issues, prs });
   t.after(() => removeTempDir(fake.bin));
   // Only the stand-in: neither reaches the real gh.
