@@ -15,7 +15,7 @@ const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
 const KEYS = Object.keys(NAMES);
 
 /** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. */
-export const BUILT = Object.freeze({ fix: true, merge: false });
+export const BUILT = Object.freeze({ fix: true, merge: true });
 // Nothing is real in the demo, so there both can be tried.
 const ALL = Object.freeze({ fix: true, merge: true });
 
@@ -154,7 +154,8 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
   return {
     look: (id) => inLine(id, async () => {
       const { entry } = await check(id);
-      return viewOf(entry.state, open, entry.notice);
+      // `unread`: the file could not be read, so off is not what the user chose, and the page shows no sign for it.
+      return { ...viewOf(entry.state, open, entry.notice), ...(entry.notice === cantRead(id) && { unread: true }) };
     }),
     /** Runs `work` only while this switch is on, in the project's line: a click on the switch comes before all of it or after it. */
     whileOn: (id, which, work) => inLine(id, async () => {

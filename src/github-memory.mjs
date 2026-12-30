@@ -25,12 +25,12 @@ export function createMemory({ now = Date.now } = {}) {
       const seen = new Set(changed.prs.map((p) => p.number));
       // One that was open and is in neither list went somewhere this way of asking can't see: read everything.
       if ([...old.prs.values()].every((p) => p.state !== 'OPEN' || seen.has(p.number))) {
-        return { isPrivate: changed.isPrivate, issues: new Map([...old.issues, ...numbered(changed.issues)]), prs, fullAt: old.fullAt };
+        return { isPrivate: changed.isPrivate, main: changed.main, issues: new Map([...old.issues, ...numbered(changed.issues)]), prs, fullAt: old.fullAt };
       }
     }
     const fullAt = now();
     const all = await readRepo(repo, account);
-    return { isPrivate: all.isPrivate, issues: numbered(all.issues), prs: numbered(all.prs), fullAt };
+    return { isPrivate: all.isPrivate, main: all.main, issues: numbered(all.issues), prs: numbered(all.prs), fullAt };
   }
 
   /**
@@ -53,7 +53,7 @@ export function createMemory({ now = Date.now } = {}) {
     const prs = [...lists.prs.values()].sort((a, b) => byCreated(b, a));
     const external = await readExternal(externalRefs(issues, repo), account);
     kept.set(id, { repo, account, ...lists, files, mark: !complete ? null : same ? old.mark : mark, refreshedAt: again ? now() : before });
-    return { issues, prs, isPrivate: lists.isPrivate, ...files, external };
+    return { issues, prs, isPrivate: lists.isPrivate, main: lists.main, ...files, external };
   }
 
   return { read };

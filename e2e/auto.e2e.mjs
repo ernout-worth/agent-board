@@ -9,7 +9,7 @@ const press = async (page, locator) => {
 const fits = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
 test('a switch asks before it goes on, goes off at once, and the keyboard stays on it', async ({ page }, info) => {
-  const id = info.project.name === 'wide' ? 'greenhouse' : 'library';
+  const id = info.project.name === 'wide' ? 'planner' : 'library';
   await page.goto(`/#/${id}/board`);
   const fix = page.locator('#auto-fix');
   const merge = page.locator('#auto-merge');
@@ -53,7 +53,8 @@ test('a switch asks before it goes on, goes off at once, and the keyboard stays 
   await expect(merge).toHaveAttribute('aria-pressed', 'true');
 
   await page.goto('/#/overview');
-  await expect(page.locator('#view')).toContainText('Auto-merge on');
+  // Week Planner, the wide one, starts on pause: there the switch waits.
+  await expect(page.locator('#view')).toContainText(id === 'planner' ? 'Auto-merge waits' : 'Auto-merge on');
   await page.goto(`/#/${id}/board`);
   await press(page, merge);
   await expect(merge).toHaveText('Auto-merge: off');

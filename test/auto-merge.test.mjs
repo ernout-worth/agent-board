@@ -2,11 +2,11 @@
 // Every project, report and finding here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { autoMergeBlocks, mergeBlocks } from '../src/actions.mjs';
+import { autoMergeBlocks, mainBlock, mergeBlocks } from '../src/actions.mjs';
 import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
 import { buildBoard, changesDependency, columnFor, securityBelongs, sensitiveSays } from '../src/board.mjs';
 import { setAutoMerge } from '../src/project.mjs';
@@ -229,14 +229,16 @@ test('the files, the checks and the path of an environment stop it with and with
 
 /* ---------- together with auto-fix ---------- */
 const NOW = { advice: { do: 'now', because: 'It is one line.' } };
+/** The main branch, with its one check passed. */
+const PASSES = { name: 'main', at: '2026-05-01T10:00:00Z', last: null, checks: [{ name: 'test', source: '/', result: 'SUCCESS', url: null }], came: true, usual: [], complete: true };
 /** The card after both switches did their part, as `projectData` and `readProject` do it. */
-function both({ fix = true, merge = true, attempts = [], broken = [], pause = {}, own = null, releases = null, releasesUnread = null, waitsUnread = false, blocked = false, ...over } = {}) {
+function both({ main = PASSES, fix = true, merge = true, attempts = [], broken = [], pause = {}, own = null, releases = null, releasesUnread = null, waitsUnread = false, blocked = false, ...over } = {}) {
   const { cards } = boardOf(over);
   const card = cards.find((c) => c.pr?.number === 5);
   if (own) card.ownTickets = own;
   const given = { attempts: { 5: attempts }, broken: new Set(broken) };
   const send = applyAutoFix(cards, { on: fix, ...given, pause, blocked });
-  setAutoMerge(cards, { on: merge, fixing: { send, ...given }, pause, releases, releasesUnread, waitsUnread, blocked });
+  setAutoMerge(cards, { on: merge, fixing: { send, ...given }, pause, releases, releasesUnread, waitsUnread, blocked, main });
   return card;
 }
 const heldBy = (over) => ids(both(over).autoMerge.blocks);
@@ -294,7 +296,7 @@ test('advice to wait that can’t be read or that goes round holds it', () => {
   const prs = [5, 6].map((n) => pull(n, `A-${n - 4} · Work`, { closes: [n - 4], headSha: HEAD }));
   const { cards } = boardOf({ issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two')], prs });
   const circles = holdWaits(cards, { 5: { pr: 5, on: 6, reason: 'x' }, 6: { pr: 6, on: 5, reason: 'x' } });
-  setAutoMerge(cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles });
+  setAutoMerge(cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles, main: PASSES });
   assert.deepEqual(ids(cards.find((c) => c.pr.number === 5).autoMerge.blocks), ['advised']);
 });
 
@@ -365,6 +367,20 @@ test('with auto-merge on the card, the panel and `status` say that it goes by it
   assert.match(status, /A-1 · One: review report is in, .* Auto-merge: goes by itself\. https:/);
 });
 
+test('a check that fails on the main branch is one line in the panel, once, and the button stays on', () => {
+  const main = { ...PASSES, checks: [{ ...PASSES.checks[0], result: 'FAILURE' }] };
+  const button = (html) => /<button[^>]*>Approve and merge/.exec(html)[0];
+  const free = button(seen(both({ merge: false })).panel);
+  assert.doesNotMatch(free, /disabled/);
+  const off = seen(both({ merge: false, main })).panel;
+  assert.match(off, /<p class="notice">A check on main fails\. You can still merge this\.<\/p>[\s\S]*<h3 id="decision"/);
+  // Not said when the button is off for a reason of its own.
+  assert.match(seen({ ...both({ merge: false, main }), mergeBlocks: ['A check fails.'] }).panel, /<p class="notice">A check on main fails\.<\/p>/);
+  const on = seen(both({ main })).panel;
+  assert.match(on, /<li>A check on main fails\. The board merges nothing until that is repaired\.<\/li>/);
+  for (const panel of [off, on]) assert.deepEqual([panel.split('A check on main fails').length - 1, button(panel)], [1, free]);
+});
+
 test('or that it is held, with every reason, and the button stays as it was', () => {
   const { cards, compact, panel, status } = seen(both({ body: '**Sensitive:** yes', report: reviewed({ findings: [question()] }) }));
   for (const html of [cards, compact]) assert.match(html, /<span class="tag later">Held<\/span>/);
@@ -405,7 +421,7 @@ test('what comes from an issue, a report or a document stays text', () => {
     report: reviewed({ findings: [question({ title: nasty })] }), releases: { doc: { text: '' }, environments: [{ name: nasty, path: 'src' }] },
   });
   card.advisedWait = { id: 'x', ref: nasty, reason: nasty };
-  setAutoMerge([card], { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, releases: { doc: { text: '' }, environments: [{ name: nasty, path: 'src' }] } });
+  setAutoMerge([card], { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, releases: { doc: { text: '' }, environments: [{ name: nasty, path: 'src' }] }, main: PASSES });
   const { cards, compact, panel } = seen(card);
   assert.match(panel, /It changes the path of &lt;img/);
   assert.doesNotMatch(cards + compact + panel, /<img/);
@@ -530,13 +546,9 @@ test('the reading for `status` hands the rules the same', async (t) => {
   assert.deepEqual(await now(), ['unread']);
 });
 
-test('`node team.mjs status` says it once auto-merge is built and on', async (t) => {
+test('`node team.mjs status` says it once auto-merge is on', async (t) => {
   const b = await server(t, { start: one() });
   await saveReport(b.dir);
-  const file = join(b.dir, 'src', 'auto.mjs');
-  const code = await readFile(file, 'utf8');
-  assert.match(code, /merge: false/);
-  await writeFile(file, code.replace('merge: false', 'merge: true'));
   await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
   const status = async (on) => {
     await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'switch.json'), JSON.stringify({ fix: { on: false, changedAt: later() }, merge: { on, changedAt: later() } }));
@@ -559,15 +571,20 @@ test('a ticket of another repository that a pull request closes is seen', async 
 /* ---------- the demo ---------- */
 test('the demo has a pull request that may merge by itself, and one for each reason it promises', () => {
   const demo = demoProject();
-  const { issues, prs, releases, map } = demo.github();
+  const { issues, prs, releases, map, main } = demo.github();
   const { cards } = buildBoard({
     repo: demo.project.repo, issues, prs, mapText: map.text, sessions: demo.sessions(), reports: demo.reports(), security: demo.security(), fixes: demo.fixes, reviewAnswers: demo.reviewAnswers(), securityRole: true,
   });
   const given = { attempts: demo.attempts('demo'), broken: new Set() };
-  setAutoMerge(cards, { on: true, fixing: { send: applyAutoFix(cards, { on: false, ...given }), ...given }, pause: {}, releases });
+  setAutoMerge(cards, { on: true, fixing: { send: applyAutoFix(cards, { on: false, ...given }), ...given }, pause: {}, releases, main });
   const of = (n) => cards.find((c) => c.pr?.number === n);
   assert.deepEqual([436, 434, 437, 423, 438].map((n) => [of(n).column, ids(of(n).autoMerge.blocks)]), [
     ['review', []], ['review', ['verdict', 'important']], ['review', ['question']], ['review', ['incomplete', 'question', 'sensitive']], ['review', ['checks']],
   ]);
   assert.equal(of(439).column, 'prereview');
+  // Once the board merged one, the checks on that merge run for a while and then one fails.
+  for (const [seconds, id] of [[1, 'main-running'], [60, 'main-fails']]) {
+    demo.mergeByItself({ pr: 436, headSha: 'a'.repeat(40), at: new Date(Date.now() - seconds * 1000).toISOString() });
+    assert.equal(mainBlock(demo.github().main)?.id, id);
+  }
 });

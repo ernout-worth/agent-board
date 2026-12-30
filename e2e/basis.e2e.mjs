@@ -70,6 +70,9 @@ test('in a window that gets narrow, and with the keyboard, the whole name of the
   await page.goto('/#/demo/designs');
   const designs = tabs.getByRole('link', { name: 'Designs' });
   await expect(designs).toHaveAttribute('aria-current', 'page');
+  // Pause or Play stands next to the row: wider by that much, so the last tab is partly in view as before.
+  const beside = (await page.locator('#pause-slot').boundingBox()).width;
+  await page.setViewportSize({ width: 390 + Math.round(beside), height: 844 });
   // A click on the part that shows lands: the row does not move under the mouse.
   await tabs.evaluate((row) => (row.scrollLeft = 0));
   const [row, cut] = [await tabs.boundingBox(), await last.boundingBox()];

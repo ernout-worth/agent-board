@@ -208,7 +208,7 @@ The server only accepts these clicks from its own page.
 
 ### Auto-fix and auto-merge
 
-Two switches in the head of the column **Your review** on Board say what the board may do by itself for that project. Both are off at first, and each goes on and off separately. Turning one on asks first; turning it off doesn't. Auto-merge can't be turned on yet: it is disabled and says "Coming later" (in the demo you can try it). A project with a switch on says so on Overview, and `node team.mjs status` shows both.
+Two switches in the head of the column **Your review** on Board say what the board may do by itself for that project. Both are off at first, and each goes on and off separately. Turning one on asks first; turning it off doesn't. A project with a switch on says so on Overview, and `node team.mjs status` shows both.
 
 **Auto-fix** sends what has to be fixed now back to the coder by itself. Merging stays yours.
 
@@ -223,7 +223,7 @@ Two switches in the head of the column **Your review** on Board say what the boa
 - **No lead?** A request that no lead picked up within ten minutes puts the card under "Waiting for you", with the command to type.
 - **The board looks** shortly after it starts and then every `refreshSeconds`, also with no page open, and only for a project with a switch on. It reads GitHub again right before it asks, and does nothing when the project can't be read completely (a map that can't be read is not a reason).
 
-**Auto-merge** merges what may be merged by itself, without your click. It is built, but on your own projects the switch stays closed for now, so what follows works in the demo only. With the switch on, the card says "Goes by itself" or "Held", the panel gives every reason above "Your decision", and `node team.mjs status` says "goes by itself" or "held:" with the reasons. With the switch off none of this shows. The button "Approve and merge" goes by its own rules and keeps working on a card that is held. In doubt it is held. It goes by itself only when all of this is right:
+**Auto-merge** merges what may be merged by itself, without your click. It is off until you turn it on, per project. With the switch on, the card says "Goes by itself" or "Held", the panel gives every reason above "Your decision", and `node team.mjs status` says "goes by itself" or "held:" with the reasons. With the switch off none of this shows. The button "Approve and merge" goes by its own rules and keeps working on a card that is held. In doubt it is held. It goes by itself only when all of this is right:
 
 - **The button could merge it:** open, no draft, checks that passed, no conflict, a report about the newest commit, and no fix asked for on it. At least one check really ran: skipped ones alone are not enough. GitHub also has to have said that it doesn't conflict.
 - **The reviewer's report** is complete, would merge it, and has no important finding open.
@@ -241,6 +241,7 @@ Two switches in the head of the column **Your review** on Board say what the boa
 - **It leaves the checks alone:** no file under `.github/`.
 - **It goes into the main branch,** and GitHub doesn't merge into that branch from a queue.
 - **It was not tried before** on this commit.
+- **The checks on the newest commit of the main branch passed,** so it never merges on top of something broken. A check that fails there holds everything until that is repaired; the panel says so also with auto-merge off, and `node team.mjs status` names it at the top. A check that failed on an earlier commit and doesn't run on the newest one still counts as failing, until it passes on a newer commit. Did you take that check away for good? Then it holds until five newer commits are there. After each merge the board waits for the checks on that merge. A commit status counts as a check run does. A main branch that never has checks holds nothing. Earlier commits had checks and this one still has none after five minutes? Then the board can't tell, and holds until a commit has them.
 - **The board sees all its files.** It asks GitHub for the first 100. With more, or with a file that was moved (GitHub doesn't say from where), it is held.
 - **The board could read everything** it needs for this: the project, `docs/releases.md`, the advice to wait, its own files about the pull request, and all its checks and tickets (it asks GitHub for the first 50 and 20).
 
@@ -258,9 +259,13 @@ Turning auto-fix off stops new requests; one that is there goes on, and the atte
 
 They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the files at the start and keeps the switches itself. When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
 
+## The sign after a name
+
+Every project has one sign after its name in the bar. It says how the project stands, never what a click does; a click on it opens the project. Two bars: on pause. A green spanner: auto-fix is on. A green triangle: auto-merge is on. Both signs: both are on. An open triangle: it plays and both are off. A blue ring around the sign, which pulses slowly, says that someone is at work there. Point at the sign for the words, such as "Auto-fix is on. 3 at work."; Overview writes them out. When the board can't read the switches there is no sign, and when it can't read the sessions there is no ring.
+
 ## Pause and play
 
-The icon in the tab of the open project, right after its name (two bars while it plays), puts that project on pause; while it is on pause the icon is a triangle, **Play**, which lets it go on. Overview has a button **Pause** or **Play** per project. Neither asks a question first, nothing is asked of GitHub, and the switches stay as they were.
+The button **Pause**, at the right end of the row with Home and Board on every tab of a project, puts that project on pause; while it is on pause the button says **Play**, which lets it go on. Overview has the same button per project. Neither asks a question first, nothing is asked of GitHub, and the switches stay as they were.
 
 - **From Pause on** nothing new starts. `node team.mjs start` refuses every role, `watch` hands out nothing of the project (it says so once and keeps running, and other projects go on), and auto-fix sends nothing back: a card that would go back stays in "Your review" and says it goes after Play. What an agent is doing at that moment it finishes.
 - **The agents:** every role runs `node team.mjs next <project> "<what it does next>"` before each step ([team/pause.md](team/pause.md)). On pause it ends with 1 and leaves a note, so an agent finishes its step, saves it and waits. The line under the tabs and `status` say who is **finishing** their step, that the project **stands still** (nobody is at work), or that the board **can't tell** (the sessions could not be read, or one went silent without ending its turn). The board sees only sessions of Claude desktop on this computer.
