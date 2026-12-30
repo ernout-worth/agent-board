@@ -238,6 +238,9 @@ test('node team.mjs wait writes the advice down and takes it away', async (t) =>
   assert.equal(own.stdout.trim(), 'On the board, PR #51 is advised to wait for a step of yours. Take it away when that is done: node team.mjs wait demo 51 off', own.stderr);
   assert.equal((await readWaits(root, 'demo')).waits[51].step, true);
   assert.equal((await run('wait', 'demo', '51', 'off')).code, 0);
+  await run('wait', 'demo', '51', 'step', 'Again.');
+  assert.match((await run('wait', 'demo', '51', 'step', 'Once more.')).stdout, / This takes the place of the advice to wait for a step of yours: Again\.$/m);
+  assert.equal((await run('wait', 'demo', '51', 'off')).code, 0);
   const later = await run('wait', 'demo', '51', 'AB-3', 'That one first.');
   assert.equal(later.stdout.trim(), 'On the board, PR #51 is advised to wait for AB-3. It ends by itself when AB-3 is done or closed.', later.stderr);
   assert.equal((await readWaits(root, 'demo')).waits[51].issue, 3);
@@ -467,5 +470,13 @@ test('status gives the date of each advice, and names a step that is older than 
   // Another kind is never named there, however old.
   assert.ok(!status({ 52: advice(52, 51) }).includes(old));
   assert.match(status({ 52: advice(52, 51) }), /PR #52 waits for AB-1\. Both change the same list\. Since 2026-01-01\./);
+});
+
+test('a dependency on another repository leads nowhere, also not to a pull request without a ticket', () => {
+  const issues = [ticket(1), ticket(4, { body: '**Depends on:** other/repo#3' })];
+  const d = build({ issues, prs: [pr(51, [1]), pull(60, 'Things without a ticket', { headSha: sha })], waits: {} });
+  assert.equal(of(d, 4).waitsOn.length, 1);
+  assert.deepEqual(holdWaits(d.cards, { 51: onIssue(51, 4), 60: advice(60, 51) }), []);
+  assert.equal(of(d, 1).advisedWait.ref, 'AB-4');
 });
 

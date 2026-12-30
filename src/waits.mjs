@@ -55,7 +55,7 @@ const unfinished = (cards, number) => cards.find((c) => c.number === number && c
  */
 function nextOf(cards, waits, node) {
   const nodeOf = (card) => (card ? [openPrOf(card) ?? `#${card.number}`] : []);
-  if (typeof node === 'string') return (unfinished(cards, Number(node.slice(1)))?.waitsOn ?? []).flatMap((d) => nodeOf(unfinished(cards, d.number)));
+  if (typeof node === 'string') return (unfinished(cards, Number(node.slice(1)))?.waitsOn ?? []).flatMap((d) => (d.number ? nodeOf(unfinished(cards, d.number)) : []));
   const wait = waits[node];
   if (!wait || !openCardsOf(cards, node).length) return [];
   if (wait.on) return openCardsOf(cards, wait.on).length ? [wait.on] : [];

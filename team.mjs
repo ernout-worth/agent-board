@@ -575,10 +575,14 @@ async function main() {
     const step = ref === 'step';
     const target = step ? null : findCard(cards, ref);
     if (!step && !target) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
-    const wait = waitFor({ cards, waits: (await readWaits(here, project.id)).waits, pr, target, step, reason });
+    const { waits } = await readWaits(here, project.id);
+    const wait = waitFor({ cards, waits, pr, target, step, reason });
     await writeWait(here, project.id, wait);
     const ends = wait.step ? `Take it away when that is done: node team.mjs wait ${project.id} ${pr} off` : `It ends by itself when ${wait.on ? `PR #${wait.on} is merged` : `${wait.ticket} is done`} or closed.`;
-    console.log(`On the board, PR #${pr} is advised to wait for ${wait.step ? 'a step of yours' : wait.ticket}. ${ends}`);
+    // One advice per pull request: what was there is gone, so it is said.
+    const had = waits[pr];
+    const replaced = had ? ` This takes the place of the advice to wait for ${had.step ? 'a step of yours' : had.ticket}: ${had.reason}` : '';
+    console.log(`On the board, PR #${pr} is advised to wait for ${wait.step ? 'a step of yours' : wait.ticket}. ${ends}${replaced}`);
   } else if (command === 'add-idea') {
     const project = projectOf(rest[0]);
     if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);

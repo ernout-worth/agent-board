@@ -58,11 +58,12 @@ function reportHtml(card) {
     ${rep.checked?.length ? `<details class="checked" data-key="checked"><summary>What was checked</summary>${checkedHtml(rep)}</details>` : ''}`;
 }
 
+/** The last words about an advice to wait in the panel. */
+const advisedSince = (card) => (advisedSinceText(card.advisedWait.at) ? ` Advised ${advisedSinceText(card.advisedWait.at)}.` : '');
+
 /* What you ticked and typed for the open ticket. Gone when the PR gets a new commit. */
 let draft = { id: null };
 // The question before a merge, your note, a tick you changed, or what a click asked and is still on its way.
-/** The last words about an advice to wait in the panel. */
-const advisedSince = (card) => (advisedSinceText(card.advisedWait.at) ? ` Advised ${advisedSinceText(card.advisedWait.at)}.` : '');
 keeps(() => Boolean(draft.id && (draft.confirm || draft.touched || draft.note.trim() || draft.busy)));
 /** The fix requests you took back, by the draft they belong to. Each fills in its form once; from then on that is a draft like any other. */
 const takenBack = new Map();

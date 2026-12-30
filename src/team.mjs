@@ -856,7 +856,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   // What auto-merge does with it, only with that switch on (D76).
   const merges = (c) => { const said = mergeText(c.autoMerge); return said ? ` Auto-merge: ${said}` : ''; };
   // The day an advice to wait was given. One without a time that can be read says nothing.
-  const advisedOn = (c) => { const at = Date.parse(c.advisedWait.at); return at ? ` Since ${new Date(at).toISOString().slice(0, 10)}.` : ''; };
+  const advisedOn = (c) => { const at = Date.parse(c.advisedWait.at); return at ? ` Since ${new Date(at).toLocaleDateString('sv-SE')}.` : ''; };
   const own = (c) => { const said = ownTicketText(c); return said ? ` ${said}` : ''; };
   add('Waiting for the user', [
     ...rows(active.filter((c) => c.noLead)).map((c) => `${all(c)}:${attempt(c)} ${c.noLead} ${c.pr.url}`),
