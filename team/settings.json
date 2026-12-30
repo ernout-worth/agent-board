@@ -17,5 +17,6 @@
     "scrum": { "model": "claude-haiku-5-5", "effort": "low" }
   },
   "mute": [],
-  "reviewRounds": 2
+  "reviewRounds": 2,
+  "testRuns": 2
 }

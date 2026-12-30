@@ -28,6 +28,7 @@ import { readMapFiles } from './src/map-files.mjs';
 import { dirOf, mapFile, readMerging, readProject, readSetup, withdrawYes } from './src/project.mjs';
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { createJson } from './src/store.mjs';
+import { runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
@@ -45,6 +46,7 @@ node team.mjs open <project>               where it stands, and what the last le
 node team.mjs status <project>
 node team.mjs next <project> "<what you do next>"   every role asks this before each step (team/pause.md)
 node team.mjs play-taken <project> [time of the Play]   the lead sent every agent on after Play
+node team.mjs turn [--light] <project> <ticket> -- <command>   runs a test command when it is its turn (team/pause.md)
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
@@ -88,7 +90,34 @@ node team.mjs answer-ticket <project> <request number> <ticket | none>   the ans
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
 node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)`;
 
+// A linked copy of the board has a data/ of its own: `next` would say "go on" wrongly, and `turn` would have a queue of its own.
+async function ownFolder(usage) {
+  const gitFile = await readFile(join(here, '.git'), 'utf8').catch(() => null);
+  if (gitFile === null) return;
+  const main = /^gitdir: (.*?)[\\/]\.git[\\/]worktrees[\\/]/.exec(gitFile)?.[1];
+  throw new Error(`This is a linked copy of the board, which does not know about a pause. Run it in the board's own folder: node ${main ? `"${main.replaceAll('\\', '/')}/team.mjs"` : 'team.mjs'} ${usage}`);
+}
+
+/** `turn`: read before the other commands, so no word after `--` is taken for an option of this one. */
+async function turn(words) {
+  const usage = 'Use: node team.mjs turn [--light] <project> <ticket> -- <command>';
+  const at = words.indexOf('--');
+  if (at < 0 || at === words.length - 1) throw new Error(usage);
+  const own = words.slice(0, at);
+  const [id, ticket, ...more] = own.filter((w) => w !== '--light');
+  if (!ticket || more.length) throw new Error(usage);
+  await ownFolder('turn <project> <ticket> -- <command>');
+  const { projects } = await readConfig(join(here, 'config.json'));
+  const project = findProject(projects, id);
+  if (!project) throw new Error(`Unknown project "${id}". Choose from ${projects.map((x) => `${x.code ?? x.id} (${x.name})`).join(', ')}.`);
+  // Settings that can't be read count as none: one run at a time.
+  const { runs, problem } = testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null));
+  if (problem) console.error(problem);
+  process.exitCode = await takeTurn({ root: here, project, ticket, command: words.slice(at + 1), cwd: process.cwd(), light: own.includes('--light'), max: runs, session: chatOf() });
+}
+
 async function main() {
+  if (process.argv[2] === 'turn') return turn(process.argv.slice(3));
   const args = process.argv.slice(2).filter((a) => !['--hard', '--mute'].includes(a));
   // --lead <model> <effort>: what the session that starts the role runs on.
   const at = args.indexOf('--lead');
@@ -147,12 +176,7 @@ async function main() {
   };
 
   if (command === 'next') {
-    // A linked copy of the board has a data/ of its own, and would say "go on" wrongly.
-    const gitFile = await readFile(join(here, '.git'), 'utf8').catch(() => null);
-    if (gitFile !== null) {
-      const main = /^gitdir: (.*?)[\\/]\.git[\\/]worktrees[\\/]/.exec(gitFile)?.[1];
-      throw new Error(`This is a linked copy of the board, which does not know about a pause. Run it in the board's own folder: node ${main ? `"${main.replaceAll('\\', '/')}/team.mjs"` : 'team.mjs'} next <project> "<what you do next>"`);
-    }
+    await ownFolder('next <project> "<what you do next>"');
     const project = projectOf(rest[0]);
     const step = rest.slice(1).join(' ').trim();
     if (!step) throw new Error('Use: node team.mjs next <project> "<what you do next>"');
@@ -190,7 +214,8 @@ async function main() {
     console.log(`Installed: ${file}\nOpen a new session in Claude and type /team.`);
   } else if (command === 'status') {
     const project = projectOf(rest[0]);
-    console.log(await status(project, await withTitles(await readProject(project, here, { setup: true, projects }))));
+    const text = await status(project, await withTitles(await readProject(project, here, { setup: true, projects })));
+    console.log([text, testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null)).problem, await runsText(here, project.id)].filter(Boolean).join('\n\n'));
   } else if (command === 'open') {
     const project = projectOf(rest[0]);
     const board = await withTitles(await readProject(project, here, { setup: true, projects }));

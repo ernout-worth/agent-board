@@ -177,6 +177,7 @@ export const NEVER_ASKED = {
     github: 'the board keeps its last reading there',
     'play-taken.json': 'the lead notes it',
     'waiting-for-play': 'made by the work',
+    'test-runs': 'made by the work',
     'own-tickets': 'made by the work',
     briefs: 'made by the work',
     'choice-answers': 'made by your clicks',

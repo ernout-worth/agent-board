@@ -182,6 +182,8 @@ The user can put a project on pause on the board, with the button **Pause** next
 - A request that you have not passed on yet stays `new`: don't run its `after`. It comes again after Play. One that you did pass on: run `after` right away.
 - Never press Pause or Play for the user. There is no command for it, and only they do it.
 
+A test run that was held back by the pause is one of the notes after Play: send its agent on to start the same run again. Check afterwards that everyone who was at work goes on, also who left no note. A whole suite runs through `node team.mjs turn` ([pause.md](../pause.md)); say so to an agent you send on.
+
 ### What a click allows
 
 A click answers the one question of the choice. It is never a go for anything more.

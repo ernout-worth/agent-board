@@ -25,7 +25,7 @@ Does the pull request close more than one ticket? It is a bundle: see "Bundles" 
    - **Does it fit?** The repository's decisions and conventions, and nothing beyond the ticket.
    - **Short versions.** Does the pull request change an ADR or a design rule with a section `## In short`? Read the short text against the details. One that says something else than the details is a finding, and so is a mark that was not written again (`node team.mjs short`).
 4. Try to prove each finding wrong before you keep it: follow the code to where it comes from and where it goes, or run it. If it doesn't hold, put it under `checked`. If you can't settle it, put it under `note`: a `question` is only for what the user alone knows.
-5. Run the tests if the project runs here. Put under `note` what you didn't run or couldn't check.
+5. Run the tests if the project runs here. A whole suite runs through the board's queue, in the background: `node "<the board's folder>/team.mjs" turn <project> <ticket> -- <command>`, from your own worktree (`--light` for a run that is long but uses little). One or two test files may run without it. Put under `note` what you didn't run or couldn't check.
 6. Write the report to the file your brief names, in your own folder, in the format of `team/templates/review.json`: the board takes it over from there once you are done. Then run the check command from your brief and fix what it reports.
 
 **Does it conflict with another open pull request?** Say in your report which of the two goes first, and why.
