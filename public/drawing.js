@@ -760,7 +760,7 @@ function placeCounts(arrows, behind, { boxes, frames, product, sides }) {
     const alone = (at) => free(at) && !next.some((other) => other !== arrow && lineMeets(other, countBox(at, n)));
     const spots = along(arrow.points);
     const on = spots.map((spot) => spot.at);
-    const at = on.find(alone) ?? on.find(free) ?? spots.flatMap((spot) => beside(spot, n)).find((spot) => alone(spot) && !lineMeets(arrow, countBox(spot, n)));
+    const at = on.find(alone) ?? on.find(free) ?? spots.flatMap((spot) => beside(spot, n)).find(alone);
     arrow.count = at?.map((v) => Math.round(v * 10) / 10) ?? null;
     if (at) names.push(countBox(at, n));
   }

@@ -217,6 +217,13 @@ test('a number without a place is only read aloud', () => {
   assert.match(onPage(map, places), /<ul class="d-counts"><li class=" d-aloud"><span class="visually-hidden">2 lines between Desk and Shop<\/span><\/li>/);
 });
 
+test('a drawing without a group says no numbers, also not aloud: two lines between the same two parts are one', () => {
+  const map = mapOf(part('Desk', 'place: middle', 'to Stock: a', 'from Stock: b'), part('Stock', 'place: middle'));
+  const places = draw(map);
+  assert.deepEqual(places.roads.map((road) => road.links.length), [2]);
+  assert.doesNotMatch(onPage(map, places), /d-counts|2 lines between/);
+});
+
 test('what a narrow frame says stands behind its name, on one more line where there is room for it, and else on the lower edge', () => {
   const map = mapOf(part('Orders desk', 'place: middle'), part('Till', 'place: in Orders desk'));
   const edge = (over, note) => {
@@ -227,6 +234,8 @@ test('what a narrow frame says stands behind its name, on one more line where th
   const notes = ['Two things wait', 'For you'];
   assert.deepEqual(edge({ w: 300, head: 22 }, notes), ['d-edge', 'Two things wait']);
   assert.deepEqual(edge({ w: 160, head: 38 }, notes), ['d-edge', 'Two things wait']);
+  // Room for one more line, but the first form is longer than that line: the shorter one stands there.
+  assert.deepEqual(edge({ w: 160, head: 38 }, ['Two things wait for you here', 'For you']), ['d-edge', 'For you']);
   assert.deepEqual(edge({ w: 160, head: 22 }, notes), ['d-edge d-low', 'For you']);
   // Wider than the frame: only read aloud.
   assert.equal(edge({ w: 110, head: 22 }, ['Two things wait here', 'Two things wait']), null);
