@@ -31,6 +31,13 @@ test('failed, running, not there yet and not readable each give their own reason
   assert.equal(idOf(commit(60, [checkOf('test', 'FAILURE')], null, { pageInfo: { hasNextPage: true } })), 'main-fails');
 });
 
+test('of a check that ran again the newest run counts, and one of another workflow with the same name is another check', () => {
+  const other = (check) => ({ ...check, checkSuite: { workflowRun: { event: 'push', workflow: { name: 'Pages' } } } });
+  assert.equal(idOf(commit(60, [checkOf('test', 'SUCCESS', 10), checkOf('test', 'FAILURE', 50)])), null, 'it passed the second time');
+  assert.equal(idOf(commit(60, [checkOf('test', 'FAILURE', 10), checkOf('test', 'SUCCESS', 50)])), 'main-fails', 'it failed the second time');
+  assert.equal(idOf(commit(60, [checkOf('test', 'SUCCESS', 10), other(checkOf('test', 'FAILURE', 50))])), 'main-fails');
+});
+
 test('a commit status counts as a check run does, on the newest commit and on those before it', () => {
   const before = commit(90, [status('ci/build', 'SUCCESS')]);
   for (const [state, id] of [['SUCCESS', null], ['PENDING', 'main-running'], ['EXPECTED', 'main-running'], ['FAILURE', 'main-fails'], ['ERROR', 'main-fails']]) assert.equal(idOf(commit(60, [status('ci/build', state)], before)), id, state);
