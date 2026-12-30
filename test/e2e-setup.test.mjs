@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import config from '../playwright.config.mjs';
-import { checkChrome, e2ePort, listening, LISTENING, LOCAL_ONLY, NO_CHROME, startDemo } from '../e2e/setup.mjs';
+import { checkChrome, e2ePort, listening, LISTENING, LOCAL_ONLY, NO_CHROME, startSharedDemo } from '../e2e/setup.mjs';
 import { demoProject } from './demo.mjs';
 
 /** The config as a process with this environment reads it: the one that starts the demo, or a worker. */
@@ -37,21 +37,21 @@ test('a chosen port is used, never one of a board', async () => {
   for (const port of ['4317', '4318']) assert.throws(() => e2ePort({ AGENT_BOARD_E2E_PORT: port }), /belongs to the board/);
   for (const port of ['0', '80', '70000', 'abc']) assert.throws(() => e2ePort({ AGENT_BOARD_E2E_PORT: port }), /must be a port/);
   const demo = demos();
-  assert.equal((await startDemo({ AGENT_BOARD_E2E_PORT: '5001' }, demo)).port, 5001);
+  assert.equal((await startSharedDemo({ AGENT_BOARD_E2E_PORT: '5001' }, demo)).port, 5001);
   assert.deepEqual(demo.asked, [5001]);
 });
 
 test('without the variable a free port is found, not one of a board', async () => {
   const demo = demos();
-  assert.equal((await startDemo({}, { ...demo, ask: ports(4317, 4318, 5002) })).port, 5002);
+  assert.equal((await startSharedDemo({}, { ...demo, ask: ports(4317, 4318, 5002) })).port, 5002);
   assert.deepEqual(demo.asked, [5002]);
 });
 
 test('a port that is taken just before the demo starts gives another try, three times at most', async () => {
   const demo = demos(3);
-  assert.equal((await startDemo({}, { ...demo, ask: ports(5001, 5002, 5003, 5004) })).port, 5004);
+  assert.equal((await startSharedDemo({}, { ...demo, ask: ports(5001, 5002, 5003, 5004) })).port, 5004);
   const never = demos(9);
-  await assert.rejects(startDemo({}, { ...never, ask: ports(5001, 5002, 5003, 5004, 5005) }), /found no free port/);
+  await assert.rejects(startSharedDemo({}, { ...never, ask: ports(5001, 5002, 5003, 5004, 5005) }), /found no free port/);
   assert.deepEqual(never.asked, [5001, 5002, 5003, 5004]);
 });
 
@@ -60,11 +60,11 @@ test('a chosen port that is in use gives one sentence, and no demo of someone el
   await new Promise((done) => other.listen(0, '127.0.0.1', done));
   t.after(() => other.close());
   const { port } = other.address();
-  await assert.rejects(startDemo({ ...process.env, AGENT_BOARD_E2E_PORT: String(port) }), (e) => e.message === `Port ${port} is in use. Choose another in AGENT_BOARD_E2E_PORT, or leave it out.`);
+  await assert.rejects(startSharedDemo({ ...process.env, AGENT_BOARD_E2E_PORT: String(port) }), (e) => e.message === `Port ${port} is in use. Choose another in AGENT_BOARD_E2E_PORT, or leave it out.`);
 });
 
 test('the demo starts on a free port of 127.0.0.1 and answers there', async (t) => {
-  const { port, server } = await startDemo({ ...process.env, AGENT_BOARD_E2E_PORT: '', AGENT_BOARD_DEMO_STILL: '1' });
+  const { port, server } = await startSharedDemo({ ...process.env, AGENT_BOARD_E2E_PORT: '', AGENT_BOARD_DEMO_STILL: '1' });
   t.after(() => server.kill('SIGKILL'));
   assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
 });
@@ -104,6 +104,45 @@ test('the demo ends with the program that started it, also when that one is kill
   run.kill('SIGKILL');
   for (let i = 0; i < 200 && (await answers(port)); i++) await sleep(50);
   assert.equal(await answers(port), false);
+});
+
+// Stands for Playwright: it starts the script with a pipe as input, in a group of its own, and passes on what it says.
+const STARTER = `
+  const { spawn } = require('node:child_process');
+  const run = spawn(process.execPath, [process.argv[1]], { stdio: 'pipe', detached: process.platform !== 'win32' });
+  console.log('pid ' + run.pid);
+  run.stdout.pipe(process.stdout);
+  run.stderr.pipe(process.stderr);
+`;
+
+/** Does the process still run? Signal 0 only asks. */
+const runs = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    if (e.code !== 'ESRCH') throw e;
+    return false;
+  }
+};
+
+test('the start and its demo end when the program that started them is killed hard', { timeout: 60_000 }, async (t) => {
+  const starter = spawn(process.execPath, ['-e', STARTER, fileURLToPath(new URL('../e2e/setup.mjs', import.meta.url))], { env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_E2E_PORT: '' } });
+  let pid;
+  t.after(() => {
+    starter.kill('SIGKILL');
+    // The script this test started, when it did not end by itself; its demo ends with it.
+    if (pid && runs(pid)) process.kill(pid, 'SIGKILL');
+  });
+  let out = '';
+  starter.stdout.on('data', (d) => (out += d));
+  while (!LISTENING.test(out) && starter.exitCode === null) await sleep(50);
+  pid = Number(/^pid (\d+)$/m.exec(out)[1]);
+  const port = Number(LISTENING.exec(out).groups.agent_board_e2e_found);
+  assert.deepEqual([runs(pid), await answers(port)], [true, true]);
+  starter.kill('SIGKILL');
+  for (let i = 0; i < 100 && (runs(pid) || (await answers(port))); i++) await sleep(50);
+  assert.deepEqual([runs(pid), await answers(port)], [false, false]);
 });
 
 test('every worker gets the port the demo said it has', async (t) => {
