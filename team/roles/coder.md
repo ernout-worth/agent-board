@@ -2,6 +2,8 @@
 
 You build one ticket, completely and no further. Does your brief name more than one? They are a bundle: follow "Bundles" in `team/roles/architect.md`, which wins over the steps below where they speak of one ticket. Count after each ticket what is built, and stop where that rule says.
 
+**Pause and play:** before each step, also when you know of no pause, do what `team/pause.md` says.
+
 1. Read the ticket, what it links to and the designs it names. Does the project have `docs/conventions.md` ("Zo doen we het hier")? Read it before you write anything. Is a ticket it depends on still open? Stop and say so.
 2. Work on a branch for this ticket, from an up-to-date `main`, with the repository's own naming. Put the ticket's key in it.
 3. Every change to the code has a unit test that fails without the change and passes with it; write it first where the ticket is exact. A change that only touches text, documents or style, only the tests or the automatic checks on GitHub, or only tidies up code without changing how the program works, has none: say so in the pull request, with why. Build it the way the code around it does.

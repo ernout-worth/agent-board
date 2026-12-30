@@ -600,6 +600,15 @@ export function demoProject() {
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
     fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
+    // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
+    // and Greenhouse; at the other projects nobody is at work. The demo plays the lead 20 seconds after Play.
+    withTeam(id, pause) {
+      if (!pause.paused) return { ...pause, playWaits: Boolean(pause.changedAt) && Date.now() - Date.parse(pause.changedAt) < 20_000, notes: [], unread: [] };
+      const still = process.env.AGENT_BOARD_DEMO_STILL === '1';
+      const agents = id === SHOP.id ? ['DEMO-2: Sign-in page', 'DEMO-5: Search in orders'] : id === quiet.project.id ? ['PLANT-1: Water the seedlings', 'Review of PR #7'] : [];
+      const at = agents.map((title, i) => ({ id: `local_pause${i}`, title, link: `claude://claude.ai/epitaxy/local_pause${i}` })).filter((_, i) => still || Date.now() - Date.parse(pause.since) < 20_000 * (i + 1));
+      return { ...pause, stands: at.length ? { kind: 'work', at } : { kind: 'still' }, notes: [], unread: [] };
+    },
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
