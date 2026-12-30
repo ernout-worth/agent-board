@@ -42,7 +42,7 @@ import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { createSwitches, noteSent, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
-import { createPauses } from './src/pause.mjs';
+import { createPauses, pauseWithTeam } from './src/pause.mjs';
 import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, setAutoMerge } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
@@ -262,7 +262,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
     auto,
-    pause,
+    pause: demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,

@@ -2,11 +2,12 @@
 // purpose: no role may write there. Only a click of the user on the page pauses or plays: there is no command for it.
 // The server reads the files at the start and keeps the state itself after that. In doubt a project is on pause: a file
 // that is there and can't be read or is not right, and one that is changed or removed outside the board while it runs.
-import { lstat, mkdir } from 'node:fs/promises';
+import { lstat, mkdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { lineUp } from './auto.mjs';
 import { Refused } from './requests.mjs';
-import { readJsonFile, saveJson } from './store.mjs';
+import { readJsonDir, readJsonFile, saveJson } from './store.mjs';
+import { QUIET_AFTER } from './local.mjs';
 
 const dirOf = (root, id) => join(root, 'data', id, 'auto-merge');
 const fileOf = (root, id) => join(dirOf(root, id), 'pause.json');
@@ -132,3 +133,72 @@ export function createPauses({ root, demo = false, now = () => new Date() }) {
     }),
   };
 }
+
+// After AB-237: the notes of the agents that wait, and the Play the lead has taken. Both outside the folder of the
+// switches, since the team writes them.
+
+const notesDir = (root, id) => join(root, 'data', id, 'waiting-for-play');
+const takenFile = (root, id) => join(root, 'data', id, 'play-taken.json');
+const NOTE = /^local_[A-Za-z0-9-]+\.json$/;
+export const STEP_MAX = 160;
+
+/** The next step of a session that waits; one per session, the newest counts. `session` is what `chatOf` gave. */
+export async function writeNote(root, id, { session, step, at = new Date().toISOString() }) {
+  await mkdir(notesDir(root, id), { recursive: true });
+  await saveJson(join(notesDir(root, id), `${session}.json`), { session, step: step.replace(/\s+/g, ' ').trim().slice(0, STEP_MAX), at });
+}
+
+export const removeNote = (root, id, session) => unlink(join(notesDir(root, id), `${session}.json`)).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+
+/** The notes, oldest first, and a line in `unread` for each file that could not be read. */
+export async function readNotes(root, id) {
+  const unread = [];
+  const found = await readJsonDir(notesDir(root, id), {
+    match: NOTE,
+    check: (v) => (typeof v?.session === 'string' && typeof v.step === 'string' ? null : 'does not say "session" and "step"'),
+    line: (name, why) => `The board can’t read data/${id}/waiting-for-play/${name} (it ${why}).`,
+    unread,
+  });
+  return { notes: found.map((f) => f.value).sort((a, b) => String(a.at).localeCompare(String(b.at))), unread };
+}
+
+/** The Play the lead has taken: the `changedAt` of the pause file at that time, or null. */
+export async function readPlayTaken(root, id) {
+  const unread = [];
+  const value = await readJsonFile(takenFile(root, id), { check: (v) => (typeof v?.changedAt === 'string' ? null : 'does not say "changedAt"'), line: (name, why) => `The board can’t read data/${id}/play-taken.json (it ${why}).`, unread });
+  return { changedAt: value?.changedAt ?? null, unread };
+}
+
+export async function savePlayTaken(root, id, changedAt) {
+  await mkdir(join(root, 'data', id), { recursive: true });
+  await saveJson(takenFile(root, id), { changedAt });
+}
+
+/** Whether a Play still waits for the lead: the project plays, was played after a pause, and that Play was not taken. */
+export const playWaits = (pause, takenAt) => Boolean(!pause.paused && pause.changedAt && pause.changedAt !== takenAt);
+
+/**
+ * Who is still at work on a project that is on pause. `inTurn` are the sessions of `workByProject`; one that went silent
+ * only counts when it was still active shortly before the pause. Never "still" when something could hide a session.
+ */
+export function standOf({ inTurn = [], found, unreadAt = 0 }, pause) {
+  const since = pause.since ? Date.parse(pause.since) - QUIET_AFTER : 0;
+  if (!found) return { kind: 'unknown', why: 'the sessions on this computer could not be read' };
+  const at = inTurn.filter((s) => s.state === 'work');
+  if (at.length) return { kind: 'work', at: at.map(({ id, title, link }) => ({ id, title, link })) };
+  const silent = inTurn.filter((s) => s.state === 'silent' && s.lastActivityAt >= since);
+  if (silent.length) return { kind: 'unknown', why: `${silent.map((s) => s.title).join(', ')} went silent without ending its turn` };
+  if (unreadAt && unreadAt >= since) return { kind: 'unknown', why: 'a session file could not be read' };
+  return { kind: 'still' };
+}
+
+/**
+ * What the page and `status` add to the pause: on pause who is at work (`stands`), after Play whether the lead still has
+ * to take it (`playWaits`), and in both the notes and what could not be read of them.
+ */
+export async function pauseWithTeam(root, id, pause, sessions) {
+  const [{ notes, unread }, taken] = await Promise.all([readNotes(root, id), readPlayTaken(root, id)]);
+  const about = pause.paused ? { stands: standOf(sessions, pause) } : { playWaits: playWaits(pause, taken.changedAt) };
+  return { ...pause, ...about, notes, unread: [...unread, ...taken.unread] };
+}
+

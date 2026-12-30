@@ -79,6 +79,7 @@ function drawTabs(r) {
   drawRow('subtabs', rows.second);
 }
 
+let pausedHtml = '';
 function render() {
   const r = route();
   // Before the returns below: a page that is still being read must not keep the place of an earlier click.
@@ -89,7 +90,9 @@ function render() {
   const projectLink = (p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}</a>`;
   drawRow('projects', overview + state.projects.map((p) => (p.id === open?.id ? pauseTabHtml(projectLink(p), open) : projectLink(p))).join(''));
   drawTabs(r);
-  $('paused').innerHTML = pauseLineHtml(open);
+  // Only when it changed: a redraw would take the keyboard from a link or the Copy button in it.
+  const line = pauseLineHtml(open);
+  if (line !== pausedHtml) $('paused').innerHTML = pausedHtml = line;
   renderSync();
   drawMerged(r);
   if (r.overview) return drawOverview();
@@ -228,14 +231,16 @@ $('view').addEventListener(
   true,
 );
 $('view').addEventListener('click', wantSpot);
-// A copied line (the commands under /team) is on Home and on Specs.
-$('view').addEventListener('click', async (e) => {
-  const copy = e.target.closest('[data-copy]');
-  if (!copy) return;
-  await navigator.clipboard.writeText(copy.dataset.copy);
-  copy.textContent = 'Copied';
-  setTimeout(() => (copy.textContent = 'Copy'), 1500);
-});
+// A copied line (the commands under /team) is on Home, on Specs and under the tabs after Play.
+for (const id of ['view', 'paused']) {
+  $(id).addEventListener('click', async (e) => {
+    const copy = e.target.closest('[data-copy]');
+    if (!copy) return;
+    await navigator.clipboard.writeText(copy.dataset.copy);
+    copy.textContent = 'Copied';
+    setTimeout(() => (copy.textContent = 'Copy'), 1500);
+  });
+}
 $('refresh').addEventListener('click', async (e) => {
   e.target.disabled = true;
   $('sync').textContent = 'Reading GitHub…';
