@@ -212,6 +212,7 @@ const PLAN_PARTS = {
   security: ['demo', (p) => has(p.home, 'Security: Returns')],
   outcomes: ['demo', (p) => has(p.home, 'class="plain outcomes"')],
   lookback: ['demo', (p) => has(p.home, 'Demo look-back.')],
+  keys: null,
 };
 const BRIEF_PARTS = {
   slug: ['demo', (p) => has(p.home, 'data-fold-id="home/brief-returns"')],

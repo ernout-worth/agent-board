@@ -1,6 +1,7 @@
 // The panel of a ticket: the pull request, the review report, and Your decision with its buttons.
 import { aboutHtml } from './about.js';
 import { answerParams, answerSaving, briefHtml, justAnswered } from './brief-view.js';
+import { epicLineHtml } from './board-view.js';
 import { MERGED_HERE, attemptText, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml, starsHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
@@ -383,6 +384,7 @@ export function ticketHtml(current, d, r) {
       <h2 id="panel-title">${esc(card.name)}</h2>
       ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
       ${card.stars ? `<p>${starsHtml(card.stars)}</p>` : ''}
+      ${epicLineHtml(d, r, card.epic)}
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
     ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
