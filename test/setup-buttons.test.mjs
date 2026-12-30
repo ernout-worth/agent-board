@@ -1,7 +1,7 @@
 // The buttons of "Set up" at the foot of Home (AB-214): a role on or off, "later", "not needed" and "put back". Invented data only.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { saveProjects, turnRole } from '../src/setup.mjs';
 import { board } from './board-on-fake.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const OTHER = { id: 'q', name: 'Other', code: 'Q2AB', repo: 'o/q', roles: ['security'] };
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
@@ -197,7 +198,7 @@ test('a document that says None is marked so for the page, and an answer is take
 /** A folder with a config.json of its own, for `turnRole` without a server. */
 async function folder(t, list) {
   const root = await mkdtemp(join(tmpdir(), 'ab-turn-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => removeTempDir(root));
   const file = join(root, 'config.json');
   await writeFile(file, JSON.stringify({ projects: list }));
   return { root, file, list: async () => (await json(file)).projects };
