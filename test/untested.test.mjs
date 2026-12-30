@@ -331,3 +331,32 @@ test('locks', () => chmodSync(${JSON.stringify(tmp.env.TMPDIR)}, 0o500));
   assert.ok(left && out.includes(join(tmp.env.TMPDIR, left)), out);
   assert.match(out, /You can remove it yourself\./);
 });
+
+/** The command as a program of its own, started with `spy` in it: what it does with `os.setPriority`. */
+function withPriority(dir, spy, start = []) {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const code = `import os from 'node:os'; import { syncBuiltinESMExports } from 'node:module'; ${spy}; syncBuiltinESMExports();`;
+  const [program, ...args] = [...start, process.execPath, '--import', `data:text/javascript,${encodeURIComponent(code)}`, fileURLToPath(new URL('./untested.mjs', import.meta.url))];
+  // It throws when the command ends with another code than 0.
+  return execFileSync(program, args, { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+}
+
+// `nice` stops at the lowest priority there is: 20 on macOS, 19 on Linux. Windows has no `nice`.
+const has20 = process.platform !== 'win32' && execFileSync('nice', ['-n', '40', process.execPath, '-p', "require('node:os').getPriority()"], { encoding: 'utf8' }).trim() === '20';
+
+test('a run at the lowest priority gives its summary, and never asks for more than 19', { timeout: 110_000, skip: !has20 && 'this system has no priority 20' }, async (t) => {
+  const dir = await project(t);
+  const asked = join(dir, 'data', 'asked.txt');
+  const out = withPriority(dir, `import { appendFileSync } from 'node:fs'; const set = os.setPriority; os.setPriority = (pid, n) => { appendFileSync(${JSON.stringify(asked)}, n + '\\n'); set(pid, n); }`, ['nice', '-n', '40']);
+  assert.match(out, /changed lines of code: \d+ noticed/);
+  const values = (await readFile(asked, 'utf8')).trim().split('\n').map(Number);
+  assert.deepEqual([...new Set(values)], [19]);
+});
+
+test('a priority that can’t be set does not stop the run', { timeout: 110_000 }, async (t) => {
+  const dir = await project(t);
+  const out = withPriority(dir, "os.setPriority = () => { throw Object.assign(new Error('not allowed'), { code: 'ERR_SYSTEM_ERROR', info: { code: 'EPERM' } }); }");
+  assert.match(out, /changed lines of code: \d+ noticed/);
+  assert.match(out, /src\/shop\.mjs:3 {2}if \(n > 10\) sum -= 1;/);
+});
