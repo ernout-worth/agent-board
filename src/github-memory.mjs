@@ -3,7 +3,7 @@
 // after a restart while the first new one runs; that file never takes the place of a reading (AB-265).
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { externalRefs } from './board.mjs';
+import { externalRefs, rememberChecks } from './board.mjs';
 import { readChanged, readExternal, readMark, readRepo } from './github.mjs';
 import { readFiles, readGitHub } from './project.mjs';
 import { readJsonFile, saveJson } from './store.mjs';
@@ -14,7 +14,7 @@ export const REFRESH_GAP = 60_000;
 /** GitHub's own times are compared, with room for what it lists a moment late. */
 const OVERLAP = 5 * 60_000;
 /** The form of the saved reading. Change it when what `read` gives changes: a file in another form is ignored. */
-export const FORM = 2;
+export const FORM = 3;
 /** The least time between two saves of one project. */
 export const SAVE_GAP = 60_000;
 
@@ -80,8 +80,8 @@ export function createMemory({ root = null, now = Date.now } = {}) {
     const { id, repo, account } = project;
     if (!repo) return readGitHub(project);
     let old = kept.get(id);
-    const before = old?.refreshedAt;
-    const again = refresh && !(now() - before < REFRESH_GAP);
+    const refreshed = old?.refreshedAt;
+    const again = refresh && !(now() - refreshed < REFRESH_GAP);
     if (old && (again || old.repo !== repo || old.account !== account || now() - old.fullAt >= FULL_EVERY)) old = null;
     // The mark comes first: a commit that lands while the files are read is then seen next time.
     const mark = await readMark(repo, account, old?.mark?.etag);
@@ -89,9 +89,13 @@ export function createMemory({ root = null, now = Date.now } = {}) {
     const lists = await readLists(project, old);
     const { complete, ...files } = same ? { ...old.files, complete: true } : await readFiles(project);
     const issues = [...lists.issues.values()].sort(byCreated);
+    // Not from `old`: that is empty when everything is read again. After a restart the saved reading still says it.
+    const known = kept.get(id);
+    const before = known?.repo === repo ? [...known.prs.values()] : (await last(project))?.data.prs;
+    lists.prs = numbered(rememberChecks([...lists.prs.values()], before));
     const prs = [...lists.prs.values()].sort((a, b) => byCreated(b, a));
     const external = await readExternal(externalRefs(issues, repo), account);
-    kept.set(id, { repo, account, ...lists, files, mark: !complete ? null : same ? old.mark : mark, refreshedAt: again ? now() : before });
+    kept.set(id, { repo, account, ...lists, files, mark: !complete ? null : same ? old.mark : mark, refreshedAt: again ? now() : refreshed });
     const data = { issues, prs, isPrivate: lists.isPrivate, main: lists.main, ...files, external };
     await save(project, data);
     return data;

@@ -3,6 +3,7 @@
 import { isFeedback, isLoneFeedback, isTicket } from './feedback.mjs';
 import { isIdea, isLoneIdea } from './ideas.mjs';
 import { mapWithModules, partsOf } from '../public/parts.js';
+import { sinceText } from '../public/shared.js';
 import { roleOf } from './session-titles.mjs';
 import { starsOf } from './stars.mjs';
 import { briefTurn, ticketTurn } from './turns.mjs';
@@ -151,6 +152,66 @@ export function checksState(checks = []) {
   return 'pass';
 }
 
+/** How long after a test run on this computer its check can still come. */
+const CHECK_COMES_MS = 5 * 60_000;
+const HOUR_MS = 60 * 60_000;
+/** How long a pull request stays quiet while nothing is known of its checks, and while they run. */
+const NOTHING_HOURS = 1;
+const RUNNING_HOURS = 3;
+/** How many of the newest other pull requests say whether a project gets checks. */
+const RECENT_PRS = 10;
+
+/** The pull requests of a new reading, where an open one keeps that an earlier commit of it had checks: GitHub is only asked for the newest. */
+export function rememberChecks(prs, before = []) {
+  const had = new Set(before.filter((p) => p.hadChecks || p.checks?.length).map((p) => p.number));
+  return prs.map((p) => (p.state === 'OPEN' && had.has(p.number) ? { ...p, hadChecks: true } : p));
+}
+
+/**
+ * What an open pull request waits for before its checks are done (AB-275): { text, over }, or null when they are done, one fails, or the
+ * project never gets any. `over`: it lasts so long, or nobody can tell since when, that the user is asked all the same. `runs` are the
+ * test runs on this computer (src/test-runs.mjs). One counts only when its folder held this commit and nothing else, and it is
+ * only ever a reason to wait: what passed is for GitHub to say. `waitsLater` decides with this whether the user is asked.
+ */
+export function checksWaitOf(pr, { prs = [], runs = [], now = Date.now() } = {}) {
+  const state = checksState(pr.checks);
+  if (pr.state !== 'OPEN' || state === 'pass' || state === 'fail') return null;
+  // A time that is still to come is as good as one that can't be read: it would wait for ever.
+  const read = (time) => { const at = Date.parse(time ?? ''); return at <= now + CHECK_COMES_MS ? at : NaN; };
+  const lasts = (at) => { const n = Math.floor((now - at) / HOUR_MS); return `${n} hour${n === 1 ? '' : 's'}`; };
+  const isOver = (at, hours) => !(now - at < hours * HOUR_MS);
+  const UNKNOWN = 'The board can’t tell since when.';
+  const mine = runs.filter((r) => r.clean === true && r.commit === pr.headSha);
+  const going = mine.filter((r) => r.state === 'goes').map((r) => read(r.since));
+
+  if (state === 'running') {
+    // A check that has not started yet has no time of its own.
+    const since = Math.min(...pr.checks.filter((c) => checksState([c]) === 'running').map((c) => read(c.since ?? c.startedAt ?? pr.committedAt)), ...going);
+    if (Number.isNaN(since)) return { over: true, text: `The checks are still running. ${UNKNOWN}` };
+    return isOver(since, RUNNING_HOURS) ? { over: true, text: `The checks are still running, after ${lasts(since)}.` } : { over: false, text: `The checks are still running, since ${sinceText(since, now)}.` };
+  }
+  if (going.length) {
+    const since = Math.min(...going);
+    if (Number.isNaN(since)) return { over: true, text: `The tests run on this computer. ${UNKNOWN}` };
+    return isOver(since, RUNNING_HOURS) ? { over: true, text: `The tests run on this computer, for ${lasts(since)} now.` } : { over: false, text: `The tests run on this computer since ${sinceText(since, now)}.` };
+  }
+  // Its program is still there, so it gets its turn: no limit.
+  if (mine.some((r) => r.state === 'waits')) return { over: false, text: 'The tests wait for their turn on this computer.' };
+
+  const recent = prs.filter((p) => p.number !== pr.number).sort((a, b) => b.number - a.number).slice(0, RECENT_PRS);
+  if (!pr.hadChecks && !recent.some((p) => p.checks?.length)) return null;
+  // Of one that was cut off without a word, its end is only when another run found it gone (`tidy`): its start counts.
+  const endOf = (r) => (r.state === 'cut' && !r.signal ? null : r.endedAt);
+  const done = mine.map((r) => ({ cut: r.state === 'cut', at: read(endOf(r) ?? r.since ?? r.askedAt) }));
+  const last = done.find((r) => Number.isNaN(r.at)) ?? done.sort((a, b) => b.at - a.at)[0];
+  const since = last ? last.at : read(pr.committedAt);
+  const over = isOver(since, NOTHING_HOURS);
+  const known = !Number.isNaN(since);
+  const here = last?.cut ? 'The tests on this computer were cut off' : last && !(now - since < CHECK_COMES_MS) ? `The tests on this computer ended${known ? ` at ${sinceText(since, now)}` : ''}` : null;
+  if (!over) return { over, text: here ? `${here}, and no check has reported since.` : 'The checks on the newest commit have not reported yet.' };
+  return { over, text: `${here ? `${here}. No check has reported` : 'No check has reported on the newest commit'}${known ? ` for ${lasts(since)}.` : `. ${UNKNOWN}`}` };
+}
+
 /** A report only counts for the commit it was written about. */
 export const reportIsCurrent = (report, pr) => Boolean(report && pr && report.headSha === pr.headSha);
 
@@ -263,7 +324,7 @@ export const sensitiveSays = (issue) => ticketSays(issue).sensitive;
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
 export const isSensitive = (issue) => sensitiveSays(issue) === 'yes';
 
-export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, mapText = null, securityRole = false, memory = {} }) {
+export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, testRuns = [], mapText = null, securityRole = false, memory = {} }) {
   const about = mapWithModules(mapText);
   // Where the reviewer and the security specialist of a pull request are, and whether their report came out of their own folder. Only there when there is something to say.
   const reviewOf = (pr) => ({
@@ -483,6 +544,11 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const noneSays = open.length && open.every((c) => c.sensitiveUnsaid) ? open.length : 0;
   for (const c of cards) if (c.sensitiveUnsaid && !noneSays) c.unsaidMark = true;
   holdTogether(cards, startKeysOf);
+  // Before the turns: who has it goes by this too.
+  for (const card of cards) {
+    const wait = card.pr && checksWaitOf(card.pr, { prs, runs: testRuns, now });
+    if (wait) card.checksWait = wait;
+  }
   // A brief has its turn already. A card of an issue with the label `brief` and no brief file gets none named.
   for (const card of cards) card.turn ??= ticketTurn(card, { read: found });
 

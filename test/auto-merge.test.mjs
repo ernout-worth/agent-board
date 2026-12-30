@@ -83,7 +83,7 @@ const ALONE = [
   ['no-report', 'There is no review report yet.', { report: null }],
   ['old-report', 'The report is about an older commit. The newest one needs a review first.', { report: reviewed({ headSha: OLD }) }],
   ['checks-fail', 'A check fails.', { pr: { checks: [run('FAILURE')] } }],
-  ['checks-running', 'The checks are still running.', { pr: { checks: [run('IN_PROGRESS')] } }],
+  ['checks-running', 'The checks are still running. The board can’t tell since when.', { pr: { checks: [run('IN_PROGRESS')] } }],
   ['no-checks', 'No checks ran on this PR.', { pr: { checks: [] } }],
   ['checks-skipped', 'None of its checks ran.', { pr: { checks: [run('SKIPPED'), { name: 'lint', result: 'NEUTRAL' }] } }],
   ['conflict', 'The PR conflicts with the branch it goes into.', { pr: { mergeable: 'CONFLICTING' } }],
@@ -177,7 +177,7 @@ test('the advice of the lead to merge something else first stops it', () => {
 test('everything that holds the button holds the board too, with the same sentence, and nothing else holds the button', () => {
   for (const [id, text, over] of ALONE) {
     const card = cardOf(over);
-    const button = mergeBlocks(card.pr, card.report, card.fix);
+    const button = mergeBlocks(card.pr, card.report, card.fix, card.checksWait);
     assert.deepEqual(autoMergeBlocks(card).slice(0, button.length).map((b) => b.text), button);
     const holds = ['merged', 'closed', 'draft', 'no-report', 'old-report', 'checks-fail', 'checks-running', 'no-checks', 'conflict', 'fix'].includes(id);
     assert.deepEqual(button, holds ? [text] : [], id);

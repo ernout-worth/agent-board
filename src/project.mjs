@@ -1,7 +1,7 @@
 // Reads everything about one project and turns it into a board. Used by the server and by team.mjs.
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildBoard, externalRefs, ticketSays, withFoundEpics } from './board.mjs';
+import { buildBoard, externalRefs, rememberChecks, ticketSays, withFoundEpics } from './board.mjs';
 import { readExternal, readDocsAndFolder, readMapFile, readMapFolder, readReadme, readReleases, readRepo } from './github.mjs';
 import { piecesOf, withPieces } from './map-files.mjs';
 import { readAnswers, readApprovals } from './answers.mjs';
@@ -27,6 +27,8 @@ import { autoMergeBlocks, mainBlock } from './actions.mjs';
 import { applyOwnTickets, readOwnTickets } from './own-tickets.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
+import { readRuns } from './test-runs.mjs';
+import { createMemory } from './github-memory.mjs';
 
 const readSettings = async (root) => JSON.parse(await readFile(join(root, 'team', 'settings.json'), 'utf8'));
 
@@ -169,11 +171,13 @@ export async function readLocal(project, root, projects = [project]) {
     readIdeaRequests(root, project.id, unread.ideas)]);
   const [tests, found] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs)]);
   const outcomes = outcomeProblems(plans);
+  // `status` names a run that can't be read itself (`runsText`), so that line is only for the page.
+  const { runs: testRuns, unread: runsUnread } = await readRuns(root, project.id);
   // Every file of data/ that could not be read. The fix requests, own tickets and attempts are read, and named, by `autoFix`.
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...outcomes, ...waitNotices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices], waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 /**
@@ -209,6 +213,8 @@ export async function buildWithReports({ project, root, gh, local, memory = {}, 
 
 export async function readProject(project, root, { setup = false, projects } = {}) {
   const [gh, local, auto, pause] = await Promise.all([readGitHub(project), readLocal(project, root, projects), readSwitches(root, project.id), readPause(root, project.id)]);
+  // The page knows from its last reading which pull requests had checks on an earlier commit.
+  gh.prs = rememberChecks(gh.prs, (await createMemory({ root }).last(project))?.data.prs);
   const remembered = await readRemembered(root, project.id, gh.issues);
   const board = await buildWithReports({ project, root, gh, local, memory: remembered.tickets });
   const blocked = local.problems.length > 0 || !local.found;
