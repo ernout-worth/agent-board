@@ -103,6 +103,14 @@ test('the choice of a review with one important point stands in the first screen
 test('after "Fix selected" the panel keeps its form, and after "Withdraw" the points are back, each time with the keyboard on "Your decision"', async ({ page }, info) => {
   // One size after the other: the demo server keeps a request until it is withdrawn. No test merges DEMO-4: its checks run and it conflicts.
   test.skip(info.project.name !== 'wide', 'Both widths are walked here.');
+  // DEMO-4 is advised to wait for DEMO-3 until another test has merged that one on the shared demo server, and advised to
+  // wait its tag is grey (D206). This test is about the form and the keyboard, so it reads the demo without the advice.
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    delete json.cards.find((c) => c.pr?.number === 424).advisedWait;
+    await route.fulfill({ response, json });
+  });
   await page.goto('/#/demo/board/4');
   const heading = page.getByRole('heading', { name: 'Your decision' });
   for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
