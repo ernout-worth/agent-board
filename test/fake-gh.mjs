@@ -1,7 +1,13 @@
 // A stand-in for the GitHub CLI, for tests: invented answers, and a log of every call it got. Nothing goes to GitHub.
-import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+/** The calls in `log`, up to the last line end: a stand-in may be adding the next line at this moment. */
+const callsIn = async (log) => (await readFile(log, 'utf8').catch(() => '')).split('\n').slice(0, -1).filter(Boolean).map((l) => JSON.parse(l));
+
+/** Puts `text` in `file` in one step: a stand-in that reads it now gets all of the old text or all of the new. */
+const swap = async (file, text) => (await writeFile(`${file}.set`, text), rename(`${file}.set`, file));
 
 /** Makes a folder with a `gh` in it. Put `bin` first on PATH. `isPrivate` is what the repository "says", `map` the error on the question for docs/map.md (a 404: there is none). `security` is the text of docs/security.md and `baselines` that of docs/security-baselines.md, each `{ error }` for a question that fails; without it there is none. `calls()` gives the arguments of every call. */
 export async function fakeGh({ isPrivate, map = 'HTTP 404', issues = [], prs = [], head = '', security = null, baselines = null }) {
@@ -20,7 +26,7 @@ export async function fakeGh({ isPrivate, map = 'HTTP 404', issues = [], prs = [
   return {
     bin,
     path: `${bin}:${process.env.PATH}`,
-    calls: async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l)),
+    calls: () => callsIn(log),
   };
 }
 
@@ -48,12 +54,12 @@ export async function fakeGitHub(start = {}) {
   await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
   await writeFile(join(bin, 'gh'), `#!${process.execPath}\nimport(${JSON.stringify(import.meta.url)}).then((m) => m.answer(${JSON.stringify(state)}, ${JSON.stringify(log)}));\n`);
   await chmod(join(bin, 'gh'), 0o755);
-  const calls = async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const calls = () => callsIn(log);
   return {
     bin,
     path: `${bin}:${process.env.PATH}`,
     state: now,
-    set: async (more) => (Object.assign(now, more), write()),
+    set: async (more) => (Object.assign(now, more), swap(state, JSON.stringify(now))),
     calls,
     counted: async () => (await calls()).filter((c) => c.counts),
   };
