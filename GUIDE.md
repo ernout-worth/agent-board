@@ -204,7 +204,7 @@ Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or 
 
 ## Decide
 
-In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** still says **Coming later**, so merging stays your click. In the demo you can turn it on and see what it will do: a card in that column then says **Goes by itself** or **Held**. **Held** means the board leaves that merge to you, and the ticket says why, above **Your decision**: for example an open question, also one you answered, or a ticket that is sensitive or doesn't say whether it is. The merge button keeps working as always.
+In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** lets the board merge by itself what is reviewed, has passed its checks and leaves nothing for you to decide. On your own projects it can't be turned on yet and says **Coming later**, so merging stays your click. In the demo you can try it: a card in that column then says **Goes by itself** or **Held**. One that goes by itself is merged within a minute or so, one at a time, and says **Merged by the board** in Done. **Held** means the board leaves that merge to you, and the ticket says why, above **Your decision**: for example an open question, also one you answered, or a ticket that is sensitive or doesn't say whether it is. The merge button keeps working as always.
 
 With **Pause**, the two bars in the tab of the open project or the button on Overview, you stop a project: from then on nothing new starts there and the board sends nothing back by itself, while what an agent is doing it finishes. What you choose is kept, and you can still merge. Under the tabs you see who is **finishing** their step, and then that the project **stands still**: nobody is at work. **Can't tell** means the board does not know. It only sees sessions on this computer. **Play**, the triangle in the same place, lets everything go on with the switches as they stood, and only you press these two buttons.
 
@@ -293,7 +293,7 @@ On **Context, Specs** you can do the same with a decision. Under "Why it is buil
 
 ## What protects you
 
-- Agents don't merge. Only your click does.
+- Agents don't merge. Only your click does. With **Auto-merge** on, the board does it too, but that switch can't be turned on yet on your own projects.
 - Nothing goes to GitHub without your yes.
 - The board only merges reviewed work whose checks pass.
 - Removing a project from the board deletes nothing.
