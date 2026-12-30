@@ -7,12 +7,14 @@ import { run, SHA, ready, finding, report, running, until, rounds, reasons } fro
 import { click, later, sleep } from './board-on-fake.mjs';
 
 test('at most one per project per look, the lowest number first', async (t) => {
-  const b = await running(t, { start: ready(6, 5), refreshSeconds: 4 });
-  await until(async () => (await b.tried(5))?.result === 'merged', 'the first merge');
-  await sleep(1500);
-  assert.deepEqual((await b.merges()).map((a) => a[2]), ['5']);
-  await until(async () => (await b.tried(6))?.result === 'merged', 'the second merge');
-  assert.deepEqual((await b.merges()).map((a) => a[2]), ['5', '6']);
+  // One look only: the next one is far away.
+  const one = await running(t, { start: ready(6, 5), refreshSeconds: 600 });
+  await until(async () => (await one.tried(5))?.result === 'merged', 'the first merge');
+  await sleep(2500);
+  assert.deepEqual((await one.merges()).map((a) => a[2]), ['5']);
+  const more = await running(t, { start: ready(6, 5) });
+  await until(async () => (await more.tried(6))?.result === 'merged', 'the second merge');
+  assert.deepEqual((await more.merges()).map((a) => a[2]), ['5', '6']);
 });
 
 test('a click on the button and the timer at the same moment give one merge', async (t) => {
