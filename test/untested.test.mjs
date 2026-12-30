@@ -1,7 +1,7 @@
 // `npm run untested`, on a small invented project.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -61,7 +61,16 @@ async function snapshot(dir) {
 }
 
 const lines = (list) => list.map((l) => l.line);
-const copies = async () => (await readdir(tmpdir())).filter((n) => /^untested-(?!project-)/.test(n));
+
+/**
+ * A temporary folder for one test alone, so the copy of a run that goes on next to it is not taken for one it left behind.
+ * `env` points the command there, and `copies` are the copies that are in it. Its name is one of a project of these tests.
+ */
+async function ownTmp(t) {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'untested-project-tmp-')));
+  t.after(() => removeTempDir(dir));
+  return { env: { TMPDIR: dir, TEMP: dir, TMP: dir }, copies: () => readdirSync(dir).filter((n) => n.startsWith('untested-')) };
+}
 
 test('a line with a test is not named, one without is, and one that cannot be taken out is skipped', { timeout: 110_000 }, async (t) => {
   const dir = await project(t);
@@ -82,13 +91,18 @@ test('a line with a test is not named, one without is, and one that cannot be ta
 test('a command that is stopped halfway leaves the work folder as it was, and no copy behind', { timeout: 110_000 }, async (t) => {
   const dir = await project(t);
   const before = await snapshot(dir);
-  const had = await copies();
+  const tmp = await ownTmp(t);
+  // The command runs in this process, so the folder is set here; the tests of a file run one after the other.
+  const had = Object.keys(tmp.env).map((name) => [name, process.env[name]]);
+  t.after(() => had.forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value))));
+  Object.assign(process.env, tmp.env);
   const stop = new AbortController();
-  let told = 0;
-  const r = await untested({ dir, base: 'main', jobs: 1, signal: stop.signal, log: (l) => /src\/shop\.mjs:\d+/.test(l) && ++told === 1 && stop.abort() });
+  let during;
+  const r = await untested({ dir, base: 'main', jobs: 1, signal: stop.signal, log: (l) => /src\/shop\.mjs:\d+/.test(l) && !during && ((during = tmp.copies()), stop.abort()) });
   assert.ok(r.notLooked.length > 0);
   assert.deepEqual(await snapshot(dir), before);
-  assert.deepEqual((await copies()).filter((c) => !had.includes(c)), []);
+  assert.equal(during?.length, 1, 'the copy was made in the folder of this test');
+  assert.deepEqual(tmp.copies(), []);
 });
 
 test('when the time is up it says how many lines it did not look at, and never that all is well', { timeout: 110_000 }, async (t) => {
@@ -160,23 +174,27 @@ for (const sent of ['SIGINT', 'SIGHUP']) test(`the command looks at the folder i
   const slow = "import { test } from 'node:test';\nimport '../src/shop.mjs';\ntest('slow', () => new Promise((done) => setTimeout(done, 1500)));\n";
   const dir = await project(t, { 'test/slow.test.mjs': slow });
   const before = await snapshot(dir);
-  const had = await copies();
-  const env = { ...process.env };
+  const tmp = await ownTmp(t);
+  const env = { ...process.env, ...tmp.env };
   delete env.NODE_TEST_CONTEXT;
   const run = spawn(process.execPath, [fileURLToPath(new URL('./untested.mjs', import.meta.url))], { cwd: dir, env });
   t.after(() => run.kill('SIGKILL'));
   let out = '';
   let told = '';
+  let during;
   run.stdout.on('data', (c) => (out += c));
   run.stderr.on('data', (c) => {
     told += c;
-    if (/shop\.mjs:\d+/.test(told)) run.kill(sent);
+    if (!/shop\.mjs:\d+/.test(told)) return;
+    during ??= tmp.copies();
+    run.kill(sent);
   });
   const code = await new Promise((done) => run.on('close', done));
   assert.equal(code, 0, told);
   assert.match(out, /\d+ lines were not looked at/);
   assert.deepEqual(await snapshot(dir), before);
-  assert.deepEqual((await copies()).filter((c) => !had.includes(c)), []);
+  assert.equal(during?.length, 1, 'the copy was made in the folder of this test');
+  assert.deepEqual(tmp.copies(), []);
 });
 
 // A test file that takes a while and notices nothing, whatever is taken out.
