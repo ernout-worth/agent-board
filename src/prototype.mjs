@@ -349,12 +349,39 @@ const ticketOf = (i) => {
   return { number: i.number, key, name, url: i.url, open: i.state === 'OPEN' };
 };
 
+/**
+ * Since when each story of `stories` (version `n`) is gone: { id: createdAt of the version that first said so }. Only
+ * told when a saved version before that one still had the story: else the board does not know when it went.
+ */
+async function goneSince(root, id, { n, stories }) {
+  const gone = stories.epics.flatMap((e) => e.stories).filter((s) => s.gone).map((s) => s.id);
+  if (!gone.length) return {};
+  const dir = storiesDir(root, id);
+  const ports = portsOf(await boardPortOf(root));
+  const marked = {};
+  const since = {};
+  for (const v of (await versionsIn(dir)).filter((v) => v <= n)) {
+    const version = await goodVersion(dir, v, ports);
+    for (const s of version?.epics.flatMap((e) => e.stories) ?? []) {
+      if (!gone.includes(s.id)) continue;
+      // Back in the prototype: what counts is when it went the last time.
+      if (!s.gone) marked[s.id] = false;
+      else if (marked[s.id] === false) {
+        marked[s.id] = true;
+        since[s.id] = version.createdAt;
+      }
+    }
+  }
+  return since;
+}
+
 /** What this computer has of the prototype of a project: its folder and the stories. Null for a project without one. */
 export async function readPrototype(root, project) {
   if (!project.prototype) return null;
   const folder = project.dir && join(project.dir, project.prototype);
   const there = Boolean(folder && (await stat(folder).catch(() => null))?.isDirectory());
-  return { folder: project.prototype, dir: project.dir ?? null, there, read: await readStories(root, project.id) };
+  const read = await readStories(root, project.id);
+  return { folder: project.prototype, dir: project.dir ?? null, there, read, since: read?.stories ? await goneSince(root, project.id, read) : {} };
 }
 
 /**
@@ -364,7 +391,7 @@ export async function readPrototype(root, project) {
  */
 export function prototypeView(found, { issues = [], unread = false, asOf = null } = {}) {
   if (!found) return null;
-  const { read, ...rest } = found;
+  const { read, since = {}, ...rest } = found;
   const stories = read?.stories;
   const view = { ...rest, unread, asOf, version: read?.n ?? null, note: read?.note ?? null, epics: null, gone: [], built: null, total: null };
   if (!stories) return view;
@@ -386,7 +413,7 @@ export function prototypeView(found, { issues = [], unread = false, asOf = null 
     start: stories.start,
     unseen: stories.note,
     epics,
-    gone: stories.epics.flatMap((e) => e.stories.filter((s) => s.gone).map(of)),
+    gone: stories.epics.flatMap((e) => e.stories.filter((s) => s.gone).map((s) => ({ ...of(s), since: since[s.id] ?? null }))),
     built: count(all),
     total: all.length,
   };

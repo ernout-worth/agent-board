@@ -102,7 +102,10 @@ test('the filter Part narrows the list and the counts on the buttons, for a proj
 test('what is no longer in the prototype stands last, folded, and says when the product still does it', () => {
   const html = draw(view());
   assert.match(html, /data-fold-id="prototype\/gone"><summary><strong>No longer in the prototype<\/strong> <span class="count">1<\/span>/);
-  assert.match(html, /The product still does it/);
+  assert.match(html, /<span class="sub">The product still does it<\/span>/);
+  const since = (state) => draw(view({ gone: [story('P3', { state, since: '2026-12-14T10:00:00Z' })] }));
+  assert.match(since('todo'), /<span class="sub">The architect no longer found it on 14 Dec 2026<\/span>/);
+  assert.match(since('built'), /on 14 Dec 2026\. The product still does it</);
   assert.doesNotMatch(draw(view({ gone: [] })), /No longer in the prototype/);
   assert.match(html, /<strong>What the architect couldn’t see:<\/strong> The mail was not seen\./);
   assert.doesNotMatch(draw(view({ unseen: '' })), /couldn’t see/);

@@ -57,7 +57,8 @@ function productHtml(d, s) {
 
 function storyHtml(d, s, folds, gone = false) {
   const id = `prototype/${s.id}`;
-  const sub = gone ? (s.state === 'built' ? 'The product still does it' : '') : s.state === 'todo' && s.missing ? 'The product has a piece of this already' : '';
+  const went = [s.since && day(s.since) ? `The architect no longer found it on ${day(s.since)}` : '', s.state === 'built' ? 'The product still does it' : ''].filter(Boolean).join('. ');
+  const sub = gone ? went : s.state === 'todo' && s.missing ? 'The product has a piece of this already' : '';
   const keys = s.tickets.map((t) => t.key ?? `#${t.number}`).join(', ');
   const files = s.files.length ? `<details><summary>${s.files.length === 1 ? '1 file' : `${s.files.length} files`}</summary><ul class="plain">${s.files.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul></details>` : '';
   return `<li class="pt-story"><details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">

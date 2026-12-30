@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import './no-github.mjs';
-import { portsOf, prototypeView, readPrototype, readStories, storiesOfTicket, storiesProblems, storyState } from '../src/prototype.mjs';
+import { portsOf, prototypeView, readPrototype, readStories, storiesDir, storiesOfTicket, storiesProblems, storyState } from '../src/prototype.mjs';
 import { lookInGit } from '../src/prototype-git.mjs';
 import { fakeGh, issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -516,7 +516,7 @@ test('what this computer has of a prototype: its folder, whether it is there, an
   t.after(() => removeTempDir(root));
   const project = { id: 'shop', name: 'Shop', dir: root, prototype: 'prototype' };
   assert.equal(await readPrototype(root, { id: 'shop' }), null);
-  assert.deepEqual(await readPrototype(root, project), { folder: 'prototype', dir: root, there: false, read: null });
+  assert.deepEqual(await readPrototype(root, project), { folder: 'prototype', dir: root, there: false, read: null, since: {} });
   await mkdir(join(root, 'prototype'), { recursive: true });
   assert.equal((await readPrototype(root, project)).there, true);
 });
@@ -531,4 +531,25 @@ test('when something is missing the view says which: no prototype, no stories, n
   assert.deepEqual([broken.note, broken.epics], ['No version is right.', null]);
   const older = prototypeView(found(file(), '3.json is not right.'));
   assert.deepEqual([older.note, older.epics.length], ['3.json is not right.', 1]);
+});
+
+test('since when a story is gone comes from the saved versions, and only when an earlier one still had it', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'prototype-gone-'));
+  t.after(() => removeTempDir(root));
+  const project = { id: 'shop', name: 'Shop', dir: root, prototype: 'prototype' };
+  const dir = storiesDir(root, 'shop');
+  await mkdir(dir, { recursive: true });
+  // Version by version, whether P1, P2 and P3 are gone. P2 comes back and goes again; P3 was gone from the start.
+  const versions = [[false, false, true], [true, true, true], [true, false, true], [true, true, true]];
+  for (const [i, gone] of versions.entries()) {
+    const data = structuredClone(template);
+    const [first] = data.epics[0].stories;
+    data.createdAt = `2026-12-1${i + 1}T10:00:00Z`;
+    data.epics = [{ ...data.epics[0], stories: gone.map((g, at) => ({ ...structuredClone(first), id: `P${at + 1}`, gone: g })) }];
+    await writeFile(join(dir, `${i + 1}.json`), JSON.stringify(data));
+  }
+  const found = await readPrototype(root, project);
+  assert.equal(found.read.note, null);
+  assert.deepEqual(found.since, { P1: '2026-12-12T10:00:00Z', P2: '2026-12-14T10:00:00Z' });
+  assert.deepEqual(prototypeView(found).gone.map((s) => s.since), [found.since.P1, found.since.P2, null]);
 });
