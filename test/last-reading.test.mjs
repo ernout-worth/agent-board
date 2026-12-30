@@ -274,10 +274,10 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.docs[].docs[].version .docs[].groups .docs[].id .docs[].name .docs[].single .external .external.other/lib#3 .external.other/lib#3.state .external.other/lib#3.title',
     '.isPrivate .issues .issues[].body .issues[].closedAt .issues[].createdAt .issues[].labels .issues[].number .issues[].state .issues[].stateReason .issues[].subIssues',
     '.issues[].subIssues[].number .issues[].subIssues[].repo .issues[].title .issues[].updatedAt .issues[].url .main .main.at .main.came .main.checks .main.checks[].name',
-    '.main.checks[].result .main.checks[].source .main.checks[].startedAt .main.checks[].url .main.complete .main.last .main.name .main.usual .main.usual[].name',
-    '.main.usual[].result .main.usual[].source .main.usual[].startedAt .main.usual[].url .map .map.folder .map.text .map.url .map.version .mapUnread .prs .prs[].additions',
-    '.prs[].baseRefName .prs[].body .prs[].branch .prs[].changedFiles .prs[].checks .prs[].checks[].name .prs[].checks[].result .prs[].checks[].source',
-    '.prs[].checks[].startedAt .prs[].checks[].url .prs[].closes .prs[].closesElsewhere .prs[].createdAt .prs[].deletions .prs[].files .prs[].filesComplete .prs[].filesMoved',
+    '.main.checks[].result .main.checks[].since .main.checks[].source .main.checks[].startedAt .main.checks[].url .main.complete .main.last .main.name .main.usual .main.usual[].name',
+    '.main.usual[].result .main.usual[].since .main.usual[].source .main.usual[].startedAt .main.usual[].url .map .map.folder .map.text .map.url .map.version .mapUnread .prs .prs[].additions',
+    '.prs[].baseRefName .prs[].body .prs[].branch .prs[].changedFiles .prs[].checks .prs[].checks[].name .prs[].checks[].result .prs[].checks[].since .prs[].checks[].source',
+    '.prs[].checks[].startedAt .prs[].checks[].url .prs[].closes .prs[].closesElsewhere .prs[].committedAt .prs[].createdAt .prs[].deletions .prs[].files .prs[].filesComplete .prs[].filesMoved',
     '.prs[].headSha .prs[].intoMain .prs[].isDraft .prs[].mergeCommit .prs[].mergeQueue .prs[].mergeable .prs[].mergedAt .prs[].number .prs[].restComplete .prs[].state',
     '.prs[].title .prs[].updatedAt .prs[].url .readme .readme.body .readme.path .readme.url .releases .releases.branch .releases.doc .releases.doc.path .releases.doc.text',
     '.releases.doc.title .releases.doc.url .releases.environments .releases.environments[].error .releases.environments[].more .releases.environments[].name',
@@ -290,5 +290,5 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.releases.environments[].rows[].versus.result .releases.environments[].rows[].versus.result.more .releases.environments[].rows[].versus.result.shas',
     '.releases.environments[].rows[].versus.result.status .releases.environments[].what .releases.error .releases.head .releasesUnread .testing .testing.path .testing.text .testing.url .testingDoc',
   ].join(' ');
-  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [3, held.split(' ')]);
+  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [4, held.split(' ')]);
 });

@@ -413,6 +413,8 @@ const MERGE = [
     options: [{ text: 'A week, as it is now', then: 'Nothing changes in this pull request.', asks: 'nothing', advice: true }, { text: 'A month', then: 'The coder changes the number.', asks: 'fix', advice: false }],
   }] },
   { n: 187, pr: 438, name: 'Run the tests on every push', sha: '5', part: 'Shop', files: ['.github/workflows/test.yml'], findings: () => [] },
+  // Its check still runs, so it is in Your review and not asked of you (AB-275): e2e/checks-first.e2e.mjs reads it.
+  { n: 189, pr: 440, name: 'Send a receipt again', sha: '7', part: 'Shop', checks: () => [{ name: 'build', result: 'IN_PROGRESS', url: null, since: new Date(Date.now() - 8 * 60_000).toISOString() }], findings: () => [] },
   { n: 188, pr: 439, name: 'Draw the stock as a chart', sha: '6', part: 'Warehouse', files: ['src/stock-chart.ts', 'package.json', 'package-lock.json'], findings: () => [] },
 ];
 const mergeReports = () => Object.fromEntries(MERGE.map((t) => [t.pr, {
@@ -422,7 +424,7 @@ const mergeReports = () => Object.fromEntries(MERGE.map((t) => [t.pr, {
 }]));
 /** As `node team.mjs own-ticket` saves it. */
 const demoOwnTickets = () => ({ 435: [{ pr: 435, headSha: sha('2'), ticket: 184, titles: ['The slip has no page number'], at: hours(0.2) }] });
-const autoPulls = () => [...AUTO, ...MERGE].map((t) => pull(t.pr, `DEMO-${t.n} · ${t.name}`, { closes: [t.n], branch: `feature/demo-${t.n}`, headSha: sha(t.sha), ...(t.files && { files: t.files }) }));
+const autoPulls = () => [...AUTO, ...MERGE].map((t) => pull(t.pr, `DEMO-${t.n} · ${t.name}`, { closes: [t.n], branch: `feature/demo-${t.n}`, headSha: sha(t.sha), ...(t.files && { files: t.files }), ...(t.checks && { checks: t.checks() }) }));
 const autoReports = () => Object.fromEntries(AUTO.map((t) => [t.pr, {
   pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.5), wouldMerge: !AUTO_FINDINGS[t.pr].some((f) => f.severity === 'important'), part: t.part,
   about: [`Invented work of the demo: ${t.name.toLowerCase()}.`, `This belongs to the part ${t.part}.`], verdictLine: 'It does what the ticket asks, but for what is listed.',
@@ -816,7 +818,7 @@ export function demoProject() {
         pull(432, 'Round prices the same way everywhere', { branch: 'feature/round-prices' }),
         ...asked.filter((r) => age(r) >= 20_000 && r.kind !== 'ticket').map((r) => pull(700 + r.n, `Board request ${r.n} · ${r.title}`, { branch: `docs/request-${r.n}`, ...(age(r) >= 40_000 ? { state: 'MERGED', mergedAt: new Date().toISOString() } : {}) })),
         pull(423, 'DEMO-3 · Order overview', { closes: [3], branch: 'feature/demo-3-orders', headSha: sha('b') }),
-        pull(424, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null }], mergeable: 'CONFLICTING' }), // its checks still run and main moved on: it can't be merged, and the conflict is a point to fix
+        pull(424, 'DEMO-4 · Export orders to CSV', { closes: [4], branch: 'feature/demo-4-export', headSha: sha('c'), checks: [{ name: 'build', result: 'IN_PROGRESS', url: null, since: new Date(Date.now() - 20 * 60_000).toISOString() }], mergeable: 'CONFLICTING' }), // its checks still run and main moved on: it can't be merged, and the conflict is a point to fix
         pull(25, 'DEMO-11 · Product photos', { closes: [], state: 'MERGED', mergedAt: hours(3), branch: 'feature/demo-11-photos' }), // merged, but it did not say Closes: the issue is still open
         pull(426, 'DEMO-12 · Gift cards', { branch: 'feature/demo-12-gift-cards', headSha: sha('d') }), // open, found by the key in its title: merging leaves the issue open
         pull(427, 'DEMO-13 · Order receipts', { closes: [50], branch: 'feature/demo-13-receipts', headSha: sha('f') }),

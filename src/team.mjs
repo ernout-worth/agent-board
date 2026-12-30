@@ -2,7 +2,7 @@
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
-import { autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
+import { advisedLater, autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, checksLater, checksWaitText, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
 import { cutTitle, isFor, roleOf, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -862,13 +862,14 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
       // What security does to the verdict, in the words the board shows.
       const why = verdictOf(c)?.why;
       const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${c.advisedWait.reason}` : '';
-      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised}${merges(c)} ${c.pr.url}`;
+      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised}${checksWaitText(c) && ` ${checksWaitText(c)}`}${merges(c)} ${c.pr.url}`;
     }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);
   add('Advice to wait that goes round, so it counts for none of them. End one: node team.mjs wait <project> <PR number> off', adviceRound);
-  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => waitsLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)}${merges(c)} ${c.pr.url}`));
+  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => advisedLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)}${merges(c)} ${c.pr.url}`));
+  add('Waits for its checks, not asked of the user yet', rows(active.filter((c) => checksLater(c))).map((c) => `${all(c)}: ${checksWaitText(c)}${own(c)}${merges(c)} ${c.pr.url}`));
   // An approved brief without a running session: the architect can start only when nothing says otherwise (AB-250).
   const next = (c) => {
     if (plans.some((p) => c.id === `brief-${p.slug}`)) return 'the plan is written and the tickets are not placed yet';

@@ -5,7 +5,7 @@ import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
 import { ownTicketLineHtml } from './own-tickets.js';
-import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, flagWordsHtml, keysText, laterOf, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, unsaidMarkHtml, verdictHtml, waitingOf, waitsLater } from './decision.js';
+import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, checksWaitText, flagWordsHtml, keysText, laterOf, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, unsaidMarkHtml, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 import { partFilterOf, partTagsHtml } from './parts.js';
 
@@ -26,12 +26,14 @@ function autoBits(card) {
   return `${card.goesBack ? markHtml('making', 'Goes back to the coder') : ''}${n ? `<span class="tag">${esc(n)}</span>` : ''}${
     card.noLead ? markHtml('you', card.noLead) : ''}${card.autoHeld ? `<span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}${mergeBit(card)}`;
 }
-const checksBits = (card) => (card.pr && card.column !== 'done' ? `${advisedMarkHtml(card)}${checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');
+/** What its checks wait for, in a sentence: it says more than the mark "No checks" or "Checks running". */
+const checksWaitHtml = (card) => { const text = checksWaitText(card); return text ? `<span class="muted checks-wait">${esc(text)}</span>` : ''; };
+const checksBits = (card) => (card.pr && card.column !== 'done' ? `${advisedMarkHtml(card)}${checksWaitHtml(card) || checksTag(card.pr.checksState)}${conflictTag(card.pr)}` : '');
 function reportBits(card) {
   if (!card.reportCurrent || card.column !== 'review') return '';
   const findings = openFindings(card).length;
   const found = findings ? `${findings} finding${findings > 1 ? 's' : ''}` : 'No findings';
-  // Advised to wait: it asks nothing of the user yet, so the count is quiet.
+  // Advised to wait, or its checks are not done: it asks nothing of the user yet, so the count is quiet.
   const from = card.reportFromReviewer ? '<span class="tag">Report from the reviewer</span>' : '';
   return `${waitsLater(card) ? `<span class="muted">${found}</span>` : markHtml('you', found)}${verdictHtml(card)}${from}`;
 }
@@ -101,7 +103,7 @@ function lineHtml(card, r, needs) {
 
 /** "Your review" stays open, as a small card with the verdict and the counts. `shared`: its bundle says those once, under it. */
 function slimCardHtml(card, r, { shared = false } = {}) {
-  const marks = shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
+  const marks = shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${checksWaitHtml(card)}${openConflictTag(card)}${failTag(card)}`;
   const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
   return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
 }

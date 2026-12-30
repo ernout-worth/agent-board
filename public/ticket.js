@@ -2,7 +2,7 @@
 import { aboutHtml } from './about.js';
 import { answerParams, answerSaving, briefHtml, justAnswered } from './brief-view.js';
 import { epicLineHtml } from './board-view.js';
-import { MERGED_HERE, attemptText, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, flagWordsHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, attemptText, advisedMarkHtml, approveButton, bundleOf, checksWaitText, conflictPickHtml, conflictUnknownHtml, explainHtml, flagWordsHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml, starsHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -297,7 +297,7 @@ const issueHtml = (card) => (card.number ? link(card.url, `Issue #${card.number}
 function pullHtml(card) {
   const { pr } = card;
   return pr && `<p>${link(pr.url, `#${pr.number} ${pr.title}`)}</p>
-      <p class="tags"><span class="tag">${pr.isDraft ? 'Draft' : pr.state === 'MERGED' ? `Merged ${esc(ago(pr.mergedAt))}` : pr.state === 'OPEN' ? 'Open' : 'Closed'}</span>${checksTag(pr.checksState)}${conflictTag(pr)}${openMarksHtml(card)}<span class="tag">${pr.changedFiles} files, +${pr.additions} −${pr.deletions}</span></p>
+      <p class="tags"><span class="tag">${pr.isDraft ? 'Draft' : pr.state === 'MERGED' ? `Merged ${esc(ago(pr.mergedAt))}` : pr.state === 'OPEN' ? 'Open' : 'Closed'}</span>${checksWaitText(card) ? '' : checksTag(pr.checksState)}${conflictTag(pr)}${openMarksHtml(card)}<span class="tag">${pr.changedFiles} files, +${pr.additions} −${pr.deletions}</span></p>
       ${openNoteHtml(card)}
       ${pr.checks.filter((c) => !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c.result)).map((c) => `<p>${link(c.url, c.name)}: ${esc(String(c.result).toLowerCase().replaceAll('_', ' '))}</p>`).join('')}
       ${card.otherPrs.map((p) => `<p class="muted">Also ${link(p.url, `#${p.number} ${p.title}`)} (${esc(p.state.toLowerCase())})</p>`).join('')}`;
@@ -400,6 +400,7 @@ export function ticketHtml(current, d, r) {
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
     ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
+    ${checksWaitText(card) ? `<p class="checks-wait">${esc(checksWaitText(card))}</p>` : ''}
     ${autoLineHtml(card)}${ownLineHtml(card)}
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
   // In a review, "My review is done" that is said already stands with the buttons, not once more under Details.

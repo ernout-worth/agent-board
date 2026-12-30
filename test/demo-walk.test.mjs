@@ -194,6 +194,7 @@ const CARD_PARTS = {
   securitySessions: someCard('securitySessions', (c, panel) => has(section(panel, 'Sessions') || section(panel, 'Security report'), escaped(c.securitySessions[0].title))),
   together: someCard('together', (c, panel, p) => has(panel, '<p class="together">Together with ', `href="#/demo/board/${c.together[0].id}"`) && has(p.board, '>Built together · 2 tickets<')),
   plannedWith: someCard('plannedWith', (c, panel, p) => has(p.board, '>Planned together · 2 tickets<')),
+  checksWait: someCard('checksWait', (c, panel, p) => c.column === 'review' && has(panel, escaped(c.checksWait.text)) && has(p.board, escaped(c.checksWait.text))),
   advisedWait: someCard('advisedWait', (c, panel, p) => has(panel, 'Advised to wait for DEMO-3', escaped(c.advisedWait.reason)) && has(p.board, '>Advised to wait for DEMO-3<') && has(p.home, 'better merged later')),
   holdsUp: someCard('holdsUp', (c, panel, p) => has(p.home, `>${c.holdsUp} ticket${c.holdsUp === 1 ? ' waits' : 's wait'} for this<`)),
   unblocks: someCard('unblocks', (c, panel) => has(section(panel, 'Unblocks'), escaped(c.unblocks[0].name))),

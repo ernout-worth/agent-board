@@ -4,8 +4,8 @@
 
 Wat we van reviews leerden, in één regel per afspraak. De coder en de reviewer lezen dit voor ze beginnen en zeggen in hun verslag dat ze het lazen.
 
-- Breek de code één keer met opzet en kijk of je test dan faalt. (eerste terugblik)
-- Haal elke plek waar je nieuwe code wordt aangeroepen (de server, de pagina, een opdracht) één keer weg en kijk of een test faalt. Zet in de pull request wat je weghaalde. (terugblik op afgerond werk)
+- Breek elk nieuw stuk dat iets beslist of doorgeeft één keer met opzet en kijk of een test faalt: ook elke plek waar je code wordt aangeroepen, elk gegeven dat je doorgeeft en elk deel van een voorwaarde. Wat `npm run untested` al deed, hoeft niet nog eens. Zet in de pull request wat je weghaalde, en wat geen test merkt. (terugblik van 30 december)
+- Een nagemaakte GitHub geeft in een test alleen wat de code vroeg. Anders merkt geen test dat een vraag wegvalt. (terugblik van 30 december)
 - Wat de gebruiker moet weten, staat zichtbaar op de pagina, op de plek waar die klikte, en niet alleen in de regel voor schermlezers. (terugblik van 29 december)
 - Een concept, een melding of een fout hoort bij één project. Wissel je van project, dan zie je hem daar niet. (eerste terugblik)
 - Weet het bord iets niet, omdat lezen mislukte of omdat één regel niet te begrijpen is, dan zegt het dat. Het toont dan niet "niets", niet "klopt" en geen getal alsof het zeker is. (terugblik van 29 december)
