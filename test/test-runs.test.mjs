@@ -35,7 +35,7 @@ const temp = async (t) => {
 };
 
 // A command that says it began, waits until the test lets it go, and ends with the code the test gives.
-const HELD_OPEN = "const f=require('node:fs');const[d,n]=process.argv.slice(1);f.writeFileSync(d+'/'+n+'.began','');setInterval(()=>{try{process.exit(Number(f.readFileSync(d+'/'+n+'.go','utf8')))}catch{}},10)";
+const HELD_OPEN = "const f=require('node:fs');const[d,n]=process.argv.slice(1);f.writeFileSync(d+'/'+n+'.began','');setInterval(()=>{try{const s=f.readFileSync(d+'/'+n+'.go','utf8');if(s)process.exit(Number(s))}catch{}},10)";
 
 /** A queue in a folder of its own, on a computer the test decides about. */
 async function queue(t) {
