@@ -19,12 +19,25 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'];
 const family = (model) => FAMILIES.findIndex((f) => model.includes(f));
 
+/** The jobs of a role that can have a model and an effort of their own, under `jobs` in team/settings.json. */
+const JOBS = { security: ['baselines', 'threat-model', 'first'] };
+
+const isJobs = (jobs) => Boolean(jobs) && typeof jobs === 'object' && !Array.isArray(jobs);
+/** What is wrong with `jobs` of one role, apart from the model and the effort of a job. */
+function jobProblems(role, jobs) {
+  if (jobs === undefined) return [];
+  if (!isJobs(jobs)) return [`${role}: "jobs" must have a model and an effort for each job by name`];
+  const known = JOBS[role] ?? [];
+  return Object.keys(jobs).filter((j) => !known.includes(j)).map((j) => `${role}: unknown job "${j}". ${known.length ? `Choose from ${known.join(', ')}` : 'This role has no jobs with a setting of their own'}`);
+}
+
 export function settingsProblems(settings) {
   const problems = [];
   for (const [role, s] of Object.entries(settings.roles ?? {})) {
-    for (const [name, x] of [[role, s], ...(s.hard ? [[`${role} (hard)`, s.hard]] : [])]) {
-      if (family(x.model ?? '') < 0) problems.push(`${name}: unknown model "${x.model}"`);
-      if (!EFFORTS.includes(x.effort)) problems.push(`${name}: effort must be one of ${EFFORTS.join(', ')}`);
+    problems.push(...jobProblems(role, s.jobs));
+    for (const [name, x] of [[role, s], ...(s.hard ? [[`${role} (hard)`, s.hard]] : []), ...(isJobs(s.jobs) ? Object.entries(s.jobs).map(([job, x]) => [`${role} (${job})`, x]) : [])]) {
+      if (family(String(x?.model ?? '')) < 0) problems.push(`${name}: unknown model "${x?.model}"`);
+      if (!EFFORTS.includes(x?.effort)) problems.push(`${name}: effort must be one of ${EFFORTS.join(', ')}`);
     }
   }
   const names = ['all', ...Object.keys(settings.roles ?? {})];
@@ -165,8 +178,11 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   // A role that is set per project only starts for a project that has it on.
   if ((s.perProject || privateRole(role, settings)) && !roleOn(project, role, settings)) throw new Error(`The ${role} is not on for ${project.name}. Turn it on first: node team.mjs role ${project.id} ${role} on`);
   if (hard && !s.hard) throw new Error(`"${role}" has no "hard" setting in team/settings.json.`);
-  const { model, effort } = hard ? s.hard : s;
   const { brief, threatModel, baselines } = target;
+  // The large jobs of the security specialist can have a setting of their own. Looking along at a plan or a change is not one of them.
+  const job = role !== 'security' ? null : threatModel ? 'threat-model' : baselines ? 'baselines' : brief || target.card ? null : 'first';
+  const ofJob = !hard && job ? s.jobs?.[job] : null;
+  const { model, effort } = hard ? s.hard : ofJob ?? s;
   if (ready && role !== 'reviewer') throw new Error('Only the reviewer stands by.');
   if (target.cards && role !== 'coder' && !ready) throw new Error('Only the coder starts with more than one ticket.');
   const bundle = target.cards ? bundleToBuild(target.cards) : null;
@@ -302,6 +318,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       title = titleOf('security', project.name);
       lines.push(`Your job now is the first docs/security.md: "First job" in your role file. Format: \`${boardDir}/team/templates/security.md\``, 'Write it as `docs/security.md` on a branch of its own.');
     }
+    if (ofJob) lines.push('This job has a model of its own. Say in the text of the pull request and in your report which model did the work. What that model declines is `not looked at`: "When the model declines" in your role file.');
     lines.push(go);
   } else if (role === 'reviewer' && ready) {
     if (!card?.number) throw new Error('A reviewer stands by for a ticket.');
@@ -407,7 +424,9 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     use_worktree: Boolean(project.repo) && role !== 'scrum',
     background: `Part of the agent team for ${project.name}. One session does one thing and reports back to the lead, who talks to the user. The board at ${boardDir} shows the work.`,
   };
-  if (!raise) return { ...base, model, effort, raise, prompt };
+  // For when the model of the job can't be used: the lead then goes on with the setting of the role.
+  const ordinary = ofJob ? { ordinary: { model: s.model, effort: s.effort } } : {};
+  if (!raise) return { ...base, model, effort, raise, prompt, ...ordinary };
   return {
     ...base,
     model: up.model ? lead.model : model,
@@ -416,6 +435,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     prompt: `You will be the ${role} for ${project.name}. Your brief follows in the next message, after the model is set. Do nothing yet: read nothing, change nothing. Answer only: "Waiting. I start after you click Allow in the lead's session."`,
     tell: `The ${role} is waiting, and has not started. It should run on ${model} with effort ${effort}. Click Allow ${clicks === 1 ? 'once' : 'twice'} here.`,
     then: { ...up, message: prompt },
+    ...ordinary,
   };
 }
 

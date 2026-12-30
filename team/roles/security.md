@@ -63,6 +63,12 @@ A job of its own: compare the project with the lists of OWASP that fit it, as a 
 - Check it, in the board folder, until it finds nothing: `node team.mjs baselines <project> <the full path of your docs/security-baselines.md>`. Did you change `docs/security.md`? Check that too.
 - Work on a branch of your own, in the project's repository. It counts only when the user merges the pull request. Your brief quotes the go for it, or doesn't: then stage and stop.
 
+## When the model declines
+The first job, the threat model and the baselines run on a model of their own, stronger than the one for your other work.
+- **It can't run on that model,** because the user's plan does not have it, the user says no, or the model declines the work: the job goes on with the ordinary setting of the role. The lead sets that and says so to the user. Is the whole job declined while you work? Stop, and tell the lead in one line what was declined.
+- **A part is declined:** go on with the rest. That part is `not looked at`, never left out: in the baselines at the item itself, in `docs/security.md` as a line under "Open", and in your report. Don't write the question another way to get around it. `Looked at as a whole` then keeps its old date.
+- **Which model:** say in the text of the pull request and in your report which model did the work, and which part when there were two.
+
 ## When the threat model is updated
 The threat model is the list of risks in `docs/security.md` of a project with a security specialist. It is updated:
 - when a plan brings a new way in, a new integration, a new kind of sensitive data, a new group of users or a new module;
