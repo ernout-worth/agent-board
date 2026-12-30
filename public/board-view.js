@@ -261,25 +261,40 @@ const SWITCH_ASKS = {
   merge: ['auto-merge', 'The board then merges a reviewed pull request by itself, one at a time, when its checks and those of the main branch pass and nothing important or open is in its reports. This also goes for the pull requests that wait for you now. A sensitive or large ticket stays yours to merge. Don’t turn it on for a project where merging also rolls out.'],
 };
 
-/** The two switches in the head of "Your review". `ui` is what the clicks chose: which one asks, which one is busy and what failed. */
-function switchesHtml(d, { asking = null, busy = null, error = null } = {}, now) {
+/* The switch whose question is open: only one that is built and still off has one. */
+const asked = (d, asking) => (d.auto?.[asking]?.built && !d.auto[asking].on ? asking : null);
+
+/** The two switches in the head of "Your review". `ui` is what the clicks chose: which one asks and which one is busy. */
+function switchesHtml(d, { asking = null, busy = null } = {}, now) {
   if (!d.auto) return '';
   const one = (which) => {
     const s = d.auto[which];
     const id = `auto-${which}`;
     const off = busy ? ' disabled' : '';
-    if (asking === which && s.built && !s.on) {
-      const [name, then] = SWITCH_ASKS[which];
-      return `<div class="confirm" role="group" aria-labelledby="${id}-ask"><p id="${id}-ask"><strong>Turn on ${name} for ${esc(d.name)}?</strong> ${esc(then)}</p><p class="actions"><button type="button" id="${id}-yes" data-auto-yes="${which}"${off}>${busy === which ? 'Turning on…' : 'OK'}</button><button type="button" class="quiet" id="${id}-no" data-auto-no="${which}"${off}>Cancel</button></p></div>`;
-    }
-    return `<button type="button" class="quiet" id="${id}" data-auto="${which}" aria-pressed="${s.on}"${s.built ? off : ` disabled aria-describedby="${id}-later"`}>${esc(switchText(which, s, now))}</button>${s.built ? '' : `<span class="muted later-word" id="${id}-later">Coming later</span>`}`;
+    const open = asked(d, asking) === which ? ' aria-expanded="true" aria-controls="auto-ask"' : '';
+    return `<button type="button" class="quiet" id="${id}" data-auto="${which}" aria-pressed="${s.on}"${open}${s.built ? off : ` disabled aria-describedby="${id}-later"`}>${esc(switchText(which, s, now))}</button>${s.built ? '' : `<span class="muted later-word" id="${id}-later">Coming later</span>`}`;
   };
+  return `<div class="switches" role="group" aria-label="What the board does by itself">${one('fix')}${one('merge')}</div>`;
+}
+
+/** What the switches ask and say, in a panel of its own under the column heads: it has the width of the board there. */
+function switchSaysHtml(d, { asking = null, busy = null, error = null } = {}) {
+  if (!d.auto) return '';
+  const off = busy ? ' disabled' : '';
+  const which = asked(d, asking);
+  let question = '';
+  if (which) {
+    const [name, then] = SWITCH_ASKS[which];
+    const id = `auto-${which}`;
+    // The keyboard goes to the question and not to "OK": Enter twice must turn nothing on.
+    question = `<div class="confirm" id="auto-ask" tabindex="-1" role="group" aria-labelledby="auto-ask-text"><p id="auto-ask-text"><strong>Turn on ${name} for ${esc(d.name)}?</strong> ${esc(then)}</p><p class="actions"><button type="button" id="${id}-yes" data-auto-yes="${which}"${off}>${busy === which ? 'Turning on…' : 'OK'}</button><button type="button" class="quiet" id="${id}-no" data-auto-no="${which}"${off}>Cancel</button></p></div>`;
+  }
   // A sentence about a change from outside is put away by saying "off" again to a switch that is off: that changes nothing.
-  const off = ['fix', 'merge'].find((which) => !d.auto[which].on);
-  const ok = d.auto.notice && off ? `<button type="button" class="quiet" id="auto-ok" data-auto-ok="${off}"${busy ? ' disabled' : ''}>OK</button>` : '';
+  const still = ['fix', 'merge'].find((w) => !d.auto[w].on);
+  const ok = d.auto.notice && still ? `<button type="button" class="quiet" id="auto-ok" data-auto-ok="${still}"${off}>OK</button>` : '';
   const said = (t) => (t ? `<p class="notice" role="alert">${esc(t)}</p>` : '');
-  const notes = `${said(d.auto.notice)}${ok}${said(error)}`;
-  return `<div class="switches" role="group" aria-label="What the board does by itself">${one('fix')}${one('merge')}${notes}</div>`;
+  const all = `${question}${said(d.auto.notice)}${ok}${said(error)}`;
+  return all && `<div class="switch-says">${all}</div>`;
 }
 
 /**
@@ -352,5 +367,5 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const hidden = needs.filter((c) => !shown.includes(c));
   return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
     ${noneSaysHtml(d.noneSays)}${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
-    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
+    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchSaysHtml(d, auto)}${rows.join('')}${nothing}</div>`;
 }

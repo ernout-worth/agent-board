@@ -88,12 +88,24 @@ $('view').addEventListener('click', (e) => {
   const button = e.target.closest('[data-auto], [data-auto-yes], [data-auto-no], [data-auto-ok]');
   if (!button || switching.busy) return;
   const { auto, autoYes, autoNo, autoOk } = button.dataset;
-  if (autoYes) return turn(autoYes, true);
+  // The focus on the question can move the page, so that "OK" comes under the pointer: a double click answers nothing.
+  if (autoYes) return e.detail > 1 ? undefined : turn(autoYes, true);
   if (autoOk) return turn(autoOk, false);
   if (auto && state.data.auto[auto].on) return turn(auto, false);
   Object.assign(switching, { asking: auto ?? null, error: null });
   render();
-  $(auto ? `auto-${auto}-yes` : `auto-${autoNo}`)?.focus();
+  $(auto ? 'auto-ask' : `auto-${autoNo}`)?.focus();
+});
+
+// Escape in the Board is "Cancel" while a question is open. It is used up, so it clears no filter too.
+$('view').addEventListener('keydown', (e) => {
+  const which = switching.asking;
+  // A switch that was turned on from outside has no question any more.
+  if (e.key !== 'Escape' || !which || switching.busy || state.data.auto[which].on) return;
+  e.preventDefault();
+  switching.asking = null;
+  render();
+  $(`auto-${which}`)?.focus();
 });
 
 // A lane folded while a filter is on stays folded at the next redraw. "toggle" doesn't bubble, so it is caught on the way down.

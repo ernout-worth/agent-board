@@ -9,7 +9,8 @@ const press = async (page, locator) => {
 const fits = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
 test('a switch asks before it goes on, goes off at once, and the keyboard stays on it', async ({ page }, info) => {
-  const id = info.project.name === 'wide' ? 'planner' : 'library';
+  const wide = info.project.name === 'wide';
+  const id = wide ? 'planner' : 'library';
   await page.goto(`/#/${id}/board`);
   const fix = page.locator('#auto-fix');
   const merge = page.locator('#auto-merge');
@@ -20,14 +21,40 @@ test('a switch asks before it goes on, goes off at once, and the keyboard stays 
 
   await press(page, fix);
   await expect(page.getByRole('group', { name: /^Turn on auto-fix for / })).toBeVisible();
-  await expect(page.locator('#auto-fix-yes')).toBeFocused();
+  const ask = page.locator('#auto-ask');
+  await expect(ask).toBeFocused();
+  await expect(fix).toHaveAttribute('aria-expanded', 'true');
   await fits(page);
+  // Under the heads, and wide enough to read: at 1280 at least twice as wide as the column of the switch.
+  const [question, head] = [await ask.boundingBox(), await page.locator('.col-head.head-review').boundingBox()];
+  expect(question.y).toBeGreaterThanOrEqual((await page.locator('.heads').boundingBox()).y + (await page.locator('.heads').boundingBox()).height);
+  expect(question.width).toBeGreaterThanOrEqual(wide ? head.width * 2 : (await page.locator('.heads').boundingBox()).width - 1);
+  // Enter once more, on the question, turns nothing on.
+  await page.keyboard.press('Enter');
+  await expect(ask).toBeVisible();
+  await expect(fix).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  await expect(fix).toBeFocused();
+  await press(page, fix);
   await press(page, page.locator('#auto-fix-no'));
   await expect(fix).toBeFocused();
   await expect(fix).toHaveAttribute('aria-pressed', 'false');
 
+  // The page can move under the pointer, so that the second click of a double click lands on "OK": it answers nothing.
   await press(page, fix);
-  await page.keyboard.press('Enter'); // OK has the keyboard
+  await page.locator('#auto-fix-yes').hover();
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  // Not on its way either: a button that was taken says "Turning on…" at once.
+  await expect(page.locator('#auto-fix-yes')).toHaveText('OK');
+  await expect(fix).toHaveAttribute('aria-pressed', 'false');
+  await press(page, page.locator('#auto-fix-no'));
+
+  await press(page, fix);
+  await page.keyboard.press('Tab'); // the first button after the question
+  await expect(page.locator('#auto-fix-yes')).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(fix).toHaveText(/^Auto-fix: on since /);
   await expect(fix).toHaveAttribute('aria-pressed', 'true');
   await expect(fix).toBeFocused();
@@ -54,7 +81,7 @@ test('a switch asks before it goes on, goes off at once, and the keyboard stays 
 
   await page.goto('/#/overview');
   // Week Planner, the wide one, starts on pause: there the switch waits.
-  await expect(page.locator('#view')).toContainText(id === 'planner' ? 'Auto-merge waits' : 'Auto-merge on');
+  await expect(page.locator('#view')).toContainText(wide ? 'Auto-merge waits' : 'Auto-merge on');
   await page.goto(`/#/${id}/board`);
   await press(page, merge);
   await expect(merge).toHaveText('Auto-merge: off');
