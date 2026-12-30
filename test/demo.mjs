@@ -944,8 +944,8 @@ export function demoProject() {
       433: { pr: 433, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now change the email address they sign in with.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The change works as the ticket says.', summary: 'Demo report. The address changes after a confirmation.', checked: ['The diff against the ticket'], findings: [] },
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
-      441: { pr: 441, headSha: sha('4'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. The notes show in the app.', checked: ['The diff against the ticket'], findings: [] },
-      442: { pr: 442, headSha: sha('5'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. The figures are mailed on the first.', checked: ['The diff against the ticket'], findings: [] },
+      441: { pr: 441, headSha: sha('4'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The notes show in the app.', checked: ['The diff against the ticket'], findings: [] },
+      442: { pr: 442, headSha: sha('5'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The figures are mailed on the first.', checked: ['The diff against the ticket'], findings: [] },
       ...autoReports(),
       ...mergeReports(),
       426: {
