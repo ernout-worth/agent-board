@@ -204,7 +204,7 @@ const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: nul
 if (s.down) fail('HTTP 502');
 else if (a[1]?.endsWith('/contents/docs/map.md')) fail('HTTP 404');
 else if (query.includes('releases:')) s.releasesDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, releases: s.releases ? blob(s.releases) : null });
-else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null, testdoc: s.testing ? { oid: 'x' } : null, conventions: s.conventions ? { ...blob(s.conventions), byteSize: s.conventionsSize ?? s.conventions.length } : null });
+else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null, testdoc: s.testing && query.includes('docs/testing.md') ? { oid: 'x' } : null, conventions: s.conventions ? { ...blob(s.conventions), byteSize: s.conventionsSize ?? s.conventions.length } : null });
 else if (query.includes('issues(')) say({ isPrivate: s.isPrivate !== false, issues: page(s.issues ?? []) });
 else if (query.includes('pullRequests(')) say({ pullRequests: page([]) });
 else fail('nothing');
