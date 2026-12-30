@@ -50,6 +50,8 @@ test('Pause and Play work from Home, Board and after a ticket, with mouse and ke
 
 test('a click on a sign opens the project and pauses nothing', async ({ page }) => {
   await page.goto(`${base}/#/demo/home`);
+  // A project that is not open has its sign too.
+  await expect(signOf(page, 'Greenhouse')).toHaveAttribute('title', 'Auto-fix is on. 1 at work.');
   await signOf(page, 'Greenhouse').click();
   await expect(page).toHaveURL(/#\/greenhouse\/home$/);
   await expect(button(page)).toHaveText(/^Pause/);
