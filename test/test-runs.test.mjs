@@ -374,6 +374,16 @@ test('`turn` refuses what it can’t run, and a linked copy of the board', async
   await assert.rejects(b.team('turn', 'p', 'A-1', '--', 'x'), fails(/linked copy of the board.*node "\/invented\/board\/team\.mjs" turn/s));
 });
 
+test('the command on pause ends with 75, starts nothing and notes the run under the session that asked', async (t) => {
+  const b = await copy(t);
+  await mkdir(join(b.root, 'data', 'p', 'auto-merge'), { recursive: true });
+  await writeFile(join(b.root, 'data', 'p', 'auto-merge', 'pause.json'), JSON.stringify({ paused: true, changedAt: '2026-01-01T00:00:00Z' }));
+  const env = { ...b.env, CLAUDE_CODE_HOST_SESSION_ID: 'local_one' };
+  await assert.rejects(promisify(execFile)(process.execPath, [join(b.root, 'team.mjs'), 'turn', 'p', 'A-1', '--', process.execPath, '-e', "require('node:fs').writeFileSync('began', '')"], { cwd: b.root, env }), (e) => e.code === PAUSED_EXIT);
+  assert.equal(existsSync(join(b.root, 'began')), false);
+  assert.deepEqual((await readNotes(b.root, 'p')).notes.map((n) => n.session), ['local_one']);
+});
+
 test('a run that is killed counts as cut off, and `status` says how many wait and which go on', async (t) => {
   const b = await copy(t, JSON.stringify({ roles: {}, testRuns: 1 }));
   const start = (ticket) => {
