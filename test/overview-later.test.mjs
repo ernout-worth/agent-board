@@ -8,11 +8,13 @@ const onDocument = {};
 const stored = new Map();
 const focused = [];
 const elements = new Map();
+/** The closed line of a project, with just what place.js asks of it. */
+const summary = (project) => ({ tagName: 'SUMMARY', parentElement: { dataset: { foldProject: project } }, dataset: {}, getAttribute: () => null, closest: () => null, matches: () => true, focus: () => focused.push(project) });
 const element = (id) => {
   if (!elements.has(id)) {
     elements.set(id, {
       innerHTML: '', on: {}, addEventListener(type, f) { (this.on[type] ??= []).push(f); }, setAttribute() {}, close() {},
-      querySelector: (s) => (s.startsWith('details') ? { focus: () => focused.push(s) } : null), querySelectorAll: () => [],
+      querySelector: () => null, querySelectorAll: (s) => (id === 'view' && s.includes('summary') ? [summary('two'), summary('one')] : []),
     });
   }
   return elements.get(id);
@@ -52,11 +54,11 @@ test('a line that was opened on Overview stays open over a new reading, per proj
   await settle();
   assert.equal(line('one')[1], undefined, 'closed until the user opens it');
   toggle('one', true);
-  fake.document.activeElement = { tagName: 'SUMMARY', parentElement: { dataset: { foldProject: 'one' } } };
+  fake.document.activeElement = summary('one');
   await readAgain();
   assert.equal(line('one')[1], ' open');
   assert.equal(line('two')[1], undefined, 'the other project keeps its own');
-  assert.deepEqual(focused, ['details[data-fold-project="one"] > summary']);
+  assert.deepEqual(focused, ['one']);
   fake.document.activeElement = null;
   toggle('one', false);
   await readAgain();

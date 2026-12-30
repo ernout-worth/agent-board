@@ -1,5 +1,6 @@
 // The tabs with documents: Specs, ADR, Design system and Security. What each draws is in specs.js and docs.js.
 import { docsHtml } from './docs.js';
+import { keepScroll } from './place.js';
 import { releasesHtml } from './releases.js';
 import { read, specsHtml } from './specs.js';
 import { slugOf } from './map.js';
@@ -166,10 +167,7 @@ export const drawDocs = (d, r) => {
 $('view').addEventListener('input', (e) => {
   if (e.target.id !== 'doc-q') return;
   docQuery = e.target.value;
-  const caret = e.target.selectionStart;
   render();
-  $('doc-q')?.focus();
-  $('doc-q')?.setSelectionRange(caret, caret);
 });
 
 $('view').addEventListener('change', (e) => {
@@ -188,9 +186,13 @@ $('view').addEventListener('click', (e) => {
   const show = e.target.closest('[data-security-show]');
   if (show) securityShown.set(route().project, show.dataset.securityShow);
   const button = e.target.closest('[data-part-show]');
-  if (button && route().view === 'specs') go({ part: undefined, line: undefined }, button.dataset.then, 'part-filter');
-  else if (button) choosePart(button.dataset.partShow, button.dataset.then);
-  else if (show && !show.hasAttribute('data-part-choose')) {
+  if (button) {
+    // "Show all parts" and "Show <part>" leave the page where it is.
+    const stay = keepScroll($('view'));
+    if (route().view === 'specs') go({ part: undefined, line: undefined }, button.dataset.then, 'part-filter');
+    else choosePart(button.dataset.partShow, button.dataset.then);
+    stay();
+  } else if (show && !show.hasAttribute('data-part-choose')) {
     render();
     $(show.id)?.focus();
   }

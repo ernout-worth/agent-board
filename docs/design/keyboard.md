@@ -9,6 +9,6 @@ Short text checked: 2026-12-28 · f2609f90cc52 · c8ed1597bb19
 
 ## Details
 
-Use `a` for a place and `button` for an action, so both work with the keyboard as they are. `:focus-visible` draws the outline. A screen that is drawn again gives the focus back to the control you were on.
+Use `a` for a place and `button` for an action, so both work with the keyboard as they are. `:focus-visible` draws the outline. A screen that is drawn again gives the focus back to the control you were on. A screen uses `public/place.js` for this and has no way of its own.
 
 Example: after you close a ticket's panel, the focus is back on the row you opened it from.

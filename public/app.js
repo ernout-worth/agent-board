@@ -3,15 +3,16 @@
 import { esc } from './markdown.js';
 import { noteNew } from './brief-view.js';
 import { boardHtml } from './board.js';
-import { designsHtml, fit, keepFocus } from './designs.js';
+import { designsHtml, fit, keepDesign } from './designs.js';
 import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
 import { drawFeedback } from './feedback-tab.js';
-import { homeHtml, keepPlace } from './home.js';
+import { homeHtml } from './home.js';
 import './drawing-point.js';
 import { drawMerged } from './merged.js';
 import { barCount, overviewHtml } from './overview.js';
 import { pauseLineHtml, pauseTabHtml } from './pause.js';
 import { renderPanel } from './panel.js';
+import { keepPlace } from './place.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
 import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
@@ -54,11 +55,9 @@ function drawRow(id, html) {
   row.hidden = !html;
   if (rowHtmls[id] === html) return;
   rowHtmls[id] = html;
-  const active = document.activeElement;
-  const keyOf = (x) => x.getAttribute('href') ?? x.id;
-  const at = active && row.contains(active) ? keyOf(active) : null;
+  const back = keepPlace(row);
   row.innerHTML = html;
-  if (at) [...row.querySelectorAll('a, button')].find((x) => keyOf(x) === at)?.focus({ preventScroll: true });
+  back();
   keepInView(row, row.querySelector('[aria-current]'));
 }
 
@@ -80,6 +79,8 @@ function drawTabs(r) {
 }
 
 let pausedHtml = '';
+/** The address changed, and the page is drawn for it. */
+let navigating = false;
 function render() {
   const r = route();
   // Before the returns below: a page that is still being read must not keep the place of an earlier click.
@@ -103,22 +104,12 @@ function render() {
   const html = drawView(d, base);
   if (html !== viewHtml) {
     viewHtml = html;
-    const keepOnDesigns = keepFocus();
-    const keepOnHome = r.view === 'home' ? keepPlace($('view')) : null;
-    // A redraw while the reason is being typed keeps the cursor where it was.
-    const typing = /^(fb-reason|req-text|(panel-|specs-|choice-\d+-)?own-\w+)$/.test(document.activeElement?.id ?? '') ? document.activeElement : null;
-    const caret = typing && [typing.selectionStart, typing.selectionEnd];
-    const typingId = typing?.id;
-    // So does the keyboard on a filter of the Board, and on Specs on a control of the views or a place a link went to.
-    const filterId = /^(input-|show-|column-|total-|all-|auto-|epic$|epic-|view-|flow-|group-|part-|page-|specs-|risk-|measure-|security-|line-|step-|chosen-|detail-title$|still-open$)/.test(document.activeElement?.id ?? '') ? document.activeElement.id : null;
+    const design = keepDesign();
+    const back = keepPlace($('view'));
     $('view').innerHTML = html;
-    if (typing) {
-      $(typingId)?.focus();
-      $(typingId)?.setSelectionRange(...caret);
-    } else if (filterId) $(filterId)?.focus({ preventScroll: true });
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
-    keepOnHome?.();
-    keepOnDesigns();
+    back({ moved: navigating });
+    design();
     fit.disconnect();
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }
@@ -143,12 +134,9 @@ function drawOverview() {
   const html = overviewHtml(state.overview);
   if (html !== viewHtml) {
     viewHtml = html;
-    // The keyboard stays on the line it opened or closed.
-    const line = document.activeElement?.tagName === 'SUMMARY' ? document.activeElement.parentElement.dataset.foldProject : null;
-    const button = document.activeElement?.dataset?.pause ? document.activeElement.id : null;
+    const back = keepPlace($('view'));
     $('view').innerHTML = html;
-    if (button) $(button)?.focus({ preventScroll: true });
-    if (line) $('view').querySelector(`details[data-fold-project="${line}"] > summary`)?.focus({ preventScroll: true });
+    back();
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
   }
   $('panel').open && $('panel').close();
@@ -260,7 +248,9 @@ const navigate = () => {
   // Where the keyboard was in the page, and which part stood in the middle: both are gone once it is drawn again.
   const held = $('view').contains?.(document.activeElement);
   const came = $('chosen-back')?.dataset?.focus?.slice('part-'.length);
+  navigating = true;
   const landed = render();
+  navigating = false;
   // The page is drawn again, so the keyboard goes to what was opened, or back to where it was, unless a link asked for another place.
   const part = route().view === 'specs' ? route().item : null;
   if (!landed && part !== openPart) (part ? $('detail-title') : backTo(openPart))?.focus();
@@ -283,6 +273,11 @@ addEventListener('hashchange', navigate);
 addEventListener('popstate', navigate);
 
 hooks.render = render;
+// Draws the screen again although nothing changed: the test of every screen asks for it (e2e/place.e2e.mjs).
+hooks.redraw = () => {
+  viewHtml = '';
+  render();
+};
 hooks.load = load;
 hooks.overview = loadOverview;
 hooks.navigate = navigate;

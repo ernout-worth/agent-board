@@ -1,4 +1,5 @@
 // The one sentence on the page after a merge from the board, and where the keyboard goes when a row of "Waiting for you" leaves.
+import { bringIntoView, focusOn } from './place.js';
 import { $ } from './shared.js';
 
 let said = null;
@@ -21,6 +22,8 @@ export function sayMerged(project, text) {
   said = { project, text };
   $('said').textContent = text;
 }
+/** Whether a merge is still being said. */
+export const saysMerged = () => Boolean(said);
 export function drawMerged(r) {
   show(said && !r.overview && r.project === said.project ? said.text : '');
 }
@@ -68,16 +71,6 @@ export function focusNextRow(place, url) {
   const link = row && !row.matches?.('.choice') ? row.querySelector('a[href]') : null;
   const to = link ?? row ?? $('view').querySelector('.you h2');
   if (!to) return;
-  if (!to.matches('a[href]')) to.tabIndex = -1;
-  to.focus({ preventScroll: true });
+  focusOn(to);
   bringIntoView(row ?? to);
-}
-
-/** How much of the start of a row has to be on the screen for it to count as in view. */
-const START = 150;
-/** The page moves only when the start of the row is not in view, and then no further than needed. */
-export function bringIntoView(el) {
-  const { top, height } = el.getBoundingClientRect();
-  const end = $('merged').hidden ? innerHeight : $('merged').getBoundingClientRect().top;
-  if (top < 0 || top + Math.min(height, START) > end) el.scrollIntoView({ block: 'nearest' });
 }
