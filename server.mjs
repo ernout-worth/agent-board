@@ -15,7 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
-import { buildBoard, rememberChecks, withFoundEpics } from './src/board.mjs';
+import { buildBoard, rememberChecks } from './src/board.mjs';
 import { buildFeedback, cleanReason, feedbackBlocks } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
@@ -36,7 +36,6 @@ import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { atWorkOf, overviewOf, usable } from './src/overview.mjs';
 import { planBundles } from './src/bundles.mjs';
-import { holdWaits } from './src/waits.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
@@ -44,7 +43,7 @@ import { createRecorder } from './src/recorder.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { autoFix, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, readMerging, saidByTickets, setAutoMerge, setupOfPage, withLastMerge } from './src/project.mjs';
+import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -247,23 +246,20 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
   const blocked = !demo && problems.length > 0;
-  // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
-  const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on && !gh.old, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null, ownTickets: demo ? demo.ownTickets(project.id) : null,
-    blocked, failed: await stuckOf(project), pause });
+  // The same function as for `status` (D283). What only the server and the demo know goes along.
+  const { fixing, circles, merging, briefs } = await applyRules({
+    project, root: here, board, local, auto, pause, blocked, remembered, releases, releasesUnread: releasesUnread ?? null, main: withLastMerge(gh.data?.main, prs),
+    old: gh.old, failed: await stuckOf(project), again: again.get(project.id),
+    invented: demo && { attempts: demo.attempts(project.id), ownTickets: demo.ownTickets(project.id), merges: demo.merges(project.id) },
+  });
   notices.push(...fixing.notices);
   // Before any click or request of this round can write over a request that was sent (D95).
   if (!demo) notices.push(...(await noteSent(here, project.id, local.fixes)));
   for (const [number, what] of fixing.send) send.set(number, what);
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
-  // Which pull requests the lead advised to merge later (AB-206).
-  const circles = holdWaits(board.cards, local.waits);
   notices.push(...circles.map((circle) => circle.notice));
-  // Whether each may merge by itself, and why not (D76, D77).
-  const merging = await readMerging(here, project.id, { ...(demo && { read: demo.merges(project.id) }), sensitive: remembered });
   notices.push(...merging.notices);
-  // Old data: what was known then of the checks on the main branch counts as not known (AB-249).
-  setAutoMerge(board.cards, { on: auto.merge.on && !gh.old, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id), main: gh.old ? null : withLastMerge(gh.data?.main, prs) });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !gh.old && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
@@ -279,7 +275,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   }
   const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
   // The page gets each brief with its epic; what was found is for `status`.
-  const { forgotten, ...shown } = board;
+  const { forgotten: _, ...shown } = board;
   return {
     id: project.id,
     name: project.name,
@@ -303,7 +299,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     map: shownMap,
     mapUnread,
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
-    briefs: withFoundEpics(local.briefs, forgotten).map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
+    briefs: briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
     reviewStats: reviewStats(local),
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
