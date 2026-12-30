@@ -421,7 +421,10 @@ const DESIGN_FILES = {
 
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
-const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'] };
+const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'], rolesOff: ['tester'] };
+
+// The answers of the user about what the shop has set up (AB-213): one not needed, one agreed and one for later. The other projects have none.
+const SHOP_ANSWERS = { tester: { answer: 'no' }, prototype: { answer: 'yes' }, modules: { answer: 'later' } };
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -515,7 +518,7 @@ function plannerProject() {
     part('Shopping', 'Makes the list.', 'place: middle', 'to Shop: the list [2]'), ...inside('Shopping', ['List', 'Prices', 'Cupboard', 'Orders', 'Receipts']),
     part('Shop', 'Sells the food.', 'place: right, outside')].join('\n');
   return {
-    project: { id: 'planner', name: 'Week Planner', code: 'W33K', repo: 'example/planner', dir: '.', designs: null, roles: [] },
+    project: { id: 'planner', name: 'Week Planner', code: 'W33K', repo: 'example/planner', dir: '.', designs: null, roles: [], rolesOff: ['tester'] },
     github: () => ({
       readme: { path: 'README.md', url: 'https://github.com/example/planner/blob/main/README.md', body: '# Week Planner\n\nAn invented planner for the meals of a week.\n' },
       map: { url: 'https://github.com/example/planner/blob/main/docs/map.md', text: map, version: 'p1' }, docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [],
@@ -614,6 +617,8 @@ export function demoProject() {
     ownTickets: (id) => (id === SHOP.id ? demoOwnTickets() : {}),
     withdrawAttempt: (pr, headSha) => Object.assign(attempts[pr]?.findLast((a) => a.headSha === headSha) ?? {}, { withdrawn: new Date().toISOString() }),
     reviewAnswers: () => reviewGiven,
+    // Never read from data/: the demo has its own answers about what is set up.
+    setup: (id) => ({ answers: id === SHOP.id ? SHOP_ANSWERS : {}, broken: {} }),
     // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
     waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),

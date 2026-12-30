@@ -48,7 +48,7 @@ let said = '';
 before(async () => {
   copy = await mkdtemp(join(tmpdir(), 'agent-board-walk-'));
   const here = fileURLToPath(new URL('..', import.meta.url));
-  for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs')]) await cp(join(here, f), join(copy, f), { recursive: true });
+  for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs'), join('team', 'settings.json')]) await cp(join(here, f), join(copy, f), { recursive: true });
   const started = await startServer({ shared: true, args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' } });
   server = started.server;
   const { port } = started;
@@ -123,6 +123,7 @@ const PARTS = {
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
   releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="env"', 'class="hist-rows"')],
+  setup: ['demo', (d, p) => has(p.home, 'data-fold-id="home/setup"', `Set up: ${d.setup.count.there} of ${d.setup.count.of}`, 'Not set up: Language')],
   feedback: ['demo', (d, p) => has(p.tabs, '>Input</a>') && has(p.feedback, escaped(d.feedback.items[0].name), escaped(d.feedback.items.find((x) => x.source === 'user').name))],
   map: ['demo', (d, p) => has(p.specs, 'How Demo works', 'Why it is built this way')],
   mapUnread: ['library', (d, p) => has(p.specs, 'Can’t show the map') && has(p.problems, escaped(d.mapUnread))],

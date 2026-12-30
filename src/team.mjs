@@ -893,6 +893,7 @@ function lookbackLines({ lines, project, boardDir, waiting, stats, briefs }) {
     'Points without an outcome:',
     ...(waiting.points.length ? waiting.points.map((p) => `- PR #${p.pr} (https://github.com/${project.repo}/pull/${p.pr}), ${p.report} report \`${data}/reviews/${PR_FILE(p.pr, p.report)}\`, "${p.title}": ${[p.important && 'important', p.comesBack && `came back (${kindLabel(p.kind)} in ${p.file}, also in PR ${p.earlier.map((n) => `#${n}`).join(', ')})`].filter(Boolean).join('; ')}. ${p.plan ? `Its outcome goes in the plan ${p.plan}.` : 'There is no plan to put it in: tell the lead.'}`) : ['- none']),
     '',
+    ...(waiting.repaired?.length ? ['Small points repaired since the last look-back, per kind and file. They need no outcome; look for a pattern:', ...waiting.repaired.map((r) => `- ${kindLabel(r.kind) ?? 'No kind'} in ${r.file ?? 'no file'}: ${r.count}`), ''] : []),
     'Points per kind, in the last pull requests (and in the ten before):',
     ...(stats?.kinds?.length ? stats.kinds.map((k) => `- ${kindLabel(k.kind) ?? 'No kind'}: ${k.last.points} in ${k.last.prs} pull requests (before: ${k.before.points} in ${k.before.prs})${k.comesBack ? ', comes back' : ''}`) : ['- no reports yet']),
     '',

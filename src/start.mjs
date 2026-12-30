@@ -72,7 +72,7 @@ export async function renameProject(project, name, projects, root) {
   return { ...project, name: clean };
 }
 
-/** data/<project>/plans/<brief>/plan.md -> [{ slug, body, tickets, keys, security, lookback, outcomes }]. `keys` are those of its tickets, from their headings. */
+/** data/<project>/plans/<brief>/plan.md -> [{ slug, body, tickets, keys, security, lookback, outcomes, outcomesProblems, outcomesUpdatedAt }]. `keys` are those of its tickets, from their headings. */
 export async function readPlans(root, id) {
   const dir = join(root, 'data', id, 'plans');
   const out = [];
@@ -86,8 +86,8 @@ export async function readPlans(root, id) {
     const tickets = files.length;
     const security = await readFile(join(dir, slug, 'security.md'), 'utf8').catch(() => null);
     const lookback = await readFile(join(dir, slug, 'lookback.md'), 'utf8').catch(() => null);
-    const { outcomes, problems: outcomesProblems } = await readOutcomeFile(join(dir, slug), slug);
-    out.push({ slug, body: text, tickets, keys, security, lookback, outcomes, outcomesProblems });
+    const { outcomes, problems: outcomesProblems, updatedAt: outcomesUpdatedAt } = await readOutcomeFile(join(dir, slug), slug);
+    out.push({ slug, body: text, tickets, keys, security, lookback, outcomes, outcomesProblems, outcomesUpdatedAt });
   }
   return out;
 }

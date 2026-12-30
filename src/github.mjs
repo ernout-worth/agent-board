@@ -354,21 +354,17 @@ export async function readMapFolder(repo, account) {
   }
 }
 
+/** Whether docs/testing.md is on the default branch, asked along with the documents (AB-213). */
+const TESTING_QUERY = 'testdoc:object(expression:"HEAD:docs/testing.md"){... on Blob{oid}}';
+
 /** The documents for the tabs ADR and Design system, the comparison with the baselines, the folder of the map and docs/conventions.md, in one question. Nothing found gives no tabs; no answer is thrown, so it is never read as "not there". */
 export async function readDocsAndFolder(repo, account) {
   const [owner, name] = repo.split('/');
-  const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY}`), { owner, name }, account);
-  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions) };
+  const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY} ${TESTING_QUERY}`), { owner, name }, account);
+  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions), testingDoc: Boolean(repository.testdoc) };
 }
 
 export const readDocs = async (repo, account) => (await readDocsAndFolder(repo, account)).docs;
-
-/** Whether docs/testing.md is on the default branch. Throws when GitHub does not answer. */
-export async function readTestingDoc(repo, account) {
-  const [owner, name] = repo.split('/');
-  const query = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){testing:object(expression:"HEAD:docs/testing.md"){... on Blob{oid}}}}';
-  return Boolean((await graphql(query, { owner, name }, account)).repository.testing);
-}
 
 /** The gh arguments of a question to GitHub: only `api graphql` with a query, never a mutation. A test looks at them. */
 export function readQueryArgs(query, vars) {
