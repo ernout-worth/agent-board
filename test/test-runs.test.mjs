@@ -34,8 +34,9 @@ const temp = async (t) => {
   return dir;
 };
 
-// A command that says it began, waits until the test lets it go, and ends with the code the test gives.
-const HELD_OPEN = "const f=require('node:fs');const[d,n]=process.argv.slice(1);f.writeFileSync(d+'/'+n+'.began','');setInterval(()=>{try{const s=f.readFileSync(d+'/'+n+'.go','utf8');if(s)process.exit(Number(s))}catch{}},10)";
+// A command that says it began, waits until the test lets it go, and ends with the code the test gives. One whose test was
+// killed ends by itself.
+const HELD_OPEN = "setTimeout(()=>process.exit(1),60000);const f=require('node:fs');const[d,n]=process.argv.slice(1);f.writeFileSync(d+'/'+n+'.began','');setInterval(()=>{try{const s=f.readFileSync(d+'/'+n+'.go','utf8');if(s)process.exit(Number(s))}catch{}},10)";
 
 /** A queue in a folder of its own, on a computer the test decides about. */
 async function queue(t) {
@@ -363,7 +364,7 @@ test('a run that is stopped just as its turn comes starts nothing', async (t) =>
   const signals = new EventEmitter();
   const deps = { loadNow: () => 0, freeNow: async () => (signals.emit('SIGTERM', 'SIGTERM'), MIN_FREE) };
   // A program that is not there would give 127 if it were started.
-  assert.equal(await q.start('A-1', { command: ['no-such-program-here'], signals, deps }).done, 143);
+  assert.equal(await q.start('A-1', { command: [q.root + "/no-such-program"], signals, deps }).done, 143);
 });
 
 test('the setting: 1, 2 and 3, and a value that is missing or wrong counts as 1 and is reported', async () => {
