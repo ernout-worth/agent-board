@@ -223,7 +223,8 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
   let child = null;
   const stop = (signal) => {
     stopped = signal;
-    child?.kill(signal);
+    // A program that never started has no number, and signalling it would reach the whole group.
+    if (child?.pid) child.kill(signal);
   };
   const heard = ['SIGINT', 'SIGTERM', 'SIGHUP'];
   for (const signal of heard) signals.on(signal, stop);
@@ -308,7 +309,6 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
       child.on('error', (e) => resolve({ error: e }));
       child.on('close', (code, signal) => resolve({ code, signal }));
     });
-    if (stopped) child.kill(stopped);
     if (child.pid) await write({ child: { pid: child.pid, born: await bornAt(child.pid), at: new Date().toISOString() } });
     const { error, code, signal } = await done;
     if (error) {
