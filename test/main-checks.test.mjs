@@ -1,5 +1,7 @@
 // With auto-merge on the board waits for the checks on the main branch (AB-249). GitHub is a stand-in; everything here is invented.
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { autoMergeBlocks, mainBlock, mergeBlocks } from '../src/actions.mjs';
 import { mainOf } from '../src/github.mjs';
@@ -65,6 +67,36 @@ test('a check that earlier commits had is waited for a while when the others pas
   assert.equal(idOf(commit(1, [], commit(5, [], passed))), 'main-running');
 });
 
+test('a check that failed on an earlier commit still fails when the newest one skips it or does not get it', () => {
+  const lint = checkOf('lint', 'SUCCESS', 50);
+  const broken = commit(90, [checkOf('lint', 'SUCCESS'), checkOf('test', 'FAILURE')], passed);
+  const missing = says(commit(60, [lint], broken));
+  assert.deepEqual([missing.id, missing.text, missing.failing.map((c) => [c.name, c.url])], ['main-fails', 'A check on trunk fails. The board merges nothing until that is repaired.', [['test', 'https://example.test/test']]]);
+  assert.equal(idOf(commit(60, [], broken)), 'main-fails', 'the newest one has no checks at all');
+  // Skipped: it will not come any more, so that is known at once.
+  assert.equal(idOf(commit(1, [checkOf('lint', 'SUCCESS', 1), checkOf('test', 'SKIPPED', 1)], broken)), 'main-fails');
+  // Not there yet: it can still come and pass.
+  assert.equal(idOf(commit(1, [checkOf('lint', 'SUCCESS', 1)], broken)), 'main-running');
+  // Commits in between without it, or that skipped it, change nothing.
+  assert.equal(idOf(commit(60, [lint], commit(70, [checkOf('test', 'SKIPPED')], commit(80, [], broken)))), 'main-fails');
+  // Not all of the newest one can be seen: it may be among the rest.
+  assert.equal(idOf(commit(60, [lint], broken, { pageInfo: { hasNextPage: true } })), 'main-unread');
+  // One that still runs there has not passed either.
+  assert.equal(idOf(commit(60, [lint], commit(90, [checkOf('lint', 'SUCCESS'), checkOf('test', null)]))), 'main-running');
+});
+
+test('the main branch is free again once that check passed on a newer commit', () => {
+  const broken = commit(90, [checkOf('lint', 'SUCCESS'), checkOf('test', 'FAILURE')]);
+  const repaired = commit(70, [checkOf('lint', 'SUCCESS'), checkOf('test', 'SUCCESS')], broken);
+  assert.equal(idOf(repaired), null);
+  assert.equal(idOf(commit(60, [checkOf('lint', 'SUCCESS')], repaired)), null, 'also when a later one does not get it');
+  assert.equal(idOf(commit(60, [checkOf('lint', 'SUCCESS'), checkOf('test', 'SKIPPED')], repaired)), null);
+});
+
+test('a check that follows on another one, and one that GitHub starts by itself, are checks that a commit gets', () => {
+  for (const event of ['workflow_run', 'dynamic']) assert.equal(idOf(commit(1, [], commit(90, [checkOf('after', 'SUCCESS', 60, { event })]))), 'main-running', event);
+});
+
 test('a check that ran by the clock does not stand in for those a commit should get', () => {
   const weekly = checkOf('audit', 'SUCCESS', 20, { event: 'schedule' });
   assert.equal(idOf(commit(60, [weekly], passed)), 'main-unread');
@@ -117,6 +149,45 @@ test('right after a merge of the board nothing merges until the check on that me
   assert.deepEqual([reasons(await b.card(6)), await b.tried(6)], [['main-fails'], null]);
   await set('SUCCESS');
   await merged(b, 6);
+});
+
+test('nothing merges on top of a check that failed on the commit before and does not run on the newest', async (t) => {
+  const [lint, test] = [checkRun('lint', 'SUCCESS'), checkRun('test', 'FAILURE')];
+  const b = await running(t, { start: { ...ready(5), main: [{ at: '2026-05-01T11:00:00Z', runs: [lint] }, { at: '2026-05-01T10:00:00Z', runs: [lint, test] }] } });
+  await rounds(b);
+  assert.deepEqual([reasons(await b.card()), await b.merges(), await b.tried()], [['main-fails'], [], null]);
+  await b.fake.set({ main: [{ at: '2026-05-01T12:00:00Z', runs: [lint, checkRun('test', 'SUCCESS')] }, ...b.fake.state.main] });
+  await merged(b, 5);
+});
+
+test('the board asks GitHub for all it goes by: both kinds of checks, when they ended, and five commits back', async (t) => {
+  const old = '2026-05-01T10:00:00Z';
+  const now = new Date().toISOString();
+  const b = await running(t, { auto: {}, start: { ...ready(5), main: [{ at: old, runs: [status('ci/build', 'FAILURE')] }] } });
+  const seen = async (main) => {
+    await b.fake.set({ main });
+    return reasons((await b.get('?refresh=1')).cards.find((c) => c.pr?.number === 5));
+  };
+  assert.deepEqual(reasons(await b.card()), ['main-fails']);
+  assert.deepEqual(await seen([{ at: old, runs: [status('ci/build', 'SUCCESS')] }]), []);
+  // Each started long ago and ended just now, and the next one is still to come.
+  const before = { at: old, runs: [checkRun('test', 'SUCCESS'), checkRun('lint', 'SUCCESS')] };
+  assert.deepEqual(await seen([{ at: old, runs: [{ ...checkRun('test', 'SUCCESS'), completedAt: now }] }, before]), ['main-running']);
+  assert.deepEqual(await seen([{ at: old, runs: [checkRun('test', 'SUCCESS'), status('ci/build', 'SUCCESS', { at: now })] }, before]), ['main-running']);
+  assert.deepEqual(await seen([{ at: old, runs: [checkRun('test', 'SUCCESS')] }, before]), []);
+  const none = { at: old, runs: [] };
+  assert.deepEqual(await seen([{ at: now, runs: [] }, none, none, none, none, before]), ['main-running']);
+  assert.deepEqual(await seen([{ at: now, runs: [] }, none, none, none, none, none, before]), [], 'six back is out of sight');
+});
+
+test('`status` says nothing about checks for a project without a repository', async (t) => {
+  const b = await running(t, { auto: {}, refreshSeconds: 600 });
+  const file = join(b.dir, 'config.json');
+  const config = JSON.parse(await readFile(file, 'utf8'));
+  await writeFile(file, JSON.stringify({ ...config, projects: [...config.projects, { id: 'q', name: 'Without', code: 'Q1AB' }] }));
+  const { stdout } = await exec(process.execPath, ['team.mjs', 'status', 'q'], { cwd: b.dir, env: b.env });
+  assert.match(stdout, /# Without/);
+  assert.doesNotMatch(stdout, /checks on/);
 });
 
 test('nothing merges on top of a merge that GitHub does not show on the main branch yet', async (t) => {

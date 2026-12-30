@@ -37,7 +37,8 @@ const MERGE_MS = 30_000;
  * What the checks of the newest commit on the main branch mean for merging without a click: null when they pass or when the branch
  * never has any, and otherwise { id, text }, with the checks that fail as `failing`. `main` is what `mainOf` gave, with `mergedAt`: when
  * the last pull request was merged into it.
- * A check that was skipped tested nothing, so it doesn't count. The button does not go by this.
+ * A check that was skipped tested nothing, so it doesn't count. For one that this commit skipped or doesn't get, what it said last on a
+ * commit before still stands: a failure there is not repaired. The button does not go by this.
  */
 export function mainBlock(main, now = Date.now()) {
   const branch = main?.name ?? 'the main branch';
@@ -45,18 +46,21 @@ export function mainBlock(main, now = Date.now()) {
   const running = { id: 'main-running', text: `The checks on ${branch} are still running.` };
   if (!main) return unread;
   const ran = main.checks.filter((c) => c.result !== 'SKIPPED');
-  const state = checksState(ran);
-  if (state === 'fail') return { id: 'main-fails', text: `A check on ${branch} fails. The board merges nothing until that is repaired.`, failing: ran.filter((c) => checksState([c]) === 'fail') };
+  const same = (a) => (b) => a.name === b.name && a.source === b.source;
+  const recent = now - Math.max(Date.parse(main.at), main.last ? Date.parse(main.last) : 0) < CHECK_WAIT_MS;
+  // One that earlier commits had can still come. After a while it is taken as one that this commit does not get.
+  const missing = main.usual.filter((u) => !main.checks.some(same(u)));
+  const skipped = main.usual.filter((u) => main.checks.some(same(u)) && !ran.some(same(u)));
+  const counts = [...ran, ...skipped, ...(main.complete && !recent ? missing : [])];
+  const state = checksState(counts);
+  if (state === 'fail') return { id: 'main-fails', text: `A check on ${branch} fails. The board merges nothing until that is repaired.`, failing: counts.filter((c) => checksState([c]) === 'fail') };
   if (state === 'running') return running;
   if (!main.complete) return unread;
   // Just merged, and GitHub still gives the commit from before it: what passed there says nothing of that merge.
   const merged = main.mergedAt ? Date.parse(main.mergedAt) : 0;
   if ((ran.length || main.usual.length) && merged > Date.parse(main.at) + MERGE_MS && now - merged < CHECK_WAIT_MS) return running;
-  const recent = now - Math.max(Date.parse(main.at), main.last ? Date.parse(main.last) : 0) < CHECK_WAIT_MS;
-  // One that earlier commits had can still come. After a while it is taken as one that this commit does not get,
-  // but with none of its own nothing is known of this commit, also when a check ran on it by the clock.
-  const missing = main.usual.some((u) => !main.checks.some((c) => c.name === u.name && c.source === u.source));
-  if (missing && recent) return running;
+  if (missing.length && recent) return running;
+  // With none of its own nothing is known of this commit, also when a check ran on it by the clock.
   return main.usual.length && !main.came ? unread : null;
 }
 
