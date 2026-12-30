@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { overviewHtml } from '../public/overview.js';
 import { pauseLineHtml } from '../public/pause.js';
 import { QUIET_AFTER, workByProject } from '../src/local.mjs';
-import { standOf, STEP_MAX } from '../src/pause.mjs';
+import { pauseWithTeam, playStage, standOf, STEP_MAX } from '../src/pause.mjs';
 import { startInstructions } from '../src/team.mjs';
 import { board, later, sleep } from './board-on-fake.mjs';
 import { issue } from './fake-gh.mjs';
@@ -229,9 +229,15 @@ test('the line and Overview say who is finishing, that it stands still or that t
   assert.match(over({ kind: 'unknown', why: 'x' }), />Can’t tell</);
 });
 
-test('after Play the line says what to paste until the lead took it, and nothing for a project that was never on pause', () => {
+test('after Play the line first says it is on its way, then that the lead is busy, and only without a lead what to paste', () => {
   const plays = view({ paused: false, since: null });
-  const line = pauseLineHtml(project({ ...plays, playWaits: true }));
+  for (const [playStage, text] of [['soon', 'Play is on. The lead hears it within a minute or two.'], ['busy', 'Play is on. The lead is busy and hears it after this step.']]) {
+    // No command, no button and no mark that asks for something.
+    assert.equal(pauseLineHtml(project({ ...plays, playWaits: true, playStage })), `<p class="pause-line">${text}</p>`);
+    assert.equal(pauseLineHtml(project({ ...plays, playWaits: false, playStage })), '', 'taken');
+    assert.match(pauseLineHtml(project({ ...plays, playWaits: true, playStage, unread: ['A <problem>.'] })), /step\.|two\. A &lt;problem&gt;\./);
+  }
+  const line = pauseLineHtml(project({ ...plays, playWaits: true, playStage: 'away' }));
   assert.match(line, /The lead has not picked up Play yet\. Is no chat with the lead open\? Paste this in a new session in Claude desktop, in the agent-board folder\./);
   assert.match(line, /data-copy="\/team S1CD"/);
   assert.equal(pauseLineHtml(project({ ...plays, playWaits: false })), '');
@@ -255,4 +261,53 @@ test('the lead counts under one project also in `status` and `open`', async (t) 
     assert.match((await b.team(null, command, 'p')).stdout, /Stands still: nobody is at work\./, command);
     assert.match((await b.team(null, command, 'q')).stdout, /1 is finishing its step: local_lead\./, command);
   }
+});
+
+test('two minutes after Play the lead is busy or away, and a time that is not right never counts as just now', () => {
+  const at = Date.parse('2030-01-01T12:00:00.000Z');
+  const lead = { found: true, inTurn: [{ lead: true, state: 'work' }] };
+  const stage = (ago, sessions, changedAt = new Date(at).toISOString()) => playStage(changedAt, sessions, at + ago);
+  assert.deepEqual([stage(0, lead), stage(119_999, { found: true }), stage(120_000, lead), stage(120_000, { found: true, inTurn: [] })], ['soon', 'soon', 'busy', 'away']);
+  assert.equal(stage(3600e3, { found: false, inTurn: lead.inTurn }), 'away', 'the sessions can’t be read');
+  assert.equal(stage(3600e3, { found: true, inTurn: [{ lead: true, state: 'silent' }, { state: 'work' }] }), 'away');
+  for (const changedAt of [new Date(at + 3600e3).toISOString(), 'soon', '', null]) {
+    assert.equal(stage(0, { found: true }, changedAt), 'away', String(changedAt));
+    assert.equal(stage(0, lead, changedAt), 'busy', String(changedAt));
+  }
+});
+
+test('the lead is a chat nobody started, with no other role and no ticket in its title, and of this project', () => {
+  const now = Date.now();
+  const session = (id, title, cwd, more = {}) => ({ id, title, cwd, originCwd: cwd, lastActivityAt: now, ...more });
+  const work = workByProject([
+    session('lead', 'Invented board', '/a'),
+    session('coder', 'AB-1 · Water', '/a'),
+    session('hand', 'Water the plants', '/a', { spawnedBy: 'lead' }),
+    session('review', 'Review of PR #4', '/a'),
+    session('plan', 'Plan: watering', '/a'),
+    session('status', 'Status: Invented', '/a'),
+    session('request', 'Request 3: more water', '/a'),
+    session('other', 'Another lead', '/b'),
+    session('gone', 'A silent lead', '/a', { lastActivityAt: now - 3 * 3600e3 }),
+    session('closed', 'An archived lead', '/a', { isArchived: true }),
+  ], ['/a', '/b'], now);
+  const leads = (dir) => work.get(dir).filter((s) => s.lead && s.state === 'work').map((s) => s.id);
+  assert.deepEqual([leads('/a'), leads('/b')], [['lead'], ['other']]);
+});
+
+test('`watch` hands out Play right after the click', async (t) => {
+  const b = await running(t);
+  await b.pause(true);
+  await b.pause(false);
+  assert.equal((await b.get()).pause.playStage, 'soon');
+  const said = (await b.team(null, 'watch', 'p')).stdout;
+  assert.match(said, /"kind": ?"play"/);
+});
+
+test('after two minutes the board looks at the sessions it read, to name a busy lead', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'agent-board-stage-'));
+  t.after(() => removeTempDir(root));
+  const plays = { paused: false, changedAt: new Date(Date.now() - 3600e3).toISOString() };
+  const stage = async (inTurn) => (await pauseWithTeam(root, 'p', plays, { found: true, inTurn })).playStage;
+  assert.deepEqual([await stage([{ lead: true, state: 'work' }]), await stage([{ state: 'work' }])], ['busy', 'away']);
 });

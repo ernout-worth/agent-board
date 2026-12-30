@@ -81,12 +81,16 @@ export function standsShortHtml(stands) {
   return ` <span class="muted">${stands.kind === 'work' ? `${stands.at.length} finishing` : 'Can’t tell'}</span>`;
 }
 
-/** The line under the tabs: what a pause means and who is still at work, or after Play that the lead has not picked it up. */
+// After Play, while the lead may still take it (`playStage` in src/pause.mjs). Nothing is asked of you then.
+const ON_ITS_WAY = { soon: 'Play is on. The lead hears it within a minute or two.', busy: 'Play is on. The lead is busy and hears it after this step.' };
+
+/** The line under the tabs: what a pause means and who is still at work, or after Play where that stands until the lead has it. */
 export function pauseLineHtml(d, now) {
   const { pause } = d ?? {};
   const unread = (pause?.unread ?? []).map((line) => ` ${esc(line)}`).join('');
   // No amber: a pause asks nothing of the user.
   if (pause?.paused) return `<p class="pause-line">${pauseMarkHtml(pause, now)} Nothing new starts. What an agent is doing now it finishes. What you choose is kept until Play, and you can still merge.${waits(d.auto)}${pause.notice ? ` ${esc(pause.notice)}` : ''}${standsHtml(pause.stands)}${unread}</p>`;
+  if (pause?.playWaits && ON_ITS_WAY[pause.playStage]) return `<p class="pause-line">${ON_ITS_WAY[pause.playStage]}${unread}</p>`;
   if (pause?.playWaits) return `<div class="pause-line"><p>The lead has not picked up Play yet. Is no chat with the lead open? Paste this in a new session in Claude desktop, in the agent-board folder.${unread}</p>${sayHtml(`/team ${refTo(d)}`)}</div>`;
   return unread ? `<p class="pause-line">${unread.trim()}</p>` : '';
 }
