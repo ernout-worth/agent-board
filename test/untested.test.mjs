@@ -1,0 +1,138 @@
+// `npm run untested`, on a small invented project.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { test } from 'node:test';
+import { removeTempDir } from './temp-dir.mjs';
+import { report, testsThatLoad, untested } from './untested.mjs';
+
+const git = (dir, ...args) => execFileSync('git', ['-c', 'user.name=A', '-c', 'user.email=a@example.com', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir, encoding: 'utf8' });
+const write = async (dir, files) => {
+  for (const [name, text] of Object.entries(files)) {
+    await mkdir(dirname(join(dir, name)), { recursive: true });
+    await writeFile(join(dir, name), text);
+  }
+};
+
+const SHOP = `export function price(n) {
+  let sum = n * 2;
+  if (n > 10) sum -= 1;
+  const unused = 'spare';
+  return Math.max(
+    sum,
+    0);
+}
+export function never(n) {
+  return n + 1;
+}
+export function last(
+  n,
+) {
+  return n;
+}
+`;
+const SHOP_TEST = `import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { price } from '../src/shop.mjs';
+test('a price', () => assert.equal(price(3), 6));
+`;
+
+/** A project whose main branch is empty, with the shop as an uncommitted change. */
+async function project(t, files = {}) {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'untested-project-')));
+  t.after(() => removeTempDir(dir));
+  await write(dir, { 'package.json': '{"type":"module"}', '.gitignore': 'data/\n', 'src/shop.mjs': '', 'data/own.json': '{}' });
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'start');
+  await write(dir, { 'src/shop.mjs': SHOP, 'test/shop.test.mjs': SHOP_TEST, ...files });
+  return dir;
+}
+
+/** Every file of the folder with its text, also what Git keeps. */
+async function snapshot(dir) {
+  const files = (await readdir(dir, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort();
+  return Promise.all(files.map(async (f) => [relative(dir, f), await readFile(f, 'base64')]));
+}
+
+const lines = (list) => list.map((l) => l.line);
+const copies = async () => (await readdir(tmpdir())).filter((n) => /^untested-(?!project-)/.test(n));
+
+test('a line with a test is not named, one without is, and one that cannot be taken out is skipped', { timeout: 110_000 }, async (t) => {
+  const dir = await project(t);
+  const before = await snapshot(dir);
+  const r = await untested({ dir, base: 'main', jobs: 2 });
+  // Line 2 is noticed; 3 and 4 run and nothing notices; the functions from line 9 run in no test.
+  assert.deepEqual(lines(r.unnoticed), [3, 4]);
+  assert.deepEqual(lines(r.notRun).slice(0, 3), [9, 10, 12]);
+  // `sum,` alone leaves valid code, `0);` alone does not.
+  assert.ok(r.skipped >= 1, `skipped: ${r.skipped}`);
+  assert.equal(r.lines, r.noticed + r.skipped + r.unnoticed.length + r.notRun.length);
+  assert.deepEqual(r.notLooked, []);
+  assert.match(report(r), /src\/shop\.mjs:3 {2}if \(n > 10\) sum -= 1;/);
+  assert.doesNotMatch(report(r), /A test notices each line/);
+  assert.deepEqual(await snapshot(dir), before);
+});
+
+test('a command that is stopped halfway leaves the work folder as it was, and no copy behind', { timeout: 110_000 }, async (t) => {
+  const dir = await project(t);
+  const before = await snapshot(dir);
+  const had = await copies();
+  const stop = new AbortController();
+  let told = 0;
+  const r = await untested({ dir, base: 'main', jobs: 1, signal: stop.signal, log: (l) => /src\/shop\.mjs:\d+/.test(l) && ++told === 1 && stop.abort() });
+  assert.ok(r.notLooked.length > 0);
+  assert.deepEqual(await snapshot(dir), before);
+  assert.deepEqual((await copies()).filter((c) => !had.includes(c)), []);
+});
+
+test('when the time is up it says how many lines it did not look at, and never that all is well', { timeout: 110_000 }, async (t) => {
+  const dir = await project(t);
+  const r = await untested({ dir, base: 'main', minutes: 0 });
+  assert.equal(r.notLooked.length, r.lines);
+  assert.ok(r.lines > 5);
+  assert.match(report(r), new RegExp(`${r.lines} lines were not looked at`));
+  assert.doesNotMatch(report(r), /A test notices each line/);
+});
+
+test('a test file that does not pass as it is notices nothing, and is named', { timeout: 110_000 }, async (t) => {
+  const dir = await project(t, { 'test/broken.test.mjs': "import '../src/shop.mjs';\nthrow new Error('no');\n" });
+  const r = await untested({ dir, base: 'main', jobs: 2 });
+  assert.deepEqual(r.failing, ['test/broken.test.mjs']);
+  assert.deepEqual(lines(r.unnoticed), [3, 4]);
+  assert.match(report(r), /do not pass in the copy.*test\/broken\.test\.mjs/);
+});
+
+test('a test file loads a file by import, through another file, or by starting the program by name', async (t) => {
+  const dir = await project(t, {
+    'server.mjs': "import './src/shop.mjs';\n",
+    'test/help.mjs': "export const start = ['server.mjs'];\n",
+    'test/started.test.mjs': "import './help.mjs';\n",
+    'test/other.test.mjs': "import assert from 'node:assert';\n",
+  });
+  assert.deepEqual(testsThatLoad(dir, ['src/shop.mjs']).sort(), ['test/shop.test.mjs', 'test/started.test.mjs']);
+});
+
+test('a line that runs in a copy a test made of the program elsewhere counts as run', { timeout: 110_000 }, async (t) => {
+  const elsewhere = `import assert from 'node:assert/strict';
+import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+// The copy is of src/shop.mjs.
+test('a copy', async () => {
+  const to = await mkdtemp(join(tmpdir(), 'shop-'));
+  await cp(new URL('../src/', import.meta.url), join(to, 'src'), { recursive: true });
+  const { never } = await import(join(to, 'src/shop.mjs'));
+  assert.equal(never(1), 2);
+  await rm(to, { recursive: true });
+});
+`;
+  // It names the file by import for the search of test files too.
+  const dir = await project(t, { 'test/elsewhere.test.mjs': `${elsewhere}export const load = () => import('../src/shop.mjs');\n` });
+  const r = await untested({ dir, base: 'main', jobs: 2 });
+  assert.ok(!lines(r.notRun).includes(10), `not run: ${lines(r.notRun)}`);
+  assert.deepEqual(lines(r.unnoticed), [3, 4]);
+});
