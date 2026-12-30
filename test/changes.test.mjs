@@ -27,9 +27,9 @@ const after = (...looks) => looks.reduce((saved, [n, docs, commit]) => look(save
 const marks = (saved, n) => marksOf(saved, day(n)).docs;
 
 test('a first look marks nothing, and says since when the board looks', () => {
-  const saved = after([0, adr(doc('a.md', 'One.')), -30]);
+  const saved = after([0, adr(doc('a.md', 'One.')), -3]);
   assert.deepEqual(marksOf(saved, day(0)), { since: iso(0), docs: {}, decisions: {} });
-  assert.equal(saved.commit, iso(-30));
+  assert.equal(saved.commit, iso(-3));
 });
 
 test('a file that was not there is new and another text is changed, each with the day of the commit in between', () => {
@@ -65,8 +65,10 @@ test('only white space, and a new stamp on a short version, are no change', () =
 });
 
 test('a card that goes away and comes back is not new again, and a text that cannot be read keeps what it had', () => {
-  const saved = after([0, adr(doc('a.md', 'One.'))], [1, adr()], [2, adr(doc('a.md', null))], [3, adr(doc('a.md', 'One.'))]);
-  assert.deepEqual(marks(saved, 3), {});
+  const other = doc('b.md', 'Two.');
+  // While it is away something else is written down, and it is still not forgotten.
+  const saved = after([0, adr(doc('a.md', 'One.'), other)], [1, adr(doc('b.md', 'Two, edited.'))], [2, adr(doc('a.md', null))], [3, adr(doc('a.md', 'One.'))]);
+  assert.equal(marks(saved, 3)['docs/adr/a.md'], undefined);
 });
 
 test('a decision of the map is a card by its number, and a design rule is one too; Security is not', () => {
