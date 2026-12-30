@@ -437,6 +437,8 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .setup .rows { margin: .9rem 0; }
 .setup p { margin: 0; }
 .setup .tag { margin-left: .35rem; }
+.setup .setup-do { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+.setup-off li + li { margin-top: .5rem; }
 .setup-off { margin: .9rem 0; }
 .setup-off ul { margin: .4rem 0 0; }
 .setup > p, .setup > .say { margin-top: .6rem; }

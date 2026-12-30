@@ -86,6 +86,44 @@ function runningHtml(d, r) {
   return blocksHtml(d, r, { waiting: box, answered: answeredChoices(d), answer: choiceAnswer(d), folds: foldsOf(d) });
 }
 
+// Why a button of "Set up" did nothing, per project and point, until the next click on that row.
+const failedSetup = new Map();
+const busySetup = new Set();
+
+/** A button of a row in "Set up". The keyboard is put on the row first, so it stays there when the page is drawn again. */
+async function clickSetup(button) {
+  const { setupDo: does, point } = button.dataset;
+  const project = state.data.id;
+  const key = `${project}/${point}`;
+  if (busySetup.has(key)) return;
+  busySetup.add(key);
+  const row = button.closest('li');
+  row.focus({ preventScroll: true });
+  const failed = { ...failedSetup.get(project) };
+  delete failed[point];
+  try {
+    const res = await fetch(`/api/projects/${project}/setup/${point}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ do: does }) });
+    if (res.ok) {
+      $('said').textContent = (await res.json()).message;
+      // The row moves under "Not needed": that fold opens, or you would lose it.
+      if (does === 'no' || does === 'off') keepOpen(project, 'home/setup-off');
+    } else failed[point] = await res.text();
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    failed[point] = 'The board’s server did not answer. Reload the page to see whether it went through.';
+  } finally {
+    busySetup.delete(key);
+  }
+  failedSetup.set(project, failed);
+  await hooks.load();
+  // A refusal changes nothing of the project, so the page is drawn here.
+  if (failed[point]) hooks.render();
+}
+
+function keepOpen(project, fold) {
+  localStorage.setItem(`lanes:${project}`, JSON.stringify({ ...foldsOf({ id: project }), [fold]: true }));
+}
+
 export function homeHtml(d, r) {
   const main = d.briefs.find((b) => b.slug === d.id) ?? (d.steps ? d.briefs[0] : null);
   const parts = main && readBrief(main.body);
@@ -107,7 +145,7 @@ export function homeHtml(d, r) {
     ${starting ? `${startingWaitsHtml(d)}${main ? tilesHtml(d, main, parts) : ''}
     ${storyHtml(d, parts?.story || storyOf(d.readme?.body), d.id !== 'demo')}
     ${startFoot(d, main, parts)}` : runningHtml(d, r)}
-    ${docs}${setupHtml(d, folds)}${flowHtml(d, folds['home/flow'])}${starting ? '' : aboutLineHtml(d)}</div>`;
+    ${docs}${setupHtml(d, folds, failedSetup.get(d.id))}${flowHtml(d, folds['home/flow'])}${starting ? '' : aboutLineHtml(d)}</div>`;
 }
 
 $('view').addEventListener('click', (e) => {
@@ -124,6 +162,8 @@ $('view').addEventListener('click', (e) => {
     askMerge(target);
     location.hash = href({ project: state.data.id, view: 'home', item: target.id });
   }
+  const arrange = e.target.closest('[data-setup-do]');
+  if (arrange) clickSetup(arrange);
   const more = e.target.closest('[data-waiting-more]');
   if (more) toggleWaiting(Number(more.dataset.waitingMore));
   if (e.target.closest('[data-connect]')) openSetup({ connect: { id: state.data.id, name: state.data.name } });

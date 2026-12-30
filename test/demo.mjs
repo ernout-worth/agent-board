@@ -542,6 +542,7 @@ export function demoProject() {
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, stars, at }
   const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
+  const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
   // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, and then one fails.
@@ -640,7 +641,12 @@ export function demoProject() {
     withdrawAttempt: (pr, headSha) => Object.assign(attempts[pr]?.findLast((a) => a.headSha === headSha) ?? {}, { withdrawn: new Date().toISOString() }),
     reviewAnswers: () => reviewGiven,
     // Never read from data/: the demo has its own answers about what is set up.
-    setup: (id) => ({ answers: id === SHOP.id ? SHOP_ANSWERS : {}, broken: {} }),
+    setup: (id) => ({ answers: setupAnswers[id] ?? {}, broken: {} }),
+    // A button on Home, in memory: `null` takes the answer away.
+    answerSetup(id, point, answer) {
+      const { [point]: _, ...rest } = setupAnswers[id] ?? {};
+      setupAnswers[id] = answer ? { ...rest, [point]: { answer } } : rest;
+    },
     // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
     waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),

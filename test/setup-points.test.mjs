@@ -349,7 +349,8 @@ test('the command shows the tester while he is on, with what GitHub says about d
   await gh.set({ testing: true, docsDown: true });
   assert.match(await tester(), /There\n.*\n {2}Whether docs\/testing\.md is there could not be read/);
   await run(process.execPath, [join(dir, 'team.mjs'), 'role', 'shop', 'tester', 'off'], { env: { ...process.env, PATH: gh.path }, timeout: 30_000 });
-  assert.match(await tester(), /: Comes later|: Not set up/);
+  // Turning him off saves "no" (AB-214), so he is not something missing.
+  assert.match(await tester(), /: Not needed/);
 });
 
 test('an approved brief reaches the start without a repository; a draft does not', async () => {
@@ -567,9 +568,9 @@ test('a role that is turned off takes the earlier yes back, and open and status 
   for (const command of ['open', 'status']) assert.doesNotMatch(await team(dir, gh, command, 'idea'), /Agreed, not there yet/);
   assert.match(await team(dir, gh, 'setup', 'idea'), /Security specialist \(security\): Not needed/);
   assert.match(await team(dir, gh, 'setup', 'shop'), /Tester \(tester\): Not needed/);
-  // Only a yes is taken back, and the moment it was given at stays.
+  // Any answer becomes "no" (AB-214), and the moment it was given at stays.
   const saved = async (id, point) => JSON.parse(await readFile(join(dir, 'data', id, 'setup', `${point}.json`), 'utf8'));
-  assert.deepEqual([(await saved('shop', 'security')).answer, (await saved('idea', 'security')).moment], ['later', 'start']);
+  assert.deepEqual([(await saved('shop', 'security')).answer, (await saved('idea', 'security')).moment], ['no', 'start']);
 });
 
 test('status reads the plan and a quiet architect from this computer before it says the architect can start', async () => {
