@@ -28,7 +28,7 @@ export function changedLines(dir, base) {
   const from = git(dir, 'merge-base', base, 'HEAD').trim();
   const out = new Map();
   let file = null;
-  for (const line of git(dir, 'diff', '-U0', '--no-color', '--no-ext-diff', '--relative', from, '--', ...CODE).split('\n')) {
+  for (const line of git(dir, 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--relative', from, '--', ...CODE).split('\n')) {
     if (line.startsWith('+++ ')) file = line.startsWith('+++ b/') ? line.slice(6).replace(/\t$/, '') : null;
     const hunk = file && /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
     if (!hunk || !IS_CODE.test(file)) continue;

@@ -179,13 +179,13 @@ for (const sent of ['SIGINT', 'SIGHUP']) test(`the command looks at the folder i
   assert.deepEqual((await copies()).filter((c) => !had.includes(c)), []);
 });
 
-// A test file that takes a while and notices nothing: the command is still at its first line when it is stopped.
-const SLOW = "import { test } from 'node:test';\nimport { price } from '../src/shop.mjs';\ntest('slow', () => new Promise((done) => { try { price(20); } catch {} setTimeout(done, 2000); }));\n";
+// A test file that takes a while and notices nothing, whatever is taken out.
+const SLOW = "import { test } from 'node:test';\nimport * as shop from '../src/shop.mjs';\ntest('slow', () => new Promise((done) => { try { shop.price(20); } catch {} setTimeout(done, 4000); }));\n";
 
 test('a line whose test run was stopped with the command does not count as noticed', { timeout: 110_000 }, async (t) => {
   const dir = await project(t, { 'test/shop.test.mjs': SLOW });
   const stop = new AbortController();
-  const r = await untested({ dir, base: 'main', jobs: 1, signal: stop.signal, log: (l) => /ran once/.test(l) && setTimeout(() => stop.abort(), 1000) });
+  const r = await untested({ dir, base: 'main', jobs: 1, signal: stop.signal, log: (l) => /ran once/.test(l) && setTimeout(() => stop.abort(), 2000) });
   assert.equal(r.noticed, 0);
   assert.ok(r.notLooked.length > 0);
 });
