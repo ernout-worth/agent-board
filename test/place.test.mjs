@@ -63,6 +63,47 @@ test('the last row is gone: the heading of its own list, not of the first one on
   assert.equal(redraw(list(['1']) + team(['2', '3']), button(2), list(['1']) + team(['2'])), 'h2 With the team');
 });
 
+test('two sections without a heading are told apart by their place, and the heading of the block is over them', () => {
+  const groups = (a, b) => `<section><h2>Rolls out</h2></section><section class="history"><h2>Merged</h2><section class="group"><ul class="rows">${a.map((n) => row(n)).join('')}</ul></section><section class="group"><ul class="rows">${b.map((n) => row(n)).join('')}</ul></section></section>`;
+  assert.equal(redraw(groups(['1'], ['2', '3']), button(2), groups(['1'], ['2', '3'])), 'button Merge 3');
+  assert.equal(redraw(groups(['1'], ['2']), button(1), groups(['1'], [])), 'h2 Merged');
+});
+
+test('a heading that is a link names its section also when its words change', () => {
+  const project = (name, words) => `<section class="t"><h2><a href="#/${name}">${name}</a> <span>${words}</span></h2><ul class="rows">${row('1')}</ul></section>`;
+  draw(project('one', '1 waiting') + project('two', '2 waiting'));
+  root.querySelectorAll('button')[1].focus();
+  const back = keepPlace(root);
+  // The other project went up, and the number of this one changed.
+  draw(project('two', '3 waiting') + project('one', '1 waiting'));
+  back();
+  assert.equal(document.activeElement, root.querySelectorAll('button')[0]);
+});
+
+test('a row of the same name in two lists under one heading stays in its own list', () => {
+  const two = `<section><h2>Twice</h2><ul class="rows">${row('1')}</ul><ul class="rows">${row('1')}</ul></section>`;
+  draw(two);
+  root.querySelectorAll('button')[1].focus();
+  const back = keepPlace(root);
+  draw(two);
+  back();
+  assert.equal(document.activeElement, root.querySelectorAll('button')[1]);
+});
+
+test('an element with its own Tab stop keeps it', () => {
+  const box = '<section><h2>Map</h2><div id="map" tabindex="0">map</div></section>';
+  draw(box);
+  root.querySelector('div').focus = function () { document.activeElement = this; };
+  document.activeElement = root.querySelector('div');
+  const back = keepPlace(root);
+  draw(box);
+  const drawn = root.querySelector('div');
+  drawn.focus = function () { document.activeElement = this; };
+  back();
+  assert.equal(document.activeElement, drawn);
+  assert.equal(drawn.tabIndex, undefined, 'not set to -1');
+});
+
 test('a control without a row is found by its name in its section, and two of one look by their place', () => {
   const two = '<section><h2>Views</h2><button type="button" class="v">Map</button><button type="button" class="v">List</button></section>';
   assert.equal(redraw(two, button(1), two), 'button List');
@@ -120,6 +161,16 @@ test('the lists and the page stay scrolled, also when only the scrolling is aske
     assert.equal(box().scrollTop, 40);
     assert.equal(Boolean(document.activeElement), keep === keepPlace);
   }
+});
+
+test('a scrolled list with an id of any shape is found again', () => {
+  const html = '<div id="log.1 a"><p>one</p></div>';
+  draw(html);
+  root.querySelector('div').scrollTop = 12;
+  const back = keepScroll(root);
+  draw(html);
+  back();
+  assert.equal(root.querySelector('div').scrollTop, 12);
 });
 
 test('what is taller than the window, or starts above it, is shown from its first line', () => {

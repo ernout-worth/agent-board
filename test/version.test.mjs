@@ -288,7 +288,7 @@ function win({ hash = '#/demo/home', stored = new Map() } = {}) {
     fold, field, panel, list,
     location: { hash }, history: { scrollRestoration: 'auto' },
     sessionStorage: { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v), removeItem: (k) => stored.delete(k) },
-    document: { activeElement: field, documentElement: { scrollTop: 640 }, body: { scrollTop: 0, querySelectorAll: (s) => (s === '*' ? [panel, list] : s === '#panel' ? [panel] : s === '.design-list' ? [list] : []) }, getElementById: (id) => (id === 'panel' ? panel : id === 'fix-note' ? field : null) },
+    document: { activeElement: field, documentElement: { scrollTop: 640 }, body: { scrollTop: 0, querySelectorAll: (s) => (s === '*' ? [panel, list] : s === '.design-list' ? [list] : []) }, getElementById: (id) => (id === 'panel' ? panel : id === 'fix-note' ? field : null) },
   };
   return w;
 }
@@ -334,6 +334,12 @@ test('a browser that keeps nothing still starts, and only says there is a new ve
   next = answer('b');
   await ask('/api/projects');
   assert.deepEqual(seen, [null, 'new']);
+});
+
+test('a place kept by the page from before an update is left alone', () => {
+  const stored = new Map([['board-version-place', JSON.stringify({ hash: '#/demo/home', y: 1, folds: [] })]]);
+  backToPlace(win({ stored }));
+  assert.equal(stored.size, 0);
 });
 
 test('at another address the kept place is dropped', () => {

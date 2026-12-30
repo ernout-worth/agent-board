@@ -8,7 +8,7 @@ const ROWS = '.rows > li, .parts > li';
 /** Gives the element the keyboard without moving the page. What is no control gets a tabindex for it. */
 export function focusOn(el) {
   if (!el) return;
-  if (!el.matches?.(CONTROLS)) el.tabIndex = -1;
+  if (!el.matches?.(CONTROLS) && !el.hasAttribute?.('tabindex')) el.tabIndex = -1;
   el.focus({ preventScroll: true });
 }
 
@@ -34,14 +34,17 @@ export const focusedId = (root) => {
 
 /* ---------- what is fixed about a section, a list, a row and a control ---------- */
 
-/** The number behind a heading changes while you are in the block, so it is no part of the name. */
+/** A heading that is a link is named by the link. The number behind a heading changes while you are in the block, so it is no part of the name. */
 function headingName(section) {
   const heading = section?.querySelector('h2');
+  const link = heading?.querySelector('a');
+  if (link) return link.textContent;
   const count = heading?.querySelector('.count');
   return count ? heading.textContent.slice(0, -count.textContent.length).trim() : (heading?.textContent ?? '');
 }
 /** A section can hold a second list under a closed line, which is known by the class of that line. */
 const foldOf = (list) => list.closest('details')?.className ?? '';
+const listsOf = (scope, fold) => [...(scope?.querySelectorAll('ul, ol, tbody') ?? [])].filter((l) => foldOf(l) === fold);
 const rowOf = (el) => el.closest?.(ROWS) ?? el.closest?.('li, tr') ?? null;
 /** What a row is about: its id, its question, the name of its part, where its first link goes, or else its words. */
 function rowName(row) {
@@ -69,13 +72,14 @@ function keyboardIn(root, doc) {
   if (!el.closest) return at;
   const section = el.closest('section');
   const row = rowOf(el);
-  Object.assign(at, { section: section && { name: headingName(section), cls: section.className }, control: controlName(el) });
+  Object.assign(at, { section: section && { name: headingName(section), cls: section.className, at: [...root.querySelectorAll('section')].indexOf(section) }, control: controlName(el) });
   // The same control can stand more than once in its row or section.
   const scope = row ?? section ?? root;
   at.nth = Math.max(0, named(scope, at.control).indexOf(el));
   if (row) {
     const list = row.parentElement;
-    at.row = { name: rowName(row), at: [...list.children].indexOf(row), self: el === row, fold: foldOf(list), cls: list.className };
+    const fold = foldOf(list);
+    at.row = { name: rowName(row), at: [...list.children].indexOf(row), self: el === row, fold, cls: list.className, list: listsOf(section ?? root, fold).indexOf(list) };
   } else at.listed = Boolean(section?.querySelector('ul.rows, ul.parts'));
   return at;
 }
@@ -84,9 +88,10 @@ function keyboardIn(root, doc) {
 function scrolledIn(root) {
   const all = [root, ...(root.querySelectorAll?.('*') ?? [])];
   return all.filter((x) => x.scrollTop || x.scrollLeft).map((x) => {
-    const key = x === root ? null : x.id ? `#${x.id}` : x.className ? `.${String(x.className).trim().split(/\s+/).join('.')}` : null;
-    const nth = key && x !== root ? [...root.querySelectorAll(key)].indexOf(x) : 0;
-    return x === root || key ? { key, nth, top: x.scrollTop, left: x.scrollLeft } : null;
+    const id = x === root ? '' : x.id;
+    const key = x === root || id || !x.className ? null : `.${String(x.className).trim().split(/\s+/).join('.')}`;
+    const nth = key ? [...root.querySelectorAll(key)].indexOf(x) : 0;
+    return x === root || id || key ? { id, key, nth, top: x.scrollTop, left: x.scrollLeft } : null;
   }).filter(Boolean);
 }
 
@@ -116,12 +121,17 @@ function putKeyboard(root, was, doc, moved) {
   if (byId && !byId.disabled) return give(byId);
   if (moved || !was.control || byId?.closest('.qa')) return;
 
-  const sections = [...root.querySelectorAll('section')];
-  const section = was.section && (sections.find((s) => headingName(s) === was.section.name) ?? sections.find((s) => s.className === was.section.cls));
+  // The section with the same heading. Without one, those of the same look, the one at the same place first.
+  const sections = was.section ? [...root.querySelectorAll('section')] : [];
+  const titled = was.section?.name ? sections.find((s) => headingName(s) === was.section.name) : null;
+  const alike = titled ? [titled] : [sections[was.section?.at], ...sections].filter((s) => s && s.className === was.section.cls);
+  const section = alike[0];
+  /** The heading over a section: its own, or that of the block it stands in. */
+  const headingOver = (s) => s && (s.querySelector('h2') ?? headingOver(s.parentElement?.closest('section')));
   /** The row that took its place, else the heading of the list: that one is brought into view. */
   const moveOn = (rows) => {
     const next = rows?.[was.row.at] ?? null;
-    const to = next ?? section?.querySelector('h2') ?? root.querySelector('.you h2') ?? root.querySelector('h2') ?? root.querySelector('h1');
+    const to = next ?? headingOver(section) ?? root.querySelector('.you h2') ?? root.querySelector('h2') ?? root.querySelector('h1');
     if (!to) return;
     if (next) focusRow(next);
     else focusOn(to);
@@ -134,9 +144,12 @@ function putKeyboard(root, was, doc, moved) {
     if (was.listed) moveOn(null);
     return;
   }
-  const lists = [...((section ?? (was.section ? null : root))?.querySelectorAll('ul, ol, tbody') ?? [])].filter((l) => foldOf(l) === was.row.fold);
-  const same = lists.flatMap((l) => [...l.children]).find((r) => rowName(r) === was.row.name);
-  if (!same) return moveOn([...((lists.find((l) => l.className === was.row.cls))?.children ?? [])]);
+  // The list at the same place first: two lists can hold a row of the same name.
+  const lists = (was.section ? alike : [root]).flatMap((s) => listsOf(s, was.row.fold));
+  const here = listsOf(section ?? (was.section ? null : root), was.row.fold)[was.row.list];
+  const ordered = here ? [here, ...lists] : lists;
+  const same = ordered.flatMap((l) => [...l.children]).find((r) => rowName(r) === was.row.name);
+  if (!same) return moveOn([...(ordered.find((l) => l.className === was.row.cls)?.children ?? [])]);
   if (was.row.self) return focusOn(same);
   const again = named(same, was.control)[was.nth];
   if (again && !again.disabled) return give(again);
@@ -152,8 +165,8 @@ function putKeyboard(root, was, doc, moved) {
  * place of a control that is not there: only a control with the same id gets the keyboard again.
  */
 export function putBack(root, { page, scrolled, keyboard }, { doc = root.ownerDocument ?? document, moved = false } = {}) {
-  for (const { key, nth, top, left } of scrolled) {
-    const el = key ? root.querySelectorAll(key)[nth] : root;
+  for (const { id, key, nth, top, left } of scrolled) {
+    const el = id ? doc.getElementById(id) : key ? root.querySelectorAll(key)[nth] : root;
     if (el) Object.assign(el, { scrollTop: top, scrollLeft: left });
   }
   // Whichever of the two scrolls the page now gets the place, also when the other one did before.

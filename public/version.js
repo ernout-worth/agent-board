@@ -95,5 +95,6 @@ export function backToPlace(win) {
   const panel = win.document.getElementById('panel');
   const was = new Map(kept.folds);
   for (const x of panel.querySelectorAll('details')) x.open = startsOpen(was, foldKey(x), x.open);
-  putBack(win.document.body, kept.place, { doc: win.document });
+  // The page from before an update can have kept another shape.
+  if (kept.place) putBack(win.document.body, kept.place, { doc: win.document });
 }

@@ -21,6 +21,7 @@ export class Node {
   get children() { return this.nodes.filter((n) => n instanceof Node); }
   get textContent() { return this.nodes.map((n) => (n instanceof Node ? n.textContent : n)).join(''); }
   getAttribute(name) { return this.attrs[name] ?? null; }
+  hasAttribute(name) { return name in this.attrs; }
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   getBoundingClientRect() { return { left: 0, right: 0, top: look.above(this) ? -200 : 100, height: look.tall(this) ? 2000 : 20 }; }
   scrollIntoView({ block } = {}) { look.scrolled.push(this.id || this.textContent); look.block = block; }
