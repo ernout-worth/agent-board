@@ -294,7 +294,7 @@ The button **Pause**, at the right end of the row with Home and Board on every t
 - **Answers to open questions:** `data/<project>/answers/<brief>/<n>.json`.
 - **Answers to a question of a review report:** `data/<project>/review-answers/<PR number>/<n>.json`.
 - **Choices of the lead, and your answers to them:** `data/<project>/choices/<n>.json` and `data/<project>/choice-answers/<n>/<answer>.json`.
-- **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
+- **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up). **Turn on** there asks GitHub afresh whether the repository is private, where the role needs that; a reading from before never counts.
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
 - **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`), and what auto-merge tried (`<pull request>-<commit>.json` and `sensitive.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Attempts of auto-fix that failed:** `data/<project>/auto-fix-stuck.json`, per pull request why the last try made no request (`unread` or `failed`). The board writes it itself.
