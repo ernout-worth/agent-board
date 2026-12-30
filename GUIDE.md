@@ -315,7 +315,7 @@ The first two are rules the agents get, not locks. So read what they ask before 
 | You moved the `agent-board` folder | Do step 4 of "Set up your laptop" again |
 | A ticket sits in Building and nothing happens | Open its session in Claude and ask where it is stuck, or ask the lead |
 | A ticket shows no agent | The session's name must start with the ticket's key, such as SHOP-2 |
-| The lead uses a model you don't want | Change it in `team/settings.json`. It counts from the next session |
+| The lead uses a model you don't want | Change it in `team/settings.json`. It counts from the next session. The three large jobs of the security specialist have a setting of their own there, under `jobs` |
 | You don't know what's going on | Ask the lead: "Explain it to me in three sentences" |
 
 There are no stupid questions to a lead. If an answer is too hard to follow, say so, and it has to explain it better.

@@ -182,8 +182,8 @@ async function answerAct(qa, choice, own) {
   await load();
   // Decided once, now: a failure whose choice is still on the page is said in its row, and Home never brings it up later.
   // After a refusal only a page read since decides: one that could not be read, or that you left for Overview, still has a choice that is closed.
-  // A lost reply is no refusal: the answer may be saved, so Home does not say later that it was not.
-  if (!sent && (lost || state.data !== before) && choiceOnPage(state.data, qa.dataset.to, qa.dataset.q)) answerDraft.inRow = key;
+  // A lost reply is no refusal, wherever you are by then: the answer may be saved, so Home never says it was not.
+  if (lost || (!sent && state.data !== before && choiceOnPage(state.data, qa.dataset.to, qa.dataset.q))) answerDraft.inRow = key;
   render();
   // A choice that is answered no longer counts, so the number at "Overview" is read again.
   if (sent) loadOverview();
