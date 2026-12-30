@@ -176,6 +176,7 @@ export const NEVER_ASKED = {
     'auto-fix-stuck.json': 'the board notes it itself',
     'play-taken.json': 'the lead notes it',
     'waiting-for-play': 'made by the work',
+    'test-runs': 'made by the work',
     'own-tickets': 'made by the work',
     briefs: 'made by the work',
     'choice-answers': 'made by your clicks',
