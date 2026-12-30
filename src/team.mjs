@@ -342,7 +342,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       parts?.length ? `The "part" of your report is one of: ${parts.map((x) => `"${x}"`).join(', ')}.` : 'There is no map and no epic for this: give "part" your own name for the part of the solution, at most 40 characters.',
     );
     lines.push(...reviewerAnswerLines(answersAlong(answers, [card, ...(card.together ?? [])].map((c) => c.number).filter((x) => x != null), n)));
-    if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours.`);
+    if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours. A point about the text of the pull request, and an answer that asks a change there, is solved once the text is, also without a new commit.`);
     // A finding with its own ticket is decided too (D95): it stays open, under the title the board finds it by.
     if (earlierReport && card.ownTickets) {
       lines.push('', 'These findings of the earlier report have a ticket of their own, so they don’t go back to the coder. Leave them `open`, with exactly the same `title`, while they still hold.');
@@ -356,7 +356,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         const asks = { nothing: 'asks nothing of the pull request', later: 'is work for later', fix: 'asks a change in the pull request' }[a.choice ? a.asks : 'fix'];
         lines.push(`- "${a.question}": the user ${what}. That ${asks}.`);
       }
-      lines.push('Set a question to `resolved` when its answer asks nothing or is work for later, or when the change it asks is in the new commits. Otherwise leave it open: the answer goes to the coder again with "Fix selected".');
+      lines.push('Set a question to `resolved` when its answer asks nothing or is work for later, or when the change it asks is made: in the new commits, or in the text of the pull request when that is what it asks. Otherwise leave it open: the answer goes to the coder again with "Fix selected".');
     }
   } else if (role === 'tester') {
     title = testerLines({ lines, project, boardDir, card, brief, cards, commit, testNumber, boardPort });

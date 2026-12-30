@@ -112,7 +112,7 @@ test('a pause that can’t be saved counts at once and is saved later, and a Pla
   const pauses = createPauses({ root });
   await chmod(dirOf(root), 0o500);
   try {
-    await assert.rejects(pauses.set('shop', true), /On pause\. The board waits, but the team can’t see that yet: the pause could not be saved \(EACCES\)/);
+    await assert.rejects(pauses.set('shop', true), /On pause\. The board waits, but the team can’t see that yet: the pause could not be saved \(EACCES\)\. If the board starts again before it is saved, the pause may be gone\./);
     const view = await pauses.look('shop');
     assert.deepEqual([view.paused, /EACCES/.test(view.notice)], [true, true]);
   } finally {
