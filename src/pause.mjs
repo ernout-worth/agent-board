@@ -177,6 +177,20 @@ export async function savePlayTaken(root, id, changedAt) {
 /** Whether a Play still waits for the lead: the project plays, was played after a pause, and that Play was not taken. */
 export const playWaits = (pause, takenAt) => Boolean(!pause.paused && pause.changedAt && pause.changedAt !== takenAt);
 
+/** How long after Play the line only says that it is on its way. */
+export const SOON_AFTER_PLAY = 2 * 60_000;
+
+/**
+ * What the line says while a Play waits for the lead (AB-267): 'soon' just after the click, then 'busy' while a chat of the
+ * lead is in a turn, else 'away'. `sessions` is what `readLocal` gave. A time of Play that lies ahead or can't be read is
+ * not just now, so the first line never stays for ever.
+ */
+export function playStage(changedAt, { found, inTurn = [] }, now = Date.now(), soon = SOON_AFTER_PLAY) {
+  const ago = now - Date.parse(changedAt);
+  if (ago >= 0 && ago < soon) return 'soon';
+  return found && inTurn.some((s) => s.lead && s.state === 'work') ? 'busy' : 'away';
+}
+
 /**
  * Who is still at work on a project that is on pause. `inTurn` are the sessions of `workByProject`; one that went silent
  * only counts when it was still active shortly before the pause. Never "still" when something could hide a session.
@@ -194,11 +208,12 @@ export function standOf({ inTurn = [], found, unreadAt = 0 }, pause) {
 
 /**
  * What the page and `status` add to the pause: on pause who is at work (`stands`), after Play whether the lead still has
- * to take it (`playWaits`), and in both the notes and what could not be read of them.
+ * to take it (`playWaits`, and then `playStage`), and in both the notes and what could not be read of them.
  */
 export async function pauseWithTeam(root, id, pause, sessions) {
   const [{ notes, unread }, taken] = await Promise.all([readNotes(root, id), readPlayTaken(root, id)]);
-  const about = pause.paused ? { stands: standOf(sessions, pause) } : { playWaits: playWaits(pause, taken.changedAt) };
+  const waits = playWaits(pause, taken.changedAt);
+  const about = pause.paused ? { stands: standOf(sessions, pause) } : { playWaits: waits, ...(waits && { playStage: playStage(pause.changedAt, sessions) }) };
   return { ...pause, ...about, notes, unread: [...unread, ...taken.unread] };
 }
 

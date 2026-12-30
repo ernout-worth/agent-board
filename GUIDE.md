@@ -15,7 +15,7 @@ You talk to one agent: the **lead**. The lead helps you think and starts the oth
 | Designer | Draws the screens |
 | Coder | Builds one ticket |
 | Reviewer | Checks the work before you look at it |
-| Security specialist | Looks only at security, when you turn it on for a project; gives findings, stops nothing |
+| Security specialist | Looks only at security, when you turn it on for a project; gives findings, never stops your click |
 | Tester | Tries the screens on this computer with invented data and reports what it finds (`team/roles/tester.md`) |
 | Scrum assistant | Tells you where things stand |
 
@@ -208,7 +208,7 @@ Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or 
 
 In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** lets the board merge by itself what is reviewed, has passed its checks and leaves nothing for you to decide. With it off, merging stays your click. With it on, a card in that column says **Goes by itself** or **Held**. One that goes by itself is merged within a minute or so, one at a time, and says **Merged by the board** in Done. **Held** means the board leaves that merge to you, and the ticket says why, above **Your decision**: for example an open question, also one you answered, or a ticket that is sensitive or doesn't say whether it is. When a check on the main branch fails or still runs, the board waits with every merge. The merge button keeps working as always.
 
-With **Pause**, the button at the right of the row with Home and Board or on Overview, you stop a project: from then on nothing new starts there and the board sends nothing back by itself, while what an agent is doing it finishes. What you choose is kept, and you can still merge. Under the tabs you see who is **finishing** their step, and then that the project **stands still**: nobody is at work. **Can't tell** means the board does not know. It only sees sessions on this computer. **Play**, the same button, lets everything go on with the switches as they stood, and only you press these two buttons.
+With **Pause**, the button at the right of the row with Home and Board or on Overview, you stop a project: from then on nothing new starts there and the board sends nothing back by itself, while what an agent is doing it finishes. What you choose is kept, and you can still merge. Under the tabs you see who is **finishing** their step, and then that the project **stands still**: nobody is at work. **Can't tell** means the board does not know. It only sees sessions on this computer. **Play**, the same button, lets everything go on with the switches as they stood, and only you press these two buttons. After Play the board first says that the lead hears it soon, or is busy and hears it after this step. Only when the lead stays away does it give you a line to paste in a new session.
 
 A pull request in review can say “waits on” a ticket, on Home, on Overview, on the card and above your choices in the ticket. It means the team wants that other ticket merged first, because the finding is best fixed in the whole solution. The merge button stays on: you decide whether to wait, and you tell the lead when to go on.
 
@@ -293,7 +293,7 @@ On **Context, Specs** you can do the same with a decision. Under "Why it is buil
    On **Board**, **Needs you** shows only the tickets that also wait for you on Home, and **All tickets** turns that off again (an epic you picked in the list stays picked). Click a column heading to see only that column, or a total such as **2 ready** in the head of an epic to see that column of that epic; click it again, or **All columns**, to get everything back.
    **Done** lists the last two days; open **older** for the rest.
    A card is in **Done** when its issue is closed and no pull request for it is open any more. A closed issue with a pull request that is still open stays where that pull request is (Building, Pre-review or Your review) and says **Issue closed, PR still open**, so it still waits for you like any other.
-6. Archive sessions in Claude desktop when their work is done. A ticket without a pull request stays in **Building** as long as its session is open.
+6. Archive sessions in Claude desktop when their work is done. A ticket without a pull request stays in **Building** as long as its session is open. With **Auto-merge** on, leave the reviewer's session (and the security specialist's) until its pull request is merged: the board checks the report against its folder.
 
 ## What protects you
 
