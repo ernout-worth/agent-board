@@ -282,7 +282,7 @@ function looked(request, { left = 'resolved', more = [] } = {}) {
   const findings = [invented('important', 'The text is wrong', left), ...more];
   const report = {
     ...reportOf(findings), pr: 5, model: 'm', createdAt: '2026-01-03T00:00:00Z', checked: [], conventions: 'None.', part: 'Shop',
-    about: ['A customer sees it.', 'This belongs to the shop.'], verdictLine: 'Invented.', wouldMerge: left === 'resolved',
+    about: ['A customer sees it.', 'This belongs to the shop.'], verdictLine: 'Invented.', wouldMerge: !findings.some((f) => f.severity === 'important' && f.status !== 'resolved'),
   };
   return buildBoard({ repo: 'example/demo', issues: [issue(1, 'A-1 · One')], prs: [pull(5, 'A-1 · One', { closes: [1], headSha: HEAD })], sessions: [], fixes: { 5: request }, reports: { 5: report } }).cards[0];
 }
@@ -309,6 +309,30 @@ test('a request of the board that was sent is not saved again, also when the req
   assert.deepEqual([card.column, card.autoHeld], ['review', undefined]);
   // One that was never sent is still made from the attempt: the board stopped in between.
   assert.ok(apply(left(), { attempts: { 5: [attempt(1, HEAD)] } }).what.send);
+});
+
+test('with every asked point solved the ticket says what still holds the request, and promises nothing else', () => {
+  const panel = (c) => ticketHtml(c, (state.data = data(c)), { project: 'demo', view: 'board', item: c.id });
+  const grave = invented('important', 'New and grave');
+  for (const [request, more, why] of [
+    [sentFix(), [grave], 'an important point is open'],
+    [sentFix({ by: undefined, note: 'Also rename it' }), [], 'the board can’t tell whether your note is done'],
+    [sentFix({ conflict: { base: 'main' } }), [], 'the conflict needs a new commit'],
+    [sentFix({ conflict: { base: 'main' } }), [grave], 'the conflict needs a new commit, and an important point is open'],
+  ]) {
+    const card = looked(request, { more });
+    assert.equal(card.column, 'building', why);
+    const said = `The reviewer looked again and the asked points are solved. It stays here because ${why}. You can withdraw the fix request.`;
+    assert.ok(panel(card).includes(`<p class="notice">${said}</p>`), why);
+    assert.doesNotMatch(panel(card), /when the agent has pushed/, why);
+    // Also without the choice to show, under "Fix asked for".
+    assert.match(panel({ ...card, report: null, reportCurrent: false }), /Fix asked for<\/h3>[\s\S]*It stays here because/, why);
+  }
+  // An asked point that is still open is what is said then, and nothing beside it.
+  const open = panel(looked(sentFix({ note: 'Also rename it' }), { left: 'open' }));
+  assert.match(open, /Still open: 1 point\./);
+  assert.doesNotMatch(open, /It stays here because/);
+  assert.match(open, /when the agent has pushed/);
 });
 
 test('the ticket says that a fix was done without a new commit, and why one still waits', () => {

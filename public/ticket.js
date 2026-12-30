@@ -231,6 +231,10 @@ function fixDoneHtml({ fixDone, autoFix }) {
 /** Why a ticket stays in Building after the reviewer looked again on the same commit. */
 const stillOpenHtml = ({ fixStillOpen: n }) => (n ? `<p class="notice">The reviewer looked again. Still open: ${n} ${n === 1 ? 'point' : 'points'}.</p>` : '');
 
+/** Why it still stays although the asked points are solved (`fixWaits`, of `fixWithoutCommit`). */
+const WAITS = { conflict: 'the conflict needs a new commit', note: 'the board can’t tell whether your note is done', important: 'an important point is open' };
+const fixWaitsHtml = ({ fixWaits }) => (fixWaits ? `<p class="notice">The reviewer looked again and the asked points are solved. It stays here because ${fixWaits.map((w) => WAITS[w]).join(', and ')}. You can withdraw the fix request.</p>` : '');
+
 const FIX_BLOCKS = 'A fix was asked for on this commit.';
 
 /** "Your decision" after a fix was asked: what was asked and where the request is, in place of the points. The merge button is off, as the server refuses it. */
@@ -246,7 +250,7 @@ function askedHtml(card, r, d) {
       ${card.noLead ? `<p class="notice">${esc(card.noLead)}</p>` : ''}
       ${fixPointsHtml(fix)}
       ${stillOpenHtml(card)}
-      <p class="muted">A new review comes here when the agent has pushed the fix.</p>
+      ${fixWaitsHtml(card) || '<p class="muted">A new review comes here when the agent has pushed the fix.</p>'}
     </div>
     <p class="actions"><button type="button" id="withdraw" class="quiet" data-act="withdraw"${draft.busy ? ' disabled' : ''}>Withdraw the fix request</button>${approveButton(off, 'panel', 'data-confirm')}</p>
     ${reasonHtml(off, 'panel')}${fixErrorHtml(card)}`;
@@ -436,7 +440,7 @@ export function ticketHtml(current, d, r) {
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agentRows(card.reviewers)}</ul>` : ''))}
     ${securitySection(card, ago, modelName, agentRows)}
     ${section('Your own review', own)}
-    ${section('Fix asked for', `${card.fix && card.fix.kind !== 'reviewed' ? `${fixHtml(card)}${stillOpenHtml(card)}` : ''}${fixDoneHtml(card)}${attemptsHtml(card)}`)}
+    ${section('Fix asked for', `${card.fix && card.fix.kind !== 'reviewed' ? `${fixHtml(card)}${stillOpenHtml(card)}${fixWaitsHtml(card)}` : ''}${fixDoneHtml(card)}${attemptsHtml(card)}`)}
     ${waits}
     ${unblocks}
     ${story}`;

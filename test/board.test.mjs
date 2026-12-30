@@ -312,6 +312,7 @@ test('in doubt the request is not done: the card stays in Building and the merge
     ['only the security report is newer', { fix: sent({ securityFindings: SECURITY_ASKED.securityFindings }), report: reviewBy([solved()], '2026-01-01T12:00:00Z'), security: securityOf([safe()]) }],
     ['only the reviewer’s report is newer', { fix: sent({ securityFindings: SECURITY_ASKED.securityFindings }), security: securityOf([safe()], '2026-01-01T12:00:00Z') }],
     ['a security report that is broken, not asked', { security: securityOf([], undefined, { summary: '' }) }],
+    ['a security report without a list of findings, not asked', { security: securityOf('none') }],
     ['a security report that can’t be read', { unreadableSecurity: ['5'] }],
     ['an important finding of security, of an older commit', { security: securityOf([found('important', 'Grave')], undefined, { headSha: 'b'.repeat(40) }) }],
   ]) {

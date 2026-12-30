@@ -248,13 +248,14 @@ function isSound(report, pr, security) {
 }
 
 /**
- * Where a request to fix stands while the branch has no new commit (AB-290): { done, stillOpen }. `fix` is the request on the
+ * Where a request to fix stands while the branch has no new commit (AB-290): { done, stillOpen, waits }. `fix` is the request on the
  * newest commit. `done`: the reviewer looked again and nothing is left, so the request no longer holds the column or a merge.
  * The one place that decides this: `buildBoard` then puts the request on the card as `fixDone` in place of `fix`, and everything
- * else goes by `fix`. In doubt it is not done. `stillOpen`: how many of the asked points a newer report does not call solved.
+ * else goes by `fix`. In doubt it is not done. `stillOpen`: how many of the asked points a newer report does not call solved. `waits`: with none left, what still holds it, of
+ * 'conflict', 'note' and 'important', for the ticket to say.
  */
 export function fixWithoutCommit(fix, { pr, report = null, securityReport = null, securityUnreadable = false }) {
-  if (!Array.isArray(fix.findings) || ![fix.securityFindings, fix.answers].every((list) => Array.isArray(list ?? []))) return { done: false, stillOpen: 0 };
+  if (!Array.isArray(fix.findings) || ![fix.securityFindings, fix.answers].every((list) => Array.isArray(list ?? []))) return { done: false, stillOpen: 0, waits: [] };
   // Not sent gives NaN, as a time that can't be read does: no report is later than that.
   const sentAt = fix.status === 'sent' ? Date.parse(fix.sentAt) : NaN;
   // An answer asks a change too: its question is a finding of the reviewer's report.
@@ -269,12 +270,13 @@ export function fixWithoutCommit(fix, { pr, report = null, securityReport = null
     return same.length > 0 && same.every((f) => f.status === 'resolved');
   };
   const stillOpen = asked.filter(newer).reduce((n, s) => n + s.points.filter((p) => !solved(s.report.findings, p)).length, 0);
-  const done = asked.length > 0 && asked.every(newer) && stillOpen === 0
-    // A conflict always needs a new commit, and the board can't tell from a report whether the user's own note is done.
-    && !fix.conflict && !fix.note
-    && !securityUnreadable && isSound(report, pr, false) && (!securityReport || isSound(securityReport, pr, true))
-    && ![report, securityReport].some((r) => r?.findings.some((f) => f.severity === 'important' && f.status !== 'resolved'));
-  return { done, stillOpen };
+  const looked = asked.length > 0 && asked.every(newer) && stillOpen === 0;
+  const importantOpen = (r) => Array.isArray(r?.findings) && r.findings.some((f) => f?.severity === 'important' && f.status !== 'resolved');
+  // A conflict always needs a new commit, and the board can't tell from a report whether the user's own note is done.
+  const waits = !looked ? [] : [fix.conflict && 'conflict', fix.note && 'note', [report, securityReport].some(importantOpen) && 'important'].filter(Boolean);
+  const done = looked && !waits.length
+    && !securityUnreadable && isSound(report, pr, false) && (!securityReport || isSound(securityReport, pr, true));
+  return { done, stillOpen, waits };
 }
 
 export function columnFor({ issue, pr, sessions, report, fix, securityReview = false, securityReport = null }) {
@@ -400,8 +402,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const askedOf = (pr) => {
     const fix = pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null;
     if (!fix) return { fix };
-    const { done, stillOpen } = fixWithoutCommit(fix, { pr, report: reports[pr.number], securityReport: security[pr.number], securityUnreadable: unreadableSecurity.includes(String(pr.number)) });
-    return done ? { fix: null, fixDone: fix } : { fix, ...(stillOpen && { fixStillOpen: stillOpen }) };
+    const { done, stillOpen, waits } = fixWithoutCommit(fix, { pr, report: reports[pr.number], securityReport: security[pr.number], securityUnreadable: unreadableSecurity.includes(String(pr.number)) });
+    return done ? { fix: null, fixDone: fix } : { fix, ...(stillOpen && { fixStillOpen: stillOpen }), ...(waits.length && { fixWaits: waits }) };
   };
   // Each card gets a list of its own.
   const reviewersOf = (pr) => [...(reviewing.get(pr?.number) ?? [])];
