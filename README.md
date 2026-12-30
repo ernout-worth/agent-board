@@ -241,6 +241,7 @@ Two switches in the head of the column **Your review** on Board say what the boa
 - **It leaves the checks alone:** no file under `.github/`.
 - **It goes into the main branch,** and GitHub doesn't merge into that branch from a queue.
 - **It was not tried before** on this commit.
+- **The checks on the newest commit of the main branch passed,** so it never merges on top of something broken. A check that fails there holds everything until that is repaired; the panel says so also with auto-merge off, and `node team.mjs status` names it at the top. After each merge the board waits for the checks on that merge. A commit status counts as a check run does. A main branch that never has checks holds nothing. Earlier commits had checks and this one still has none after five minutes? Then the board can't tell, and holds until a commit has them.
 - **The board sees all its files.** It asks GitHub for the first 100. With more, or with a file that was moved (GitHub doesn't say from where), it is held.
 - **The board could read everything** it needs for this: the project, `docs/releases.md`, the advice to wait, its own files about the pull request, and all its checks and tickets (it asks GitHub for the first 50 and 20).
 

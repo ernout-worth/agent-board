@@ -105,7 +105,8 @@ test('a check on the main branch that fails between the look and the merge stops
 });
 
 test('with a failing main branch the button merges, the panel can say it, and `status` names it', async (t) => {
-  const b = await running(t, { start: { ...ready(5), main: [{ at: '2026-05-01T10:00:00Z', runs: [checkRun('test', 'FAILURE')] }] }, auto: {} });
+  const b = await running(t, { start: { ...ready(5), main: [{ at: '2026-05-01T10:00:00Z', runs: [checkRun('test', 'FAILURE')] }] }, auto: {}, refreshSeconds: 600 });
+  // Known at the first reading already.
   const card = await b.card();
   assert.deepEqual([card.mainFails, card.mergeBlocks], ['A check on main fails.', []]);
   const { stdout } = await exec(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env });
