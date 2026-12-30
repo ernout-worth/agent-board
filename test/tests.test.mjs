@@ -77,6 +77,7 @@ test('a field in the wrong form is left out, and nothing of a report is markup',
   const out = html(page([{ ...report({ summary: '<b>x</b>', runs: 'none', checked: [1, null], commit: '"><i>', findings: [null, finding('bug', '<img onerror=x>', { steps: 'no', evidence: { screenshot: 'x.svg' } })] }), n: 1 }]));
   assert.doesNotMatch(out, /<b>x|<img|<i>/);
   assert.match(out, /No command was run\./);
+  assert.match(out, /What worked <span class="count">0</, 'a line that is no text is none');
 });
 
 test('the screen is there for every project that the server answers for', () => {
@@ -113,6 +114,7 @@ test('the route gives a picture from the folder of a report, and nothing from an
       await symlink(join(dir, 'outside', 'c.png'), join(tests, '1', 'link.png'));
       await symlink(join(dir, 'outside'), join(tests, '1', 'linked'));
       await symlink(join(tests, '1', 'secret.txt'), join(tests, '1', 'text.png'));
+      await symlink(join(tests, '1', 'shots', 'a.png'), join(tests, '1', 'named.txt'));
       await symlink(join(dir, 'outside'), join(tests, '3'));
     },
   });
@@ -124,7 +126,7 @@ test('the route gives a picture from the folder of a report, and nothing from an
   for (const path of [
     '/tests/p/1/%2e%2e%2f2%2fb.png', '/tests/p/1/..%2floose.png', '/tests/p/1/..%5c2%5cb.png', '/tests/p/1/%2fetc%2fa.png',
     '/tests/p/2/shots/a.png', '/tests/q/1/q.png', '/tests/p/1/..%2f..%2f..%2fq%2ftests%2f1%2fq.png',
-    '/tests/p/1/secret.txt', '/tests/p/1/link.png', '/tests/p/1/linked/c.png', '/tests/p/1/text.png', '/tests/p/3/c.png', '/tests/p/1/shots', '/tests/p/1/a%00.png',
+    '/tests/p/1/secret.txt', '/tests/p/1/link.png', '/tests/p/1/linked/c.png', '/tests/p/1/text.png', '/tests/p/3/c.png', '/tests/p/1/shots', '/tests/p/1/a%00.png', ...(process.platform === 'win32' ? [] : ['/tests/p/1/named.txt']),
   ]) assert.equal((await get(b, path)).status, 404, path);
 });
 
