@@ -188,14 +188,16 @@ export function linesLook(places, { line: draws, whole, only }, marks, points, a
   };
 }
 
-/** What the line above the drawing says of the part you point at. */
-function pointSays(part, marks) {
+/** What the line above the drawing says of the part you point at. `own`: the number counts only the lines of this view. */
+function pointSays(part, marks, own) {
   const n = marks.near.size;
-  return `${part.name} talks to ${n ? many(n, 'part') : 'no other part'} · click to put it in the middle`;
+  return `${part.name} talks to ${n ? many(n, 'part') : 'no other part'}${own ? ' in this view' : ''} · click to put it in the middle`;
 }
 
 /** What the drawing says about one part. It names every part it has a line with. */
 function looksOf(map, c, modules, frames, marks, says, points, all, whole) {
+  // A view that keeps its own lines counts fewer than the map has.
+  const own = points !== all;
   const bySlug = new Map(map.parts.map((p) => [p.slug, p]));
   return (slug) => {
     const p = bySlug.get(slug);
@@ -207,7 +209,7 @@ function looksOf(map, c, modules, frames, marks, says, points, all, whole) {
     const where = (value) => slugsWhere(points, (m) => m.mark(slug) === value);
     return {
       kind, kindWords, name: p.name, id: `part-${slug}`, marked: p === c.marked, mark, note: says?.(slug),
-      inside: whole, point: { near: where('near'), calm: where('calm'), says: pointSays(p, points.get(slug)) },
+      inside: whole, point: { near: where('near'), calm: where('calm'), says: pointSays(p, points.get(slug), own) },
       about, aboutText: about.replace(/<[^>]+>/g, ''), talks: talks.length ? `Talks to: ${talks.join(', ')}` : 'Talks to no other part',
     };
   };

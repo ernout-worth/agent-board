@@ -310,9 +310,11 @@ const pointedCart = (view, at = {}) => {
 
 test('in a view that keeps its own lines, pointing goes by the lines it draws, and the block still names every part', () => {
   const talks = 'Talks to: Checkout, Store, Mail';
-  assert.deepEqual(pointedCart('when'), { near: ['Checkout'], says: 'Cart talks to 1 part', talks });
+  assert.deepEqual(pointedCart('when'), { near: ['Checkout'], says: 'Cart talks to 1 part in this view', talks });
+  // Mail has a line with Cart on the map, and none in the flow.
+  assert.match(block(page(FLOWS, { at: { view: 'when' } }), 'Mail'), /data-says="Mail talks to no other part in this view · /);
   // Only Checkout runs somewhere else.
-  assert.deepEqual(pointedCart('runs'), { near: ['Checkout'], says: 'Cart talks to 1 part', talks });
+  assert.deepEqual(pointedCart('runs'), { near: ['Checkout'], says: 'Cart talks to 1 part in this view', talks });
 });
 
 test('in the view of the whole product, pointing goes by every line of the map', () => {
