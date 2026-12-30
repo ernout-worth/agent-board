@@ -35,7 +35,7 @@ export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: 
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
  * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. A merge fails with the words `refuse`, and with `later` it is said to be fine and not done; `moved` is the commit the branch is at by then, and with `later` it hangs for `hang` ms. From the first call that holds the words `thenFailing.after`, which takes `wait` ms itself, calls that hold `thenFailing.words` fail. `fresh` has what the question for one issue adds, by number. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
- * without them there is none. `baselines` is the text of docs/security-baselines.md and `conventions` that of docs/conventions.md. `set` changes what it holds; `counted()` gives the questions that count
+ * without them there is none. `baselines` is the text of docs/security-baselines.md and `conventions` that of docs/conventions.md. `main` are the commits on the main branch, see `onMain`, of which it gives only what the question asks, and `thenMain` those from the question for the commits of a pull request on; with `mainBehind` a merge does not show there yet. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
 export async function fakeGitHub(start = {}) {
@@ -58,6 +58,41 @@ export async function fakeGitHub(start = {}) {
     counted: async () => (await calls()).filter((c) => c.counts),
   };
 }
+
+/** The commits on the main branch as GitHub gives them, from `[{ at, runs, more }]`, newest first; null says GitHub gives nothing of it. Without any it is one commit without checks. */
+function onMain(commits = [{ at: at(1), runs: [] }]) {
+  if (!commits) return null;
+  return commits.reduceRight((older, { at: made, runs, more = false }) => ({
+    committedDate: made,
+    statusCheckRollup: runs.length ? { contexts: { pageInfo: { hasNextPage: more }, nodes: runs } } : null,
+    parents: { nodes: older ? [older] : [] },
+  }), null);
+}
+/** Of `value` only what the question asks for after `start`: fields, the checks of a kind only with their own part, and no more of a list than `first`. */
+function onlyAsked(question, start, value) {
+  const words = question.slice(question.indexOf(start)).match(/\.\.\. on \w+|\w+|\([^)]*\)|[{}]/g);
+  const fields = () => {
+    const list = [];
+    for (words.shift(); words[0] !== '}';) list.push({ name: words.shift(), first: words[0][0] === '(' ? Number(/first:(\d+)/.exec(words.shift())[1]) : Infinity, fields: words[0] === '{' ? fields() : null });
+    words.shift();
+    return list;
+  };
+  const kind = (x) => (x.committedDate ? 'Commit' : x.context ? 'StatusContext' : 'CheckRun');
+  const pick = (x, wanted) => {
+    if (!x || !wanted) return x ?? null;
+    if (Array.isArray(x)) return x.map((one) => pick(one, wanted));
+    return Object.assign({}, ...wanted.map(({ name, first, fields: inner }) => {
+      if (name.startsWith('...')) return name === `... on ${kind(x)}` ? pick(x, inner) : {};
+      const list = x[name]?.nodes && { ...x[name], nodes: x[name].nodes.slice(0, first), pageInfo: { hasNextPage: Boolean(x[name].pageInfo?.hasNextPage) || x[name].nodes.length > first } };
+      return { [name]: pick(list ?? x[name], inner) };
+    }));
+  };
+  words.shift();
+  return pick(value, fields());
+}
+/** A check run of a workflow, and a commit status: some projects have only those. */
+export const checkRun = (name, conclusion, { event = 'push', at: time = at(1) } = {}) => ({ name, conclusion, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', detailsUrl: `https://example.test/${name}`, startedAt: time, completedAt: conclusion ? time : null, checkSuite: { workflowRun: { event, workflow: { name: 'Tests' } } } });
+export const status = (context, state, { at: time = at(1) } = {}) => ({ context, state, targetUrl: `https://example.test/${context}`, createdAt: time });
 
 /** One call of `gh` to the stand-in of `fakeGitHub`. */
 export async function answer(stateFile, logFile) {
@@ -93,6 +128,7 @@ export async function answer(stateFile, logFile) {
     save();
     await new Promise((r) => setTimeout(r, s.thenFailing.wait ?? 0));
   }
+  if (s.thenMain && line.includes('/pulls/')) Object.assign(s, { main: s.thenMain, thenMain: null }), save();
   if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
   if (a[0] === 'api' && a[1]?.includes('/compare/')) return out({ status: 'ahead', total: 0, shas: [] });
   if (a[0] === 'label') return out('ok');
@@ -106,6 +142,8 @@ export async function answer(stateFile, logFile) {
     Object.assign(merged, { state: 'MERGED', mergedAt: when, updatedAt: when });
     // GitHub closes the issues the pull request closes.
     for (const { number } of merged.closingIssuesReferences.nodes) Object.assign(s.issues.find((i) => i.number === number) ?? {}, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: when, updatedAt: when });
+    // The merge is the newest commit on the main branch, and its checks still have to come.
+    if (s.main && !s.mainBehind) s.main.unshift({ at: when, runs: [] });
     return save();
   }
   if (a[0] === 'issue' && a[1] === 'edit') {
@@ -139,7 +177,7 @@ export async function answer(stateFile, logFile) {
   if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));
   if (s.slowPull && q.includes('pullRequest(number:$n)')) await new Promise((r) => setTimeout(r, s.slowPull));
-  const repository = { isPrivate: s.isPrivate, defaultBranchRef: { name: 'main' } };
+  const repository = { isPrivate: s.isPrivate, defaultBranchRef: { name: 'main', ...(q.includes('defaultBranchRef{target{') && onlyAsked(q, 'defaultBranchRef{target{', { target: onMain(s.main) })) } };
   for (const [, as, field, args] of q.matchAll(/(?:(\w+): )?\b(issues|pullRequests)\(([^)]*)\)/g)) {
     let list = field === 'issues' ? s.issues : s.prs;
     if (args.includes('since:$since')) list = list.filter((x) => Date.parse(x.updatedAt) >= Date.parse(vars.since));

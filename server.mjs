@@ -44,7 +44,7 @@ import { createRecorder } from './src/recorder.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, readMerging, setAutoMerge, setupOfPage } from './src/project.mjs';
+import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, readMerging, setAutoMerge, setupOfPage, withLastMerge } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -135,7 +135,7 @@ async function fromGitHub(project, force, wait = false, refresh = false) {
 
 /** A list with this one in it: in its place, or where a new one of its kind goes. */
 const withOne = (list, one, atEnd) => (list.some((x) => x.number === one.number) ? list.map((x) => (x.number === one.number ? one : x)) : atEnd ? [...list, one] : [one, ...list]);
-const withAsked = (data, { isPrivate, pr, issue, issues = issue ? [issue] : [] }) => ({ ...data, isPrivate, ...(pr && { prs: withOne(data.prs, pr) }), ...(issues.length && { issues: issues.reduce((all, one) => withOne(all, one, true), data.issues) }) });
+const withAsked = (data, { isPrivate, main, pr, issue, issues = issue ? [issue] : [] }) => ({ ...data, isPrivate, ...(main !== undefined && { main }), ...(pr && { prs: withOne(data.prs, pr) }), ...(issues.length && { issues: issues.reduce((all, one) => withOne(all, one, true), data.issues) }) });
 
 /** Starts the one reading of a project. Only when none is running. */
 function startReading(entry, project) {
@@ -234,7 +234,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Whether each may merge by itself, and why not (D76, D77).
   const merging = await readMerging(here, project.id, { ...(demo && { read: demo.merges(project.id) }), sensitive: everSensitive(project.id, issues.filter(isSensitive).map((i) => i.number)) });
   notices.push(...merging.notices);
-  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id) });
+  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id), main: withLastMerge(gh.data?.main, prs) });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
@@ -349,7 +349,7 @@ const seen = (report, work) => (report || work?.why ? createHash('sha1').update(
 
 /**
  * Asks GitHub for one thing at this moment and puts it in the last reading, for a click that must not go on what was read
- * before. `ask(repo, account)` gives { isPrivate } and `pr`, `issue` or `issues`. Gives what `projectData` takes: the last reading
+ * before. `ask(repo, account)` gives { isPrivate } and `pr`, `issue` or `issues`, with a pull request also `main`. Gives what `projectData` takes: the last reading
  * with that in it, and `stale` when the rest of it could not be read again.
  */
 async function askFresh(project, ask) {

@@ -15,7 +15,7 @@ const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
 const KEYS = Object.keys(NAMES);
 
 /** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. */
-export const BUILT = Object.freeze({ fix: true, merge: false });
+export const BUILT = Object.freeze({ fix: true, merge: true });
 // Nothing is real in the demo, so there both can be tried.
 const ALL = Object.freeze({ fix: true, merge: true });
 
