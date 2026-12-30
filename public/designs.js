@@ -4,6 +4,7 @@ import { designFor, designsViewHtml, listHtml, proposalUrl, srcOf } from './desi
 import { fileViewHtml } from './file-panel.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
+import { focusedId, focusOn } from './place.js';
 import { $, foldsOf, href, keeps, render, route, state } from './shared.js';
 
 /** The sketch an address on this tab names, in whichever design it is, or undefined. */
@@ -36,23 +37,18 @@ function intoView(list, open) {
 }
 
 /**
- * Called before the page is drawn again; what it gives back is called after. The list stays scrolled where it was. The keyboard stays on
- * the control of this tab it was on; when that one is gone with the design it belonged to, it goes to the title of the design that is open now.
+ * Called before the page is drawn again; what it gives back is called after. The place itself is kept by place.js; this
+ * is what only Designs knows: another design is brought into view, and a control that left with its design gives the
+ * keyboard to the title of the design that is open now.
  */
-export function keepFocus() {
+export function keepDesign() {
   const view = $('view');
-  const scrolled = view.querySelector('.design-list')?.scrollTop ?? 0;
   const was = view.querySelector('.design-open')?.dataset.open;
-  const { id, selectionStart, selectionEnd } = document.activeElement ?? {};
+  const held = focusedId(view);
   return () => {
     const open = view.querySelector('.design-open');
-    const list = view.querySelector('.design-list');
-    if (list) list.scrollTop = scrolled;
-    if (open && open.dataset.open !== was) intoView(list, open);
-    if (!id?.startsWith('design-')) return;
-    const to = $(id) ?? $('design-title');
-    to?.focus({ preventScroll: true });
-    if (selectionStart != null) to?.setSelectionRange?.(selectionStart, selectionEnd);
+    if (open && open.dataset.open !== was) intoView(view.querySelector('.design-list'), open);
+    if (held.startsWith('design-') && !$(held)) focusOn($('design-title'));
   };
 }
 
