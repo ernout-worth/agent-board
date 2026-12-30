@@ -219,7 +219,7 @@ export function mayBegin({ runs, me, max, busy, processors, now = Date.now() }) 
 }
 
 /** Whether a run asked after `me`, of the same command in the same folder of its project, waits or has begun. */
-function replaced(runs, me) {
+export function replaced(runs, me) {
   return runs.some((r) => r.project === me.project && r.same === me.same && r.askedAt > me.askedAt && (r.state === 'waits' || r.since));
 }
 

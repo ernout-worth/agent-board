@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readMerging } from '../src/project.mjs';
 import { readNotes } from '../src/pause.mjs';
-import { commandOf, locked, mayBegin, MIN_FREE, PAUSED_EXIT, readRuns, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
+import { commandOf, locked, mayBegin, MIN_FREE, PAUSED_EXIT, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -490,23 +490,29 @@ test('the same command asked again in the same folder replaces the one that wait
   between.signals.emit('SIGTERM', 'SIGTERM');
 });
 
-test('another folder, command or project is not replaced, and neither is one whose newer run never began', async (t) => {
+test('only a later run of the same command in the same folder and project replaces, and only one that waits or has begun', () => {
+  const me = { project: 'p', same: 'x', askedAt: '2' };
+  const after = (more) => replaced([me, { ...me, state: 'waits', askedAt: '3', ...more }], me);
+  assert.equal(after(), true);
+  assert.equal(after({ state: 'ended', since: '4' }), true);
+  assert.equal(after({ project: 'q' }), false);
+  assert.equal(after({ same: 'y' }), false);
+  assert.equal(after({ same: undefined }), false);
+  assert.equal(after({ state: 'cut' }), false);
+  assert.equal(after({ askedAt: '1' }), false);
+});
+
+test('what is written down tells another folder and another command apart', async (t) => {
   const q = await queue(t);
-  q.at.load = 100;
-  q.start('hold');
-  await q.starts('hold');
-  const first = q.start('A-1');
-  await q.waits('A-1');
-  const { same } = await q.record('A-1');
-  await left(q.root, 'stopped', { state: 'cut', same, askedAt: new Date(Date.now() + 1000).toISOString() });
-  q.start('A-1', { cwd: await temp(t) });
-  q.start('A-1', { command: [process.execPath, '-e', ''] });
-  q.start('A-1', { project: 'q' });
-  await until(async () => (await q.records()).length === 5 && (await q.records('q')).length === 1, 'all have asked');
-  await sleep(150);
-  assert.deepEqual((await q.records()).filter((r) => r.ticket === 'A-1').map((r) => r.state), ['waits', 'waits', 'waits']);
-  first.signals.emit('SIGTERM', 'SIGTERM');
-  assert.equal(await first.done, 143);
+  const nothing = [process.execPath, '-e', ''];
+  const elsewhere = await temp(t);
+  // One after the other, so none of them ever waits.
+  for (const [name, more] of [['one', {}], ['again', {}], ['folder', { cwd: elsewhere }], ['command', { command: [...nothing, 'x'] }]]) {
+    assert.equal(await q.start(name, { command: nothing, ...more }).done, 0);
+  }
+  const same = Object.fromEntries((await q.records()).map((r) => [r.ticket, r.same]));
+  assert.equal(same.again, same.one);
+  assert.equal(new Set([same.one, same.folder, same.command]).size, 3);
 });
 
 test('a newer run of the same command that has begun already replaces the one that waits', async (t) => {
@@ -545,7 +551,8 @@ test('without a heavy run that goes on a light run begins, however high the load
 test('`status` says how many wait per project on the computer, and which is next', async (t) => {
   const q = await queue(t);
   const waits = (name, project, askedAt, more) => left(q.root, name, { state: 'waits', pid: process.pid, askedAt, same: name, ...more });
-  const at = (minutes) => new Date(Date.now() - 60_000 * (10 - minutes)).toISOString();
+  // Seconds ago: a run asked before the computer started counts as gone, and one can have started just now.
+  const at = (second) => new Date(Date.now() - 1000 * (10 - second)).toISOString();
   await left(q.root, 'ran', { state: 'ended', since: at(0), endedAt: at(0) });
   await waits('A-1', 'p', at(1));
   await waits('A-2', 'p', at(2));
