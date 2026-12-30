@@ -283,6 +283,8 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .lines .part-tags { flex-wrap: nowrap; line-height: 1.2; padding-left: .3rem; }
 /* A long name of a part ends in three dots; how many more there are always stays. */
 .lines .part-tags > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Each name gets an even share and never more than its own width, so a short one stays whole and the long one gives way. */
+.lines .part-tags > * { flex: 1 1 0; max-width: max-content; }
 .lines .part-tags > .muted { flex: none; }
 .lines .head + .marks { padding-top: .2rem; }
 .story .part-tags { margin-left: .4rem; }
