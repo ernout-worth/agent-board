@@ -573,6 +573,9 @@ test('the small cards of "Your review", its bundles and a folded group keep the 
   const marked = (cards) => view_(project({ cards })).split('<li').filter((x) => x.includes('card slim') && x.includes(UNSAID)).length;
   assert.equal(marked([card(1, 'review', unsaid)]), 1);
   assert.equal(marked([card(1, 'review', { ...unsaid, together: mates(2) }), card(2, 'review', { together: mates(1) })]), 1);
+  // One pull request for both: the small cards share what it says, and each keeps its own mark.
+  const pr = { number: 5, state: 'OPEN', url: 'https://github.com/example/demo/pull/5', checksState: 'pass' };
+  assert.equal(marked([card(1, 'review', { ...unsaid, pr, together: mates(2) }), card(2, 'review', { pr, together: mates(1) })]), 1);
   const folded = project({ epics: [epic(9, 'Sign-in', [1])], cards: [card(1, 'review', { epic: 9, noLead: 'Waits for you', ...unsaid })] });
   assert.match(view_(folded, { folds: { 9: false } }).match(/<ul class="keep">.*?<\/ul>/s)[0], /Not clear if sensitive/);
 });

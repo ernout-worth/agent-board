@@ -658,9 +658,9 @@ test('the cards say what the board remembers, why, and whether the ticket said i
 });
 
 test('the list from before is taken over once: exactly the old line becomes large, every other number stays sensitive', () => {
-  const said = saidByTickets([issue(1, 'A', { body: OLD_LINE }), issue(2, 'B', { body: '**Sensitive:** yes, sign-in' }), issue(3, 'C', { body: '**Sensitive:** no' }), issue(4, 'D', { body: `${OLD_LINE} and sign-in` }), issue(5, 'E', { body: `${OLD_LINE}\n**Sensitive:** yes, rights` })]);
-  const taken = remember([1, 2, 3, 4, 5, 9], said);
-  assert.deepEqual(taken, { 1: { large: 'touches many files' }, 2: { sensitive: 'sign-in' }, 3: { sensitive: '' }, 4: { sensitive: 'touches many files and sign-in' }, 5: { sensitive: 'rights', large: 'touches many files' }, 9: { sensitive: '' } });
+  const said = saidByTickets([issue(1, 'A', { body: OLD_LINE }), issue(2, 'B', { body: '**Sensitive:** yes, sign-in' }), issue(3, 'C', { body: '**Sensitive:** no' }), issue(4, 'D', { body: `${OLD_LINE} and sign-in` }), issue(5, 'E', { body: `${OLD_LINE}\n**Sensitive:** yes, rights` }), issue(6, 'F', { body: `${OLD_LINE}\n**Sensitive:** maybe` })]);
+  const taken = remember([1, 2, 3, 4, 5, 6, 9], said);
+  assert.deepEqual(taken, { 1: { large: 'touches many files' }, 2: { sensitive: 'sign-in' }, 3: { sensitive: '' }, 4: { sensitive: 'touches many files and sign-in' }, 5: { sensitive: 'rights', large: 'touches many files' }, 6: { sensitive: '', large: 'touches many files' }, 9: { sensitive: '' } });
   // A dropped line changes nothing, and a new one is added next to what was there.
   assert.deepEqual(remember(taken, saidByTickets([issue(1, 'A'), issue(2, 'B')])), taken);
   assert.deepEqual(remember(taken, saidByTickets([issue(2, 'B', { body: '**Sensitive:** no\n**Large:** yes, 20 files' })]))[2], { sensitive: 'sign-in', large: '20 files' });
