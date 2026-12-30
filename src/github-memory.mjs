@@ -1,20 +1,59 @@
-// What the board last read of each project, kept in the running program only, so the next reading asks GitHub for what
-// changed. Everything is read again the first time and once a day, so what was deleted or moved does not stay.
+// What the board last read of each project, so the next reading asks GitHub for what changed. Everything is read again the
+// first time and once a day, so what was deleted or moved does not stay. The reading is also saved, for the page to look at
+// after a restart while the first new one runs; that file never takes the place of a reading (AB-265).
+import { mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { externalRefs } from './board.mjs';
 import { readChanged, readExternal, readMark, readRepo } from './github.mjs';
 import { readFiles, readGitHub } from './project.mjs';
+import { readJsonFile, saveJson } from './store.mjs';
 
 export const FULL_EVERY = 24 * 60 * 60_000;
 /** The least time between two full readings that the user asks for. */
 export const REFRESH_GAP = 60_000;
 /** GitHub's own times are compared, with room for what it lists a moment late. */
 const OVERLAP = 5 * 60_000;
+/** The form of the saved reading. Change it when what `read` gives changes: a file in another form is ignored. */
+export const FORM = 2;
+/** The least time between two saves of one project. */
+export const SAVE_GAP = 60_000;
+
+const savedFile = (root, id) => join(root, 'data', id, 'github', 'last.json');
+/** A file in this form, of this repository and account. */
+const isReadingOf = (saved, { repo, account }) =>
+  saved?.form === FORM && saved.repo === repo && (saved.account ?? null) === (account ?? null) && Number.isFinite(saved.readAt) &&
+  [saved.data?.issues, saved.data?.prs, saved.data?.docs].every(Array.isArray);
 
 const byCreated = (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.number - b.number;
 const numbered = (list) => new Map(list.map((x) => [x.number, x]));
 
-export function createMemory({ now = Date.now } = {}) {
+export function createMemory({ root = null, now = Date.now } = {}) {
   const kept = new Map(); // project id -> the last reading
+  const savedAt = new Map(); // project id -> when its file was last written
+
+  async function save({ id, repo, account }, data) {
+    const at = now();
+    if (!root || at - (savedAt.get(id) ?? -Infinity) < SAVE_GAP) return;
+    savedAt.set(id, at);
+    try {
+      await mkdir(dirname(savedFile(root, id)), { recursive: true });
+      await saveJson(savedFile(root, id), { form: FORM, repo, account: account ?? null, readAt: at, data }, { indent: 0 });
+    } catch (e) {
+      // A disk that refuses it does not undo the reading: after a restart the board waits for GitHub.
+      if (!e.code) throw e;
+      console.error(`The board could not save the last reading of ${id}:`, e.message);
+    }
+  }
+
+  /**
+   * What was saved of a project as { data, readAt }, or null. Only for looking: `read` does not go by it. A file that
+   * can't be read, or is of another repository, account or form, counts as no file, and nothing is said.
+   */
+  async function last(project) {
+    if (!root || !project.repo) return null;
+    const saved = await readJsonFile(savedFile(root, project.id));
+    return isReadingOf(saved, project) ? { data: saved.data, readAt: saved.readAt } : null;
+  }
 
   /** Everything, or what changed since the last reading. */
   async function readLists({ repo, account }, old) {
@@ -53,10 +92,12 @@ export function createMemory({ now = Date.now } = {}) {
     const prs = [...lists.prs.values()].sort((a, b) => byCreated(b, a));
     const external = await readExternal(externalRefs(issues, repo), account);
     kept.set(id, { repo, account, ...lists, files, mark: !complete ? null : same ? old.mark : mark, refreshedAt: again ? now() : before });
-    return { issues, prs, isPrivate: lists.isPrivate, main: lists.main, ...files, external };
+    const data = { issues, prs, isPrivate: lists.isPrivate, main: lists.main, ...files, external };
+    await save(project, data);
+    return data;
   }
 
-  return { read };
+  return { read, last };
 }
 
 /** The waits after failures in a row, in seconds. The last one stays. */

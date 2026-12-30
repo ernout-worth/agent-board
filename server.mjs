@@ -7,7 +7,7 @@
 // With auto-fix on, one timer asks the coder to fix what has to be fixed now (src/auto-fix.mjs): a request file, nothing on GitHub.
 // With auto-merge on, the same timer merges what may merge by itself, one pull request per project per look, and never the same commit twice.
 // Without a click the board only writes in data/: when a ticket changed column (src/recorder.mjs), copies of reports and
-// requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), what auto-merge tried and which tickets were ever sensitive (src/auto.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
+// requests (src/rounds.mjs), a request of auto-fix and its attempt (only with the switch on), what auto-merge tried and which tickets were ever sensitive (src/auto.mjs), what it last read of GitHub (src/github-memory.mjs), a review report it takes over from the reviewer's folder (src/found-reports.mjs), and both
 // switches as off when their file was changed outside the board.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -85,7 +85,7 @@ const github = new Map();
 // How long a click that changed something waits for the reading after it, before it answers and lets that one go on.
 // A shorter time is only for the tests.
 const CLICK_WAIT_MS = Number(process.env.AGENT_BOARD_CLICK_WAIT_MS) || 10_000;
-const memory = createMemory();
+const memory = createMemory({ root: here });
 const LIMIT = 'GitHub’s limit is used up';
 // With little left of GitHub's limit, a page is read this often.
 const SPARING_MS = 5 * 60_000;
@@ -118,8 +118,12 @@ async function fromGitHub(project, force, wait = false, refresh = false) {
       return { data: null, readAt: 0, error: e.message };
     }
   }
-  const entry = github.get(project.id) ?? { data: null, readAt: 0, triedAt: 0, error: null, pending: null, seq: 0, done: 0, refresh: false, asked: [] };
-  github.set(project.id, entry);
+  let entry = github.get(project.id);
+  if (!entry) {
+    github.set(project.id, (entry = blankEntry()));
+    entry.loading = seed(entry, project);
+  }
+  await entry.loading;
   // The Refresh button: a reading that starts now or later, and reads everything.
   if (refresh) {
     entry.refresh = true;
@@ -131,6 +135,17 @@ async function fromGitHub(project, force, wait = false, refresh = false) {
   if ((stale || force) && !entry.pending) startReading(entry, project);
   if (!entry.data || force || wait) await entry.pending;
   return entry;
+}
+
+const blankEntry = () => ({ data: null, readAt: 0, triedAt: 0, error: null, pending: null, seq: 0, done: 0, refresh: false, asked: [] });
+
+/**
+ * Gives a project that has not been read since the start what was saved of it. Until the first reading is in it is `old`:
+ * only for looking, so nothing is done with it or written down (AB-265).
+ */
+async function seed(entry, project) {
+  const saved = await memory.last(project);
+  if (saved) Object.assign(entry, saved, { old: true });
 }
 
 /** A list with this one in it: in its place, or where a new one of its kind goes. */
@@ -147,7 +162,7 @@ function startReading(entry, project) {
       const data = await memory.read(project, { refresh });
       // What a click asked while this reading ran is newer than what it holds.
       entry.asked = entry.asked.filter((a) => a.seq > from);
-      Object.assign(entry, { data: entry.asked.reduce(withAsked, data), readAt: Date.now(), error: null });
+      Object.assign(entry, { data: entry.asked.reduce(withAsked, data), readAt: Date.now(), error: null, old: false });
     } catch (e) {
       entry.error = e.message;
     } finally {
@@ -180,6 +195,9 @@ async function showWritten(project, ask) {
   clearTimeout(timer);
 }
 
+/** A time of a reading: with its day when that is not today, for what was saved before this start. */
+const readWhen = (time) => (new Date(time).toDateString() === new Date().toDateString() ? clock(time) : `${clock(time)} on ${new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`);
+
 /**
  * `asked` is what a click just asked GitHub for, in place of a reading; see `askFresh`. `send` gets the pull requests auto-fix has to ask a fix for,
  * and `unreadReports`, by pull request, the line about a review report that can't be read: for a click, not for the page.
@@ -188,7 +206,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const startedAt = Date.now();
   const [gh, local] = await Promise.all([
     // Only the page asks a project's data with `force`: its Refresh button.
-    asked ?? fromGitHub(project, force, wait, force),
+    // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
+    asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
     demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
@@ -202,7 +221,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   if (!demo) notices.push(...(await keepReports(here, project.id, local)), ...(await keepFixes(here, project.id, local.fixes)));
   const until = !demo && project.repo ? limitUntil(project.account) : null;
   // The used up limit is said once, with how old the page is, and not again in GitHub's own words.
-  if (until) problems.push(`${LIMIT}: the board asks again at ${clock(until)}. ${gh.readAt ? `What you see of GitHub was read at ${clock(gh.readAt)}.` : 'Nothing of this project has been read from GitHub yet.'}`);
+  if (until) problems.push(`${LIMIT}: the board asks again at ${clock(until)}. ${gh.readAt ? `What you see of GitHub was read at ${readWhen(gh.readAt)}.` : 'Nothing of this project has been read from GitHub yet.'}`);
   else if (gh.error) problems.push(gh.error);
   const mapUnread = gh.data?.mapUnread ?? null;
   // A line about a file stops no click, and the map is such a file: `problems` holds only what stops all of them.
@@ -215,12 +234,12 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
   const board = demo
     ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security') })
-    : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !(gh.stale ?? gh.error)) });
+    : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
   const blocked = !demo && problems.length > 0;
   // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
-  const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null, ownTickets: demo ? demo.ownTickets(project.id) : null,
+  const fixing = await autoFix(board.cards, { project, root: here, on: auto.fix.on && !gh.old, fixes: local.fixes, attempts: demo ? demo.attempts(project.id) : null, ownTickets: demo ? demo.ownTickets(project.id) : null,
     blocked, failed: await stuckOf(project), pause });
   notices.push(...fixing.notices);
   // Before any click or request of this round can write over a request that was sent (D95).
@@ -232,11 +251,12 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const circles = holdWaits(board.cards, local.waits);
   notices.push(...circles.map((circle) => circle.notice));
   // Whether each may merge by itself, and why not (D76, D77).
-  const merging = await readMerging(here, project.id, { ...(demo && { read: demo.merges(project.id) }), sensitive: everSensitive(project.id, issues.filter(isSensitive).map((i) => i.number)) });
+  const merging = await readMerging(here, project.id, { ...(demo && { read: demo.merges(project.id) }), sensitive: everSensitive(project.id, gh.old ? [] : issues.filter(isSensitive).map((i) => i.number)) });
   notices.push(...merging.notices);
-  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id), main: withLastMerge(gh.data?.main, prs) });
+  // Old data: what was known then of the checks on the main branch counts as not known (AB-249).
+  setAutoMerge(board.cards, { on: auto.merge.on && !gh.old, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id), main: gh.old ? null : withLastMerge(gh.data?.main, prs) });
   // Only a reading of GitHub that went well is written down.
-  if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
+  if (recorder && project.repo && gh.data && !gh.old && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
   const { setup: setUp, notice: setupNotice } = await setupOfPage({ project, root: here, gh: gh.data, error: gh.error, briefs: local.briefs, designs: demo ? designs.length > 0 : local.designsFact, board, saved: demo?.setup(project.id) });
   if (setupNotice) notices.push(setupNotice);
@@ -257,6 +277,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     code: project.code ?? null,
     repo: project.repo ?? null,
     readAt: project.repo ? gh.readAt : null,
+    // What the page shows was saved before this start, and the first new reading runs.
+    ...(gh.old && gh.pending && { reading: true }),
     // The lead can add a project or connect a repository too, so the page hears about it here.
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
@@ -354,7 +376,9 @@ const seen = (report, work) => (report || work?.why ? createHash('sha1').update(
  */
 async function askFresh(project, ask) {
   const entry = await fromGitHub(project, false);
-  if (!entry.data) throw new Refused(entry.error ?? 'GitHub has not been read yet. Try again in a moment.');
+  // What was saved before this start is only for looking: a click waits for the first new reading.
+  if (entry.old) await entry.pending;
+  if (!entry.data || entry.old) throw new Refused(entry.error ?? 'GitHub has not been read yet. Try again in a moment.');
   let found;
   try {
     found = await ask(project.repo, project.account);

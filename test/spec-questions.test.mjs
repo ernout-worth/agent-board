@@ -132,6 +132,8 @@ test('a click that is left before the page is read lapses, and one that is waite
     for (const f of element('view').on.click) f({ target: { closest: (s) => (s === '[data-want-spot]' ? link : null) } });
   };
   const hold = (id) => {
+    // As a project this page never showed: of one it did show it has the page at once (AB-265).
+    state.pages.delete(id);
     let release;
     const promise = new Promise((done) => (release = done));
     held.set(id, { promise });
@@ -142,6 +144,7 @@ test('a click that is left before the page is read lapses, and one that is waite
     };
   };
   await import('../public/app.js');
+  const { state } = await import('../public/shared.js');
 
   // Click and wait: the page is read after the click and the heading gets the keyboard.
   await go('#/other/home');
@@ -151,6 +154,15 @@ test('a click that is left before the page is read lapses, and one that is waite
   assert.deepEqual(seen, []);
   await release();
   assert.deepEqual(seen, ['#/demo/specs']);
+
+  // A project the page showed before is there at once, so the click lands without waiting for the server.
+  await go('#/other/home');
+  held.set('demo', { promise: new Promise(() => {}) });
+  seen.length = 0;
+  click('#/demo/specs');
+  await go('#/demo/specs');
+  assert.deepEqual(seen, ['#/demo/specs']);
+  held.delete('demo');
 
   // Click, leave for another project before the page is read, and open Specs later: no jump, there or here.
   // Once to a project that is read at once, once to the overview and once to a project that is still being read.

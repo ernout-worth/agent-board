@@ -15,7 +15,7 @@ import { renderPanel } from './panel.js';
 import { keepPlace } from './place.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
-import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
+import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, noteWrites, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
 import { tabRows } from './tabs.js';
 import { backToPlace, keepPlaceFor, tabStore, versionLine, watchVersion } from './version.js';
 
@@ -24,15 +24,17 @@ const loadAgain = () => {
   keepPlaceFor(globalThis);
   location.reload();
 };
-globalThis.fetch = watchVersion({ fetch: globalThis.fetch.bind(globalThis), reload: loadAgain, store: tabStore(globalThis), show: versionLine($('version'), loadAgain) });
+globalThis.fetch = noteWrites(watchVersion({ fetch: globalThis.fetch.bind(globalThis), reload: loadAgain, store: tabStore(globalThis), show: versionLine($('version'), loadAgain) }));
 
 const POLL_MS = 15_000;
 // While a brief is being worked out, Home follows every decision.
 const FOLLOW_MS = 3000;
 
 function renderSync() {
-  const d = route().overview ? state.overview : state.data;
-  $('sync').textContent = state.failed ? 'Not connected to the board' : d?.readAt ? `GitHub read ${ago(d.readAt)}` : '';
+  // Not the time or a message of the project you came from.
+  const d = route().overview ? state.overview : state.data?.id === route().project ? state.data : null;
+  // With what was saved before the board started, the time is of then, and the new reading is named next to it.
+  $('sync').textContent = state.failed ? 'Not connected to the board' : d?.readAt ? `GitHub read ${ago(d.readAt)}${d.reading ? ' · Reading GitHub…' : ''}` : '';
   const problems = state.failed ? [state.failed] : route().overview ? [] : [...(d?.problems ?? []), ...(d?.notices ?? [])];
   $('problems').innerHTML = problems.map((p) => `<p class="notice" role="alert">${esc(p)}</p>`).join('');
 }
@@ -148,7 +150,7 @@ function render() {
 function drawOverview() {
   document.title = 'Overview · Agent board';
   if (!state.overview) {
-    if (viewHtml !== 'loading') $('view').innerHTML = '<p class="empty">Reading GitHub…</p>';
+    if (viewHtml !== 'loading') $('view').innerHTML = '<p class="empty">Reading the board…</p>';
     viewHtml = 'loading';
     return;
   }
@@ -202,6 +204,7 @@ async function load({ refresh = false } = {}) {
     state.failed = null;
     state.seen = text;
     state.data = JSON.parse(text);
+    if (!state.writing.has(project)) state.pages.set(project, { text, data: state.data });
     noteNew(state.data);
     // The overview is read less often: what was just read of a project counts there too, so its sign is not behind when you leave it.
     const part = state.overview?.projects.find((p) => p.id === project);
@@ -213,6 +216,8 @@ async function load({ refresh = false } = {}) {
     if (state.data.projects) {
       const more = state.data.projects.length !== state.projects.length;
       state.projects = state.data.projects;
+      // Of a project that is gone nothing is kept: its id can be given to another one.
+      for (const id of state.pages.keys()) if (!state.projects.some((p) => p.id === id)) state.pages.delete(id);
       if (more) loadOverview();
     }
     // Cards glide to their new column when only the data changed.
@@ -273,9 +278,18 @@ const backTo = (slug) => {
   return button?.offsetParent ? button : $('specs-view');
 };
 const navigate = () => {
+  // A project this page showed before is there at once; `load` then brings what is new.
+  const to = route();
+  const kept = !to.overview && state.data?.id !== to.project && state.pages.get(to.project);
   // Where the keyboard was in the page, and which part stood in the middle: both are gone once it is drawn again.
   const held = $('view').contains?.(document.activeElement);
   const came = $('chosen-back')?.dataset?.focus?.slice('part-'.length);
+  if (kept) {
+    state.data = kept.data;
+    state.seen = kept.text;
+    viewHtml = '';
+    $('view').innerHTML = '';
+  }
   navigating = true;
   const landed = render();
   navigating = false;
@@ -291,9 +305,11 @@ const navigate = () => {
   openPart = part;
   if (route().overview) {
     if (!state.overview) load();
+  } else if (kept) {
+    load();
   } else if (state.data?.id !== route().project) {
     viewHtml = '';
-    $('view').innerHTML = '<p class="empty">Reading GitHub…</p>';
+    $('view').innerHTML = '<p class="empty">Reading the board…</p>';
     load();
   }
 };
@@ -321,7 +337,9 @@ if (!route().overview) loadOverview();
 let loadedAt = Date.now();
 setInterval(() => {
   const following = !route().overview && route().view === 'home' && state.data?.briefs.some((b) => b.status !== 'approved');
-  if (document.hidden || Date.now() - loadedAt < (following ? FOLLOW_MS : POLL_MS) - 100) return;
+  // Also while the board reads anew what it showed from before its start.
+  const soon = following || (route().overview ? state.overview : state.data)?.reading;
+  if (document.hidden || Date.now() - loadedAt < (soon ? FOLLOW_MS : POLL_MS) - 100) return;
   loadedAt = Date.now();
   load();
   if (!route().overview) loadOverview();

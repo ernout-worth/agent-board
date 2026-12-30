@@ -20,7 +20,7 @@ async function projectWith(request, screen) {
 async function open(page, address) {
   await page.goto(address);
   await expect(page.locator('#view > *').first()).toBeVisible();
-  await expect(page.locator('#view > .empty', { hasText: 'Reading GitHub' })).toHaveCount(0);
+  await expect(page.locator('#view > .empty', { hasText: 'Reading the board' })).toHaveCount(0);
   // The overview is read after the project, and its number draws the page once more.
   await expect(page.locator('#projects .bar-count')).toBeVisible();
 }
