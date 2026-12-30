@@ -176,7 +176,7 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .lane > details[open] > summary::before { top: .9rem; }
 .lane > details > summary:hover h3 { text-decoration: underline; }
 .lane h3 { font-size: 1rem; }
-.epic-brief { font-size: .87rem; min-width: 0; overflow-wrap: anywhere; }
+.epic-brief { font-size: .87rem; min-width: 0; }
 .of-epic .epic-brief { margin-left: .4rem; font-size: inherit; }
 .lane > details:not([open]) ~ .row { display: none; }
 .lane > .row { flex: 0 0 100%; min-width: 0; }
@@ -416,7 +416,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 /* What a project has set up, at the foot of Home (AB-213). */
 .setup > summary .muted { font-weight: 400; margin-left: .5rem; }
 .setup .rows { margin: .9rem 0; }
-.setup p { margin: 0; overflow-wrap: anywhere; }
+.setup p { margin: 0; }
 .setup .tag { margin-left: .35rem; }
 .setup-off { margin: .9rem 0; }
 .setup-off ul { margin: .4rem 0 0; }
