@@ -5,7 +5,7 @@ import { noteNew } from './brief-view.js';
 import { boardHtml } from './board.js';
 import { designsHtml, fit, keepDesign } from './designs.js';
 import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
-import { drawFeedback, inputShown } from './feedback-tab.js';
+import { drawAway, drawFeedback, inputShown } from './feedback-tab.js';
 import { homeHtml } from './home.js';
 import './drawing-point.js';
 import { drawMerged } from './merged.js';
@@ -120,6 +120,7 @@ function render() {
   if (line !== pausedHtml) $('paused').innerHTML = pausedHtml = line;
   renderSync();
   drawMerged(r);
+  drawAway();
   if (r.overview) return drawOverview();
   const d = state.data;
   if (!d || d.id !== r.project) return;

@@ -292,6 +292,20 @@ test('a click in "Set up" is said on its row while it is on its way, and the row
     assert.equal(JSON.parse(kept.get('lanes:demo'))['home/setup-off'], true);
     reply();
     for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    // A click that was refused before: its sentence does not stand next to the next one.
+    let refuse;
+    globalThis.fetch = (url, options) => (options?.method === 'POST' ? new Promise((resolve) => (refuse = () => resolve({ ok: false, text: async () => 'Not now.' }))) : real(url, options));
+    const again = () => {
+      for (const listen of view.listeners.click) listen({ target: view.querySelector('[data-setup-do]'), preventDefault() {} });
+    };
+    again();
+    refuse();
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    assert.match(row().textContent, /Not now\./);
+    again();
+    assert.doesNotMatch(row().textContent, /Not now\./);
+    refuse();
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
   } finally {
     globalThis.localStorage = store;
     globalThis.fetch = real;

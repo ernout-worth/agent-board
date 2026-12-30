@@ -44,15 +44,21 @@ function openAdd() {
   render();
 }
 
-/** What could not be added while you were on another page: a line above the page you are on, until Input has shown it. */
-function drawAway() {
+let awayHtml = '';
+/**
+ * What could not be added while you were on another page: a line above the page you are on, until Input has shown it.
+ * Written only when it changed, so a screen reader hears it once. Of a project that left the board nothing is said.
+ */
+export function drawAway() {
   const lines = [...drafts].filter(([, x]) => x.away).map(([project, x]) => {
-    const name = state.projects.find((p) => p.id === project)?.name ?? project;
+    const name = state.projects.find((p) => p.id === project)?.name;
+    if (!name) return '';
     const what = x.text.trim().replace(/\s+/g, ' ');
     const short = `“${what.length > 60 ? `${what.slice(0, 60)}…` : what}”`;
     return `<p class="notice" role="alert">${esc(x.unknown ? `It is not known whether ${short} was added to ${name}.` : `${short} was not added to ${name}.`)} ${esc(x.error)} <a href="${esc(href({ project, view: 'feedback' }))}">Open it on Input</a></p>`;
   });
-  $('add-failed').innerHTML = lines.join('');
+  const html = lines.join('');
+  if (html !== awayHtml) $('add-failed').innerHTML = awayHtml = html;
 }
 
 /** Input of `project` is on screen: it opens the text again that could not be added while you were away. */
@@ -145,10 +151,12 @@ async function feedbackAct(n, path, body, focus) {
     else fbDrafts.set(project, noDraft());
   } catch (e) {
     refused = true;
+    // Reject or Cancel pressed while this was on its way made a new draft: the failure goes in that one.
+    fb = fbOf(project);
     fb.busy = false;
     const msg = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
     if (stars) Object.assign(fb, { notice: e instanceof TypeError ? msg : `The stars were not saved: ${msg}`, at: n, retry: body.stars });
-    else if (fb.rejecting != null) fb.error = msg;
+    else if (fb.rejecting === n) fb.error = msg;
     else Object.assign(fb, { notice: msg, at: n });
   }
   await load();

@@ -103,6 +103,9 @@ async function clickSetup(button) {
   keepOpen(project, 'home/setup');
   if (button.closest('.setup-off')) keepOpen(project, 'home/setup-off');
   button.closest('li').focus({ preventScroll: true });
+  // What went wrong the last time goes: it is not said again next to the new click.
+  const { [point]: _old, ...kept } = failedSetup.get(project) ?? {};
+  failedSetup.set(project, kept);
   // The row says it: no button is disabled, because that loses the keyboard.
   $('said').textContent = 'Your click is on its way.';
   hooks.render();

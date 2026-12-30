@@ -126,7 +126,7 @@ const pageEvents = {};
 globalThis.addEventListener = (type, f) => (pageEvents[type] = f);
 globalThis.location = { hash: '#/demo/feedback' };
 const { hooks, state } = await import('../public/shared.js');
-const { drawFeedback, inputShown } = await import('../public/feedback-tab.js');
+const { drawAway, drawFeedback, inputShown } = await import('../public/feedback-tab.js');
 Object.assign(hooks, { render() {}, load: async () => {} });
 
 const fire = (id, type, target) => Promise.all((element(id).on[type] ?? []).map((f) => f({ target: { id: '', value: '', dataset: {}, closest: () => null, ...target }, preventDefault() {} })));
@@ -672,5 +672,46 @@ test('"Show more" on Input puts the keyboard on the first of the rows that came'
     assert.equal(focused, SHOWN);
   } finally {
     view.querySelectorAll = all;
+  }
+});
+
+test('a click that fails is still said when you pressed Reject or Cancel elsewhere while it was on its way', async () => {
+  for (const [id, then, form] of [['meanwhile', 'reject', /data-fb-form="2"/], ['cancelled', 'cancel', /data-fb="accept"/]]) {
+    state.data = { ...D, id, columns: [], feedback: list([report(1), report(2)]) };
+    await sent(async () => {
+      const going = click('view', '[data-fb]', { fb: 'accept', n: '1' });
+      await click('view', '[data-fb]', { fb: then, n: '2' });
+      await going;
+    }, { ok: false, message: 'GitHub did not answer.' });
+    const html = drawFeedback(state.data, R);
+    assert.match(row(html, 1), /role="alert">GitHub did not answer\./, then);
+    assert.match(html, form);
+    assert.equal(html.match(/GitHub did not answer\./g).length, 1, then);
+  }
+});
+
+test('the line about a failed add is written once, and goes when its project leaves the board', async () => {
+  state.projects = [{ id: 'once', name: 'Once' }, { id: 'other', name: 'Other' }];
+  try {
+    const answer = await addLater('once', 'Twice heard');
+    goTo('#/other/home');
+    await answer('GitHub did not answer.');
+    const line = element('add-failed');
+    assert.match(line.innerHTML, /was not added to Once/);
+    let written = 0;
+    let html = line.innerHTML;
+    Object.defineProperty(line, 'innerHTML', { configurable: true, get: () => html, set: (v) => { written++; html = v; } });
+    state.data = { id: 'other', map: { text: MAP }, feedback: list() };
+    await click('view', '[data-in-add]');
+    await fire('add', 'cancel');
+    drawAway();
+    assert.equal(written, 0);
+    state.projects = [{ id: 'other', name: 'Other' }];
+    drawAway();
+    assert.equal(html, '');
+    Object.defineProperty(line, 'innerHTML', { configurable: true, writable: true, value: html });
+  } finally {
+    state.projects = [];
+    goTo('#/demo/feedback');
   }
 });
