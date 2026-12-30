@@ -43,7 +43,8 @@ export async function readTests(dir) {
 
 const word = (x) => (filled(x) ? x : null);
 const words = (x) => (Array.isArray(x) ? x.filter(filled) : []);
-const objects = (x) => (Array.isArray(x) ? x.filter(isObject) : []);
+/** A list of a report, or null when it is in the wrong form: that is not the same as an empty one. */
+const list = (x, ok) => (Array.isArray(x) && x.every(ok) ? x : null);
 const count = (x) => (Number.isInteger(x) && x >= 0 ? x : null);
 
 /** A finding as the page gets it. The screenshot is an address of the board, and only for a picture. */
@@ -67,9 +68,9 @@ export function testsOfPage({ project, tests, doc = null, there = null, error = 
   const reports = (tests?.reports ?? []).map((r) => ({
     n: r.n, at: r.createdAt, brief: word(r.brief), asked: word(r.asked), commit: /^[0-9a-f]{7,40}$/i.test(r.commit) ? r.commit : null,
     model: word(r.model), browser: word(r.browser), summary: word(r.summary), note: word(r.note),
-    runs: objects(r.runs).map((x) => ({ command: word(x.command), passed: count(x.passed), failed: count(x.failed) })),
-    checked: words(r.checked),
-    findings: objects(r.findings).map((f) => findingOfPage(f, `/tests/${encodeURIComponent(project.id)}/${r.n}`)),
+    runs: list(r.runs, isObject)?.map((x) => ({ command: word(x.command), passed: count(x.passed), failed: count(x.failed) })) ?? null,
+    checked: list(r.checked, filled),
+    findings: list(r.findings, isObject)?.map((f) => findingOfPage(f, `/tests/${encodeURIComponent(project.id)}/${r.n}`)) ?? null,
   }));
   return { reports, unread: Boolean(tests?.problems.length), repo: Boolean(project.repo), doc: project.repo ? doc : null, there: project.repo ? there : null, error: project.repo ? error : null };
 }

@@ -9,6 +9,7 @@ import { href } from './shared.js';
 const moment = (at) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const day = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+const UNREADABLE = '<p class="notice">The report lists this in a form the board can’t read, so it does not know.</p>';
 const fold = (folds, id) => `data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}`;
 
 /** First the bugs the tester is sure of, then the other bugs, improvements and questions. */
@@ -50,14 +51,18 @@ function reportHtml(d, r, folds) {
   const commit = r.commit && (d.repo ? `<a href="${esc(`https://github.com/${d.repo}/commit/${r.commit}`)}" target="_blank" rel="noopener"><code>${esc(r.commit.slice(0, 7))}</code></a>` : `<code>${esc(r.commit.slice(0, 7))}</code>`);
   const facts = [esc(moment(r.at)), commit && `commit ${commit}`, esc(r.model ?? ''), esc(r.browser ?? '')].filter(Boolean).join(' · ');
   const subject = subjectHtml(d, r);
-  const found = [...r.findings].sort((a, b) => rank(a) - rank(b));
-  const runs = r.runs.map((x) => `<li><code>${esc(x.command ?? 'a command')}</code> ${x.passed ?? '?'} passed, ${x.failed ? `<strong>${x.failed} failed</strong>` : `${x.failed ?? '?'} failed`}</li>`).join('');
+  const found = r.findings && [...r.findings].sort((a, b) => rank(a) - rank(b));
+  const runs = r.runs?.map((x) => `<li><code>${esc(x.command ?? 'a command')}</code> ${x.passed ?? '?'} passed, ${x.failed ? `<strong>${x.failed} failed</strong>` : `${x.failed ?? '?'} failed`}</li>`).join('');
+  const ran = !r.runs ? UNREADABLE : runs ? `<ul class="plain runs">${runs}</ul>` : '<p class="muted">No command was run.</p>';
+  const failed = !found ? UNREADABLE : found.length ? `<ul class="plain finds">${found.map((f, i) => findingHtml(f, `tests/${r.n}/${i}`, folds)).join('')}</ul>` : '<p class="muted">No points.</p>';
+  const worked = !r.checked ? UNREADABLE : r.checked.length ? `<ul>${r.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="muted">Nothing is listed.</p>';
+  const amount = (all) => (all ? ` <span class="count">${all.length}</span>` : '');
   return `<p class="muted">${facts}</p>${subject ? `<p>${subject}</p>` : ''}${r.summary ? `<p>${esc(r.summary)}</p>` : ''}
-    ${runs ? `<ul class="plain runs">${runs}</ul>` : '<p class="muted">No command was run.</p>'}
-    <h3>What didn’t <span class="count">${found.length}</span></h3>
-    ${found.length ? `<ul class="plain finds">${found.map((f, i) => findingHtml(f, `tests/${r.n}/${i}`, folds)).join('')}</ul>` : '<p class="muted">No points.</p>'}
-    <h3>What worked <span class="count">${r.checked.length}</span></h3>
-    ${r.checked.length ? `<ul>${r.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="muted">Nothing is listed.</p>'}
+    ${ran}
+    <h3>What didn’t${amount(found)}</h3>
+    ${failed}
+    <h3>What worked${amount(r.checked)}</h3>
+    ${worked}
     <h3>Not tested</h3><p>${esc(r.note ?? 'The report does not say.')}</p>`;
 }
 
@@ -70,19 +75,22 @@ function latestHtml(d, tests, ui) {
 
 function olderHtml(d, reports, folds) {
   if (!reports.length) return '';
-  const row = (r) => `<li><details ${fold(folds, `tests/${r.n}`)}><summary id="report-${r.n}"><span class="kind">${esc(day(r.at))}</span><span>${subjectText(d, r)} · ${many(r.checked.length, 'thing')} worked · ${r.findings.length ? many(r.findings.length, 'point') : 'no points'}</span><span></span><span class="chev" aria-hidden="true"></span></summary><div class="report-body">${reportHtml(d, r, folds)}</div></details></li>`;
+  const row = (r) => `<li><details ${fold(folds, `tests/${r.n}`)}><summary id="report-${r.n}"><span class="kind">${esc(day(r.at))}</span><span>${[subjectText(d, r), r.checked && `${many(r.checked.length, 'thing')} worked`, r.findings ? (r.findings.length ? many(r.findings.length, 'point') : 'no points') : 'points not readable'].filter(Boolean).join(' · ')}</span><span></span><span class="chev" aria-hidden="true"></span></summary><div class="report-body">${reportHtml(d, r, folds)}</div></details></li>`;
   return `<section class="sect"><header><h2>Older reports <span class="count">${reports.length}</span></h2></header><ol class="hist-rows">${reports.map(row).join('')}</ol></section>`;
 }
 
 /** The subject in the line of an older report, without a link: the line itself opens the report. */
-const subjectText = (d, r) => (r.brief ? `<span class="lbl">Epic</span> ${esc((d.briefs ?? []).find((b) => b.slug === r.brief)?.name ?? r.brief)}` : `<span class="lbl">Asked:</span> “${esc(r.asked)}”`);
+const subjectText = (d, r) => {
+  if (r.brief) return `<span class="lbl">Epic</span> ${esc((d.briefs ?? []).find((b) => b.slug === r.brief)?.name ?? r.brief)}`;
+  return r.asked ? `<span class="lbl">Asked:</span> “${esc(r.asked)}”` : '';
+};
 
 /** `None.` under `## Screens`: the tester only runs the tests. */
 const noScreens = (sections) => sections.some((s) => s.title === 'Screens' && /^None\.(\s|$)/.test(s.text));
 
 /** docs/testing.md, or one sentence about why there is nothing to show. */
 function docHtml(d, tests, folds) {
-  const say = (text, role = '') => `<p class="${role ? 'notice' : 'muted'}">${text}</p>`;
+  const say = (text, role = '') => `<p class="${role ? 'notice' : 'muted'}"${role ? ` role="${role}"` : ''}>${text}</p>`;
   if (!tests.repo) return say('This project has no repository yet.');
   if (tests.error) return say(`The board could not read docs/testing.md, so it does not know whether there is one. ${esc(tests.error)}`, 'alert');
   if (tests.there === false) return say('There is no docs/testing.md yet. It tells the tester how to start the project; the lead writes it with you.');

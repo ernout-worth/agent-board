@@ -76,8 +76,17 @@ test('what the screen says when something is missing or not known', () => {
 test('a field in the wrong form is left out, and nothing of a report is markup', () => {
   const out = html(page([{ ...report({ summary: '<b>x</b>', runs: 'none', checked: [1, null], commit: '"><i>', findings: [null, finding('bug', '<img onerror=x>', { steps: 'no', evidence: { screenshot: 'x.svg' } })] }), n: 1 }]));
   assert.doesNotMatch(out, /<b>x|<img|<i>/);
-  assert.match(out, /No command was run\./);
-  assert.match(out, /What worked <span class="count">0</, 'a line that is no text is none');
+  // Not "no points" or "nothing": the board does not know.
+  assert.equal(out.match(/in a form the board can’t read/g).length, 3);
+  assert.doesNotMatch(out, /No points|Nothing is listed|No command was run/);
+});
+
+test('a report with nothing in it says so, and an older one without a subject shows none', () => {
+  const empty = { ...report({ brief: null, runs: [], checked: [] }), n: 1 };
+  const out = html(page([{ ...report(), n: 2 }, empty]));
+  for (const words of ['No command was run.', 'No points.', 'Nothing is listed.']) assert.ok(out.includes(words), words);
+  assert.match(out, /<span>0 things worked · no points<\/span>/);
+  assert.match(html(page([], { doc: null, there: null, error: 'Invented.' })), /<p class="notice" role="alert">/);
 });
 
 test('the screen is there for every project that the server answers for', () => {
