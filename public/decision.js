@@ -62,11 +62,27 @@ export function verdictOf(card) {
 
 /**
  * Whether a pull request stays quiet: it is in no list of "Waiting for you" and its marks don't ask. The one place that decides this
- * (AB-206); `advisedWait` itself only says what the advice is, and that is shown either way.
+ * (AB-206, AB-275); `advisedWait` and `checksWait` themselves only say what it waits for, and that is shown either way.
  * With an open important finding, of the reviewer or of security, it asks all the same: choosing the fix can start now. So it does
  * when the board can't tell whether security's important finding is solved (`verdictOf` says why). Only in "Your review" can that be chosen; once a fix is asked for, the card is the agent's again and stays quiet.
  */
-export const waitsLater = (card) => Boolean(card.advisedWait) && !(card.column === 'review' && (verdictOf(card)?.why || allOpenOf(card).some((f) => f.severity === 'important')));
+export const waitsLater = (card) => advisedLater(card) || checksLater(card);
+
+/** There is an important finding to choose about, or the board can't tell whether there is. */
+const asksImportant = (card) => Boolean(verdictOf(card)?.why) || allOpenOf(card).some((f) => f.severity === 'important');
+
+/** Quiet because of the advice to merge another one first. */
+export const advisedLater = (card) => Boolean(card.advisedWait) && !(card.column === 'review' && asksImportant(card));
+
+/**
+ * Quiet because its checks are not done, and not for so long that it asks all the same (AB-275). With a question it asks at once, and
+ * with a conflict: then GitHub often runs no checks at all, and the fix can be asked now. Advice to wait comes first.
+ */
+export const checksLater = (card) => card.column === 'review' && Boolean(card.checksWait) && !card.checksWait.over && !advisedLater(card) &&
+  !asksImportant(card) && !conflictBase(card.pr) && !allOpenOf(card).some((f) => f.severity === 'question');
+
+/** What the checks of a pull request in "Your review" wait for, in words. Empty when they are done, or never come. */
+export const checksWaitText = (card) => (card.column === 'review' ? card.checksWait?.text ?? '' : '');
 
 /** `verdictOf` as a small mark, always with words, and the reason after it when security turns it red. Advised to wait: in quiet text (AB-206). */
 export function verdictHtml(card) {
@@ -75,7 +91,7 @@ export function verdictHtml(card) {
   const mark = verdictTag(v, waitsLater(card));
   return v.why ? `${mark} <span class="muted verdict-why">${esc(v.why)}</span>` : mark;
 }
-/** The words of a verdict as a mark. `quiet`: in grey text, on a pull request that is better merged later (AB-206). */
+/** The words of a verdict as a mark. `quiet`: in grey text, on a pull request that asks nothing yet (`waitsLater`). */
 const verdictTag = (v, quiet) => {
   const words = v.merge ? 'Would merge' : 'Would not merge yet';
   return quiet ? `<span class="muted verdict-quiet">${words}</span>` : `<span class="tag verdict-${v.merge ? 'yes' : 'no'}">${words}</span>`;
@@ -116,7 +132,7 @@ export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is al
 export const advisedMarkHtml = (card) => (card.advisedWait ? markHtml('later', `Advised to wait for ${card.advisedWait.ref}`) : '');
 
 /** The reviews that would wait for the user, but are better merged later: one per pull request. */
-export const laterOf = (d) => oneRowEach(d.cards.filter((c) => c.column === 'review' && waitsLater(c)));
+export const laterOf = (d) => oneRowEach(d.cards.filter((c) => c.column === 'review' && advisedLater(c)));
 
 /** "1 more is better merged later". `others` is how many things wait for the user. */
 export const laterText = (n, others) => `${n}${others ? ' more' : ` pull request${n === 1 ? '' : 's'}`} ${n === 1 ? 'is' : 'are'} better merged later`;
@@ -267,7 +283,7 @@ export function waitingReviewHtml(card, url, { buttons = true, targetUrl, ownUrl
     <span class="muted advised-why">${esc(card.advisedWait.reason)}</span>` : ''}${holdsUp ? `
     <span class="muted holds-up">${holdsUp}</span>` : ''}${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}
-    ${!buttons ? '' : justMerged.has(card.pr?.url) ? `<span class="muted">${MERGED_HERE}</span>` : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
+    ${!buttons ? checksWaitText(card) && `<span class="muted">${esc(checksWaitText(card))}</span>` : justMerged.has(card.pr?.url) ? `<span class="muted">${MERGED_HERE}</span>` : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
     ${reasonHtml(card, 'home')}`}</li>`;
 }
 

@@ -1,5 +1,5 @@
 // Who has the turn on a card, why and since when. Pure: it looks only at what `buildBoard` gives it.
-import { briefState, waitsLater } from '../public/decision.js';
+import { briefState, checksLater, waitsLater } from '../public/decision.js';
 import { isFor, roleOf } from './session-titles.mjs';
 
 const DAY = 86_400_000;
@@ -9,7 +9,7 @@ export function turnOf(card) {
   if (card.column === 'building') return 'coder';
   // With the reviewer's report in, what a security review still misses is the security specialist's (D59b).
   if (card.column === 'prereview') return card.pr?.checksState === 'fail' ? 'coder' : card.securityReview && card.reportCurrent ? 'security' : 'reviewer';
-  // Better merged later (AB-206): nobody has the turn until the other pull request is in.
+  // Better merged later (AB-206), or its checks are not done (AB-275): nobody has the turn until then.
   if (card.column === 'review') return waitsLater(card) ? null : 'you';
   if (card.column === 'brief') return card.turn?.who ?? null;
   return null;
@@ -27,7 +27,7 @@ const newest = (sessions = []) => sessions.filter((s) => !s.isArchived).sort((a,
 /** `card.turn` of a ticket, or of a pull request without one. `read` is false when the sessions could not be read. */
 export function ticketTurn(card, { read = true } = {}) {
   const who = turnOf(card);
-  if (card.column === 'review') return turn(who, who ? 'the review report is in' : `better merged after ${card.advisedWait.ref}`, card.report?.createdAt);
+  if (card.column === 'review') return turn(who, who ? 'the review report is in' : checksLater(card) ? 'its checks are not done' : `better merged after ${card.advisedWait.ref}`, card.report?.createdAt);
   if (card.column === 'prereview') {
     if (who === 'coder') return turn(who, 'a check fails');
     if (who === 'security') {
