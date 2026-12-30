@@ -119,6 +119,23 @@ test('where the system gives no load one run goes at a time', () => {
   assert.equal(ask(0), true);
 });
 
+test('of two that wait it is the turn of who came first, also when nothing goes on', () => {
+  const runs = [{ name: 'a', state: 'waits' }, { name: 'b', state: 'waits' }];
+  const ask = (name) => mayBegin({ runs, me: { name, light: false }, max: 3, busy: 0, processors: 8 });
+  assert.equal(ask('b'), false);
+  assert.equal(ask('a'), true);
+});
+
+test('a pause that comes while the turn is being taken still holds the run back', async (t) => {
+  const q = await queue(t);
+  // The free space is asked after the first look at the pause and before the run begins.
+  const deps = { loadNow: () => 0, freeNow: async () => (await q.pause('p'), MIN_FREE) };
+  // Ends by itself, so a run that did begin fails this test instead of hanging it.
+  const command = [process.execPath, '-e', "require('node:fs').writeFileSync(process.argv[1],'')", join(q.root, 'A-1.began')];
+  assert.equal(await q.start('A-1', { deps, command }).done, PAUSED_EXIT);
+  assert.equal(q.began('A-1'), false);
+});
+
 test('on pause a waiting run ends with 75 without starting, and is noted; another project goes on and a run that goes finishes', async (t) => {
   const q = await queue(t);
   q.at.load = 100;
