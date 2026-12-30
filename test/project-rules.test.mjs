@@ -1,6 +1,6 @@
 // The page and `status` go by the same rules, put on the board in one place (AB-283). Every project here is invented.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -188,7 +188,8 @@ test('`status` and the page give the same reasons for the same project', async (
 
 test('they are the same too for what the board sent back by itself', async (t) => {
   const b = await running(t, { auto: { fix: true }, start: ready(5, 6), files: goesBack, refreshSeconds: 600 });
-  await until(async () => (await b.card(6)).autoFix, 'the attempt');
+  // The attempt is saved first and the request after it: only then does nothing change any more.
+  await until(() => readFile(join(b.data, 'fixes', '6.json'), 'utf8').catch(() => null), 'the request');
   const { card } = await both(b);
   assert.deepEqual([card(6).column, card(6).autoFix.n, card(5).column], ['building', 1, 'review']);
 });
