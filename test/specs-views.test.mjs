@@ -293,3 +293,28 @@ test('what is chosen stands in the address, and an address that says nothing tak
   click('[data-goto]', { goto: 'page-work' });
   assert.equal(focused.at(-1), 'page-work');
 });
+
+// Cart and Checkout have a line in the first flow, Cart and Store only in the second, and Cart and Mail in none.
+const FLOWS = mapOf([
+  part('Cart', 'place: middle', 'runs: Phone', 'to Checkout: the picks [1]', 'to Store: it back [3]', 'to Mail: a note'),
+  part('Checkout', 'place: middle', 'runs: Server'),
+  part('Store', 'place: middle', 'runs: Phone'),
+  part('Mail', 'place: middle', 'runs: Phone'),
+]);
+/** What pointing at Cart does in a view: who stands out, the line above the drawing and what the block of Cart names. */
+const pointedCart = (view) => {
+  const html = page(FLOWS, { at: { view } });
+  const near = ['Cart', 'Checkout', 'Store', 'Mail'].filter((name) => /data-near="([^"]*)"/.exec(block(html, name))?.[1].split(' ').includes('cart'));
+  return { near, says: /data-says="([^"]*)"/.exec(block(html, 'Cart'))[1].split(' · ')[0], talks: /Talks to: [^<]*/.exec(block(html, 'Cart'))[0] };
+};
+
+test('in a view that keeps its own lines, pointing goes by the lines it draws, and the block still names every part', () => {
+  const talks = 'Talks to: Checkout, Store, Mail';
+  assert.deepEqual(pointedCart('when'), { near: ['Checkout'], says: 'Cart talks to 1 part', talks });
+  // Only Checkout runs somewhere else.
+  assert.deepEqual(pointedCart('runs'), { near: ['Checkout'], says: 'Cart talks to 1 part', talks });
+});
+
+test('in the view of the whole product, pointing goes by every line of the map', () => {
+  assert.deepEqual(pointedCart('made'), { near: ['Checkout', 'Store', 'Mail'], says: 'Cart talks to 3 parts', talks: 'Talks to: Checkout, Store, Mail' });
+});
