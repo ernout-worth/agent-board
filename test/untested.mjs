@@ -2,7 +2,7 @@
 // sensitive ticket, no check. It works in a copy of the work folder in the temporary folder, so the folder itself is
 // never written. It runs with low priority on at most half of the processors, for at most fifteen minutes.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { availableParallelism, getPriority, setPriority, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -126,13 +126,23 @@ function lineRan(text, ran, n) {
   return false;
 }
 
+/** A test can leave a folder that nothing can be removed from. Links are not followed: what they point to stays as it is. */
+function makeWritable(dir) {
+  try {
+    chmodSync(dir, lstatSync(dir).mode | 0o700);
+    for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) makeWritable(join(dir, e.name));
+  } catch (e) {
+    if (!e.code) throw e; // what can't be changed, the removal names
+  }
+}
+
 export async function untested({ dir = process.cwd(), base, minutes = MINUTES, jobs = Math.max(1, Math.floor(availableParallelism() / 2)), log = () => {}, signal } = {}) {
   const began = Date.now();
   const deadline = began + Math.min(minutes, MINUTES) * 60_000;
   const against = base ?? ['origin/main', 'main'].find((ref) => spawnSync('git', ['rev-parse', '-q', '--verify', ref], { cwd: dir }).status === 0);
   if (!against) throw new Error('There is no origin/main or main branch to compare with.');
   const changed = changedLines(dir, against);
-  const result = { lines: 0, noticed: 0, skipped: 0, unnoticed: [], notRun: [], unknown: [], slow: [], notLooked: [], failing: [], tests: 0, seconds: 0 };
+  const result = { lines: 0, noticed: 0, skipped: 0, unnoticed: [], notRun: [], unknown: [], slow: [], notLooked: [], failing: [], stayed: null, tests: 0, seconds: 0 };
   if (!changed.size) return result;
 
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'untested-')));
@@ -237,7 +247,7 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
       }
       const ran = new Map();
       addRan(coverage, texts, ran);
-      await removeTempDir(coverage);
+      await removeTempDir(coverage).catch(() => {}); // it goes with the copy, or is named then
       seen.set(test, { took: Date.now() - start, ran });
       return false;
     });
@@ -304,7 +314,9 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
   } finally {
     stopAll();
     signal?.removeEventListener('abort', stopAll);
-    await removeTempDir(tmp);
+    makeWritable(tmp);
+    // What can't be removed is no reason to lose what was found.
+    await removeTempDir(tmp).catch((e) => (result.stayed = `${tmp} (${e.code ?? e.message})`));
     result.seconds = Math.round((Date.now() - began) / 1000);
   }
 }
@@ -323,6 +335,7 @@ export function report(r) {
     ...(r.notLooked.length ? [`\nThe time was up, or the run was stopped: ${r.notLooked.length} lines were not looked at.`, ...r.notLooked.map(where)] : []),
     ...(r.failing.length ? [`\nThese test files fail or take too long before anything is changed, so they can notice nothing: ${r.failing.join(', ')}`] : []),
     ...(clean ? [r.lines ? '\nA test notices each line that could be taken out.' : '\nNo changed line of code.'] : []),
+    ...(r.stayed ? [`\nThe copy could not be removed and stayed: ${r.stayed}. You can remove it yourself.`] : []),
   ].join('\n');
 }
 
