@@ -854,7 +854,7 @@ dialog .brief section { padding-top: 1.1rem; }
 .ask-short, .rule-check { margin: 0; }
 /* What changed lately (AB-154): a quiet line on a card, and the two buttons above the list. */
 .rule .rule-changed, .m-cards .rule-changed { margin: 0; }
-.docs-changed { align-self: flex-start; }
+.docs-changed { justify-self: start; }
 .short-count { margin: 0; }
 .short-version, .short-match, .doc-rest { display: grid; gap: .4rem; min-width: 0; }
 .short-version h2, .short-match h2, .doc-rest h2 { margin: 0; font-size: 1.15rem; }
