@@ -2,7 +2,7 @@
 // `next` on pause still tells the agent not to begin. Everything here is invented and runs in a temporary folder.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -62,8 +62,9 @@ test('a file in the place of a folder stops nothing: `watch` says it once with t
   assert.deepEqual(said.err.match(/^.*merged-seen.*$/gm), ['watch: Invented: The board can’t use data/p/merged-seen (ENOTDIR), so it may not hand out all of this project.']);
 });
 
-test('a broken record of a merge is named once, with the project', async (t) => {
+test('a broken record of a merge is named once, also next to a folder that stops the merges', async (t) => {
   const b = await twoProjects(t);
+  await b.write('p', 'merged-seen', 'not a folder');
   await b.write('p', `auto-merge/5-${'5'.repeat(40)}.json`, '{ half');
   const said = b.watch();
   await looks(said, /auto-merge/);
@@ -72,7 +73,7 @@ test('a broken record of a merge is named once, with the project', async (t) => 
 
 test('`watch` names every folder it reads that can’t be opened, and hears the project once that folder is right again', async (t) => {
   const b = await twoProjects(t);
-  const folders = ['fixes', 'ideas', 'requests', 'answers', 'review-answers', 'choices', 'choice-answers', 'own-tickets'];
+  const folders = ['fixes', 'ideas', 'requests', 'answers', 'review-answers', 'choices', 'choice-answers', 'merged-seen', 'own-tickets'];
   for (const folder of folders) await b.write('p', folder, 'not a folder');
   const said = b.watch();
   await looks(said, /own-tickets/);
@@ -82,6 +83,22 @@ test('`watch` names every folder it reads that can’t be opened, and hears the 
   await b.answer('p', 'Which colour?');
   assert.equal(await said.ended, 0, said.err);
   assert.match(said.out, /Which colour/);
+});
+
+// Only there can a folder be made so that nothing can be written in it.
+test('a save of `watch` that keeps failing is said once', { skip: process.platform === 'win32' || process.getuid() === 0 }, async (t) => {
+  const b = await twoProjects(t);
+  // A request for a pull request that is gone: `watch` wants to mark it as out of date.
+  await b.write('p', 'fixes/9.json', { pr: 9, headSha: '5'.repeat(40), status: 'new', kind: 'reviewed', requestedAt: later() });
+  await chmod(b.at('p', 'fixes'), 0o500);
+  try {
+    const said = b.watch();
+    await looks(said, /fixes/);
+    assert.deepEqual(said.err.match(/^.*fixes.*$/gm), ['watch: Invented: The board can’t use data/p/fixes/9.json (EACCES), so it may not hand out all of this project.']);
+    said.child.kill();
+  } finally {
+    await chmod(b.at('p', 'fixes'), 0o700);
+  }
 });
 
 test('`next` on pause still says not to begin when the note can’t be saved', async (t) => {

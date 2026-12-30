@@ -149,11 +149,10 @@ async function main() {
   // What the board merged by itself, or tried to, that the lead did not mark as seen yet (D79). Reads only.
   const seenDir = (project) => join(here, 'data', project.id, 'merged-seen');
   const boardMerges = async (project) => {
-    const [{ merges, notices }, seen, own] = await Promise.all([
-      readMerging(here, project.id),
-      readdir(seenDir(project)).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; }),
-      readOwnTickets(here, project.id),
-    ]);
+    // One after another: of two folders that can't be opened the same one is named each time.
+    const { merges, notices } = await readMerging(here, project.id);
+    const seen = await readdir(seenDir(project)).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; });
+    const own = await readOwnTickets(here, project.id);
     return { requests: unseenMerges(merges, new Set(seen)).map((merge) => mergedInstructions({ project, merge, records: own.records[merge.pr] })), notices: [...notices, ...own.notices] };
   };
 
@@ -492,11 +491,10 @@ async function main() {
         lines.push(...unread);
         return choices.filter((c) => c.answer).map((choice) => choiceInstructions({ project, choice, answer: choice.answer, boardDir: here.replaceAll('\\', '/') }));
       },
-      async (project) => {
-        const { requests, notices } = await boardMerges(project);
-        lines.push(...notices);
-        return requests;
-      },
+      // Read by themselves for their lines: `boardMerges` stops at the first folder that can't be opened.
+      async (project) => (lines.push(...(await readMerging(here, project.id)).notices), []),
+      async (project) => (lines.push(...(await readOwnTickets(here, project.id)).notices), []),
+      async (project) => (await boardMerges(project)).requests,
     ];
     // A reader that needs GitHub: when GitHub can't be read, the others go on, it waits longer before it asks again, and
     // the error is said once until it reads again. A bug in the board's own code is not GitHub's fault: it stops here.
@@ -522,7 +520,9 @@ async function main() {
         return await work(project);
       } catch (e) {
         if (!e.code || !String(e.path).startsWith(join(here, 'data', project.id) + sep)) throw e;
-        lines.push(`The board can’t use ${relative(here, e.path).replaceAll('\\', '/')} (${e.code}), so it may not hand out all of this project.`);
+        // A save fails on its temporary file, which has a new name each time: the line names the file itself.
+        const at = relative(here, String(e.path).replace(/\.[0-9a-f-]{36}\.tmp$/, '')).replaceAll('\\', '/');
+        lines.push(`The board can’t use ${at} (${e.code}), so it may not hand out all of this project.`);
         return [];
       }
     };
