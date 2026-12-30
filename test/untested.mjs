@@ -1,8 +1,9 @@
-// `npm run untested`: which changed line of code can be taken out without a test failing? A help for the coder, no check.
-// It works in a copy of the work folder in the temporary folder, so the folder itself is never written.
+// `npm run untested`: which changed line of code can be taken out without a test failing? A help for the coder of a
+// sensitive ticket, no check. It works in a copy of the work folder in the temporary folder, so the folder itself is
+// never written. It runs with low priority on at most half of the processors, for at most fifteen minutes.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { availableParallelism, tmpdir } from 'node:os';
+import { availableParallelism, getPriority, setPriority, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -10,7 +11,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** The code whose lines are tried: no tests, texts or style. */
 const CODE = ['src', 'public', 'server.mjs', 'team.mjs'];
 const IS_CODE = /\.m?js$/;
-const MINUTES = 10;
+const MINUTES = 15;
+/** The niceness of the test runs: the user goes on working on this computer. */
+const NICE = 10;
 /** How many lines one call or condition may stand over and still be taken out. */
 const LONGEST = 60;
 
@@ -118,11 +121,11 @@ function lineRan(text, ran, n) {
 
 export async function untested({ dir = process.cwd(), base, minutes = MINUTES, jobs = Math.max(1, Math.floor(availableParallelism() / 2)), log = () => {}, signal } = {}) {
   const began = Date.now();
-  const deadline = began + minutes * 60_000;
+  const deadline = began + Math.min(minutes, MINUTES) * 60_000;
   const against = base ?? ['origin/main', 'main'].find((ref) => spawnSync('git', ['rev-parse', '-q', '--verify', ref], { cwd: dir }).status === 0);
   if (!against) throw new Error('There is no main branch to compare with: give one with --base.');
   const changed = changedLines(dir, against);
-  const result = { lines: 0, noticed: 0, skipped: 0, unnoticed: [], notRun: [], notLooked: [], failing: [], tests: 0, seconds: 0 };
+  const result = { lines: 0, noticed: 0, skipped: 0, unnoticed: [], notRun: [], unknown: [], notLooked: [], failing: [], tests: 0, seconds: 0 };
   if (!changed.size) return result;
 
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'untested-')));
@@ -160,6 +163,12 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
     const run = (test, limit, more = {}) => new Promise((done) => {
       const child = spawn(process.execPath, [...guard, '--test', '--test-reporter=tap', '--test-timeout=120000', test], { cwd: root, env: { ...env, ...more }, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
       running.add(child);
+      try {
+        // Before it starts anything of its own, which then has the same.
+        if (child.pid) setPriority(child.pid, Math.max(NICE, getPriority()));
+      } catch (e) {
+        if (e.code !== 'ESRCH' && e.info?.code !== 'ESRCH') throw e; // it ended already
+      }
       let passed = null;
       let tail = '';
       const stop = (value) => {
@@ -226,6 +235,8 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
       const text = texts.get(file);
       const lines = text.split('\n');
       const path = join(root, file);
+      // A test file that could not be used may be the one that notices a line of this file.
+      const blind = testsThatLoad(root, [file]).filter((t) => result.failing.includes(t));
       // The test files that noticed a line of this file: they go first for the next one.
       const noticers = new Set();
       for (const n of numbers) {
@@ -267,8 +278,8 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
           else if (over()) result.notLooked.push(at);
           // A file that hangs without the line has noticed it too.
           else if (unsure) result.noticed++;
-          else (loading.length ? result.unnoticed : result.notRun).push(at);
-          log(`${file}:${n} ${noticed || unsure ? 'noticed' : over() ? 'out of time' : loading.length ? 'NOT noticed' : 'no test runs it'}`);
+          else (blind.length ? result.unknown : loading.length ? result.unnoticed : result.notRun).push(at);
+          log(`${file}:${n} ${noticed || unsure ? 'noticed' : over() ? 'out of time' : blind.length ? 'not known' : loading.length ? 'NOT noticed' : 'no test runs it'}`);
         }
         writeFileSync(path, text);
       }
@@ -286,24 +297,20 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
 export function report(r) {
   const where = (l) => `  ${l.file}:${l.line}${l.to > l.line ? ` (to ${l.to})` : ''}  ${l.text.slice(0, 100)}`;
   const part = (title, list) => (list.length ? [`\n${title} (${list.length}):`, ...list.map(where)] : []);
-  const clean = !r.unnoticed.length && !r.notRun.length && !r.notLooked.length && !r.failing.length;
+  const clean = !r.unnoticed.length && !r.notRun.length && !r.unknown.length && !r.notLooked.length && !r.failing.length;
   return [
-    `${r.lines} changed lines of code: ${r.noticed} noticed, ${r.unnoticed.length} not noticed, ${r.notRun.length} run by no test, ${r.skipped} skipped (can't be taken out), ${r.notLooked.length} not looked at. ${r.seconds} seconds.`,
+    `${r.lines} changed lines of code: ${r.noticed} noticed, ${r.unnoticed.length} not noticed, ${r.notRun.length} run by no test, ${r.unknown.length} not known, ${r.skipped} skipped (can't be taken out), ${r.notLooked.length} not looked at. ${r.seconds} seconds.`,
     ...part('No test noticed that these were taken out', r.unnoticed),
     ...part('No unit test runs these', r.notRun),
+    ...part('Not known: a test file that loads these could not be used, and no other noticed them', r.unknown),
     ...(r.notLooked.length ? [`\nThe time was up, or the run was stopped: ${r.notLooked.length} lines were not looked at.`, ...r.notLooked.map(where)] : []),
-    ...(r.failing.length ? [`\nThese test files do not pass in the copy, so they notice nothing here: ${r.failing.join(', ')}`] : []),
+    ...(r.failing.length ? [`\nThese test files fail or take too long before anything is changed, so they can notice nothing: ${r.failing.join(', ')}`] : []),
     ...(clean ? [r.lines ? '\nA test notices each line that could be taken out.' : '\nNo changed line of code.'] : []),
   ].join('\n');
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = (name) => {
-    const i = process.argv.indexOf(`--${name}`);
-    return i > 0 ? process.argv[i + 1] : undefined;
-  };
   const stop = new AbortController();
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => stop.abort());
-  const result = await untested({ dir: resolve(arg('dir') ?? '.'), base: arg('base'), ...(arg('minutes') && { minutes: Number(arg('minutes')) }), log: (l) => console.error(l), signal: stop.signal });
-  console.log(report(result));
+  console.log(report(await untested({ log: (l) => console.error(l), signal: stop.signal })));
 }

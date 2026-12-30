@@ -485,6 +485,12 @@ npm test
 
 No test reaches GitHub: `npm test` puts a `gh` first that refuses every question a test did not prepare, and that test fails.
 
+```powershell
+npm run untested
+```
+
+Which lines you added or changed (against `main`, in `src/`, `public/`, `server.mjs` and `team.mjs`) can be taken out without a test failing? It is for the coder of a sensitive ticket: a help, no check, and a line it names may stay. It works in a copy in the temporary folder, so your folder is not written. It runs the tests with low priority on at most half of the processors, for at most fifteen minutes, and says which lines it did not get to. A test file that already fails or takes too long can notice nothing: the command names it, and says of the lines that depend on it that it does not know. It runs no tests through the screens.
+
 Every pull request runs these tests on GitHub, and the board's merge button waits for that check.
 
 `docs/testing.md` in a project's repository tells the tester how to start the app on this computer with invented data, which commands run the tests, which widths to look at and what is never opened. The lead writes it with you from `team/templates/testing.md`. It is in the repository, so it holds no secret, no real data and no name of another project.

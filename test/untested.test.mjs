@@ -1,10 +1,11 @@
 // `npm run untested`, on a small invented project.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { removeTempDir } from './temp-dir.mjs';
 import { report, testsThatLoad, untested } from './untested.mjs';
 
@@ -97,12 +98,18 @@ test('when the time is up it says how many lines it did not look at, and never t
   assert.doesNotMatch(report(r), /A test notices each line/);
 });
 
-test('a test file that does not pass as it is notices nothing, and is named', { timeout: 110_000 }, async (t) => {
+test('a test file that fails before anything is changed is named, and its lines count as not known', { timeout: 110_000 }, async (t) => {
   const dir = await project(t, { 'test/broken.test.mjs': "import '../src/shop.mjs';\nthrow new Error('no');\n" });
   const r = await untested({ dir, base: 'main', jobs: 2 });
   assert.deepEqual(r.failing, ['test/broken.test.mjs']);
-  assert.deepEqual(lines(r.unnoticed), [3, 4]);
-  assert.match(report(r), /do not pass in the copy.*test\/broken\.test\.mjs/);
+  // Lines 3 and 4 were noticed by no other file: whether the broken one would have, nobody knows.
+  assert.deepEqual(lines(r.unnoticed), []);
+  assert.deepEqual(lines(r.notRun), []);
+  assert.deepEqual(lines(r.unknown).slice(0, 3), [3, 4, 9]);
+  assert.ok(r.noticed > 0);
+  assert.match(report(r), /Not known: a test file that loads these could not be used/);
+  assert.match(report(r), /fail or take too long before anything is changed.*test\/broken\.test\.mjs/);
+  assert.doesNotMatch(report(r), /A test notices each line/);
 });
 
 test('a test file loads a file by import, through another file, or by starting the program by name', async (t) => {
@@ -135,4 +142,35 @@ test('a copy', async () => {
   const r = await untested({ dir, base: 'main', jobs: 2 });
   assert.ok(!lines(r.notRun).includes(10), `not run: ${lines(r.notRun)}`);
   assert.deepEqual(lines(r.unnoticed), [3, 4]);
+});
+
+test('the test runs have low priority', { timeout: 110_000 }, async (t) => {
+  const nice = "import assert from 'node:assert';\nimport { getPriority } from 'node:os';\nimport { test } from 'node:test';\nimport '../src/shop.mjs';\ntest('low', () => assert.ok(getPriority() >= 10, String(getPriority())));\n";
+  const dir = await project(t, { 'test/nice.test.mjs': nice });
+  const r = await untested({ dir, base: 'main', jobs: 2 });
+  assert.deepEqual(r.failing, []);
+});
+
+test('the command looks at the folder it is started in, and stopped by a signal it says what it did not look at', { timeout: 110_000 }, async (t) => {
+  // Each line takes a while, so the signal is there long before the last one.
+  const slow = "import { test } from 'node:test';\nimport '../src/shop.mjs';\ntest('slow', () => new Promise((done) => setTimeout(done, 1500)));\n";
+  const dir = await project(t, { 'test/slow.test.mjs': slow });
+  const before = await snapshot(dir);
+  const had = await copies();
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawn(process.execPath, [fileURLToPath(new URL('./untested.mjs', import.meta.url))], { cwd: dir, env });
+  t.after(() => run.kill('SIGKILL'));
+  let out = '';
+  let told = '';
+  run.stdout.on('data', (c) => (out += c));
+  run.stderr.on('data', (c) => {
+    told += c;
+    if (/shop\.mjs:\d+/.test(told)) run.kill('SIGINT');
+  });
+  const code = await new Promise((done) => run.on('close', done));
+  assert.equal(code, 0, told);
+  assert.match(out, /\d+ lines were not looked at/);
+  assert.deepEqual(await snapshot(dir), before);
+  assert.deepEqual((await copies()).filter((c) => !had.includes(c)), []);
 });
