@@ -268,7 +268,7 @@ Every project has one sign after its name in the bar. It says how the project st
 The button **Pause**, at the right end of the row with Home and Board on every tab of a project, puts that project on pause; while it is on pause the button says **Play**, which lets it go on. Overview has the same button per project. Neither asks a question first, nothing is asked of GitHub, and the switches stay as they were.
 
 - **From Pause on** nothing new starts. `node team.mjs start` refuses every role, `watch` hands out nothing of the project (it says so once and keeps running, and other projects go on), and auto-fix sends nothing back: a card that would go back stays in "Your review" and says it goes after Play. What an agent is doing at that moment it finishes.
-- **The agents:** every role runs `node team.mjs next <project> "<what it does next>"` before each step ([team/pause.md](team/pause.md)). On pause it ends with 1 and leaves a note, so an agent finishes its step, saves it and waits. The line under the tabs and `status` say who is **finishing** their step, that the project **stands still** (nobody is at work), or that the board **can't tell** (the sessions could not be read, or one went silent without ending its turn). The board sees only sessions of Claude desktop on this computer.
+- **The agents:** every role runs `node team.mjs next <project> "<what it does next>"` before each step ([team/pause.md](team/pause.md)). On pause it ends with 1 and leaves a note, so an agent finishes its step, saves it and waits, and a test run that waits for [its turn](#test-runs-take-turns) does not begin. The line under the tabs and `status` say who is **finishing** their step, that the project **stands still** (nobody is at work), or that the board **can't tell** (the sessions could not be read, or one went silent without ending its turn). The board sees only sessions of Claude desktop on this computer.
 - **After Play** `watch` gives the lead one request with every note; the lead sends each agent on and runs the command under `after` (`node team.mjs play-taken <project> <time of the Play>`). Until then the line under the tabs says, in the first two minutes, that Play is on and the lead hears it within a minute or two; after that, while a chat of the lead is in a turn, that the lead is busy and hears it after this step; and only when no lead is at work, or the board can't tell, what to paste. A chat of the lead is one of the project that no other session started and whose title is not one the team gives (a plan, a review, a status, a request) and names no ticket.
 - **What goes on:** every click of yours, merging included, taking over a finished review report, and the clock that writes down the times. What you choose is kept and reaches the lead after Play, each choice once. "No lead has picked this up" does not show on pause, and its ten minutes count from Play.
 - **The line** under the tabs says since when, what it means, which switches wait too, and whether something is wrong with the file.
@@ -298,6 +298,7 @@ The button **Pause**, at the right end of the row with Home and Board on every t
 - **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`), and what auto-merge tried (`<pull request>-<commit>.json` and `sensitive.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Attempts of auto-fix that failed:** `data/<project>/auto-fix-stuck.json`, per pull request why the last try made no request (`unread` or `failed`). The board writes it itself.
 - **Pause and play:** `data/<project>/auto-merge/pause.json`, the notes of the agents that wait in `data/<project>/waiting-for-play/`, and the Play the lead has taken in `data/<project>/play-taken.json`. See [Pause and play](#pause-and-play).
+- **Test runs:** one file per run in `data/<project>/test-runs/`, and the lock of the queue in `data/test-runs-lock/`. See [Test runs take turns](#test-runs-take-turns).
 - **Minor findings with their own ticket:** `data/<project>/own-tickets/`. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 
@@ -340,6 +341,7 @@ The lead uses these commands, and you can too:
 node team.mjs open K7QF
 node team.mjs status web-shop
 node team.mjs start reviewer web-shop SHOP-1
+node team.mjs start reviewer web-shop SHOP-2 ready   # stands by together with the coder, before there is a pull request
 node team.mjs check-report web-shop 27
 node team.mjs role web-shop security on
 node team.mjs role web-shop tester off
@@ -369,7 +371,26 @@ node team.mjs connect my-project C:/path/to/my-project your-github-account
 
 **Better merged later.** When two open pull requests would get in each other's way, the lead can write down which goes first: `node team.mjs wait <project> <PR number> <ticket> "<reason>"` (`off` takes it away). The other one is then grey, says "Advised to wait for …" and is not under "Waiting for you"; a quiet line under that list opens it. With an open important finding, from the reviewer or from security, it is under "Waiting for you" all the same, with the advice next to it, until the finding is solved or a fix is asked for. So it is when the board can't tell and the security specialist is off for the project: a security report it can't read, or one about an older commit with an important finding. With the specialist on, such a pull request waits in Pre-review for a new report, and asks nothing yet. Advice that goes round counts for none; the page and `status` say so. You can still merge it, and it asks again as soon as the other pull request is merged or closed. The advice stays on this computer, in `data/<project>/waits/`.
 
+**The reviewer stands by.** The lead starts the reviewer together with the coder. It reads the ticket and the main branch, writes down what to check, and waits; it never looks at the coder's work before the pull request is there. The coder then gives it the start sign, with only the number of the pull request, the commit and the round, and the reviewer gives its session the title the board finds its report by. After a repair the same reviewer looks again. When it finds something important that is new, or is not sure, a fresh reviewer looks too. Findings still go to you, never to the coder. Without a reviewer standing by, the lead starts one when the pull request is open.
+
 **Bundles.** Small tickets of one plan can be built together: one coder, one pull request, one review. Their size decides, not their number, with at most five tickets: the limits are in the rule below. The architect proposes them in the plan, with the estimated size, and you choose, per plan. `node team.mjs start coder <project> <ticket> <ticket> [...]` gives one brief for them. On Home and Overview the pull request is one row with all their names. On Board each ticket keeps its own card, the cards move together, and a choice, a fix or an answer holds for all of them. Cards of a bundle in one column and one epic stand joined with a dotted line, also when the bundle is only planned (the board reads the lines `- AB-1, AB-2: why` under `## Bundles` in the plans on this computer). The rule is "Bundles" in `team/roles/architect.md`.
+
+## Test runs take turns
+
+Agents that all start the whole test suite at once make a computer so slow that tests fail while nothing is wrong. So a role starts a whole suite through the board's queue, from its own work folder:
+
+```powershell
+node <the board's folder>/team.mjs turn <project> <ticket> -- npm test
+```
+
+The command starts when it is its turn, with low priority and without a shell (on Windows `npm` and `npx` are run by Node). Its output and exit code are those of the command; the queue's own lines go to the error output.
+
+- **One queue for the whole computer.** `testRuns` in `team/settings.json` says how many heavy runs may go at once: 2, or 1 for a computer that can't take more. One always may; the next begins only while the load is below the number of processor cores. Without a load (Windows) it stays at one. Who came first goes first.
+- **`--light`** (before the `--`) is for a run that is long but uses little: it has a place of its own and holds nobody up.
+- **Disk:** with less than 4 GB free no run begins.
+- **Pause:** no run of a project on pause begins. Who waits stops with exit code 75, nothing is tested, and the run is noted for after Play.
+- **The board knows each run:** waiting, going on, ended (with the exit code) or cut off, in `data/<project>/test-runs/`. `status` says how many wait and which go on. A run whose program is gone counts as cut off and its place is free again. Lines that are over are cleared up after a day.
+- **It is no result.** Only the checks on the commit at GitHub count for merging.
 
 ## Add or remove a project
 

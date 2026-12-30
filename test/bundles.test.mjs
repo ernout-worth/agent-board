@@ -136,6 +136,7 @@ test('starting one ticket gives the same instructions as before this ticket', ()
       'Work in the language on the line `Language:` of `docs/conventions.md`; without that line, in the language the repository already uses for that kind of text; a document keeps its language until a ticket translates it as a whole.',
       '',
       'Ticket: https://github.com/example/demo/issues/1',
+      'There is no reviewer yet. The lead starts it once the pull request is open, so you send no start sign, unless the lead names the session later.',
       'The project may have `docs/conventions.md` ("Zo doen we het hier"). Read it before you begin and say in your report that you read it, and which agreements applied.',
       'The user said about commit, push and PR: "<the user\'s go>"',
       '',

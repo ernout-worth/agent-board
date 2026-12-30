@@ -1,0 +1,495 @@
+// Heavy test runs take turns (AB-269). Everything here is invented and runs in temporary folders, with short commands of
+// its own: no test writes in the board's own data/.
+import assert from 'node:assert/strict';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import './no-github.mjs';
+import { readMerging } from '../src/project.mjs';
+import { readNotes } from '../src/pause.mjs';
+import { commandOf, locked, mayBegin, MIN_FREE, PAUSED_EXIT, readRuns, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
+import { board } from './board-on-fake.mjs';
+import { issue, pull } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
+
+const here = fileURLToPath(new URL('..', import.meta.url));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(look, what) {
+  for (let i = 0; i < 500; i++) {
+    const value = await look();
+    if (value) return value;
+    await sleep(10);
+  }
+  return assert.fail(`never: ${what}`);
+}
+const temp = async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'turns-'));
+  t.after(() => removeTempDir(dir));
+  return dir;
+};
+
+// A command that says it began, waits until the test lets it go, and ends with the code the test gives. One whose test was
+// killed ends by itself.
+const HELD_OPEN = "setTimeout(()=>process.exit(1),60000);const f=require('node:fs');const[d,n]=process.argv.slice(1);f.writeFileSync(d+'/'+n+'.began','');setInterval(()=>{try{const s=f.readFileSync(d+'/'+n+'.go','utf8');if(s)process.exit(Number(s))}catch{}},10)";
+
+/** A queue in a folder of its own, on a computer the test decides about. */
+async function queue(t) {
+  const root = await temp(t);
+  const at = { load: 0, free: MIN_FREE, save: undefined };
+  const running = [];
+  const start = (name, { project = 'p', command, ...more } = {}) => {
+    const signals = new EventEmitter();
+    const said = [];
+    const done = takeTurn({
+      root, project: { id: project, name: `Invented ${project}` }, ticket: name, command: command ?? [process.execPath, '-e', HELD_OPEN, root, name], cwd: root,
+      say: (line) => said.push(line), every: 20, stdio: 'ignore', signals, deps: { loadNow: () => at.load, processors: 4, freeNow: async () => at.free, save: at.save }, ...more,
+    });
+    const run = { name, done, said, signals };
+    running.push(run);
+    return run;
+  };
+  const began = (name) => existsSync(join(root, `${name}.began`));
+  const end = (name, code = 0) => writeFile(join(root, `${name}.go`), String(code));
+  // What a test that failed half way left is let go, so no program stays behind.
+  t.after(async () => {
+    for (const r of running) r.signals.emit('SIGTERM', 'SIGTERM');
+    await Promise.all(running.map((r) => r.done.catch(() => {})));
+  });
+  const records = async (project = 'p') => (await readRuns(root, project)).runs;
+  const record = async (ticket, project) => (await records(project)).find((r) => r.ticket === ticket);
+  const waits = (name, project) => until(async () => (await record(name, project))?.state === 'waits', `${name} waits`);
+  const starts = (name) => until(() => began(name), `${name} begins`);
+  /** Long enough for a waiting run to have looked a few times. */
+  const still = async (name) => {
+    await sleep(150);
+    assert.equal(began(name), false, `${name} has not begun`);
+  };
+  const pause = async (project, paused = true) => {
+    await mkdir(join(root, 'data', project, 'auto-merge'), { recursive: true });
+    await writeFile(join(root, 'data', project, 'auto-merge', 'pause.json'), JSON.stringify({ paused, changedAt: '2026-01-01T00:00:00Z' }));
+  };
+  return { root, at, start, began, end, records, record, waits, starts, still, pause };
+}
+
+test('with a busy computer heavy runs go one after the other, with room next to each other, and a third waits', async (t) => {
+  const q = await queue(t);
+  q.at.load = 4; // as many as the processors: no room
+  const one = q.start('one', { max: 2 });
+  await q.starts('one');
+  const two = q.start('two', { max: 2 });
+  await q.waits('two');
+  await q.still('two');
+  q.at.load = 3.9;
+  await q.starts('two');
+  const three = q.start('three', { max: 2 });
+  await q.waits('three');
+  await q.still('three');
+  await q.end('one');
+  await q.starts('three');
+  await q.end('two');
+  await q.end('three');
+  assert.deepEqual(await Promise.all([one.done, two.done, three.done]), [0, 0, 0]);
+});
+
+test('a light run does not wait for a heavy one, and has one place of its own', async (t) => {
+  const q = await queue(t);
+  q.at.load = 100;
+  q.start('heavy');
+  await q.starts('heavy');
+  q.start('light', { light: true });
+  await q.starts('light');
+  q.start('second-light', { light: true, max: 3 });
+  await q.waits('second-light');
+  q.at.load = 0;
+  await q.still('second-light');
+  await q.end('light');
+  await q.starts('second-light');
+});
+
+test('where the system gives no load one run goes at a time', () => {
+  const runs = [{ name: 'a', state: 'goes' }, { name: 'b', state: 'waits' }];
+  const ask = (busy) => mayBegin({ runs, me: { name: 'b', light: false }, max: 3, busy, processors: 8 });
+  assert.equal(ask(null), false);
+  assert.equal(ask(0), true);
+});
+
+test('of two that wait it is the turn of who came first, also when nothing goes on', () => {
+  const runs = [{ name: 'a', state: 'waits' }, { name: 'b', state: 'waits' }];
+  const ask = (name) => mayBegin({ runs, me: { name, light: false }, max: 3, busy: 0, processors: 8 });
+  assert.equal(ask('b'), false);
+  assert.equal(ask('a'), true);
+});
+
+test('a pause that comes while the turn is being taken still holds the run back', async (t) => {
+  const q = await queue(t);
+  // The free space is asked after the first look at the pause and before the run begins.
+  const deps = { loadNow: () => 0, freeNow: async () => (await q.pause('p'), MIN_FREE) };
+  // Ends by itself, so a run that did begin fails this test instead of hanging it.
+  const command = [process.execPath, '-e', "require('node:fs').writeFileSync(process.argv[1],'')", join(q.root, 'A-1.began')];
+  assert.equal(await q.start('A-1', { deps, command }).done, PAUSED_EXIT);
+  assert.equal(q.began('A-1'), false);
+});
+
+test('on pause a waiting run ends with 75 without starting, and is noted; another project goes on and a run that goes finishes', async (t) => {
+  const q = await queue(t);
+  q.at.load = 100;
+  const first = q.start('first');
+  await q.starts('first');
+  const waiting = q.start('waiting', { session: 'local_one' });
+  await q.waits('waiting');
+  const other = q.start('other', { project: 'q' });
+  await q.waits('other', 'q');
+  await q.pause('p');
+  assert.equal(await waiting.done, PAUSED_EXIT);
+  assert.equal(q.began('waiting'), false);
+  assert.match(waiting.said.join('\n'), /is on pause, so this run did not begin and nothing was tested/);
+  const { notes } = await readNotes(q.root, 'p');
+  assert.deepEqual(notes.map((n) => [n.session, n.step.startsWith('run again in turns-')]), [['local_one', true]]);
+  await q.end('first', 3);
+  assert.equal(await first.done, 3);
+  await q.starts('other');
+  await q.end('other');
+  assert.equal(await other.done, 0);
+  // One that is asked during the pause does not begin either, also with a free place.
+  const late = q.start('late');
+  assert.equal(await late.done, PAUSED_EXIT);
+  assert.equal(q.began('late'), false);
+  assert.match(late.said.join('\n'), /Name this run in your report/);
+});
+
+/** The number of a program that has ended. */
+const gone = () => new Promise((resolve) => {
+  const child = spawn(process.execPath, ['-e', '']);
+  child.on('close', () => resolve(child.pid));
+});
+async function left(root, name, more) {
+  await mkdir(join(root, 'data', 'p', 'test-runs'), { recursive: true });
+  await writeFile(join(root, 'data', 'p', 'test-runs', `${name}.json`), JSON.stringify({ ticket: name, commit: null, light: false, state: 'goes', askedAt: new Date().toISOString(), ...more }));
+}
+
+test('a place held by a program that is gone is taken over, also one with the same number or from before a restart', async (t) => {
+  const q = await queue(t);
+  q.at.load = 100;
+  await left(q.root, 'dead', { pid: await gone() });
+  await left(q.root, 'number-again', { pid: process.pid, born: 'another time' });
+  await left(q.root, 'before-restart', { pid: process.pid, askedAt: '2001-01-01T00:00:00Z' });
+  assert.deepEqual((await q.records()).map((r) => r.state), ['cut', 'cut', 'cut']);
+  const run = q.start('next');
+  await q.starts('next');
+  await q.end('next');
+  assert.equal(await run.done, 0);
+});
+
+test('a command that still runs keeps the place when the program that started it is gone', async (t) => {
+  const q = await queue(t);
+  await left(q.root, 'orphan', { pid: await gone(), child: { pid: process.pid, at: new Date().toISOString() } });
+  assert.deepEqual((await q.records()).map((r) => r.state), ['goes']);
+});
+
+test('the lock of a program that is gone is taken over, and never by two at once', async (t) => {
+  const root = await temp(t);
+  await mkdir(join(root, 'data', 'test-runs-lock'), { recursive: true });
+  await writeFile(join(root, 'data', 'test-runs-lock', '1.json'), JSON.stringify({ pid: await gone(), at: new Date().toISOString() }));
+  let inside = 0;
+  let most = 0;
+  let done = 0;
+  const me = { pid: process.pid };
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (;;) {
+      const turn = await locked(root, me, async () => {
+        most = Math.max(most, ++inside);
+        await sleep(15);
+        inside--;
+        done++;
+      });
+      if (!turn.busy) return;
+      await sleep(5);
+    }
+  }));
+  assert.deepEqual([most, done], [1, 8]);
+});
+
+test('who was slow to see that the holder is gone steps back when others have gone on', async (t) => {
+  const root = await temp(t);
+  const dir = join(root, 'data', 'test-runs-lock');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, '1.json'), JSON.stringify({ pid: process.pid, born: 'old', at: new Date().toISOString() }));
+  let ran = false;
+  // While it looks at the holder of number 1, others took numbers up to 5 and removed the ones below.
+  const bornAt = async () => {
+    await writeFile(join(dir, '5.json'), JSON.stringify({ free: true }));
+    await removeTempDir(join(dir, '1.json'));
+    return 'new';
+  };
+  assert.deepEqual(await locked(root, { pid: process.pid }, async () => (ran = true), { bornAt }), { busy: true });
+  assert.equal(ran, false);
+  assert.deepEqual(await readdir(dir), ['5.json']);
+});
+
+test('who came first goes first, also when a waiting run in between is stopped', async (t) => {
+  const q = await queue(t);
+  q.at.load = 100;
+  q.start('a');
+  await q.starts('a');
+  const b = q.start('b');
+  await q.waits('b');
+  await sleep(5);
+  q.start('c');
+  await q.waits('c');
+  await sleep(5);
+  q.start('d');
+  await q.waits('d');
+  b.signals.emit('SIGTERM', 'SIGTERM');
+  assert.equal(await b.done, 143);
+  await q.end('a');
+  await q.starts('c');
+  await q.still('d');
+  assert.equal(q.began('b'), false);
+  await q.end('c');
+  await q.starts('d');
+});
+
+test('what is written down: waiting, going on, ended and stopped, with the ticket and the commit', async (t) => {
+  const q = await queue(t);
+  q.at.load = 100;
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Invented', '-c', 'user.email=invented@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: q.root, env: { ...process.env, GIT_CONFIG_GLOBAL: join(q.root, 'no-config') } }).toString().trim();
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'invented');
+  const commit = git('rev-parse', 'HEAD');
+  const one = q.start('A-1');
+  await q.starts('A-1');
+  q.start('A-2').done.catch(() => {});
+  await q.waits('A-2');
+  const going = await q.record('A-1');
+  assert.deepEqual([going.state, going.commit, Number.isNaN(Date.parse(going.since))], ['goes', commit, false]);
+  assert.match(await runsText(q.root, 'p'), /## Test runs\n1 waiting, 1 going on\.\n- A-1 at [0-9a-f]{7}, since /);
+  await q.end('A-1', 5);
+  assert.equal(await one.done, 5);
+  const ended = await q.record('A-1');
+  assert.deepEqual([ended.state, ended.code, ended.ticket], ['ended', 5, 'A-1']);
+  await q.starts('A-2');
+});
+
+test('a run that is stopped while its command goes is written down as cut off, with the signal', async (t) => {
+  const q = await queue(t);
+  const run = q.start('A-1');
+  await q.starts('A-1');
+  run.signals.emit('SIGINT', 'SIGINT');
+  assert.equal(await run.done, 130);
+  const record = await q.record('A-1');
+  assert.deepEqual([record.state, record.signal], ['cut', 'SIGINT']);
+  assert.equal(await runsText(q.root, 'p'), '');
+});
+
+test('runs that are over for a day are cleared up, and so is an old file that says nothing', async (t) => {
+  const q = await queue(t);
+  await left(q.root, 'old', { state: 'ended', endedAt: '2001-01-01T00:00:00Z' });
+  await left(q.root, 'recent', { state: 'ended', endedAt: new Date().toISOString() });
+  const broken = join(q.root, 'data', 'p', 'test-runs', 'broken.json');
+  await writeFile(broken, '{ half');
+  const { utimes } = await import('node:fs/promises');
+  await utimes(broken, new Date(0), new Date(0));
+  const run = q.start('A-1', { command: [process.execPath, '-e', ''] });
+  assert.equal(await run.done, 0);
+  assert.deepEqual((await q.records()).map((r) => r.ticket).sort(), ['A-1', 'recent']);
+  assert.equal(existsSync(broken), false);
+});
+
+test('a file that is broken or can’t be written never stops the test run', async (t) => {
+  const broken = await queue(t);
+  await mkdir(join(broken.root, 'data', 'p', 'test-runs'), { recursive: true });
+  await writeFile(join(broken.root, 'data', 'p', 'test-runs', 'x.json'), '{ half');
+  await mkdir(join(broken.root, 'data', 'test-runs-lock'), { recursive: true });
+  await writeFile(join(broken.root, 'data', 'test-runs-lock', '1.json'), '{ half');
+  assert.equal(await broken.start('A-1', { command: [process.execPath, '-e', 'process.exit(4)'] }).done, 4);
+  assert.match(await runsText(broken.root, 'p'), /Problem: .*test-runs\/x\.json/);
+  // A file where a folder belongs: nothing can be written there.
+  for (const path of [['data', 'p', 'test-runs'], ['data', 'test-runs-lock']]) {
+    const q = await queue(t);
+    await mkdir(join(q.root, ...path.slice(0, -1)), { recursive: true });
+    await writeFile(join(q.root, ...path), '');
+    const run = q.start('A-1', { command: [process.execPath, '-e', 'process.exit(4)'] });
+    assert.equal(await run.done, 4, path.join('/'));
+    assert.match(run.said.join('\n'), /can’t/);
+  }
+});
+
+test('with less than 4 GB free no run begins, and it says so', async (t) => {
+  const q = await queue(t);
+  q.at.free = MIN_FREE - 1;
+  const run = q.start('A-1');
+  assert.equal(await run.done, 1);
+  assert.equal(q.began('A-1'), false);
+  assert.match(run.said.join('\n'), /Less than 4 GB is free on the disk/);
+  assert.deepEqual(await q.records(), []);
+});
+
+test('a disk so full that the run can’t be written down begins no run either', async (t) => {
+  const q = await queue(t);
+  q.at.free = 0;
+  q.at.save = async () => {
+    throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+  };
+  const run = q.start('A-1');
+  assert.equal(await run.done, 1);
+  assert.equal(q.began('A-1'), false);
+});
+
+test('a run that can’t be written down as going holds up nobody behind it', async (t) => {
+  const q = await queue(t);
+  q.at.save = async (file, record) => {
+    if (record.state === 'goes') throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    await writeFile(file, JSON.stringify(record));
+  };
+  q.start('A-1');
+  await q.starts('A-1');
+  q.at.save = undefined;
+  q.start('A-2', { max: 2 });
+  await q.starts('A-2');
+});
+
+test('a run that wrote its end while it was looked at keeps it', async (t) => {
+  const q = await queue(t);
+  await left(q.root, 'done', { pid: process.pid, born: 'old' });
+  const bornAt = async () => {
+    await left(q.root, 'done', { state: 'ended', code: 0, pid: process.pid, born: 'old' });
+    return 'new';
+  };
+  const [run] = (await readRuns(q.root, 'p', { bornAt })).runs;
+  assert.deepEqual([run.state, run.code], ['ended', 0]);
+});
+
+test('a lock that can’t be written free again is removed, and what was decided stands', async (t) => {
+  const root = await temp(t);
+  const file = join(root, 'data', 'test-runs-lock', '1.json');
+  const turn = await locked(root, { pid: process.pid }, async () => {
+    await removeTempDir(file);
+    await mkdir(file);
+    return 7;
+  });
+  assert.deepEqual(turn, { value: 7 });
+});
+
+test('a run that is stopped just as its turn comes starts nothing', async (t) => {
+  const q = await queue(t);
+  const signals = new EventEmitter();
+  const deps = { loadNow: () => 0, freeNow: async () => (signals.emit('SIGTERM', 'SIGTERM'), MIN_FREE) };
+  // A program that is not there would give 127 if it were started.
+  assert.equal(await q.start('A-1', { command: [q.root + "/no-such-program"], signals, deps }).done, 143);
+});
+
+test('the setting: 1, 2 and 3, and a value that is missing or wrong counts as 1 and is reported', async () => {
+  for (const testRuns of [1, 2, 3]) assert.deepEqual(testRunsOf({ testRuns }), { runs: testRuns, problem: null });
+  for (const settings of [{}, null, { testRuns: 0 }, { testRuns: -2 }, { testRuns: 1.5 }, { testRuns: '2' }]) {
+    const { runs, problem } = testRunsOf(settings);
+    assert.equal(runs, 1, JSON.stringify(settings));
+    assert.match(problem, /"testRuns" must be a whole number from 1/);
+  }
+  assert.equal(testRunsOf(JSON.parse(await readFile(join(here, 'team', 'settings.json'), 'utf8'))).runs, 2);
+});
+
+test('on Windows npm and npx are run by Node, since only a shell can start their scripts', () => {
+  const node = join('C:', 'node', 'node.exe');
+  assert.deepEqual(commandOf(['npm', 'test'], 'win32', node), [node, [join('C:', 'node', 'node_modules', 'npm', 'bin', 'npm-cli.js'), 'test']]);
+  assert.match(commandOf(['npx.cmd', 'x'], 'win32', node)[1][0], /npx-cli\.js$/);
+  assert.deepEqual(commandOf(['git', 'status'], 'win32', node), ['git', ['status']]);
+  assert.deepEqual(commandOf(['npm', 'test'], 'darwin', node), ['npm', ['test']]);
+});
+
+/* ---------- the command ---------- */
+
+/** A copy of the board with one invented project, and `turn` as an agent runs it. */
+async function copy(t, settings) {
+  const root = await temp(t);
+  for (const n of ['team.mjs', 'src', 'public', 'team/settings.json']) await cp(join(here, n), join(root, n), { recursive: true });
+  await writeFile(join(root, 'package.json'), '{"type":"module"}');
+  await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'Invented', code: 'INV1' }] }));
+  if (settings) await writeFile(join(root, 'team', 'settings.json'), settings);
+  const { CLAUDE_CODE_HOST_SESSION_ID: _, ...env } = process.env;
+  const team = (...args) => promisify(execFile)(process.execPath, [join(root, 'team.mjs'), ...args], { cwd: root, env, timeout: 30_000 });
+  return { root, env, team };
+}
+
+test('the exit code, the output and the arguments of the command come through unchanged, without a shell', async (t) => {
+  const b = await copy(t);
+  const words = ['a b', '"quoted"', "it's", '$HOME', '*', '--hard', '--', '--light', ''];
+  const script = "process.stdout.write(JSON.stringify(process.argv.slice(1)));process.stderr.write('to stderr');process.exit(7)";
+  await assert.rejects(b.team('turn', 'p', 'A-1', '--', process.execPath, '-e', script, '--', ...words), (e) => {
+    assert.equal(e.code, 7);
+    assert.deepEqual(JSON.parse(e.stdout), words);
+    assert.match(e.stderr, /It is your turn[\s\S]*to stderr/);
+    return true;
+  });
+  const [run] = (await readRuns(b.root, 'p')).runs;
+  assert.deepEqual([run.ticket, run.state, run.code, run.light], ['A-1', 'ended', 7, false]);
+  await b.team('turn', '--light', 'p', 'A-2', '--', process.execPath, '-e', '');
+  assert.equal((await readRuns(b.root, 'p')).runs.find((r) => r.ticket === 'A-2').light, true);
+});
+
+test('`turn` refuses what it can’t run, and a linked copy of the board', async (t) => {
+  const b = await copy(t);
+  const fails = (words) => (e) => {
+    assert.equal(e.code, 1);
+    assert.match(e.stderr, words);
+    return true;
+  };
+  for (const args of [[], ['p', 'A-1'], ['p', 'A-1', '--'], ['p', '--', 'x'], ['p', 'A-1', 'more', '--', 'x']]) await assert.rejects(b.team('turn', ...args), fails(/Use: node team\.mjs turn/));
+  await assert.rejects(b.team('turn', 'nope', 'A-1', '--', 'x'), fails(/Unknown project "nope"/));
+  await assert.rejects(b.team('turn', 'p', 'A-1', '--', 'no-such-program-here'), (e) => e.code === 127 && /could not be started/.test(e.stderr));
+  await writeFile(join(b.root, '.git'), 'gitdir: /invented/board/.git/worktrees/one\n');
+  await assert.rejects(b.team('turn', 'p', 'A-1', '--', 'x'), fails(/linked copy of the board.*node "\/invented\/board\/team\.mjs" turn/s));
+});
+
+test('the command on pause ends with 75, starts nothing and notes the run under the session that asked', async (t) => {
+  const b = await copy(t);
+  await mkdir(join(b.root, 'data', 'p', 'auto-merge'), { recursive: true });
+  await writeFile(join(b.root, 'data', 'p', 'auto-merge', 'pause.json'), JSON.stringify({ paused: true, changedAt: '2026-01-01T00:00:00Z' }));
+  const env = { ...b.env, CLAUDE_CODE_HOST_SESSION_ID: 'local_one' };
+  await assert.rejects(promisify(execFile)(process.execPath, [join(b.root, 'team.mjs'), 'turn', 'p', 'A-1', '--', process.execPath, '-e', "require('node:fs').writeFileSync('began', '')"], { cwd: b.root, env }), (e) => e.code === PAUSED_EXIT);
+  assert.equal(existsSync(join(b.root, 'began')), false);
+  assert.deepEqual((await readNotes(b.root, 'p')).notes.map((n) => n.session), ['local_one']);
+});
+
+test('a run that is killed counts as cut off, and `status` says how many wait and which go on', async (t) => {
+  const b = await copy(t, JSON.stringify({ roles: {}, testRuns: 1 }));
+  const start = (ticket) => {
+    const child = spawn(process.execPath, [join(b.root, 'team.mjs'), 'turn', 'p', ticket, '--', process.execPath, '-e', HELD_OPEN, b.root, ticket], { cwd: b.root, env: b.env, stdio: 'ignore' });
+    t.after(async () => {
+      await writeFile(join(b.root, `${ticket}.go`), '0').catch(() => {});
+      child.kill();
+    });
+    return child;
+  };
+  const state = async (ticket) => (await readRuns(b.root, 'p')).runs.find((r) => r.ticket === ticket)?.state;
+  const one = start('A-1');
+  await until(() => existsSync(join(b.root, 'A-1.began')), 'A-1 begins');
+  const two = start('A-2');
+  await until(async () => (await state('A-2')) === 'waits', 'A-2 waits');
+  assert.match((await b.team('status', 'p')).stdout, /## Test runs\n1 waiting, 1 going on\.\n- A-1/);
+  two.kill('SIGKILL');
+  await until(async () => (await state('A-2')) === 'cut', 'A-2 is cut off');
+  // Stopped with a signal: the command goes with it.
+  one.kill('SIGTERM');
+  await until(async () => (await state('A-1')) === 'cut', 'A-1 is cut off');
+});
+
+test('`status` reports a setting that is wrong', async (t) => {
+  const b = await copy(t, JSON.stringify({ roles: {}, testRuns: 'many' }));
+  assert.match((await b.team('status', 'p')).stdout, /"testRuns" must be a whole number from 1, not "many"/);
+  assert.match((await b.team('turn', 'p', 'A-1', '--', process.execPath, '-e', '')).stderr, /It counts as 1/);
+});
+
+test('a run that ended with 0 never opens the button to merge and changes nothing for auto-merge', async (t) => {
+  const b = await board(t, { start: { issues: [issue(1)], prs: [pull(5, { closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } })] } });
+  const before = (await b.get()).cards;
+  const merging = await readMerging(b.dir, 'p');
+  assert.equal(await takeTurn({ root: b.dir, project: { id: 'p', name: 'Invented' }, ticket: 'A-1', command: [process.execPath, '-e', ''], cwd: b.dir, say: () => {}, stdio: 'ignore', signals: new EventEmitter() }), 0);
+  assert.deepEqual((await b.get()).cards, before);
+  assert.deepEqual(await readMerging(b.dir, 'p'), merging);
+});

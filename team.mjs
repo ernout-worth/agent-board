@@ -18,16 +18,17 @@ import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
 import { patient } from './src/github-memory.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
-import { readAllSessions, readBriefs, readReports, sessionStates } from './src/local.mjs';
+import { readAllSessions, readBriefs, readReports, readSessions, sessionStates } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { playWaits, readNotes, readPause, readPlayTaken, removeNote, savePlayTaken, writeNote } from './src/pause.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ticketPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
-import { mapFile, readMerging, readProject, readSetup, withdrawYes } from './src/project.mjs';
+import { dirOf, mapFile, readMerging, readProject, readSetup, withdrawYes } from './src/project.mjs';
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { createJson } from './src/store.mjs';
+import { runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
@@ -35,7 +36,7 @@ import { findProject, newProject, put, setPrototype, setRole, readConfig, savePr
 import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -45,6 +46,7 @@ node team.mjs open <project>               where it stands, and what the last le
 node team.mjs status <project>
 node team.mjs next <project> "<what you do next>"   every role asks this before each step (team/pause.md)
 node team.mjs play-taken <project> [time of the Play]   the lead sent every agent on after Play
+node team.mjs turn [--light] <project> <ticket> -- <command>   runs a test command when it is its turn (team/pause.md)
 node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
@@ -54,6 +56,7 @@ node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan ag
 node team.mjs check-test-report <project> <n>   checks the report of the tester
 node team.mjs prototype <project> <folder | none>   names the folder of the prototype, or takes it away
 node team.mjs check-prototype <project> [file]   checks the stories of the prototype, without a file the newest
+node team.mjs start reviewer <project> <ticket> [...] ready   the reviewer stands by, before there is a pull request
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
 node team.mjs start architect <project> context   one proposal for the modules and short versions of what is there
@@ -87,7 +90,34 @@ node team.mjs answer-ticket <project> <request number> <ticket | none>   the ans
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
 node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)`;
 
+// A linked copy of the board has a data/ of its own: `next` would say "go on" wrongly, and `turn` would have a queue of its own.
+async function ownFolder(usage) {
+  const gitFile = await readFile(join(here, '.git'), 'utf8').catch(() => null);
+  if (gitFile === null) return;
+  const main = /^gitdir: (.*?)[\\/]\.git[\\/]worktrees[\\/]/.exec(gitFile)?.[1];
+  throw new Error(`This is a linked copy of the board, which does not know about a pause. Run it in the board's own folder: node ${main ? `"${main.replaceAll('\\', '/')}/team.mjs"` : 'team.mjs'} ${usage}`);
+}
+
+/** `turn`: read before the other commands, so no word after `--` is taken for an option of this one. */
+async function turn(words) {
+  const usage = 'Use: node team.mjs turn [--light] <project> <ticket> -- <command>';
+  const at = words.indexOf('--');
+  if (at < 0 || at === words.length - 1) throw new Error(usage);
+  const own = words.slice(0, at);
+  const [id, ticket, ...more] = own.filter((w) => w !== '--light');
+  if (!ticket || more.length) throw new Error(usage);
+  await ownFolder('turn <project> <ticket> -- <command>');
+  const { projects } = await readConfig(join(here, 'config.json'));
+  const project = findProject(projects, id);
+  if (!project) throw new Error(`Unknown project "${id}". Choose from ${projects.map((x) => `${x.code ?? x.id} (${x.name})`).join(', ')}.`);
+  // Settings that can't be read count as none: one run at a time.
+  const { runs, problem } = testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null));
+  if (problem) console.error(problem);
+  process.exitCode = await takeTurn({ root: here, project, ticket, command: words.slice(at + 1), cwd: process.cwd(), light: own.includes('--light'), max: runs, session: chatOf() });
+}
+
 async function main() {
+  if (process.argv[2] === 'turn') return turn(process.argv.slice(3));
   const args = process.argv.slice(2).filter((a) => !['--hard', '--mute'].includes(a));
   // --lead <model> <effort>: what the session that starts the role runs on.
   const at = args.indexOf('--lead');
@@ -146,12 +176,7 @@ async function main() {
   };
 
   if (command === 'next') {
-    // A linked copy of the board has a data/ of its own, and would say "go on" wrongly.
-    const gitFile = await readFile(join(here, '.git'), 'utf8').catch(() => null);
-    if (gitFile !== null) {
-      const main = /^gitdir: (.*?)[\\/]\.git[\\/]worktrees[\\/]/.exec(gitFile)?.[1];
-      throw new Error(`This is a linked copy of the board, which does not know about a pause. Run it in the board's own folder: node ${main ? `"${main.replaceAll('\\', '/')}/team.mjs"` : 'team.mjs'} next <project> "<what you do next>"`);
-    }
+    await ownFolder('next <project> "<what you do next>"');
     const project = projectOf(rest[0]);
     const step = rest.slice(1).join(' ').trim();
     if (!step) throw new Error('Use: node team.mjs next <project> "<what you do next>"');
@@ -189,7 +214,8 @@ async function main() {
     console.log(`Installed: ${file}\nOpen a new session in Claude and type /team.`);
   } else if (command === 'status') {
     const project = projectOf(rest[0]);
-    console.log(await status(project, await withTitles(await readProject(project, here, { setup: true, projects }))));
+    const text = await status(project, await withTitles(await readProject(project, here, { setup: true, projects })));
+    console.log([text, testRunsOf(await json(join(here, 'team', 'settings.json')).catch(() => null)).problem, await runsText(here, project.id)].filter(Boolean).join('\n\n'));
   } else if (command === 'open') {
     const project = projectOf(rest[0]);
     const board = await withTitles(await readProject(project, here, { setup: true, projects }));
@@ -284,6 +310,8 @@ async function main() {
     if (state === 'off') await withdrawYes(here, project.id, role);
     console.log(`The ${role} is ${state} for ${project.name}.`);
   } else if (command === 'start') {
+    // A reviewer who stands by, for a ticket (or the tickets of a bundle) without a pull request.
+    const ready = rest[0] === 'reviewer' && rest.length > 3 && rest.at(-1).toLowerCase() === 'ready' && Boolean(rest.pop());
     const [role, id, ref, requestN] = rest;
     // Before anything else is read: on pause nothing starts, for any role, and no option goes around it.
     const held = projectOf(id);
@@ -319,8 +347,8 @@ async function main() {
     const securityJob = threatModel || baselines;
     const brief = ref && !forRequest && !securityJob && !contextJob && board.briefs.find((b) => b.slug === ref.toLowerCase());
     const lookbackJob = role === 'architect' && !brief && ref?.toLowerCase() === 'lookback';
-    // The coder can take the tickets of a bundle, one after the other.
-    const together = role === 'coder' && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
+    // The coder can take the tickets of a bundle, one after the other. One reviewer stands by for all of them.
+    const together = (role === 'coder' || ready) && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
       const found = findCard(board.cards, r);
       if (!found) throw new Error(`Nothing called "${r}" in ${project.name}.`);
       return found;
@@ -330,9 +358,10 @@ async function main() {
     if (ref && !brief && !card && !mapJob && !contextJob && !lookbackJob && !forRequest && !securityJob) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
     const testing = role === 'tester' && project.repo;
+    const reviewer = role === 'coder' ? reviewerFor(together ?? (card ? [card] : []), (await readSessions(dirOf(project, here))).sessions) : null;
     const testNumber = testing ? (await readTests(join(here, 'data', project.id, 'tests'))).next : null;
     const commit = testing ? await readHead(project.repo, project.account) : null;
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate, ready, reviewer }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
