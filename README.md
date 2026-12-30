@@ -39,7 +39,7 @@ A page that is still open goes along with a new version of the board. The server
 
 ## Home
 
-Every project opens on Home: what waits for you, how far each epic is, who of the team has the turn ("With the team": one row per brief or ticket, at most three per role, and a choice you answered that the lead has not handled yet) and what is good to start next. The line of an epic is its first paragraph. Briefs, plans and the whole README are below it, folded. A project that has no tickets yet shows its steps and its brief instead. At the foot of Home stands "How the work flows", folded: one picture of how the parts of this project feed each other, with a link to each.
+Every project opens on Home: what waits for you, how far each epic is, who of the team has the turn ("With the team": one row per brief or ticket, at most three per role, and a choice you answered that the lead has not handled yet) and what is good to start next. The line of an epic is its first paragraph. Briefs, plans and the whole README are below it, folded. A project that has no tickets yet shows its steps and its brief instead. Near the foot of Home stands a folded line such as "Set up: 4 of 6": what the project has set up, what comes later and what it doesn't have, each with what it gives. Nothing there counts as waiting for you. At the foot of Home stands "How the work flows", folded: one picture of how the parts of this project feed each other, with a link to each.
 
 What the project is, and its story, are under **Context, Specs**: the first paragraph of the README on GitHub's default branch and, folded, the part "## The story" of the brief or of the README.
 
