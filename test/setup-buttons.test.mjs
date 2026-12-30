@@ -184,3 +184,9 @@ test('the demo keeps what is clicked in memory', async (t) => {
   assert.deepEqual(await now('security'), ['there', 'yes']);
   assert.deepEqual(await data(), before);
 });
+
+test('a document that says None is marked so for the page, and an answer is taken back without it', async (t) => {
+  const b = await two(t, { start: { conventions: '# Conventions\n\n## This project\n- Modules: None.\n' } });
+  const modules = async () => (await b.get()).setup.points.find((p) => p.id === 'modules');
+  assert.deepEqual([(await modules()).state, (await modules()).none, (await modules()).answer], ['not-needed', true, undefined]);
+});
