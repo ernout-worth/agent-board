@@ -78,6 +78,23 @@ function drawTabs(r) {
   drawRow('subtabs', rows.second);
 }
 
+let barLinks = null;
+let barSigns = [];
+/**
+ * The bar with the projects. When only signs changed they are replaced by themselves: the links stay, so the one with the
+ * keyboard is not read out again each time the number at work changes.
+ */
+function drawBar(html, signs) {
+  const links = signs.reduce((rest, sign) => rest.replace(sign, ''), html);
+  const at = $('projects').querySelectorAll('.signs');
+  if (links === barLinks && at.length === signs.length) {
+    signs.forEach((sign, i) => sign !== barSigns[i] && (at[i].outerHTML = sign));
+    rowHtmls.projects = html;
+  } else drawRow('projects', html);
+  barLinks = links;
+  barSigns = signs;
+}
+
 let pausedHtml = '';
 /** The address changed, and the page is drawn for it. */
 let navigating = false;
@@ -90,8 +107,9 @@ function render() {
   const open = !r.overview && state.data?.id === r.project ? state.data : null;
   // How each project stands: from its own data when it is open, else from the overview.
   const standsOf = (id) => (id === open?.id ? open : state.overview?.projects.find((p) => p.id === id));
-  const projectLink = (p) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}${signHtml(standsOf(p.id))}</a>`;
-  drawRow('projects', overview + state.projects.map(projectLink).join(''));
+  const signs = state.projects.map((p) => signHtml(standsOf(p.id)));
+  const projectLink = (p, i) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}${signs[i]}</a>`;
+  drawBar(overview + state.projects.map(projectLink).join(''), signs);
   drawTabs(r);
   drawRow('pause-slot', open ? pauseButtonHtml(open) : '');
   // Only when it changed: a redraw would take the keyboard from a link or the Copy button in it.
@@ -185,6 +203,13 @@ async function load({ refresh = false } = {}) {
     state.seen = text;
     state.data = JSON.parse(text);
     noteNew(state.data);
+    // The overview is read less often: what was just read of a project counts there too, so its sign is not behind when you leave it.
+    const part = state.overview?.projects.find((p) => p.id === project);
+    if (part) {
+      const { auto, pause, atWork } = state.data;
+      Object.assign(part, { auto, pause, atWork });
+      state.overviewSeen = null;
+    }
     if (state.data.projects) {
       const more = state.data.projects.length !== state.projects.length;
       state.projects = state.data.projects;

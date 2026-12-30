@@ -124,3 +124,29 @@ test('Overview says in words how each project stands', async ({ page }) => {
   await expect(block('Greenhouse')).toContainText('1 at work');
   await expect(block('Week Planner')).toContainText('On pause since');
 });
+
+test('a changed sign leaves the links as they are, so the one with the keyboard is not read out again', async ({ page }) => {
+  await page.goto(`${base}/#/library/home`);
+  const sign = signOf(page, 'Library');
+  await expect(sign).toHaveAttribute('title', /^Playing/);
+  await expect(signOf(page, 'Greenhouse')).toHaveAttribute('title', /./);
+  await page.locator('#projects a').evaluateAll((all) => all.forEach((a) => (a.stayed = true)));
+  for (const then of [/^On pause/, /^Playing/]) {
+    await button(page).click();
+    await expect(sign).toHaveAttribute('title', then);
+  }
+  expect(await page.locator('#projects a').evaluateAll((all) => all.every((a) => a.stayed))).toBe(true);
+});
+
+test('the sign of a project you leave shows what you last saw of it', async ({ page }) => {
+  await page.goto(`${base}/#/demo/board`);
+  await expect(signOf(page, 'Greenhouse')).toHaveAttribute('title', /./);
+  // No reading of the overview after this: only what was read of the project itself.
+  await page.route('**/api/overview*', (route) => route.abort());
+  await page.locator('#auto-fix').click();
+  await page.locator('#auto-fix-yes').click();
+  await expect(signOf(page, 'Demo')).toHaveAttribute('title', 'Auto-fix is on. 3 at work.');
+  await page.locator('#projects a').filter({ hasText: 'Greenhouse' }).click();
+  await expect(button(page)).toHaveText(/Greenhouse/);
+  await expect(signOf(page, 'Demo')).toHaveAttribute('title', 'Auto-fix is on. 3 at work.');
+});
