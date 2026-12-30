@@ -122,7 +122,7 @@ const PARTS = {
   readme: ['demo', (d, p) => has(p.home, 'The whole README', 'An invented web shop')],
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
-  releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="release-env"')],
+  releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="env"', 'class="hist-rows"')],
   feedback: ['demo', (d, p) => has(p.tabs, '>Input</a>') && has(p.feedback, escaped(d.feedback.items[0].name), escaped(d.feedback.items.find((x) => x.source === 'user').name))],
   map: ['demo', (d, p) => has(p.specs, 'How Demo works', 'Why it is built this way')],
   mapUnread: ['library', (d, p) => has(p.specs, 'Can’t show the map') && has(p.problems, escaped(d.mapUnread))],

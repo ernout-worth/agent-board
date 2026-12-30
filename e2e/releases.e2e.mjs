@@ -1,0 +1,55 @@
+// Releases through the screens: the two cards, the steps of a build, the environment of the rows and the filter Part.
+import { expect, test } from '@playwright/test';
+
+const history = (page) => page.locator('section.history');
+
+test('both cards are in view at 1280 wide, and "Show the steps" opens that build below with its tickets', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#/demo/releases');
+  const cards = page.locator('section.env');
+  await expect(cards).toHaveCount(2);
+  for (const card of await cards.all()) await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(cards.first().getByRole('link', { name: 'Open speeltuin.example.com (opens in a new window)' })).toHaveAttribute('href', 'https://speeltuin.example.com');
+  await expect(cards.nth(1).getByRole('link', { name: /^Open/ })).toHaveCount(0);
+
+  // The other environment's rows come with its button, and its rolled back build says so.
+  await cards.nth(1).getByRole('button', { name: 'Show the steps' }).click();
+  await expect(page.getByRole('button', { name: 'proefdraai', pressed: true })).toBeVisible();
+  const opened = history(page).locator('details[open] > summary:focus');
+  await expect(opened).toContainText('Build of');
+  await expect(opened).toBeInViewport();
+});
+
+test('at 390 wide and dark, the keyboard opens a build and its steps, and nothing is cut off', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#/demo/releases');
+  await page.getByRole('button', { name: 'Show the steps' }).first().focus();
+  await page.keyboard.press('Enter');
+  const build = history(page).locator('details[open] > summary:focus');
+  await expect(build).toContainText('Build of');
+  // Closed and opened again, then on to the first ticket.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  const ticket = history(page).locator('li.build details[open] details').first();
+  await ticket.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(ticket.locator('.rel-lines')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('the environment and the filter Part change the rows, and the keyboard stays on the control', async ({ page }) => {
+  await page.goto('/#/demo/releases');
+  const other = page.getByRole('button', { name: 'proefdraai', pressed: false });
+  await other.click();
+  await expect(page.getByRole('button', { name: 'proefdraai', pressed: true })).toBeFocused();
+  await expect(history(page)).toContainText('Rolled back');
+
+  await page.getByRole('combobox', { name: 'Part' }).selectOption('m:Cart');
+  await expect(page.getByRole('combobox', { name: 'Part' })).toBeFocused();
+  await expect(history(page)).toContainText('in Cart');
+  await expect(history(page).locator('.tag.part').filter({ hasText: 'Accounts' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'the document below' }).click();
+  await expect(page.getByRole('heading', { name: 'How Demo rolls out' })).toBeFocused();
+});

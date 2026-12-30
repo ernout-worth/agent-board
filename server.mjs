@@ -36,7 +36,7 @@ import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { planBundles } from './src/bundles.mjs';
 import { holdWaits } from './src/waits.mjs';
-import { withTickets } from './src/releases.mjs';
+import { withAddresses, withTickets } from './src/releases.mjs';
 import { roleOn } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
@@ -248,7 +248,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
     // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
     // The same when only the releases document could not be read.
-    releases: releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withTickets(releases, { cards: board.cards, epics: board.epics, prs }),
+    releases: releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withAddresses(withTickets(releases, { cards: board.cards, epics: board.epics, prs }), project.addresses),
     feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
     map: shownMap,
     mapUnread,
