@@ -329,7 +329,7 @@ For a project that was on the board already, the architect makes one proposal fo
 
 Every change to the code has a unit test that fails without it, and the reviewer checks that. A project with screens in a browser tests them with Playwright, unless it already has another tool that works or Playwright can't do it.
 
-- **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `mute` lists the roles that don't write down their reasoning, or `all`. A change counts from the next session that starts.
+- **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `jobs` gives a large job of a role a setting of its own. The security specialist has three: `first` (the first `docs/security.md`), `threat-model` and `baselines`, all on the strongest model, which costs more. The rest of its work stays on the setting of the role. To change that back, change the model there, or take the job (or all of `jobs`) out: it then runs on the setting of the role. When the model can't be used, the job goes on with that setting too, and the lead says so. `mute` lists the roles that don't write down their reasoning, or `all`. A change counts from the next session that starts.
 - **Rules for everyone** are in `team/rules.md`: local by default, no AI as co-author, the repository's own rules first. Put your own in `team/my-rules.md`; they win.
 - **Formats** for briefs, tickets and reports are in `team/templates/`.
 - **Two lines in every ticket.** `**Sensitive:** yes` means in every project that the board doesn't merge the ticket by itself; a security review follows only with a security specialist. `**Touches:**` names the files and folders the ticket changes or creates.
