@@ -11,7 +11,7 @@ import { parseMap } from '../public/map.js';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { findingHtml, securitySection } from '../public/report-view.js';
 import { execFile } from 'node:child_process';
-import { chmod, mkdir } from 'node:fs/promises';
+import { chmod, mkdir, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { roleOf } from '../src/session-titles.mjs';
@@ -574,4 +574,64 @@ test('the commands: "start architect <project> context" and "status" with the do
   } finally {
     await removeTempDir(root);
   }
+});
+
+/* What the board merged by itself (D79). */
+
+test('status has a heading for what the board merged and the lead did not see, and none without', () => {
+  const said = (merged) => statusText({ name: 'Demo', cards: [], columns: [], merged });
+  assert.match(said(['The board merged PR #5 by itself.']), /^## Merged by the board, not seen by the lead yet\n- The board merged PR #5 by itself\.$/m);
+  assert.doesNotMatch(said([]), /Merged by the board/);
+  assert.doesNotMatch(said(undefined), /Merged by the board/);
+});
+
+test('watch hands the lead what the board merged or did not, and merged-seen writes only in merged-seen/', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'board-merged-watch-'));
+  t.after(() => removeTempDir(root));
+  for (const n of ['team.mjs', 'src', 'public', 'team/settings.json']) await cp(fileURLToPath(new URL(`../${n}`, import.meta.url)), join(root, n), { recursive: true });
+  await writeFile(join(root, 'package.json'), '{"type":"module"}');
+  await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0' }] }));
+  const data = join(root, 'data', 'demo');
+  const sha = (c) => c.repeat(40);
+  const attempts = {
+    [`5-${sha('a')}.json`]: { pr: 5, headSha: sha('a'), ticket: 'A-1', at: '2026-07-01T10:00:00Z', result: 'merged', doneAt: '2026-07-01T10:01:00Z' },
+    [`6-${sha('b')}.json`]: { pr: 6, headSha: sha('b'), ticket: 'A-2', at: '2026-07-01T11:00:00Z', result: 'refused', reason: 'A rule of the branch says no.' },
+    [`7-${sha('c')}.json`]: { pr: 7, headSha: sha('c'), ticket: null, at: '2026-07-01T12:00:00Z', result: 'interrupted', reason: 'The board stopped while merging. Merge it yourself.' },
+    [`8-${sha('d')}.json`]: { pr: 8, headSha: sha('d'), ticket: null, at: '2026-07-01T13:00:00Z', result: 'merging' },
+    'switch.json': { fix: { on: false }, merge: { on: true } },
+  };
+  await mkdir(join(data, 'auto-merge'), { recursive: true });
+  for (const [name, value] of Object.entries(attempts)) await writeFile(join(data, 'auto-merge', name), JSON.stringify(value));
+  await mkdir(join(data, 'own-tickets'));
+  await writeFile(join(data, 'own-tickets', `5-${sha('a')}.json`), JSON.stringify({ pr: 5, headSha: sha('a'), ticket: 12, titles: ['Small'], at: '2026-07-01T09:00:00Z' }));
+  const env = { ...process.env, AGENT_BOARD_SESSIONS: join(root, 'no-sessions') };
+  const team = (...args) => promisify(execFile)(process.execPath, ['team.mjs', ...args], { cwd: root, env, timeout: 60_000 });
+  const left = () => readdir(join(data, 'auto-merge')).then((names) => Promise.all(names.sort().map(async (n) => [n, await readFile(join(data, 'auto-merge', n), 'utf8')])));
+  // One that can't be read is never dropped: watch says it.
+  await writeFile(join(data, 'auto-merge', `9-${sha('e')}.json`), '{');
+  const before = await left();
+
+  const first = await team('watch', 'demo');
+  assert.equal(first.stderr.split(`auto-merge/9-${sha('e')}.json`).length, 2, first.stderr);
+  const found = JSON.parse(first.stdout);
+  assert.deepEqual(found.map((f) => [f.kind, f.pr, f.ticket, f.commit, f.time]), [
+    ['auto-merged', 5, 'A-1', sha('a'), '2026-07-01T10:01:00Z'],
+    ['auto-merged', 6, 'A-2', sha('b'), '2026-07-01T11:00:00Z'],
+    ['auto-merged', 7, null, sha('c'), '2026-07-01T12:00:00Z'],
+  ]);
+  assert.match(found[0].message, /Ticket #12 waited on this one/);
+  assert.match(found[1].message, /did not: A rule of the branch says no\./);
+  const status = (await team('status', 'demo')).stdout;
+  for (const f of found) assert.ok(status.includes(`- ${f.message}`), f.message);
+
+  await assert.rejects(team('merged-seen', 'demo', '8'), /no merge of the board waiting for PR #8/);
+  await assert.rejects(team('merged-seen', 'demo', '5', sha('b')), /no merge of the board waiting for PR #5/);
+  assert.match((await team('merged-seen', 'demo', '5', sha('a'))).stdout, /Noted/);
+  assert.match((await team('merged-seen', 'demo', '6')).stdout, /Noted/);
+  assert.deepEqual((await readdir(join(data, 'merged-seen'))).sort(), [`5-${sha('a')}.json`, `6-${sha('b')}.json`]);
+  assert.deepEqual(await left(), before);
+  assert.deepEqual(JSON.parse((await team('watch', 'demo')).stdout).map((f) => f.pr), [7]);
+  await team('merged-seen', 'demo', '7');
+  assert.doesNotMatch((await team('status', 'demo')).stdout, /Merged by the board/);
+  await assert.rejects(team('merged-seen', 'demo', '7'), /no merge of the board waiting/);
 });

@@ -442,3 +442,34 @@ export function sortIdeaArgs({ repo, isPrivate, issues, number, epic }) {
     edit: none && !remove.length ? null : edit,
   };
 }
+
+/* ---------- What the lead hears of auto-merge (D79). ---------- */
+
+/** The file in data/<project>/merged-seen/ that says the lead saw this attempt. */
+export const seenName = (pr, headSha) => `${pr}-${headSha}.json`;
+
+/** The attempts that ended and that the lead did not see yet, oldest first. `merges` is as `readMerges` gives it, `seen` the names in merged-seen/. */
+export const unseenMerges = (merges, seen) =>
+  Object.values(merges).flat().filter((m) => m.result !== 'merging' && !seen.has(seenName(m.pr, m.headSha))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+
+/** What the lead hears about one of them. `records` are the findings of its pull request that got a ticket of their own. */
+export function mergedInstructions({ project, merge, records = [] }) {
+  const { pr, headSha, ticket = null, result } = merge;
+  const time = merge.doneAt ?? merge.at;
+  const own = [...new Set(records.map((r) => `#${r.ticket}`))];
+  const waited = own.length ? ` ${own.length === 1 ? `Ticket ${own[0]}` : `Tickets ${own.slice(0, -1).join(', ')} and ${own.at(-1)}`} waited on this one and can start now.` : '';
+  const reason = String(merge.reason ?? 'GitHub gave no reason').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+  return {
+    kind: 'auto-merged',
+    project: project.id,
+    pr,
+    ticket,
+    commit: headSha,
+    time,
+    message: result === 'merged'
+      ? `The board merged PR #${pr}${ticket ? ` (${ticket})` : ''} by itself at ${time}, at commit ${headSha}. Do what you do after a merge: step 8 in lead.md. Its open minor findings stay with the ticket for the look-back.${waited}`
+      : `The board tried to merge PR #${pr} and did not: ${reason}. Tell the user in one line. This is not a go to merge.`,
+    // With the commit: an attempt on a later commit that ends meanwhile is not marked as seen with this one.
+    after: `node team.mjs merged-seen ${project.id} ${pr} ${headSha}`,
+  };
+}

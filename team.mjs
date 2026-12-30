@@ -1,6 +1,6 @@
 // The lead's tool. Reads GitHub and local files; writes only in data/ and, for new,
 // connect and prototype, the list of projects in config.json.
-import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
 import { parseBaselines } from './public/baselines.js';
 import { specQuestionsOf } from './public/decision.js';
-import { answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
+import { mergedInstructions, seenName, unseenMerges, answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
 import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
@@ -26,7 +26,9 @@ import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ti
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
 import { mapFile, readProject, readSetup } from './src/project.mjs';
-import { ownTicketChoice, ownTicketRefusal, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
+import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
+import { readMerges } from './src/auto.mjs';
+import { createJson } from './src/store.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
@@ -70,7 +72,8 @@ node team.mjs setup <project> <point> yes|later|no|open   saves your answer; ope
 node team.mjs role <project> <role> on|off  turns a per-project role on or off: security (private repository only), tester (on until off)
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board
+node team.mjs watch [project]            waits until the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, or the board merged by itself
+node team.mjs merged-seen <project> <PR number> [commit]   the lead handled what the board merged, or did not merge, by itself
 node team.mjs fix-sent <project> <PR number>
 node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
 node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
@@ -114,11 +117,22 @@ async function main() {
     return board.briefs.map(({ slug, status, body }) => ({ slug, status, body, answers: (answers[slug] ?? []).filter((a) => a.status === 'new'), approval: approvals[slug]?.status === 'new' ? approvals[slug] : null }));
   };
 
+  // What the board merged by itself, or tried to, that the lead did not mark as seen yet (D79). Reads only.
+  const seenDir = (project) => join(here, 'data', project.id, 'merged-seen');
+  const boardMerges = async (project) => {
+    const [{ merges, notices }, seen, own] = await Promise.all([
+      readMerges(here, project.id),
+      readdir(seenDir(project)).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; }),
+      readOwnTickets(here, project.id),
+    ]);
+    return { requests: unseenMerges(merges, new Set(seen)).map((merge) => mergedInstructions({ project, merge, records: own.records[merge.pr] })), notices: [...notices, ...own.notices] };
+  };
+
   // `mistakes` and `setup` off: `open` names them itself.
   const status = async (project, board, { mistakes = true, setup = true, pauseSaid = false } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -380,6 +394,7 @@ async function main() {
     };
     // Ends at the first request, which wakes the session that started this in the background.
     // Each kind of request has its own small reader. Another one can be added to the list.
+    const told = new Set();
     const readers = [
       githubReader(async (project) => {
         const fresh = Object.values(await readFixes(here, project.id)).filter((f) => f.status === 'new');
@@ -433,6 +448,15 @@ async function main() {
       async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readRequests(here, project.id)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readChoices(here, project.id)).filter((c) => c.answer).map((choice) => choiceInstructions({ project, choice, answer: choice.answer, boardDir: here.replaceAll('\\', '/') })),
+      async (project) => {
+        const { requests, notices } = await boardMerges(project);
+        // A file that can't be read is said once, not at every look.
+        for (const line of notices.filter((n) => !told.has(n))) {
+          told.add(line);
+          console.error(`watch: ${line}`);
+        }
+        return requests;
+      },
     ];
     // A reader that needs GitHub: when GitHub can't be read, the others go on, it waits longer before it asks again, and
     // the error is said once until it reads again. A bug in the board's own code is not GitHub's fault: it stops here.
@@ -502,6 +526,15 @@ async function main() {
     await saveOwnTicket(here, project.id, record);
     if (removes) await removeFix(here, project.id, pr);
     console.log(`${record.titles.length === 1 ? '1 minor finding of' : `${record.titles.length} minor findings of`} PR #${pr} ${record.titles.length === 1 ? 'has' : 'have'} ticket #${record.ticket} now.${removes ? ' The board’s request is gone.' : ''}`);
+  } else if (command === 'merged-seen') {
+    const project = projectOf(rest[0]);
+    const [, pr, commit] = rest;
+    const waiting = (await boardMerges(project)).requests.filter((r) => String(r.pr) === pr && (!commit || r.commit === commit));
+    if (!waiting.length) throw new Error(`There is no merge of the board waiting for PR #${pr ?? ''}.`);
+    // In a folder of its own: data/<project>/auto-merge/ is only written by the server.
+    await mkdir(seenDir(project), { recursive: true });
+    for (const r of waiting) await createJson(join(seenDir(project), seenName(r.pr, r.commit)), { pr: r.pr, headSha: r.commit, seenAt: new Date().toISOString() });
+    console.log('Noted on the board.');
   } else if (command === 'wait') {
     const [id, number, ref, reason] = rest;
     const project = projectOf(id);
