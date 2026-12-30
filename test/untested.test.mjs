@@ -316,11 +316,11 @@ import { test } from 'node:test';
 import '../src/shop.mjs';
 test('locks', () => chmodSync(${JSON.stringify(tmp.env.TMPDIR)}, 0o500));
 ` });
-  t.after(() => chmodSync(tmp.env.TMPDIR, 0o700));
   const env = { ...process.env, ...tmp.env };
   delete env.NODE_TEST_CONTEXT;
   // It throws when the command ends with another code than 0.
   const out = execFileSync(process.execPath, [fileURLToPath(new URL('./untested.mjs', import.meta.url))], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  chmodSync(tmp.env.TMPDIR, 0o700); // the command is done; the clean-up of this test comes before any hook added here
   assert.match(out, /changed lines of code: \d+ noticed/);
   assert.match(out, /src\/shop\.mjs:3 {2}if \(n > 10\) sum -= 1;/);
   const [left] = tmp.copies();
