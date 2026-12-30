@@ -61,6 +61,27 @@ export function parseBrief(text, slug) {
   };
 }
 
+/**
+ * The approved briefs without their line "Epic:" of which tickets from the plan are on GitHub: the lead forgot the line (AB-198).
+ * `epics` are the epics of those tickets, null for a ticket in none. `epic` is set only when all of them are in the same one:
+ * the board never guesses.
+ */
+export function forgottenEpics(cards, briefs, plans) {
+  return briefs.filter((b) => !b.epic && b.status === 'approved').flatMap((b) => {
+    const keys = new Set(plans.find((p) => p.slug === b.slug)?.keys ?? []);
+    const tickets = cards.filter((c) => c.number != null && !c.dropped && keys.has(c.key));
+    if (!tickets.length) return [];
+    const epics = [...new Set(tickets.map((c) => c.epic))].sort((x, y) => (x ?? Infinity) - (y ?? Infinity));
+    return [{ slug: b.slug, name: b.name, path: b.path, epic: epics.length === 1 ? epics[0] : null, epics }];
+  });
+}
+
+/** The briefs, each with the epic that `buildBoard` found for it, so every screen goes by the same one. */
+export const withFoundEpics = (briefs, forgotten = []) => briefs.map((b) => {
+  const epic = forgotten.find((f) => f.slug === b.slug)?.epic;
+  return epic ? { ...b, epic } : b;
+});
+
 /** The most tickets one coder builds together (a bundle). */
 export const BUNDLE_MAX = 5;
 
@@ -412,7 +433,11 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
     card.epic = parentOf.get(card.number) ?? listed?.number ?? labelled ?? null;
   }
 
-  return { columns: COLUMNS, cards, epics };
+  // Only now it is known which epic each ticket is in: a brief with a forgotten line leaves the column Brief.
+  const forgotten = forgottenEpics(cards, briefs, plans);
+  const placed = new Set(forgotten.filter((f) => f.epic).map((f) => `brief-${f.slug}`));
+
+  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten };
 }
 
 /**

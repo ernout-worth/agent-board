@@ -181,7 +181,7 @@ test('Home says who a brief under "With the team" is with', async () => {
 test('the demo has a brief with the designer, one with the architect and one that waits for you', () => {
   const demo = demoProject();
   const gh = demo.github();
-  const { cards } = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, sessions: demo.sessions(), reports: demo.reports(), briefs: demo.briefs() });
+  const { cards } = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, sessions: demo.sessions(), reports: demo.reports(), briefs: demo.briefs(), plans: demo.plans() });
   const briefs = cards.filter((c) => c.brief);
   assert.deepEqual(briefs.map((c) => [c.name, c.turn.who]), [['Returns', 'you'], ['Gift wrapping', 'designer'], ['Stock alerts', 'architect'], ['Gift cards', 'you']]);
   assert.deepEqual(waitingOf({ cards: briefs, briefs: demo.briefs(), chats: [] }).map((x) => x.card.name), ['Returns', 'Gift cards']);
