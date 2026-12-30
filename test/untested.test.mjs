@@ -6,10 +6,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import './no-github.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 import { report, testsThatLoad, untested } from './untested.mjs';
 
-const git = (dir, ...args) => execFileSync('git', ['-c', 'user.name=A', '-c', 'user.email=a@example.com', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: dir, encoding: 'utf8' });
+const git = (dir, ...args) => execFileSync('git', ['-c', 'user.name=A', '-c', 'user.email=a@example.com', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...args], { cwd: dir, encoding: 'utf8' });
 const write = async (dir, files) => {
   for (const [name, text] of Object.entries(files)) {
     await mkdir(dirname(join(dir, name)), { recursive: true });
@@ -124,17 +125,18 @@ test('a test file loads a file by import, through another file, or by starting t
 
 test('a line that runs in a copy a test made of the program elsewhere counts as run', { timeout: 110_000 }, async (t) => {
   const elsewhere = `import assert from 'node:assert/strict';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { removeTempDir } from '${new URL('./temp-dir.mjs', import.meta.url).href}';
 // The copy is of src/shop.mjs.
 test('a copy', async () => {
   const to = await mkdtemp(join(tmpdir(), 'shop-'));
   await cp(new URL('../src/', import.meta.url), join(to, 'src'), { recursive: true });
   const { never } = await import(join(to, 'src/shop.mjs'));
   assert.equal(never(1), 2);
-  await rm(to, { recursive: true });
+  await removeTempDir(to);
 });
 `;
   // It names the file by import for the search of test files too.

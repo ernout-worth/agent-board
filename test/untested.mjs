@@ -2,11 +2,12 @@
 // sensitive ticket, no check. It works in a copy of the work folder in the temporary folder, so the folder itself is
 // never written. It runs with low priority on at most half of the processors, for at most fifteen minutes.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { availableParallelism, getPriority, setPriority, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { removeTempDir } from './temp-dir.mjs';
 
 /** The code whose lines are tried: no tests, texts or style. */
 const CODE = ['src', 'public', 'server.mjs', 'team.mjs'];
@@ -222,7 +223,7 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
       }
       const ran = new Map();
       addRan(coverage, texts, ran);
-      rmSync(coverage, { recursive: true, force: true });
+      await removeTempDir(coverage);
       seen.set(test, { took: Date.now() - start, ran });
       return false;
     });
@@ -288,7 +289,7 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
   } finally {
     stopAll();
     signal?.removeEventListener('abort', stopAll);
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await removeTempDir(tmp);
     result.seconds = Math.round((Date.now() - began) / 1000);
   }
 }
