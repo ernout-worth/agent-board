@@ -22,7 +22,7 @@ import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from 
 import { proveReports, takeReports } from './found-reports.mjs';
 import { readAttempts, readMerges, readSensitive, readStuck, readSwitches } from './auto.mjs';
 import { applyAutoFix } from './auto-fix.mjs';
-import { autoMergeBlocks } from './actions.mjs';
+import { autoMergeBlocks, mainBlock } from './actions.mjs';
 import { applyOwnTickets, readOwnTickets } from './own-tickets.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
@@ -69,17 +69,20 @@ export async function autoFix(cards, { project, root, on, fixes, attempts = null
  * Puts on every card in "Your review" whether the board may merge it by itself: `card.autoMerge` = { on, blocks }. For the page and for
  * `status`, after `autoFix` (`fixing` is what that gave) and `holdWaits`. `releases` is what docs/releases.md says, null without one.
  * `circles` is what `holdWaits` gave, `waitsUnread` whether some advice to wait can't be read. `merging` is what `readMerging` gave, and
- * `again` by pull request why the last look could not go on. A ticket in Done that the board merged gets `mergedByBoard`: when.
+ * `again` by pull request why the last look could not go on. `main` is the default branch as GitHub gave it; does a check fail there,
+ * then the card has `mainFails`, also with auto-merge off. A ticket in Done that the board merged gets `mergedByBoard`: when.
  */
-export function setAutoMerge(cards, { on, fixing, pause, releases = null, releasesUnread = null, waitsUnread = false, circles = [], blocked = false, merging = NO_MERGING, again = {} }) {
+export function setAutoMerge(cards, { on, fixing, pause, releases = null, releasesUnread = null, waitsUnread = false, circles = [], blocked = false, merging = NO_MERGING, again = {}, main = null }) {
   // A document that is there without its text says nothing about its environments.
   const unread = blocked || waitsUnread || merging.sensitiveUnread || Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
+  const onMain = mainBlock(main);
   for (const card of cards.filter((c) => c.column === 'review' && c.pr)) {
+    if (onMain?.failing) card.mainFails = `A check on ${main.name} fails.`;
     const { number } = card.pr;
     card.autoMerge = {
       on: Boolean(on),
       blocks: autoMergeBlocks(card, { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
-        sensitiveSeen: merging.sensitive, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number] }),
+        sensitiveSeen: merging.sensitive, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number], main: onMain }),
     };
   }
   for (const card of cards.filter((c) => c.column === 'done' && c.pr?.state === 'MERGED')) {
@@ -133,8 +136,8 @@ export async function readFiles({ repo, account }) {
 
 export async function readGitHub({ repo, account }) {
   if (!repo) return { issues: [], prs: [], isPrivate: false, external: {}, readme: null, map: null, docs: [], baselines: null, releases: null };
-  const [{ issues, prs, isPrivate }, { complete, ...files }] = await Promise.all([readRepo(repo, account), readFiles({ repo, account })]);
-  return { issues, prs, isPrivate, ...files, external: await readExternal(externalRefs(issues, repo), account) };
+  const [{ issues, prs, isPrivate, main }, { complete, ...files }] = await Promise.all([readRepo(repo, account), readFiles({ repo, account })]);
+  return { issues, prs, isPrivate, main, ...files, external: await readExternal(externalRefs(issues, repo), account) };
 }
 
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
@@ -195,7 +198,7 @@ export async function readProject(project, root, { setup = false, projects } = {
   const circles = holdWaits(board.cards, local.waits);
   const adviceRound = circles.map((circle) => circle.text);
   const merging = await readMerging(root, project.id);
-  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases: gh.releases, releasesUnread: gh.releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging });
+  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases: gh.releases, releasesUnread: gh.releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, main: gh.main });
   const briefs = withFoundEpics(local.briefs, board.forgotten);
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: local.architectUnread });
@@ -206,7 +209,7 @@ export async function readProject(project, root, { setup = false, projects } = {
   const shownMap = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
   // Only for `open` and `status`: what the lead asks the user now. `local` has the designs already, so nothing more is read from GitHub.
   const asking = setup ? await askingOf({ project, root, gh, briefs: local.briefs, board }) : null;
-  return { ...(asking && { setup: asking }), ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(gh.main) : null, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */

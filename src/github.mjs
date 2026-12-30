@@ -474,12 +474,20 @@ async function graphql(query, vars, account) {
 
 const ISSUE = 'number title url state stateReason body createdAt updatedAt closedAt labels(first:20){nodes{name}} subIssues(first:50){nodes{number repository{nameWithOwner}}}';
 
+/** The checks on a commit: check runs, and commit statuses, which some projects use in their place. */
+const rollup = (n) => `statusCheckRollup{contexts(first:${n}){pageInfo{hasNextPage} nodes{
+    ... on CheckRun{name conclusion status detailsUrl startedAt completedAt checkSuite{workflowRun{event workflow{name}}}}
+    ... on StatusContext{context state targetUrl createdAt}}}}`;
+
 const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName isMergeQueueEnabled headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
   files(first:100){pageInfo{hasNextPage} nodes{path changeType}}
   closingIssuesReferences(first:20){pageInfo{hasNextPage} nodes{number repository{nameWithOwner}}}
-  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){pageInfo{hasNextPage} nodes{
-    ... on CheckRun{name conclusion status detailsUrl startedAt checkSuite{workflowRun{event workflow{name}}}}
-    ... on StatusContext{context state targetUrl}}}}}}}`;
+  commits(last:1){nodes{commit{${rollup(50)}}}}`;
+
+/** How many commits before the newest one are looked at, to know which checks the main branch usually gets. GitHub takes a question of 25 levels deep at most. */
+const EARLIER = 5;
+/** The checks of the newest commit on the default branch, and of those before it: each time the first parent, so never a commit of a merged branch. */
+const MAIN = `defaultBranchRef{target{... on Commit{committedDate ${rollup(100)} ${`parents(first:1){nodes{${rollup(50)} `.repeat(EARLIER)}${'}}'.repeat(EARLIER)}}}}`;
 
 /** What GitHub says is left of the limit; asking it along costs nothing extra. */
 const RATE = 'rateLimit{limit remaining resetAt}';
@@ -496,15 +504,15 @@ async function ask(repo, account, parts, vars = {}) {
   return data.repository;
 }
 
-/** All pages of one connection, after the `first` page when there is one already. `enough` stops early. */
-async function pages(repo, account, { field, args, first = null, vars = {}, enough = () => false }) {
+/** All pages of one connection, after the `first` page when there is one already. `enough` stops early, `along` is asked with the first page only. */
+async function pages(repo, account, { field, args, first = null, vars = {}, enough = () => false, along = '' }) {
   const out = [];
   let page = first;
   do {
     if (!page) {
-      const repository = await ask(repo, account, connection(field, `${args},after:$after`), vars);
+      const repository = await ask(repo, account, `${connection(field, `${args},after:$after`)} ${out.main === undefined ? along : ''}`, vars);
       out.isPrivate ??= repository.isPrivate;
-      out.main ??= repository.defaultBranchRef?.name;
+      out.main ??= repository.defaultBranchRef ?? null;
       page = repository[field];
     }
     out.push(...page.nodes);
@@ -531,6 +539,35 @@ const filesOf = (files, changed) => ({
   filesMoved: (files?.nodes ?? []).some((f) => f.changeType === 'RENAMED'),
 });
 
+const checksOf = (commit) => latestChecks((commit?.statusCheckRollup?.contexts.nodes ?? []).map((c) => ({
+  name: c.name ?? c.context,
+  source: [c.checkSuite?.workflowRun?.workflow.name, c.checkSuite?.workflowRun?.event].join('/'),
+  startedAt: c.startedAt ?? null,
+  result: c.conclusion ?? c.state ?? c.status,
+  url: c.detailsUrl ?? c.targetUrl,
+})));
+
+/** What a commit gets by being on the branch. Not what runs by the clock or by hand: that says nothing about the next commit. */
+const COMES_ALONG = [undefined, 'push', 'dynamic', 'workflow_run'];
+
+/**
+ * The default branch: { name, at, checks, last, usual, complete }. `at` is when its newest commit was made, `checks` are those of
+ * that commit, `last` is when the newest of them started or ended, and `usual` the checks that commits before it got.
+ * Null when GitHub did not say. `mainBlock` (src/actions.mjs) decides what it means.
+ */
+export function mainOf(ref) {
+  const commit = ref?.target;
+  if (!commit?.committedDate) return null;
+  const contexts = commit.statusCheckRollup?.contexts;
+  const usual = new Map();
+  for (let old = commit.parents?.nodes[0]; old; old = old.parents?.nodes[0]) {
+    const nodes = (old.statusCheckRollup?.contexts.nodes ?? []).filter((c) => COMES_ALONG.includes(c.checkSuite?.workflowRun?.event));
+    for (const { source, name, result } of checksOf({ statusCheckRollup: { contexts: { nodes } } })) if (result !== 'SKIPPED') usual.set(`${source}/${name}`, { source, name });
+  }
+  const times = (contexts?.nodes ?? []).flatMap((c) => [c.startedAt, c.completedAt, c.createdAt]).filter(Boolean).map((t) => Date.parse(t));
+  return { name: ref.name, at: commit.committedDate, checks: checksOf(commit), last: times.length ? new Date(Math.max(...times)).toISOString() : null, usual: [...usual.values()], complete: !contexts || contexts.pageInfo?.hasNextPage === false };
+}
+
 /** `main` is the name of the default branch. */
 const toPr = (repo, main) => ({ headRefName, headRefOid, isMergeQueueEnabled, closingIssuesReferences, commits, files, ...p }) => ({
   ...p,
@@ -547,13 +584,7 @@ const toPr = (repo, main) => ({ headRefName, headRefOid, isMergeQueueEnabled, cl
     .map((n) => n.number),
   // A ticket of another repository: nothing is known of it here.
   closesElsewhere: closingIssuesReferences.nodes.some((n) => n.repository.nameWithOwner.toLowerCase() !== repo.toLowerCase()),
-  checks: latestChecks((commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map((c) => ({
-    name: c.name ?? c.context,
-    source: [c.checkSuite?.workflowRun?.workflow.name, c.checkSuite?.workflowRun?.event].join('/'),
-    startedAt: c.startedAt ?? null,
-    result: c.conclusion ?? c.state ?? c.status,
-    url: c.detailsUrl ?? c.targetUrl,
-  }))),
+  checks: checksOf(commits.nodes[0]?.commit),
 });
 
 const ALL_ISSUES = 'first:100,orderBy:{field:CREATED_AT,direction:ASC}';
@@ -561,9 +592,9 @@ const ALL_PRS = 'first:50,orderBy:{field:CREATED_AT,direction:DESC}';
 
 /** Every issue and pull request of the repository. */
 export async function readRepo(repo, account) {
-  const [issues, prs] = await Promise.all([pages(repo, account, { field: 'issues', args: ALL_ISSUES }), pages(repo, account, { field: 'pullRequests', args: ALL_PRS })]);
+  const [issues, prs] = await Promise.all([pages(repo, account, { field: 'issues', args: ALL_ISSUES }), pages(repo, account, { field: 'pullRequests', args: ALL_PRS, along: MAIN })]);
   // Only a repository that says it is private may show its reports.
-  return { isPrivate: issues.isPrivate === true, issues: issues.map(toIssue), prs: prs.map(toPr(repo, prs.main)) };
+  return { isPrivate: issues.isPrivate === true, main: mainOf(prs.main), issues: issues.map(toIssue), prs: prs.map(toPr(repo, prs.main?.name)) };
 }
 
 /**
@@ -577,22 +608,22 @@ export async function readChanged(repo, account, since) {
   const open = { field: 'pullRequests', args: 'first:20,states:OPEN,orderBy:{field:CREATED_AT,direction:DESC}' };
   const recent = { field: 'pullRequests', args: 'first:10,orderBy:{field:UPDATED_AT,direction:DESC}', enough: (nodes) => Date.parse(nodes.at(-1)?.updatedAt) < Date.parse(since) };
   const parts = Object.entries({ changed, epics, open, recent });
-  const first = await ask(repo, account, parts.map(([as, q]) => `${as}: ${connection(q.field, q.args)}`).join(' '), { since });
+  const first = await ask(repo, account, parts.map(([as, q]) => `${as}: ${connection(q.field, q.args)}`).join(' ') + ` ${MAIN}`, { since });
   const [c, e, o, r] = await Promise.all(parts.map(([as, q]) => pages(repo, account, { ...q, first: first[as] })));
-  return { isPrivate: first.isPrivate === true, issues: [...e, ...c].map(toIssue), prs: [...r, ...o].map(toPr(repo, first.defaultBranchRef?.name)) };
+  return { isPrivate: first.isPrivate === true, main: mainOf(first.defaultBranchRef), issues: [...e, ...c].map(toIssue), prs: [...r, ...o].map(toPr(repo, first.defaultBranchRef?.name)) };
 }
 
-/** One pull request as GitHub has it at this moment. */
+/** One pull request as GitHub has it at this moment, and the checks of the default branch. */
 export async function readPull(repo, account, number) {
-  const found = await ask(repo, account, `pullRequest(number:$n){${PR}}`, { n: number });
-  return { isPrivate: found.isPrivate === true, pr: toPr(repo, found.defaultBranchRef?.name)(found.pullRequest) };
+  const found = await ask(repo, account, `pullRequest(number:$n){${PR}} ${MAIN}`, { n: number });
+  return { isPrivate: found.isPrivate === true, main: mainOf(found.defaultBranchRef), pr: toPr(repo, found.defaultBranchRef?.name)(found.pullRequest) };
 }
 
 /** The same with its tickets: those it closes and `more`. One that can't be read fails it all. For a merge without a click. */
 export async function readPullAndTickets(repo, account, number, more = []) {
-  const { isPrivate, pr } = await readPull(repo, account, number);
+  const { isPrivate, main, pr } = await readPull(repo, account, number);
   const issues = await Promise.all([...new Set([...pr.closes, ...more])].map(async (n) => (await readIssue(repo, account, n)).issue));
-  return { isPrivate, pr, issues };
+  return { isPrivate, main, pr, issues };
 }
 
 /** One issue as GitHub has it at this moment. */

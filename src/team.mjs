@@ -749,11 +749,17 @@ function forgottenRow({ name, path, epic, epics }) {
   return `${name}: ${why}, so the board guesses nothing and the brief stays in Brief. Settle the epic and write the line "Epic: #n" in ${path}`;
 }
 
+/** The checks of the main branch, only when they fail or can't be seen: `main` is what `mainBlock` gave. */
+function mainLine(main) {
+  if (main?.failing) return [`${main.text} Repair that first: ${main.failing.map((c) => `${c.name}${c.url ? ` (${c.url})` : ''}`).join(', ')}.`];
+  return main?.id === 'main-unread' ? [main.text] : [];
+}
+
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, pause = null, pauseSaid = false, forgotten = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
-  const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
+  const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), ...mainLine(main), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
   if (pause?.stands) out.push(standsText(pause.stands));
   // Only shown here: the user sets the switches on the board, and no command does.
   if (auto) out.push(`${switchText('fix', auto.fix, now)}\n${switchText('merge', auto.merge, now)}`, ...(auto.notice ? [auto.notice] : []));
