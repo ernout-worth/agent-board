@@ -1,12 +1,14 @@
 // The buttons of "Set up" at the foot of Home (AB-214): a role on or off, "later", "not needed" and "put back". Invented data only.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { saveProjects, turnRole } from '../src/setup.mjs';
 import { board } from './board-on-fake.mjs';
 import { startServer } from './free-port.mjs';
 
@@ -190,4 +192,52 @@ test('a document that says None is marked so for the page, and an answer is take
   const b = await two(t, { start: { conventions: '# Conventions\n\n## This project\n- Modules: None.\n' } });
   const modules = async () => (await b.get()).setup.points.find((p) => p.id === 'modules');
   assert.deepEqual([(await modules()).state, (await modules()).none, (await modules()).answer], ['not-needed', true, undefined]);
+});
+
+/** A folder with a config.json of its own, for `turnRole` without a server. */
+async function folder(t, list) {
+  const root = await mkdtemp(join(tmpdir(), 'ab-turn-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = join(root, 'config.json');
+  await writeFile(file, JSON.stringify({ projects: list }));
+  return { root, file, list: async () => (await json(file)).projects };
+}
+const MINE = { id: 'p', name: 'Invented', code: 'P2AB', repo: 'o/p' };
+const SETTINGS = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
+const turn = (root, over = {}) => turnRole({ root, project: MINE, role: 'security', state: 'on', settings: SETTINGS, isPrivate: true, ...over });
+
+test('a project that changed or was removed while GitHub was asked is not written over', async (t) => {
+  const changed = await folder(t, [{ ...MINE, designs: 'elsewhere' }]);
+  await turn(changed.root);
+  assert.deepEqual((await changed.list())[0], { ...MINE, designs: 'elsewhere', roles: ['security'] });
+
+  const swapped = await folder(t, [{ ...MINE, repo: 'o/public' }]);
+  await assert.rejects(turn(swapped.root), /is not private/);
+  assert.deepEqual(await swapped.list(), [{ ...MINE, repo: 'o/public' }]);
+
+  const removed = await folder(t, [OTHER]);
+  await assert.rejects(turn(removed.root), /is not on the board any more/);
+  assert.deepEqual(await removed.list(), [OTHER]);
+  assert.deepEqual(await readdir(removed.root), ['config.json'], 'and no answer is saved');
+});
+
+test('changes of the list at the same moment are all kept, and a removed project stays away', async (t) => {
+  const b = await folder(t, [MINE, OTHER, { id: 'gone', name: 'Gone', code: 'G2AB' }]);
+  const off = (id, role) => turn(b.root, { project: { ...MINE, id }, role, state: 'off' });
+  await Promise.all([off('p', 'tester'), saveProjects(b.file, (list) => list.filter((p) => p.id !== 'gone')), off('q', 'tester'), off('q', 'security')]);
+  assert.deepEqual((await b.list()).map((p) => [p.id, p.rolesOff, p.roles]), [['p', ['tester'], undefined], ['q', ['tester'], undefined]]);
+  // One that fails does not hold up the next.
+  await assert.rejects(turn(b.root, { project: { ...MINE, id: 'gone' } }));
+  await off('p', 'security');
+});
+
+test('"Later" keeps the moment the project has come to, so it comes back after it', async (t) => {
+  const moment = async (b) => (await json(join(b.dir, 'data', 'p', 'setup', 'language.json'))).moment;
+  const there = await two(t);
+  await there.get();
+  await click(there, 'language', 'later');
+  assert.equal(await moment(there), 'repository');
+  const not = await two(t, { over: { repo: undefined } });
+  await click(not, 'language', 'later');
+  assert.equal(await moment(not), null);
 });

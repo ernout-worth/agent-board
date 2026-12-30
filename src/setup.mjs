@@ -199,12 +199,22 @@ export async function readConfig(file) {
   }
 }
 
-/** Changes the list in config.json and keeps everything else in that file. */
-export async function saveProjects(file, change) {
-  const config = await readConfig(file);
-  config.projects = withCodes(change(config.projects));
-  await saveJson(file, config, { newline: true });
-  return config.projects;
+let saving = Promise.resolve();
+
+/**
+ * Changes the list in config.json and keeps everything else in that file. One at a time within this program: two at once
+ * would both read the old list, and a removed project could come back.
+ */
+export function saveProjects(file, change) {
+  const saved = saving.then(async () => {
+    const config = await readConfig(file);
+    config.projects = withCodes(change(config.projects));
+    await saveJson(file, config, { newline: true });
+    return config.projects;
+  });
+  // The caller gets the error; the next one in line goes on.
+  saving = saved.catch(() => {});
+  return saved;
 }
 
 /**

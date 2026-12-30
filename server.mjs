@@ -1019,11 +1019,7 @@ const server = createServer(async (req, res) => {
         if (switcher) return send(res, 200, { message: await switches.set(switcher.id, sw[2], (await readBody(req)).on) });
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
-        // One at a time: two clicks would each write config.json over the other.
-        if (arranger) {
-          const body = await readBody(req);
-          return send(res, 200, await inLine('setup', () => answerSetup(projects.find((p) => p.id === arranger.id) ?? arranger, su[2], body)));
-        }
+        if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
