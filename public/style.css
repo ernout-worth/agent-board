@@ -1102,3 +1102,15 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .tests img.shot { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 .tests .hist-rows .report-body { border-radius: 0 0 10px 10px; padding-top: 0; }
 .tests > .doc-short, .tests > p { margin-top: 1rem; }
+
+/* What Tests and Releases say about each other (AB-165). */
+.tested { display: grid; gap: .3rem; margin-top: .5rem; }
+.tested p, .tested ul { margin-block: 0; }
+.in-build { display: grid; gap: .4rem; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: .6rem; }
+.in-build h3, .tests .report-body .in-build h3 { margin: 0; }
+.in-build ul { display: grid; gap: .3rem; padding: 0; margin: 0; list-style: none; }
+.facts.counts { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 45%), 1fr)); gap: .5rem; }
+.tests .facts.counts li { border: 1px solid var(--line); }
+.tests .facts.counts li.hot { border-color: transparent; }
+.tests .facts.counts li.unknown { border: 1px dashed var(--edge); }
+.tests .facts.counts li.hot .muted { color: inherit; }

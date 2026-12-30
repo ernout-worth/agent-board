@@ -25,7 +25,7 @@ import { readAttempts, readMerges, readSensitive, readStuck, readSwitches, remem
 import { applyAutoFix } from './auto-fix.mjs';
 import { autoMergeBlocks, mainBlock } from './actions.mjs';
 import { applyOwnTickets, readOwnTickets } from './own-tickets.mjs';
-import { readTests } from './test-reports.mjs';
+import { readLinks, readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
 import { readRuns } from './test-runs.mjs';
 import { createMemory } from './github-memory.mjs';
@@ -198,7 +198,7 @@ export async function readLocal(project, root, projects = [project]) {
   const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices, { waits, notices: waitNotices }] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id, unread.answers), readApprovals(root, project.id, unread.approvals), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id, unread.requests), readReviewAnswers(root, project.id, unread.reviewAnswers), readChoiceFiles(root, project.id), readWaits(root, project.id),
     // Nothing on the page comes from the new ideas; they are read so that a broken one is named.
     readIdeaRequests(root, project.id, unread.ideas)]);
-  const [tests, found] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs)]);
+  const [tests, links, found] = await Promise.all([readTests(join(data, 'tests')), readLinks(join(data, 'test-points')), readDesigns(designPlaces(project, root), briefs)]);
   const outcomes = outcomeProblems(plans);
   // `status` names a run that can't be read itself (`runsText`), so that line is only for the page.
   const { runs: testRuns, unread: runsUnread } = await readRuns(root, project.id);
@@ -206,7 +206,7 @@ export async function readLocal(project, root, projects = [project]) {
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...outcomes, ...waitNotices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, links, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 /**

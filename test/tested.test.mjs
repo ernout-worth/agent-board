@@ -1,0 +1,185 @@
+// How Tests and Releases belong together (AB-165): which tickets of a build were in the code the tester walked through.
+// Every ticket, commit and environment here is invented.
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { buildsOf, compareStore, joinTested, REPORTS, testedOf, ticketsAt } from '../src/tested.mjs';
+import { board, sleep } from './board-on-fake.mjs';
+import { issue, pull } from './fake-gh.mjs';
+
+globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+const { releasesHtml } = await import('../public/releases.js');
+const { envCardsHtml } = await import('../public/releases-view.js');
+const { testsHtml } = await import('../public/tests.js');
+
+const sha = (c) => c.repeat(40);
+// The default branch, oldest first: the commit of each letter.
+const LINE = [...'abcdefg'];
+const compare = (from, to) => {
+  const [a, b] = [from, to].map((x) => LINE.indexOf(x[0]));
+  if (a < 0) return { status: 'diverged', shas: [], total: 0 };
+  if (a === b) return { status: 'identical', shas: [], total: 0 };
+  return a < b ? { status: 'ahead', shas: LINE.slice(a + 1, b + 1).map(sha), total: b - a } : { status: 'behind', shas: [], total: 0 };
+};
+const card = (number) => ({ number, id: String(number), key: `LS-${number}`, name: `Invented ${number}` });
+const merged = (number, at, closes = [], over = {}) => ({ number, state: 'MERGED', mergeCommit: { oid: sha(at) }, closes, title: `Pull ${number}`, body: '', ...over });
+// c and e bring ticket 3 and 5, d a change without a ticket, f a new build in the folder.
+const cards = [card(3), card(5), card(9), card(10)];
+const prs = [merged(30, 'c', [3]), merged(40, 'd'), merged(50, 'e', [5]), merged(60, 'f', [], { body: 'Built from: abcdef0' })];
+const at = ticketsAt({ cards, prs });
+const report = (n, commit, over = {}) => ({ n, at: `2027-03-0${n}T10:00:00Z`, commit: commit && sha(commit), findings: [], checked: [], runs: [], brief: null, asked: 'Invented', ...over });
+const deps = { compare, at };
+const build = (built, tickets = [3, 5]) => ({ built: sha(built).slice(0, 7), tickets });
+
+test('a build made from the tested commit is all in tested code, one with a ticket merged after the test is partly and names it, one older than every report has no test report', () => {
+  const all = testedOf(build('c', [3]), [report(1, 'c')], deps);
+  assert.deepEqual([all.state, all.tested, all.total, all.after, all.report.n], ['holds', 1, 1, [], 1]);
+  const partly = testedOf(build('e'), [report(1, 'd')], deps);
+  assert.deepEqual([partly.state, partly.tested, partly.total, partly.after.map((t) => `${t.key} ${t.name}`), partly.loose], ['partly', 1, 2, ['LS-5 Invented 5'], 0]);
+  assert.equal(testedOf(build('b'), [report(1, 'c'), report(2, 'e')], deps).state, 'later');
+  // A change without a ticket is code the tester did not see either; a new build in the folder is not.
+  assert.deepEqual([testedOf(build('d'), [report(1, 'c')], deps).state, testedOf(build('d'), [report(1, 'c')], deps).loose], ['partly', 1]);
+  assert.equal(testedOf(build('f', []), [report(1, 'e')], deps).state, 'holds');
+});
+
+test('the newest report whose commit is in the build is the one that counts, not a newer one that is not in it', () => {
+  // Newest first, as the page gets them: the newest tested a later commit, the one before it a commit in the build.
+  const got = testedOf(build('e'), [report(3, 'g'), report(2, 'd'), report(1, 'e')], deps);
+  assert.deepEqual([got.report.n, got.state], [2, 'partly']);
+});
+
+test('a sure bug of the test is named on the build while its ticket is open, and not once it is closed', () => {
+  const found = [{ kind: 'bug', sure: true, title: 'Invented bug' }, { kind: 'bug', sure: false, title: 'Invented doubt' }, { kind: 'bug', sure: true, title: 'Invented old bug' }];
+  const links = [{ report: 1, title: 'Invented bug', issue: 9 }, { report: 1, title: 'Invented doubt', issue: 3 }, { report: 1, title: 'Invented old bug', issue: 10 }, { report: 2, title: 'Invented bug', issue: 5 }];
+  const rel = { environments: [{ name: 'sandbox', path: 'deploy/x', rows: [{ kind: 'build', built: build('e').built, commit: sha('e'), withLines: [], withoutLines: [] }] }] };
+  const issues = [{ number: 9, state: 'OPEN' }, { number: 10, state: 'CLOSED' }, { number: 3, state: 'OPEN' }];
+  const joined = joinTested({ releases: rel, tests: { reports: [report(1, 'e', { findings: found })] }, compare, cards, prs, issues, links });
+  assert.deepEqual(joined.releases.environments[0].rows[0].tested.bugs.map((b) => b.key), ['LS-9']);
+});
+
+test('a comparison GitHub could not give makes the line "Not known", never "All in tested code"', () => {
+  for (const [gave, asking] of [[null, false], [undefined, true]]) {
+    // Also when an older report could be placed: the newer one may be the one that counts.
+    const got = testedOf(build('e'), [report(2, 'd'), report(1, 'c')], { at, compare: (from) => (from[0] === 'd' ? gave : compare(from, sha('e'))) });
+    assert.deepEqual(got, { state: 'unknown', asking });
+  }
+  assert.equal(testedOf(build('e'), [report(1, null)], deps).state, 'unknown', 'a report without a commit');
+  assert.equal(testedOf(build('e'), [], { ...deps, unread: true }).state, 'unknown', 'a report that could not be read');
+  assert.equal(testedOf(build('a'), Array.from({ length: REPORTS + 1 }, (_, i) => report(i + 1, 'g')), deps).state, 'unknown', 'more reports than are placed');
+  const cut = testedOf(build('e'), [report(1, 'd')], { at, compare: () => ({ status: 'ahead', shas: [], total: 2000 }) });
+  assert.equal(cut.state, 'partly', 'more commits than were read');
+});
+
+test('per environment: in the latest build, not in it, no build, or not known', () => {
+  const row = (letter) => ({ kind: 'build', built: build(letter).built, commit: sha(letter), at: '2027-03-09T10:00:00Z' });
+  const env = (name, rows, over = {}) => ({ name, path: `deploy/${name}`, rows, ...over });
+  const rel = { environments: [env('in', [row('e'), row('a')]), env('out', [row('b')]), env('none', []), env('nopath', [], { path: null })] };
+  assert.deepEqual(buildsOf(report(1, 'd'), rel, deps).map((b) => [b.env, b.state, b.after ?? null]), [['in', 'in', 1], ['out', 'out', null], ['none', 'none', null]]);
+  assert.deepEqual(buildsOf(report(1, 'd'), rel, { at, compare: () => null }).map((b) => b.state), ['unknown', 'unknown', 'none']);
+  assert.deepEqual(buildsOf(report(1, 'd'), { error: 'Invented.', environments: [env('x', [])] }, deps).map((b) => b.state), ['unknown']);
+});
+
+/* ---------- the pages ---------- */
+
+const d = { id: 'p', name: 'Lemon Shop', repo: 'o/r', briefs: [], tests: {}, releases: {} };
+const ui = { ago: () => 'ago', folds: {} };
+const page = () => {
+  const row = { kind: 'build', at: '2027-03-09T10:00:00Z', commit: sha('e'), commitUrl: '', built: sha('e').slice(0, 7), builtUrl: '', prs: [], title: 'Build', status: 'ahead', counts: { prs: 1, tickets: 2, lines: 0, commits: 0 }, withLines: [], withoutLines: [{ epic: null, tickets: [{ ...card(3), lines: null }, { ...card(5), lines: null }] }], noTicket: [], more: false };
+  const releases = { doc: { path: 'docs/releases.md', url: null, title: 'Releases', text: '# Releases\n' }, branch: 'main', error: null, environments: [{ name: 'sandbox', what: 'x', path: 'deploy/x', rows: [row], more: false, pending: null }] };
+  const tests = { reports: [report(2, 'd'), report(1, 'g')], unread: false, repo: true, doc: null, there: false };
+  return joinTested({ releases, tests, compare, cards, prs, issues: [] });
+};
+
+test('"Was it tested?" and "In a build?" link to each other', () => {
+  const { releases, tests } = page();
+  const out = releasesHtml({ ...d, releases, tests }, releases, ui);
+  assert.equal(out.match(/Was it tested\?/g).length, 2, 'on the card and in the opened build');
+  assert.match(out, /Partly in tested code/);
+  assert.match(out, /1 of the 2 tickets in the tested code[^]*Merged after that test:<\/strong> <a href="#\/p\/board\/5"><span class="key">LS-5<\/span> Invented 5/);
+  assert.match(out, /<a href="#\/p\/tests" data-want-spot="report-2" data-open-fold="tests\/2">test of 2 Mar<\/a>/);
+  assert.match(out, /<summary id="build-sandbox-eeeeeee">/);
+  assert.match(out, /does not say that one ticket was tested, and not that it works in an environment\./);
+
+  const shown = testsHtml({ ...d, releases, tests }, ui);
+  assert.match(shown, /In a build\?<\/h3>[^]*<code>sandbox<\/code>[^]*In the latest build[^]*merged ago\. 1 ticket in that build was merged after this test\./);
+  assert.match(shown, /<a href="#\/p\/releases" data-want-spot="build-sandbox-eeeeeee" data-open-fold="releases\/sandbox\/eeeeeee" data-open-env="sandbox">Open the build on Releases<\/a>/);
+  assert.match(shown, /<p id="report-2" tabindex="-1">/);
+  assert.match(shown, /<summary id="report-1">[^]*In no latest build/);
+  assert.match(shown, /does not say that one ticket was tested/);
+});
+
+test('a project with only one of the two screens shows nothing about the other', () => {
+  const { releases, tests } = page();
+  assert.doesNotMatch(envCardsHtml({ ...d, tests: undefined }, releases, { ui }), /tested/i);
+  const out = releasesHtml({ ...d, releases, tests: undefined }, releases, ui);
+  assert.doesNotMatch(out, /Was it tested|tested code|commit that was tested|#\/p\/tests/);
+  const none = joinTested({ releases: null, tests: { reports: [report(1, 'd')] }, compare, cards, prs, issues: [] });
+  assert.equal(none.tests.reports[0].builds, undefined);
+  const shown = testsHtml({ ...d, releases: null, tests: { ...tests, reports: none.tests.reports } }, ui);
+  assert.doesNotMatch(shown, /In a build|Releases|commit a build/);
+});
+
+test('the counts of the latest report, and what "Never tested" says', () => {
+  const found = [{ kind: 'bug', sure: true }, { kind: 'bug', sure: false }, { kind: 'bug', sure: false }, { kind: 'question' }].map((f, i) => ({ title: `F${i}`, steps: [], ...f }));
+  const tests = (reports) => ({ reports, unread: false, repo: true, there: false });
+  const out = testsHtml({ ...d, releases: null, tests: tests([report(1, 'd', { findings: found, checked: ['x', 'y', 'z'], note: 'Invented.' })]) }, ui);
+  const row = /<ul class="facts counts">[^]*?<\/ul>/.exec(out)[0].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  assert.equal(row.trim(), '3 worked 1 sure bugs 2 other bugs 0 improvements 1 questions Not tested in words below');
+  const unreadable = testsHtml({ ...d, tests: tests([report(1, 'd', { findings: null, checked: null })]) }, ui);
+  assert.equal(unreadable.match(/<li class="unknown"><b>\?<\/b>/g).length, 5);
+  assert.match(testsHtml({ ...d, releases: {}, tests: tests([]) }, ui), /when every ticket of an epic is merged, or when you ask the lead\. On Releases a build then says “No test report”\./);
+  assert.doesNotMatch(testsHtml({ ...d, releases: null, tests: tests([]) }, ui), /On Releases/);
+});
+
+/* ---------- asking GitHub ---------- */
+
+test('a page does not wait for a comparison, a failed one is asked again after a minute, and an answer is kept', async () => {
+  let time = 0;
+  let fail = true;
+  const asked = [];
+  const ask = compareStore(async (repo, from) => {
+    asked.push(from);
+    if (fail) throw new Error('Invented.');
+    return { status: 'ahead', shas: [], total: 0 };
+  }, { now: () => time, atOnce: 1 })('o/r');
+  assert.equal(ask('a', 'b'), undefined);
+  assert.equal(ask('a', 'b'), undefined, 'asked once, not twice');
+  await sleep(0);
+  assert.equal(ask('a', 'b'), null);
+  time = 59_000;
+  assert.equal(ask('a', 'b'), null);
+  assert.equal(asked.length, 1);
+  fail = false;
+  time = 61_000;
+  assert.equal(ask('a', 'b'), null, 'still "could not" until the answer is there');
+  await sleep(0);
+  assert.equal(ask('a', 'b').status, 'ahead');
+  assert.equal(ask('a', 'b').status, 'ahead');
+  assert.equal(asked.length, 2);
+  ask('c', 'd');
+  ask('e', 'f');
+  assert.equal(asked.length, 3, 'one at a time');
+});
+
+test('the server joins the reports of this computer to the builds, and names the bug whose ticket is open', async (t) => {
+  const releases = '# Releases\n\n## Environments\n- `sandbox`: x\n  - path: `deploy/x`\n';
+  const made = pull(5, { state: 'MERGED', mergedAt: '2026-05-03T10:00:00Z', mergeCommit: { oid: sha('e') }, body: 'Built from: ddddddd' });
+  const history = [{ oid: sha('e'), committedDate: made.mergedAt, messageHeadline: made.title, associatedPullRequests: { nodes: [{ number: 5, title: made.title, url: made.url, body: made.body, state: 'MERGED', mergedAt: made.mergedAt, mergeCommit: made.mergeCommit }] } }];
+  const prepare = async (dir) => {
+    for (const folder of ['tests', 'test-points']) await mkdir(join(dir, 'data', 'p', folder), { recursive: true });
+    await writeFile(join(dir, 'data', 'p', 'tests', '1.json'), JSON.stringify({ createdAt: '2026-05-04T10:00:00Z', commit: sha('d'), asked: 'Invented.', findings: [{ kind: 'bug', sure: true, title: 'Invented bug', status: 'open' }] }));
+    await writeFile(join(dir, 'data', 'p', 'test-points', '1.json'), JSON.stringify({ report: 1, title: 'Invented bug', issue: 7 }));
+  };
+  const b = await board(t, { start: { releases, history, issues: [issue(7)], prs: [made] }, prepare });
+  const tested = async () => (await b.get()).releases.environments[0].rows[0].tested;
+  let got = await tested();
+  for (let i = 0; got.asking && i < 50; i++) {
+    await sleep(100);
+    got = await tested();
+  }
+  // The stand-in says of every comparison: ahead, with no commits.
+  assert.deepEqual([got.state, got.report.n, got.bugs.map((x) => x.number)], ['holds', 1, [7]]);
+  const shown = (await b.get()).tests.reports[0].builds;
+  assert.deepEqual(shown.map((x) => [x.env, x.state]), [['sandbox', 'in']]);
+});

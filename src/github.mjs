@@ -419,7 +419,7 @@ export function compareReader(ask, keep = 500) {
   };
 }
 
-const readCompare = compareReader(gh);
+export const readCompare = compareReader(gh);
 
 /**
  * The releases document and what was merged under the path of each of its environments, for the tab Releases, or null without the document.
