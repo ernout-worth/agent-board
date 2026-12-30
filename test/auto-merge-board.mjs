@@ -37,6 +37,7 @@ export async function running(t, { start = ready(5), auto = { merge: true }, fil
       for (const n of reviewers) await session(dir, `r${n}`, `Review of PR #${n}`);
       for (const p of start.prs) await put(dir, `reviews/${p.number}.json`, report(p.number));
       for (const [name, value] of Object.entries(files)) await put(dir, name, value);
+      await more.prepare?.(dir);
     },
   });
   const folder = join(dir, 'data', 'p', 'auto-merge');

@@ -27,7 +27,7 @@ import { createMemory } from './src/github-memory.mjs';
 import { writeIdeaRequest } from './src/idea-requests.mjs';
 import { cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, partLine } from './src/ideas.mjs';
 import { mapWithModules } from './public/parts.js';
-import { readBriefs } from './src/local.mjs';
+import { keepSessions, readBriefs } from './src/local.mjs';
 import { designFile } from './src/designs.mjs';
 import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
@@ -44,7 +44,7 @@ import { createRecorder } from './src/recorder.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, readMerging, saidByTickets, setAutoMerge, setupOfPage, withLastMerge } from './src/project.mjs';
+import { autoFix, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, readMerging, saidByTickets, setAutoMerge, setupOfPage, withLastMerge } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -89,6 +89,8 @@ const github = new Map();
 // A shorter time is only for the tests.
 const CLICK_WAIT_MS = Number(process.env.AGENT_BOARD_CLICK_WAIT_MS) || 10_000;
 const memory = createMemory({ root: here });
+// What is read of the sessions is kept, so that after a restart the first page does not wait for all of them (AB-282).
+if (!demo) keepSessions(here, () => projects.map((p) => dirOf(p, here)));
 const LIMIT = 'GitHub’s limit is used up';
 // With little left of GitHub's limit, a page is read this often.
 const SPARING_MS = 5 * 60_000;
