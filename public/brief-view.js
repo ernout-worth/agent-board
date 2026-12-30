@@ -127,6 +127,14 @@ export function briefHtml(b, d, scope = '') {
   return `<div class="brief">${nowHtml(b, d, scope)}${tilesHtml(d, b, parts, scope, true)}${storyHtml(d, parts.story, false)}${filesHtml(b, d, parts)}</div>`;
 }
 
+/** A brief that has no card of its own any more, in the panel next to the board: everything it has on Home. */
+export const briefPanelHtml = (b, d) => `<header class="panel-head">
+      <p><span class="ref">Brief</span> ${briefTag(b)}</p>
+      <button type="button" class="quiet" data-close>Close</button>
+      <h2 id="panel-title">${esc(b.name)}</h2>
+    </header>
+    <section>${briefHtml(b, d, 'panel-')}</section>`;
+
 export async function changeFile(slug, action, body) {
   fileError = null;
   try {

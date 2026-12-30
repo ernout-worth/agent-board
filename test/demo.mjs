@@ -421,7 +421,10 @@ const DESIGN_FILES = {
 
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
-const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'] };
+const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'], rolesOff: ['tester'] };
+
+// The answers of the user about what the shop has set up (AB-213): one not needed, one agreed and one for later. The other projects have none.
+const SHOP_ANSWERS = { tester: { answer: 'no' }, prototype: { answer: 'yes' }, modules: { answer: 'later' } };
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -515,7 +518,7 @@ function plannerProject() {
     part('Shopping', 'Makes the list.', 'place: middle', 'to Shop: the list [2]'), ...inside('Shopping', ['List', 'Prices', 'Cupboard', 'Orders', 'Receipts']),
     part('Shop', 'Sells the food.', 'place: right, outside')].join('\n');
   return {
-    project: { id: 'planner', name: 'Week Planner', code: 'W33K', repo: 'example/planner', dir: '.', designs: null, roles: [] },
+    project: { id: 'planner', name: 'Week Planner', code: 'W33K', repo: 'example/planner', dir: '.', designs: null, roles: [], rolesOff: ['tester'] },
     github: () => ({
       readme: { path: 'README.md', url: 'https://github.com/example/planner/blob/main/README.md', body: '# Week Planner\n\nAn invented planner for the meals of a week.\n' },
       map: { url: 'https://github.com/example/planner/blob/main/docs/map.md', text: map, version: 'p1' }, docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [],
@@ -614,6 +617,8 @@ export function demoProject() {
     ownTickets: (id) => (id === SHOP.id ? demoOwnTickets() : {}),
     withdrawAttempt: (pr, headSha) => Object.assign(attempts[pr]?.findLast((a) => a.headSha === headSha) ?? {}, { withdrawn: new Date().toISOString() }),
     reviewAnswers: () => reviewGiven,
+    // Never read from data/: the demo has its own answers about what is set up.
+    setup: (id) => ({ answers: id === SHOP.id ? SHOP_ANSWERS : {}, broken: {} }),
     // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
     waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
@@ -760,7 +765,8 @@ export function demoProject() {
         // The other shapes of the line "Now": both at once, ready for approval, under way, and finished.
         { slug: 'payments', name: 'Payments', status: 'draft', epic: 8, body: '## What it is\n\n- A customer pays by bank.\n\n## Open questions\n\n- Should a customer be able to pay later? Advies: no, not in the first release.', path: 'data/demo/briefs/payments.md', updatedAt: hours(30) },
         other('gift-cards', 'Gift cards', 'draft', 'A customer can give an amount to spend in the Shop.'),
-        done('newsletter', 'Newsletter', 191, 'Customers get a letter once a month.'),
+        // The lead forgot its line "Epic:": the board finds its epic by the tickets of its plan (AB-198).
+        done('newsletter', 'Newsletter', null, 'Customers get a letter once a month.'),
         done('opening-hours', 'Opening hours', 194, 'A customer sees when the Shop delivers.'),
         done('catalogue', 'Catalogue', 90, 'Every product has its own page.'),
       ];
@@ -796,14 +802,14 @@ export function demoProject() {
       session('plan-stock', 'Plan: Stock alerts', { model: 'claude-opus-5-5' }),
     ],
     // Plans: one with a security report, as the architect and the security specialist leave them.
-    plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.\n\n## Bundles\n\n- DEMO-16, DEMO-17: both change the list of products.', tickets: 3, security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.',
+    plans: () => [{ slug: 'returns', body: '# Plan: Returns\n\nThree tickets: the form, the label, the refund.\n\n## Bundles\n\n- DEMO-16, DEMO-17: both change the list of products.', tickets: 3, keys: ['DEMO-16', 'DEMO-17', 'DEMO-18'], security: '## Security: Returns\n\nDemo report. The refund step needs a check on who may start it.\n\n- A customer may only return their own order.',
       outcomes: [
         { pr: 429, report: 'review', title: 'The error message tells whether an email address exists', outcome: 'here', note: 'Left as it is in this pull request; the message is the same on every page.', ticket: null },
         { pr: 429, report: 'review', title: 'The e-mail check is written twice', outcome: 'broad', note: 'One check for every page that asks for an e-mail address.', ticket: 'DEMO-5' },
         { pr: 429, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
         { pr: 429, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
       ],
-      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }],
+      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }, { slug: 'newsletter', body: '# Plan: Newsletter\n\nTwo tickets: the sign-up form and the letter.', tickets: 2, keys: ['DEMO-192', 'DEMO-193'], security: null, lookback: null, outcomes: [] }],
     // Where the reviewers are, and which reports the board took from their folders: as src/found-reports.mjs finds them.
     atReview: () => ({
       430: { review: { state: 'working', since: now - 4 * 60e3 } },
