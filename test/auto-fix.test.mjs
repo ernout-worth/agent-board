@@ -300,6 +300,17 @@ test('a fix that needed no commit still counts as an attempt, and the board does
   assert.equal(apply(cardOf(), { attempts: { 5: [attempt(1, 'b'.repeat(40))] } }).what.attempt, 2);
 });
 
+test('a request of the board that was sent is not saved again, also when the request after it is withdrawn', () => {
+  // Done without a commit, then the user asked a fix of their own and withdrew it: no request is left on disk.
+  const tried = { 5: [attempt(1, HEAD, { sentAt: '2026-01-02T00:00:00Z' })] };
+  const left = () => cardOf({ findings: [finding('minor', 'Seen now', 'now')] });
+  const { card, what } = apply(left(), { attempts: tried });
+  assert.equal(what, undefined);
+  assert.deepEqual([card.column, card.autoHeld], ['review', undefined]);
+  // One that was never sent is still made from the attempt: the board stopped in between.
+  assert.ok(apply(left(), { attempts: { 5: [attempt(1, HEAD)] } }).what.send);
+});
+
 test('the ticket says that a fix was done without a new commit, and why one still waits', () => {
   const panel = (c) => ticketHtml(c, (state.data = data(c)), { project: 'demo', view: 'board', item: c.id });
   const done = apply(looked(sentFix()), { attempts: { 5: [attempt(1, HEAD)] }, fixes: { 5: sentFix() } }).card;

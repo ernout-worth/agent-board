@@ -67,8 +67,9 @@ export function decide(card, attempts = [], request = null) {
   const done = used - (attempts.length - counted.length);
   if (!here && points.minorOnly && (counted.some((a) => a.minorOnly) || done >= OF)) return null;
   if (card.fix?.kind === 'reviewed') return { held: HELD.reviewed };
-  // A newer request on disk says that this attempt was saved already, and that the branch went back to its commit.
-  if (here && request && !(Date.parse(request.requestedAt) < Date.parse(here.requestedAt))) return null;
+  // A newer request on disk says that this attempt was saved already, and that the branch went back to its commit. One that was
+  // sent is never saved again, also with no request left: after one that was done without a commit, the user can ask and withdraw (AB-290).
+  if (here && (here.sentAt || (request && !(Date.parse(request.requestedAt) < Date.parse(here.requestedAt))))) return null;
   if (!here && done >= OF) return { held: HELD.twice };
   const waits = (card.waitsOn ?? []).map((d) => d.key ?? d.ref);
   if (waits.length) return { held: HELD.waits(waits.join(', ')) };

@@ -254,7 +254,7 @@ function isSound(report, pr, security) {
  * else goes by `fix`. In doubt it is not done. `stillOpen`: how many of the asked points a newer report does not call solved.
  */
 export function fixWithoutCommit(fix, { pr, report = null, securityReport = null, securityUnreadable = false }) {
-  if (!Array.isArray(fix.findings) || !Array.isArray(fix.securityFindings ?? [])) return { done: false, stillOpen: 0 };
+  if (!Array.isArray(fix.findings) || ![fix.securityFindings, fix.answers].every((list) => Array.isArray(list ?? []))) return { done: false, stillOpen: 0 };
   // Not sent gives NaN, as a time that can't be read does: no report is later than that.
   const sentAt = fix.status === 'sent' ? Date.parse(fix.sentAt) : NaN;
   // An answer asks a change too: its question is a finding of the reviewer's report.
@@ -281,7 +281,7 @@ export function columnFor({ issue, pr, sessions, report, fix, securityReview = f
   const labels = issue?.labels ?? [];
   // A closed issue is done, unless a pull request for it is still open: that one is still work.
   if (issue ? issue.state === 'CLOSED' && pr?.state !== 'OPEN' : pr.state !== 'OPEN') return 'done';
-  // A fix was asked for this commit, so the ticket is the agent's again until it pushes a new one.
+  // A fix was asked for this commit, so the ticket is the agent's again until it pushes a new one, or the request is done without (AB-290).
   if (pr?.state === 'OPEN' && fix?.headSha === pr.headSha && fix.kind !== 'reviewed') return 'building';
   if (pr?.state === 'OPEN' && !pr.isDraft) return reportIsCurrent(report, pr) && (!securityReview || reportIsCurrent(securityReport, pr)) ? 'review' : 'prereview';
   if (pr?.state === 'OPEN') return 'building';

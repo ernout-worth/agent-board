@@ -298,6 +298,7 @@ test('in doubt the request is not done: the card stays in Building and the merge
     ['nothing but a note was asked', { fix: sent({ findings: [] }) }],
     ['the request has no list of findings', { fix: { ...sent(), ...SECURITY_ASKED, findings: undefined }, security: securityOf([safe()]) }],
     ['the request’s security list is no list', { fix: sent({ securityFindings: {} }) }],
+    ['the request’s answers are no list', { fix: sent({ answers: {} }) }],
     ['solved, but the question that was answered too is open', { fix: sent({ answers: answered.answers }), report: reviewBy([solved(), question()]) }],
     ['the report is broken', { report: reviewBy([solved()], undefined, { summary: '' }) }],
     ['a finding in the report is none', { report: reviewBy([solved(), null], undefined, { wouldMerge: true }) }],
