@@ -200,13 +200,15 @@ test('after opening the keyboard is on the question, and a second click sends no
   assert.deepEqual(page.sent, []);
 });
 
+/** A key in the Board; true when it was used up. */
+function press(key) {
+  let used = false;
+  for (const listener of element('view').listeners.keydown) listener({ key, preventDefault: () => (used = true) });
+  return used;
+}
+
 test('Escape closes the question, gives the keyboard back to the switch and is used up', async () => {
   const page = open();
-  const press = (key) => {
-    let used = false;
-    for (const listener of element('view').listeners.keydown) listener({ key, preventDefault: () => (used = true) });
-    return used;
-  };
   assert.equal(press('Escape'), false);
   await click('auto', 'merge');
   assert.equal(press('Tab'), false);
@@ -215,4 +217,19 @@ test('Escape closes the question, gives the keyboard back to the switch and is u
   assert.doesNotMatch(html, /data-auto-yes/);
   assert.equal(focused, 'auto-merge');
   assert.deepEqual(page.sent, []);
+});
+
+test('Escape is left alone while the switch is being saved, and when it was turned on from outside', async () => {
+  let answer;
+  open(() => new Promise((resolve) => (answer = () => resolve({ ok: true, json: async () => ({ message: 'Done.' }) }))));
+  await click('auto', 'fix');
+  await click('autoYes', 'fix');
+  assert.equal(press('Escape'), false);
+  assert.match(html, /data-auto-yes="fix" disabled>Turning on…/);
+  answer();
+  await new Promise((resolve) => setImmediate(resolve));
+  await click('auto', 'merge');
+  state.data.auto.merge = { on: true, since: '2030-01-01T10:00:00.000Z', built: true };
+  draw();
+  assert.equal(press('Escape'), false);
 });

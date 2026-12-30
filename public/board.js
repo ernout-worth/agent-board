@@ -99,7 +99,8 @@ $('view').addEventListener('click', (e) => {
 // Escape in the Board is "Cancel" while a question is open. It is used up, so it clears no filter too.
 $('view').addEventListener('keydown', (e) => {
   const which = switching.asking;
-  if (e.key !== 'Escape' || !which || switching.busy) return;
+  // A switch that was turned on from outside has no question any more.
+  if (e.key !== 'Escape' || !which || switching.busy || state.data.auto[which].on) return;
   e.preventDefault();
   switching.asking = null;
   render();
