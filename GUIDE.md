@@ -15,7 +15,7 @@ You talk to one agent: the **lead**. The lead helps you think and starts the oth
 | Designer | Draws the screens |
 | Coder | Builds one ticket |
 | Reviewer | Checks the work before you look at it |
-| Security specialist | Looks only at security, when you turn it on for a project; gives findings, stops nothing |
+| Security specialist | Looks only at security, when you turn it on for a project; gives findings, never stops your click |
 | Tester | Tries the screens on this computer with invented data and reports what it finds (`team/roles/tester.md`) |
 | Scrum assistant | Tells you where things stand |
 
@@ -293,7 +293,7 @@ On **Context, Specs** you can do the same with a decision. Under "Why it is buil
    On **Board**, **Needs you** shows only the tickets that also wait for you on Home, and **All tickets** turns that off again (an epic you picked in the list stays picked). Click a column heading to see only that column, or a total such as **2 ready** in the head of an epic to see that column of that epic; click it again, or **All columns**, to get everything back.
    **Done** lists the last two days; open **older** for the rest.
    A card is in **Done** when its issue is closed and no pull request for it is open any more. A closed issue with a pull request that is still open stays where that pull request is (Building, Pre-review or Your review) and says **Issue closed, PR still open**, so it still waits for you like any other.
-6. Archive sessions in Claude desktop when their work is done. A ticket without a pull request stays in **Building** as long as its session is open.
+6. Archive sessions in Claude desktop when their work is done. A ticket without a pull request stays in **Building** as long as its session is open. With **Auto-merge** on, leave the reviewer's session (and the security specialist's) until its pull request is merged: the board checks the report against its folder.
 
 ## What protects you
 

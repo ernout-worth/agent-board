@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fixInstructions, fixRequest, mergeBlocks, squashMessage } from '../src/actions.mjs';
+import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { mergeArgs } from '../src/github.mjs';
 import { issue, pull, session } from './demo.mjs';
@@ -103,4 +103,37 @@ test('the message to the coder says which finding comes from the security report
   assert.doesNotMatch(go(fixRequest({ pr: pr(), report, picked: [0], note: '' })), /security/i);
   // A request saved before this existed has no security list and reads as before.
   assert.match(go({ pr: 5, headSha: 'a', findings: [report.findings[0]], answers: [] }), /1\. T \(important\)\n/);
+});
+
+/* What the lead hears of auto-merge (D79). */
+
+const attempt = (pr, over = {}) => ({ pr, headSha: String(pr).repeat(40).slice(0, 40), ticket: 'A-1', at: '2026-07-01T10:00:00Z', result: 'merged', doneAt: '2026-07-01T10:01:00Z', ...over });
+
+test('a merge by the board is told to the lead, with and without a ticket for a minor finding', () => {
+  const project = { id: 'demo' };
+  const sha = '5'.repeat(40);
+  const told = mergedInstructions({ project, merge: attempt(5) });
+  const sentences = `The board merged PR #5 (A-1) by itself at 2026-07-01T10:01:00Z, at commit ${sha}. Do what you do after a merge: step 8 in lead.md. Its open minor findings stay with the ticket for the look-back.`;
+  assert.deepEqual(told, { kind: 'auto-merged', project: 'demo', pr: 5, ticket: 'A-1', commit: sha, time: '2026-07-01T10:01:00Z', message: sentences, after: `node team.mjs merged-seen demo 5 ${sha}` });
+  assert.equal(mergedInstructions({ project, merge: attempt(5), records: [{ ticket: 12 }, { ticket: 12 }] }).message, `${sentences} Ticket #12 waited on this one and can start now.`);
+  assert.equal(mergedInstructions({ project, merge: attempt(5), records: [{ ticket: 12 }, { ticket: 13 }] }).message, `${sentences} Tickets #12 and #13 waited on this one and can start now.`);
+  // A pull request without a ticket names none.
+  assert.match(mergedInstructions({ project, merge: attempt(5, { ticket: null }) }).message, /^The board merged PR #5 by itself at /);
+});
+
+test('a merge the board did not do is told with its reason, on one line, and is no go', () => {
+  const said = (result, reason) => mergedInstructions({ project: { id: 'demo' }, merge: attempt(5, { result, reason, doneAt: undefined }), records: [{ ticket: 12 }] }).message;
+  assert.equal(said('refused', 'Required review is missing.\n  Ask for one.'), 'The board tried to merge PR #5 and did not: Required review is missing. Ask for one. Tell the user in one line. This is not a go to merge.');
+  assert.equal(said('interrupted', 'The board stopped while merging. Merge it yourself.'), 'The board tried to merge PR #5 and did not: The board stopped while merging. Merge it yourself. Tell the user in one line. This is not a go to merge.');
+  assert.equal(said('refused', undefined), 'The board tried to merge PR #5 and did not: GitHub gave no reason. Tell the user in one line. This is not a go to merge.');
+});
+
+test('the lead hears an attempt that ended and was not seen, the oldest first', () => {
+  const merges = {
+    5: [attempt(5, { at: '2026-07-01T12:00:00Z' })],
+    6: [attempt(6, { at: '2026-07-01T09:00:00Z', result: 'refused' })],
+    7: [attempt(7, { result: 'merging' })],
+    8: [attempt(8)],
+  };
+  assert.deepEqual(unseenMerges(merges, new Set([seenName(8, attempt(8).headSha)])).map((m) => m.pr), [6, 5]);
 });
