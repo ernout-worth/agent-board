@@ -44,6 +44,7 @@ test('a report with `try` and `changed` looks like any other', () => {
 });
 
 test('the latest report: runs, the points with the sure bug first, what worked and what was not tested', () => {
+  assert.match(html(page([{ ...report(), n: 1 }])), /<h1>Tests<\/h1>/);
   const out = html(page([{ ...report({ findings: POINTS }), n: 2 }, { ...report({ createdAt: '2027-02-01T10:00:00Z', brief: null, asked: 'Invented question', findings: [] }), n: 1 }]));
   const at = (s) => (assert.ok(out.includes(s), s), out.indexOf(s));
   const order = ['What the tester saw', 'Tested ago(2027-03-06)', 'npm test', 'What didn’t', 'S point', 'B point', 'I point', 'Q point', 'What worked', 'Invented thing that works', 'Not tested', 'paying was not tried', 'Older reports', 'Invented question', 'How Lemon Shop is tested'].map(at);

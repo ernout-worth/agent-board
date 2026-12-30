@@ -416,3 +416,10 @@ test('the card, the row on Home, the row on the overview and the panel give one 
   assert.equal(would.report.wouldMerge, true);
   same(would, { card: onBoard(would), panel: pages.demo.tickets[would.id] });
 });
+
+test('the demo gives the screenshot of its report, and no other file of it', async () => {
+  const shot = await fetch('/tests/demo/2/day-picker.png');
+  assert.deepEqual([shot.status, shot.headers.get('content-type')], [200, 'image/png']);
+  assert.equal(Buffer.from(await shot.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+  assert.equal((await fetch('/tests/demo/2/other.png')).status, 404);
+});
