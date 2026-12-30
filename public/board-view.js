@@ -164,6 +164,21 @@ function epicListHtml(d, chosen) {
   return `<p class="filter"><label>Show <select id="epic">${option('', 'all epics', !chosen)}${useful.map((e) => option(e.number, e.name, e === chosen)).join('')}${none}</select></label></p>`;
 }
 
+/** The link to the brief an epic was made from (AB-198): one for each, when more than one ended up in the epic. */
+function briefLinksHtml(d, r, number) {
+  const briefs = (d.briefs ?? []).filter((b) => b.epic === number);
+  return briefs.map((b) => {
+    const rest = `: ${esc(b.name)}`;
+    return `<a class="epic-brief" href="${esc(href({ ...r, item: `brief-${b.slug}` }))}" title="Brief${rest}">Brief${briefs.length > 1 ? rest : `<span class="visually-hidden">${rest}</span>`}</a>`;
+  }).join('');
+}
+
+/** In the panel of a ticket: the name of its epic, with the same link. */
+export function epicLineHtml(d, r, number) {
+  const epic = number && (d.epics ?? []).find((e) => e.number === number);
+  return epic ? `<p class="of-epic">Epic: ${esc(titleOf(epic))} ${briefLinksHtml(d, r, number)}</p>` : '';
+}
+
 /** One lane per epic. Lanes with work under way come first, finished ones last. */
 function lanesOf(d) {
   const rank = (cards) => (cards.some((c) => !['ready', 'done'].includes(c.column)) ? 0 : cards.some((c) => c.column === 'ready') ? 1 : 2);
@@ -302,7 +317,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
       const pressed = c === only && Boolean(chosen || !d.epics.length);
       return `<button type="button" class="total" id="total-${esc(l.id)}-${c.id}" data-board-total="${c.id}" data-board-lane="${esc(l.id)}" aria-pressed="${pressed}">${c.id === 'review' && l.cards.some((x) => x.column === 'review' && !waitsLater(x)) ? markHtml('you', text) : `<span>${esc(text)}</span>`}<span class="visually-hidden"> in ${esc(title)}</span></button>`;
     });
-    return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details><div class="totals">${totals.join('')}</div>
+    return `<div class="lane"><details ${forced ? 'data-filter-fold' : 'data-fold-id'}="${esc(l.id)}"${open ? ' open' : ''}><summary><h3>${esc(title)}</h3></summary></details>${l.epic ? briefLinksHtml(d, r, l.epic.number) : ''}<div class="totals">${totals.join('')}</div>
       ${compact ? keepHtml(l.cards, r, needs) : ''}
       <div class="row">${columns.map((c) => cellHtml(c, l.cards.filter((x) => x.column === c.id), r, folds, l.id, now, { short, needs })).join('')}</div></div>`;
   });

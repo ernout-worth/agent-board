@@ -738,8 +738,18 @@ function securityRow(c) {
   return ` ${wait}: the security specialist ${where}.`;
 }
 
+/** What the lead does about a brief without its line "Epic:" (AB-198): write it, or see why the board can't tell which it is. */
+function forgottenRow({ name, path, epic, epics }) {
+  if (epic) return `${name}: all its tickets are in epic #${epic}. Write the line "Epic: #${epic}" in ${path}`;
+  const numbers = epics.filter((n) => n != null).map((n) => `#${n}`);
+  const why = !numbers.length ? 'its tickets are in no epic'
+    : epics.includes(null) ? `some of its tickets are in epic ${numbers.join(' and ')} and others in none`
+    : `its tickets are in epics ${numbers.join(' and ')}`;
+  return `${name}: ${why}, so the board guesses nothing and the brief stays in Brief. Settle the epic and write the line "Epic: #n" in ${path}`;
+}
+
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, pause = null, pauseSaid = false, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, pause = null, pauseSaid = false, forgotten = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
@@ -783,6 +793,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
     const onIt = withRoleText(c);
     return `${label(c)}: ${onIt ?? (approved ? 'approved by the user, it has no tickets yet: the architect can start' : briefWaitsFor(b))}`;
   }));
+  add('Tickets of a brief are on GitHub, and the brief has no line "Epic: #n"', forgotten.map(forgottenRow));
   add('Choices on the board, waiting for the user', choices);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
   add('Set up: ask the user now, one question at a time ("What a project needs" in team/roles/lead.md)', (setup?.ask ?? []).map((p) => `${named(p)}: ${p.ask}`));

@@ -14,7 +14,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerRequest, approveRequest, fixInstructions, fixRequest, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
-import { buildBoard } from './src/board.mjs';
+import { buildBoard, withFoundEpics } from './src/board.mjs';
 import { buildFeedback, cleanReason, feedbackBlocks } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
@@ -234,6 +234,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
+  // The page gets each brief with its epic; what was found is for `status`.
+  const { forgotten, ...shown } = board;
   return {
     id: project.id,
     name: project.name,
@@ -253,7 +255,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     map: shownMap,
     mapUnread,
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
-    briefs: local.briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
+    briefs: withFoundEpics(local.briefs, forgotten).map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
     reviewStats: reviewStats(local),
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
@@ -275,7 +277,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     choices: choicesOnPage(local.choices ?? []),
     // Chats in Claude desktop that wait for the user. The line comes from a chat: it is shown, never stored or sent anywhere.
     chats: local.chats ?? [],
-    ...board,
+    ...shown,
   };
 }
 

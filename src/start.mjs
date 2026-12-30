@@ -5,6 +5,7 @@ import { addFile, checkFile } from './files.mjs';
 import { readBrief } from '../public/brief.js';
 import { idFor, newCode } from './setup.mjs';
 import { readOutcomeFile } from './outcomes.mjs';
+import { splitTitle } from './board.mjs';
 
 const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
 // A line in the description must not be read as the brief's own status or epic.
@@ -71,18 +72,21 @@ export async function renameProject(project, name, projects, root) {
   return { ...project, name: clean };
 }
 
-/** data/<project>/plans/<brief>/plan.md -> [{ slug, body, tickets, security, lookback, outcomes }] */
+/** data/<project>/plans/<brief>/plan.md -> [{ slug, body, tickets, keys, security, lookback, outcomes }]. `keys` are those of its tickets, from their headings. */
 export async function readPlans(root, id) {
   const dir = join(root, 'data', id, 'plans');
   const out = [];
   for (const slug of await readdir(dir).catch(() => [])) {
     const text = await readFile(join(dir, slug, 'plan.md'), 'utf8').catch(() => null);
     if (text == null) continue;
-    const tickets = (await readdir(join(dir, slug))).filter((n) => /^\d+-.+\.md$/.test(n)).length;
+    const files = (await readdir(join(dir, slug))).filter((n) => /^\d+-.+\.md$/.test(n));
+    const headings = await Promise.all(files.map(async (n) => /^#\s+(.+)$/m.exec(await readFile(join(dir, slug, n), 'utf8').catch(() => ''))?.[1] ?? ''));
+    const keys = headings.map((h) => splitTitle(h).key).filter(Boolean);
+    const tickets = files.length;
     const security = await readFile(join(dir, slug, 'security.md'), 'utf8').catch(() => null);
     const lookback = await readFile(join(dir, slug, 'lookback.md'), 'utf8').catch(() => null);
     const { outcomes, problems: outcomesProblems } = await readOutcomeFile(join(dir, slug), slug);
-    out.push({ slug, body: text, tickets, security, lookback, outcomes, outcomesProblems });
+    out.push({ slug, body: text, tickets, keys, security, lookback, outcomes, outcomesProblems });
   }
   return out;
 }
