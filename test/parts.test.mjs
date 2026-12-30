@@ -207,7 +207,7 @@ test('the text of an opened document does not say the Part line again, also as a
 });
 
 test('a long word in the title of an opened document breaks, so a narrow screen does not scroll sideways', () => {
-  assert.match(readFileSync(new URL('../public/style.css', import.meta.url), 'utf8'), /^\.docs h1 \{[^}]*overflow-wrap: anywhere;/m);
+  assert.match(readFileSync(new URL('../public/style.css', import.meta.url), 'utf8'), /^body \{[^}]*overflow-wrap: anywhere;/m);
 });
 
 test('the panel of a ticket shows every part it names', async () => {
