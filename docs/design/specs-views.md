@@ -5,7 +5,7 @@ The board draws the whole product once from the map. Every view uses that drawin
 ## In short
 The screen Specs is one drawing of the whole product, where a block never moves. One part you choose stands in the middle, with straight lines to what it talks to, as a list you can read. Every line is also there in words with the name of its step, nothing is counted as "+1", and what the map does not say is "Not known".
 
-Short text checked: 2026-12-29 · 209ebbef27aa · 7931abe7b597
+Short text checked: 2026-12-30 · ba4312066323 · 7931abe7b597
 
 ## Details
 
@@ -15,7 +15,7 @@ Specs shares with the other screens under Context the head, the filter **Part**,
 - **A group has one arrow to each neighbour.** At rest the lines between what a group holds and a neighbour (a part, or another group) are one arrow that ends on the group's frame, with the number of lines it stands for. In a group within a group the outer one counts. The lines inside a group are not drawn, and its frame says how many there are. A group around everything counts as the frame of the product: the parts and groups in it are the neighbours. In a drawing with a group, every arrow of more than one line has its number, so an arrow without one is one line. Only a view of the whole product that draws all its lines combines them.
 - **Pointing shows them all.** With the mouse or the keyboard on a block or the name of a frame, its lines show each on their own, also those to the outside; the others stay combined and faint. A pointed part looks the same as a marked one. Nothing moves, the address stays and nothing is announced.
 - **One part in the middle** takes the place of the drawing: what goes in on the left, what goes out on the right, one block per part with a straight line to the middle, which is as high as the longest side. It is a list you can read (see `picture-as-list.md`); the drawn lines are only CSS.
-- **Only its own lines.** A view draws the lines that answer its question, never all of them. A view of one flow or one place keeps its lines apart; only the view of the whole product combines them.
+- **Only its own lines.** A view draws the lines that answer its question, never all of them. A view of one flow or one place keeps its lines apart; only the view of the whole product combines them. Pointing at a part there goes by the lines that view draws: which parts stand out and how many it says the part talks to. The block itself still names every part it has a line with.
 - **In words.** Under the drawing every line of the map stands as a sentence, in no drawing left out. Narrow, there is no drawing but a list with every part and what it talks to.
 - **A step** has its name and the name of its flow, never only a number.
 - **Nothing is counted in place of names.** No "+1". What does not fit in a block says how many there are, and all of them are named next to it.
