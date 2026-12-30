@@ -14,6 +14,7 @@ import { pauseButtonHtml, pauseLineHtml, signHtml } from './pause.js';
 import { renderPanel } from './panel.js';
 import { keepPlace } from './place.js';
 import { storiesHtml } from './stories.js';
+import { testsHtml } from './tests.js';
 import './setup.js';
 import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, noteWrites, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
 import { tabRows } from './tabs.js';
@@ -40,7 +41,7 @@ function renderSync() {
 }
 
 let viewHtml = '';
-const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, board: boardHtml, stories: storiesHtml, designs: designsHtml })[r.view]?.(d, r) ?? drawDocs(d, r);
+const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: (d) => testsHtml(d, { ago, folds: foldsOf(d) }), board: boardHtml, stories: storiesHtml, designs: designsHtml })[r.view]?.(d, r) ?? drawDocs(d, r);
 
 /** Scrolls the row, never the page, until the whole link is in view: a redraw while you read further down leaves you there. */
 function keepInView(row, link) {

@@ -11,7 +11,7 @@ export const DOC_TABS = [
 ];
 
 /** Bigger than this, a document is only a title and a link. */
-const MAX_BYTES = 200_000;
+export const MAX_BYTES = 200_000;
 
 const BLOB = 'oid byteSize isBinary isTruncated text';
 const objectOf = (path) => `object(expression:${JSON.stringify(`HEAD:${path.replace(/\/$/, '')}`)}){... on Blob{${BLOB}} ... on Tree{entries{name path type object{... on Blob{${BLOB}}}}}}`;

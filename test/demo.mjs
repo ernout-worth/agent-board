@@ -1,6 +1,7 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
 // The demo moves one ticket every 20 seconds, to show cards changing column (AGENT_BOARD_DEMO_STILL=1 stops that).
 import { createHash } from 'node:crypto';
+import { crc32, deflateSync } from 'node:zlib';
 import { fixRequest, reviewAnswerRequest } from '../src/actions.mjs';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
@@ -247,6 +248,56 @@ const ON_DOCS = [
   { n: 2, kind: 'change', tab: 'design', path: 'docs/design/colour.md', title: 'Colour', text: 'Also say what a chart does.', issue: 198, status: 'taken' },
   { n: 3, kind: 'change', tab: 'adr', path: 'docs/adr/0005-one-delivery-calendar.md', title: 'Delivery days come from one calendar', text: 'Count Saturday as a working day.', issue: 197, pr: 430, status: 'pr' },
 ];
+
+/** A small invented screenshot: a day picker drawn in blocks, as a PNG. */
+function demoShot() {
+  const [width, height] = [320, 180];
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  const inside = (x, y, left, top, w, h) => x >= left && x < left + w && y >= top && y < top + h;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const colour = inside(x, y, 0, 0, width, 28) ? [23, 50, 77] : inside(x, y, 24, 56, 272, 26) ? [251, 224, 220] : inside(x, y, 24, 92, 272, 26) || inside(x, y, 24, 128, 272, 26) ? [218, 227, 234] : [255, 255, 255];
+      rows.set(colour, y * (width * 3 + 1) + 1 + x * 3);
+    }
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** Two invented test reports of the shop, newest first. */
+const testReports = () => [
+  {
+    n: 2, brief: null, asked: 'Walk through ordering with a delivery day.', createdAt: hours(70), commit: sha('b'), model: 'Sonnet', browser: 'Chrome',
+    summary: 'Ordering with a delivery day works. One day is offered that should not be: a holiday that falls on a Monday.',
+    note: 'Paying: the test page of the payment service was not there, so the tester stopped at the button “Pay”.',
+    runs: [{ command: 'npm test', passed: 212, failed: 0 }, { command: 'npm run e2e', passed: 9, failed: 1 }],
+    checked: ['A customer picks a delivery day from the next five working days.', 'The day stands on the confirmation and on the order page.'],
+    findings: [
+      { kind: 'question', status: 'open', title: 'Should a customer see why a day is missing?', plain: 'The brief does not say whether a skipped holiday gets a word of explanation.', why: 'Only you know what the shop wants.' },
+      { kind: 'improvement', status: 'open', title: 'The day picker could name the weekday', plain: 'The list shows a date without its weekday.', why: 'A customer has to look up which day that is.' },
+      { kind: 'bug', sure: false, status: 'open', title: 'The gift text stood twice in a mail', plain: 'In one of three orders the confirmation mail showed the gift text two times.', why: 'Seen once, so it may be the invented data.' },
+      {
+        kind: 'bug', sure: true, status: 'open', title: 'A holiday on a Monday can still be picked', plain: 'On a Monday that is a holiday, the list still offers that day.', why: 'The shop promises a day on which nobody delivers.',
+        source: 'The steps to click through of DEMO-1.', steps: ['Start the shop with the invented data.', 'Set the date to the Friday before the holiday.', 'Put something in the cart and go to checkout.'],
+        expected: 'The holiday is not offered.', seen: 'The holiday is the first day on the list.', width: 1280, evidence: { screenshot: 'day-picker.png' },
+      },
+    ],
+  },
+  { n: 1, brief: 'returns', asked: null, createdAt: hours(240), commit: sha('c'), model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [] },
+];
+
+const TESTING_DOC = '# Testing\n\nThe tester walks through the shop on this computer, with invented data.\n\n## Start\n`npm run start:demo` opens the shop on a port of its own.\n\n## Screens\nThe shop and the cart, at 1280 and 390 wide.\n\n## Never\nNo real data and no production.\n';
 
 // The invented releases of the demo shop, in test/demo-releases.mjs: its tickets and pull requests are part of the demo's issues and pull requests below.
 const shop = () => (shopReleases ??= demoReleasesData({ repo: REPO, hours, issue, pull }));
@@ -635,6 +686,9 @@ export function demoProject() {
       return { ...pause, stands: at.length ? { kind: 'work', at } : { kind: 'still' }, notes: [], unread: [] };
     },
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
+    // The other projects of the demo have no report.
+    tests: () => ({ next: 3, reports: testReports(), problems: [] }),
+    testShot: (id, n, name) => (id === SHOP.id && n === 2 && name === 'day-picker.png' ? demoShot() : null),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
     attempts: (id) => (id === SHOP.id ? attempts : {}),
@@ -697,6 +751,8 @@ export function demoProject() {
       docs: docsOf(applied()),
       baselines: shopBaselines(),
       releases: shop().releases,
+      testingDoc: true,
+      testing: { path: 'docs/testing.md', url: `https://github.com/${REPO}/blob/main/docs/testing.md`, text: TESTING_DOC },
       isPrivate: true,
       external: {},
       issues: [

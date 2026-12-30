@@ -152,7 +152,7 @@ export async function readFiles({ repo, account }) {
   }
   if (releases?.error || releases?.incomplete) complete = false;
   // Null also when the question failed: `docsUnread` says that.
-  return { readme, map, mapUnread, docs, baselines, docsUnread, conventions: asked?.conventions ?? null, testingDoc: asked?.testingDoc ?? null, releases, releasesUnread, complete };
+  return { readme, map, mapUnread, docs, baselines, docsUnread, conventions: asked?.conventions ?? null, testingDoc: asked?.testingDoc ?? null, testing: asked?.testing ?? null, releases, releasesUnread, complete };
 }
 
 export async function readGitHub({ repo, account }) {

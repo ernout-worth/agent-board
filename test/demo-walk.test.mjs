@@ -123,6 +123,7 @@ const PARTS = {
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
   releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="env"', 'class="hist-rows"')],
+  tests: ['demo', (d, p) => has(p.tests, 'What the tester saw', 'A holiday on a Monday can still be picked', 'How Demo is tested')],
   setup: ['demo', (d, p) => has(p.home, 'data-fold-id="home/setup"', `Set up: ${d.setup.count.there} of ${d.setup.count.of}`, 'Not set up: Language')],
   feedback: ['demo', (d, p) => has(p.tabs, '>Input</a>') && has(p.feedback, escaped(d.feedback.items[0].name), escaped(d.feedback.items.find((x) => x.source === 'user').name))],
   map: ['demo', (d, p) => has(p.specs, 'How Demo works', 'Why it is built this way')],
@@ -415,4 +416,11 @@ test('the card, the row on Home, the row on the overview and the panel give one 
   const would = of('DEMO-13');
   assert.equal(would.report.wouldMerge, true);
   same(would, { card: onBoard(would), panel: pages.demo.tickets[would.id] });
+});
+
+test('the demo gives the screenshot of its report, and no other file of it', async () => {
+  const shot = await fetch('/tests/demo/2/day-picker.png');
+  assert.deepEqual([shot.status, shot.headers.get('content-type')], [200, 'image/png']);
+  assert.equal(Buffer.from(await shot.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+  assert.equal((await fetch('/tests/demo/2/other.png')).status, 404);
 });

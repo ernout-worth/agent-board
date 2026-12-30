@@ -1,8 +1,8 @@
 // The first test through the screens: the demo project opens, and each of its tabs and screens.
 import { expect, test } from '@playwright/test';
 
-// The six tabs, each with the screens of its second row. The demo has no screen Tests yet, so the last tab is "Releases".
-const TABS = [['Home'], ['Context', ['Specs', 'ADR', 'Design system', 'Security']], ['Board', ['Tickets', 'Stories']], ['Input'], ['Designs'], ['Releases']];
+// The six tabs, each with the screens of its second row.
+const TABS = [['Home'], ['Context', ['Specs', 'ADR', 'Design system', 'Security']], ['Board', ['Tickets', 'Stories']], ['Input'], ['Designs'], ['Tests & releases', ['Tests', 'Releases']]];
 
 // Both sizes of playwright.config.mjs run this: wide and 390 wide.
 test('every tab and screen of the demo project opens without an error and without scrolling sideways', async ({ page }) => {
@@ -60,9 +60,9 @@ test('the row of the specs under "Waiting for you" lands on "Still open"', async
 
 test('in a window that gets narrow, and with the keyboard, the whole name of the tab is in view', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/#/demo/releases');
+  await page.goto('/#/demo/tests');
   const tabs = page.getByRole('navigation', { name: 'Views' });
-  const last = tabs.getByRole('link', { name: 'Releases' });
+  const last = tabs.getByRole('link', { name: 'Tests & releases' });
   await expect(last).toHaveAttribute('aria-current', 'page');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(last).toBeInViewport({ ratio: 1 });
@@ -77,7 +77,7 @@ test('in a window that gets narrow, and with the keyboard, the whole name of the
   await tabs.evaluate((row) => (row.scrollLeft = 0));
   const [row, cut] = [await tabs.boundingBox(), await last.boundingBox()];
   await page.mouse.click(row.x + row.width - 3, cut.y + cut.height / 2);
-  await expect(page).toHaveURL(/#\/demo\/releases$/);
+  await expect(page).toHaveURL(/#\/demo\/tests$/);
 
   await page.goto('/#/demo/designs');
   await expect(designs).toHaveAttribute('aria-current', 'page');
