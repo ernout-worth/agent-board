@@ -39,7 +39,7 @@ A page that is still open goes along with a new version of the board. The server
 
 ## Home
 
-Every project opens on Home: what waits for you, how far each epic is, who of the team has the turn ("With the team": one row per brief or ticket, at most three per role, and a choice you answered that the lead has not handled yet) and what is good to start next. The line of an epic is its first paragraph. Briefs, plans and the whole README are below it, folded. A project that has no tickets yet shows its steps and its brief instead. At the foot of Home stands "How the work flows", folded: one picture of how the parts of this project feed each other, with a link to each.
+Every project opens on Home: what waits for you, how far each epic is, who of the team has the turn ("With the team": one row per brief or ticket, at most three per role, and a choice you answered that the lead has not handled yet) and what is good to start next. The line of an epic is its first paragraph. Briefs, plans and the whole README are below it, folded. A project that has no tickets yet shows its steps and its brief instead. Near the foot of Home stands a folded line such as "Set up: 4 of 6": what the project has set up, what comes later and what it doesn't have, each with what it gives. Nothing there counts as waiting for you. At the foot of Home stands "How the work flows", folded: one picture of how the parts of this project feed each other, with a link to each.
 
 What the project is, and its story, are under **Context, Specs**: the first paragraph of the README on GitHub's default branch and, folded, the part "## The story" of the brief or of the README.
 
@@ -250,6 +250,8 @@ They are saved per project in `data/<project>/auto-merge/switch.json`. Only the 
 The icon in the tab of the open project, right after its name (two bars while it plays), puts that project on pause; while it is on pause the icon is a triangle, **Play**, which lets it go on. Overview has a button **Pause** or **Play** per project. Neither asks a question first, nothing is asked of GitHub, and the switches stay as they were.
 
 - **From Pause on** nothing new starts. `node team.mjs start` refuses every role, `watch` hands out nothing of the project (it says so once and keeps running, and other projects go on), and auto-fix sends nothing back: a card that would go back stays in "Your review" and says it goes after Play. What an agent is doing at that moment it finishes.
+- **The agents:** every role runs `node team.mjs next <project> "<what it does next>"` before each step ([team/pause.md](team/pause.md)). On pause it ends with 1 and leaves a note, so an agent finishes its step, saves it and waits. The line under the tabs and `status` say who is **finishing** their step, that the project **stands still** (nobody is at work), or that the board **can't tell** (the sessions could not be read, or one went silent without ending its turn). The board sees only sessions of Claude desktop on this computer.
+- **After Play** `watch` gives the lead one request with every note; the lead sends each agent on and runs the command under `after` (`node team.mjs play-taken <project> <time of the Play>`). Until then the page says what to paste when no chat with the lead is open.
 - **What goes on:** every click of yours, merging included, taking over a finished review report, and the clock that writes down the times. What you choose is kept and reaches the lead after Play, each choice once. "No lead has picked this up" does not show on pause, and its ten minutes count from Play.
 - **The line** under the tabs says since when, what it means, which switches wait too, and whether something is wrong with the file.
 - **The file** is `data/<project>/auto-merge/pause.json`, `{ paused, changedAt }`. Only the page changes it. The server reads it at the start and keeps the state itself. **In doubt the project is on pause:** a file that is there and can't be read or is not right, or one that is changed or removed while the board runs (then it is saved again). No file means it plays. Pause counts at once, also when it can't be saved (the page then says the team can't see it yet, and why); Play only counts once it is saved.
@@ -275,7 +277,7 @@ The icon in the tab of the open project, right after its name (two bars while it
 - **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
 - **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
-- **Pause and play:** `data/<project>/auto-merge/pause.json`. See [Pause and play](#pause-and-play).
+- **Pause and play:** `data/<project>/auto-merge/pause.json`, the notes of the agents that wait in `data/<project>/waiting-for-play/`, and the Play the lead has taken in `data/<project>/play-taken.json`. See [Pause and play](#pause-and-play).
 - **Minor findings with their own ticket:** `data/<project>/own-tickets/`. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 

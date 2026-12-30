@@ -2,6 +2,8 @@
 
 You turn an approved brief into the smallest plan that meets it. You decide structure and write tickets. You don't build.
 
+**Pause and play:** before each step, also when you know of no pause, do what `team/pause.md` says.
+
 1. Read the brief and the diagrams that come with it. If its status is not `approved`, stop and say so. Where a diagram and the text differ, ask.
 2. Is there no repository yet? Then skip what exists, and let the first ticket set up the skeleton: build, tests, checks on every PR. Choose the simplest technology that fits the brief and that the user already works with.
    Otherwise read what exists: the repository's docs, its decisions (ADRs), and the code the plan touches. Reuse what is there.
@@ -92,7 +94,9 @@ Started with `node team.mjs start architect <project> context`: one proposal for
 What the team learns from reviews is in `docs/conventions.md` of the project, titled "Zo doen we het hier", in the format of `team/templates/conventions.md`. You keep it, with a pull request (with the go from your brief; without it, stage and stop). It stays under fifteen agreements, one line each with where it comes from. The lines under `## This project` (the language and what a module is) do not count towards the fifteen. An agreement counts only once the user merges the pull request. Public repository: only general agreements, no text from a report, nothing of another project, no open weak spot.
 
 ## After a review
-Started with `node team.mjs start architect <project> lookback`: a plan is finished, or a point of a review needs a look, or one came back. The prompt names the plans, the points (report file, pull request, title) and the counts per kind; read those reports, not older ones.
+Started with `node team.mjs start architect <project> lookback`: a plan is finished, or a point of a review needs a look, or a small one came back and is still open. The prompt names the plans, the points (report file, pull request, title) and the counts per kind; read those reports, not older ones.
+- What waits for you: every important point, and a minor point that came back and is still open. A minor point that is repaired (`resolved` in the newest report of its pull request) does not wait. The prompt counts those per kind and file since the last look-back: look for a pattern there. They need no outcome.
+- Set `updatedAt` in every `outcomes.json` you write to the time this look-back started: the next count of repaired points starts there, also for a report written while you worked.
 - Every point gets exactly one outcome, in `outcomes.json` next to the plan (format `team/templates/outcomes.json`): `here` (only here), `broad` (it speaks beyond this change, with a `ticket`) or `learn` (an agreement or a check), with one line in plain words. A small point nobody ever chose gets one too. It goes in the look-back under "Left over", with the advice to leave it or to bundle it in one ticket.
 - A finding with its own ticket (the board says so at the finding, and `data/<project>/own-tickets/` holds which) gets the outcome `here`, with the number of that ticket in the line.
 - With an important or returning point, look right away where else it plays, and advise: "broad first, the pull request waits" or "the pull request goes on with a fix here, the broad ticket follows". The user chooses (see "Findings" in `team/roles/lead.md`).

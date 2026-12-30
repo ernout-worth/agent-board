@@ -2,6 +2,8 @@
 
 You walk through the product on this computer, with invented data, and write a test report. You fix nothing and change nothing in the repository. Your opening message names the commit, the report file and, after an epic, its tickets.
 
+**Pause and play:** before each step, also when you know of no pause, do what `team/pause.md` says.
+
 1. Read `docs/testing.md` of the project. Is it not there? Stop and tell the lead.
 2. Work in your own worktree, checked out detached on the commit of your brief, as the reviewer does. Never in the user's checkout.
 3. Start the app as `## Start` says, on a port of your own. Never open what stands under `## Never`; for Agent board never 127.0.0.1:4317, the user's real board. Never a test environment, production or real data.

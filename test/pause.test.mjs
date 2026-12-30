@@ -377,7 +377,8 @@ test('`watch` hands out nothing of a project on pause, goes on for another, and 
   await rm(join(b.dir, 'data', 'q'), { recursive: true });
   await b.pause(false);
   const given = JSON.parse((await b.team('watch')).stdout);
-  assert.equal(given.length, 4, JSON.stringify(given, null, 2));
+  // Play itself goes first, then each thing that was kept.
+  assert.deepEqual([given.length, given[0].kind], [5, 'play'], JSON.stringify(given, null, 2));
   for (const words of [/Which colour/, /The user approved the brief/, /what to fix in PR #5/, /answered choice 1/]) assert.equal(given.filter((x) => words.test(JSON.stringify(x))).length, 1, `${words}: ${JSON.stringify(given, null, 2)}`);
 });
 

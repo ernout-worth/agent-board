@@ -138,6 +138,8 @@ Below the tiles is **The story**: what it will be like, told as a short story. R
 
 At the top you see which stage you are in, and the one thing to do now.
 
+When its tickets are there, a brief leaves the column **Brief**: you follow the work in its epic, and **Brief** at the epic's name on Board, or in an opened ticket, opens it, also when everything is done.
+
 An opened brief starts with a line **Now**: who has the turn on it, and whether something about it or its tickets waits for you. There the questions stand under **Questions about this brief**, and the folded row of a brief or a plan on Home says the same in a few words.
 
 Is something in the brief that you never decided? Tell the lead. It belongs under "Still open".
@@ -162,7 +164,7 @@ You can also ask the lead to make one: "Draw this as a process". It stays under 
 
 **The lead asks what the project needs.** Who is in the team and in which language, once you approve the brief; what a module is, designs and a prototype, once there is a repository; and where it runs, after the first finished epic. One question at a time, with advice. Answer "later" and it comes back at the next moment; "not needed" is fine too. You may skip all of it. With a project that already has tickets and never got these questions, it only asks when you ask it to: type `/team K7QF set up`.
 
-That's the start. Home now shows what waits for you, how far each epic is, and under **With the team** who has the turn on what. Nothing there asks anything of you. What the project is, and its story, are under **Context, Specs**. Where each ticket is, you see on the Board. At the foot of Home, **How the work flows** unfolds into one picture of the cycle, with a link to each part and a mark where you decide.
+That's the start. Home now shows what waits for you, how far each epic is, and under **With the team** who has the turn on what. Nothing there asks anything of you. What the project is, and its story, are under **Context, Specs**. Where each ticket is, you see on the Board. Near the foot of Home, a folded line such as **Set up: 4 of 6** shows what your project has set up and what you could still add. Nothing there waits for you: copy its line for the lead when you want to arrange something. At the foot of Home, **How the work flows** unfolds into one picture of the cycle, with a link to each part and a mark where you decide.
 
 ## Add a project that already exists
 
@@ -206,7 +208,7 @@ Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or 
 
 In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** still says **Coming later**, so merging stays your click. In the demo you can turn it on and see what it will do: a card in that column then says **Goes by itself** or **Held**. **Held** means the board leaves that merge to you, and the ticket says why, above **Your decision**: for example an open question, also one you answered, or a ticket that is sensitive or doesn't say whether it is. The merge button keeps working as always.
 
-With **Pause**, the two bars in the tab of the open project or the button on Overview, you stop a project: from then on nothing new starts there and the board sends nothing back by itself, while what an agent is doing it finishes. What you choose is kept, and you can still merge. **Play**, the triangle in the same place, lets everything go on with the switches as they stood, and only you press these two buttons.
+With **Pause**, the two bars in the tab of the open project or the button on Overview, you stop a project: from then on nothing new starts there and the board sends nothing back by itself, while what an agent is doing it finishes. What you choose is kept, and you can still merge. Under the tabs you see who is **finishing** their step, and then that the project **stands still**: nobody is at work. **Can't tell** means the board does not know. It only sees sessions on this computer. **Play**, the triangle in the same place, lets everything go on with the switches as they stood, and only you press these two buttons.
 
 A pull request in review can say “waits on” a ticket, on Home, on Overview, on the card and above your choices in the ticket. It means the team wants that other ticket merged first, because the finding is best fixed in the whole solution. The merge button stays on: you decide whether to wait, and you tell the lead when to go on.
 

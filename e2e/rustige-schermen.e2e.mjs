@@ -201,7 +201,7 @@ test('a brief that waits for you starts with "Now", and its link brings you to t
 
 test('a brief whose tickets are being made says nothing waits, how far they are, and that no question is open on the text', async ({ page }) => {
   await page.goto('/#/demo/home');
-  const brief = page.locator('.home > details.doc', { has: page.locator('summary', { hasText: 'Newsletter' }) });
+  const brief = page.locator('.home > details.doc', { has: page.locator('summary', { hasText: 'Brief: Newsletter' }) });
   await brief.locator(':scope > summary').click();
   await expect(brief.locator('.brief-now')).toContainText('Nothing waits for you. 1 of 2 tickets of its plan are done');
   await expect(brief.locator('section', { hasText: 'Questions about this brief' })).toContainText('None open. This is only about the text of the brief.');

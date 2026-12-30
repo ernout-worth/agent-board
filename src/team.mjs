@@ -10,6 +10,7 @@ import { NO_KIND, WINDOW } from './review-stats.mjs';
 import { allOpenOf } from '../public/review.js';
 import { ownTicketText } from '../public/own-tickets.js';
 import { clickThrough } from './releases.mjs';
+import { standsText } from '../public/pause.js';
 import { sinceText, switchText } from '../public/shared.js';
 import { arrangeOf } from './setup-points.mjs';
 import { answersAlong, prsOf, requestState } from './requests.mjs';
@@ -126,7 +127,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   const bundle = target.cards ? bundleToBuild(target.cards) : null;
   const card = bundle ? bundle[0] : target.card;
   const name = card && keyed(card);
-  const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, '', LANGUAGE_LINE, ''];
+  const lines = [`You are the ${role} for ${project.name} (${project.repo ? `\`${project.repo}\`` : 'no repository yet'}). Read these first and follow them:`, `- \`${boardDir}/team/rules.md\``, `- \`${boardDir}/team/roles/${role}.md\``, `- \`${boardDir}/team/pause.md\`: before each step, run \`node "${boardDir}/team.mjs" next ${project.id} "<what you do next>"\``, '', LANGUAGE_LINE, ''];
   let title;
   const { storiesJob } = target;
 
@@ -738,16 +739,29 @@ function securityRow(c) {
   return ` ${wait}: the security specialist ${where}.`;
 }
 
+/** What the lead does about a brief without its line "Epic:" (AB-198): write it, or see why the board can't tell which it is. */
+function forgottenRow({ name, path, epic, epics }) {
+  if (epic) return `${name}: all its tickets are in epic #${epic}. Write the line "Epic: #${epic}" in ${path}`;
+  const numbers = epics.filter((n) => n != null).map((n) => `#${n}`);
+  const why = !numbers.length ? 'its tickets are in no epic'
+    : epics.includes(null) ? `some of its tickets are in epic ${numbers.join(' and ')} and others in none`
+    : `its tickets are in epics ${numbers.join(' and ')}`;
+  return `${name}: ${why}, so the board guesses nothing and the brief stays in Brief. Settle the epic and write the line "Epic: #n" in ${path}`;
+}
+
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, pause = null, pauseSaid = false, now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, pause = null, pauseSaid = false, forgotten = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
+  if (pause?.stands) out.push(standsText(pause.stands));
   // Only shown here: the user sets the switches on the board, and no command does.
   if (auto) out.push(`${switchText('fix', auto.fix, now)}\n${switchText('merge', auto.merge, now)}`, ...(auto.notice ? [auto.notice] : []));
   const add = (head, rows, max = 12) => {
     if (rows.length) out.push('', `## ${head}`, ...rows.slice(0, max).map((r) => `- ${r}`), ...(rows.length > max ? [`- and ${rows.length - max} more`] : []));
   };
+  add('Waits to go on after the pause', (pause?.notes ?? []).map((n) => `${n.title ?? n.session}: ${n.step}`));
+  add('Could not be read', pause?.unread ?? []);
   add('Mistakes in the specs map', (mapProblems ?? []).map(mistakeLine));
   const active = cards.filter((c) => c.column !== 'done');
   // One pull request is one row, with every ticket of its bundle.
@@ -776,13 +790,16 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   ]);
   add('Advice to wait that goes round, so it counts for none of them. End one: node team.mjs wait <project> <PR number> off', adviceRound);
   add('Advised to wait, not asked of the user yet', rows(active.filter((c) => waitsLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)}${merges(c)} ${c.pr.url}`));
-  add('Brief with the lead, not waiting for the user', active.filter(leads).map((c) => {
+  // One that stays because the board can't pick its epic has tickets already: it is said below, with why.
+  const unsure = new Set(forgotten.filter((f) => !f.epic).map((f) => `brief-${f.slug}`));
+  add('Brief with the lead, not waiting for the user', active.filter((c) => leads(c) && !unsure.has(c.id)).map((c) => {
     const b = briefs.find((x) => `brief-${x.slug}` === c.id);
     const approved = !b || briefState(b).kind === 'approved';
     // A session that is on it comes first: then nobody starts a second one.
     const onIt = withRoleText(c);
     return `${label(c)}: ${onIt ?? (approved ? 'approved by the user, it has no tickets yet: the architect can start' : briefWaitsFor(b))}`;
   }));
+  add('Tickets of a brief are on GitHub, and the brief has no line "Epic: #n"', forgotten.map(forgottenRow));
   add('Choices on the board, waiting for the user', choices);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
   add('Set up: ask the user now, one question at a time ("What a project needs" in team/roles/lead.md)', (setup?.ask ?? []).map((p) => `${named(p)}: ${p.ask}`));
@@ -876,6 +893,7 @@ function lookbackLines({ lines, project, boardDir, waiting, stats, briefs }) {
     'Points without an outcome:',
     ...(waiting.points.length ? waiting.points.map((p) => `- PR #${p.pr} (https://github.com/${project.repo}/pull/${p.pr}), ${p.report} report \`${data}/reviews/${PR_FILE(p.pr, p.report)}\`, "${p.title}": ${[p.important && 'important', p.comesBack && `came back (${kindLabel(p.kind)} in ${p.file}, also in PR ${p.earlier.map((n) => `#${n}`).join(', ')})`].filter(Boolean).join('; ')}. ${p.plan ? `Its outcome goes in the plan ${p.plan}.` : 'There is no plan to put it in: tell the lead.'}`) : ['- none']),
     '',
+    ...(waiting.repaired?.length ? ['Small points repaired since the last look-back, per kind and file. They need no outcome; look for a pattern:', ...waiting.repaired.map((r) => `- ${kindLabel(r.kind) ?? 'No kind'} in ${r.file ?? 'no file'}: ${r.count}`), ''] : []),
     'Points per kind, in the last pull requests (and in the ten before):',
     ...(stats?.kinds?.length ? stats.kinds.map((k) => `- ${kindLabel(k.kind) ?? 'No kind'}: ${k.last.points} in ${k.last.prs} pull requests (before: ${k.before.points} in ${k.before.prs})${k.comesBack ? ', comes back' : ''}`) : ['- no reports yet']),
     '',

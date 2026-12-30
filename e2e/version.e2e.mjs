@@ -93,7 +93,7 @@ test('a board that has to be restarted says so, and the page stays', async ({ pa
 async function ownBoard() {
   const dir = await mkdtemp(join(tmpdir(), 'board-back-'));
   const root = fileURLToPath(new URL('..', import.meta.url));
-  for (const f of ['server.mjs', 'src', 'public', 'test', 'GUIDE.md']) await cp(join(root, f), join(dir, f), { recursive: true });
+  for (const f of ['server.mjs', 'src', 'public', 'test', 'GUIDE.md', 'team/settings.json']) await cp(join(root, f), join(dir, f), { recursive: true });
   const port = await freePort();
   let server;
   const start = () => new Promise((resolve, reject) => {

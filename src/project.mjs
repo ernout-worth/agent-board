@@ -1,8 +1,8 @@
 // Reads everything about one project and turns it into a board. Used by the server and by team.mjs.
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildBoard, externalRefs } from './board.mjs';
-import { readExternal, readDocsAndFolder, readMapFile, readMapFolder, readReadme, readReleases, readRepo, readTestingDoc } from './github.mjs';
+import { buildBoard, externalRefs, withFoundEpics } from './board.mjs';
+import { readExternal, readDocsAndFolder, readMapFile, readMapFolder, readReadme, readReleases, readRepo } from './github.mjs';
 import { piecesOf, withPieces } from './map-files.mjs';
 import { readAnswers, readApprovals } from './answers.mjs';
 import { brokenFixes, readFixes } from './fixes.mjs';
@@ -10,7 +10,7 @@ import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests, requestsOnPage } from './requests.mjs';
 import { readChoiceFiles } from './choices.mjs';
 import { readIdeaRequests } from './idea-requests.mjs';
-import { readPause } from './pause.mjs';
+import { pauseWithTeam, readPause } from './pause.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
 import { readDesigns, withDesigner } from './designs.mjs';
 import { readPlans } from './start.mjs';
@@ -114,7 +114,7 @@ export async function readFiles({ repo, account }) {
   }
   if (releases?.error || releases?.incomplete) complete = false;
   // Null also when the question failed: `docsUnread` says that.
-  return { readme, map, mapUnread, docs, baselines, docsUnread, conventions: asked?.conventions ?? null, releases, releasesUnread, complete };
+  return { readme, map, mapUnread, docs, baselines, docsUnread, conventions: asked?.conventions ?? null, testingDoc: asked?.testingDoc ?? null, releases, releasesUnread, complete };
 }
 
 export async function readGitHub({ repo, account }) {
@@ -137,7 +137,7 @@ export async function readLocal(project, root, projects = [project]) {
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...outcomes, ...waitNotices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices], waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices], waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 /**
@@ -164,8 +164,8 @@ export async function buildWithReports({ project, root, gh, local, take = true }
   return build({ atReview: taken.atReview });
 }
 
-export async function readProject(project, root, { setup = false } = {}) {
-  const [gh, local, auto, pause] = await Promise.all([readGitHub(project), readLocal(project, root), readSwitches(root, project.id), readPause(root, project.id)]);
+export async function readProject(project, root, { setup = false, projects } = {}) {
+  const [gh, local, auto, pause] = await Promise.all([readGitHub(project), readLocal(project, root, projects), readSwitches(root, project.id), readPause(root, project.id)]);
   const board = await buildWithReports({ project, root, gh, local });
   const blocked = local.problems.length > 0 || !local.found;
   const fixing = await autoFix(board.cards, { project, root, on: auto.fix.on, fixes: local.fixes, blocked, pause });
@@ -174,27 +174,32 @@ export async function readProject(project, root, { setup = false } = {}) {
   const circles = holdWaits(board.cards, local.waits);
   const adviceRound = circles.map((circle) => circle.text);
   setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases: gh.releases, releasesUnread: gh.releasesUnread, waitsUnread: local.waitsUnread, circles, blocked });
+  const briefs = withFoundEpics(local.briefs, board.forgotten);
   // What waits for the architect's look-back; what could not be read is said, not left out.
-  const architect = waitingForArchitect({ cards: board.cards, briefs: local.briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: local.architectUnread });
+  const architect = waitingForArchitect({ cards: board.cards, briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: local.architectUnread });
   local.problems.push(...attemptNotices);
-  let tester = testerWaiting({ project: project.id, cards: board.cards, briefs: local.briefs, plans: local.plans, tests: local.tests });
+  let tester = testerWaiting({ project: project.id, cards: board.cards, briefs, plans: local.plans, tests: local.tests });
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];
   const shownMap = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
   // Only for `open` and `status`: what the lead asks the user now. `local` has the designs already, so nothing more is read from GitHub.
   const asking = setup ? await askingOf({ project, root, gh, briefs: local.briefs, board }) : null;
-  return { ...(asking && { setup: asking }), ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause, securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs: local.briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  return { ...(asking && { setup: asking }), ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */
-async function findsDesigns(project, root) {
-  const { designs, notices } = await readDesigns(designPlaces(project, root));
+const findsDesigns = async (project, root) => designsFact(project, root, await readDesigns(designPlaces(project, root)));
+
+async function designsFact(project, root, { designs, notices }) {
   if (designs.length) return true;
   if (notices.length) return { unread: notices.join(' ') };
   // A project folder that is not there says nothing about the designs in it.
   if (project.designs && !(await stat(dirOf(project, root)).then(() => true, () => false))) return { unread: `The project folder ${dirOf(project, root)} is not there, so its designs could not be read.` };
   return false;
 }
+
+/** Why GitHub gave nothing, as one line that says so. */
+const notRead = (why) => (why.startsWith('GitHub could not be read') ? why : `GitHub could not be read: ${why}`);
 
 /** What a project has set up: every point with where it stands, the count, and `reached`, the moment it has come to. Reads only; nothing is saved. */
 export async function readSetup(project, root) {
@@ -204,35 +209,42 @@ export async function readSetup(project, root) {
     gh = await readGitHub(project);
   } catch (e) {
     if (!isGitHubTrouble(e)) throw e;
-    const why = (e.stderr || e.message).trim().split('\n').pop();
-    githubUnread = why.startsWith('GitHub could not be read') ? why : `GitHub could not be read: ${why}`;
+    githubUnread = notRead((e.stderr || e.message).trim().split('\n').pop());
   }
   const [briefs, designs] = await Promise.all([readBriefs(join(root, 'data', project.id, 'briefs')), findsDesigns(project, root)]);
-  // Whether docs/testing.md is on the default branch: true, false, or null when GitHub did not say.
-  let testingDoc = githubUnread ? null : false;
-  if (gh && project.repo) {
-    try {
-      testingDoc = await readTestingDoc(project.repo, project.account);
-    } catch (e) {
-      if (!isGitHubTrouble(e)) throw e;
-      testingDoc = null;
-    }
-  }
   const board = gh && buildBoard({ repo: project.repo ?? '', ...gh, sessions: [], reports: {} });
-  return setupFrom({ project, root, gh, githubUnread, briefs, designs, testingDoc, board });
+  return setupFrom({ project, root, gh, githubUnread, briefs, designs, board });
 }
 
-/** `open` and `status`: the count, what to ask now and what was agreed but is not there. docs/testing.md only adds a note, so it is not read. */
+/**
+ * The same for the page of a project, from what the server has read already. `gh` is null when nothing of GitHub was read,
+ * and `error` says why. `saved` stands in for the answers in data/, for the demo.
+ */
+export async function setupOfPage({ project, root, gh, error, briefs, designs, board, saved }) {
+  const githubUnread = gh ? null : notRead(error ?? 'nothing of this project has been read yet');
+  let found;
+  try {
+    found = await setupFrom({ project, root, gh, githubUnread, briefs, designs, board: gh ? board : null, saved });
+  } catch (e) {
+    // The one file read here that can stop it: a fold at the foot of Home never takes the page with it.
+    if (e.code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e;
+    return { setup: null, notice: `The board could not read team/settings.json, so Home does not show what is set up: ${e.message}` };
+  }
+  const { points, count } = found;
+  return { setup: { points: points.map(({ id, name, gives, moment, state, note }) => ({ id, name, gives, moment, state, ...(note && { note }) })), count } };
+}
+
+/** `open` and `status`: the count, what to ask now and what was agreed but is not there. docs/testing.md only adds a note. */
 async function askingOf({ project, root, gh, briefs, board }) {
   const designs = await findsDesigns(project, root);
-  const { points, count, answers, broken, reached } = await setupFrom({ project, root, gh, githubUnread: null, briefs, designs, testingDoc: null, board });
+  const { points, count, answers, broken, reached } = await setupFrom({ project, root, gh, githubUnread: null, briefs, designs, board });
   const hasTickets = board.cards.some((c) => c.number != null);
   return { count, ask: toAsk({ points, answers, reached, hasTickets }), agreed: points.filter((p) => p.state === 'agreed'), broken: Object.values(broken) };
 }
 
 /** The setup of a project from what was read. `board` is null when GitHub did not say. */
-async function setupFrom({ project, root, gh, githubUnread, briefs, designs, testingDoc, board }) {
-  const [{ answers, broken }, settings] = await Promise.all([readSetupAnswers(root, project.id), readSettings(root)]);
+async function setupFrom({ project, root, gh, githubUnread, briefs, designs, board, saved }) {
+  const [{ answers, broken }, settings] = await Promise.all([saved ?? readSetupAnswers(root, project.id), readSettings(root)]);
   const finished = Boolean(board?.epics.some((e) => {
     const tickets = board.cards.filter((c) => c.epic === e.number);
     return tickets.length && tickets.every((c) => c.column === 'done');
@@ -245,7 +257,8 @@ async function setupFrom({ project, root, gh, githubUnread, briefs, designs, tes
   const facts = {
     // The roles that are on for this project.
     roles: Object.keys(settings.roles).filter((r) => roleOn(project, r, settings)),
-    testingDoc,
+    // Whether docs/testing.md is on the default branch: true, false, or null when GitHub did not say.
+    testingDoc: docsUnread ? null : Boolean(gh.testingDoc),
     hasRepo: Boolean(project.repo),
     isPrivate: gh?.isPrivate,
     prototype: project.prototype,
