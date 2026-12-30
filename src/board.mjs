@@ -111,14 +111,20 @@ export function keysInTitle(title = '') {
   return keys;
 }
 
-/** Sessions that belong to a ticket: same branch as its PR, or its key in the title or branch. */
-export function matchSessions(sessions, { key, number, branches }) {
+/** `read`, asked once for each session. For one build only: a session can get another title at any moment, so nothing is kept longer. */
+const oncePer = (read) => {
+  const seen = new Map();
+  return (s) => (seen.has(s) ? seen : seen.set(s, read(s))).get(s);
+};
+
+/** Sessions that belong to a ticket: same branch as its PR, or its key in the title or branch. `keysOf` gives the keys of a title. */
+export function matchSessions(sessions, { key, number, branches }, keysOf = (s) => keysInTitle(s.title)) {
   const keyRe = key ? new RegExp(`(^|[^a-z0-9])${escapeRe(key)}(?![0-9])`, 'i') : null;
   const issueRe = new RegExp(`(^|/)issue-${number}(?![0-9])`, 'i');
   return sessions
     .filter((s) => {
       if (s.branch && branches.includes(s.branch)) return true;
-      if (keyRe && (keysInTitle(s.title).has(key.toUpperCase()) || keyRe.test(s.branch ?? ''))) return true;
+      if (keyRe && (keysOf(s).has(key.toUpperCase()) || keyRe.test(s.branch ?? ''))) return true;
       return number != null && issueRe.test(s.branch ?? '');
     })
     .sort((a, b) => b.lastActivityAt - a.lastActivityAt);
@@ -229,10 +235,29 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
     ...(pr && fromReviewer[pr.number] && { reportFromReviewer: true }),
     ...(pr && fromSpecialist[pr.number] && { securityFromSpecialist: true }),
   });
-  const sessions = all.filter((s) => !reviewedPr(s) && !securityPr(s));
+  // Each title is read once per build, however many tickets there are (AB-256): what it says is looked up from here.
+  const roles = new Map(all.map((s) => [s, roleOf(s)]));
+  const keysOf = oncePer((s) => keysInTitle(s.title));
+  const startKeysOf = oncePer((s) => startKeys(s.title));
+  const sessions = all.filter((s) => !['review', 'securityReview'].includes(roles.get(s).job));
+  // A brief's turn is only ever that of a designer or an architect (src/turns.mjs), so it gets no other sessions to read.
+  const drawing = all.filter((s) => ['designer', 'architect'].includes(roles.get(s).role));
+  /** pull request -> its sessions of one job, the one last active first. */
+  const byPull = (job) => {
+    const found = new Map();
+    for (const s of all) {
+      const { job: its, about: at } = roles.get(s);
+      if (its === job) found.set(at.pr, [...(found.get(at.pr) ?? []), s]);
+    }
+    for (const list of found.values()) list.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+    return found;
+  };
+  const reviewing = byPull('review');
+  const securing = byPull('securityReview');
   const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
-  const reviewersOf = (pr) => all.filter((s) => pr && reviewedPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
-  const securityOf = (pr) => all.filter((s) => pr && securityPr(s) === pr.number).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+  // Each card gets a list of its own.
+  const reviewersOf = (pr) => [...(reviewing.get(pr?.number) ?? [])];
+  const securityOf = (pr) => [...(securing.get(pr?.number) ?? [])];
   const byNumber = new Map(issues.map((i) => [i.number, i]));
   const stateOf = (d) => {
     const here = !d.repo || d.repo.toLowerCase() === repo.toLowerCase();
@@ -293,7 +318,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       const key = keyOf(issue);
       const mine = prsFor(issue.number);
       const pr = mine[0] ?? null;
-      const own = matchSessions(sessions, { key, number: issue.number, branches: mine.map((p) => p.branch) });
+      const own = matchSessions(sessions, { key, number: issue.number, branches: mine.map((p) => p.branch) }, keysOf);
       const report = pr ? reports[pr.number] ?? null : null;
       const dependsOn = parseDependencies(issue.body).map(describe);
       // Every issue the pull request belongs to counts, also one that has no card or shows a newer pull request.
@@ -347,7 +372,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   for (const pr of prs.filter((p) => !ticketsOf.get(p).length)) {
     if (pr.state === 'CLOSED') continue;
     const { key, name } = splitTitle(pr.title);
-    const own = matchSessions(sessions, { key: null, number: null, branches: [pr.branch] });
+    const own = matchSessions(sessions, { key: null, number: null, branches: [pr.branch] }, keysOf);
     const report = reports[pr.number] ?? null;
     const securityReview = securityFor(pr, false);
     cards.push({
@@ -390,12 +415,12 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       dependsOn: [], waitsOn: [], movedAt: b.updatedAt, pr: null, otherPrs: [], sessions: [], reviewers: [], report: null, reportCurrent: false, reviewAnswers: [], outcomes: [],
       sensitive: false, securityReport: null, securityCurrent: false, securitySessions: [], brief: { status: b.status, path: b.path },
       // Only what the lead has not handled counts: the rest is in the brief itself.
-      turn: briefTurn({ ...b, answers: (answers[b.slug] ?? []).filter((a) => a.status === 'new'), approval: approvals[b.slug]?.status === 'new' ? approvals[b.slug] : null }, { sessions: all, planned: plans.some((p) => p.slug === b.slug), read: found, now }),
+      turn: briefTurn({ ...b, answers: (answers[b.slug] ?? []).filter((a) => a.status === 'new'), approval: approvals[b.slug]?.status === 'new' ? approvals[b.slug] : null }, { sessions: drawing, planned: plans.some((p) => p.slug === b.slug), read: found, now }),
     });
   }
 
   dropRequestCards(cards);
-  holdTogether(cards);
+  holdTogether(cards, startKeysOf);
   // A brief has its turn already. A card of an issue with the label `brief` and no brief file gets none named.
   for (const card of cards) card.turn ??= ticketTurn(card, { read: found });
 
@@ -455,12 +480,12 @@ function dropRequestCards(cards) {
  * they are: its tickets. Before there is one, the coder's session does: its title starts with the keys of the tickets.
  * What one of them waits on within the bundle is nothing to wait for; what one waits on outside it, holds them all.
  */
-function holdTogether(cards) {
+function holdTogether(cards, startKeysOf) {
   const builtBy = (card) => {
     if (card.pr && card.pr.state !== 'CLOSED') return `pr-${card.pr.number}`;
     // The newest session that is named after this ticket: one started for it alone takes it out of the bundle.
-    const session = card.key && card.sessions.find((s) => !s.isArchived && startKeys(s.title).has(card.key.toUpperCase()));
-    const n = session ? startKeys(session.title).size : 0;
+    const session = card.key && card.sessions.find((s) => !s.isArchived && startKeysOf(s).has(card.key.toUpperCase()));
+    const n = session ? startKeysOf(session).size : 0;
     return n > 1 && n <= BUNDLE_MAX ? session.id : null;
   };
   const bundles = new Map();
