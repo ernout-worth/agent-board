@@ -134,7 +134,8 @@ async function quietBoard(t) {
 
 // How a test run of its own starts each kind of program. `program` is what it started.
 const STARTS = {
-  spawnWatch: (dir) => `const program = ports.spawnWatch(['demo'], { cwd: ${JSON.stringify(dir)} });`,
+  // Also with an input the caller would close: then `watch` would end at once.
+  spawnWatch: (dir) => `const program = ports.spawnWatch(['demo'], { cwd: ${JSON.stringify(dir)}, stdio: ['ignore', 'pipe', 'pipe'] });`,
   runWatch: (dir) => `const program = ports.runWatch(['demo'], { cwd: ${JSON.stringify(dir)} }).child;`,
   startDemo: () => 'const { server: program } = await ports.startDemo();',
 };
