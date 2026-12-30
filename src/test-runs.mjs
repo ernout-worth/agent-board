@@ -75,7 +75,17 @@ export async function readRuns(root, id, deps) {
     unread,
   });
   const runs = [];
-  for (const { name, value } of found) runs.push({ ...value, name, project: id, state: await stateOf(value, deps) });
+  for (const { name, value } of found) {
+    let record = value;
+    let state = await stateOf(record, deps);
+    if (state === 'cut' && record.state !== 'cut') {
+      // It may have written its end and gone between the reading and the asking: its own word counts.
+      record = await readJsonFile(join(runsDir(root, id), name), { check: (v) => (isRecord(v) ? null : 'no'), unread: [] });
+      if (!record) continue;
+      if (record.state === 'ended' || record.state === 'cut') state = record.state;
+    }
+    runs.push({ ...record, name, project: id, state });
+  }
   runs.sort((a, b) => a.askedAt.localeCompare(b.askedAt) || a.name.localeCompare(b.name));
   return { runs, unread };
 }
@@ -152,7 +162,8 @@ export async function locked(root, me, work, deps) {
   try {
     return { value: await work() };
   } finally {
-    await saveJson(mine, { free: true });
+    // Left as it is, it would hold the queue for as long as this program runs.
+    await saveJson(mine, { free: true }).catch(() => unlink(mine).catch(() => {}));
   }
 }
 
@@ -187,7 +198,7 @@ const clock = () => new Date().toTimeString().slice(0, 8);
  * the command. `signals` is where it hears that it has to stop.
  */
 export async function takeTurn({ root, project, ticket, command, cwd, light = false, max = 1, session = null, say = (line) => console.error(line), every = 2000, stdio = 'inherit', signals = process, deps = {} }) {
-  const { loadNow = load, processors = cores(), freeNow = freeOn, bornAt = bornOf } = deps;
+  const { loadNow = load, processors = cores(), freeNow = freeOn, bornAt = bornOf, save = saveJson } = deps;
   const id = `${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
   const self = { pid: process.pid, born: await bornAt(process.pid) };
   const record = { ticket, commit: await commitOf(cwd), light, state: 'waits', askedAt: new Date().toISOString(), ...self };
@@ -198,11 +209,13 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
     Object.assign(record, more);
     try {
       await mkdir(runsDir(root, project.id), { recursive: true });
-      await saveJson(file, record);
+      await save(file, record);
     } catch (e) {
       if (!e.code) throw e;
       if (written) say(`The board can’t write down this run (${e.code}).`);
       written = false;
+      // What it says now is no longer true, and a run that "waits" would hold up those behind it.
+      await unlink(file).catch(() => {});
     }
   };
 
@@ -224,6 +237,11 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
     return true;
   };
 
+  const full = async () => {
+    const free = await freeNow(cwd);
+    return free !== null && free < MIN_FREE;
+  };
+
   try {
     await write({});
     let told = false;
@@ -238,8 +256,7 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
           const runs = await everyRun(root, { bornAt });
           await tidy(root, runs, new Date());
           if (!mayBegin({ runs, me: { name: `${id}.json`, light }, max, busy: loadNow(), processors })) return 'wait';
-          const free = await freeNow(cwd);
-          if (free !== null && free < MIN_FREE) return 'full';
+          if (await full()) return 'full';
           if (await held()) return 'paused';
           await write({ state: 'goes', since: new Date().toISOString() });
           return 'go';
@@ -251,15 +268,14 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
       }
       if (turn.value === 'go') break;
       if (turn.value === 'paused') return await remove(PAUSED_EXIT);
-      if (turn.value === 'full') {
-        say('Less than 4 GB is free on the disk, so this run did not begin and nothing was tested. Make room and start it again.');
-        return await remove(1);
-      }
+      if (turn.value === 'full') return await noRoom();
       if (!told) say(`Waiting for a turn since ${clock()}.`);
       told = true;
       // Only busy with another's look: try again soon.
       await sleep(turn.busy ? Math.min(100, every) : every);
     }
+    // A full disk is also what keeps a run from being written down.
+    if (record.state !== 'goes' && (await full())) return await noRoom();
     say(`It is your turn, since ${clock()}.`);
     if (record.state !== 'goes') await write({ state: 'goes', since: new Date().toISOString() });
     return await go();
@@ -272,12 +288,18 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
     return code;
   }
 
+  async function noRoom() {
+    say('Less than 4 GB is free on the disk, so this run did not begin and nothing was tested. Make room and start it again.');
+    return remove(1);
+  }
+
   async function end(more, code) {
     await write({ ...more, child: undefined, endedAt: new Date().toISOString() });
     return code;
   }
 
   async function go() {
+    if (stopped) return end({ state: 'cut', signal: stopped }, 128 + (constants.signals[stopped] ?? 0));
     // The command inherits it. Raising a priority is not allowed, so only ever lower it.
     if (getPriority() < constants.priority.PRIORITY_BELOW_NORMAL) setPriority(constants.priority.PRIORITY_BELOW_NORMAL);
     const [exe, args] = commandOf(command);

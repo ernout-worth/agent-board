@@ -40,14 +40,14 @@ const HELD_OPEN = "const f=require('node:fs');const[d,n]=process.argv.slice(1);f
 /** A queue in a folder of its own, on a computer the test decides about. */
 async function queue(t) {
   const root = await temp(t);
-  const at = { load: 0, free: MIN_FREE };
+  const at = { load: 0, free: MIN_FREE, save: undefined };
   const running = [];
   const start = (name, { project = 'p', command, ...more } = {}) => {
     const signals = new EventEmitter();
     const said = [];
     const done = takeTurn({
       root, project: { id: project, name: `Invented ${project}` }, ticket: name, command: command ?? [process.execPath, '-e', HELD_OPEN, root, name], cwd: root,
-      say: (line) => said.push(line), every: 20, stdio: 'ignore', signals, deps: { loadNow: () => at.load, processors: 4, freeNow: async () => at.free }, ...more,
+      say: (line) => said.push(line), every: 20, stdio: 'ignore', signals, deps: { loadNow: () => at.load, processors: 4, freeNow: async () => at.free, save: at.save }, ...more,
     });
     const run = { name, done, said, signals };
     running.push(run);
@@ -310,6 +310,60 @@ test('with less than 4 GB free no run begins, and it says so', async (t) => {
   assert.equal(q.began('A-1'), false);
   assert.match(run.said.join('\n'), /Less than 4 GB is free on the disk/);
   assert.deepEqual(await q.records(), []);
+});
+
+test('a disk so full that the run can’t be written down begins no run either', async (t) => {
+  const q = await queue(t);
+  q.at.free = 0;
+  q.at.save = async () => {
+    throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+  };
+  const run = q.start('A-1');
+  assert.equal(await run.done, 1);
+  assert.equal(q.began('A-1'), false);
+});
+
+test('a run that can’t be written down as going holds up nobody behind it', async (t) => {
+  const q = await queue(t);
+  q.at.save = async (file, record) => {
+    if (record.state === 'goes') throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    await writeFile(file, JSON.stringify(record));
+  };
+  q.start('A-1');
+  await q.starts('A-1');
+  q.at.save = undefined;
+  q.start('A-2', { max: 2 });
+  await q.starts('A-2');
+});
+
+test('a run that wrote its end while it was looked at keeps it', async (t) => {
+  const q = await queue(t);
+  await left(q.root, 'done', { pid: process.pid, born: 'old' });
+  const bornAt = async () => {
+    await left(q.root, 'done', { state: 'ended', code: 0, pid: process.pid, born: 'old' });
+    return 'new';
+  };
+  const [run] = (await readRuns(q.root, 'p', { bornAt })).runs;
+  assert.deepEqual([run.state, run.code], ['ended', 0]);
+});
+
+test('a lock that can’t be written free again is removed, and what was decided stands', async (t) => {
+  const root = await temp(t);
+  const file = join(root, 'data', 'test-runs-lock', '1.json');
+  const turn = await locked(root, { pid: process.pid }, async () => {
+    await removeTempDir(file);
+    await mkdir(file);
+    return 7;
+  });
+  assert.deepEqual(turn, { value: 7 });
+});
+
+test('a run that is stopped just as its turn comes starts nothing', async (t) => {
+  const q = await queue(t);
+  const signals = new EventEmitter();
+  const deps = { loadNow: () => 0, freeNow: async () => (signals.emit('SIGTERM', 'SIGTERM'), MIN_FREE) };
+  // A program that is not there would give 127 if it were started.
+  assert.equal(await q.start('A-1', { command: ['no-such-program-here'], signals, deps }).done, 143);
 });
 
 test('the setting: 1, 2 and 3, and a value that is missing or wrong counts as 1 and is reported', async () => {
