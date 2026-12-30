@@ -184,9 +184,10 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
       running.add(child);
       try {
         // Before it starts anything of its own, which then has the same.
-        if (child.pid) setPriority(child.pid, Math.max(NICE, getPriority()));
-      } catch (e) {
-        if (e.code !== 'ESRCH' && e.info?.code !== 'ESRCH') throw e; // it ended already
+        // macOS has a priority 20, which `getPriority` gives and `setPriority` does not take.
+        if (child.pid) setPriority(child.pid, Math.min(19, Math.max(NICE, getPriority())));
+      } catch {
+        // A courtesy to the computer, no condition for the test: also when the run ended already.
       }
       let passed = null;
       let text = '';
