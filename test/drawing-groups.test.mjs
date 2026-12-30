@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { drawingHtml } from '../public/drawing-view.js';
 import { draw, insideWords } from '../public/drawing.js';
 import { parseMap } from '../public/map.js';
 import { demoProject } from './demo.mjs';
@@ -128,32 +129,42 @@ test('no arrow runs through the group it ends on', () => {
   }
 });
 
-test('a number stands on its arrow, on no block, name or other number', () => {
+test('a number stands on its arrow, or next to it, and on no block, name, other number or arrow head', () => {
   const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  let numbers = 0;
+  const heads = (d, arrow) => [arrow, ...d.arrows].flatMap((a) => [a.atA && [a.points[0], a.points[1]], a.atB && [a.points.at(-1), a.points.at(-2)]].filter(Boolean)).map(([[x, y], [fx, fy]]) => {
+    const [bx, by] = [x + 7 * Math.sign(fx - x), y + 7 * Math.sign(fy - y)];
+    return { x: Math.min(x, bx) - (x === bx ? 3 : 0), y: Math.min(y, by) - (y === by ? 3 : 0), w: Math.abs(x - bx) || 6, h: Math.abs(y - by) || 6 };
+  });
+  const numbers = { on: 0, beside: 0, aloud: 0 };
   for (const [i, map] of ALL.entries()) {
     const d = draw(map, { name: 'x' });
     const names = [...d.boxes.values(), ...[...d.frames.values(), d.product].map((r) => ({ x: r.x + 8, y: r.y + 3, w: r.w - 16, h: r.head - 3 }))];
     const taken = [];
     for (const arrow of d.arrows) {
-      assert.equal(Boolean(arrow.count), d.frames.size > 0 && arrow.links.length > 1, `map ${i}: ${arrow.a}-${arrow.b}`);
-      if (!arrow.count) continue;
-      numbers++;
+      assert.equal(arrow.count !== undefined, d.frames.size > 0 && arrow.links.length > 1, `map ${i}: ${arrow.a}-${arrow.b}`);
+      if (arrow.count === undefined) continue;
+      if (!arrow.count) {
+        numbers.aloud++;
+        continue;
+      }
       const [x, y] = arrow.count;
       const wide = 8 + 8 * String(arrow.links.length).length;
       const box = { x: x - wide / 2, y: y - 7, w: wide, h: 14 };
-      assert.ok(arrow.points.slice(1).some(([x2, y2], k) => {
+      const near = (by) => arrow.points.slice(1).some(([x2, y2], k) => {
         const [x1, y1] = arrow.points[k];
-        return x >= Math.min(x1, x2) - 0.2 && x <= Math.max(x1, x2) + 0.2 && y >= Math.min(y1, y2) - 0.2 && y <= Math.max(y1, y2) + 0.2;
-      }), `map ${i}: ${arrow.a}-${arrow.b} is not on its arrow`);
-      // A line from the frame around everything to a part in it runs through that frame's head, and is shorter than it:
-      // there its number has no other place.
-      const inHead = [arrow.a, arrow.b].some((slug) => aroundAll(map).has(slug));
-      for (const other of [...(inHead ? [] : names), ...taken]) assert.ok(!meets(box, other), `map ${i}: the number of ${arrow.a}-${arrow.b} at ${x},${y}`);
+        return x >= Math.min(x1, x2) - by && x <= Math.max(x1, x2) + by && y >= Math.min(y1, y2) - by && y <= Math.max(y1, y2) + by;
+      });
+      const on = near(0.2);
+      numbers[on ? 'on' : 'beside']++;
+      assert.ok(on || near(wide / 2 + 6), `map ${i}: ${arrow.a}-${arrow.b} is not at its arrow`);
+      // Next to its own arrow it is on no other: else it would be the number of that one.
+      if (!on) for (const other of d.arrows) assert.ok(!other.points.slice(1).some(([x2, y2], k) => meets(box, { x: Math.min(other.points[k][0], x2), y: Math.min(other.points[k][1], y2), w: Math.abs(x2 - other.points[k][0]), h: Math.abs(y2 - other.points[k][1]) })), `map ${i}: ${arrow.a}-${arrow.b} stands at ${other.a}-${other.b}`);
+      for (const other of [...names, ...taken, ...heads(d, arrow)]) assert.ok(!meets(box, other), `map ${i}: the number of ${arrow.a}-${arrow.b} at ${x},${y}`);
       taken.push(box);
     }
   }
-  assert.ok(numbers > 100);
+  // Most have a place in sight; only a line with no room at all is left to the words.
+  assert.ok(numbers.on > 100 && numbers.beside > 100 && numbers.aloud > 0 && numbers.aloud < numbers.on / 20, JSON.stringify(numbers));
 });
 
 test('the name of a group has room for how many lines are inside', () => {
@@ -187,4 +198,34 @@ test('in a drawing with a group every line of more than one has its number, also
   const d = draw(mapOf(...two, ...group));
   assert.ok(d.arrows.find((a) => a.a === 'desk').count, 'between two loose parts');
   assert.ok(d.roads.find((r) => r.a === 'mail').count, 'inside a group');
+});
+
+/** The drawing on the page, with `note` as what every part says. */
+const onPage = (map, places, note) => drawingHtml(places, {
+  name: 'x', line: () => ({ cls: '' }),
+  part: (slug) => ({ kind: 'part', kindWords: 'part', id: slug, name: map.parts.find((p) => p.slug === slug).name, about: '', aboutText: '', talks: '', note }),
+});
+
+test('a number without a place is only read aloud', () => {
+  const map = mapOf(part('Shop', 'place: middle'), part('Till', 'place: in Shop', 'to Desk: a', 'from Desk: b'), part('Desk', 'place: middle'));
+  const places = draw(map);
+  const [arrow] = places.arrows;
+  assert.match(onPage(map, places), /<ul class="d-counts"><li class="" style="--x:[^"]*"><span aria-hidden="true">2<\/span><span class="visually-hidden">2 lines between Desk and Shop</);
+  arrow.count = null;
+  assert.match(onPage(map, places), /<ul class="d-counts"><li class=" d-aloud"><span class="visually-hidden">2 lines between Desk and Shop<\/span><\/li>/);
+});
+
+test('what a narrow frame says stands behind its name, on one more line where there is room for it, and else on the lower edge', () => {
+  const map = mapOf(part('Orders desk', 'place: middle'), part('Till', 'place: in Orders desk'));
+  const edge = (over, note) => {
+    const places = draw(map);
+    places.frames.set('orders-desk', { ...places.frames.get('orders-desk'), ...over });
+    return /<span class="(d-edge[^"]*)"[^>]*> (?:<span aria-hidden="true">)?([^<]*)/.exec(onPage(map, places, note).split('</button>')[0])?.slice(1, 3) ?? null;
+  };
+  const notes = ['Two things wait', 'For you'];
+  assert.deepEqual(edge({ w: 300, head: 22 }, notes), ['d-edge', 'Two things wait']);
+  assert.deepEqual(edge({ w: 160, head: 38 }, notes), ['d-edge', 'Two things wait']);
+  assert.deepEqual(edge({ w: 160, head: 22 }, notes), ['d-edge d-low', 'For you']);
+  // Too wide for the right half of the edge: only read aloud, so it covers no arrow.
+  assert.equal(edge({ w: 160, head: 22 }, ['Two things wait here', 'Two things wait']), null);
 });

@@ -703,24 +703,38 @@ function pointsOf(road, lanes, rects, boxes, x, y, sizes) {
 const countBox = ([x, y], n) => ({ x: x - (5 + 4 * String(n).length), y: y - 8, w: 10 + 8 * String(n).length, h: 16 });
 const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** The points every 3px along a line, those closest to its middle first. Not at its ends, where the heads are. */
+/** The room of the head at each end where a line arrives (the measures of public/drawing-view.js). */
+const headBoxes = ({ points, atA, atB }) => [atA && [points[0], points[1]], atB && [points.at(-1), points.at(-2)]].filter(Boolean).map(([[x, y], from]) => {
+  const [dx, dy] = [Math.sign(from[0] - x), Math.sign(from[1] - y)];
+  return { x: x + Math.min(0, dx * 7) - (dx ? 0 : 3.5), y: y + Math.min(0, dy * 7) - (dy ? 0 : 3.5), w: 7, h: 7 };
+});
+
+/** The points every 3px along a line, those closest to its middle first, each with whether the line runs level there. */
 function along(points) {
   const spots = [];
   let far = 0;
   for (let i = 1; i < points.length; i++) {
     const [[x1, y1], [x2, y2]] = [points[i - 1], points[i]];
     const long = Math.abs(x2 - x1) + Math.abs(y2 - y1);
-    for (let t = 0; t < long; t += 3) spots.push({ at: [x1 + ((x2 - x1) * t) / long, y1 + ((y2 - y1) * t) / long].map((v) => Math.round(v * 10) / 10), far: far + t });
+    for (let t = 0; t < long; t += 3) spots.push({ at: [x1 + ((x2 - x1) * t) / long, y1 + ((y2 - y1) * t) / long], level: y1 === y2, far: far + t });
     far += long;
   }
+  // Not at its ends, where it touches a part.
   const off = (spot) => (spot.far < 12 || spot.far > far - 12 ? far : 0) + Math.abs(spot.far - far / 2);
   return spots.sort((a, b) => off(a) - off(b));
 }
 
+/** The two places next to a point of a line, clear of it and of its heads. */
+const beside = ({ at: [x, y], level }, n) => [-1, 1].map((side) => {
+  const { w, h } = countBox([x, y], n);
+  return level ? [x, y + side * (h / 2 + 4)] : [x + side * (w / 2 + 4), y];
+});
+
 /**
- * In a drawing with a group, gives every line of more than one the place of its number: on the line, on no block, name
- * or other number, and where there is room also on no other arrow. So a line without a number is one. Those of
- * `arrows`, seen at rest, choose first; then those of `behind`, seen when pointed at or marked.
+ * In a drawing with a group, gives every line of more than one the place of its number: on the line, on no block, name,
+ * arrow head or other number, and where there is room also on no other arrow. A line too short for that has it next to
+ * it, clear of every arrow, and else `count` is null: then it is only read aloud. So a line without `count` is one.
+ * Those of `arrows`, seen at rest, choose first; then those of `behind`, seen when pointed at or marked.
  */
 function placeCounts(arrows, behind, { boxes, frames, product, sides }) {
   if (!frames.size) return;
@@ -734,12 +748,17 @@ function placeCounts(arrows, behind, { boxes, frames, product, sides }) {
   // The shortest first: a short arrow has few places, a long one can move up.
   const long = (arrow) => arrow.points.slice(1).reduce((sum, [x, y], i) => sum + Math.abs(x - arrow.points[i][0]) + Math.abs(y - arrow.points[i][1]), 0);
   const many = (lines) => lines.filter((a) => a.links.length > 1).sort((a, b) => long(a) - long(b));
+  const atRest = arrows.flatMap(headBoxes);
   for (const arrow of [...many(arrows), ...many(behind)]) {
+    const n = arrow.links.length;
+    const taken = [...names, ...atRest, ...headBoxes(arrow)];
+    const free = (at) => !taken.some((r) => meets(countBox(at, n), r));
+    const alone = (at) => free(at) && !arrows.some((other) => other !== arrow && crosses(other, countBox(at, n)));
     const spots = along(arrow.points);
-    const free = (spot) => !names.some((r) => meets(countBox(spot.at, arrow.links.length), r));
-    const alone = (spot) => free(spot) && !arrows.some((other) => other !== arrow && crosses(other, countBox(spot.at, arrow.links.length)));
-    arrow.count = (spots.find(alone) ?? spots.find(free) ?? spots[0]).at;
-    names.push(countBox(arrow.count, arrow.links.length));
+    const on = spots.map((spot) => spot.at);
+    const at = on.find(alone) ?? on.find(free) ?? spots.flatMap((spot) => beside(spot, n)).find((spot) => alone(spot) && !crosses(arrow, countBox(spot, n)));
+    arrow.count = at?.map((v) => Math.round(v * 10) / 10) ?? null;
+    if (at) names.push(countBox(at, n));
   }
 }
 
@@ -748,8 +767,9 @@ function placeCounts(arrows, behind, { boxes, frames, product, sides }) {
  * part; `holds` says what each frame holds (null is the product) and `outside` what stands left and right, both in
  * the order they are read. `product` is the frame of the product, `sides` the columns outside, and `roads` the lines,
  * one per pair of parts. `arrows` is what stands there at rest (see arrowsOf), with `count` the place of its number
- * where it has one, and `inside` how many lines each group holds. All have their places at once, so showing the one
- * or the other moves nothing. `memory` is what draw() said of the places last time; the one it gives back is what to keep.
+ * where it stands for more than one line (null: no room, see placeCounts), and `inside` how many lines each group
+ * holds. All have their places at once, so showing the one or the other moves nothing. `memory` is what draw() said of
+ * the places last time; the one it gives back is what to keep.
  */
 export function draw(map, { width = 880, name = '', memory = '' } = {}) {
   const sides = { left: map.parts.filter((p) => p.outside && p.place === 'left'), right: map.parts.filter((p) => p.outside && p.place !== 'left') };
