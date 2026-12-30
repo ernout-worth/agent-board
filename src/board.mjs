@@ -5,6 +5,8 @@ import { isIdea, isLoneIdea } from './ideas.mjs';
 import { mapWithModules, partsOf } from '../public/parts.js';
 import { sinceText } from '../public/shared.js';
 import { roleOf } from './session-titles.mjs';
+// team.mjs imports BUNDLE_MAX from here: fine, as neither uses the other before both are loaded.
+import { reportProblems } from './team.mjs';
 import { starsOf } from './stars.mjs';
 import { briefTurn, ticketTurn } from './turns.mjs';
 
@@ -234,11 +236,54 @@ export const changesDependency = (pr) => pr?.state === 'OPEN' && (pr.filesComple
  */
 export const securityBelongs = ({ sensitive, roleOn, dependency = false, sessions, report, unreadable }) => Boolean(roleOn && (sensitive || dependency || sessions.length || report || unreadable));
 
+/** A report the board can go by: the check of `check-report`, apart from which commit it is about. */
+function isSound(report, pr, security) {
+  try {
+    return reportProblems(report, { number: pr.number, headSha: report?.headSha }, { security }).length === 0;
+  } catch (e) {
+    // A shape the check does not expect.
+    if (e instanceof TypeError) return false;
+    throw e;
+  }
+}
+
+/**
+ * Where a request to fix stands while the branch has no new commit (AB-290): { done, stillOpen, waits }. `fix` is the request on the
+ * newest commit. `done`: the reviewer looked again and nothing is left, so the request no longer holds the column or a merge.
+ * The one place that decides this: `buildBoard` then puts the request on the card as `fixDone` in place of `fix`, and everything
+ * else goes by `fix`. In doubt it is not done. `stillOpen`: how many of the asked points a newer report does not call solved. `waits`: with none left, what still holds it, of
+ * 'conflict', 'note' and 'important', for the ticket to say.
+ */
+export function fixWithoutCommit(fix, { pr, report = null, securityReport = null, securityUnreadable = false }) {
+  if (!Array.isArray(fix.findings) || ![fix.securityFindings, fix.answers].every((list) => Array.isArray(list ?? []))) return { done: false, stillOpen: 0, waits: [] };
+  // Not sent gives NaN, as a time that can't be read does: no report is later than that.
+  const sentAt = fix.status === 'sent' ? Date.parse(fix.sentAt) : NaN;
+  // An answer asks a change too: its question is a finding of the reviewer's report.
+  const asked = [
+    { points: [...fix.findings, ...(fix.answers ?? []).map((a) => ({ title: a?.question }))], report, security: false },
+    { points: fix.securityFindings ?? [], report: securityReport, security: true },
+  ].filter((s) => s.points.length);
+  const newer = (s) => isSound(s.report, pr, s.security) && s.report.headSha === pr.headSha && Date.parse(s.report.createdAt) > sentAt;
+  // By title, as a report keeps it from round to round. One that is not there any more is not solved.
+  const solved = (found, point) => {
+    const same = found.filter((f) => f.title === point?.title);
+    return same.length > 0 && same.every((f) => f.status === 'resolved');
+  };
+  const stillOpen = asked.filter(newer).reduce((n, s) => n + s.points.filter((p) => !solved(s.report.findings, p)).length, 0);
+  const looked = asked.length > 0 && asked.every(newer) && stillOpen === 0;
+  const importantOpen = (r) => Array.isArray(r?.findings) && r.findings.some((f) => f?.severity === 'important' && f.status !== 'resolved');
+  // A conflict always needs a new commit, and the board can't tell from a report whether the user's own note is done.
+  const waits = !looked ? [] : [fix.conflict && 'conflict', fix.note && 'note', [report, securityReport].some(importantOpen) && 'important'].filter(Boolean);
+  const done = looked && !waits.length
+    && !securityUnreadable && isSound(report, pr, false) && (!securityReport || isSound(securityReport, pr, true));
+  return { done, stillOpen, waits };
+}
+
 export function columnFor({ issue, pr, sessions, report, fix, securityReview = false, securityReport = null }) {
   const labels = issue?.labels ?? [];
   // A closed issue is done, unless a pull request for it is still open: that one is still work.
   if (issue ? issue.state === 'CLOSED' && pr?.state !== 'OPEN' : pr.state !== 'OPEN') return 'done';
-  // A fix was asked for this commit, so the ticket is the agent's again until it pushes a new one.
+  // A fix was asked for this commit, so the ticket is the agent's again until it pushes a new one, or the request is done without (AB-290).
   if (pr?.state === 'OPEN' && fix?.headSha === pr.headSha && fix.kind !== 'reviewed') return 'building';
   if (pr?.state === 'OPEN' && !pr.isDraft) return reportIsCurrent(report, pr) && (!securityReview || reportIsCurrent(securityReport, pr)) ? 'review' : 'prereview';
   if (pr?.state === 'OPEN') return 'building';
@@ -353,7 +398,13 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   };
   const reviewing = byPull('review');
   const securing = byPull('securityReview');
-  const fixFor = (pr) => (pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null);
+  // The request on the newest commit: `fix` while it holds, `fixDone` once it is done without a new commit.
+  const askedOf = (pr) => {
+    const fix = pr && fixes[pr.number]?.headSha === pr.headSha ? fixes[pr.number] : null;
+    if (!fix) return { fix };
+    const { done, stillOpen, waits } = fixWithoutCommit(fix, { pr, report: reports[pr.number], securityReport: security[pr.number], securityUnreadable: unreadableSecurity.includes(String(pr.number)) });
+    return done ? { fix: null, fixDone: fix } : { fix, ...(stillOpen && { fixStillOpen: stillOpen }), ...(waits.length && { fixWaits: waits }) };
+  };
   // Each card gets a list of its own.
   const reviewersOf = (pr) => [...(reviewing.get(pr?.number) ?? [])];
   const securityOf = (pr) => [...(securing.get(pr?.number) ?? [])];
@@ -440,7 +491,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       const prSensitive = Boolean(pr && ticketsOf.get(pr).some((n) => flagsOf(n).sensitive));
       const prLarge = Boolean(pr && ticketsOf.get(pr).some((n) => flagsOf(n).large));
       const securityReview = securityFor(pr, flags.sensitive || prSensitive);
-      const column = columnFor({ issue, pr, sessions: own, report, fix: fixFor(pr), securityReview, securityReport: pr ? security[pr.number] : null });
+      const asked = askedOf(pr);
+      const column = columnFor({ issue, pr, sessions: own, report, fix: asked.fix, securityReview, securityReport: pr ? security[pr.number] : null });
       return {
         id: String(issue.number),
         number: issue.number,
@@ -464,7 +516,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         otherPrs: mine.slice(1).map((p) => ({ number: p.number, url: p.url, state: p.state, title: p.title, mergedAt: p.mergedAt })),
         sessions: own,
         reviewers: reviewersOf(pr),
-        fix: fixFor(pr),
+        ...asked,
         report,
         reportCurrent: reportIsCurrent(report, pr),
         reviewAnswers: pr ? reviewAnswers[pr.number] ?? [] : [],
@@ -494,6 +546,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
     const own = matchSessions(sessions, { key: null, number: null, branches: [pr.branch] }, keysOf);
     const report = reports[pr.number] ?? null;
     const securityReview = securityFor(pr, false);
+    const asked = askedOf(pr);
     cards.push({
       id: `pr-${pr.number}`,
       number: null,
@@ -502,7 +555,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       url: pr.url,
       body: pr.body,
       labels: [],
-      column: columnFor({ issue: null, pr, sessions: own, report, fix: fixFor(pr), securityReview, securityReport: security[pr.number] }),
+      column: columnFor({ issue: null, pr, sessions: own, report, fix: asked.fix, securityReview, securityReport: security[pr.number] }),
       dropped: false,
       dependsOn: [],
       waitsOn: [],
@@ -511,7 +564,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       otherPrs: [],
       sessions: own,
       reviewers: reviewersOf(pr),
-      fix: fixFor(pr),
+      ...asked,
       report,
       reportCurrent: reportIsCurrent(report, pr),
       reviewAnswers: reviewAnswers[pr.number] ?? [],

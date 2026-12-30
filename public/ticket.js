@@ -222,6 +222,19 @@ function fixHtml(card) {
     <p class="actions">${copyFixHtml(card)}<button type="button" class="quiet" data-act="withdraw">Withdraw</button></p>${fixErrorHtml(card)}`;
 }
 
+/** A request that is done without a new commit (AB-290): kept here to read. The board's own are listed per attempt. */
+function fixDoneHtml({ fixDone, autoFix }) {
+  if (!fixDone) return '';
+  return `<p>Done without a new commit. The reviewer looked again.</p>${fixDone.by === 'board' && autoFix ? '' : fixPointsHtml(fixDone)}`;
+}
+
+/** Why a ticket stays in Building after the reviewer looked again on the same commit. */
+const stillOpenHtml = ({ fixStillOpen: n }) => (n ? `<p class="notice">The reviewer looked again. Still open: ${n} ${n === 1 ? 'point' : 'points'}.</p>` : '');
+
+/** Why it still stays although the asked points are solved (`fixWaits`, of `fixWithoutCommit`). */
+const WAITS = { conflict: 'the conflict needs a new commit', note: 'the board can’t tell whether your note is done', important: 'an important point is open' };
+const fixWaitsHtml = ({ fixWaits }) => (fixWaits ? `<p class="notice">The reviewer looked again and the asked points are solved. It stays here because ${fixWaits.map((w) => WAITS[w]).join(', and ')}. You can withdraw the fix request.</p>` : '');
+
 const FIX_BLOCKS = 'A fix was asked for on this commit.';
 
 /** "Your decision" after a fix was asked: what was asked and where the request is, in place of the points. The merge button is off, as the server refuses it. */
@@ -236,7 +249,8 @@ function askedHtml(card, r, d) {
       <p><strong>${fix.by === 'board' ? 'The board asked for a fix' : 'You asked for a fix'}</strong>, ${esc(ago(fix.requestedAt))}.${fix.by === 'board' ? ` ${esc(attemptText(card))}.` : ''}${where}</p>
       ${card.noLead ? `<p class="notice">${esc(card.noLead)}</p>` : ''}
       ${fixPointsHtml(fix)}
-      <p class="muted">A new review comes here when the agent has pushed the fix.</p>
+      ${stillOpenHtml(card)}
+      ${fixWaitsHtml(card) || '<p class="muted">A new review comes here when the agent has pushed the fix.</p>'}
     </div>
     <p class="actions"><button type="button" id="withdraw" class="quiet" data-act="withdraw"${draft.busy ? ' disabled' : ''}>Withdraw the fix request</button>${approveButton(off, 'panel', 'data-confirm')}</p>
     ${reasonHtml(off, 'panel')}${fixErrorHtml(card)}`;
@@ -345,7 +359,7 @@ function detailsHtml(card, d, r, own) {
     ['your own review', section('Your own review', own)],
     ['the review report', section('Review report', `${conclusionHtml(card)}${byWhomHtml(rep)}${underDecisionHtml(open)}${rest}`)],
     ['the security report', securitySection(card, ago, modelName, agentRows, above.security)],
-    [card.autoFix ? 'the fix that was asked' : 'the fix you asked for', section('Fix asked for', `${fixAsked(card) ? fixLineHtml(card.fix) : ''}${attemptsHtml(card)}`)],
+    [card.autoFix ? 'the fix that was asked' : 'the fix you asked for', section('Fix asked for', `${fixAsked(card) ? fixLineHtml(card.fix) : ''}${fixDoneHtml(card)}${attemptsHtml(card)}`)],
     ['what it waits on', waits],
     ['what it unblocks', unblocks],
     ['the ticket', story],
@@ -426,7 +440,7 @@ export function ticketHtml(current, d, r) {
     ${section('Findings', reportHtml(card) + (card.reviewers.length ? `<ul class="plain">${agentRows(card.reviewers)}</ul>` : ''))}
     ${securitySection(card, ago, modelName, agentRows)}
     ${section('Your own review', own)}
-    ${section('Fix asked for', `${card.fix && card.fix.kind !== 'reviewed' ? fixHtml(card) : ''}${attemptsHtml(card)}`)}
+    ${section('Fix asked for', `${card.fix && card.fix.kind !== 'reviewed' ? `${fixHtml(card)}${stillOpenHtml(card)}${fixWaitsHtml(card)}` : ''}${fixDoneHtml(card)}${attemptsHtml(card)}`)}
     ${waits}
     ${unblocks}
     ${story}`;

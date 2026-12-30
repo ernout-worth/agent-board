@@ -28,6 +28,8 @@ You build one ticket, completely and no further. Does your brief name more than 
 
 **Findings from a review** come back to you. Check each one in the code first. Fix the ones that are right, and say why for one that isn't. Don't change anything else in that round.
 
+**A fix without a new commit.** Did a finding need no new commit, because it was about the text of the pull request? Always tell the reviewer all the same: send the start sign with the same head and the next round. The board goes on once the reviewer's new report says it is solved.
+
 **A conflict** with the branch your pull request goes into comes back the same way: chosen on the board, or asked by the lead. Take that branch into yours with a merge, no rebase and no force push. Keep both sides, run the tests again, and change nothing else than the chosen points.
 
 **Report:** done or not, which conventions of `docs/conventions.md` applied (or that the project has no such file), each "Done when" line with how you checked it and which test shows it, the PR or the staged files, and what you noticed outside the ticket. Does your work touch a file that is not on the ticket's `**Touches:**` line? Say so. Does your pull request change very many files of code while the ticket has no `**Large:**` line? Tell the lead ("Two lines in every ticket" in `team/roles/architect.md`).

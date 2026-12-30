@@ -274,3 +274,82 @@ test('a pull request with a broken file goes nowhere, and an attempt number is n
 test('the reason on a card is shown as text', () => {
   assert.match(boardOf({ ...cardOf(), autoHeld: 'Waits on <b>X</b>' }), /Waits on &lt;b&gt;X&lt;\/b&gt;/);
 });
+
+/* ---------- a fix without a new commit (AB-290) ---------- */
+const invented = (severity, title, status = 'open') => finding(severity, title, 'now', { kind: 'docs', ifLeft: 'I', why: 'W', status });
+/** The card after the reviewer looked again on the same commit: `left` is what the new report says of the asked point, `more` a finding it adds. */
+function looked(request, { left = 'resolved', more = [] } = {}) {
+  const findings = [invented('important', 'The text is wrong', left), ...more];
+  const report = {
+    ...reportOf(findings), pr: 5, model: 'm', createdAt: '2026-01-03T00:00:00Z', checked: [], conventions: 'None.', part: 'Shop',
+    about: ['A customer sees it.', 'This belongs to the shop.'], verdictLine: 'Invented.', wouldMerge: !findings.some((f) => f.severity === 'important' && f.status !== 'resolved'),
+  };
+  return buildBoard({ repo: 'example/demo', issues: [issue(1, 'A-1 · One')], prs: [pull(5, 'A-1 · One', { closes: [1], headSha: HEAD })], sessions: [], fixes: { 5: request }, reports: { 5: report } }).cards[0];
+}
+const sentFix = (more = {}) => boardFix({ status: 'sent', sentAt: '2026-01-02T00:00:00Z', findings: [invented('important', 'The text is wrong')], ...more });
+
+test('a fix that needed no commit still counts as an attempt, and the board does not ask it again', () => {
+  const tried = { 5: [attempt(1, HEAD)] };
+  const request = sentFix();
+  const { card, what } = apply(looked(request, { more: [invented('minor', 'Seen now')] }), { attempts: tried, fixes: { 5: request } });
+  assert.equal(what, undefined);
+  assert.deepEqual([card.column, card.goesBack, card.autoHeld, card.autoFix.n], ['review', undefined, undefined, 1]);
+  // After a new commit only the second of the two is left, and after that the card stays.
+  const two = [attempt(1, 'b'.repeat(40)), attempt(2, 'c'.repeat(40))];
+  assert.equal(apply(cardOf(), { attempts: { 5: two } }).card.autoHeld, HELD.twice);
+  assert.equal(apply(cardOf(), { attempts: { 5: [attempt(1, 'b'.repeat(40))] } }).what.attempt, 2);
+});
+
+test('a request of the board that was sent is not saved again, also when the request after it is withdrawn', () => {
+  // Done without a commit, then the user asked a fix of their own and withdrew it: no request is left on disk.
+  const tried = { 5: [attempt(1, HEAD, { sentAt: '2026-01-02T00:00:00Z' })] };
+  const left = () => cardOf({ findings: [finding('minor', 'Seen now', 'now')] });
+  const { card, what } = apply(left(), { attempts: tried });
+  assert.equal(what, undefined);
+  assert.deepEqual([card.column, card.autoHeld], ['review', undefined]);
+  // One that was never sent is still made from the attempt: the board stopped in between.
+  assert.ok(apply(left(), { attempts: { 5: [attempt(1, HEAD)] } }).what.send);
+});
+
+test('with every asked point solved the ticket says what still holds the request, and promises nothing else', () => {
+  const panel = (c) => ticketHtml(c, (state.data = data(c)), { project: 'demo', view: 'board', item: c.id });
+  const grave = invented('important', 'New and grave');
+  for (const [request, more, why] of [
+    [sentFix(), [grave], 'an important point is open'],
+    [sentFix({ by: undefined, note: 'Also rename it' }), [], 'the board can’t tell whether your note is done'],
+    [sentFix({ conflict: { base: 'main' } }), [], 'the conflict needs a new commit'],
+    [sentFix({ conflict: { base: 'main' } }), [grave], 'the conflict needs a new commit, and an important point is open'],
+  ]) {
+    const card = looked(request, { more });
+    assert.equal(card.column, 'building', why);
+    const said = `The reviewer looked again and the asked points are solved. It stays here because ${why}. You can withdraw the fix request.`;
+    assert.ok(panel(card).includes(`<p class="notice">${said}</p>`), why);
+    assert.doesNotMatch(panel(card), /when the agent has pushed/, why);
+    // Also without the choice to show, under "Fix asked for".
+    assert.match(panel({ ...card, report: null, reportCurrent: false }), /Fix asked for<\/h3>[\s\S]*It stays here because/, why);
+  }
+  // An asked point that is still open is what is said then, and nothing beside it.
+  const open = panel(looked(sentFix({ note: 'Also rename it' }), { left: 'open' }));
+  assert.match(open, /Still open: 1 point\./);
+  assert.doesNotMatch(open, /It stays here because/);
+  assert.match(open, /when the agent has pushed/);
+});
+
+test('the ticket says that a fix was done without a new commit, and why one still waits', () => {
+  const panel = (c) => ticketHtml(c, (state.data = data(c)), { project: 'demo', view: 'board', item: c.id });
+  const done = apply(looked(sentFix()), { attempts: { 5: [attempt(1, HEAD)] }, fixes: { 5: sentFix() } }).card;
+  assert.match(panel(done), /Fix asked for<\/h3><p>Done without a new commit\. The reviewer looked again\.<\/p><ul class="attempts">/);
+  assert.doesNotMatch(panel(done), /Withdraw|Still open/);
+  // Also while another report is still awaited, and the card has no choice to show yet.
+  assert.match(panel({ ...done, column: 'prereview' }), /Done without a new commit\. The reviewer looked again\./);
+  // The user's own request is kept with what was asked.
+  const own = looked(sentFix({ by: undefined }));
+  assert.match(panel(own), /Fix asked for<\/h3><p>Done without a new commit\. The reviewer looked again\.<\/p><ul><li>The text is wrong<\/li><\/ul>/);
+  const waits = looked(sentFix(), { left: 'open' });
+  assert.match(panel(waits), /<p class="notice">The reviewer looked again\. Still open: 1 point\.<\/p>/);
+  assert.doesNotMatch(panel(waits), /without a new commit/);
+  // Also when the board has no report of the reviewer to show the choice with: the section says it.
+  const bare = { ...waits, report: null, reportCurrent: false };
+  assert.match(panel(bare), /Fix asked for<\/h3>[\s\S]*Still open: 1 point\./);
+  assert.match(panel({ ...waits, fixStillOpen: 2 }), /Still open: 2 points\./);
+});

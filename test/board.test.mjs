@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mergeBlocks } from '../src/actions.mjs';
+import { fixWithoutCommit } from '../src/board.mjs';
 import { buildBoard, checksState, externalRefs, isEpic, keysInTitle, latestChecks, matchSessions, parseDependencies, parseEpic, splitTitle } from '../src/board.mjs';
 import { markdown } from '../public/markdown.js';
 import { findCard } from '../src/team.mjs';
@@ -232,4 +234,114 @@ test('the reader keeps <n>-security.json apart from <n>.json, and a plan has its
   } finally {
     await removeTempDir(root);
   }
+});
+
+/* ---------- a fix without a new commit (AB-290) ---------- */
+const HEAD = 'a'.repeat(40);
+const found = (severity, title, status = 'open') => ({
+  severity, kind: 'docs', title, plain: 'Invented.', ifLeft: 'Invented.', why: 'Invented.', comment: 'Invented.', status,
+  advice: { do: 'now', because: 'Invented.' },
+});
+const securityOf = (findings, createdAt = '2026-01-03T00:00:00Z', more = {}) => ({ pr: 5, headSha: HEAD, model: 'm', createdAt, summary: 'Invented.', checked: [], findings, ...more });
+const reviewBy = (findings, createdAt = '2026-01-03T00:00:00Z', more = {}) => ({
+  ...securityOf(findings, createdAt), conventions: 'Nothing applied.', part: 'Shop', about: ['A customer sees it.', 'This belongs to the shop.'], verdictLine: 'Invented.',
+  wouldMerge: !findings.some((f) => f?.severity === 'important' && f.status !== 'resolved'), ...more,
+});
+const sent = (more = {}) => ({
+  pr: 5, headSha: HEAD, requestedAt: '2026-01-01T00:00:00Z', status: 'sent', sentAt: '2026-01-02T00:00:00Z', note: '',
+  findings: [found('important', 'The text is wrong')], answers: [], ...more,
+});
+const solved = () => found('important', 'The text is wrong', 'resolved');
+const SECURITY_ASKED = { findings: [], securityFindings: [found('minor', 'The text names too much')] };
+const safe = () => found('minor', 'The text names too much', 'resolved');
+/** The card of one ticket after that request, with the reports as they are now. */
+function after({ fix = sent(), report = reviewBy([solved()]), security = null, state = 'OPEN', ...more } = {}) {
+  const prs = [pull(5, 'A-1 · One', { closes: [1], headSha: HEAD, state })];
+  return board({ issues: [issue(1, 'A-1 · One')], prs, fixes: { 5: fix }, reports: report ? { 5: report } : {}, security: security ? { 5: security } : {}, ...more }).cards[0];
+}
+const held = (card) => mergeBlocks(card.pr, card.report, card.fix).includes('A fix was asked for on this commit.');
+const isDone = (card) => !card.fix && Boolean(card.fixDone) && !held(card);
+
+test('a newer report on the same commit with the asked finding resolved brings the card to "Your review"', () => {
+  const card = after();
+  assert.equal(card.column, 'review');
+  assert.deepEqual([card.fix, card.fixDone, card.fixStillOpen, held(card)], [null, sent(), undefined, false]);
+  // A pull request without a ticket goes the same way.
+  const loose = board({ prs: [pull(5, 'No ticket', { headSha: HEAD })], fixes: { 5: sent() }, reports: { 5: reviewBy([solved()]) } }).cards[0];
+  assert.deepEqual([loose.column, loose.fix], ['review', null]);
+  // After the merge it is still what it was.
+  assert.ok(after({ state: 'MERGED' }).fixDone);
+});
+
+test('it goes to pre-review when another report is still awaited', () => {
+  const card = after({ securityRole: true, issues: [issue(1, 'A-1 · One', { body: '**Sensitive:** yes' })] });
+  assert.equal(card.column, 'prereview');
+  assert.ok(isDone(card));
+});
+
+test('in doubt the request is not done: the card stays in Building and the merge stays off', () => {
+  // Complete, or the report counts as broken and the answer is never looked at.
+  const question = () => ({ ...found('question', 'How long?'), kind: 'choice', options: [{ text: 'A week', then: 'It stays.', asks: 'nothing', advice: true }, { text: 'A month', then: 'The coder changes it.', asks: 'fix' }] });
+  const answered = { findings: [], answers: [{ question: 'How long?', answer: 'A week' }] };
+  for (const [name, over] of [
+    ['not sent yet', { fix: sent({ status: 'new' }) }],
+    ['sent at a time that can’t be read', { fix: sent({ sentAt: 'soon' }) }],
+    ['a report from before the sending', { report: reviewBy([solved()], '2026-01-01T12:00:00Z') }],
+    ['a report from the moment of sending', { report: reviewBy([solved()], '2026-01-02T00:00:00Z') }],
+    ['the report’s date can’t be read', { report: reviewBy([solved()], 'today') }],
+    ['the asked finding still open', { report: reviewBy([found('important', 'The text is wrong')]) }],
+    ['the asked finding is not there any more', { report: reviewBy([found('minor', 'Another name', 'resolved')]) }],
+    ['one of two with that title is open', { fix: sent({ findings: [found('minor', 'Twice')] }), report: reviewBy([found('minor', 'Twice', 'resolved'), found('minor', 'Twice')]) }],
+    ['an important finding open', { report: reviewBy([solved(), found('important', 'New and grave')]) }],
+    ['a conflict was asked', { fix: sent({ conflict: { base: 'main' } }) }],
+    ['the user wrote their own note', { fix: sent({ note: 'Also rename it' }) }],
+    ['nothing but a note was asked', { fix: sent({ findings: [] }) }],
+    ['the request has no list of findings', { fix: { ...sent(), ...SECURITY_ASKED, findings: undefined }, security: securityOf([safe()]) }],
+    ['the request’s security list is no list', { fix: sent({ securityFindings: {} }) }],
+    ['the request’s answers are no list', { fix: sent({ answers: {} }) }],
+    ['solved, but the question that was answered too is open', { fix: sent({ answers: answered.answers }), report: reviewBy([solved(), question()]) }],
+    ['the report is broken', { report: reviewBy([solved()], undefined, { summary: '' }) }],
+    ['a finding in the report is none', { report: reviewBy([solved(), null], undefined, { wouldMerge: true }) }],
+    ['there is no report', { report: null }],
+    ['a report of an older commit', { report: reviewBy([solved()], undefined, { headSha: 'b'.repeat(40) }) }],
+    ['the question that was answered is open', { fix: sent(answered), report: reviewBy([question()]) }],
+    ['the security report was not written again', { fix: sent(SECURITY_ASKED), security: securityOf([safe()], '2026-01-01T12:00:00Z') }],
+    ['the security report is missing', { fix: sent(SECURITY_ASKED) }],
+    ['the asked security finding still open', { fix: sent(SECURITY_ASKED), security: securityOf([found('minor', 'The text names too much')]) }],
+    ['the reviewer’s report is gone, asked by security', { fix: sent(SECURITY_ASKED), security: securityOf([safe()]), report: null }],
+    ['only the security report is newer', { fix: sent({ securityFindings: SECURITY_ASKED.securityFindings }), report: reviewBy([solved()], '2026-01-01T12:00:00Z'), security: securityOf([safe()]) }],
+    ['only the reviewer’s report is newer', { fix: sent({ securityFindings: SECURITY_ASKED.securityFindings }), security: securityOf([safe()], '2026-01-01T12:00:00Z') }],
+    ['a security report that is broken, not asked', { security: securityOf([], undefined, { summary: '' }) }],
+    ['a security report without a list of findings, not asked', { security: securityOf('none') }],
+    ['a security report that can’t be read', { unreadableSecurity: ['5'] }],
+    ['an important finding of security, of an older commit', { security: securityOf([found('important', 'Grave')], undefined, { headSha: 'b'.repeat(40) }) }],
+  ]) {
+    const card = after(over);
+    assert.equal(card.column, 'building', name);
+    assert.ok(card.fix && !card.fixDone, name);
+    assert.ok(held(card), name);
+  }
+});
+
+test('what the newer reports have solved of both does end the request', () => {
+  const both = sent({ securityFindings: SECURITY_ASKED.securityFindings });
+  assert.ok(isDone(after({ fix: both, security: securityOf([safe()]) })));
+  // Asked by security only: the reviewer's report does not have to be newer.
+  assert.ok(isDone(after({ fix: sent(SECURITY_ASKED), security: securityOf([safe()]), report: reviewBy([], '2026-01-01T00:00:00Z') })));
+  // An answer: the reviewer set the question to resolved.
+  assert.ok(isDone(after({ fix: sent({ findings: [], answers: [{ question: 'How long?', answer: 'A week' }] }), report: reviewBy([{ ...found('question', 'How long?', 'resolved'), kind: 'choice' }]) })));
+});
+
+test('the card counts the asked points a newer report does not call solved', () => {
+  const two = sent({ findings: [found('minor', 'One'), found('minor', 'Two')], securityFindings: SECURITY_ASKED.securityFindings });
+  const open = (over) => after({ fix: two, ...over }).fixStillOpen;
+  assert.equal(open({ report: reviewBy([found('minor', 'One', 'resolved'), found('minor', 'Two')]), security: securityOf([found('minor', 'The text names too much')]) }), 2);
+  // A report that is not newer says nothing yet.
+  assert.equal(open({ report: reviewBy([found('minor', 'One'), found('minor', 'Two')], '2026-01-01T12:00:00Z'), security: securityOf([found('minor', 'The text names too much')]) }), 1);
+  assert.equal(open({ report: reviewBy([found('minor', 'One', 'resolved'), found('minor', 'Two', 'resolved')]), security: securityOf([safe()]) }), undefined);
+});
+
+test('a report of a shape the check does not expect is not one to end a request on, and does not stop the board', () => {
+  const report = reviewBy([solved()], { toString: 1, valueOf: 1 });
+  assert.equal(fixWithoutCommit(sent(), { pr: pull(5, 'x', { headSha: HEAD }), report }).done, false);
 });
