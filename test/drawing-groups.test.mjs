@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { drawingHtml } from '../public/drawing-view.js';
-import { draw, insideWords } from '../public/drawing.js';
+import { draw, insideWords, lineMeets } from '../public/drawing.js';
 import { parseMap } from '../public/map.js';
 import { demoProject } from './demo.mjs';
 
@@ -200,9 +200,11 @@ test('in a drawing with a group every line of more than one has its number, also
   assert.ok(d.roads.find((r) => r.a === 'mail').count, 'inside a group');
 });
 
+const meetsPoint = (box, x, y) => x > box.x && x < box.x + box.w && y > box.y && y < box.y + box.h;
+
 /** The drawing on the page, with `note` as what every part says. */
-const onPage = (map, places, note) => drawingHtml(places, {
-  name: 'x', line: () => ({ cls: '' }),
+const onPage = (map, places, note, line = () => ({ cls: '' })) => drawingHtml(places, {
+  name: 'x', line,
   part: (slug) => ({ kind: 'part', kindWords: 'part', id: slug, name: map.parts.find((p) => p.slug === slug).name, about: '', aboutText: '', talks: '', note }),
 });
 
@@ -226,6 +228,39 @@ test('what a narrow frame says stands behind its name, on one more line where th
   assert.deepEqual(edge({ w: 300, head: 22 }, notes), ['d-edge', 'Two things wait']);
   assert.deepEqual(edge({ w: 160, head: 38 }, notes), ['d-edge', 'Two things wait']);
   assert.deepEqual(edge({ w: 160, head: 22 }, notes), ['d-edge d-low', 'For you']);
-  // Too wide for the right half of the edge: only read aloud, so it covers no arrow.
-  assert.equal(edge({ w: 160, head: 22 }, ['Two things wait here', 'Two things wait']), null);
+  // Wider than the frame: only read aloud.
+  assert.equal(edge({ w: 110, head: 22 }, ['Two things wait here', 'Two things wait']), null);
+});
+
+test('what stands on the lower edge of a frame covers no line and no number that the view draws', () => {
+  const map = mapOf(part('Orders and stock', 'place: middle'), part('Till', 'place: in Orders and stock'), part('Desk', 'place: middle', 'to Till: x'));
+  const places = draw(map);
+  const low = (line) => /class="d-edge d-low"/.test(onPage(map, places, ['Two things wait for you', 'Two things wait'], line));
+  assert.equal(low(() => null), true);
+  assert.equal(low(() => ({ cls: '' })), false);
+  // A line that ends to the left of it, with its number to the right.
+  const frame = places.frames.get('orders-and-stock');
+  for (const road of [...places.roads, ...places.arrows]) road.points = [[frame.x + 10, frame.y + frame.h + 28], [frame.x + 10, frame.y + frame.h]];
+  assert.equal(low(() => ({ cls: '' })), true);
+  places.arrows[0].count = [frame.x + frame.w - 40, frame.y + frame.h + 14];
+  assert.equal(low(() => ({ cls: '' })), false);
+});
+
+test('a line on its own keeps its number clear of the heads of every other line, and next to it of every line', () => {
+  let some = 0;
+  for (const [i, map] of ALL.entries()) {
+    const d = draw(map, { name: 'x' });
+    for (const road of d.roads.filter((r) => r.count)) {
+      const [x, y] = road.count;
+      const wide = 8 + 8 * String(road.links.length).length;
+      const box = { x: x - wide / 2, y: y - 7, w: wide, h: 14 };
+      const ends = d.roads.flatMap((r) => [r.atA && [r.points[0], r.points[1]], r.atB && [r.points.at(-1), r.points.at(-2)]].filter(Boolean));
+      // The middle of a head: 3 from its point.
+      for (const [[ex, ey], [fx, fy]] of ends) assert.ok(!meetsPoint(box, ex + 3 * Math.sign(fx - ex), ey + 3 * Math.sign(fy - ey)), `map ${i}: ${road.a}-${road.b}`);
+      if (lineMeets(road, box)) continue;
+      some++;
+      assert.deepEqual(d.roads.filter((r) => lineMeets(r, box)).map((r) => `${r.a}-${r.b}`), [], `map ${i}: ${road.a}-${road.b}`);
+    }
+  }
+  assert.ok(some > 50, String(some));
 });

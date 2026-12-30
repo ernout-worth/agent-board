@@ -703,6 +703,12 @@ function pointsOf(road, lanes, rects, boxes, x, y, sizes) {
 const countBox = ([x, y], n) => ({ x: x - (5 + 4 * String(n).length), y: y - 8, w: 10 + 8 * String(n).length, h: 16 });
 const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** Whether a line of the drawing runs through a box. */
+export const lineMeets = ({ points }, box) => points.slice(1).some(([x2, y2], i) => {
+  const [x1, y1] = points[i];
+  return meets(box, { x: Math.min(x1, x2) - 0.5, y: Math.min(y1, y2) - 0.5, w: Math.abs(x2 - x1) + 1, h: Math.abs(y2 - y1) + 1 });
+});
+
 /** The room of the head at each end where a line arrives (the measures of public/drawing-view.js). */
 const headBoxes = ({ points, atA, atB }) => [atA && [points[0], points[1]], atB && [points.at(-1), points.at(-2)]].filter(Boolean).map(([[x, y], from]) => {
   const [dx, dy] = [Math.sign(from[0] - x), Math.sign(from[1] - y)];
@@ -733,7 +739,7 @@ const beside = ({ at: [x, y], level }, n) => [-1, 1].map((side) => {
 /**
  * In a drawing with a group, gives every line of more than one the place of its number: on the line, on no block, name,
  * arrow head or other number, and where there is room also on no other arrow. A line too short for that has it next to
- * it, clear of every arrow, and else `count` is null: then it is only read aloud. So a line without `count` is one.
+ * it, clear of every other, and else `count` is null: then it is only read aloud. So a line without `count` is one.
  * Those of `arrows`, seen at rest, choose first; then those of `behind`, seen when pointed at or marked.
  */
 function placeCounts(arrows, behind, { boxes, frames, product, sides }) {
@@ -741,22 +747,20 @@ function placeCounts(arrows, behind, { boxes, frames, product, sides }) {
   const names = [...boxes.values()];
   for (const r of [...frames.values(), product]) names.push({ x: r.x + 8, y: r.y + 3, w: r.w - 16, h: r.head - 3 });
   for (const column of [sides.left, sides.right]) if (column) names.push({ x: column.x, y: 4, w: column.w, h: 16 });
-  const crosses = (arrow, box) => arrow.points.slice(1).some(([x2, y2], i) => {
-    const [x1, y1] = arrow.points[i];
-    return meets(box, { x: Math.min(x1, x2) - 0.5, y: Math.min(y1, y2) - 0.5, w: Math.abs(x2 - x1) + 1, h: Math.abs(y2 - y1) + 1 });
-  });
   // The shortest first: a short arrow has few places, a long one can move up.
   const long = (arrow) => arrow.points.slice(1).reduce((sum, [x, y], i) => sum + Math.abs(x - arrow.points[i][0]) + Math.abs(y - arrow.points[i][1]), 0);
   const many = (lines) => lines.filter((a) => a.links.length > 1).sort((a, b) => long(a) - long(b));
-  const atRest = arrows.flatMap(headBoxes);
+  // A view with its own lines draws every road on its own, so a road keeps clear of all of them.
+  const drawn = [...arrows, ...behind];
   for (const arrow of [...many(arrows), ...many(behind)]) {
     const n = arrow.links.length;
-    const taken = [...names, ...atRest, ...headBoxes(arrow)];
+    const next = arrow.group ? arrows : drawn;
+    const taken = [...names, ...next.flatMap(headBoxes)];
     const free = (at) => !taken.some((r) => meets(countBox(at, n), r));
-    const alone = (at) => free(at) && !arrows.some((other) => other !== arrow && crosses(other, countBox(at, n)));
+    const alone = (at) => free(at) && !next.some((other) => other !== arrow && lineMeets(other, countBox(at, n)));
     const spots = along(arrow.points);
     const on = spots.map((spot) => spot.at);
-    const at = on.find(alone) ?? on.find(free) ?? spots.flatMap((spot) => beside(spot, n)).find((spot) => alone(spot) && !crosses(arrow, countBox(spot, n)));
+    const at = on.find(alone) ?? on.find(free) ?? spots.flatMap((spot) => beside(spot, n)).find((spot) => alone(spot) && !lineMeets(arrow, countBox(spot, n)));
     arrow.count = at?.map((v) => Math.round(v * 10) / 10) ?? null;
     if (at) names.push(countBox(at, n));
   }

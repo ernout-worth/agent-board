@@ -5,7 +5,7 @@ The board draws the whole product once from the map. Every view uses that drawin
 ## In short
 The screen Specs is one drawing of the whole product, where a block never moves. One part you choose stands in the middle, with straight lines to what it talks to, as a list you can read. Every line is also there in words with the name of its step, nothing is counted as "+1", and what the map does not say is "Not known".
 
-Short text checked: 2026-12-30 · 0aba313fc521 · 7931abe7b597
+Short text checked: 2026-12-30 · 3498f167d01b · 7931abe7b597
 
 ## Details
 
@@ -18,7 +18,7 @@ Specs shares with the other screens under Context the head, the filter **Part**,
 - **Only its own lines.** A view draws the lines that answer its question, never all of them. A view of one flow or one place keeps its lines apart; only the view of the whole product combines them. Pointing at a part there goes by the lines that view draws: which parts stand out and how many it says the part talks to. The block itself still names every part it has a line with.
 - **In words.** Under the drawing every line of the map stands as a sentence, in no drawing left out. Narrow, there is no drawing but a list with every part and what it talks to.
 - **A step** has its name and the name of its flow, never only a number.
-- **Nothing is counted in place of names.** No "+1". What does not fit in a block says how many there are, and all of them are named next to it. On a narrow group with a longer name, what waits stands as a short mark on the lower edge; the whole sentence is read aloud.
+- **Nothing is counted in place of names.** No "+1". What does not fit in a block says how many there are, and all of them are named next to it. On a narrow group with a longer name, what waits stands as a short mark on the lower edge, where no line runs; the whole sentence is read aloud.
 - **What the map does not say** is "Not known" (see `not-known.md`).
 
 A block is a button and says its name, its kind and what it talks to, and whether it is marked. A click puts the part in the middle; back in the whole product it is marked: a thick border, its neighbours stand out and the rest is calm but readable; its lines, also those to and from outside, are in the link colour and thicker, and every other line is faint but there; the drawn lines are hidden from a screen reader. The switch is a row of buttons, on a narrow screen a list. What the project wrote itself ("What it is", the story) stands apart from the board's two sentences in the head.
