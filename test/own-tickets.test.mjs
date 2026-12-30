@@ -11,6 +11,7 @@ import { applyAutoFix, boardRequest, HELD, OF } from '../src/auto-fix.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { createAttempt, noteSent, readAttempts, withdrawAttempt } from '../src/auto.mjs';
 import { applyOwnTickets, ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from '../src/own-tickets.mjs';
+import { runWatch } from './ports.mjs';
 import { startInstructions, statusText } from '../src/team.mjs';
 import { board, sleep } from './board-on-fake.mjs';
 import { checks, issue as ghIssue, pull as ghPull } from './fake-gh.mjs';
@@ -294,7 +295,7 @@ async function asked(t, findings) {
   await assert.rejects(run('own-ticket', 'p', '5', '2'), (e) => e.stderr.includes(REFUSED.off));
   assert.equal((await b.post('auto-fix', { on: true })).status, 200);
   await until(fix, 'request of the board');
-  const [woken] = JSON.parse((await run('watch', 'p')).stdout);
+  const [woken] = JSON.parse((await runWatch(['p'], { cwd: b.dir, env: b.env, timeout: 30_000 })).stdout);
   return { b, run, fix, head, woken };
 }
 

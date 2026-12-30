@@ -1,22 +1,14 @@
 // Epic: Pauze en play
 // What the user clicks through for AB-236 and AB-237, by what is read on the screen, wide and 390 wide. Each width has a demo
 // of its own, without AGENT_BOARD_DEMO_STILL: the invented agents finish, and nothing one width presses is seen by the other.
-import { spawn } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { END_WITH_US, freePort } from '../test/ports.mjs';
+import { startDemo } from '../test/ports.mjs';
 
 let server;
 let base;
 test.beforeAll(async () => {
-  const port = await freePort();
   const { AGENT_BOARD_DEMO_STILL: _, ...env } = process.env;
-  server = spawn(process.execPath, ['--import', END_WITH_US, 'server.mjs', '--demo'], { env: { ...env, PORT: String(port) } });
-  base = `http://127.0.0.1:${port}`;
-  await new Promise((resolve, reject) => {
-    server.stdout.on('data', (c) => String(c).includes('Agent board:') && resolve());
-    server.once('exit', (code) => reject(new Error(`the demo stopped with ${code}`)));
-  });
-  server.stdout.resume();
+  ({ server, url: base } = await startDemo({ env }));
 });
 test.afterAll(() => server?.kill());
 
