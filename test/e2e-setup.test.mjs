@@ -1,27 +1,125 @@
 // What `npm run e2e` relies on, checked without Playwright installed.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { register } from 'node:module';
+import { connect, createServer } from 'node:net';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import config from '../playwright.config.mjs';
-import { checkChrome, e2ePort, LOCAL_ONLY, NO_CHROME } from '../e2e/setup.mjs';
+import { checkChrome, e2ePort, listening, LISTENING, LOCAL_ONLY, NO_CHROME, startDemo } from '../e2e/setup.mjs';
 import { demoProject } from './demo.mjs';
 
-test('the demo of the tests has a port of its own, never one of a board', () => {
-  assert.equal(e2ePort({}), 4390);
+/** The config as a process with this environment reads it: the one that starts the demo, or a worker. */
+let read = 0;
+const NAMES = ['AGENT_BOARD_E2E_PORT', 'AGENT_BOARD_E2E_FOUND'];
+const OUTSIDE = NAMES.map((name) => [name, process.env[name]]);
+async function configWith(t, env) {
+  t.after(() => OUTSIDE.forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value))));
+  NAMES.forEach((name) => delete process.env[name]);
+  Object.assign(process.env, env);
+  return (await import(`../playwright.config.mjs?${read++}`)).default;
+}
+
+/** A demo that only says which ports it was asked to start on; `taken` of them belong to another program. */
+function demos(taken = 0) {
+  const asked = [];
+  return { asked, start: async (port) => (asked.push(port), asked.length > taken ? { port } : null) };
+}
+
+/** `ask` of the computer, with these ports in turn. */
+const ports = (...list) => async () => list.shift();
+
+test('a chosen port is used, never one of a board', async () => {
+  assert.equal(e2ePort({}), null);
   assert.equal(e2ePort({ AGENT_BOARD_E2E_PORT: '5001' }), 5001);
   for (const port of ['4317', '4318']) assert.throws(() => e2ePort({ AGENT_BOARD_E2E_PORT: port }), /belongs to the board/);
   for (const port of ['0', '80', '70000', 'abc']) assert.throws(() => e2ePort({ AGENT_BOARD_E2E_PORT: port }), /must be a port/);
+  const demo = demos();
+  assert.equal((await startDemo({ AGENT_BOARD_E2E_PORT: '5001' }, demo)).port, 5001);
+  assert.deepEqual(demo.asked, [5001]);
+});
+
+test('without the variable a free port is found, not one of a board', async () => {
+  const demo = demos();
+  assert.equal((await startDemo({}, { ...demo, ask: ports(4317, 4318, 5002) })).port, 5002);
+  assert.deepEqual(demo.asked, [5002]);
+});
+
+test('a port that is taken just before the demo starts gives another try, three times at most', async () => {
+  const demo = demos(3);
+  assert.equal((await startDemo({}, { ...demo, ask: ports(5001, 5002, 5003, 5004) })).port, 5004);
+  const never = demos(9);
+  await assert.rejects(startDemo({}, { ...never, ask: ports(5001, 5002, 5003, 5004, 5005) }), /found no free port/);
+  assert.deepEqual(never.asked, [5001, 5002, 5003, 5004]);
+});
+
+test('a chosen port that is in use gives one sentence, and no demo of someone else is used', async (t) => {
+  const other = createServer();
+  await new Promise((done) => other.listen(0, '127.0.0.1', done));
+  t.after(() => other.close());
+  const { port } = other.address();
+  await assert.rejects(startDemo({ ...process.env, AGENT_BOARD_E2E_PORT: String(port) }), (e) => e.message === `Port ${port} is in use. Choose another in AGENT_BOARD_E2E_PORT, or leave it out.`);
+});
+
+test('the demo starts on a free port of 127.0.0.1 and answers there', async (t) => {
+  const { port, server } = await startDemo({ ...process.env, AGENT_BOARD_E2E_PORT: '', AGENT_BOARD_DEMO_STILL: '1' });
+  t.after(() => server.kill('SIGKILL'));
+  assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
+});
+
+/** `node e2e/setup.mjs`, as Playwright starts it; it ends with the test. */
+function script(t, env) {
+  const run = spawn(process.execPath, [fileURLToPath(new URL('../e2e/setup.mjs', import.meta.url))], { env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_E2E_PORT: '', ...env } });
+  t.after(() => run.kill('SIGKILL'));
+  const said = { out: '', err: '' };
+  run.stdout.on('data', (d) => (said.out += d));
+  run.stderr.on('data', (d) => (said.err += d));
+  return { run, said, ended: new Promise((done) => run.once('close', done)) };
+}
+
+/** Is somebody listening there? */
+const answers = (port) => new Promise((done) => {
+  const socket = connect(port, '127.0.0.1').once('connect', () => done(true)).once('error', () => done(false));
+  socket.once('connect', () => socket.destroy());
+});
+
+test('for a port that is in use the start says one sentence, without a stack', { timeout: 60_000 }, async (t) => {
+  const other = createServer();
+  await new Promise((done) => other.listen(0, '127.0.0.1', done));
+  t.after(() => other.close());
+  const { port } = other.address();
+  const { said, ended } = script(t, { AGENT_BOARD_E2E_PORT: String(port) });
+  assert.equal(await ended, 1);
+  assert.equal(said.err, `Port ${port} is in use. Choose another in AGENT_BOARD_E2E_PORT, or leave it out.\n`);
+  assert.equal(said.out, '');
+});
+
+test('the demo ends with the program that started it, also when that one is killed', { timeout: 60_000 }, async (t) => {
+  const { run, said, ended } = script(t, {});
+  while (!LISTENING.test(said.out) && run.exitCode === null) await sleep(50);
+  const port = Number(LISTENING.exec(said.out).groups.agent_board_e2e_found);
+  assert.equal(await answers(port), true);
+  run.kill('SIGKILL');
+  for (let i = 0; i < 200 && (await answers(port)); i++) await sleep(50);
+  assert.equal(await answers(port), false);
+});
+
+test('every worker gets the port the demo said it has', async (t) => {
+  const said = LISTENING.exec(listening(5007)).groups;
+  assert.deepEqual({ ...said }, { agent_board_e2e_found: '5007' });
+  // Playwright gives the name in capitals.
+  const env = Object.fromEntries(Object.entries(said).map(([name, value]) => [name.toUpperCase(), value]));
+  for (const worker of [await configWith(t, env), await configWith(t, env)]) assert.equal(worker.use.baseURL, 'http://127.0.0.1:5007');
+  assert.equal((await configWith(t, { AGENT_BOARD_E2E_PORT: '5001' })).use.baseURL, 'http://127.0.0.1:5001');
 });
 
 test('the tests start a still demo of their own, on 127.0.0.1, in the installed Chrome', () => {
   const { webServer, use, projects } = config;
-  const port = e2ePort(process.env);
-  assert.equal(webServer.command, 'node server.mjs --demo');
-  assert.deepEqual(webServer.env, { PORT: String(port), AGENT_BOARD_DEMO_STILL: '1' });
-  assert.equal(webServer.reuseExistingServer, false);
-  assert.equal(webServer.url, `http://127.0.0.1:${port}`);
-  assert.equal(use.baseURL, webServer.url);
+  // No `url` and no reuse: Playwright takes only what its own program says.
+  assert.deepEqual(webServer, { command: 'node e2e/setup.mjs', wait: { stdout: LISTENING }, env: { AGENT_BOARD_DEMO_STILL: '1' } });
+  assert.match(use.baseURL, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.equal(use.channel, 'chrome');
   // The whole list, written out: the other tests compare with LOCAL_ONLY itself.
   assert.deepEqual(use.launchOptions.args, ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server']);
