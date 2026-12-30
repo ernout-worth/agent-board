@@ -1,7 +1,7 @@
 // The agents and the pause (AB-237): `next`, who is at work, the one request after Play, the prompts and what the page says.
 // Everything here is invented and runs in a temporary folder: no test writes in the board's own data/.
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { overviewHtml } from '../public/overview.js';
 import { pauseLineHtml } from '../public/pause.js';
 import { QUIET_AFTER, workByProject } from '../src/local.mjs';
 import { pauseWithTeam, playStage, standOf, STEP_MAX } from '../src/pause.mjs';
+import { runWatch, spawnWatch } from './ports.mjs';
 import { startInstructions } from '../src/team.mjs';
 import { board, later, sleep } from './board-on-fake.mjs';
 import { issue } from './fake-gh.mjs';
@@ -105,7 +106,7 @@ test('"stands still" is only said when nobody is at work and nothing could hide 
 
 /** Starts `watch` and gives what it printed once it ends, or null when it is still waiting after a while. */
 async function watched(t, b, wait = 20_000) {
-  const watch = spawn(process.execPath, ['team.mjs', 'watch', 'p'], { cwd: b.dir, env: b.env(null) });
+  const watch = spawnWatch(['p'], { cwd: b.dir, env: b.env(null) });
   t.after(() => watch.kill());
   let out = '';
   watch.stdout.on('data', (c) => (out += c));
@@ -300,7 +301,7 @@ test('`watch` hands out Play right after the click', async (t) => {
   await b.pause(true);
   await b.pause(false);
   assert.equal((await b.get()).pause.playStage, 'soon');
-  const said = (await b.team(null, 'watch', 'p')).stdout;
+  const said = (await runWatch(['p'], { cwd: b.dir, env: b.env(null), timeout: 30_000 })).stdout;
   assert.match(said, /"kind": ?"play"/);
 });
 
