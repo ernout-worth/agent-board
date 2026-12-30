@@ -126,6 +126,16 @@ test('the page gets the points the command gives, also when GitHub could not be 
   assert.equal(d.setup.count.unknown, d.setup.points.filter((p) => p.state === 'unknown').length);
 });
 
+test('a settings file that can’t be read leaves the fold out and says so, and the rest of the page stays', async (t) => {
+  const b = await board(t);
+  assert.ok((await b.get()).setup);
+  await writeFile(join(b.dir, 'team', 'settings.json'), '{ half');
+  const d = await b.get();
+  assert.equal(d.setup, null);
+  assert.ok(d.columns.length);
+  assert.ok(d.notices.some((n) => n.startsWith('The board could not read team/settings.json')), d.notices.join('\n'));
+});
+
 test('the demo shows the shop with every answer, one project with nothing and one GitHub does not answer for', async (t) => {
   const { server, port } = await startServer({ args: ['server.mjs', '--demo'], cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_PROJECTS: '' } });
   t.after(() => server.kill());

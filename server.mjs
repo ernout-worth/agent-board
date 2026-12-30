@@ -229,7 +229,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
-  const setup = await setupOfPage({ project, root: here, gh: gh.data, error: gh.error, briefs: local.briefs, designs: demo ? designs.length > 0 : local.designsFact, board, saved: demo?.setup(project.id) });
+  const { setup: setUp, notice: setupNotice } = await setupOfPage({ project, root: here, gh: gh.data, error: gh.error, briefs: local.briefs, designs: demo ? designs.length > 0 : local.designsFact, board, saved: demo?.setup(project.id) });
+  if (setupNotice) notices.push(setupNotice);
   for (const card of board.cards) {
     // Which report the page shows: a click for another one is refused.
     if (card.pr) Object.assign(card, { reportSeen: seen(card.report, card.reviewerWork), securitySeen: seen(card.securityReport, card.securityWork) });
@@ -247,7 +248,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     readme,
     docs,
     baselines,
-    setup,
+    setup: setUp,
     // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
     // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
     // The same when only the releases document could not be read.

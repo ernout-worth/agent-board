@@ -221,8 +221,16 @@ export async function readSetup(project, root) {
  */
 export async function setupOfPage({ project, root, gh, error, briefs, designs, board, saved }) {
   const githubUnread = gh ? null : notRead(error ?? 'nothing of this project has been read yet');
-  const { points, count } = await setupFrom({ project, root, gh, githubUnread, briefs, designs, board: gh ? board : null, saved });
-  return { points: points.map(({ id, name, gives, moment, state, note }) => ({ id, name, gives, moment, state, ...(note && { note }) })), count };
+  let found;
+  try {
+    found = await setupFrom({ project, root, gh, githubUnread, briefs, designs, board: gh ? board : null, saved });
+  } catch (e) {
+    // The one file read here that can stop it: a fold at the foot of Home never takes the page with it.
+    if (e.code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e;
+    return { setup: null, notice: `The board could not read team/settings.json, so Home does not show what is set up: ${e.message}` };
+  }
+  const { points, count } = found;
+  return { setup: { points: points.map(({ id, name, gives, moment, state, note }) => ({ id, name, gives, moment, state, ...(note && { note }) })), count } };
 }
 
 /** `open` and `status`: the count, what to ask now and what was agreed but is not there. docs/testing.md only adds a note. */
