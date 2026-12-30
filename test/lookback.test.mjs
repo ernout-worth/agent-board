@@ -111,6 +111,10 @@ test('only the reports written after the last look-back count, and a point with 
   // The newest of all plans is the last look-back.
   const two = [plan({ lookback: 'x', outcomesUpdatedAt: '2026-04-01T00:00:00Z' }), plan({ slug: 'two', lookback: 'x', outcomesUpdatedAt: '2026-02-01T00:00:00Z' })];
   assert.deepEqual(wait({ reports: repairedReports(), plans: two }).repaired, []);
+  // A plan without a date does not undo the date of another, and a report without a date always counts.
+  assert.deepEqual(wait({ reports: repairedReports(), plans: [two[0], plan({ slug: 'two', lookback: 'x' })] }).repaired, []);
+  const undated = { 5: { ...report([repaired('Invented undated')]), createdAt: undefined } };
+  assert.equal(wait({ reports: undated, plans: two }).repaired.length, 1);
 });
 
 test('the plan an outcome belongs in: the plan of the epic of the ticket, else the newest plan, else none', () => {
@@ -283,6 +287,6 @@ test('the roles say what the look-back is, who starts it, and where it stays', a
   assert.match(lead, /\*\*Sensitive:\*\* yes/);
   assert.match(lead, /Never put them in a repository/);
   for (const text of [architect, lead]) assert.match(text, /minor point that came back and is still open/);
-  assert.match(architect, /`updatedAt`/);
+  assert.match(architect, /`updatedAt`[^\n]+time this look-back started/);
   assert.match(await role('security'), /security point in more places[\s\S]*docs\/security\.md[\s\S]*"Against it"/);
 });

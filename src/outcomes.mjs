@@ -85,7 +85,7 @@ const textOf = (v) => (typeof v === 'string' && v.trim() !== '' ? v : null);
  *  - `points`: a point of a review or security report with no outcome yet that is `important`, or a smaller one that came back (the same kind in the
  *    same file as a point of an earlier pull request) and is still open: `{ pr, report, title, severity, kind, file, important, comesBack, earlier, plan }`.
  *    A question never waits (its answer is the user's). `plan` is the slug where its outcome belongs: the plan of the epic of its ticket, else the newest plan, else null.
- *  - `repaired`: the minor points that are `resolved` in a report written after the last look-back (the newest `updatedAt` of the outcomes files),
+ *  - `repaired`: the minor points that are `resolved` in a report written after the last look-back started (the newest `updatedAt` of the outcomes files),
  *    counted per kind and file, the largest first: `{ kind, file, count }`. They do not wait, and on their own start no look-back.
  */
 export function waitingForArchitect({ cards = [], briefs = [], plans = [], reports = {}, security = {}, unreadable = [] } = {}) {
