@@ -78,6 +78,12 @@ test('a decision of the map is a card by its number, and a design rule is one to
   assert.deepEqual(marksOf(saved, day(1)).decisions, { 1: { kind: 'changed', at: iso(1) } });
 });
 
+test('a number that stands twice in the map is one card, so it does not change at every look', () => {
+  const cards = cardsOf({ map: `${MAP()}- 1 Shop: Can I pay later? No.\n` });
+  assert.deepEqual(cards.map((c) => c.key), ['decision:1']);
+  assert.equal(look(look(undefined, cards, { now: day(0) }), cards, { now: day(1) }), null);
+});
+
 async function folder(t) {
   const root = await mkdtemp(join(tmpdir(), 'board-changes-'));
   t.after(() => removeTempDir(root));

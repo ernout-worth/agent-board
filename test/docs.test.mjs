@@ -431,3 +431,12 @@ test('without knowing what changed there is no filter and no number', () => {
   assert.match(plain(html), /Alpha/);
 });
 
+
+test('under the filter only the changed cards that hold for the whole product are counted as more', () => {
+  const map = '# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop, module\n';
+  const rule = (name, part, changed) => ({ name, path: `docs/adr/${name}`, title: name, text: `# ${name}\n\nPart: ${part}\n`, status: null, short: null, ...(changed && { changed: { kind: 'new', at: '2026-06-04T10:00:00Z' } }) });
+  const tab = { id: 'adr', name: 'ADR', groups: null, docs: [rule('a.md', 'Cart', true), rule('b.md', 'Whole product', true), rule('c.md', 'Whole product')] };
+  const said = (recent) => plain(docsHtml({ repo: 'o/r', map: { text: map }, changes: { since: '2026-01-01T00:00:00Z', decisions: {} } }, { project: 'p', view: 'adr' }, tab, undefined, '', { href: () => '#', ic: () => '', requests: [], part: 'm:Cart', recent }));
+  assert.match(said(false), /2 more hold for the whole product/);
+  assert.match(said(true), /1 more holds for the whole product/);
+});

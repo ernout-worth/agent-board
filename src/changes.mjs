@@ -18,10 +18,11 @@ const printOf = (text) => createHash('sha256').update(text.replace(STAMP, '').re
 /** The cards of a reading as [{ key, print, version }]. `print` is null for a text that is not there to read. */
 export function cardsOf({ docs = [], map = null }) {
   const files = docs.filter((t) => TABS.includes(t.id)).flatMap((t) => t.docs);
-  const decisions = map ? parseMap(map).decisions : [];
+  // A number that stands twice in the map is one card: two lines must not take turns under one name.
+  const decisions = Map.groupBy(map ? parseMap(map).decisions : [], (x) => x.id);
   return [
     ...files.map((x) => ({ key: x.path, print: x.text == null ? null : printOf(x.text), version: x.version })),
-    ...decisions.map((x) => ({ key: `decision:${x.id}`, print: printOf(x.raw), version: null })),
+    ...[...decisions].map(([id, lines]) => ({ key: `decision:${id}`, print: printOf(lines.map((x) => x.raw).join('\n')), version: null })),
   ];
 }
 

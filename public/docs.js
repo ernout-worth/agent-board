@@ -66,7 +66,7 @@ export function docsHtml(d, r, tab, item, query, ui) {
   const on = chosen ? `<p class="muted part-on">Showing ${esc(name)} only. ${showPart('', 'Show all parts')}</p>` : '';
   const seg = d.changes ? changedSegHtml(d.changes.since, tab.docs.filter(inPart).length, tab.docs.filter((x) => inPart(x) && x.changed).length, recent, ui.now ?? Date.now()) : '';
   const onlyChanged = recent ? '<p class="muted part-on">Showing what changed only. <button type="button" class="quiet" data-docs-changed="">Show all</button></p>' : '';
-  const whole = chosen.startsWith('m:') ? tab.docs.filter((x) => found.get(x)?.whole && !kept.has(x)).length : null;
+  const whole = chosen.startsWith('m:') ? tab.docs.filter((x) => found.get(x)?.whole && !kept.has(x) && (!recent || x.changed)).length : null;
   const also = whole == null ? '' : `<p class="muted part-also">${whole ? `${whole} more ${whole === 1 ? 'holds' : 'hold'} for the whole product. ${showPart('whole', 'Show')}` : 'No others hold for the whole product.'}</p>`;
   return `<div class="docs docs-cards">${screenHeadHtml(tab.id, d) || `<h1>${esc(tab.name)}</h1>`}
     ${countHtml(tab.docs)}
