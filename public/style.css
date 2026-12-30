@@ -473,7 +473,8 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .overview h2 .pause { font-size: .85rem; }
 .stage { flex: 0 1 36rem; min-width: 0; text-align: center; }
 .stage p { margin-top: .5rem; text-wrap: pretty; }
-.phase { list-style: none; display: flex; padding: 0; }
+/* A step is a fifth of the row, a little narrower than its word on a phone: the word stays whole. */
+.phase { list-style: none; display: flex; padding: 0; overflow-wrap: normal; }
 .phase li { position: relative; flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: .2rem; color: var(--soft); }
 .phase li + li::before { content: ''; position: absolute; top: .85rem; left: calc(-50% + 1.15rem); right: calc(50% + 1.15rem); height: 3px; background: var(--edge); }
 .phase .past + li::before { background: var(--green-mark); }
@@ -590,7 +591,7 @@ textarea { width: 100%; margin-top: .25rem; padding: .5rem .6rem; font: inherit;
 .stats li { display: grid; grid-template-columns: 5.5rem 6rem minmax(0, 1fr); gap: .2rem .8rem; align-items: center; }
 .stats .bar { display: block; height: .85rem; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--blue-mark); }
 .stats .bar i { display: block; height: 100%; background: var(--blue-mark); border-radius: 3px; }
-table.kinds { border-collapse: collapse; width: 100%; max-width: 44rem; }
+table.kinds { border-collapse: collapse; width: 100%; max-width: 44rem; overflow-wrap: normal; }
 table.kinds caption { text-align: left; font-weight: 600; padding-bottom: .4rem; }
 table.kinds th, table.kinds td { text-align: left; padding: .3rem .8rem .3rem 0; border-top: 1px solid var(--line); vertical-align: top; }
 table.kinds thead th { font-weight: 600; }

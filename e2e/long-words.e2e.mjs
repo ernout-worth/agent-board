@@ -44,7 +44,7 @@ const sticksOut = (page) => page.evaluate(({ long, tabs }) => {
     // Words of the board itself that are kept whole: a button or a mark that never wraps or never shrinks, a time, a level.
     const own = parent.closest('button, .button, .tag');
     if (own && (getComputedStyle(own).whiteSpace === 'nowrap' || getComputedStyle(own).flexShrink === '0')) continue;
-    if (parent.closest('.turn-when, .lvl b, .sync a, .filter label, .dmn')) continue;
+    if (parent.closest('.turn-when, .lvl b, .sync a, .filter label, .dmn, .phase, table.kinds')) continue;
     node.data = `${node.data} ${long}`;
     count += 1;
   }
@@ -88,6 +88,9 @@ test('a word that fits nowhere breaks, on every screen of the demo, in a ticket,
     'demo/adr/0001-use-email-for-sign-in.md',
     'demo/designs/checkout',
     'demo/home/brief-returns',
+    // Two projects that are still being set up: their Home shows the steps.
+    'library/home',
+    'planner/home',
     ...kinds(data.cards).map((card) => `demo/board/${encodeURIComponent(card.id)}`),
   ];
   const found = [];
@@ -157,4 +160,23 @@ test('a short word next to a long text stays whole', async ({ page }, info) => {
   expect(await split(page, '.dmn'), 'the words in a table of decisions').toEqual([]);
   expect(await page.locator('.dmn').evaluate((box) => box.scrollWidth > box.clientWidth), 'the table scrolls in its box').toBe(true);
   expect(await sideways(page)).toBe(0);
+});
+
+// Words that a box is a little too narrow for without any long text: a step of a project that is being set up, and
+// the table of findings on a phone that is narrower still.
+test('the steps of a new project and the table of findings keep their words whole', async ({ page }, info) => {
+  test.skip(info.project.name !== 'narrow', 'only on a phone');
+  const cutAt = async (screen, selector, width) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/#/${screen}`);
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(() => document.querySelectorAll('details').forEach((fold) => (fold.open = true)));
+    await expect(page.locator(selector).first()).toBeVisible();
+    return split(page, selector);
+  };
+  for (const project of ['library', 'planner']) {
+    for (const width of [390, 320]) expect(await cutAt(`${project}/home`, '.phase', width), `the steps of ${project} at ${width}`).toEqual([]);
+  }
+  for (const width of [360, 320]) expect(await cutAt('demo/home', 'table.kinds', width), `the findings at ${width}`).toEqual([]);
 });
