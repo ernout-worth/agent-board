@@ -332,7 +332,6 @@ const card = async (b) => (await b.get()).cards.find((c) => c.pr?.number === 5);
 
 test('the timer asks only with auto-fix on, once per commit, and turning off leaves the request', async (t) => {
   const b = await running(t);
-  assert.equal((await b.post('auto-merge', { on: true })).status, 409, 'auto-merge is not built yet');
   await twoRounds();
   assert.deepEqual([await b.made(), await b.fix()], [[], null]);
   await on(b);

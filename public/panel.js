@@ -3,7 +3,8 @@ import { answerClick, briefPanelHtml, fileItem, pickFile } from './brief-view.js
 import { closesTo, designPanelHtml, fit, screenClick, screenKey } from './designs.js';
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
 import { foldKey, startsOpen } from './folds.js';
-import { focusRow, forgetMerged } from './merged.js';
+import { focusRow, forgetMerged, saysMerged } from './merged.js';
+import { keepPlace, placeOf, putBack } from './place.js';
 import { applyDraft, letGo, ticketClick, ticketHtml, want } from './ticket.js';
 import { $, href, render, route, state } from './shared.js';
 
@@ -11,6 +12,8 @@ let panelHtml = '';
 let panelItem = null;
 /** What the panel was opened on: closing it goes back to that row. */
 let openedOn = null;
+/** The screen under the panel, as it was when the panel opened. */
+let under = null;
 export function renderPanel(d, r) {
   const panel = $('panel');
   if (panelItem && panelItem !== r.item) letGo();
@@ -34,23 +37,17 @@ export function renderPanel(d, r) {
     // The same ticket keeps its scroll position and opened findings when its data changes.
     const same = panelItem === r.item;
     const was = new Map(same ? [...panel.querySelectorAll('details')].map((x) => [foldKey(x), x.open]) : []);
-    const top = same ? panel.scrollTop : 0;
-    const focus = same && panel.contains(document.activeElement) ? document.activeElement : null;
-    const caret = focus?.selectionStart;
+    const back = same ? keepPlace(panel) : null;
     panel.innerHTML = html;
     applyDraft(panel);
     panel.classList.toggle('wide', Boolean(design || file));
     for (const x of panel.querySelectorAll('details')) x.open = startsOpen(was, foldKey(x), x.hasAttribute('open'));
-    panel.scrollTop = top;
+    if (!same) panel.scrollTop = 0;
     const screen = panel.querySelector('.screen');
     if (screen) fit.observe(screen);
     panelHtml = html;
     panelItem = r.item;
-    const again = focus?.id && $(focus.id);
-    if (again) {
-      again.focus({ preventScroll: true });
-      if (caret != null && again.setSelectionRange) again.setSelectionRange(caret, caret);
-    }
+    back?.();
   } else {
     // The same words can come with other ticks behind them, so those are put on the page again.
     applyDraft(panel);
@@ -58,6 +55,7 @@ export function renderPanel(d, r) {
   // The sentence about a merge lasts until the next ticket is opened.
   if (card && (!panel.open || openedOn !== r.item)) forgetMerged();
   if (!panel.open) {
+    under = { project: r.project, view: r.view, place: placeOf($('view')) };
     panel.showModal();
     openedOn = r.item;
   }
@@ -67,6 +65,16 @@ export function renderPanel(d, r) {
   }
   if (file && !panel.querySelector('.drawing')?.style.getPropertyValue('--zoom')) zoomTo('fit');
 }
+
+// After a merge the browser's Back button brings you back to the row you opened, or to the one that took its place.
+globalThis.addEventListener?.('popstate', () => {
+  const was = under;
+  const r = route();
+  if (!was?.place.keyboard || !saysMerged() || r.item || r.project !== was.project || r.view !== was.view) return;
+  under = null;
+  // After app.js has drawn the page for this address.
+  setTimeout(() => putBack($('view'), was.place));
+});
 
 const closePanel = () => {
   const r = route();

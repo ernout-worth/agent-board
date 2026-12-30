@@ -8,7 +8,8 @@
     "start": "node server.mjs",
     "demo": "node server.mjs --demo",
     "test": "node --import ./test/no-github.mjs --test --test-timeout=120000 test/*.test.mjs",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "untested": "node test/untested.mjs"
   },
   "engines": { "node": ">=22" },
   "devDependencies": {

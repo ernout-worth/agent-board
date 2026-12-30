@@ -14,7 +14,7 @@ details.in-group > .in-list, details.in-group > p { margin-top: .5rem; }
 .in-row:hover { border-color: var(--link); }
 /* What is new waits for your "Accept" or "Reject" (docs/design/colour.md). */
 .in-row.to-accept, .in-halfway .in-row { border-style: dashed; border-color: var(--amber-line); }
-.in-what { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.in-what { display: grid; min-width: 0; }
 .in-what .muted { font-size: .87rem; }
 /* A click anywhere on the row opens it; the buttons and tags lie above that. */
 .in-name { color: inherit; font-weight: 600; text-decoration: none; }

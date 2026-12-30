@@ -575,3 +575,24 @@ test('the commands: "start architect <project> context" and "status" with the do
     await removeTempDir(root);
   }
 });
+
+test('"the architect can start" only for an approved brief with no plan and no architect', () => {
+  const b = { slug: 'returns', name: 'Returns', status: 'approved', path: 'C:/board/x.md', body: '## Why\nBecause', updatedAt: '2026-01-01T00:00:00Z' };
+  const now = Date.parse('2026-01-10T00:00:00Z');
+  const quiet = { title: 'Plan: Returns', isArchived: false, lastActivityAt: now - 3 * 86_400_000 };
+  const said = (over, turn) => {
+    const { cards, columns } = buildBoard({ repo: 'example/demo', issues: [], prs: [], sessions: [], reports: {}, briefs: [b], now });
+    if (turn) cards[0].turn = turn;
+    return statusText({ name: 'Demo', cards, columns, briefs: [b], now, ...over });
+  };
+  assert.match(said(), /Returns: approved by the user, it has no tickets yet: the architect can start$/m);
+  const planned = said({ plans: [{ slug: 'returns' }], architects: [quiet] });
+  assert.match(planned, /Returns: approved by the user, the plan is written and the tickets are not placed yet$/m);
+  assert.doesNotMatch(planned, /can start/);
+  const there = said({ architects: [quiet] });
+  assert.match(there, /Returns: approved by the user, it has no tickets yet: an architect is there, quiet for more than a day$/m);
+  assert.doesNotMatch(there, /can start/);
+  assert.match(said({ architects: [{ ...quiet, lastActivityAt: 0 }] }), /an architect is there$/m);
+  assert.match(said({ architects: [{ ...quiet, title: 'Plan: Other' }] }), /the architect can start$/m);
+  assert.doesNotMatch(said({}, { who: null, line: 'x', unknown: true }), /can start/);
+});

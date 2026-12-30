@@ -16,9 +16,10 @@ import { readDesigns, withDesigner } from './designs.mjs';
 import { readPlans } from './start.mjs';
 import { outcomeProblems, outcomesByPr, waitingForArchitect } from './outcomes.mjs';
 import { reviewStats } from './review-stats.mjs';
-import { momentReached, setupOf, toAsk } from './setup-points.mjs';
-import { readSetupAnswers } from './setup-answers.mjs';
+import { POINTS, momentReached, setupOf, toAsk } from './setup-points.mjs';
+import { readSetupAnswers, saveSetupAnswer } from './setup-answers.mjs';
 import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
+import { roleOf } from './session-titles.mjs';
 import { proveReports, takeReports } from './found-reports.mjs';
 import { readAttempts, readMerges, readSensitive, readStuck, readSwitches } from './auto.mjs';
 import { applyAutoFix } from './auto-fix.mjs';
@@ -213,7 +214,9 @@ export async function readProject(project, root, { setup = false, projects } = {
   const shownMap = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
   // Only for `open` and `status`: what the lead asks the user now. `local` has the designs already, so nothing more is read from GitHub.
   const asking = setup ? await askingOf({ project, root, gh, briefs: local.briefs, board }) : null;
-  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  // For `status`: an architect that is quiet is still there (AB-250).
+  const architects = (local.sessions ?? []).filter((s) => !s.isArchived && roleOf(s).role === 'architect');
+  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, architects, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */
@@ -225,6 +228,12 @@ async function designsFact(project, root, { designs, notices }) {
   // A project folder that is not there says nothing about the designs in it.
   if (project.designs && !(await stat(dirOf(project, root)).then(() => true, () => false))) return { unread: `The project folder ${dirOf(project, root)} is not there, so its designs could not be read.` };
   return false;
+}
+
+/** A role that was turned off: an earlier yes to its question no longer counts, so it is a no now (AB-250). */
+export async function withdrawYes(root, id, role) {
+  const { answers } = await readSetupAnswers(root, id);
+  for (const p of POINTS.filter((x) => x.covers.roles.includes(role) && answers[x.id]?.answer === 'yes')) await saveSetupAnswer(root, id, p.id, 'no', answers[p.id].moment);
 }
 
 /** Why GitHub gave nothing, as one line that says so. */

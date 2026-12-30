@@ -25,7 +25,7 @@ import { playWaits, readNotes, readPause, readPlayTaken, removeNote, savePlayTak
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ticketPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
-import { mapFile, readProject, readSetup } from './src/project.mjs';
+import { mapFile, readProject, readSetup, withdrawYes } from './src/project.mjs';
 import { ownTicketChoice, ownTicketRefusal, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
@@ -268,6 +268,7 @@ async function main() {
     const asked = state === 'on' && project.repo && privateRole(role, settings);
     const isPrivate = asked ? (await readRepo(project.repo, project.account)).isPrivate : false;
     await saveProjects(join(here, 'config.json'), put(setRole(project, role, state, settings, isPrivate)));
+    if (state === 'off') await withdrawYes(here, project.id, role);
     console.log(`The ${role} is ${state} for ${project.name}.`);
   } else if (command === 'start') {
     const [role, id, ref, requestN] = rest;
