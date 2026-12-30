@@ -1,12 +1,12 @@
 // Reads what only exists on this computer: Claude desktop sessions, review reports and briefs.
 import { createHash } from 'node:crypto';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { keysInTitle, parseBrief, reviewedPr, securityPr } from './board.mjs';
 import { listFiles } from './files.mjs';
 import { roleOf } from './session-titles.mjs';
-import { readJsonDir } from './store.mjs';
+import { readJsonDir, readJsonFile, saveJson } from './store.mjs';
 
 // Claude desktop's own session files. This is not a documented format: if an update moves or
 // changes it, sessions disappear from the board and the rest keeps working.
@@ -28,9 +28,6 @@ async function sessionRoots() {
 
 const norm = (p) => resolve(p).toLowerCase();
 const inside = (child, parent) => norm(child) === norm(parent) || norm(child).startsWith(norm(parent) + sep);
-
-// Session files are large and mostly unchanged, so each is parsed again only when it changes.
-const cache = new Map();
 
 const text = (v) => (typeof v === 'string' ? v : '');
 
@@ -55,15 +52,12 @@ export function waitsForOf(j) {
   return line ? (line.length > WAIT_LINE ? `${line.slice(0, WAIT_LINE - 1).trimEnd()}…` : line) : null;
 }
 
-async function readSession(file) {
-  const { mtimeMs } = await stat(file);
-  const hit = cache.get(file);
-  if (hit?.mtimeMs === mtimeMs) return hit.session;
+async function parseSession(file) {
   const j = JSON.parse(await readFile(file, 'utf8'));
   // Only these fields are kept: the file also holds settings that have no place on a board.
   // `spawnedBy` and `waitsFor` were added for the chats that wait for the user: who started the session, and the line of
   // Claude desktop's own summary of the last turn. Both are read defensively; anything unexpected means "does not wait".
-  const session = {
+  return {
     id: j.sessionId,
     title: text(j.title) || 'Untitled session',
     branch: j.branch ?? null,
@@ -87,8 +81,127 @@ async function readSession(file) {
       userAt: Number(j.latestUserFrameAt) || 0,
     },
   };
-  cache.set(file, { mtimeMs, session });
-  return session;
+}
+
+/** The form of the kept sessions. Change it when what `parseSession` gives changes: a file in another form is ignored. */
+export const SESSIONS_FORM = 1;
+/** The least time between two saves of them. */
+export const SESSIONS_SAVE_GAP = 60_000;
+/** Files read at the same time, so that a first start leaves the server room to answer in between. */
+const AT_ONCE = 8;
+
+function fewAtATime(most) {
+  let busy = 0;
+  const waiting = [];
+  return async (work) => {
+    if (busy >= most) await new Promise((go) => waiting.push(go));
+    else busy++;
+    try {
+      return await work();
+    } finally {
+      // The place goes to the one that waits longest.
+      if (waiting.length) waiting.shift()();
+      else busy--;
+    }
+  };
+}
+
+const isKept = (x) => Number.isFinite(x?.mtimeMs) && Number.isFinite(x.size) && typeof x.session?.id === 'string' && typeof x.session.work === 'object';
+
+/**
+ * Reads session files, each again only when its time or size changes: they are large and mostly unchanged. With a `file`
+ * what the board needs of them is kept there, so that after a restart only changed files are read (AB-282). Nothing of a
+ * conversation goes into it: a chat that waits has a line of one, so it is left out and read again. `dirs` gives the
+ * folders of the projects; the title of a session that is in none of them shows nowhere, so it is not kept either.
+ */
+export function sessionReader({ file = null, dirs = () => [], now = Date.now } = {}) {
+  const cache = new Map(); // session file -> { mtimeMs, size, session: the session, or the reading that gives it }
+  const inTurn = fewAtATime(AT_ONCE);
+  let loading = null;
+  let changed = false;
+  let savedAt = -Infinity;
+  let saving = Promise.resolve();
+
+  async function load() {
+    const saved = await readJsonFile(file);
+    if (saved?.form !== SESSIONS_FORM) return;
+    for (const [name, x] of Object.entries(saved.files ?? {})) {
+      if (isKept(x)) cache.set(name, { mtimeMs: x.mtimeMs, size: x.size, session: x.session.untitled ? { ...x.session, title: 'Untitled session' } : x.session });
+    }
+  }
+
+  async function one(name) {
+    const { mtimeMs, size } = await stat(name);
+    const hit = cache.get(name);
+    if (hit?.mtimeMs === mtimeMs && hit.size === size) return hit.session;
+    // Kept as it starts, so two who ask at once read the file once.
+    const entry = { mtimeMs, size, session: inTurn(() => parseSession(name)) };
+    cache.set(name, entry);
+    changed = true;
+    entry.session.catch(() => cache.get(name) === entry && cache.delete(name));
+    return entry.session;
+  }
+
+  /** Whether a session is in one of the projects, so that its title can show. */
+  function shownIn(all) {
+    const folders = dirs();
+    const ownerOf = ownersOf(byId(all), folders);
+    return (s) => Boolean(ownerOf(s) ?? projectOf(s.originCwd, folders) ?? projectOf(s.cwd, folders));
+  }
+
+  async function write(names, all) {
+    const shown = shownIn(all.filter(Boolean));
+    const files = {};
+    names.forEach((name, i) => {
+      const s = all[i];
+      const at = cache.get(name);
+      if (!s?.id || s.waitsFor || !at) return;
+      const { title, untitled, ...rest } = s;
+      files[name] = { mtimeMs: at.mtimeMs, size: at.size, session: shown(s) && !untitled ? { ...rest, title } : { ...rest, untitled: true } };
+    });
+    try {
+      await mkdir(dirname(file), { recursive: true });
+      await saveJson(file, { form: SESSIONS_FORM, files }, { indent: 0 });
+    } catch (e) {
+      // A disk that refuses it does not undo the reading: after a restart every file is read again.
+      if (!e.code) throw e;
+      console.error('The board could not keep what it read of the sessions:', e.message);
+    }
+  }
+
+  async function read(names) {
+    if (file) await (loading ??= load());
+    let unreadAt = 0;
+    const get = (name) => one(name).catch(async () => {
+      unreadAt = Math.max(unreadAt, await stat(name).then((s) => s.mtimeMs, () => 0));
+      return null;
+    });
+    const all = await Promise.all(names.map(get));
+    // One that was kept without its title and shows by now, as after a project was added: its file has the title.
+    if (all.some((s) => s?.untitled)) {
+      const shown = shownIn(all.filter(Boolean));
+      await Promise.all(all.map(async (s, i) => {
+        if (!s?.untitled || !shown(s)) return;
+        cache.delete(names[i]);
+        all[i] = await get(names[i]);
+      }));
+    }
+    if (file && changed && now() - savedAt >= SESSIONS_SAVE_GAP) {
+      changed = false;
+      savedAt = now();
+      // After the answer: nobody waits for it, and one save at a time.
+      saving = saving.then(() => write(names, all));
+    }
+    return { all, unreadAt, saving };
+  }
+
+  return { read };
+}
+
+let reader = sessionReader();
+/** From now on what is read of the sessions is kept in `data/` of `root`. For the server, not for `team.mjs`. */
+export function keepSessions(root, dirs) {
+  reader = sessionReader({ file: join(root, 'data', 'sessions.json'), dirs });
 }
 
 /**
@@ -268,12 +381,7 @@ export async function readAllSessions() {
   const roots = await sessionRoots();
   const lists = await Promise.all(roots.map(async (root) => (await readdir(root, { recursive: true }).catch(() => [])).map((n) => join(root, n))));
   const files = lists.flat().filter((n) => /[\\/]local_[\w-]+\.json$/.test(n));
-  let unreadAt = 0;
-  const all = await Promise.all(files.map((n) => readSession(n).catch(async () => {
-    unreadAt = Math.max(unreadAt, await stat(n).then((s) => s.mtimeMs, () => 0));
-    return null;
-  })));
-  return { all, unreadAt };
+  return reader.read(files);
 }
 
 export async function readSessions(projectDir, dirs) {
