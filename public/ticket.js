@@ -257,8 +257,8 @@ const autoLineHtml = (card) => `${card.goesBack ? `<p class="tags">${markHtml('m
 const mergedByBoardHtml = ({ mergedByBoard: at }) => (at ? `${markHtml('holds', 'Merged by the board')} <time datetime="${esc(at)}">${esc(sinceText(at))}</time>` : '');
 
 /** Whether the board merges it by itself, and why not (D76): above "Your decision". With auto-merge off only that a check on the main branch fails. */
-function autoMergeHtml({ autoMerge, mainFails }) {
-  if (!autoMerge?.on) return mainFails ? `<p class="notice">${esc(mainFails)} You can still merge this.</p>` : '';
+function autoMergeHtml({ autoMerge, mainFails, mergeBlocks = [] }) {
+  if (!autoMerge?.on) return mainFails ? `<p class="notice">${esc(mainFails)}${mergeBlocks.length ? '' : ' You can still merge this.'}</p>` : '';
   if (!autoMerge.blocks.length) return '<p class="auto-merge">The board merges this by itself at its next look.</p>';
   return `<div class="auto-merge"><p>The board won't merge this by itself:</p><ul>${autoMerge.blocks.map((b) => `<li>${esc(b.text)}</li>`).join('')}</ul></div>`;
 }

@@ -374,6 +374,8 @@ test('a check that fails on the main branch is one line in the panel, once, and 
   assert.doesNotMatch(free, /disabled/);
   const off = seen(both({ merge: false, main })).panel;
   assert.match(off, /<p class="notice">A check on main fails\. You can still merge this\.<\/p>[\s\S]*<h3 id="decision"/);
+  // Not said when the button is off for a reason of its own.
+  assert.match(seen({ ...both({ merge: false, main }), mergeBlocks: ['A check fails.'] }).panel, /<p class="notice">A check on main fails\.<\/p>/);
   const on = seen(both({ main })).panel;
   assert.match(on, /<li>A check on main fails\. The board merges nothing until that is repaired\.<\/li>/);
   for (const panel of [off, on]) assert.deepEqual([panel.split('A check on main fails').length - 1, button(panel)], [1, free]);
