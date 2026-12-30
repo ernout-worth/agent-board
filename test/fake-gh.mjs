@@ -1,7 +1,13 @@
 // A stand-in for the GitHub CLI, for tests: invented answers, and a log of every call it got. Nothing goes to GitHub.
-import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+/** The calls in `log`, up to the last line end: a stand-in may be adding the next line at this moment. */
+const callsIn = async (log) => (await readFile(log, 'utf8').catch(() => '')).split('\n').slice(0, -1).filter(Boolean).map((l) => JSON.parse(l));
+
+/** Puts `text` in `file` in one step: a stand-in that reads it now gets all of the old text or all of the new. */
+const swap = async (file, text) => (await writeFile(`${file}.set`, text), rename(`${file}.set`, file));
 
 /** Makes a folder with a `gh` in it. Put `bin` first on PATH. `isPrivate` is what the repository "says", `map` the error on the question for docs/map.md (a 404: there is none). `security` is the text of docs/security.md and `baselines` that of docs/security-baselines.md, each `{ error }` for a question that fails; without it there is none. `calls()` gives the arguments of every call. */
 export async function fakeGh({ isPrivate, map = 'HTTP 404', issues = [], prs = [], head = '', security = null, baselines = null }) {
@@ -20,7 +26,7 @@ export async function fakeGh({ isPrivate, map = 'HTTP 404', issues = [], prs = [
   return {
     bin,
     path: `${bin}:${process.env.PATH}`,
-    calls: async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l)),
+    calls: () => callsIn(log),
   };
 }
 
@@ -35,25 +41,25 @@ export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: 
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
  * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. A merge fails with the words `refuse`, and with `later` it is said to be fine and not done; `moved` is the commit the branch is at by then, and with `later` it hangs for `hang` ms. From the first call that holds the words `thenFailing.after`, which takes `wait` ms itself, calls that hold `thenFailing.words` fail. `fresh` has what the question for one issue adds, by number. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
- * without them there is none. `baselines` is the text of docs/security-baselines.md and `conventions` that of docs/conventions.md. `main` are the commits on the main branch, see `onMain`, of which it gives only what the question asks, and `thenMain` those from the question for the commits of a pull request on; with `mainBehind` a merge does not show there yet. `set` changes what it holds; `counted()` gives the questions that count
+ * without them there is none. `baselines` is the text of docs/security-baselines.md, `conventions` that of docs/conventions.md and `security` that of docs/security.md. `main` are the commits on the main branch, see `onMain`, of which it gives only what the question asks, and `thenMain` those from the question for the commits of a pull request on; with `mainBehind` a merge does not show there yet. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
 export async function fakeGitHub(start = {}) {
   const bin = await mkdtemp(join(tmpdir(), 'fake-github-'));
   const state = join(bin, 'state.json');
   const log = join(bin, 'calls.log');
-  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', refuse: '', later: false, slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, ...start };
+  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', refuse: '', later: false, slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, security: null, ...start };
   const write = () => writeFile(state, JSON.stringify(now));
   await write();
   await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
   await writeFile(join(bin, 'gh'), `#!${process.execPath}\nimport(${JSON.stringify(import.meta.url)}).then((m) => m.answer(${JSON.stringify(state)}, ${JSON.stringify(log)}));\n`);
   await chmod(join(bin, 'gh'), 0o755);
-  const calls = async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const calls = () => callsIn(log);
   return {
     bin,
     path: `${bin}:${process.env.PATH}`,
     state: now,
-    set: async (more) => (Object.assign(now, more), write()),
+    set: async (more) => (Object.assign(now, more), swap(state, JSON.stringify(now))),
     calls,
     counted: async () => (await calls()).filter((c) => c.counts),
   };
@@ -172,7 +178,8 @@ export async function answer(stateFile, logFile) {
     const mapFolder = s.folder && { entries: Object.entries(s.folder).map(([name, x]) => ({ name, type: 'blob', object: { oid: `o-${name}-${x.length}`, isBinary: false, isTruncated: false, ...(typeof x === 'string' ? { text: x } : x) } })) };
     const baselines = q.includes('HEAD:docs/security-baselines.md') && s.baselines != null ? { oid: 'b1', byteSize: s.baselines.length, isBinary: false, isTruncated: false, text: s.baselines } : null;
     const conventions = q.includes('HEAD:docs/conventions.md') && s.conventions != null ? { oid: 'c1', byteSize: s.conventions.length, isBinary: false, isTruncated: false, text: s.conventions } : null;
-    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(baselines && { baselines }), ...(conventions && { conventions }), ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
+    const security = q.includes('HEAD:docs/security.md') && s.security != null ? { oid: 's1', byteSize: s.security.length, isBinary: false, isTruncated: false, text: s.security } : null;
+    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(security && { security }), ...(baselines && { baselines }), ...(conventions && { conventions }), ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
   }
   if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));

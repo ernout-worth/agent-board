@@ -2,6 +2,7 @@
 // Every project, report and finding here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -552,6 +553,10 @@ test('`node team.mjs status` says it once auto-merge is on', async (t) => {
   const b = await server(t, { start: one() });
   await saveReport(b.dir);
   await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
+  // No server while the file is written and read: one that runs turns a switch off that changes outside the board.
+  const gone = once(b.server, 'exit');
+  b.server.kill();
+  await gone;
   const status = async (on) => {
     await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'switch.json'), JSON.stringify({ fix: { on: false, changedAt: later() }, merge: { on, changedAt: later() } }));
     return (await promisify(execFile)(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env })).stdout;
