@@ -24,7 +24,7 @@ export function issue(number, title, over = {}) {
 export function pull(number, title, over = {}) {
   return {
     number, title, url: `https://github.com/${REPO}/pull/${number}`, state: 'OPEN', isDraft: false, body: '',
-    createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6, files: ['src/demo.ts'], filesComplete: true, filesMoved: false, restComplete: true, closesElsewhere: false,
+    createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6, files: ['src/demo.ts'], filesComplete: true, filesMoved: false, restComplete: true, closesElsewhere: false, intoMain: true, mergeQueue: false,
     baseRefName: 'main', mergeable: 'MERGEABLE', branch: `feature/pr-${number}`, headSha: sha('a'), closes: [], checks: [{ name: 'build', result: 'SUCCESS', url: null }], ...over,
   };
 }
@@ -542,6 +542,7 @@ export function demoProject() {
   const typed = []; // ideas typed on the page: { number, text, stars, at }
   const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
+  const merges = {}; // of auto-merge, by pull request
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
   const decided = (i) => ({ ...i, ...(changed[i.number] ?? {}), ...(built(i.number) ? { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date(ticketAt[i.number] + 20_000).toISOString() } : {}) });
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
@@ -627,6 +628,12 @@ export function demoProject() {
     requestIssue: () => ({ number: 600 + asked.length }),
     requests: () => [...[ASKED_BEFORE, ...ON_DOCS, ALONG].map((r) => ({ ...r, at: new Date(started - 2 * 3600e3).toISOString() })), ...asked.map((r) => ({ ...r, ...(age(r) >= 20_000 && r.kind !== 'ticket' ? { status: 'pr', pr: 700 + r.n } : {}) }))],
     merge: (number) => mergedPrs.add(number),
+    // What auto-merge did (AB-77), in memory too: it always works here.
+    merges: (id) => ({ merges: id === SHOP.id ? merges : {} }),
+    mergeByItself: (m) => {
+      merges[m.pr] = [{ ...m, result: 'merged', doneAt: m.at }];
+      return Boolean(mergedPrs.add(m.pr));
+    },
     order: [],
     // A typed idea lives in memory and starts under No epic. After 20 seconds the demo plays the lead and sorts it under the epic of the demo.
     addIdea(text, kind = 'idea', part = '', stars = 0) {
@@ -795,6 +802,7 @@ export function demoProject() {
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
       // These reviewers are done: their last turn has ended.
+      session('security423', 'Security review of PR #423', { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } }),
       ...[423, 434, ...MERGE.map((t) => t.pr)].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } })),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
       session('demo18', 'DEMO-18, DEMO-19 · Stock of products', { branch: 'feature/demo-18-demo-19-stock' }),

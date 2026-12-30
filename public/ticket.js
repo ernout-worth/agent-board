@@ -13,7 +13,7 @@ import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
 import { advisedPicks, afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { adviceOf, coderPartHtml, findingHtml, fromText, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml, workHtml } from './report-view.js';
-import { $, ago, checksTag, conflictTag, href, keeps, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
+import { $, ago, checksTag, conflictTag, href, keeps, link, load, loadOverview, modelName, refOf, render, route, sinceText, state } from './shared.js';
 
 /** The verdict as a mark and the reviewer's conclusion, with a notice when the report is about an older commit. */
 const staleHtml = (card) => (!card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(card.report.headSha?.slice(0, 7))}.</p>` : '');
@@ -253,6 +253,9 @@ function attemptsHtml(card) {
 const ownLineHtml = (card) => { const line = ownTicketLineHtml(card, ticketUrl); return line ? `<p class="own-tickets">${line}</p>` : ''; };
 const autoLineHtml = (card) => `${card.goesBack ? `<p class="tags">${markHtml('making', 'Goes back to the coder')}</p>` : ''}${card.autoHeld ? `<p class="notice">${esc(card.autoHeld)}</p>` : ''}`;
 
+/** Next to "Done": that the board merged it, without a click, and when (D77). */
+const mergedByBoardHtml = ({ mergedByBoard: at }) => (at ? `${markHtml('holds', 'Merged by the board')} <time datetime="${esc(at)}">${esc(sinceText(at))}</time>` : '');
+
 /** Whether the board merges it by itself, and why not (D76): above "Your decision". Nothing with auto-merge off. */
 function autoMergeHtml({ autoMerge }) {
   if (!autoMerge?.on) return '';
@@ -376,7 +379,7 @@ export function ticketHtml(current, d, r) {
   const { pr } = card;
   const others = (card.together ?? []).map((t) => `<a href="${esc(href({ ...r, item: t.id }))}">${esc(t.key ? `${t.key} · ${t.name}` : t.name)}</a>`).join(', ');
   const head = `<header class="panel-head">
-      <p><span class="ref">${esc(refOf(card))}</span> <span class="tag${waitsLater(card) ? '' : ` state-${card.column}`}">${esc(column)}</span> ${advisedMarkHtml(card)}</p>
+      <p><span class="ref">${esc(refOf(card))}</span> <span class="tag${waitsLater(card) ? '' : ` state-${card.column}`}">${esc(column)}</span> ${mergedByBoardHtml(card)}${advisedMarkHtml(card)}</p>
       <button type="button" class="quiet" data-close>Close</button>
       <h2 id="panel-title">${esc(card.name)}</h2>
       ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
