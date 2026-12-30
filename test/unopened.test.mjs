@@ -1,13 +1,14 @@
 // A file or folder that can't be opened or saved (AB-296): `watch` says which and goes on for the other projects, and
 // `next` on pause still tells the agent not to begin. Everything here is invented and runs in a temporary folder.
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { board, later, sleep } from './board-on-fake.mjs';
 import { issue } from './fake-gh.mjs';
+import { spawnWatch } from './ports.mjs';
 
 const run = promisify(execFile);
 
@@ -28,7 +29,7 @@ async function twoProjects(t) {
     await write(project, 'answers/shop/1.json', { n: 1, question, choice: 'Green', status: 'new', at: later() });
   };
   const watch = () => {
-    const child = spawn(process.execPath, ['team.mjs', 'watch'], { cwd: b.dir, env: b.env });
+    const child = spawnWatch([], { cwd: b.dir, env: b.env });
     t.after(() => child.kill());
     const said = { out: '', err: '', child };
     child.stdout.on('data', (c) => (said.out += c));
