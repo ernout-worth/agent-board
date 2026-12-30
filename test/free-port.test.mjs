@@ -187,10 +187,10 @@ test('a demo that never listens is stopped after the limit, with what it wrote',
   assert.equal(alive(await pid()), false);
 });
 
-/** Why a test may not stand as it is, as "line n: ...", or null: `team.mjs watch` is started by the helpers of ports.mjs only. */
-function watchTrouble(text) {
+/** Why a test may not stand as it is, as "file, line n: ...", or null: `team.mjs watch` is started by the helpers of ports.mjs only. */
+function watchTrouble(text, file) {
   const found = /(?<=[[(,]\s*)(['"`])watch\1(?=\s*[,\])])|\b(spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\([^;]*?team\.mjs\s+watch\b/.exec(text);
-  return found && `line ${text.slice(0, found.index).split('\n').length}: start \`team.mjs watch\` with spawnWatch or runWatch from ports.mjs`;
+  return found && `${file}, line ${text.slice(0, found.index).split('\n').length}: start \`team.mjs watch\` with spawnWatch or runWatch from ports.mjs`;
 }
 
 test('the check on `watch` refuses one that is not started by a helper, and names the line', () => {
@@ -203,15 +203,15 @@ test('the check on `watch` refuses one that is not started by a helper, and name
     "await run(['watch', 'demo']);",
     "execSync('node team.mjs watch demo');",
   ];
-  for (const text of refused) assert.ok(watchTrouble(text), text);
+  for (const text of refused) assert.ok(watchTrouble(text, 'a.mjs'), text);
   const fine = [
     "spawnWatch(['demo'], { cwd });",
     "await runWatch([], { cwd });",
     "assert.match(text, /node team\\.mjs watch/);",
     "await team('status', 'demo');",
   ];
-  for (const text of fine) assert.equal(watchTrouble(text), null, text);
-  assert.match(watchTrouble("const a = 1;\n\nawait team('watch');"), /^line 3: /);
+  for (const text of fine) assert.equal(watchTrouble(text, 'a.mjs'), null, text);
+  assert.match(watchTrouble("const a = 1;\n\nawait team('watch');", 'test/a.test.mjs'), /^test\/a\.test\.mjs, line 3: /);
 });
 
 /**
@@ -266,6 +266,9 @@ test('no test starts `watch` by itself, the browser tests neither', async () => 
   for (const folder of ['test', 'e2e']) {
     const files = (await readdir(join(here, folder))).filter((f) => f.endsWith('.mjs') && !['free-port.test.mjs', 'ports.mjs'].includes(f));
     assert.ok(files.length > 1);
-    for (const file of files) assert.equal(watchTrouble(await readFile(join(here, folder, file), 'utf8')), null, `${folder}/${file}`);
+    for (const file of files) {
+      const found = watchTrouble(await readFile(join(here, folder, file), 'utf8'), `${folder}/${file}`);
+      assert.equal(found, null, found ?? file);
+    }
   }
 });
