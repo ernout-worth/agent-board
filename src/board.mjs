@@ -524,7 +524,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const forgotten = forgottenEpics(cards, briefs, plans);
   const placed = new Set(forgotten.filter((f) => f.epic).map((f) => `brief-${f.slug}`));
 
-  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, ...(noneSays && { noneSays }) };
+  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays };
 }
 
 /**

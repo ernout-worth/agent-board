@@ -702,10 +702,10 @@ test('the list is saved once GitHub is read, and a file that can’t be read or 
 test('an open ticket that does not say it has a mark, unless no open ticket says it', () => {
   const three = (bodies) => boardOf({ issues: bodies.map((body, i) => anyIssue(i + 1, `A-${i + 1} · T`, { body })), prs: [], report: null });
   const marks = (b) => [b.noneSays, b.cards.map((c) => [Boolean(c.sensitiveUnsaid), Boolean(c.unsaidMark)])];
-  assert.deepEqual(marks(three(['**Sensitive:** no', 'Nothing.', '**Sensitive:** maybe'])), [undefined, [[false, false], [true, true], [true, true]]]);
+  assert.deepEqual(marks(three(['**Sensitive:** no', 'Nothing.', '**Sensitive:** maybe'])), [0, [[false, false], [true, true], [true, true]]]);
   assert.deepEqual(marks(three(['Nothing.', 'Nothing.'])), [2, [[true, false], [true, false]]]);
   const closed = boardOf({ issues: [anyIssue(1, 'A-1 · T', { body: '', state: 'CLOSED' }), anyIssue(2, 'A-2 · T', { body: '**Sensitive:** no' })], prs: [], report: null });
-  assert.deepEqual(marks(closed), [undefined, [[false, false], [false, false]]]);
+  assert.deepEqual(marks(closed), [0, [[false, false], [false, false]]]);
   // What the board remembers is said, so it is no open question.
   assert.equal(boardOf({ issues: [anyIssue(1, 'A-1 · T', { body: '' })], prs: [], report: null, memory: { 1: { sensitive: '' } } }).cards[0].sensitiveUnsaid, undefined);
 });
