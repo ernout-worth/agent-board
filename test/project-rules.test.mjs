@@ -186,6 +186,11 @@ test('`status` and the page give the same reasons for the same project', async (
   assert.match(stdout, new RegExp(`T-2 · [^\\n]*: review report is in, [^\\n]*${HELD.paused}`));
 });
 
+test('they are the same too when the memory of sensitive tickets can’t be read', async (t) => {
+  const b = await running(t, { files: { 'auto-merge/pause.json': PAUSED, 'auto-merge/sensitive.json': '{ half' }, refreshSeconds: 600 });
+  assert.deepEqual((await both(b)).card(5).autoMerge.blocks.map((x) => x.id), ['paused', 'unread']);
+});
+
 test('they are the same too for what the board sent back by itself', async (t) => {
   const b = await running(t, { auto: { fix: true }, start: ready(5, 6), files: goesBack, refreshSeconds: 600 });
   // The attempt is saved first and the request after it: only then does nothing change any more.
