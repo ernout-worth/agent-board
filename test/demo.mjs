@@ -758,8 +758,8 @@ export function demoProject() {
         ? { labels: [...i.labels, 'status:accepted'] }
         : { labels: [...i.labels.filter((l) => !l.startsWith('status:')), 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: new Date().toISOString(), reason };
     },
-    // What the board saw change (AB-154). Invented, and nothing is written. The other projects of the demo have none.
-    changes: (id) => (id !== 'demo' ? null : {
+    // What the board saw change (AB-154). Invented, and nothing is written. In the other projects of the demo nothing did.
+    changes: (id) => (id !== 'demo' ? { since: daysBefore(60), docs: {}, decisions: {} } : {
       since: daysBefore(60),
       docs: { 'docs/adr/0006-one-mail-service.md': { kind: 'new', at: daysBefore(6) }, 'docs/adr/0004-password-sign-in.md': { kind: 'changed', at: daysBefore(3) }, 'docs/design/buttons.md': { kind: 'changed', at: daysBefore(9) } },
       decisions: { '0004': { kind: 'changed', at: daysBefore(3) } },
