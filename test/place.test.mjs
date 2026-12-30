@@ -58,8 +58,9 @@ test('the whole list is gone: the heading of the list, brought into view', () =>
   assert.equal(look.scrolled.length, 1);
 });
 
-test('the last row is gone: the heading of the list', () => {
-  assert.equal(redraw(list(['1', '2']), button(1), list(['1'])), 'h2 Waiting 1');
+test('the last row is gone: the heading of its own list, not of the first one on the screen', () => {
+  const team = (names) => `<section class="t team"><h2>With the team</h2><ul class="rows">${names.map((n) => row(n)).join('')}</ul></section>`;
+  assert.equal(redraw(list(['1']) + team(['2', '3']), button(2), list(['1']) + team(['2'])), 'h2 With the team');
 });
 
 test('a control without a row is found by its name in its section, and two of one look by their place', () => {
