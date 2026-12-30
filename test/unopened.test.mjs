@@ -50,13 +50,24 @@ async function looks(said, words) {
 test('a file in the place of a folder stops nothing: `watch` says it once with the project, and hears the other one', async (t) => {
   const b = await twoProjects(t);
   await b.write('p', 'merged-seen', 'not a folder');
+  // One broken file is named the same way, also next to the folder.
+  await b.write('p', 'answers/shop/approve.json', '{ half');
   const said = b.watch();
   await looks(said, /merged-seen/);
   assert.equal(said.child.exitCode, null, said.err);
+  assert.equal(said.err.match(/^watch: Invented: The approval approve\.json of the brief “shop” is not valid JSON.*$/gm)?.length, 1, said.err);
   await b.answer('q', 'Which size?');
   assert.equal(await said.ended, 0, said.err);
   assert.match(said.out, /Which size/);
   assert.deepEqual(said.err.match(/^.*merged-seen.*$/gm), ['watch: Invented: The board can’t use data/p/merged-seen (ENOTDIR), so it may not hand out all of this project.']);
+});
+
+test('a broken record of a merge is named once, with the project', async (t) => {
+  const b = await twoProjects(t);
+  await b.write('p', `auto-merge/5-${'5'.repeat(40)}.json`, '{ half');
+  const said = b.watch();
+  await looks(said, /auto-merge/);
+  assert.equal(said.err.match(/^watch: Invented: The board can’t read data\/p\/auto-merge\/5-.*$/gm)?.length, 1, said.err);
 });
 
 test('`watch` names every folder it reads that can’t be opened, and hears the project once that folder is right again', async (t) => {
