@@ -5,6 +5,7 @@ import { builtFrom, ticketFinder } from './releases.mjs';
 
 /** How many reports are placed, newest first. Past that the board says it does not know. */
 export const REPORTS = 20;
+const AHEAD = 3;
 
 /** `compare(from, to)` gives { status, shas, total }, null when GitHub could not say, or undefined while it is asked. */
 const contains = (got) => got.status === 'ahead' || got.status === 'identical';
@@ -48,18 +49,22 @@ function sureBugs(report, links, ticketOf) {
  * Was a build tested: by the newest report whose commit is in it. `build` is { built, tickets } (`tickets`: their numbers,
  * null when the board does not know them), `reports` newest first as the page gets them.
  * Gives { state: 'holds' | 'partly' | 'later' | 'unknown' }, and with a report also `report`, `after`, `loose`, `more`,
- * `tested`, `total`, `bugs` and `found`. 'later': no report. 'unknown' with `asking`: the comparison is not there yet.
+ * `tested`, `total`, `bugs`, `found`, `noPoints` (they cannot be read) and `unread` (some report cannot). 'later': no report. 'unknown' with `asking`: the comparison is not there yet.
  */
 export function testedOf(build, reports, { compare, at, ticketOf = () => null, links = [], unread = false }) {
   let unplaced = unread || reports.length > REPORTS;
-  for (const report of reports.slice(0, REPORTS)) {
+  for (const [i, report] of reports.slice(0, REPORTS).entries()) {
     if (!report.commit) {
       unplaced = true;
       continue;
     }
     const got = compare(report.commit, build.built);
     // A newer report may be the one that counts: without its comparison no older one can be named.
-    if (!got) return { state: 'unknown', asking: got === undefined };
+    if (!got) {
+      // The next few are asked for now too: one for each reading of the page would take long.
+      if (got === undefined) for (const next of reports.slice(i + 1, i + 1 + AHEAD)) if (next.commit) compare(next.commit, build.built);
+      return { state: 'unknown', asking: got === undefined };
+    }
     if (!contains(got)) continue;
     const { tickets, loose } = at(got.shas);
     const more = got.total > got.shas.length;
@@ -73,16 +78,19 @@ export function testedOf(build, reports, { compare, at, ticketOf = () => null, l
       tested: build.tickets && build.tickets.filter((n) => !later.has(n)).length,
       total: build.tickets?.length ?? null,
       ...sureBugs(report, links, ticketOf),
+      // What the board could not read may change what this says.
+      noPoints: !report.findings,
+      unread,
     };
   }
   return { state: unplaced ? 'unknown' : 'later' };
 }
 
-/** Is the tested commit in the latest build of each environment: 'in', 'out', 'none' (no build) or 'unknown'. */
+/** Is the tested commit in the latest build of each environment: 'in', 'out', 'none' (no build; `more`: in what was read) or 'unknown'. */
 export function buildsOf(report, rel, { compare, at }) {
   return (rel.environments ?? []).filter((e) => e.path).map((env) => {
     const build = env.rows.find((r) => r.kind === 'build');
-    if (!build) return { env: env.name, state: rel.error ? 'unknown' : 'none' };
+    if (!build) return { env: env.name, state: rel.error ? 'unknown' : 'none', more: Boolean(env.more) };
     const got = report.commit ? compare(report.commit, build.built) : null;
     const about = { env: env.name, built: build.built, commit: build.commit, at: build.at };
     if (!got) return { ...about, state: 'unknown', asking: got === undefined };

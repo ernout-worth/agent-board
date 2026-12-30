@@ -94,6 +94,26 @@ test('per environment: in the latest build, not in it, no build, or not known', 
   assert.deepEqual(buildsOf(report(1, 'd'), { error: 'Invented.', environments: [env('x', [])] }, deps).map((b) => b.state), ['unknown']);
 });
 
+test('a build says what of its test could not be read', () => {
+  const env = (tested) => ({ name: 'sandbox', what: '', path: 'deploy/x', more: false, pending: null, rows: [{ kind: 'build', at: '2027-03-09T10:00:00Z', commit: sha('c'), built: build('c').built, prs: [], first: true, tested }] });
+  const out = (tested) => envCardsHtml({ id: 'p', tests: {} }, { branch: 'main', environments: [env(tested)] }, { ui: { ago: () => 'ago' } });
+  assert.match(out(testedOf(build('c'), [report(1, 'c', { findings: null })], deps)), /The points of that test cannot be read/);
+  assert.match(out(testedOf(build('c'), [report(1, 'c')], { ...deps, unread: true })), /there may be a newer test/);
+  assert.doesNotMatch(out(testedOf(build('c'), [report(1, 'c')], deps)), /cannot be read|could not be read/);
+});
+
+test('the next few comparisons are asked together with the first', () => {
+  const asked = [];
+  testedOf(build('e'), Array.from({ length: 6 }, (_, i) => report(i + 1, 'abcdef'[i])), { at, compare: (from) => void asked.push(from[0]) });
+  assert.deepEqual(asked, ['a', 'b', 'c', 'd']);
+});
+
+test('an environment whose older commits were not read has no build seen, which is not "no build yet"', () => {
+  const rel = { environments: [{ name: 'some', path: 'deploy/some', rows: [], more: true }, { name: 'none', path: 'deploy/none', rows: [] }] };
+  const out = testsHtml({ ...d, releases: {}, tests: { reports: [{ ...report(1, 'd'), builds: buildsOf(report(1, 'd'), rel, deps) }], unread: false, repo: true, there: false } }, ui);
+  assert.match(out, /<code>some<\/code>[^]*No build seen[^]*<code>none<\/code>[^]*No build yet/);
+});
+
 /* ---------- the pages ---------- */
 
 const d = { id: 'p', name: 'Lemon Shop', repo: 'o/r', briefs: [], tests: {}, releases: {} };
@@ -148,7 +168,7 @@ test('the counts of the latest report, and what "Never tested" says', () => {
   const tests = (reports) => ({ reports, unread: false, repo: true, there: false });
   const out = testsHtml({ ...d, releases: null, tests: tests([report(1, 'd', { findings: found, checked: ['x', 'y', 'z'], note: 'Invented.' })]) }, ui);
   const row = /<ul class="facts counts">[^]*?<\/ul>/.exec(out)[0].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-  assert.equal(row.trim(), '3 worked 1 sure bugs 2 other bugs 0 improvements 1 questions Not tested in words below');
+  assert.equal(row.trim(), '3 worked 1 sure bug 2 other bugs 0 improvements 1 question Not tested in words below');
   const unreadable = testsHtml({ ...d, tests: tests([report(1, 'd', { findings: null, checked: null })]) }, ui);
   assert.equal(unreadable.match(/<li class="unknown"><b>\?<\/b>/g).length, 5);
   assert.match(testsHtml({ ...d, releases: {}, tests: tests([]) }, ui), /when every ticket of an epic is merged, or when you ask the lead\. On Releases a build then says “No test report”\./);

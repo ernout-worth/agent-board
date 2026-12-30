@@ -53,7 +53,7 @@ function subjectHtml(d, r) {
 function countsHtml(r) {
   const of = (test) => r.findings?.filter(test).length ?? '?';
   const sure = of((f) => f.kind === 'bug' && f.sure);
-  const tile = (n, words, cls = '') => `<li${cls ? ` class="${cls}"` : ''}><b>${n}</b><span class="muted">${words}</span></li>`;
+  const tile = (n, words, cls = '') => `<li${cls ? ` class="${cls}"` : ''}><b>${n}</b><span class="muted">${n === 1 ? words.replace(/s$/, '') : words}</span></li>`;
   const unknown = (n, cls = '') => (n === '?' ? 'unknown' : cls);
   const counts = [
     [r.checked?.length ?? '?', 'worked'],
