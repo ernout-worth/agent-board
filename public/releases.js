@@ -90,7 +90,7 @@ export function rowHtml(d, row, env, ui, { folds = {}, open = false, keeps = () 
     const title = row.prs.length ? row.prs.map((p) => esc(p.title)).join('<br>') : esc(row.title);
     return `<li class="build"><details data-fold-id="${esc(id)}"${(folds[id] ?? open) ? ' open' : ''}><summary id="${esc(buildSpot(env.name, row.commit))}"><span class="kind">Build of <code>${esc(short(row.built))}</code></span><span>${says}${inPart}${steps}</span><span class="when">${timeHtml(row, ui)}</span><span class="chev" aria-hidden="true"></span></summary>
       <div class="build-body"><p class="release-what">${title}</p>
-      ${d.tests ? testedHtml(d, row.tested) : ''}
+      ${d.tests ? testedHtml(d, row.tested, { folds, at: `${env.name}/${short(row.commit)}` }) : ''}
       <p class="muted">Merged ${esc(when(row.at))} · made from ${out(row.builtUrl, `<code>${esc(short(row.built))}</code>`)} · ${prs ? `pull request ${prs}` : 'no pull request'} · commit ${out(row.commitUrl, `<code>${esc(short(row.commit))}</code>`)}</p>
       ${buildBody(d, row, env, { folds, keeps, filter })}</div></details></li>`;
   }
@@ -168,11 +168,12 @@ export function releasesHtml(d, rel, ui) {
   // Without the text of the document, its environments are not known.
   const none = rel.environments.length === 0 && !rel.error && rel.doc.text != null;
   const bar = none ? '' : `<div class="bar"><div class="bar-left">${about ? partFilterHtml(tickets.map((t) => t.parts ?? null), about.modules, on) : ''}</div>
-    ${d.tests && rel.environments.some((e) => e.rows.some((r) => r.tested)) ? `<p class="muted">${COMPARES}</p>` : ''}
     <p class="muted">Where you see whether a rollout worked is in <button type="button" class="link-like" data-rel-doc>the document below</button>.</p></div>`;
+  // Under the cards: above them it would push what they say off a low screen.
+  const compares = d.tests && rel.environments.some((e) => e.rows.some((r) => r.tested)) ? `<p class="muted">${COMPARES}</p>` : '';
   const body = none
     ? `<div class="empty-state"><strong>No environment.</strong><p>This project has no environment: nothing is rolled out. What is merged stands under Done on <a href="${esc(href({ project: d.id, view: 'board' }))}">Board</a>.</p></div>`
-    : `${envCardsHtml(d, rel, { folds, ui })}${historyHtml(d, rel, ui, { folds, keeps, filter, env: ui.env })}`;
+    : `${envCardsHtml(d, rel, { folds, ui })}${compares}${historyHtml(d, rel, ui, { folds, keeps, filter, env: ui.env })}`;
   return page(`${rel.error ? `<p class="notice" role="alert">The builds and the merged changes could not be read. ${esc(rel.error)}</p>` : ''}${bar}${body}${docShortHtml(d, rel.doc, folds)}`);
 }
 

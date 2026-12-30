@@ -9,7 +9,11 @@ test('both cards are in view at 1280 wide, and "Show the steps" opens that build
   await page.goto('/#/demo/releases');
   const cards = page.locator('section.env');
   await expect(cards).toHaveCount(2);
-  for (const card of await cards.all()) await expect(card).toBeInViewport({ ratio: 1 });
+  // Side by side, each with its latest build and whether that was tested. The rest of a card can be below a low screen.
+  for (const card of await cards.all()) {
+    await expect(card.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByText('Was it tested?')).toBeInViewport({ ratio: 1 });
+  }
   await expect(cards.first().getByRole('link', { name: 'Open speeltuin.example.com (opens in a new window)' })).toHaveAttribute('href', 'https://speeltuin.example.com');
   await expect(cards.nth(1).getByRole('link', { name: /^Open/ })).toHaveCount(0);
 

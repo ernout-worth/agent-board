@@ -11,7 +11,17 @@ const STATES = { holds: ['holds', 'All in tested code'], partly: ['partly', 'Par
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const day = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const ticket = (d, t) => `<a href="${esc(href({ project: d.id, view: 'board', item: t.id }))}">${t.key ? `<span class="key">${esc(t.key)}</span> ` : ''}${esc(t.name)}</a>`;
-const names = (d, list) => list.map((t) => ticket(d, t)).join(', ');
+/** How many tickets a list shows before the rest is one line. */
+const FIRST = 3;
+
+/** A list of tickets under its own words. With more than a few, the rest folds: `folds` keeps it open. */
+function listHtml(d, title, list, id, folds, more = '') {
+  const lines = (part) => `<ul class="lines">${part.map((t) => `<li>${ticket(d, t)}</li>`).join('')}</ul>`;
+  const shown = list.length > FIRST + 1 ? FIRST : list.length;
+  const rest = list.length - shown;
+  return `<p><strong>${title}</strong></p>${lines(list.slice(0, shown))}
+    ${rest ? `<details class="more rest" data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary>and ${many(rest, 'more ticket')}</summary>${lines(list.slice(shown))}</details>` : ''}${more ? `<p class="muted">${more}</p>` : ''}`;
+}
 
 /** Where the summary of a build takes the keyboard after a link from Tests. */
 export const buildSpot = (env, commit) => `build-${env}-${String(commit).slice(0, 7)}`;
@@ -20,8 +30,8 @@ export const buildSpot = (env, commit) => `build-${env}-${String(commit).slice(0
 const reportLink = (d, report, text) =>
   `<a href="${esc(href({ project: d.id, view: 'tests' }))}" data-want-spot="report-${report.n}" data-open-fold="tests/${report.n}">${text}</a>`;
 
-/** "Was it tested?", on the card of an environment and in the opened build. */
-export function testedHtml(d, tested) {
+/** "Was it tested?", on the card of an environment and in the opened build. `at` names the place, so its folds stay open. */
+export function testedHtml(d, tested, { folds = {}, at = '' } = {}) {
   if (!tested) return '';
   const [mark, words] = STATES[tested.state];
   const head = `<p><span class="lbl">Was it tested?</span> ${markHtml(mark, words)}</p>`;
@@ -30,14 +40,14 @@ export function testedHtml(d, tested) {
   const { report, after, loose, more, total, bugs, found } = tested;
   const count = total ? `${tested.tested} of the ${many(total, 'ticket')} in the tested code · ` : '';
   const lines = [
-    after.length ? `<li><strong>Merged after that test:</strong> ${names(d, after)}${more ? ', and more' : ''}</li>` : '',
-    loose ? `<li>${many(loose, 'change')} without a ticket ${loose === 1 ? 'was' : 'were'} merged after that test.</li>` : '',
-    more && !after.length ? '<li>More was merged after that test than the board read.</li>' : '',
-    bugs.length ? `<li><strong>${many(bugs.length, 'sure bug')} of that test, ticket still open:</strong> ${names(d, bugs)}</li>` : '',
+    after.length ? listHtml(d, 'Merged after that test:', after, `tested/${at}/after`, folds, more ? 'And more: not all of it was read.' : '') : '',
+    loose ? `<p>${many(loose, 'change')} without a ticket ${loose === 1 ? 'was' : 'were'} merged after that test.</p>` : '',
+    more && !after.length ? '<p>More was merged after that test than the board read.</p>' : '',
+    bugs.length ? listHtml(d, `${many(bugs.length, 'sure bug')} of that test, ticket still open:`, bugs, `tested/${at}/bugs`, folds) : '',
     // Without a ticket to name, the number stays: it says what the test found, also once that is repaired.
-    found ? `<li>${reportLink(d, report, `The test found ${many(found, 'sure bug')}`)}</li>` : '',
+    found ? `<p>${reportLink(d, report, `The test found ${many(found, 'sure bug')}`)}</p>` : '',
   ].join('');
-  return `<div class="tested">${head}<p>${count}${reportLink(d, report, `test of ${esc(day(report.at))}`)}</p>${lines ? `<ul class="lines">${lines}</ul>` : ''}</div>`;
+  return `<div class="tested">${head}<p>${count}${reportLink(d, report, `test of ${esc(day(report.at))}`)}</p>${lines}</div>`;
 }
 
 function buildLine(d, b, ui) {

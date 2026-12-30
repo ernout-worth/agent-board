@@ -1105,7 +1105,8 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 
 /* What Tests and Releases say about each other (AB-165). */
 .tested { display: grid; gap: .3rem; margin-top: .5rem; }
-.tested p, .tested ul { margin-block: 0; }
+.tested p, .tested ul, .tested details { margin-block: 0; }
+.tested .lines { margin-left: -.3rem; }
 .in-build { display: grid; gap: .4rem; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: .6rem; }
 .in-build h3, .tests .report-body .in-build h3 { margin: 0; }
 .in-build ul { display: grid; gap: .3rem; padding: 0; margin: 0; list-style: none; }

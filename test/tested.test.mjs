@@ -110,7 +110,7 @@ test('"Was it tested?" and "In a build?" link to each other', () => {
   const out = releasesHtml({ ...d, releases, tests }, releases, ui);
   assert.equal(out.match(/Was it tested\?/g).length, 2, 'on the card and in the opened build');
   assert.match(out, /Partly in tested code/);
-  assert.match(out, /1 of the 2 tickets in the tested code[^]*Merged after that test:<\/strong> <a href="#\/p\/board\/5"><span class="key">LS-5<\/span> Invented 5/);
+  assert.match(out, /1 of the 2 tickets in the tested code[^]*Merged after that test:<\/strong><\/p><ul class="lines"><li><a href="#\/p\/board\/5"><span class="key">LS-5<\/span> Invented 5/);
   assert.match(out, /<a href="#\/p\/tests" data-want-spot="report-2" data-open-fold="tests\/2">test of 2 Mar<\/a>/);
   assert.match(out, /<summary id="build-sandbox-eeeeeee">/);
   assert.match(out, /does not say that one ticket was tested, and not that it works in an environment\./);
@@ -121,6 +121,15 @@ test('"Was it tested?" and "In a build?" link to each other', () => {
   assert.match(shown, /<p id="report-2" tabindex="-1">/);
   assert.match(shown, /<summary id="report-1">[^]*In no latest build/);
   assert.match(shown, /does not say that one ticket was tested/);
+});
+
+test('on a card a long list of tickets folds after three, and an opened fold stays open', () => {
+  const after = [1, 2, 3, 4, 5].map(card);
+  const tested = { state: 'partly', report: { n: 1, at: '2027-03-01T10:00:00Z' }, after, loose: 0, more: false, tested: 0, total: 5, bugs: [], found: 0 };
+  const env = { name: 'sandbox', what: '', path: 'deploy/x', more: false, pending: null, rows: [{ kind: 'build', at: '2027-03-09T10:00:00Z', commit: sha('c'), built: build('c').built, prs: [], first: true, tested }] };
+  const out = (folds) => envCardsHtml({ id: 'p', tests: {} }, { branch: 'main', environments: [env] }, { folds, ui: { ago: () => 'ago' } });
+  assert.match(out({}), /LS-3[^]*<details class="more rest" data-fold-id="tested\/sandbox\/after"><summary>and 2 more tickets<\/summary>[^]*LS-4[^]*LS-5/);
+  assert.match(out({ 'tested/sandbox/after': true }), /data-fold-id="tested\/sandbox\/after" open>/);
 });
 
 test('a project with only one of the two screens shows nothing about the other', () => {
