@@ -25,7 +25,7 @@ async function startPage() {
     };
   };
   const settle = () => new Promise((done) => setImmediate(done));
-  /** Projects the server can't read. */
+  /** What the server can't read: a project, or the overview. */
   const failing = new Set();
   const fake = {
     location: { hash: '#/a/board' },
@@ -41,7 +41,8 @@ async function startPage() {
     fetch: async (url) => {
       await held.get(url);
       const id = /projects\/(\w+)/.exec(url)?.[1];
-      if (failing.has(id)) return { ok: false, headers: { get: () => null }, text: async () => `Invented: ${id} can't be read.` };
+      const what = url.startsWith('/api/overview') ? 'overview' : id;
+      if (failing.has(what)) return { ok: false, headers: { get: () => null }, text: async () => `Invented: ${what} can't be read.` };
       const body = id ? read(id) : url === '/api/projects' ? projects : { projects: [] };
       return { ok: true, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) };
     },
@@ -142,5 +143,14 @@ test('a message of a project that can\'t be read goes when you leave it, and com
   await go('#/b/board');
   await release();
   nothing('after a read that failed once you were gone');
+  // The overview is read again when you come back to it, so its message is there again.
+  failing.clear();
+  failing.add('overview');
+  await go('#/overview');
+  assert.match(said(), /overview can/, 'on the overview that can not be read');
+  await go('#/b/board');
+  nothing('on a project');
+  await go('#/overview');
+  assert.match(said(), /overview can/, 'back on the overview');
   failing.clear();
 });

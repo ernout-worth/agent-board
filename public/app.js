@@ -313,7 +313,7 @@ const navigate = () => {
   }
   openPart = part;
   if (route().overview) {
-    if (!state.overview) load();
+    if (moved || !state.overview) load();
   } else if (kept) {
     load();
   } else if (state.data?.id !== route().project) {
