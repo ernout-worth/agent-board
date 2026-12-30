@@ -1,6 +1,6 @@
 # Wanneer het bord ververst
 1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten, wat er onder het pad van een omgeving is samengevoegd en de kaart van het project. Heeft niemand een project tien minuten gelezen, dan leest de server het uit zichzelf, ook zonder open pagina.
-2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken, rapporten en ontwerpen in de map data.
+2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken, rapporten, testrapporten en ontwerpen in de map data.
 3. **Tonen.** De pagina zet alles in tabs, per project.
 
 # Wanneer de gebruiker beslist

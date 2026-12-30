@@ -8,6 +8,11 @@ const HEADS = {
     text: () => 'Per environment: the latest build that was merged, what is merged and in no build yet, and what you can click through. The board sees when something was merged under the path of an environment, not whether the rollout worked.',
     source: 'Source: docs/releases.md and what was merged on GitHub.',
   },
+  tests: {
+    title: 'Tests',
+    text: () => 'Whether it works: what the tester saw when walking through the screens, as you would. The board only reads the report. It starts no test.',
+    source: 'Source: the tester’s reports on this computer and docs/testing.md.',
+  },
   // The screen Input keeps the id and the address of the tab Feedback.
   feedback: {
     title: 'Input',

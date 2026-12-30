@@ -1082,3 +1082,15 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
   .gaps > li, .items li { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
   .items .to { text-align: left; }
 }
+
+/* The screen Tests. */
+.tests .sect { display: grid; gap: .6rem; margin-top: 1rem; }
+.tests .sect > header h2 { font-size: 1.3rem; }
+.tests .report-body { background: var(--paper); border-radius: 12px; padding: .9rem 1.1rem 1rem; display: grid; gap: .55rem; max-width: 62rem; min-width: 0; overflow-wrap: anywhere; }
+.tests .report-body p, .tests .report-body h3, .tests .report-body ul { margin-block: 0; }
+.tests .report-body h3 { font-size: 1.05rem; margin-top: .5rem; }
+.tests .finds { display: grid; gap: .4rem; }
+.tests .finding pre { overflow-x: auto; }
+.tests img.shot { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.tests .hist-rows .report-body { border-radius: 0 0 10px 10px; padding-top: 0; }
+.tests > .doc-short, .tests > p { margin-top: 1rem; }

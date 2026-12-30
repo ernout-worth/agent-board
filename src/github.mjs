@@ -2,7 +2,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
-import { baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
+import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { privateOnly } from './private-only.mjs';
@@ -357,14 +357,22 @@ export async function readMapFolder(repo, account) {
   }
 }
 
-/** Whether docs/testing.md is on the default branch, asked along with the documents (AB-213). */
-const TESTING_QUERY = 'testdoc:object(expression:"HEAD:docs/testing.md"){... on Blob{oid}}';
+/** docs/testing.md on the default branch, asked along with the documents (AB-213): whether it is there, and its text for the screen Tests. */
+const TESTING_QUERY = 'testdoc:object(expression:"HEAD:docs/testing.md"){... on Blob{oid text byteSize isBinary isTruncated}}';
+
+/** The document for the screen Tests, or null without it. `text` is null when it is too large, or not text. */
+function testingOf(repository, repo) {
+  const found = repository.testdoc;
+  if (!found?.oid) return null;
+  const branch = repository.defaultBranchRef?.name;
+  return { path: 'docs/testing.md', url: branch ? `https://github.com/${repo}/blob/${branch}/docs/testing.md` : null, text: found.isBinary || found.isTruncated || found.byteSize > MAX_BYTES ? null : found.text ?? null };
+}
 
 /** The documents for the tabs ADR and Design system, the comparison with the baselines, the folder of the map and docs/conventions.md, in one question. Nothing found gives no tabs; no answer is thrown, so it is never read as "not there". */
 export async function readDocsAndFolder(repo, account) {
   const [owner, name] = repo.split('/');
   const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY} ${TESTING_QUERY}`), { owner, name }, account);
-  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions), testingDoc: Boolean(repository.testdoc) };
+  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions), testingDoc: Boolean(repository.testdoc), testing: testingOf(repository, repo) };
 }
 
 export const readDocs = async (repo, account) => (await readDocsAndFolder(repo, account)).docs;

@@ -48,6 +48,7 @@ import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, rea
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
+import { testShot, testsOfPage } from './src/test-reports.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects, setRole, turnRole } from './src/setup.mjs';
 import { removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { POINTS } from './src/setup-points.mjs';
@@ -210,7 +211,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist() } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -291,6 +292,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     docs,
     baselines,
     setup: setUp,
+    tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }),
     // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
     // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
     // The same when only the releases document could not be read.
@@ -804,6 +806,12 @@ async function changeFiles(project, slug, action, body) {
   return { message: `${body.name} is ${action === 'add' ? 'added' : 'removed'}.` };
 }
 
+/** docs/testing.md as this reading of GitHub has it. A question that failed is said: that is not "there is no document". */
+function testingDocOf(project, gh) {
+  const error = project.repo && gh.error && !gh.data ? gh.error : gh.data?.docsUnread ?? null;
+  return { doc: gh.data?.testing ?? null, there: error ? null : gh.data?.testingDoc ?? null, error };
+}
+
 const SETUP_DOES = { on: 'yes', off: 'no', later: 'later', no: 'no', open: null };
 
 /**
@@ -954,6 +962,8 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
   // The proposal next to the sketches of a design.
@@ -1073,6 +1083,20 @@ const server = createServer(async (req, res) => {
       const file = project && (await designFile(designPlaces(project, here), design[2]));
       if (!file) return send(res, 404, 'Not found');
       return sendFile(res, file.root, file.path, { 'content-security-policy': DESIGN_CSP });
+    }
+    // A screenshot of a test report: only a picture, only from the folder of that report.
+    const shot = /^\/tests\/([\w-]+)\/([1-9]\d*)\/(.+)$/.exec(path);
+    if (shot) {
+      const headers = { 'content-security-policy': "default-src 'none'" };
+      if (demo) {
+        const picture = demo.testShot(shot[1], Number(shot[2]), shot[3]);
+        if (!picture) return send(res, 404, 'Not found');
+        res.writeHead(200, { 'content-type': TYPES['.png'], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...headers });
+        return res.end(picture);
+      }
+      const project = projects.find((p) => p.id === shot[1]);
+      const file = project && testShot(join(here, 'data', project.id, 'tests'), shot[2], shot[3]);
+      return file ? sendFile(res, file.root, file.path, headers) : send(res, 404, 'Not found');
     }
     // Never from the browser's copy: on Back and in a tab it reopens, Chrome would run an old page without asking, and that
     // page would take the mark of the new board for its own (public/version.js).
