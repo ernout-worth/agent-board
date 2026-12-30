@@ -27,7 +27,7 @@ const press = async (page, locator) => {
 const fits = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
 test('pause with the keyboard, the agents finish, it stands still, and after Play what to paste stands until the lead has it', async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   await page.goto(`${base}/#/demo/board`);
   const line = page.locator('#paused');
   const held = page.locator('#view').getByText('On pause: the board sends this back after Play.');
@@ -73,7 +73,14 @@ test('pause with the keyboard, the agents finish, it stands still, and after Pla
   await press(page, page.getByRole('button', { name: /^Play Demo/ }));
   await expect(page.getByRole('button', { name: /^Pause Demo/ })).toBeVisible();
   await page.goto(`${base}/#/demo/board`);
-  await expect(line).toContainText('The lead has not picked up Play yet.');
+  // First only that it is on its way, then that the lead is busy, and only then what to paste (AB-267).
+  await expect(line).toHaveText('Play is on. The lead hears it within a minute or two.');
+  await expect(line.getByRole('button')).toHaveCount(0);
+  await fits(page);
+  await expect(line).toHaveText('Play is on. The lead is busy and hears it after this step.', { timeout: 40_000 });
+  await expect(line.getByRole('button')).toHaveCount(0);
+  await fits(page);
+  await expect(line).toContainText('The lead has not picked up Play yet.', { timeout: 40_000 });
   await expect(line).toContainText('/team');
   const copy = line.getByRole('button', { name: /^Copy the line: \/team/ });
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -87,10 +94,12 @@ test('pause with the keyboard, the agents finish, it stands still, and after Pla
   await expect(line).toBeEmpty({ timeout: 45_000 });
 });
 
-test('a project where nobody is at work stands still at once, also from Overview', async ({ page }) => {
+test('a project where nobody is at work stands still at once, and after Play no lead is called busy', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto(`${base}/#/library/home`);
   await press(page, page.getByRole('button', { name: /^Pause/ }));
   await expect(page.locator('#paused')).toContainText('Stands still: nobody is at work.');
   await press(page, page.getByRole('button', { name: /^Play/ }));
-  await expect(page.locator('#paused')).toContainText('The lead has not picked up Play yet.');
+  await expect(page.locator('#paused')).toHaveText('Play is on. The lead hears it within a minute or two.');
+  await expect(page.locator('#paused')).toContainText('The lead has not picked up Play yet.', { timeout: 40_000 });
 });

@@ -9,6 +9,7 @@ import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
+import { playStage } from '../src/pause.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -607,9 +608,16 @@ export function demoProject() {
     switchedOn: { [quiet.project.id]: 'fix' },
     atWork: (id, pause) => (pause.paused ? (pause.stands.at?.length ?? 0) : { [SHOP.id]: 3, [quiet.project.id]: 1 }[id] ?? 0),
     // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
-    // and Greenhouse; at the other projects nobody is at work. The demo plays the lead 20 seconds after Play.
+    // and Greenhouse; at the other projects nobody is at work. After Play (AB-267) the line is on its way for 20 seconds,
+    // then says the lead is busy where agents work, until 40 seconds, then what to paste. The demo plays the lead 70 seconds
+    // after Play. Each step is longer than the page takes to read again.
     withTeam(id, pause) {
-      if (!pause.paused) return { ...pause, playWaits: Boolean(pause.changedAt) && Date.now() - Date.parse(pause.changedAt) < 20_000, notes: [], unread: [] };
+      if (!pause.paused) {
+        const ago = Date.now() - Date.parse(pause.changedAt);
+        const waits = Boolean(pause.changedAt) && ago < 70_000;
+        const lead = [SHOP.id, quiet.project.id].includes(id) && ago < 40_000 ? [{ lead: true, state: 'work' }] : [];
+        return { ...pause, playWaits: waits, ...(waits && { playStage: playStage(pause.changedAt, { found: true, inTurn: lead }, Date.now(), 20_000) }), notes: [], unread: [] };
+      }
       const still = process.env.AGENT_BOARD_DEMO_STILL === '1';
       const agents = id === SHOP.id ? ['DEMO-2: Sign-in page', 'DEMO-5: Search in orders'] : id === quiet.project.id ? ['PLANT-1: Water the seedlings', 'Review of PR #7'] : [];
       const at = agents.map((title, i) => ({ id: `local_pause${i}`, title, link: `claude://claude.ai/epitaxy/local_pause${i}` })).filter((_, i) => still || Date.now() - Date.parse(pause.since) < 20_000 * (i + 1));
