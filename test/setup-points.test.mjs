@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readDocs, readDocsAndFolder, readReleases } from '../src/github.mjs';
 import { countOf, momentReached, NEVER_ASKED, POINTS, saysNone, setupOf, standing, toAsk } from '../src/setup-points.mjs';
+import { callsIn } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
@@ -211,7 +212,7 @@ else fail('nothing');
 `);
   await chmod(join(bin, 'gh'), 0o755);
   /** Every question asked so far. */
-  const asked = async () => (await readFile(join(bin, 'asked'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const asked = () => callsIn(join(bin, 'asked'));
   return { path: `${bin}:${process.env.PATH}`, set, asked };
 }
 

@@ -3,8 +3,11 @@ import { chmod, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** The calls in `log`, up to the last line end: a stand-in may be adding the next line at this moment. */
-const callsIn = async (log) => (await readFile(log, 'utf8').catch(() => '')).split('\n').slice(0, -1).filter(Boolean).map((l) => JSON.parse(l));
+/**
+ * What a stand-in logged in `log`, one JSON value a line; nothing when there is no log. Only up to the last line end: a
+ * stand-in may be adding the next line at this moment. Every test reads such a log with this.
+ */
+export const callsIn = async (log) => (await readFile(log, 'utf8').catch(() => '')).split('\n').slice(0, -1).filter(Boolean).map((l) => JSON.parse(l));
 
 /** Puts `text` in `file` in one step: a stand-in that reads it now gets all of the old text or all of the new. */
 const swap = async (file, text) => (await writeFile(`${file}.set`, text), rename(`${file}.set`, file));
@@ -105,7 +108,8 @@ export async function answer(stateFile, logFile) {
   const { appendFileSync, readFileSync, renameSync, writeFileSync } = await import('node:fs');
   const s = JSON.parse(readFileSync(stateFile, 'utf8'));
   const a = process.argv.slice(2);
-  const save = () => (writeFileSync(`${stateFile}.tmp`, JSON.stringify(s)), renameSync(`${stateFile}.tmp`, stateFile));
+  // A name of its own for each call: two that save at the same moment would take each other's file away.
+  const save = () => (writeFileSync(`${stateFile}.${process.pid}.tmp`, JSON.stringify(s)), renameSync(`${stateFile}.${process.pid}.tmp`, stateFile));
   const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, counts, at: Date.now() })}\n`);
   const out = (value) => process.stdout.write(typeof value === 'string' ? value : JSON.stringify(value));
   const fail = (why, code = 1) => (console.error(why), (process.exitCode = code));
