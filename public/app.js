@@ -201,7 +201,8 @@ async function load({ refresh = false } = {}) {
     }
     // Cards glide to their new column when only the data changed.
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches || $('panel').open || document.hidden;
-    if (changed && sameProject && document.startViewTransition && !still) document.startViewTransition(render);
+    // A second click before the first glide has begun skips it: that is no error.
+    if (changed && sameProject && document.startViewTransition && !still) document.startViewTransition(render).ready.catch((e) => { if (e.name !== 'AbortError') throw e; });
     else render();
   } catch (e) {
     state.failed = e instanceof TypeError ? 'The board’s server is not running. Start it again with start-board.cmd; this page picks it up by itself.' : e.message;
