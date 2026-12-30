@@ -1,4 +1,5 @@
 // Reads what only exists on this computer: Claude desktop sessions, review reports and briefs.
+import { createHash } from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -209,26 +210,30 @@ function startersOf(s, seen) {
  * project's. `branches` and `starters`: what it worked on, and the sessions above it with theirs.
  */
 export function reviewSessionsOf(all, projectDir) {
+  const newest = new Map();
+  for (const s of folderSessionsOf(all, projectDir).values()) {
+    if (!s.pr || !s.here) continue;
+    const key = `${s.pr}${s.security ? '-security' : ''}`;
+    if (!newest.has(key) || s.createdAt > newest.get(key).createdAt) newest.set(key, s);
+  }
+  return [...newest.values()];
+}
+
+/** Every session by its id, with what is needed to judge a report in its folder. `pr` is that of its title: null when it is no reviewer. `here`: it is of this project. */
+export function folderSessionsOf(all, projectDir) {
   const seen = byId(all);
   const folders = new Map(); // folder -> ids of the sessions that are not archived and work there
   for (const s of seen.values()) {
     if (s.isArchived || !s.work?.cwd) continue;
     folders.set(norm(s.work.cwd), [...(folders.get(norm(s.work.cwd)) ?? []), s.id]);
   }
-  const newest = new Map();
-  for (const s of seen.values()) {
+  return new Map([...seen].map(([id, s]) => {
     const security = securityPr(s);
-    const pr = security ?? reviewedPr(s);
-    const { cwd = '', originCwd = '' } = s.work ?? {};
-    if (!pr || !(inside(originCwd || cwd || '.', projectDir) || inside(cwd || '.', projectDir))) continue;
-    const key = `${pr}${security ? '-security' : ''}`;
-    if (!newest.has(key) || s.createdAt > newest.get(key).session.createdAt) newest.set(key, { pr, security: Boolean(security), session: s });
-  }
-  return [...newest.values()].map(({ pr, security, session: s }) => {
     const { cwd, originCwd, branches } = s.work ?? {};
-    return {
-      pr,
-      security,
+    return [id, {
+      pr: security ?? reviewedPr(s),
+      security: Boolean(security),
+      here: inside(originCwd || cwd || '.', projectDir) || inside(cwd || '.', projectDir),
       cwd: cwd ?? '',
       createdAt: s.createdAt,
       lastActivityAt: s.lastActivityAt,
@@ -240,16 +245,16 @@ export function reviewSessionsOf(all, projectDir) {
       id: s.id,
       // The session that started it, the one that started that one, and so on: a helper in between hides nothing.
       starters: startersOf(s, seen),
-    };
-  });
+    }];
+  }));
 }
 
 /** The sessions of one project and its chats that wait. `dirs` are the folders of all projects; without them the project is alone. */
 export function sessionsOf(all, projectDir, dirs = [projectDir]) {
   const seen = byId(all);
   const allDirs = dirs.includes(projectDir) ? dirs : [...dirs, projectDir];
-  // That a session waits for an answer goes along as yes or no, never the line itself.
-  const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, work, ...s }) => ({ ...s, waiting: Boolean(waitsFor) }));
+  // That a session waits for an answer goes along as yes or no, never the line itself. Of `work` only the two times that say whether it is in a turn (`atWork`).
+  const sessions = [...seen.values()].filter((s) => inside(s.originCwd, projectDir) || inside(s.cwd, projectDir)).map(({ cwd, originCwd, spawnedBy, waitsFor, work, ...s }) => ({ ...s, waiting: Boolean(waitsFor), ...(work && { work: { turnEdgeAt: work.turnEdgeAt, userAt: work.userAt } }) }));
   return { sessions, chats: chatsByProject(all, allDirs).get(projectDir), inTurn: workByProject(all, allDirs).get(projectDir) };
 }
 
@@ -269,8 +274,11 @@ export async function readAllSessions() {
 export async function readSessions(projectDir, dirs) {
   const { all, unreadAt } = await readAllSessions();
   // Not found, or not one file could be read: either way the board does not know the sessions.
-  return { ...sessionsOf(all, projectDir, dirs), reviewSessions: reviewSessionsOf(all, projectDir), found: all.some(Boolean), unreadAt };
+  return { ...sessionsOf(all, projectDir, dirs), reviewSessions: reviewSessionsOf(all, projectDir), folderSessions: folderSessionsOf(all, projectDir), found: all.some(Boolean), unreadAt };
 }
+
+/** A mark of all that is in a report: another text gives another mark. */
+export const digestOf = (report) => createHash('sha256').update(JSON.stringify(report)).digest('hex');
 
 /**
  * data/<project>/reviews/<pr>.json -> { [pr]: report }, and <pr>-security.json -> { [pr]: report }. `notices` has one line for
@@ -301,6 +309,7 @@ export async function readReports(dir) {
   // Which of them the board took from the reviewer's own folder: the note of that says which report it was about.
   const fromReviewer = {};
   const fromSpecialist = {};
+  const notes = { review: {}, security: {} };
   const found = await readJsonDir(join(dir, 'found'), {
     match: NAME,
     check: (note) => (note?.headSha ? null : 'has no commit'),
@@ -311,9 +320,10 @@ export async function readReports(dir) {
   for (const { name, value: note } of found) {
     const [, pr, sec] = NAME.exec(name);
     const report = (sec ? security : reports)[pr];
-    if (report && note.headSha === report.headSha && note.createdAt === report.createdAt) (sec ? fromSpecialist : fromReviewer)[pr] = true;
+    notes[sec ? 'security' : 'review'][pr] = note;
+    if (report && note.headSha === report.headSha && note.createdAt === report.createdAt && (!note.digest || note.digest === digestOf(report))) (sec ? fromSpecialist : fromReviewer)[pr] = true;
   }
-  return { reports, security, fromReviewer, fromSpecialist, unreadableSecurity, unreadableReviews, notices, noteNotices };
+  return { reports, security, notes, fromReviewer, fromSpecialist, unreadableSecurity, unreadableReviews, notices, noteNotices };
 }
 
 /** data/<project>/briefs/<slug>.md -> [{ slug, name, status, epic, body, path, dir, files, updatedAt }] */

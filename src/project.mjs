@@ -19,8 +19,8 @@ import { reviewStats } from './review-stats.mjs';
 import { momentReached, setupOf, toAsk } from './setup-points.mjs';
 import { readSetupAnswers } from './setup-answers.mjs';
 import { isGitHubTrouble, partNames, roleOn, testerWaiting, documentRows } from './team.mjs';
-import { takeReports } from './found-reports.mjs';
-import { readAttempts, readStuck, readSwitches } from './auto.mjs';
+import { proveReports, takeReports } from './found-reports.mjs';
+import { readAttempts, readMerges, readSensitive, readStuck, readSwitches } from './auto.mjs';
 import { applyAutoFix } from './auto-fix.mjs';
 import { autoMergeBlocks } from './actions.mjs';
 import { applyOwnTickets, readOwnTickets } from './own-tickets.mjs';
@@ -68,18 +68,32 @@ export async function autoFix(cards, { project, root, on, fixes, attempts = null
 /**
  * Puts on every card in "Your review" whether the board may merge it by itself: `card.autoMerge` = { on, blocks }. For the page and for
  * `status`, after `autoFix` (`fixing` is what that gave) and `holdWaits`. `releases` is what docs/releases.md says, null without one.
- * `circles` is what `holdWaits` gave, `waitsUnread` whether some advice to wait can't be read.
+ * `circles` is what `holdWaits` gave, `waitsUnread` whether some advice to wait can't be read. `merging` is what `readMerging` gave, and
+ * `again` by pull request why the last look could not go on. A ticket in Done that the board merged gets `mergedByBoard`: when.
  */
-export function setAutoMerge(cards, { on, fixing, pause, releases = null, releasesUnread = null, waitsUnread = false, circles = [], blocked = false }) {
+export function setAutoMerge(cards, { on, fixing, pause, releases = null, releasesUnread = null, waitsUnread = false, circles = [], blocked = false, merging = NO_MERGING, again = {} }) {
   // A document that is there without its text says nothing about its environments.
-  const unread = blocked || waitsUnread || Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
+  const unread = blocked || waitsUnread || merging.sensitiveUnread || Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
   for (const card of cards.filter((c) => c.column === 'review' && c.pr)) {
     const { number } = card.pr;
     card.autoMerge = {
       on: Boolean(on),
-      blocks: autoMergeBlocks(card, { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) }),
+      blocks: autoMergeBlocks(card, { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
+        sensitiveSeen: merging.sensitive, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number] }),
     };
   }
+  for (const card of cards.filter((c) => c.column === 'done' && c.pr?.state === 'MERGED')) {
+    const merged = merging.merges[card.pr.number]?.find((m) => m.result === 'merged');
+    if (merged) card.mergedByBoard = merged.doneAt ?? merged.at;
+  }
+}
+
+const NO_MERGING = { merges: {}, broken: new Set(), sensitive: [], sensitiveUnread: false, notices: [] };
+
+/** What `setAutoMerge` needs of the merges the board tried and of the tickets that were ever sensitive. The server and the demo give what they keep themselves. */
+export async function readMerging(root, id, { read = readMerges(root, id), sensitive = readSensitive(root, id) } = {}) {
+  const [{ merges, broken = new Set(), notices = [] }, seen] = await Promise.all([read, sensitive]);
+  return { merges, broken, sensitive: seen.numbers, sensitiveUnread: Boolean(seen.unread), notices: [...notices, ...(seen.unread ? [seen.unread] : [])] };
 }
 
 /** What a project has as files on its default branch. `complete` is false when a part could not be read. */
@@ -137,7 +151,7 @@ export async function readLocal(project, root, projects = [project]) {
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...outcomes, ...waitNotices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices], waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices], waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 /**
@@ -149,8 +163,14 @@ export async function buildWithReports({ project, root, gh, local, take = true }
   // `map` of GitHub is not what `buildBoard` takes: it gets the text of the map that is shown, for the modules.
   const build = (more) => buildBoard({ repo: project.repo ?? '', ...gh, ...local, outcomes: outcomesByPr(local.plans), mapText: map?.text, securityRole: roleOn(project, 'security'), ...more });
   const board = build();
-  if (!take || !local.reviewSessions?.length) return board;
-  const taken = await takeReports({ root, id: project.id, cards: board.cards, sessions: local.reviewSessions, partsOf: (card) => partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card) });
+  const partsOf = (card) => partNames({ map, mapUnread: gh.mapUnread, epics: board.epics }, card);
+  // Who wrote each report, for auto-merge (D77).
+  const proven = async (made, notes) => {
+    await proveReports({ root, id: project.id, cards: made.cards, notes, sessions: local.folderSessions, partsOf, renew: take });
+    return made;
+  };
+  if (!take || !local.reviewSessions?.length) return proven(board, local.notes);
+  const taken = await takeReports({ root, id: project.id, cards: board.cards, sessions: local.reviewSessions, partsOf });
   Object.assign(local, {
     reports: { ...local.reports, ...taken.reports },
     security: { ...local.security, ...taken.security },
@@ -161,7 +181,8 @@ export async function buildWithReports({ project, root, gh, local, take = true }
     unread: [...(local.unread ?? []), ...taken.notices],
     architectUnread: [...(local.architectUnread ?? []), ...taken.notices],
   });
-  return build({ atReview: taken.atReview });
+  const notes = { review: { ...local.notes?.review, ...taken.notes.review }, security: { ...local.notes?.security, ...taken.notes.security } };
+  return proven(build({ atReview: taken.atReview }), notes);
 }
 
 export async function readProject(project, root, { setup = false, projects } = {}) {
@@ -173,11 +194,12 @@ export async function readProject(project, root, { setup = false, projects } = {
   // The lead gave the advice, so `status` says which of it goes round.
   const circles = holdWaits(board.cards, local.waits);
   const adviceRound = circles.map((circle) => circle.text);
-  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases: gh.releases, releasesUnread: gh.releasesUnread, waitsUnread: local.waitsUnread, circles, blocked });
+  const merging = await readMerging(root, project.id);
+  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases: gh.releases, releasesUnread: gh.releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging });
   const briefs = withFoundEpics(local.briefs, board.forgotten);
   // What waits for the architect's look-back; what could not be read is said, not left out.
   const architect = waitingForArchitect({ cards: board.cards, briefs, plans: local.plans, reports: local.reports, security: local.security, unreadable: local.architectUnread });
-  local.problems.push(...attemptNotices);
+  local.problems.push(...attemptNotices, ...merging.notices);
   let tester = testerWaiting({ project: project.id, cards: board.cards, briefs, plans: local.plans, tests: local.tests });
   // Nothing waits for a tester that is off. The settings are only needed when something would wait.
   if (tester.length && !roleOn(project, 'tester', await readSettings(root))) tester = [];

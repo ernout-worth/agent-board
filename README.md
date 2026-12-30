@@ -208,7 +208,7 @@ The server only accepts these clicks from its own page.
 
 ### Auto-fix and auto-merge
 
-Two switches in the head of the column **Your review** on Board say what the board may do by itself for that project. Both are off at first, and each goes on and off separately. Turning one on asks first; turning it off doesn't. Auto-merge does nothing yet: until its work is built it is disabled and says "Coming later" (in the demo you can try it). A project with a switch on says so on Overview, and `node team.mjs status` shows both.
+Two switches in the head of the column **Your review** on Board say what the board may do by itself for that project. Both are off at first, and each goes on and off separately. Turning one on asks first; turning it off doesn't. Auto-merge can't be turned on yet: it is disabled and says "Coming later" (in the demo you can try it). A project with a switch on says so on Overview, and `node team.mjs status` shows both.
 
 **Auto-fix** sends what has to be fixed now back to the coder by itself. Merging stays yours.
 
@@ -223,14 +223,15 @@ Two switches in the head of the column **Your review** on Board say what the boa
 - **No lead?** A request that no lead picked up within ten minutes puts the card under "Waiting for you", with the command to type.
 - **The board looks** shortly after it starts and then every `refreshSeconds`, also with no page open, and only for a project with a switch on. It reads GitHub again right before it asks, and does nothing when the project can't be read completely (a map that can't be read is not a reason).
 
-**Auto-merge** says of every pull request in "Your review" whether the board may merge it by itself. It merges nothing yet. With the switch on, the card says "Goes by itself" or "Held", the panel gives every reason above "Your decision", and `node team.mjs status` says "goes by itself" or "held:" with the reasons. With the switch off none of this shows. The button "Approve and merge" goes by its own rules and keeps working on a card that is held. In doubt it is held. It goes by itself only when all of this is right:
+**Auto-merge** merges what may be merged by itself, without your click. It is built, but on your own projects the switch stays closed for now, so what follows works in the demo only. With the switch on, the card says "Goes by itself" or "Held", the panel gives every reason above "Your decision", and `node team.mjs status` says "goes by itself" or "held:" with the reasons. With the switch off none of this shows. The button "Approve and merge" goes by its own rules and keeps working on a card that is held. In doubt it is held. It goes by itself only when all of this is right:
 
 - **The button could merge it:** open, no draft, checks that passed, no conflict, a report about the newest commit, and no fix asked for on it. At least one check really ran: skipped ones alone are not enough. GitHub also has to have said that it doesn't conflict.
 - **The reviewer's report** is complete, would merge it, and has no important finding open.
 - **The verdict on the whole pull request** is "Would merge": an open important finding of security stops it, also one in an older security report.
 - **No question is open** in the reviewer's report. A question you answered still stops it, until a reviewer sets it to `resolved`: an answer is a file, and any program on this computer can write one. So merge it yourself once you have answered.
 - **The security report**, where a security review belongs, is there, complete and about the newest commit, with no important finding and no question open. What a specialist left counts here also when the role is off by now.
-- **The reviewer** has a session "Review of PR #n" on this computer, no reviewer or security specialist is still at work on it, and no other report about the pull request was left that the board did not take.
+- **The board can tell who wrote each report,** the reviewer's and the security specialist's. There is a session with the title of that review on this computer, or the board took the report from the session's folder itself. In that case its note in `data/<project>/reviews/found/` holds a fingerprint of the report and the session, so the session may go on with another review. The report still has to be the same, the session and its folder have to be there, and no other report about this pull request may lie in it. A note from before this has no fingerprint; the board renews it when the same report still lies in the folder of a reviewer who did not build this pull request.
+- **Nobody is still looking at it:** no reviewer or security specialist is at work on it, and no other report about the pull request was left that the board did not take.
 - **The ticket is not sensitive:** it belongs to a ticket, and every ticket it belongs to has the line `**Sensitive:** no`. Without that line, or with another word, it is held.
 - **The board knows its tickets:** its title names no ticket that it doesn't belong to, and it closes no ticket that the board doesn't know, such as one in another repository.
 - **Nothing goes back first.** With auto-fix on, what the board sends back to the coder goes before the merge. Apart from that a minor finding never stops it.
@@ -238,8 +239,20 @@ Two switches in the head of the column **Your review** on Board say what the boa
 - **It waits on nothing** (another ticket, or the lead's advice to merge something else first, also when that advice goes round), its ticket is still open, and it says `Closes #<ticket>`.
 - **It rolls nothing out:** no line `Built from:` in its text, and no file under the path of an environment in `docs/releases.md`.
 - **It leaves the checks alone:** no file under `.github/`.
+- **It goes into the main branch,** and GitHub doesn't merge into that branch from a queue.
+- **It was not tried before** on this commit.
 - **The board sees all its files.** It asks GitHub for the first 100. With more, or with a file that was moved (GitHub doesn't say from where), it is held.
 - **The board could read everything** it needs for this: the project, `docs/releases.md`, the advice to wait, its own files about the pull request, and all its checks and tickets (it asks GitHub for the first 50 and 20).
+
+How it merges:
+
+- **When:** at the same look as auto-fix (see above), after what goes back to the coder. At most one pull request per project per look, the lowest number first; the next one waits for the next look.
+- **Right before it merges** the board reads the pull request and its tickets on GitHub again and goes through the whole list once more. A ticket that can't be read then holds it, and the board looks again later. A ticket that was sensitive at any look stays so for the board, also when the line changes later: the list is in `data/<project>/auto-merge/sensitive.json`.
+- **As the button does:** a squash merge with the same text, and only of the commit the board looked at. GitHub refuses when a newer one was pushed. A click and the board at the same moment give one merge.
+- **Pause and the switch** count up to the last moment. Press Pause, or turn auto-merge off, before the merge starts and it doesn't happen; it isn't counted as an attempt either.
+- **Never twice.** Before it merges, the board writes down that it tries: `data/<project>/auto-merge/<pull request>-<commit>.json`. A commit with such a file is never tried again, whatever came of it; you can still merge it with the button. Afterwards the board reads the pull request again, and only when GitHub says it is merged does the file say `merged`. Otherwise it says `refused`, with GitHub's reason, or `interrupted` when the board stopped in between. The ticket gives the reason.
+- **What you see:** the ticket goes to Done and says "Merged by the board", with the time.
+- **In doubt it is held:** an attempt or a list of sensitive tickets that can't be read holds, and the page says which file.
 
 Turning auto-fix off stops new requests; one that is there goes on, and the attempts still count when you turn it on again.
 
@@ -276,7 +289,7 @@ The icon in the tab of the open project, right after its name (two bars while it
 - **Choices of the lead, and your answers to them:** `data/<project>/choices/<n>.json` and `data/<project>/choice-answers/<n>/<answer>.json`.
 - **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
-- **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
+- **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`), and what auto-merge tried (`<pull request>-<commit>.json` and `sensitive.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Pause and play:** `data/<project>/auto-merge/pause.json`, the notes of the agents that wait in `data/<project>/waiting-for-play/`, and the Play the lead has taken in `data/<project>/play-taken.json`. See [Pause and play](#pause-and-play).
 - **Minor findings with their own ticket:** `data/<project>/own-tickets/`. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.

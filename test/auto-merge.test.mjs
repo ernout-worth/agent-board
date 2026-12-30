@@ -93,9 +93,14 @@ const ALONE = [
   ['important', 'An important finding is still open.', { report: reviewed({ findings: [finding('important')] }) }],
   ['question', 'The report asks you a question. Merge it yourself once you have answered.', { report: reviewed({ findings: [question()] }) }],
   ['security-report', 'Waits for the security report.', { roleOn: true, pr: { files: ['package.json'] } }],
-  ['security-important', 'Security: 1 important finding is still open.', { roleOn: true, security: secured({ findings: [finding('important')] }) }],
-  ['security-question', 'The security report asks you a question. Merge it yourself once you have answered.', { roleOn: true, security: secured({ findings: [question()] }) }],
-  ['reviewer', "The board can't see the reviewer's session for this report.", { sessions: [] }],
+  ['security-important', 'Security: 1 important finding is still open.', { roleOn: true, security: secured({ findings: [finding('important')] }), sessions: [REVIEWER, SPECIALIST] }],
+  ['security-question', 'The security report asks you a question. Merge it yourself once you have answered.', { roleOn: true, security: secured({ findings: [question()] }), sessions: [REVIEWER, SPECIALIST] }],
+  ['reviewer', "The board can't tell that a reviewer wrote this report.", { sessions: [] }],
+  ['security-writer', "The board can't tell that the security specialist wrote the security report.", { roleOn: true, security: secured() }],
+  ['queue', 'GitHub merges into this branch from a queue. Merge it yourself.', { pr: { mergeQueue: true } }],
+  ['queue', 'GitHub merges into this branch from a queue. Merge it yourself.', { pr: { mergeQueue: undefined } }],
+  ['branch', 'It goes into next, not into the main branch.', { pr: { baseRefName: 'next', intoMain: false } }],
+  ['branch', 'It goes into main, not into the main branch.', { pr: { intoMain: undefined } }],
   ['no-ticket', "This pull request has no ticket, so the board can't tell whether it is sensitive.", { issues: [], prs: [pull(5, 'Loose work', { headSha: HEAD })] }],
   ['sensitive', 'The ticket is marked sensitive.', { body: '**Sensitive:** yes, sign-in' }],
   ['sensitive', 'The ticket is marked sensitive.', {}, { sensitiveSeen: [1] }],
@@ -127,10 +132,12 @@ const ALONE = [
   ['files', "The board can't see all files of this pull request.", { pr: { filesMoved: true } }],
   ['ticket-closed', 'Its ticket is closed already.', { issues: [issue(1, 'A-1 · One', { state: 'CLOSED', stateReason: 'NOT_PLANNED' })] }],
   ['not-taken', 'There is another report that the board did not take.', { atReview: { 5: { review: { state: 'stopped', why: 'it is not complete' } } } }],
-  ['not-taken', 'There is another report that the board did not take.', { roleOn: true, security: secured(), atReview: { 5: { security: { state: 'stopped', why: 'it is not complete' } } } }],
+  ['not-taken', 'There is another report that the board did not take.', { roleOn: true, security: secured(), sessions: [REVIEWER, SPECIALIST], atReview: { 5: { security: { state: 'stopped', why: 'it is not complete' } } } }],
   ['advised', 'The advice to wait goes round.', {}, { round: true }],
   ['unread', "The board can't read everything it needs to decide this.", { pr: { restComplete: false } }],
-  ['tried', 'The board already tried to merge this commit.', {}, { tried: 1 }],
+  ['tried', 'The board tried at 2 Jan, 12:05: GitHub did not merge it: invented.', {}, { tried: { at: new Date(2026, 0, 2, 12, 5).toISOString(), result: 'refused', reason: 'GitHub did not merge it: invented.' } }],
+  ['tried', 'The board started to merge it at 2 Jan, 12:05 and does not know yet how that ended.', {}, { tried: { at: new Date(2026, 0, 2, 12, 5).toISOString(), result: 'merging' } }],
+  ['again', 'It tries again.', {}, { again: 'It tries again.' }],
   ['unread', "The board can't read everything it needs to decide this.", {}, { unread: true }],
 ];
 for (const [id, text, over, given] of ALONE) test(`it is held, and says why: ${id} · ${text}`, () => assert.deepEqual(blocksOf(over, given), [{ id, text }]));
@@ -237,7 +244,7 @@ const heldBy = (over) => ids(both(over).autoMerge.blocks);
 test('with only auto-merge on a minor finding never stops it, in either report, whatever the advice', () => {
   for (const more of [NOW, {}, { advice: { do: 'leave', because: 'Fine.' } }]) {
     assert.deepEqual(heldBy({ fix: false, report: reviewed({ findings: [finding('minor', 'M', more)] }) }), []);
-    assert.deepEqual(heldBy({ fix: false, roleOn: true, security: secured({ findings: [finding('minor', 'M', more)] }) }), []);
+    assert.deepEqual(heldBy({ fix: false, roleOn: true, sessions: [REVIEWER, SPECIALIST], security: secured({ findings: [finding('minor', 'M', more)] }) }), []);
   }
 });
 
@@ -364,6 +371,26 @@ test('or that it is held, with every reason, and the button stays as it was', ()
   assert.match(panel, /The board won't merge this by itself:<\/p><ul><li>The report asks you a question\. Merge it yourself once you have answered\.<\/li><li>The ticket is marked sensitive\.<\/li><\/ul>[\s\S]*<h3 id="decision"/);
   assert.match(panel, /Approve and merge/);
   assert.match(status, /Auto-merge: held: The report asks you a question\. Merge it yourself once you have answered\. The ticket is marked sensitive\. https:/);
+});
+
+test('a ticket in Done says that the board merged it, with the time, and only when the board did', () => {
+  const at = '2026-01-04T10:00:00Z';
+  const over = { pr: { state: 'MERGED', mergedAt: at }, issues: [issue(1, 'A-1 · One', { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date().toISOString() })], report: reviewed({ findings: [finding('minor', 'Still open')] }) };
+  const doneWith = (merges) => {
+    const { cards } = boardOf(over);
+    setAutoMerge(cards, { on: false, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, merging: { merges, broken: new Set(), sensitive: [] } });
+    return seen(cards[0]);
+  };
+  const made = (result, pr = 5) => ({ [pr]: [{ pr, headSha: HEAD, at, result, ...(result === 'merged' && { doneAt: at }) }] });
+  const { cards, compact, panel } = doneWith(made('merged'));
+  // Compact is a line, Cards a card: both say it.
+  for (const view of [cards, compact]) assert.match(view, /Merged by the board<\/span>/);
+  assert.match(panel, /Merged by the board<\/span> <time datetime="2026-01-04T10:00:00Z">4 Jan[^<]*<\/time>/);
+  assert.match(panel, /Still open/);
+  for (const merges of [{}, made('refused'), made('interrupted'), made('merged', 6)]) {
+    const other = doneWith(merges);
+    assert.doesNotMatch(other.cards + other.compact + other.panel, /Merged by the board/);
+  }
 });
 
 test('why the board doesn’t send it back stands above why it doesn’t merge it', () => {

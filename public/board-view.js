@@ -57,6 +57,7 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
   if (card.waitsOn.length) bits.push(markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`));
   if (!shared) bits.push(fixBit(card), autoBits(card));
   if (card.leftOpen || card.wontClose || card.closedOpenPr) bits.push(openMarksHtml(card));
+  bits.push(byBoardTag(card));
   if (card.dropped) bits.push('<span class="tag">Not planned</span>');
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
   if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));
@@ -73,6 +74,9 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
     </a>${own}</li>`;
 }
 
+/** In Done: the board merged it, without a click (D77). */
+const byBoardTag = (card) => (card.mergedByBoard ? markHtml('holds', 'Merged by the board') : '');
+
 /* ---------- Compact: a line per ticket (AB-147). What needs you stays in sight. ---------- */
 const failTag = (card) => (card.pr && card.column !== 'done' && card.pr.checksState === 'fail' ? checksTag('fail') : '');
 const openConflictTag = (card) => (card.pr && card.column !== 'done' ? conflictTag(card.pr) : '');
@@ -88,7 +92,7 @@ const lineKey = (card) => `<span class="key">${esc(refOf(card))}</span>`;
 
 /** One ticket, one line. A brief says who has the turn, also when that is not you. */
 function lineHtml(card, r, needs) {
-  const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}`;
+  const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}${byBoardTag(card)}`;
   const name = `<a href="${esc(href({ ...r, item: card.id }))}" title="${esc(card.name)}">${lineKey(card)} ${esc(card.name)}</a>`;
   // The tags stand after the name, and are the first to go when there is no room for both (style.css).
   const parts = partTagsHtml(card.parts);

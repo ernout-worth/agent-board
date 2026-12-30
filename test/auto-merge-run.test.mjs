@@ -1,0 +1,205 @@
+// The board merges by itself what may merge by itself (D77): the timer of the server and what it writes down. Everything here is invented.
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, open, rm, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { BUILT, createMerge, createSensitive, createSwitches, endMerge, readMerges, readSensitive } from '../src/auto.mjs';
+import { run, posix, SHA, ready, report, running, until, rounds, reasons } from './auto-merge-board.mjs';
+import { click, later, sleep } from './board-on-fake.mjs';
+import { removeTempDir } from './temp-dir.mjs';
+
+test('the switch stays closed on a real board: AB-249 opens it', () => assert.deepEqual(BUILT, { fix: true, merge: false }));
+
+test('the timer merges what may merge, once, as the button does, and the ticket says that the board did it', async (t) => {
+  const b = await running(t);
+  const done = await until(async () => { const x = await b.tried(); return x?.result === 'merged' && x; }, 'a merge');
+  await rounds(b);
+  const merges = await b.merges();
+  assert.deepEqual(merges, [['pr', 'merge', '5', '--repo', 'o/r', '--squash', '--match-head-commit', SHA(5), '--subject', 'T-1 · Invented (#5)', '--body', '']]);
+  assert.deepEqual([done.pr, done.headSha, done.ticket, typeof done.doneAt], [5, SHA(5), 'T-1', 'string']);
+  const card = await b.card();
+  assert.deepEqual([card.column, card.mergedByBoard], ['done', done.doneAt]);
+});
+
+test('with auto-merge off it merges nothing, also not with auto-fix on, and with both off the timer reads nothing', async (t) => {
+  const fix = await running(t, { auto: { fix: true } });
+  await rounds(fix);
+  assert.deepEqual([await fix.merges(), await fix.tried()], [[], null]);
+  const off = await running(t, { auto: {} });
+  await sleep(1500);
+  assert.deepEqual(await off.fake.calls(), []);
+});
+
+test('what was tried on this commit is never tried again, whatever came of it', async (t) => {
+  for (const [result, text] of [['merging', /^The board started to merge it at .* does not know yet/], ['refused', /^The board tried at .*: Invented reason\.$/]]) {
+    const b = await running(t, { files: { [`auto-merge/5-${SHA(5)}.json`]: { pr: 5, headSha: SHA(5), ticket: 'T-1', at: new Date().toISOString(), result, reason: 'Invented reason.' } } });
+    await rounds(b);
+    assert.deepEqual(await b.merges(), []);
+    const card = await b.card();
+    assert.deepEqual(reasons(card), ['tried']);
+    assert.match(card.autoMerge.blocks[0].text, text);
+  }
+});
+
+test('GitHub refuses: that is written down and said, and it is not tried again', async (t) => {
+  const b = await running(t, { start: { ...ready(5), refuse: 'GraphQL: Invented rule. (mergePullRequest)' } });
+  const tried = await until(async () => { const x = await b.tried(); return x?.result === 'refused' && x; }, 'a refusal');
+  await rounds(b);
+  assert.equal((await b.merges()).length, 1);
+  assert.match(tried.reason, /^GitHub did not merge it: GraphQL: Invented rule/);
+  assert.match((await b.card()).autoMerge.blocks[0].text, /^The board tried at .*: GitHub did not merge it: GraphQL: Invented rule/);
+});
+
+test('GitHub says yes and does not merge: that does not count as merged', async (t) => {
+  const b = await running(t, { start: { ...ready(5), later: true } });
+  await until(async () => (await b.merges()).length, 'a merge');
+  await rounds(b);
+  assert.deepEqual([(await b.tried()).result, (await b.merges()).length], ['merging', 1]);
+  assert.equal((await b.card()).mergedByBoard, undefined);
+});
+
+test('an attempt that was cut off becomes merged when GitHub says so, otherwise interrupted, also with both switches off', async (t) => {
+  const cut = { pr: 5, headSha: SHA(5), ticket: 'T-1', at: later(), result: 'merging' };
+  const start = ready(5);
+  Object.assign(start.prs[0], { state: 'MERGED', mergedAt: later(5) });
+  for (const [given, sha, result] of [[start, SHA(5), 'merged'], [ready(5), SHA(5), 'interrupted'], [start, SHA(4), 'interrupted']]) {
+    const b = await running(t, { start: given, auto: {}, files: { [`auto-merge/5-${sha}.json`]: { ...cut, headSha: sha } } });
+    const end = await until(async () => { const x = await b.json(`5-${sha}.json`); return x?.result !== 'merging' && x; }, 'an end');
+    assert.deepEqual([end.result, end.doneAt, end.reason], result === 'merged' ? ['merged', later(5), undefined] : ['interrupted', undefined, 'The board stopped while merging. Merge it yourself.']);
+    assert.deepEqual(await b.merges(), []);
+  }
+});
+
+test('the timer leaves what is held: a dependency without a security report, a queue and another branch', async (t) => {
+  for (const [change, id] of [
+    [{ isMergeQueueEnabled: true }, 'queue'], [{ baseRefName: 'next' }, 'branch'], [{ files: { pageInfo: { hasNextPage: false }, nodes: [{ path: '.github/x.yml', changeType: 'ADDED' }] } }, 'checks'],
+  ]) {
+    const start = ready(5);
+    Object.assign(start.prs[0], change);
+    const b = await running(t, { start });
+    await rounds(b, 1);
+    assert.deepEqual([reasons(await b.card()), await b.merges()], [[id], []]);
+  }
+  // A dependency, in a project with the role security, while no session of a specialist was ever started.
+  const start = ready(5);
+  start.prs[0].files.nodes = [{ path: 'package.json', changeType: 'MODIFIED' }];
+  const b = await running(t, { start, roles: ['security'] });
+  await rounds(b, 1);
+  const card = await b.card();
+  assert.deepEqual([card.column, await b.merges(), await b.tried()], ['prereview', [], null]);
+});
+
+test('its tickets are read again right before merging: a new "Sensitive: yes" holds it, and a ticket that can’t be read does too', async (t) => {
+  // The lists still hold the old text: only the question for the one ticket has the new one.
+  const b = await running(t, { start: { ...ready(5), fresh: { 1: { body: '**Sensitive:** yes' } } } });
+  await until(() => b.json('sensitive.json'), 'the sensitive ticket');
+  await rounds(b);
+  assert.deepEqual([await b.merges(), await b.tried()], [[], null]);
+  const c = await running(t, { start: { ...ready(5), failing: 'issue(number:$n)' } });
+  const card = await until(async () => { const x = await c.card(); return reasons(x).length && x; }, 'a reason');
+  assert.deepEqual(reasons(card), ['again']);
+  assert.match(card.autoMerge.blocks[0].text, /could not read this pull request and its tickets again/);
+  assert.deepEqual([await c.merges(), await c.tried()], [[], null]);
+  await c.fake.set({ failing: '' });
+  await until(async () => (await c.tried())?.result === 'merged', 'a merge after all');
+});
+
+test('a commit that arrives after the last look is refused by GitHub, not merged', async (t) => {
+  const start = ready(5);
+  start.moved = SHA(6);
+  const b = await running(t, { start });
+  await until(async () => (await b.tried())?.result === 'refused', 'a refusal');
+  assert.match((await b.tried()).reason, /Head branch was modified/);
+});
+
+test('on pause the timer merges nothing and the button does, and after Play it merges once', async (t) => {
+  const b = await running(t, { files: { 'auto-merge/pause.json': { paused: true, changedAt: later() } } });
+  await sleep(1500);
+  assert.deepEqual([await b.merges(), await b.tried()], [[], null]);
+  assert.deepEqual(reasons(await b.card()), ['paused']);
+  await b.post('pause', { paused: false });
+  await until(async () => (await b.tried())?.result === 'merged', 'a merge after Play');
+  await rounds(b);
+  assert.equal((await b.merges()).length, 1);
+  const c = await running(t, { files: { 'auto-merge/pause.json': { paused: true, changedAt: later() } } });
+  assert.equal((await c.post('prs/5/merge', click(await c.card()))).status, 200);
+  assert.deepEqual([(await c.merges()).length, await c.tried()], [1, null]);
+});
+
+// The server waits in its reading of a pipe, after it looked at the pause and the switch, so the click comes before the merge.
+for (const [name, stop, go] of [
+  ['a pause', (b) => b.post('pause', { paused: true }), (b) => b.post('pause', { paused: false })],
+  ['turning auto-merge off', (b) => b.post('auto-merge', { on: false }), (b) => b.post('auto-merge', { on: true })],
+]) test(`${name} that comes after the last look stops the merge, and does not use up the attempt`, { skip: !posix }, async (t) => {
+  const b = await running(t, { files: { 'auto-merge/pause.json': { paused: true, changedAt: later() } } });
+  const pipe = join(b.data, 'own-tickets', '99-abc.json');
+  await mkdir(dirname(pipe), { recursive: true });
+  const feed = async (writer) => { await writer.writeFile('{}'); await writer.close(); };
+  await run('mkfifo', [pipe]);
+  await b.fake.set({ slowPull: 2000 });
+  await b.post('pause', { paused: false });
+  const first = await open(pipe, 'w');
+  await unlink(pipe);
+  await run('mkfifo', [pipe]);
+  await feed(first);
+  const second = await open(pipe, 'w');
+  await unlink(pipe);
+  assert.equal((await stop(b)).status, 200);
+  await feed(second);
+  await sleep(2500);
+  assert.deepEqual([await b.merges(), await b.tried()], [[], null]);
+  await go(b);
+  await until(async () => (await b.tried())?.result === 'merged', 'a merge after all');
+  assert.equal((await b.merges()).length, 1);
+});
+
+/* ---------- what is written down ---------- */
+async function temp(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'auto-merge-'));
+  t.after(() => removeTempDir(dir));
+  return dir;
+}
+
+test('one attempt per commit: a second one is refused, and how it ended is kept', async (t) => {
+  const root = await temp(t);
+  const merge = { pr: 5, headSha: SHA(5), ticket: null, at: later(), result: 'merging' };
+  assert.equal(await createMerge(root, 'p', merge), true);
+  assert.equal(await createMerge(root, 'p', { ...merge, at: later(9) }), false);
+  await endMerge(root, 'p', { ...merge, result: 'merged', doneAt: later(3) });
+  assert.equal(await createMerge(root, 'p', { ...merge, headSha: SHA(6), at: later(10) }), true);
+  assert.deepEqual((await readMerges(root, 'p')).merges[5].map((m) => [m.at, m.result]), [[later(), 'merged'], [later(10), 'merging']]);
+});
+
+test('an attempt file that is about another pull request or commit than its name says can’t be read', async (t) => {
+  const root = await temp(t);
+  const dir = join(root, 'data', 'p', 'auto-merge');
+  await mkdir(dir, { recursive: true });
+  for (const [n, more] of [[5, { pr: 6 }], [7, { headSha: SHA(1) }]]) await writeFile(join(dir, `${n}-${SHA(n)}.json`), JSON.stringify({ pr: n, headSha: SHA(n), at: later(), result: 'refused', ...more }));
+  const { merges, broken } = await readMerges(root, 'p');
+  assert.deepEqual([merges, [...broken]], [{}, [5, 7]]);
+});
+
+test('the list of sensitive tickets only grows, also when the file is gone while the board runs', async (t) => {
+  const root = await temp(t);
+  const see = createSensitive({ root });
+  await Promise.all([see('p', [3]), see('p', [1])]);
+  assert.deepEqual((await see('p', [])).numbers, [1, 3]);
+  await rm(join(root, 'data', 'p', 'auto-merge', 'sensitive.json'));
+  assert.deepEqual((await see('p', [2])).numbers, [1, 2, 3]);
+  assert.deepEqual(await readSensitive(root, 'p'), { numbers: [1, 2, 3], unread: null });
+  assert.deepEqual((await see('q', [])).numbers, []);
+});
+
+test('work that needs a switch waits its turn, and is not done with the switch off', async (t) => {
+  const root = await temp(t);
+  const switches = createSwitches({ root, atStart: ['p'], built: { fix: true, merge: true } });
+  await switches.set('p', 'merge', true);
+  let ended = false;
+  const work = switches.whileOn('p', 'merge', async () => { await sleep(50); ended = true; return 'done'; });
+  const off = switches.set('p', 'merge', false).then(() => assert.equal(ended, true));
+  assert.deepEqual(await work, { value: 'done' });
+  await off;
+  assert.deepEqual(await switches.whileOn('p', 'merge', () => assert.fail('it is off')), { held: true });
+  assert.deepEqual(await switches.whileOn('p', 'fix', () => assert.fail('it is off')), { held: true });
+});
