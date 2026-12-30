@@ -41,6 +41,16 @@ test('a switch asks before it goes on, goes off at once, and the keyboard stays 
   await expect(fix).toBeFocused();
   await expect(fix).toHaveAttribute('aria-pressed', 'false');
 
+  // The page can move under the pointer, so that the second click of a double click lands on "OK": it answers nothing.
+  await press(page, fix);
+  await page.locator('#auto-fix-yes').hover();
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  // Not on its way either: a button that was taken says "Turning on…" at once.
+  await expect(page.locator('#auto-fix-yes')).toHaveText('OK');
+  await expect(fix).toHaveAttribute('aria-pressed', 'false');
+  await press(page, page.locator('#auto-fix-no'));
+
   await press(page, fix);
   await page.keyboard.press('Tab'); // the first button after the question
   await expect(page.locator('#auto-fix-yes')).toBeFocused();

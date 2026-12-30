@@ -56,10 +56,10 @@ function open(answer = () => ({ ok: true, json: async () => ({ message: 'Done.' 
 }
 
 /** A click on the button with this `data-` name and value. */
-async function click(name, which) {
+async function click(name, which, detail = 1) {
   const button = { dataset: { [name]: which } };
   const target = { closest: (selector) => (selector.includes(`[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`) ? button : null) };
-  for (const listener of element('view').listeners.click) listener({ target });
+  for (const listener of element('view').listeners.click) listener({ target, detail });
   await new Promise((resolve) => setImmediate(resolve));
 }
 
@@ -232,4 +232,15 @@ test('Escape is left alone while the switch is being saved, and when it was turn
   state.data.auto.merge = { on: true, since: '2030-01-01T10:00:00.000Z', built: true };
   draw();
   assert.equal(press('Escape'), false);
+});
+
+test('the second click of a double click that lands on "OK" turns nothing on, and Enter on "OK" still does', async () => {
+  const page = open();
+  await click('auto', 'merge');
+  for (const clicks of [2, 3]) await click('autoYes', 'merge', clicks);
+  assert.deepEqual(page.sent, []);
+  assert.match(html, /data-auto-yes="merge"/);
+  // A key press counts as no click at all.
+  await click('autoYes', 'merge', 0);
+  assert.equal(page.sent.length, 1);
 });
