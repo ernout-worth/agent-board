@@ -203,9 +203,8 @@ const blob = (text) => ({ oid: 'x', byteSize: s.releasesSize ?? text.length, isB
 const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
 if (s.down) fail('HTTP 502');
 else if (a[1]?.endsWith('/contents/docs/map.md')) fail('HTTP 404');
-else if (query.includes('testing:')) s.testingDown ? fail('HTTP 502') : say({ testing: s.testing ? { oid: 'x' } : null });
 else if (query.includes('releases:')) s.releasesDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, releases: s.releases ? blob(s.releases) : null });
-else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null, conventions: s.conventions ? { ...blob(s.conventions), byteSize: s.conventionsSize ?? s.conventions.length } : null });
+else if (query.includes('adr:')) s.docsDown ? fail('HTTP 502') : say({ defaultBranchRef: { name: 'main' }, security: s.security ? blob('# Security') : null, testdoc: s.testing && query.includes('docs/testing.md') ? { oid: 'x' } : null, conventions: s.conventions ? { ...blob(s.conventions), byteSize: s.conventionsSize ?? s.conventions.length } : null });
 else if (query.includes('issues(')) say({ isPrivate: s.isPrivate !== false, issues: page(s.issues ?? []) });
 else if (query.includes('pullRequests(')) say({ pullRequests: page([]) });
 else fail('nothing');
@@ -346,7 +345,8 @@ test('the command shows the tester while he is on, with what GitHub says about d
   assert.match(await tester('idea'), /There\n.*\n {2}He starts once/);
   await gh.set({ testing: true });
   assert.doesNotMatch(await tester(), /docs\/testing/);
-  await gh.set({ testingDown: true });
+  // The question for the documents failed: that says nothing about the file.
+  await gh.set({ testing: true, docsDown: true });
   assert.match(await tester(), /There\n.*\n {2}Whether docs\/testing\.md is there could not be read/);
   await run(process.execPath, [join(dir, 'team.mjs'), 'role', 'shop', 'tester', 'off'], { env: { ...process.env, PATH: gh.path }, timeout: 30_000 });
   assert.match(await tester(), /: Comes later|: Not set up/);
