@@ -55,6 +55,10 @@ test('the latest report: runs, the points with the sure bug first, what worked a
   assert.match(out, /href="#\/p\/home\/brief-gifts">Gift wrapping/);
   assert.match(out, /<img class="shot" src="\/tests\/p\/2\/shots\/a%20b\.png"/);
   assert.match(out, /<li>Invented step<\/li>/);
+  // What a point is about is in the closed line; the steps are not.
+  const closed = /<summary id="tests-2-0">[^]*?<\/summary>/.exec(out)[0];
+  assert.match(closed, /S point[^]*<span class="line">Invented\.<\/span><span class="line muted">Invented\.<\/span>/);
+  assert.doesNotMatch(closed, /Invented step/);
   assert.match(out, /<details data-fold-id="tests\/1">/, 'an older report is folded');
 });
 
@@ -80,6 +84,14 @@ test('a field in the wrong form is left out, and nothing of a report is markup',
   // Not "no points" or "nothing": the board does not know.
   assert.equal(out.match(/in a form the board can’t read/g).length, 3);
   assert.doesNotMatch(out, /No points|Nothing is listed|No command was run/);
+});
+
+test('every text of a report stays text', () => {
+  const x = '"><img src=x onerror=1>';
+  const point = finding('bug', x, { sure: true, plain: x, why: x, source: x, steps: [x], expected: x, seen: x, evidence: { error: x, test: x, screenshot: `${x}.png` } });
+  const unsafe = (over) => report({ commit: x, model: x, browser: x, summary: x, note: x, runs: [{ command: x, passed: x, failed: x }], checked: [x], findings: [point], ...over });
+  const out = html(page([{ ...unsafe({ brief: null, asked: x }), n: 3 }, { ...unsafe({ brief: x }), n: 2 }, { ...unsafe({ brief: null, asked: x }), n: 1 }]));
+  assert.doesNotMatch(out, /<img src=x/);
 });
 
 test('a report with nothing in it says so, and an older one without a subject shows none', () => {

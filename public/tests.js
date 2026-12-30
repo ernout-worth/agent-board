@@ -28,9 +28,11 @@ function kindHtml(f) {
 function findingHtml(f, id, folds) {
   const part = (title, html) => (html ? `<h4>${title}</h4>${html}` : '');
   const text = (x) => (x ? `<p>${esc(x)}</p>` : '');
+  // In the line that is always in view; a `summary` holds no paragraph.
+  const line = (x, more = '') => (x ? `<span class="line${more}">${esc(x)}</span>` : '');
   return `<li><details class="finding" ${fold(folds, id)}>
-    <summary id="${esc(id.replaceAll('/', '-'))}">${kindHtml(f)}${f.kind === 'bug' && f.sure ? ' <span class="tag">On Input</span>' : ''} <span>${esc(f.title ?? 'A point without a title')}</span>${f.resolved ? ' <span class="tag">Resolved</span>' : ''}</summary>
-    ${text(f.plain)}${part('Why it matters', text(f.why))}${part('Steps', f.steps.length ? `<ol>${f.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '')}
+    <summary id="${esc(id.replaceAll('/', '-'))}">${kindHtml(f)}${f.kind === 'bug' && f.sure ? ' <span class="tag">On Input</span>' : ''} <span>${esc(f.title ?? 'A point without a title')}</span>${f.resolved ? ' <span class="tag">Resolved</span>' : ''}${line(f.plain)}${line(f.why, ' muted')}</summary>
+    ${part('Steps', f.steps.length ? `<ol>${f.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '')}
     ${part('Should have happened', text(f.expected))}${part('Happened', text(f.seen))}${part('Source', text(f.source))}
     ${f.width ? `<p class="muted">${f.width} wide</p>` : ''}
     ${part('Proof', `${f.error ? `<pre><code>${esc(f.error)}</code></pre>` : ''}${text(f.test)}${f.shot ? `<p><img class="shot" src="${esc(f.shot)}" alt="Screenshot: ${esc(f.title ?? 'of this point')}" loading="lazy"></p>` : ''}`.trim())}

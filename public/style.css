@@ -1090,6 +1090,7 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .tests .report-body p, .tests .report-body h3, .tests .report-body ul { margin-block: 0; }
 .tests .report-body h3 { font-size: 1.05rem; margin-top: .5rem; }
 .tests .finds { display: grid; gap: .4rem; }
+.tests .finding summary .line { display: block; }
 .tests .finding pre { overflow-x: auto; }
 .tests img.shot { max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 .tests .hist-rows .report-body { border-radius: 0 0 10px 10px; padding-top: 0; }
