@@ -1,12 +1,12 @@
 // What is kept of the session files, so that after a restart only changed files are read (AB-282). Every session is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, open, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { ready, running, until } from './auto-merge-board.mjs';
+import { finding, ready, report, running, until } from './auto-merge-board.mjs';
 import { SESSIONS_FORM, SESSIONS_SAVE_GAP, sessionReader } from '../src/local.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -38,6 +38,23 @@ async function folder(t) {
 }
 const titles = ({ all }) => all.map((s) => s?.title);
 
+const NO_PIPE = process.platform === 'win32' && 'it needs a named pipe';
+/** A session file that is not there yet for the reader: a pipe. `answer` gives the one that waits its content. */
+async function pipe(file) {
+  await promisify(execFile)('mkfifo', [file]);
+  return {
+    async answer(session) {
+      const text = JSON.stringify(session);
+      const writer = await open(file, 'w');
+      // A plain file takes its place first, for the next reads.
+      await writeFile(`${file}.new`, text);
+      await rename(`${file}.new`, file);
+      await writer.writeFile(text);
+      await writer.close();
+    },
+  };
+}
+
 test('after a restart an unchanged session file is not read again, and one that changed, came or went is seen', async (t) => {
   const f = await folder(t);
   await f.session('a');
@@ -56,6 +73,39 @@ test('after a restart an unchanged session file is not read again, and one that 
   await f.sneak('a', 'longer', 'larger');
   await utimes(f.at('a'), f.then, new Date(f.then.getTime() + 1000));
   assert.deepEqual(titles(await f.read(f.start(), 'a')), ['Invented a, larger']);
+});
+
+test('of a session file that went nothing stays in what is kept', async (t) => {
+  const f = await folder(t);
+  await f.session('a');
+  await f.session('gone');
+  let time = 0;
+  const reader = f.start({ now: () => time });
+  await f.read(reader, 'a', 'gone');
+  time = SESSIONS_SAVE_GAP;
+  // Nothing else changed: only that it went.
+  await f.read(reader, 'a');
+  assert.doesNotMatch(await readFile(f.kept, 'utf8'), /gone/);
+});
+
+test('a session that changes while others are still read is not saved as if it were the new one', { skip: NO_PIPE }, async (t) => {
+  const f = await folder(t);
+  await f.session('a');
+  let time = 0;
+  const reader = f.start({ now: () => time });
+  await f.read(reader, 'a');
+  await f.session('a', { title: 'Invented a, second' });
+  time = 1;
+  const slow = await pipe(f.at('slow'));
+  const first = f.read(reader, 'a', 'slow');
+  await new Promise((r) => setTimeout(r, 200));
+  // It changes again, and a second read sees that while the first one still waits.
+  await f.session('a', { title: 'Invented a, the third' });
+  await f.read(reader, 'a');
+  time = SESSIONS_SAVE_GAP;
+  await slow.answer({ sessionId: 'local_slow' });
+  await first;
+  assert.deepEqual(titles(await f.read(f.start(), 'a')), ['Invented a, the third']);
 });
 
 test('what is kept in another form, or can not be read, is ignored and the files are read', async (t) => {
@@ -119,33 +169,30 @@ test('two that ask at once read a file once, and what is kept is written at most
   assert.deepEqual(await inKept(), ['Invented a, renamed']);
 });
 
-test('with the sessions not read yet nothing is merged, sent back or taken in', { skip: process.platform === 'win32' && 'it needs a named pipe' }, async (t) => {
-  // A session file that is not there yet for the reader: a pipe, which answers when something is written to it.
-  let pipe;
+test('with the sessions not read yet nothing is merged, sent back or taken in', { skip: NO_PIPE }, async (t) => {
+  // PR 5 may merge by itself, PR 6 has a finding that sends it back, and PR 7 has a newer report in the session of its reviewer.
+  let slow;
   const b = await running(t, {
-    start: ready(5),
+    start: ready(5, 6, 7),
     auto: { fix: true, merge: true },
-    prepare: async (dir) => {
-      pipe = join(dir, 'sessions', 'local_slow.json');
-      await promisify(execFile)('mkfifo', [pipe]);
-    },
+    files: { 'reviews/6.json': report(6, { findings: [finding('important', 'now')] }), 'rev/data/p/reviews/7.json': report(7, { summary: 'Newer.', createdAt: '2026-06-01T11:00:00Z' }) },
+    prepare: async (dir) => (slow = await pipe(join(dir, 'sessions', 'local_slow.json'))),
   });
+  // The board takes a report only from a session with a folder of its own, and once it has been as it is for a while.
+  await b.session('r7', 'Review of PR #7', { cwd: join(b.data, 'rev'), originCwd: b.data });
+  const then = new Date(Date.now() - 5 * 60_000);
+  await utimes(join(b.data, 'rev', 'data', 'p', 'reviews', '7.json'), then, then);
+  const exists = (name) => stat(join(b.data, name)).then(() => true, () => false);
   let answered = false;
   const page = b.get().then((data) => ((answered = true), data));
   // Long enough for the rounds of auto-fix and auto-merge, which come every 0.4 s.
   await new Promise((r) => setTimeout(r, 2500));
   assert.equal(answered, false);
   assert.deepEqual(await b.merges(), []);
-  assert.deepEqual(await readdir(join(b.data, 'reviews')), ['5.json']);
-  assert.deepEqual(await readdir(b.folder), ['switch.json']);
-  // A plain file takes its place first, for the next reads; then the one that waits gets its answer.
-  const text = JSON.stringify({ sessionId: 'local_slow', title: 'Invented' });
-  const writer = await open(pipe, 'w');
-  await writeFile(`${pipe}.new`, text);
-  await rename(`${pipe}.new`, pipe);
-  await writer.writeFile(text);
-  await writer.close();
+  for (const name of ['fixes/6.json', 'auto-merge/fix-6-1.json', 'reviews/found/7.json']) assert.equal(await exists(name), false, name);
+  assert.equal(JSON.parse(await readFile(join(b.data, 'reviews', '7.json'), 'utf8')).summary, 'Invented.');
+  await slow.answer({ sessionId: 'local_slow', title: 'Invented' });
   await page;
-  // The same board does act once it has read them.
-  await until(async () => (await b.merges()).length, 'the merge');
+  // The same board does all of it once it has read them, so the test would see it.
+  await until(async () => (await exists('fixes/6.json')) && (await exists('reviews/found/7.json')) && (await b.merges()).length, 'the board acts');
 });

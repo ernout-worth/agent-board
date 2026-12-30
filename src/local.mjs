@@ -116,6 +116,8 @@ const isKept = (x) => Number.isFinite(x?.mtimeMs) && Number.isFinite(x.size) && 
  */
 export function sessionReader({ file = null, dirs = () => [], now = Date.now } = {}) {
   const cache = new Map(); // session file -> { mtimeMs, size, session: the session, or the reading that gives it }
+  // The time and size a session was read at go with it: by the time it is saved its file may be further.
+  const readAt = new WeakMap();
   const inTurn = fewAtATime(AT_ONCE);
   let loading = null;
   let changed = false;
@@ -126,7 +128,10 @@ export function sessionReader({ file = null, dirs = () => [], now = Date.now } =
     const saved = await readJsonFile(file);
     if (saved?.form !== SESSIONS_FORM) return;
     for (const [name, x] of Object.entries(saved.files ?? {})) {
-      if (isKept(x)) cache.set(name, { mtimeMs: x.mtimeMs, size: x.size, session: x.session.untitled ? { ...x.session, title: 'Untitled session' } : x.session });
+      if (!isKept(x)) continue;
+      const session = x.session.untitled ? { ...x.session, title: 'Untitled session' } : x.session;
+      cache.set(name, { mtimeMs: x.mtimeMs, size: x.size, session });
+      readAt.set(session, { mtimeMs: x.mtimeMs, size: x.size });
     }
   }
 
@@ -138,7 +143,7 @@ export function sessionReader({ file = null, dirs = () => [], now = Date.now } =
     const entry = { mtimeMs, size, session: inTurn(() => parseSession(name)) };
     cache.set(name, entry);
     changed = true;
-    entry.session.catch(() => cache.get(name) === entry && cache.delete(name));
+    entry.session.then((session) => readAt.set(session, { mtimeMs, size }), () => cache.get(name) === entry && cache.delete(name));
     return entry.session;
   }
 
@@ -154,7 +159,7 @@ export function sessionReader({ file = null, dirs = () => [], now = Date.now } =
     const files = {};
     names.forEach((name, i) => {
       const s = all[i];
-      const at = cache.get(name);
+      const at = s && readAt.get(s);
       if (!s?.id || s.waitsFor || !at) return;
       const { title, untitled, ...rest } = s;
       files[name] = { mtimeMs: at.mtimeMs, size: at.size, session: shown(s) && !untitled ? { ...rest, title } : { ...rest, untitled: true } };
@@ -177,6 +182,9 @@ export function sessionReader({ file = null, dirs = () => [], now = Date.now } =
       return null;
     });
     const all = await Promise.all(names.map(get));
+    // Of a file that went nothing stays, also not on disk.
+    const there = new Set(names);
+    for (const name of cache.keys()) if (!there.has(name)) changed = cache.delete(name);
     // One that was kept without its title and shows by now, as after a project was added: its file has the title.
     if (all.some((s) => s?.untitled)) {
       const shown = shownIn(all.filter(Boolean));
