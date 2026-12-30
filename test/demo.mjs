@@ -1,6 +1,7 @@
 // Invented data that fills every column. Used by `npm run demo` and by the tests.
 // The demo moves one ticket every 20 seconds, to show cards changing column (AGENT_BOARD_DEMO_STILL=1 stops that).
 import { createHash } from 'node:crypto';
+import { crc32, deflateSync } from 'node:zlib';
 import { fixRequest, reviewAnswerRequest } from '../src/actions.mjs';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
@@ -248,6 +249,56 @@ const ON_DOCS = [
   { n: 3, kind: 'change', tab: 'adr', path: 'docs/adr/0005-one-delivery-calendar.md', title: 'Delivery days come from one calendar', text: 'Count Saturday as a working day.', issue: 197, pr: 430, status: 'pr' },
 ];
 
+/** A small invented screenshot: a day picker drawn in blocks, as a PNG. */
+function demoShot() {
+  const [width, height] = [320, 180];
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  const inside = (x, y, left, top, w, h) => x >= left && x < left + w && y >= top && y < top + h;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const colour = inside(x, y, 0, 0, width, 28) ? [23, 50, 77] : inside(x, y, 24, 56, 272, 26) ? [251, 224, 220] : inside(x, y, 24, 92, 272, 26) || inside(x, y, 24, 128, 272, 26) ? [218, 227, 234] : [255, 255, 255];
+      rows.set(colour, y * (width * 3 + 1) + 1 + x * 3);
+    }
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** Two invented test reports of the shop, newest first. */
+const testReports = () => [
+  {
+    n: 2, brief: null, asked: 'Walk through ordering with a delivery day.', createdAt: hours(70), commit: sha('b'), model: 'Sonnet', browser: 'Chrome',
+    summary: 'Ordering with a delivery day works. One day is offered that should not be: a holiday that falls on a Monday.',
+    note: 'Paying: the test page of the payment service was not there, so the tester stopped at the button “Pay”.',
+    runs: [{ command: 'npm test', passed: 212, failed: 0 }, { command: 'npm run e2e', passed: 9, failed: 1 }],
+    checked: ['A customer picks a delivery day from the next five working days.', 'The day stands on the confirmation and on the order page.'],
+    findings: [
+      { kind: 'question', status: 'open', title: 'Should a customer see why a day is missing?', plain: 'The brief does not say whether a skipped holiday gets a word of explanation.', why: 'Only you know what the shop wants.' },
+      { kind: 'improvement', status: 'open', title: 'The day picker could name the weekday', plain: 'The list shows a date without its weekday.', why: 'A customer has to look up which day that is.' },
+      { kind: 'bug', sure: false, status: 'open', title: 'The gift text stood twice in a mail', plain: 'In one of three orders the confirmation mail showed the gift text two times.', why: 'Seen once, so it may be the invented data.' },
+      {
+        kind: 'bug', sure: true, status: 'open', title: 'A holiday on a Monday can still be picked', plain: 'On a Monday that is a holiday, the list still offers that day.', why: 'The shop promises a day on which nobody delivers.',
+        source: 'The steps to click through of DEMO-1.', steps: ['Start the shop with the invented data.', 'Set the date to the Friday before the holiday.', 'Put something in the cart and go to checkout.'],
+        expected: 'The holiday is not offered.', seen: 'The holiday is the first day on the list.', width: 1280, evidence: { screenshot: 'day-picker.png' },
+      },
+    ],
+  },
+  { n: 1, brief: 'returns', asked: null, createdAt: hours(240), commit: sha('c'), model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [] },
+];
+
+const TESTING_DOC = '# Testing\n\nThe tester walks through the shop on this computer, with invented data.\n\n## Start\n`npm run start:demo` opens the shop on a port of its own.\n\n## Screens\nThe shop and the cart, at 1280 and 390 wide.\n\n## Never\nNo real data and no production.\n';
+
 // The invented releases of the demo shop, in test/demo-releases.mjs: its tickets and pull requests are part of the demo's issues and pull requests below.
 const shop = () => (shopReleases ??= demoReleasesData({ repo: REPO, hours, issue, pull }));
 let shopReleases;
@@ -348,8 +399,18 @@ const AUTO_FINDINGS = {
   434: [autoFinding('important', 'A cancelled product is ordered again', true)],
   435: [autoFinding('minor', 'The slip has no page number', true)],
 };
+// A fix that changed only the text of its pull request (AB-290): no new commit, and the reviewer looked again. So it is in
+// "Your review" with the request done. It changes .github/, so auto-merge leaves it alone.
+const REWORDED = { n: 195, pr: 441, name: 'Say what a voucher does', sha: '9', part: 'Shop' };
+const reworded = (status, createdAt) => ({
+  pr: REWORDED.pr, headSha: sha(REWORDED.sha), model: 'claude-opus-5-5', createdAt, wouldMerge: status === 'resolved', part: REWORDED.part,
+  about: ['The text about a voucher says how long it is good.', 'This belongs to the part Shop.'], verdictLine: status === 'resolved' ? 'It does what the ticket asks.' : 'The text of the pull request says too little.',
+  summary: 'Demo report of a text about a voucher.', conventions: 'Read docs/conventions.md: nothing in it applied to this change.', checked: ['The diff against the ticket'],
+  findings: [autoFinding('important', 'The pull request does not say what was tested', true, { kind: 'docs', file: undefined, line: undefined, status })],
+});
+const rewordedPull = () => pull(REWORDED.pr, `DEMO-${REWORDED.n} · ${REWORDED.name}`, { closes: [REWORDED.n], branch: `feature/demo-${REWORDED.n}`, headSha: sha(REWORDED.sha), files: ['.github/pull_request_template.md'] });
 const autoIssues = () => [
-  ...[...AUTO, ...MERGE].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
+  ...[...AUTO, ...MERGE, REWORDED].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
   issue(184, 'DEMO-184 · Number the pages of the packing slip', { body: '**Sensitive:** no' }),
 ];
 // Auto-merge (D76). With it on: 436 may merge by itself, 437 is held by its open question and 438 by the checks it changes. 439 changes
@@ -612,7 +673,10 @@ export function demoProject() {
     other: (id) => [quiet, broken, library, planner].find((p) => p.project.id === id),
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
-    fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
+    fixes: {
+      422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
+      [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },
+    },
     // Invented states for the signs in the tabs (AB-221): at the start Week Planner is on pause and Greenhouse has
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
@@ -635,6 +699,9 @@ export function demoProject() {
       return { ...pause, stands: at.length ? { kind: 'work', at } : { kind: 'still' }, notes: [], unread: [] };
     },
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
+    // The other projects of the demo have no report.
+    tests: () => ({ next: 3, reports: testReports(), problems: [] }),
+    testShot: (id, n, name) => (id === SHOP.id && n === 2 && name === 'day-picker.png' ? demoShot() : null),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
     attempts: (id) => (id === SHOP.id ? attempts : {}),
@@ -653,8 +720,8 @@ export function demoProject() {
     // of the user and after a ticket that has no pull request yet.
     waits: () => ({
       424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() },
-      441: { pr: 441, step: true, reason: 'First build the new version of the app.', at: new Date(started - 24 * 3600e3).toISOString() },
-      442: { pr: 442, issue: 193, ticket: 'DEMO-193', reason: 'The monthly letter has to be there first.', at: new Date(started - 24 * 3600e3).toISOString() },
+      445: { pr: 445, step: true, reason: 'First build the new version of the app.', at: new Date(started - 24 * 3600e3).toISOString() },
+      446: { pr: 446, issue: 193, ticket: 'DEMO-193', reason: 'The monthly letter has to be there first.', at: new Date(started - 24 * 3600e3).toISOString() },
     }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
@@ -702,6 +769,8 @@ export function demoProject() {
       docs: docsOf(applied()),
       baselines: shopBaselines(),
       releases: shop().releases,
+      testingDoc: true,
+      testing: { path: 'docs/testing.md', url: `https://github.com/${REPO}/blob/main/docs/testing.md`, text: TESTING_DOC },
       isPrivate: true,
       external: {},
       issues: [
@@ -778,8 +847,9 @@ export function demoProject() {
         pull(433, 'DEMO-53 · Change your email address', { closes: [53], branch: 'feature/demo-53-email', headSha: sha('e') }),
         pull(428, 'DEMO-14, DEMO-15 · Orders by date', { closes: [23, 24], branch: 'feature/demo-14-demo-15-order-dates', headSha: sha('8') }),
         ...autoPulls(),
-        pull(441, 'DEMO-82 · Delivery notes in the app', { closes: [82], branch: 'feature/demo-82-delivery-notes', headSha: sha('4') }),
-        pull(442, 'DEMO-88 · Mail the monthly figures', { closes: [88], branch: 'feature/demo-88-figures', headSha: sha('5') }),
+        pull(445, 'DEMO-82 · Delivery notes in the app', { closes: [82], branch: 'feature/demo-82-delivery-notes', headSha: sha('4') }),
+        pull(446, 'DEMO-88 · Mail the monthly figures', { closes: [88], branch: 'feature/demo-88-figures', headSha: sha('5') }),
+        rewordedPull(),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
         pull(28, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
@@ -943,10 +1013,11 @@ export function demoProject() {
       },
       433: { pr: 433, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now change the email address they sign in with.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The change works as the ticket says.', summary: 'Demo report. The address changes after a confirmation.', checked: ['The diff against the ticket'], findings: [] },
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
+      445: { pr: 445, headSha: sha('4'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The notes show in the app.', checked: ['The diff against the ticket'], findings: [] },
+      446: { pr: 446, headSha: sha('5'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The figures are mailed on the first.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
-      441: { pr: 441, headSha: sha('4'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The notes show in the app.', checked: ['The diff against the ticket'], findings: [] },
-      442: { pr: 442, headSha: sha('5'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The figures are mailed on the first.', checked: ['The diff against the ticket'], findings: [] },
       ...autoReports(),
+      [REWORDED.pr]: reworded('resolved', hours(0.4)),
       ...mergeReports(),
       426: {
         pr: 426, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer can now buy a gift card and pay an order with it.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'One important point: a gift card can be used twice.', summary: 'Demo report. Gift cards work, but one can be spent twice.', checked: ['The diff against the ticket'],

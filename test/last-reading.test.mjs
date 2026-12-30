@@ -259,6 +259,7 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     folder: { 'P1.md': '# Parts\n' },
     baselines: '# Security baselines\n',
     conventions: '# Conventions\n',
+    testing: '# Testing\n',
     security: '# Security\n\n## Threats\n- Invented.\n',
     main: [{ at: '2026-05-02T10:00:00Z', runs: [checkRun('test', 'SUCCESS')] }, { at: '2026-05-01T10:00:00Z', runs: [checkRun('lint', 'SUCCESS')] }],
     history: [2, 1].map(build),
@@ -287,7 +288,7 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.releases.environments[].rows[].prs .releases.environments[].rows[].prs[].number .releases.environments[].rows[].prs[].title .releases.environments[].rows[].prs[].url',
     '.releases.environments[].rows[].title .releases.environments[].rows[].versus .releases.environments[].rows[].versus.back .releases.environments[].rows[].versus.base',
     '.releases.environments[].rows[].versus.result .releases.environments[].rows[].versus.result.more .releases.environments[].rows[].versus.result.shas',
-    '.releases.environments[].rows[].versus.result.status .releases.environments[].what .releases.error .releases.head .releasesUnread .testingDoc',
+    '.releases.environments[].rows[].versus.result.status .releases.environments[].what .releases.error .releases.head .releasesUnread .testing .testing.path .testing.text .testing.url .testingDoc',
   ].join(' ');
-  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [3, held.split(' ')]);
+  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [4, held.split(' ')]);
 });

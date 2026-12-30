@@ -787,3 +787,19 @@ test('an issue for a brief shows nothing about sensitive work, and is not counte
   assert.deepEqual(marks(b('Nothing.')), [1, [['ready', true, false], ['brief', false, false]]]);
   assert.deepEqual(marks(b('**Sensitive:** no')), [0, [['ready', false, false], ['brief', false, false]]]);
 });
+
+// AB-290: a request that is done without a new commit no longer holds it; every other reason stays.
+test('after a fix without a new commit it merges by itself only when no other reason is left', () => {
+  const asked = { ...userFix, status: 'sent', sentAt: '2026-01-02T09:00:00Z', note: '', findings: [finding('important', 'The text is wrong')], answers: [] };
+  const report = reviewed({ findings: [finding('important', 'The text is wrong', { status: 'resolved' })] });
+  assert.deepEqual(blocksOf({ fixes: { 5: asked }, report }), []);
+  assert.deepEqual(ids(blocksOf({ fixes: { 5: { ...asked, status: 'new' } }, report })), ['fix']);
+  // The reviewer would not merge it yet, the ticket is sensitive, the check fails: each stays.
+  for (const [over, id] of [[{ report: { ...report, wouldMerge: false } }, 'verdict'], [{ body: '**Sensitive:** yes' }, 'sensitive'], [{ pr: { checks: [run('FAILURE')] } }, 'checks-fail']]) {
+    const got = ids(blocksOf({ fixes: { 5: asked }, report, ...over }));
+    assert.ok(got.includes(id), `${id} in ${got}`);
+    assert.ok(!got.includes('fix'), id);
+  }
+  // An attempt of auto-fix that was withdrawn stays the user's.
+  assert.deepEqual(ids(blocksOf({ fixes: { 5: asked }, report }, { attempts: [attempt(HEAD, { withdrawn: '2026-01-02T00:00:00Z' })] })), ['withdrawn']);
+});

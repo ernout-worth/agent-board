@@ -119,7 +119,7 @@ test('an old address of one ADR opens that document, under Context', async ({ pa
 
 test('the small project has fewer tabs, and its Context has no second row', async ({ page }) => {
   await page.goto('/#/planner/home');
-  await expect(views(page).getByRole('link')).toHaveText(['Home', 'Context', 'Board']);
+  await expect(views(page).getByRole('link')).toHaveText(['Home', 'Context', 'Board', 'Tests']);
   await views(page).getByRole('link', { name: 'Context' }).click();
   await expect(tab(page)).toHaveText('Context');
   await expect(page.locator('#subtabs')).toBeHidden();
@@ -219,7 +219,7 @@ async function picture(page, project = 'demo') {
 }
 
 test('the picture at the foot of Home opens, and every link in it goes to its tab', async ({ page }) => {
-  const TABS = { feedback: 'Input', board: 'Board', releases: 'Releases', designs: 'Designs', specs: 'Context' };
+  const TABS = { feedback: 'Input', board: 'Board', tests: 'Tests & releases', releases: 'Tests & releases', designs: 'Designs', specs: 'Context' };
   const links = await (await picture(page)).locator('a').evaluateAll((all) => all.map((a) => a.getAttribute('href')));
   expect([...new Set(links)].sort()).toEqual(Object.keys(TABS).map((id) => `#/demo/${id}`).sort());
   for (let i = 0; i < links.length; i++) {
@@ -236,10 +236,11 @@ test('"Reviews" in the picture opens Board on "Your review" only', async ({ page
 
 test('the small project has a shorter cycle, with nothing empty in it', async ({ page }) => {
   const cycle = await picture(page, 'planner');
-  // No Input, Releases or Designs: it has none of those screens.
-  await expect(cycle.locator('a')).toHaveText(['Board', 'Context', 'Reviews']);
+  // No Input, Releases or Designs: it has none of those screens. Every project has Tests.
+  await expect(cycle.locator('a')).toHaveText(['Board', 'Tests', 'Context', 'Reviews']);
   for (const part of await cycle.locator('.cy-st').all()) await expect(part).toHaveText(/\S/);
-  await expect(cycle.locator('.cy-grp, .cy-a-input')).toHaveCount(0);
+  await expect(cycle.locator('.cy-a-input')).toHaveCount(0);
+  await expect(cycle.locator('.cy-grp h4')).toHaveText(['Tests']);
 });
 
 test('"Needs you" shows the tickets that stand under "Waiting for you" on Home', async ({ page }) => {

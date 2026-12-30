@@ -4,7 +4,8 @@ import { expect, test } from '@playwright/test';
 const history = (page) => page.locator('section.history');
 
 test('both cards are in view at 1280 wide, and "Show the steps" opens that build below with its tickets', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  // Both side by side. The second row, Tests and Releases, takes its height too.
+  await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/#/demo/releases');
   const cards = page.locator('section.env');
   await expect(cards).toHaveCount(2);

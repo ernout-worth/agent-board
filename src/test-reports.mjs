@@ -11,12 +11,13 @@ const PROOF = ['error', 'test', 'screenshot'];
 // A date alone counts as midnight, so the board would take the report as older than a merge of that day.
 const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/;
 const CLOCK_SLACK = 5 * 60_000;
+const PICTURE = /\.(png|jpe?g|webp)$/i;
 const filled = (x) => typeof x === 'string' && x.trim() !== '';
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 
 /**
  * The test reports in data/<project>/tests/: `next` is the first number without a report or a screenshot folder,
- * `reports` are [{ n, brief, createdAt }] and `problems` says what could not be read.
+ * `reports` are the whole reports, newest first, each with its number `n`, and `problems` says what could not be read.
  */
 export async function readTests(dir) {
   const problems = [];
@@ -33,10 +34,45 @@ export async function readTests(dir) {
     line: (name, why) => `Test report ${name} is not readable: it ${why}`,
     unread: problems,
   });
-  const reports = found.map(({ name, value }) => ({ n: Number.parseInt(name, 10), brief: value.brief ?? null, createdAt: value.createdAt ?? null }));
+  const reports = found.map(({ name, value }) => ({ ...value, n: Number.parseInt(name, 10), brief: value.brief ?? null, createdAt: value.createdAt }));
   let next = 1;
   while (used.has(next)) next++;
-  return { next, reports: reports.sort((a, b) => a.n - b.n), problems: problems.filter(Boolean) };
+  const at = (r) => Date.parse(r.createdAt) || 0;
+  return { next, reports: reports.sort((a, b) => at(b) - at(a) || b.n - a.n), problems: problems.filter(Boolean) };
+}
+
+const word = (x) => (filled(x) ? x : null);
+const words = (x) => (Array.isArray(x) ? x.filter(filled) : []);
+/** A list of a report, or null when it is in the wrong form: that is not the same as an empty one. */
+const list = (x, ok) => (Array.isArray(x) && x.every(ok) ? x : null);
+const count = (x) => (Number.isInteger(x) && x >= 0 ? x : null);
+
+/** A finding as the page gets it. The screenshot is an address of the board, and only for a picture. */
+function findingOfPage(f, base) {
+  const evidence = isObject(f.evidence) ? f.evidence : {};
+  const shot = word(evidence.screenshot);
+  return {
+    kind: word(f.kind), sure: f.sure === true, resolved: f.status === 'resolved', title: word(f.title), plain: word(f.plain), why: word(f.why),
+    source: word(f.source), steps: words(f.steps), expected: word(f.expected), seen: word(f.seen), width: count(f.width),
+    error: word(evidence.error), test: word(evidence.test),
+    shot: shot && PICTURE.test(shot) ? `${base}/${shot.split(/[\\/]/).map(encodeURIComponent).join('/')}` : null,
+  };
+}
+
+/**
+ * What the screen Tests shows. The reports are files a session wrote, so a field in the wrong form is left out here and
+ * the page can trust what it gets. `doc` is docs/testing.md as GitHub gave it (`there` null: GitHub did not say),
+ * `unread` whether a report could not be read, so "no report" is not known then.
+ */
+export function testsOfPage({ project, tests, doc = null, there = null, error = null }) {
+  const reports = (tests?.reports ?? []).map((r) => ({
+    n: r.n, at: r.createdAt, brief: word(r.brief), asked: word(r.asked), commit: /^[0-9a-f]{7,40}$/i.test(r.commit) ? r.commit : null,
+    model: word(r.model), browser: word(r.browser), summary: word(r.summary), note: word(r.note),
+    runs: list(r.runs, isObject)?.map((x) => ({ command: word(x.command), passed: count(x.passed), failed: count(x.failed) })) ?? null,
+    checked: list(r.checked, filled),
+    findings: list(r.findings, isObject)?.map((f) => findingOfPage(f, `/tests/${encodeURIComponent(project.id)}/${r.n}`)) ?? null,
+  }));
+  return { reports, unread: Boolean(tests?.problems.length), repo: Boolean(project.repo), doc: project.repo ? doc : null, there: project.repo ? there : null, error: project.repo ? error : null };
 }
 
 /** Why the address is not one the tester may test, or null. */
@@ -59,6 +95,19 @@ function screenshotProblem(name, folder) {
   } catch {
     return `the screenshot "${name}" is not in the folder of the report`;
   }
+}
+
+/**
+ * The file of a screenshot for the board to send, as { root, path }, or null. Only a picture, and only from the folder of
+ * that report: not with "..", not through a link in the folder, and not when the folder itself is a link.
+ */
+export function testShot(testsDir, n, name) {
+  const folder = join(testsDir, String(n));
+  if (!PICTURE.test(name) || screenshotProblem(name, folder)) return null;
+  // A link with the name of a picture could point at another file inside the folder.
+  if (!PICTURE.test(realpathSync(join(folder, name)))) return null;
+  if (realpathSync(folder) !== join(realpathSync(testsDir), String(n))) return null;
+  return { root: folder, path: name };
 }
 
 /** The filled in fields of a finding that have the wrong form: [field, what is wrong with it]. Left out or null is not filled in. */
