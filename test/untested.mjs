@@ -17,6 +17,12 @@ const MINUTES = 15;
 const NICE = 10;
 /** How many lines one call or condition may stand over and still be taken out. */
 const LONGEST = 60;
+/** How long a test file may take before anything is changed. */
+const FIRST_LIMIT = 300_000;
+
+/** The first failing result in what Node wrote, with its details, which say whether it only ran out of time. */
+const NOT_OK = /^([ \t]*)not ok \d+([^\n]*)\n\1  ---\n([\s\S]*?)^\1  \.\.\.\n/m;
+const TIMED_OUT = /^\s*failureType: '(testTimeoutFailure|cancelledByParent)'$/m;
 
 // A server that a test stops by signal would not write which lines ran.
 const SAY_WHAT_RAN = "data:text/javascript,process.once('SIGTERM',()=>{if(!process.listenerCount('SIGTERM'))process.exit(143)})";
@@ -126,7 +132,7 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
   const against = base ?? ['origin/main', 'main'].find((ref) => spawnSync('git', ['rev-parse', '-q', '--verify', ref], { cwd: dir }).status === 0);
   if (!against) throw new Error('There is no origin/main or main branch to compare with.');
   const changed = changedLines(dir, against);
-  const result = { lines: 0, noticed: 0, skipped: 0, unnoticed: [], notRun: [], unknown: [], notLooked: [], failing: [], tests: 0, seconds: 0 };
+  const result = { lines: 0, noticed: 0, skipped: 0, unnoticed: [], notRun: [], unknown: [], slow: [], notLooked: [], failing: [], tests: 0, seconds: 0 };
   if (!changed.size) return result;
 
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'untested-')));
@@ -162,9 +168,9 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
     delete env.NODE_TEST_CONTEXT;
     delete env.NODE_V8_COVERAGE;
 
-    /** One test file: does it pass? It is stopped at its first failing test, and after `limit`. */
+    /** One test file: does it pass? It is stopped at its first failing test, and after `limit`, which is 'late'. */
     const run = (test, limit, more = {}) => new Promise((done) => {
-      const child = spawn(process.execPath, [...guard, '--test', '--test-reporter=tap', '--test-timeout=120000', test], { cwd: root, env: { ...env, ...more }, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      const child = spawn(process.execPath, [...guard, '--test', '--test-reporter=tap', `--test-timeout=${limit}`, test], { cwd: root, env: { ...env, ...more }, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
       running.add(child);
       try {
         // Before it starts anything of its own, which then has the same.
@@ -173,7 +179,8 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
         if (e.code !== 'ESRCH' && e.info?.code !== 'ESRCH') throw e; // it ended already
       }
       let passed = null;
-      let tail = '';
+      let text = '';
+      let slow = false;
       const stop = (value) => {
         passed ??= value;
         kill(child);
@@ -181,9 +188,14 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
       // Out of time says nothing about the line.
       const late = setTimeout(() => stop('late'), Math.max(0, Math.min(limit, deadline - Date.now())));
       child.stdout.on('data', (c) => {
-        const text = tail + c;
-        tail = text.slice(text.lastIndexOf('\n') + 1);
-        if (/^\s*not ok \d+(?!.*# (TODO|SKIP))/m.test(text.slice(0, text.lastIndexOf('\n') + 1))) stop(false);
+        text += c;
+        for (let found; (found = NOT_OK.exec(text)); text = text.slice(found.index + found[0].length)) {
+          const [, , title, details] = found;
+          if (/# (TODO|SKIP)/.test(title)) continue;
+          // A test that ran out of time has not noticed anything; another one in the file still may.
+          if (TIMED_OUT.test(details)) slow = true;
+          else stop(false);
+        }
       });
       child.on('close', async (code) => {
         clearTimeout(late);
@@ -191,7 +203,7 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
         for (let i = 0; more.NODE_V8_COVERAGE && i < 100 && left(child); i++) await sleep(50);
         kill(child);
         running.delete(child);
-        done(passed ?? code === 0);
+        done(passed ?? (slow ? 'late' : code === 0));
       });
     });
 
@@ -218,7 +230,7 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
     await pool(tests, async (test) => {
       const start = Date.now();
       const coverage = join(tmp, 'coverage', String(seen.size), test.replace(/\W/g, '-'));
-      const passed = await run(test, 300_000, { NODE_V8_COVERAGE: coverage, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import="${SAY_WHAT_RAN}"` });
+      const passed = await run(test, FIRST_LIMIT, { NODE_V8_COVERAGE: coverage, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import="${SAY_WHAT_RAN}"` });
       if (passed !== true) {
         if (!over()) result.failing.push(test);
         return false;
@@ -280,10 +292,10 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
           });
           if (noticed) result.noticed++;
           else if (over()) result.notLooked.push(at);
-          // A file that hangs without the line has noticed it too.
-          else if (unsure) result.noticed++;
+          // Too slow can be a busy computer as well as the line: that is not known.
+          else if (unsure) result.slow.push(at);
           else (blind.length ? result.unknown : loading.length ? result.unnoticed : result.notRun).push(at);
-          log(`${file}:${n} ${noticed || unsure ? 'noticed' : over() ? 'out of time' : blind.length ? 'not known' : loading.length ? 'NOT noticed' : 'no test runs it'}`);
+          log(`${file}:${n} ${noticed ? 'noticed' : over() ? 'out of time' : unsure || blind.length ? 'not known' : loading.length ? 'NOT noticed' : 'no test runs it'}`);
         }
         writeFileSync(path, text);
       }
@@ -301,12 +313,13 @@ export async function untested({ dir = process.cwd(), base, minutes = MINUTES, j
 export function report(r) {
   const where = (l) => `  ${l.file}:${l.line}${l.to > l.line ? ` (to ${l.to})` : ''}  ${l.text.slice(0, 100)}`;
   const part = (title, list) => (list.length ? [`\n${title} (${list.length}):`, ...list.map(where)] : []);
-  const clean = !r.unnoticed.length && !r.notRun.length && !r.unknown.length && !r.notLooked.length && !r.failing.length;
+  const clean = !r.unnoticed.length && !r.notRun.length && !r.unknown.length && !r.slow.length && !r.notLooked.length && !r.failing.length;
   return [
-    `${r.lines} changed lines of code: ${r.noticed} noticed, ${r.unnoticed.length} not noticed, ${r.notRun.length} run by no test, ${r.unknown.length} not known, ${r.skipped} skipped (can't be taken out), ${r.notLooked.length} not looked at. ${r.seconds} seconds.`,
+    `${r.lines} changed lines of code: ${r.noticed} noticed, ${r.unnoticed.length} not noticed, ${r.notRun.length} run by no test, ${r.unknown.length + r.slow.length} not known, ${r.skipped} skipped (can't be taken out), ${r.notLooked.length} not looked at. ${r.seconds} seconds.`,
     ...part('No test noticed that these were taken out', r.unnoticed),
     ...part('No unit test runs these', r.notRun),
     ...part('Not known: a test file that loads these could not be used, and no other noticed them', r.unknown),
+    ...part('Not known: a test took too long without these, and no other noticed them', r.slow),
     ...(r.notLooked.length ? [`\nThe time was up, or the run was stopped: ${r.notLooked.length} lines were not looked at.`, ...r.notLooked.map(where)] : []),
     ...(r.failing.length ? [`\nThese test files fail or take too long before anything is changed, so they can notice nothing: ${r.failing.join(', ')}`] : []),
     ...(clean ? [r.lines ? '\nA test notices each line that could be taken out.' : '\nNo changed line of code.'] : []),

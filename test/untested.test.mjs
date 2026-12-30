@@ -218,3 +218,49 @@ test('without a main branch the command says so, and names no option it does not
   git(dir, 'branch', '-m', 'trunk');
   await assert.rejects(untested({ dir }), (e) => /no origin\/main or main branch/.test(e.message) && !/--/.test(e.message));
 });
+
+/** A test file that is fast the first time and too slow from then on, whatever is taken out. */
+const slowLater = (mark, options) => `import { existsSync, writeFileSync } from 'node:fs';
+import { test } from 'node:test';
+import '../src/shop.mjs';
+test('slow later', ${options}() => {
+  if (!existsSync(${JSON.stringify(mark)})) return writeFileSync(${JSON.stringify(mark)}, '');
+  return new Promise((done) => setTimeout(done, 60_000));
+});
+`;
+
+// Stopped by its own limit, which Node reports as a failure, and by the limit of the command.
+for (const [how, options] of [['the limit of the test itself', '{ timeout: 1000 }, '], ['the limit of the command', '']]) {
+  test(`a test that only runs out of time, by ${how}, has not noticed the line`, { timeout: 110_000 }, async (t) => {
+    const dir = await project(t, { 'src/shop.mjs': 'export const unused = 1;\n' });
+    await write(dir, { 'test/shop.test.mjs': slowLater(join(dir, 'data', 'ran'), options) });
+    const r = await untested({ dir, base: 'main', jobs: 1 });
+    assert.deepEqual(r.failing, []);
+    assert.equal(r.noticed, 0);
+    assert.deepEqual(lines(r.slow), [1]);
+    assert.match(report(r), /1 not known/);
+    assert.match(report(r), /Not known: a test took too long without these/);
+    assert.doesNotMatch(report(r), /A test notices each line/);
+  });
+}
+
+test('the test runs stay away from GitHub the way the tests of the project do', { timeout: 110_000 }, async (t) => {
+  const dir = await project(t, {
+    'test/no-github.mjs': "process.env.SHOP_GUARD = 'on';\n",
+    'test/guarded.test.mjs': "import assert from 'node:assert';\nimport { test } from 'node:test';\nimport '../src/shop.mjs';\ntest('guarded', () => assert.equal(process.env.SHOP_GUARD, 'on'));\n",
+  });
+  const r = await untested({ dir, base: 'main', jobs: 2 });
+  assert.deepEqual(r.failing, []);
+});
+
+test('the first run of a test file has five minutes, also by the limit of Node itself', { timeout: 110_000 }, async (t) => {
+  const dir = await project(t, { 'src/shop.mjs': 'export const unused = 1;\n' });
+  const told = join(dir, 'data', 'limit');
+  await write(dir, { 'test/shop.test.mjs': `import { existsSync, writeFileSync } from 'node:fs';
+import { test } from 'node:test';
+import '../src/shop.mjs';
+test('limit', () => { if (!existsSync(${JSON.stringify(told)})) writeFileSync(${JSON.stringify(told)}, process.execArgv.join(' ')); });
+` });
+  await untested({ dir, base: 'main', jobs: 1 });
+  assert.match(await readFile(told, 'utf8'), /--test-timeout=300000/);
+});
