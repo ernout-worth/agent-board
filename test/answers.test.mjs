@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { cp, mkdtemp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import { readBriefs } from '../src/local.mjs';
 import { givenHtml, keyOf, questionsHtml, strayHtml } from '../public/questions.js';
 import { questions } from '../public/brief.js';
 import { startServer } from './free-port.mjs';
+import { runWatch, spawnWatch } from './ports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const TEXT = '# Returns\nStatus: draft\n\n## Open questions\n- How long?\n  - Advies: 30 days.\n    - Most shops do this.\n  - 14 days.\n- Who pays? Advies: the customer.\n';
@@ -129,7 +130,7 @@ test('watch prints a waiting answer with what to run after it, and brief-done en
   const root = await sandbox();
   try {
     await writeAnswer(root, 'demo', 'returns', ask({ choice: '30 days.' }));
-    const { stdout } = await run('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env, timeout: 15_000 });
+    const { stdout } = await runWatch(['demo'], { cwd: root, env, timeout: 15_000 });
     const [one, ...more] = JSON.parse(stdout);
     assert.equal(more.length, 0);
     assert.deepEqual([one.project, one.brief, one.after], ['demo', 'returns', 'node team.mjs brief-done demo returns 1']);
@@ -143,7 +144,7 @@ test('watch prints a waiting answer with what to run after it, and brief-done en
     for (const command of ['open', 'status']) assert.doesNotMatch((await run('node', ['team.mjs', command, 'demo'], { cwd: root, env })).stdout, /answer 1/);
 
     // Nothing waits any more: watch keeps waiting and prints nothing.
-    const quiet = spawn('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env });
+    const quiet = spawnWatch(['demo'], { cwd: root, env });
     let out = '';
     quiet.stdout.on('data', (c) => (out += c));
     await new Promise((r) => setTimeout(r, 3000));

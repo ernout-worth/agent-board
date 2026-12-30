@@ -9,6 +9,9 @@ import { join } from 'node:path';
  */
 export const callsIn = async (log) => (await readFile(log, 'utf8').catch(() => '')).split('\n').slice(0, -1).filter(Boolean).map((l) => JSON.parse(l));
 
+/** A question for a list of issues or pull requests, or for one of them: the stand-in of `fakeGh` puts those through `onlyAsked`. */
+const WORK = /\b(issues|pullRequests)\(|\b(issue|pullRequest)\(number:\$n\)/;
+
 /** Puts `text` in `file` in one step: a stand-in that reads it now gets all of the old text or all of the new. */
 const swap = async (file, text) => (await writeFile(`${file}.set`, text), rename(`${file}.set`, file));
 
@@ -21,10 +24,11 @@ export async function fakeGh({ isPrivate, map = 'HTTP 404', issues = [], prs = [
   const bin = await mkdtemp(join(tmpdir(), 'fake-gh-'));
   const log = join(bin, 'calls.log');
   const page = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
+  // What the other questions to `graphql` get, such as the one for the documents.
   const answer = JSON.stringify({ data: { repository: { isPrivate, issues: { ...page, nodes: issues }, pullRequests: { ...page, nodes: prs } } } });
-  // A click asks for its one pull request.
-  const one = Object.fromEntries(prs.map((p) => [`n=${p.number}`, JSON.stringify({ data: { repository: { isPrivate, pullRequest: p } } })]));
-  await writeFile(join(bin, 'gh'), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');\nconst a = process.argv.slice(2);\nif (a[0] === 'issue' && a[1] === 'create') console.log('https://example.test/o/r/issues/7');\nelse if (a[0] === 'label') console.log('ok');\nelse if (a.some((x) => x.includes('pullRequest(number:$n)'))) console.log(${JSON.stringify(one)}[a.find((x) => x.startsWith('n='))]);\nelse if (a[1]?.endsWith('/contents/docs/map.md')) { console.error(${JSON.stringify(`gh: invented (${map})`)}); process.exit(1); }\nelse if (a[1]?.endsWith('/commits/HEAD')) ${head ? `console.log(${JSON.stringify(head)})` : 'process.exit(1)'};\nelse if (a[1]?.endsWith('/contents/docs/security.md')) { ${answerWith(security)} }\nelse if (a[1]?.endsWith('/contents/docs/security-baselines.md')) { ${answerWith(baselines)} }\nelse if (a[0] === 'api') console.log(${JSON.stringify(answer)});\nelse { require('node:fs').appendFileSync(process.env.AGENT_BOARD_GH_REFUSED, a.join(' ') + '\\n'); process.exit(1); }\n`);
+  const work = `import(${JSON.stringify(import.meta.url)}).then((m) => m.answerWork(a, ${JSON.stringify({ isPrivate, issues, prs, refused: process.env.AGENT_BOARD_GH_REFUSED })}))`;
+  const asksWork = `a.some((x) => x.startsWith('query=') && /${WORK.source}/.test(x))`;
+  await writeFile(join(bin, 'gh'), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + '\\n');\nconst a = process.argv.slice(2);\nif (a[0] === 'issue' && a[1] === 'create') console.log('https://example.test/o/r/issues/7');\nelse if (a[0] === 'label') console.log('ok');\nelse if (${asksWork}) ${work};\nelse if (a[1]?.endsWith('/contents/docs/map.md')) { console.error(${JSON.stringify(`gh: invented (${map})`)}); process.exit(1); }\nelse if (a[1]?.endsWith('/commits/HEAD')) ${head ? `console.log(${JSON.stringify(head)})` : 'process.exit(1)'};\nelse if (a[1]?.endsWith('/contents/docs/security.md')) { ${answerWith(security)} }\nelse if (a[1]?.endsWith('/contents/docs/security-baselines.md')) { ${answerWith(baselines)} }\nelse if (a[0] === 'api') console.log(${JSON.stringify(answer)});\nelse { require('node:fs').appendFileSync(process.env.AGENT_BOARD_GH_REFUSED, a.join(' ') + '\\n'); process.exit(1); }\n`);
   await chmod(join(bin, 'gh'), 0o755);
   return {
     bin,
@@ -38,13 +42,14 @@ const at = (day) => `2026-05-${String(day).padStart(2, '0')}T10:00:00Z`;
 /** An invented issue and pull request, as GitHub's answer holds them. */
 export const issue = (number, more = {}) => ({ number, title: `T-${number} · Invented ticket ${number}`, url: `https://example.test/o/r/issues/${number}`, state: 'OPEN', stateReason: null, body: '', createdAt: at(1), updatedAt: at(2), closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, ...more });
 export const pull = (number, more = {}) => ({ number, title: `Invented work ${number}`, url: `https://example.test/o/r/pull/${number}`, state: 'OPEN', isDraft: false, body: '', createdAt: at(1), updatedAt: at(2), mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', isMergeQueueEnabled: false, headRefName: `work-${number}`, headRefOid: String(number % 10).repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [] }, commits: { nodes: [] }, ...more });
-export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [{ name: 'test', conclusion, status: 'COMPLETED', detailsUrl: 'https://example.test/check' }] } } } }] });
+export const checks = (conclusion) => ({ nodes: [{ commit: { committedDate: at(1), statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [{ name: 'test', conclusion, status: 'COMPLETED', detailsUrl: 'https://example.test/check', startedAt: null, completedAt: null, checkSuite: null }] } } } }] });
 
 /**
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
  * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. A merge fails with the words `refuse`, and with `later` it is said to be fine and not done; `moved` is the commit the branch is at by then, and with `later` it hangs for `hang` ms. From the first call that holds the words `thenFailing.after`, which takes `wait` ms itself, calls that hold `thenFailing.words` fail. `fresh` has what the question for one issue adds, by number. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
- * without them there is none. `adr` holds the files of docs/adr/ like `folder`, and `docsDay` is when the newest commit under docs/ was made. `baselines` is the text of docs/security-baselines.md, `conventions` that of docs/conventions.md and `security` that of docs/security.md. `main` are the commits on the main branch, see `onMain`, of which it gives only what the question asks, and `thenMain` those from the question for the commits of a pull request on; with `mainBehind` a merge does not show there yet. `set` changes what it holds; `counted()` gives the questions that count
+ * without them there is none. `adr` holds the files of docs/adr/ like `folder`, and `docsDay` is when the newest commit under docs/ was made. `baselines` is the text of docs/security-baselines.md, `conventions` that of docs/conventions.md and `security` that of docs/security.md. Of an issue, a pull request and the main branch it gives only what the question asks, see `onlyAsked`.
+ * `main` are the commits on the main branch, see `onMain`, and `thenMain` those from the question for the commits of a pull request on; with `mainBehind` a merge does not show there yet. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
 export async function fakeGitHub(start = {}) {
@@ -77,28 +82,78 @@ function onMain(commits = [{ at: at(1), runs: [] }]) {
     parents: { nodes: older ? [older] : [] },
   }), null);
 }
-/** Of `value` only what the question asks for after `start`: fields, the checks of a kind only with their own part, and no more of a list than `first`. */
-function onlyAsked(question, start, value) {
-  const words = question.slice(question.indexOf(start)).match(/\.\.\. on \w+|\w+|\([^)]*\)|[{}]/g);
+/**
+ * Of `data` only what `question` asks for, as GitHub gives it: the fields it names, each under the name it gives it, one asked
+ * twice with all that both ask, the part of a fragment only for its kind, and no more of a list than `first` or `last`. A field that is a function gets the words
+ * between its parentheses. A field asked for that `data` does not have is an error that names it, and not null: null would
+ * hide a word that is wrong, in the question or in what a test invents.
+ */
+export function onlyAsked(question, data) {
+  const words = question.match(/\.\.\. on \w+|\w+|\([^)]*\)|[{}:]/g);
   const fields = () => {
     const list = [];
-    for (words.shift(); words[0] !== '}';) list.push({ name: words.shift(), first: words[0][0] === '(' ? Number(/first:(\d+)/.exec(words.shift())[1]) : Infinity, fields: words[0] === '{' ? fields() : null });
+    for (words.shift(); words[0] !== '}';) {
+      const as = words.shift();
+      const name = words[0] === ':' ? words.splice(0, 2)[1] : as;
+      const args = words[0][0] === '(' ? words.shift() : '';
+      list.push({ as, name, args, fields: words[0] === '{' ? fields() : null });
+    }
     words.shift();
     return list;
   };
   const kind = (x) => (x.committedDate ? 'Commit' : x.context ? 'StatusContext' : 'CheckRun');
-  const pick = (x, wanted) => {
-    if (!x || !wanted) return x ?? null;
-    if (Array.isArray(x)) return x.map((one) => pick(one, wanted));
-    return Object.assign({}, ...wanted.map(({ name, first, fields: inner }) => {
-      if (name.startsWith('...')) return name === `... on ${kind(x)}` ? pick(x, inner) : {};
-      const list = x[name]?.nodes && { ...x[name], nodes: x[name].nodes.slice(0, first), pageInfo: { hasNextPage: Boolean(x[name].pageInfo?.hasNextPage) || x[name].nodes.length > first } };
-      return { [name]: pick(list ?? x[name], inner) };
+  const cut = (list, args) => {
+    const [, end, most] = /\b(first|last):(\d+)/.exec(args) ?? [];
+    const nodes = !end ? list.nodes : end === 'first' ? list.nodes.slice(0, Number(most)) : list.nodes.slice(-Number(most));
+    return { ...list, nodes, pageInfo: { ...list.pageInfo, hasNextPage: Boolean(list.pageInfo?.hasNextPage) || (end === 'first' && list.nodes.length > nodes.length) } };
+  };
+  const pick = (x, wanted, path) => {
+    if (x == null || !wanted) return x ?? null;
+    if (Array.isArray(x)) return x.map((one) => pick(one, wanted, path));
+    // A field that is asked twice under one name is one field with all that both ask, as for GitHub.
+    const once = wanted.reduce((all, f) => all.set(f.as, all.has(f.as) && f.fields ? { ...f, fields: [...all.get(f.as).fields, ...f.fields] } : f), new Map());
+    return Object.assign({}, ...[...once.values()].map(({ as, name, args, fields: inner }) => {
+      if (name.startsWith('...')) return name === `... on ${kind(x)}` ? pick(x, inner, path) : {};
+      if (!(name in x)) throw new Error(`the question asks for ${path}${name}, and the invented data has no such field`);
+      const value = typeof x[name] === 'function' ? x[name](args) : x[name];
+      return { [as]: pick(value?.nodes ? cut(value, args) : value, inner, `${path}${name}.`) };
     }));
   };
-  words.shift();
-  return pick(value, fields());
+  while (words[0] !== '{') words.shift();
+  return pick(data, fields(), '');
 }
+
+/** Puts what `question` asks of `data` on stdout, or refuses it, so the test fails, when the data has not all of it. */
+async function give(question, data, log = process.env.AGENT_BOARD_GH_REFUSED) {
+  const { appendFileSync } = await import('node:fs');
+  try {
+    process.stdout.write(JSON.stringify({ data: onlyAsked(question, data) }));
+  } catch (e) {
+    if (log) appendFileSync(log, `${e.message}\n`);
+    console.error(`gh: ${e.message}`);
+    process.exitCode = 1;
+  }
+}
+
+/** The page of `list` that `args` asks for, from the cursor `after`, with the cursor for the rest. */
+function pageOf(list, args, after) {
+  const from = args.includes('after:$after') ? Number(after ?? 0) : 0;
+  const to = from + Number(/first:(\d+)/.exec(args)[1]);
+  return { nodes: list.slice(from, to), pageInfo: { hasNextPage: to < list.length, endCursor: String(to) } };
+}
+
+/** The answer of the stand-in of `fakeGh` on a question for issues or pull requests, from what it was made with. */
+export async function answerWork(args, { isPrivate = null, issues, prs, refused }) {
+  const question = args.find((x) => x.startsWith('query=')).slice(6);
+  const n = args.find((x) => x.startsWith('n='))?.slice(2);
+  const after = args.find((x) => x.startsWith('after='))?.slice(6);
+  const all = (nodes) => (words) => pageOf(nodes, words, after);
+  const byNumber = (list) => () => list.find((x) => String(x.number) === n);
+  const repository = { isPrivate, defaultBranchRef: null, issues: all(issues), pullRequests: all(prs), issue: byNumber(issues), pullRequest: byNumber(prs) };
+  // A test may start the board with an environment of its own: then the log of the run that made the stand-in counts.
+  return give(question, { rateLimit: null, repository }, process.env.AGENT_BOARD_GH_REFUSED ?? refused);
+}
+
 /** A check run of a workflow, and a commit status: some projects have only those. */
 export const checkRun = (name, conclusion, { event = 'push', at: time = at(1) } = {}) => ({ name, conclusion, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', detailsUrl: `https://example.test/${name}`, startedAt: time, completedAt: conclusion ? time : null, checkSuite: { workflowRun: { event, workflow: { name: 'Tests' } } } });
 export const status = (context, state, { at: time = at(1) } = {}) => ({ context, state, targetUrl: `https://example.test/${context}`, createdAt: time });
@@ -185,26 +240,31 @@ export async function answer(stateFile, logFile) {
     const security = q.includes('HEAD:docs/security.md') && s.security != null ? { oid: 's1', byteSize: s.security.length, isBinary: false, isTruncated: false, text: s.security } : null;
     const testdoc = q.includes('HEAD:docs/testing.md') && s.testing != null ? { oid: 't1', byteSize: s.testing.length, isBinary: false, isTruncated: false, text: s.testing } : null;
     const adr = q.includes('adr:object(expression:"HEAD:docs/adr")') && s.adr && { entries: Object.entries(s.adr).map(([name, text]) => ({ name, path: `docs/adr/${name}`, type: 'blob', object: { oid: `a-${name}-${text.length}`, byteSize: text.length, isBinary: false, isTruncated: false, text } })) };
-    const docsRef = q.includes('docsRef:') && s.docsDay ? onlyAsked(q, 'defaultBranchRef{target{... on Commit{history', { target: { committedDate: s.docsDay, history: { nodes: [{ committedDate: s.docsDay }] } } }) : null;
+    // The last thing the question for the documents asks for.
+    const docsRef = q.includes('docsRef:') && s.docsDay ? onlyAsked(`{${q.slice(q.indexOf('docsRef:'))}`, { defaultBranchRef: { target: { committedDate: s.docsDay, history: { nodes: [{ committedDate: s.docsDay }] } } } }).docsRef : null;
     return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(adr && { adr }), ...(docsRef && { docsRef }), ...(testdoc && { testdoc }), ...(security && { security }), ...(baselines && { baselines }), ...(conventions && { conventions }), ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
   }
   if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));
   if (s.slowPull && q.includes('pullRequest(number:$n)')) await new Promise((r) => setTimeout(r, s.slowPull));
-  const repository = { isPrivate: s.isPrivate, defaultBranchRef: { name: 'main', ...(q.includes('defaultBranchRef{target{') && onlyAsked(q, 'defaultBranchRef{target{', { target: onMain(s.main) })) } };
-  for (const [, as, field, args] of q.matchAll(/(?:(\w+): )?\b(issues|pullRequests)\(([^)]*)\)/g)) {
-    let list = field === 'issues' ? s.issues : s.prs;
+  const connection = (items) => (args) => {
+    let list = items;
     if (args.includes('since:$since')) list = list.filter((x) => Date.parse(x.updatedAt) >= Date.parse(vars.since));
     if (args.includes('states:OPEN')) list = list.filter((x) => x.state === 'OPEN');
     if (args.includes('labels:["epic"]')) list = list.filter((x) => x.labels.nodes.some((l) => l.name === 'epic'));
     const by = /field:(\w+)/.exec(args)?.[1] === 'UPDATED_AT' ? 'updatedAt' : 'createdAt';
     const back = args.includes('direction:DESC') ? -1 : 1;
     list = [...list].sort((x, y) => back * (Date.parse(x[by]) - Date.parse(y[by]) || x.number - y.number));
-    const from = args.includes('after:$after') ? Number(vars.after ?? 0) : 0;
-    const to = from + Number(/first:(\d+)/.exec(args)[1]);
-    repository[as ?? field] = { nodes: list.slice(from, to), pageInfo: { hasNextPage: to < list.length, endCursor: String(to) } };
-  }
-  if (q.includes('pullRequest(number:$n)')) repository.pullRequest = s.prs.find((p) => String(p.number) === vars.n);
-  if (/\bissue\(number:\$n\)/.test(q)) repository.issue = { ...s.issues.find((i) => String(i.number) === vars.n), ...s.fresh?.[vars.n] };
-  out({ data: { rateLimit: { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3_600_000).toISOString() }, repository } });
+    return pageOf(list, args, vars.after);
+  };
+  const one = () => s.issues.find((i) => String(i.number) === vars.n);
+  const repository = {
+    isPrivate: s.isPrivate,
+    defaultBranchRef: { name: 'main', target: onMain(s.main) },
+    issues: connection(s.issues),
+    pullRequests: connection(s.prs),
+    pullRequest: () => s.prs.find((p) => String(p.number) === vars.n),
+    issue: () => (one() || s.fresh?.[vars.n] ? { ...one(), ...s.fresh?.[vars.n] } : null),
+  };
+  await give(q, { rateLimit: { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3_600_000).toISOString() }, repository });
 }

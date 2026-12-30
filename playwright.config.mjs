@@ -1,8 +1,9 @@
 // `npm run e2e`: a browser walks through the screens of the demo. A plain object, so `npm test` can read it without an install.
-import { e2ePort, LOCAL_ONLY } from './e2e/setup.mjs';
+import { e2ePort, LISTENING, LOCAL_ONLY } from './e2e/setup.mjs';
 
-const port = e2ePort(process.env);
-const url = `http://127.0.0.1:${port}`;
+// Without a chosen port the demo finds one and says which. Every worker reads this file after that, so it has it too;
+// the process that starts the demo reads it before, and opens no page.
+const url = `http://127.0.0.1:${e2ePort(process.env) ?? process.env.AGENT_BOARD_E2E_FOUND ?? 0}`;
 
 export default {
   testDir: 'e2e',
@@ -15,6 +16,6 @@ export default {
     { name: 'wide', use: { viewport: { width: 1280, height: 800 } } },
     { name: 'narrow', use: { viewport: { width: 390, height: 844 } } },
   ],
-  // Always a demo of its own: a port that is taken is an error, never a server to reuse.
-  webServer: { command: 'node server.mjs --demo', url, reuseExistingServer: false, env: { PORT: String(port), AGENT_BOARD_DEMO_STILL: '1' } },
+  // Always a demo of its own: it waits for what that one program says, never for whatever answers on a port.
+  webServer: { command: 'node e2e/setup.mjs', wait: { stdout: LISTENING }, env: { AGENT_BOARD_DEMO_STILL: '1' } },
 };

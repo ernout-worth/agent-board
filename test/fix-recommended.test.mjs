@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { fakeGh } from './fake-gh.mjs';
+import { fakeGh, issue as ghIssue, pull as ghPull } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -33,8 +33,8 @@ const question = { severity: 'question', title: QUESTION, plain: 'P', why: 'W', 
 async function inBoard(run) {
   const root = await mkdtemp(join(tmpdir(), 'fix-recommended-'));
   const nodes = (list = []) => ({ nodes: list });
-  const issues = [{ number: 1, title: 'AB-1 · One', url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }];
-  const prs = [{ number: 51, title: 'AB-1 · One', url: 'https://example.test/pull/51', state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'ab-1', headRefOid: sha, closingIssuesReferences: nodes([{ number: 1, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }];
+  const issues = [{ ...ghIssue(1), number: 1, title: 'AB-1 · One', url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }];
+  const prs = [{ ...ghPull(51), number: 51, title: 'AB-1 · One', url: 'https://example.test/pull/51', state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'ab-1', headRefOid: sha, closingIssuesReferences: nodes([{ number: 1, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }];
   const fake = await fakeGh({ isPrivate: true, issues, prs });
   let server;
   try {

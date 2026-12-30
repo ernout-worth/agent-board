@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import './no-github.mjs';
 import { issue, pull } from './demo.mjs';
-import { fakeGh } from './fake-gh.mjs';
+import { fakeGh, issue as ghIssue, pull as ghPull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const elements = new Map();
@@ -222,8 +222,8 @@ test('node team.mjs wait writes the advice down and takes it away', async (t) =>
   // Only the stand-in: the command never reaches the real gh. It answers with two open pull requests and their tickets.
   const nodes = (list = []) => ({ nodes: list });
   const at = '2026-01-01T00:00:00Z';
-  const issues = [1, 2].map((n) => ({ number: n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }));
-  const prs = [1, 2].map((n) => ({ number: 50 + n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${n}`, headRefOid: sha, closingIssuesReferences: nodes([{ number: n, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }));
+  const issues = [1, 2].map((n) => ({ ...ghIssue(n), number: n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', body: '', createdAt: at, updatedAt: at, labels: nodes(), subIssues: nodes() }));
+  const prs = [1, 2].map((n) => ({ ...ghPull(50 + n), number: 50 + n, title: `AB-${n} · Thing ${n}`, url: null, state: 'OPEN', isDraft: false, body: '', createdAt: at, updatedAt: at, headRefName: `ab-${n}`, headRefOid: sha, closingIssuesReferences: nodes([{ number: n, repository: { nameWithOwner: 'example/demo' } }]), commits: nodes() }));
   const fake = await fakeGh({ isPrivate: true, issues, prs });
   t.after(() => removeTempDir(fake.bin));
   const run = (...args) => new Promise((done) => execFile(process.execPath, [join(root, 'team.mjs'), ...args], { env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root }, timeout: 20_000 }, (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout, stderr })));
