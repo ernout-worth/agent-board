@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { finding, issue, ready, report, running, SHA, until } from './auto-merge-board.mjs';
 import { createMemory, FORM, SAVE_GAP } from '../src/github-memory.mjs';
 import { board, click } from './board-on-fake.mjs';
-import { fakeGitHub, issue as anyIssue, pull } from './fake-gh.mjs';
+import { checks, fakeGitHub, issue as anyIssue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const P = { id: 'p', name: 'Invented', repo: 'o/r' };
@@ -223,14 +223,46 @@ test('with a used up limit the time of a saved reading of another day is said wi
 });
 
 // The page is drawn from a saved reading as it is, so a new form of the data needs a new `FORM`.
+/** A commit of a build in the releases, with its pull request. */
+const build = (n) => ({ oid: String(n).repeat(40), committedDate: `2026-05-0${n}T10:00:00Z`, messageHeadline: 'Invented', associatedPullRequests: { nodes: [{ number: n, title: 'Invented', url: 'https://example.test/pull', body: `Built from: ${String(n + 2).repeat(40)}`, state: 'MERGED', mergedAt: `2026-05-0${n}T10:00:00Z`, mergeCommit: { oid: String(n).repeat(40) } }] } });
+
 test('what a reading holds is what FORM says: change FORM when this changes', async (t) => {
-  await github(t, { issues: [anyIssue(1)], prs: [pull(5)] });
+  // One of everything a reading can hold, so a name that changes deep down is seen too.
+  await github(t, {
+    issues: [anyIssue(1, { body: 'Depends on: other/lib#3', labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: [{ number: 2, repository: { nameWithOwner: 'o/r' } }] } })],
+    prs: [pull(5, { commits: checks('SUCCESS'), closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } })],
+    external: { 'other/lib#3': { title: 'Invented library', state: 'CLOSED' } },
+    releases: '# Releases\n\n## Environments\n- `test`: invented\n  - path: `src/`\n',
+    map: '# Parts\n\n## Shop\nInvented.\n',
+    folder: { 'P1.md': '# Parts\n' },
+    baselines: '# Security baselines\n',
+    conventions: '# Conventions\n',
+    security: '# Security\n\n## Threats\n- Invented.\n',
+    history: [2, 1].map(build),
+  });
   const data = await createMemory().read(P);
-  const keys = (x) => Object.keys(x).sort().join(' ');
-  assert.deepEqual([FORM, keys(data), keys(data.issues[0]), keys(data.prs[0])], [
-    1,
-    'baselines conventions docs docsUnread external isPrivate issues map mapUnread prs readme releases releasesUnread testingDoc',
-    'body closedAt createdAt labels number state stateReason subIssues title updatedAt url',
-    'additions baseRefName body branch changedFiles checks closes closesElsewhere createdAt deletions files filesComplete filesMoved headSha intoMain isDraft mergeCommit mergeQueue mergeable mergedAt number restComplete state title updatedAt url',
-  ]);
+  /** Every name at every depth; the things in a list count together. */
+  const names = (x, at = '') => (Array.isArray(x) ? x.flatMap((one) => names(one, `${at}[]`)) : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => [`${at}.${k}`, ...names(v, `${at}.${k}`)]) : []);
+  const held = [
+    '.baselines .baselines.name .baselines.path .baselines.short .baselines.short.state .baselines.status .baselines.statusKind .baselines.summary .baselines.text',
+    '.baselines.title .baselines.url .baselines.version .conventions .docs .docsUnread .docs[].docs .docs[].docs[].name .docs[].docs[].path .docs[].docs[].short',
+    '.docs[].docs[].short.state .docs[].docs[].status .docs[].docs[].statusKind .docs[].docs[].summary .docs[].docs[].text .docs[].docs[].title .docs[].docs[].url',
+    '.docs[].docs[].version .docs[].groups .docs[].id .docs[].name .docs[].single .external .external.other/lib#3 .external.other/lib#3.state .external.other/lib#3.title',
+    '.isPrivate .issues .issues[].body .issues[].closedAt .issues[].createdAt .issues[].labels .issues[].number .issues[].state .issues[].stateReason .issues[].subIssues',
+    '.issues[].subIssues[].number .issues[].subIssues[].repo .issues[].title .issues[].updatedAt .issues[].url .map .map.folder .map.text .map.url .map.version .mapUnread .prs',
+    '.prs[].additions .prs[].baseRefName .prs[].body .prs[].branch .prs[].changedFiles .prs[].checks .prs[].checks[].name .prs[].checks[].result .prs[].checks[].source',
+    '.prs[].checks[].startedAt .prs[].checks[].url .prs[].closes .prs[].closesElsewhere .prs[].createdAt .prs[].deletions .prs[].files .prs[].filesComplete .prs[].filesMoved',
+    '.prs[].headSha .prs[].intoMain .prs[].isDraft .prs[].mergeCommit .prs[].mergeQueue .prs[].mergeable .prs[].mergedAt .prs[].number .prs[].restComplete .prs[].state',
+    '.prs[].title .prs[].updatedAt .prs[].url .readme .readme.body .readme.path .readme.url .releases .releases.branch .releases.doc .releases.doc.path .releases.doc.text',
+    '.releases.doc.title .releases.doc.url .releases.environments .releases.environments[].error .releases.environments[].more .releases.environments[].name',
+    '.releases.environments[].path .releases.environments[].pending .releases.environments[].pending.base .releases.environments[].pending.head',
+    '.releases.environments[].pending.result .releases.environments[].pending.result.more .releases.environments[].pending.result.shas',
+    '.releases.environments[].pending.result.status .releases.environments[].rows .releases.environments[].rows[].at .releases.environments[].rows[].built',
+    '.releases.environments[].rows[].builtUrl .releases.environments[].rows[].commit .releases.environments[].rows[].commitUrl .releases.environments[].rows[].kind',
+    '.releases.environments[].rows[].prs .releases.environments[].rows[].prs[].number .releases.environments[].rows[].prs[].title .releases.environments[].rows[].prs[].url',
+    '.releases.environments[].rows[].title .releases.environments[].rows[].versus .releases.environments[].rows[].versus.back .releases.environments[].rows[].versus.base',
+    '.releases.environments[].rows[].versus.result .releases.environments[].rows[].versus.result.more .releases.environments[].rows[].versus.result.shas',
+    '.releases.environments[].rows[].versus.result.status .releases.environments[].what .releases.error .releases.head .releasesUnread .testingDoc',
+  ].join(' ');
+  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [1, held.split(' ')]);
 });

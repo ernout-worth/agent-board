@@ -15,7 +15,7 @@ import { renderPanel } from './panel.js';
 import { keepPlace } from './place.js';
 import { storiesHtml } from './stories.js';
 import './setup.js';
-import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
+import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, noteWrites, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
 import { tabRows } from './tabs.js';
 import { backToPlace, keepPlaceFor, tabStore, versionLine, watchVersion } from './version.js';
 
@@ -24,7 +24,7 @@ const loadAgain = () => {
   keepPlaceFor(globalThis);
   location.reload();
 };
-globalThis.fetch = watchVersion({ fetch: globalThis.fetch.bind(globalThis), reload: loadAgain, store: tabStore(globalThis), show: versionLine($('version'), loadAgain) });
+globalThis.fetch = noteWrites(watchVersion({ fetch: globalThis.fetch.bind(globalThis), reload: loadAgain, store: tabStore(globalThis), show: versionLine($('version'), loadAgain) }));
 
 const POLL_MS = 15_000;
 // While a brief is being worked out, Home follows every decision.
@@ -183,7 +183,7 @@ async function load({ refresh = false } = {}) {
     state.failed = null;
     state.seen = text;
     state.data = JSON.parse(text);
-    state.pages.set(project, { text, data: state.data });
+    if (!state.writing.has(project)) state.pages.set(project, { text, data: state.data });
     noteNew(state.data);
     if (state.data.projects) {
       const more = state.data.projects.length !== state.projects.length;

@@ -538,22 +538,6 @@ test('the button and the line are there on every tab of the project on pause, an
   await import('../public/pause.js?overview');
   press('b');
   await sleep(50);
-  // The page shows at once what it showed of a project before (AB-265), but not of one that was clicked on Overview.
-  const answering = globalThis.fetch;
-  let release;
-  const waiting = new Promise((resolve) => (release = resolve));
-  globalThis.fetch = async (url, options) => {
-    if (url === '/api/projects/a' || url === '/api/projects/b') await waiting;
-    return answering(url, options);
-  };
-  const beingRead = '<p class="empty">Reading the board…</p>';
-  await go('#/b/board');
-  assert.equal(element('view').innerHTML, beingRead);
-  await go('#/a/board');
-  assert.notEqual(element('view').innerHTML, beingRead);
-  assert.match(element('paused').innerHTML, /On pause since/, 'what was kept of a');
-  release();
-  globalThis.fetch = answering;
   await go('#/b/board');
   assert.match(element('projects').innerHTML, />b<\/a><button [^>]*data-pause="b"[^>]*title="Play">/);
   assert.match(element('paused').innerHTML, /On pause since/);

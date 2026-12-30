@@ -12,7 +12,30 @@ export const projectTabs = (project) => tabsOf(state.data?.id === project ? stat
 export const viewsOf = (project) => projectTabs(project).flatMap((t) => t.screens.map((s) => [s.id, s.name]));
 
 // `pages`: per project what this page showed last of it, to show at once when you go back.
-export const state = { projects: [], data: null, seen: '', failed: null, overview: null, pages: new Map() };
+// `writing`: per project how many clicks that write are still on their way.
+export const state = { projects: [], data: null, seen: '', failed: null, overview: null, pages: new Map(), writing: new Map() };
+
+/**
+ * `fetch` that notes a click that writes something of a project. What the page kept of that project is from before the
+ * click: it is not shown again, and nothing of it is kept until the answer is there.
+ */
+export function noteWrites(fetch) {
+  return async (url, options) => {
+    const id = options?.method === 'POST' && /^\/api\/projects\/([\w-]+)\//.exec(url)?.[1];
+    if (!id) return fetch(url, options);
+    state.writing.set(id, (state.writing.get(id) ?? 0) + 1);
+    state.pages.delete(id);
+    try {
+      return await fetch(url, options);
+    } finally {
+      const left = state.writing.get(id) - 1;
+      if (left) state.writing.set(id, left);
+      else state.writing.delete(id);
+      // Left before the answer came: opening it reads it again.
+      if (route().project !== id && state.data?.id === id) state.data = null;
+    }
+  };
+}
 
 /* ---------- address: #/project/view/item, or #/overview ---------- */
 /** The overview is a place of its own, above the projects. The board opens there when the address is empty and there is more than one project. */
