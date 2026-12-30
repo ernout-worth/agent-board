@@ -1,22 +1,12 @@
 // Epic: Pauze en play
 // The sign after the name of each project says how it stands, and Pause and Play have a button of their own (AB-221).
 // Each width has a demo of its own: a click here pauses a project, and the other tests must not see that.
-import { spawn } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { END_WITH_US, freePort } from '../test/ports.mjs';
+import { startDemo } from '../test/ports.mjs';
 
 let server;
 let base;
-test.beforeAll(async () => {
-  const port = await freePort();
-  server = spawn(process.execPath, ['--import', END_WITH_US, 'server.mjs', '--demo'], { env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', PORT: String(port) } });
-  base = `http://127.0.0.1:${port}`;
-  await new Promise((resolve, reject) => {
-    server.stdout.on('data', (c) => String(c).includes('Agent board:') && resolve());
-    server.once('exit', (code) => reject(new Error(`the demo stopped with ${code}`)));
-  });
-  server.stdout.resume();
-});
+test.beforeAll(async () => ({ server, url: base } = await startDemo()));
 test.afterAll(() => server?.kill());
 
 const signOf = (page, name) => page.locator('#projects a').filter({ hasText: name }).locator('.signs');

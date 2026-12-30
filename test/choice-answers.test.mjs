@@ -1,7 +1,7 @@
 // Answering a choice of the lead on the board: the check, the file, what waits, the route, `watch` and `choice-done`. Invented choices only.
 // The page files touch the document when they load, so it is faked first.
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,7 @@ import { choiceAnswerRequest, choiceInstructions } from '../src/actions.mjs';
 import { answeredLines, choiceFrom, choiceLines, choicesOnPage, finishChoice, giveChoiceAnswer, readChoiceFiles, readChoices, writeChoice, writeChoiceAnswer } from '../src/choices.mjs';
 import { answeredChoices, waitingOf } from '../public/decision.js';
 import { startServer } from './free-port.mjs';
+import { runWatch, spawnWatch } from './ports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const typing = []; // what the page does when something is typed
@@ -443,9 +444,8 @@ test('the route takes a click only from the board itself and calls no gh; `watch
 
   // `open` and `status` read GitHub for a project with a repository, so the lead's part goes on without one.
   await writeFile(join(root, 'config.json'), JSON.stringify({ port: 1, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0' }] }));
-  const woken = await run(['watch', 'demo']);
-  assert.equal(woken.code, 0, woken.err);
-  const [found, ...more] = JSON.parse(woken.out);
+  const woken = await runWatch(['demo'], { cwd: root, env, timeout: 15_000 });
+  const [found, ...more] = JSON.parse(woken.stdout);
   assert.deepEqual([found.kind, found.number, found.own, found.chose, found.after, more.length], ['choice', 1, 'Only after lunch', null, 'node team.mjs choice-done demo 1', 0]);
   for (const command of ['open', 'status']) assert.match((await run([command, 'demo'])).out, /board[^\n]*not handled yet\n- Choice 1: "\*\*Which tab first\?\*\*[^\n]*wrote "Only after lunch"/, command);
 
@@ -456,7 +456,7 @@ test('the route takes a click only from the board itself and calls no gh; `watch
   assert.equal((await run(['choice-done', 'demo', '2'])).out, 'Noted on the board.\n');
   for (const dir of [['choices'], ['choice-answers', '1']]) assert.equal(JSON.parse(await readFile(join(root, 'data', 'demo', ...dir, '1.json'), 'utf8')).status, 'done', dir[0]);
   // Nothing wakes it any more: a `watch` is still waiting after some rounds.
-  const waiting = spawn('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const waiting = spawnWatch(['demo'], { cwd: root, env });
   let said = '';
   waiting.stdout.on('data', (c) => (said += c));
   const ended = new Promise((resolve) => waiting.on('exit', () => resolve('ended')));
