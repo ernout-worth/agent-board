@@ -86,8 +86,8 @@ test('the link to the page you are on is "page", the tab of another of its scree
 test('a tab added after Designs and one at the end keep their place', () => {
   const tab = (name, id) => ({ name, screens: [{ id, name, has: () => true }] });
   const at = TABS.findIndex((t) => t.name === 'Designs');
-  const table = [...TABS.slice(0, at + 1), tab('Sketches', 'sketches'), ...TABS.slice(at + 1), tab('Team', 'team')];
-  assert.deepEqual(tabsOf(all, table).map((t) => t.name), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Sketches', 'Tests & releases', 'Team']);
+  const table = [...TABS.slice(0, at + 1), tab('Prototype', 'prototype'), ...TABS.slice(at + 1), tab('Team', 'team')];
+  assert.deepEqual(tabsOf(all, table).map((t) => t.name), ['Home', 'Context', 'Board', 'Input', 'Designs', 'Prototype', 'Tests & releases', 'Team']);
 });
 
 test('with the data of another project still in the page, only the screens every project has are given', () => {

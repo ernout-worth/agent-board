@@ -29,11 +29,6 @@ const HEADS = {
     text: () => 'Each design is the series of screens drawn for one subject, with one status. You look at the series as a whole, not at one screen on its own.',
     source: 'Source: the folders with sketches on this computer.',
   },
-  prototype: {
-    title: 'Prototype',
-    text: (name) => `What the prototype of ${name} does, story by story, and how far each story is in the product. Open an epic, then a story.`,
-    source: 'Source: the stories on this computer and the tickets on GitHub.',
-  },
   design: {
     title: 'Design system',
     text: (name) => `Each card is one rule for how ${name} looks and behaves on the screen. The designer and the coders read the whole file before they draw or build.`,
