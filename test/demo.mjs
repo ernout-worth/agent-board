@@ -543,6 +543,14 @@ export function demoProject() {
   const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
+  // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, and then one fails.
+  const main = () => {
+    const last = Object.values(merges).flat().at(-1);
+    const result = !last ? 'SUCCESS' : Date.now() - Date.parse(last.doneAt) < 20_000 ? 'IN_PROGRESS' : 'FAILURE';
+    const at = last?.doneAt ?? hours(4);
+    const usual = ['build', 'tests'].map((name) => ({ name, source: 'Demo/push' }));
+    return { name: 'main', at, last: at, complete: true, came: true, usual, checks: usual.map((c) => ({ ...c, url: null, result: c.name === 'build' && last ? 'SUCCESS' : result })) };
+  };
   const built = (n) => ticketAt[n] && Date.now() - ticketAt[n] > 20_000;
   const decided = (i) => ({ ...i, ...(changed[i.number] ?? {}), ...(built(i.number) ? { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date(ticketAt[i.number] + 20_000).toISOString() } : {}) });
   // Requests to change a decision live in memory. After 20 seconds the demo plays the lead and opens a pull request for one;
@@ -601,6 +609,11 @@ export function demoProject() {
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
     fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
+    // Invented states for the signs in the tabs (AB-221): at the start Week Planner is on pause and Greenhouse has
+    // auto-fix on, and at the shop and Greenhouse someone is at work.
+    paused: [planner.project.id],
+    switchedOn: { [quiet.project.id]: 'fix' },
+    atWork: (id, pause) => (pause.paused ? (pause.stands.at?.length ?? 0) : { [SHOP.id]: 3, [quiet.project.id]: 1 }[id] ?? 0),
     // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
     // and Greenhouse; at the other projects nobody is at work. The demo plays the lead 20 seconds after Play.
     withTeam(id, pause) {
@@ -662,6 +675,7 @@ export function demoProject() {
         : { labels: [...i.labels.filter((l) => !l.startsWith('status:')), 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: new Date().toISOString(), reason };
     },
     github: () => afterMerges({
+      main: main(),
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n\n## The story\n\nSam orders two loaves on Friday evening. On Saturday morning the box is at the door, with a note that says what is in it.\n' },
       map: { url: `https://github.com/${REPO}/blob/main/docs/map.md`, text: mapText(), version: createHash('sha1').update(mapText()).digest('hex') },
       docs: docsOf(applied()),

@@ -149,7 +149,6 @@ test('a click that finds the file changed counts, and the other switch is off', 
 }));
 
 test('no switch can be turned on before its work is built', () => inFolder(async (root) => {
-  assert.deepEqual(BUILT, { fix: true, merge: false });
   const switches = createSwitches({ root, built: NONE });
   await assert.rejects(switches.set('shop', 'fix', true), /^Error: Auto-fix is coming later/);
   await assert.rejects(switches.set('shop', 'merge', true), /^Error: Auto-merge is coming later/);
@@ -307,16 +306,16 @@ test('the demo keeps the switches in memory only, and can turn both on', () => i
 /* ---------- the server, run from a copy of the board in a temporary folder ---------- */
 const HERE = fileURLToPath(new URL('..', import.meta.url));
 
-/** A copy of the board with one invented project that has no repository. `open` says both switches are built, as in a later release. */
+/** A copy of the board with one invented project that has no repository. Without `open` no switch is built, as in an earlier release. */
 async function withBoard({ open = true }, fn) {
   const copy = await mkdtemp(join(tmpdir(), 'agent-board-switch-'));
   for (const f of ['server.mjs', 'team.mjs', 'package.json', 'src', 'public', 'team']) await cp(join(HERE, f), join(copy, f), { recursive: true });
   await writeFile(join(copy, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', code: 'SH' }] }));
   const file = join(copy, 'src', 'auto.mjs');
   const source = await readFile(file, 'utf8');
-  const built = source.replace('Object.freeze({ fix: true, merge: false })', `Object.freeze({ fix: ${open}, merge: ${open} })`);
-  assert.notEqual(built, source);
-  await writeFile(file, built);
+  const says = 'BUILT = Object.freeze({ fix: true, merge: true })';
+  assert.ok(source.includes(says));
+  if (!open) await writeFile(file, source.replace(says, 'BUILT = Object.freeze({ fix: false, merge: false })'));
   // Its own home folder, so no chat of this computer is read.
   const env = { ...process.env, HOME: join(copy, 'home'), LOCALAPPDATA: join(copy, 'home'), APPDATA: join(copy, 'home'), AGENT_BOARD_RECORD_MS: '3600000' };
   const running = [];
@@ -357,6 +356,22 @@ test('each route sets its own switch, leaves the other as it was, and writes the
     const file = await saved(copy);
     assert.deepEqual([file.fix.on, file.merge.on], want);
   }
+}));
+
+test('a real project can turn auto-merge on with a click, and it is off until then, also after an update of the board', () => withBoard({}, async ({ copy, start }) => {
+  assert.deepEqual(BUILT, { fix: true, merge: true });
+  // As a board from before auto-merge left it: the user had auto-fix on, and auto-merge could not go on.
+  const since = '2029-01-01T08:00:00.000Z';
+  await mkdir(join(fileOf(copy), '..'), { recursive: true });
+  await writeFile(fileOf(copy), JSON.stringify({ fix: { on: true, changedAt: since }, merge: { on: false, changedAt: null } }, null, 2));
+  let board = await start();
+  let { auto } = await board.read();
+  assert.deepEqual([auto.fix, auto.merge, auto.notice], [{ on: true, since, built: true }, { on: false, since: null, built: true }, null]);
+  assert.deepEqual(await board.post('auto-merge', { on: true }), [200, JSON.stringify({ message: 'Auto-merge is on.' })]);
+  await board.stop();
+  board = await start();
+  ({ auto } = await board.read());
+  assert.deepEqual(onOff(auto), [true, true]);
 }));
 
 test('a POST that is not from the board’s own page, or does not say true or false, changes nothing', () => withBoard({}, async ({ copy, start }) => {
@@ -508,7 +523,7 @@ test('turning on asks its own question per switch', () => {
   assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request\. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first\. Merging doesn’t change\./);
   assert.match(fix, /data-auto-yes="fix">OK<\/button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix">Cancel/);
   assert.match(fix, /data-auto="merge"/);
-  assert.match(boardOf(view(null, null), { asking: 'merge' }), /<strong>Turn on auto-merge for Shop &lt;b&gt;\?<\/strong> The board then merges a reviewed pull request by itself when nothing important or open is in its reports\. Don’t turn it on for a project where merging also rolls out\./);
+  assert.match(boardOf(view(null, null), { asking: 'merge' }), /<strong>Turn on auto-merge for Shop &lt;b&gt;\?<\/strong> The board then merges a reviewed pull request by itself, one at a time, when its checks and those of the main branch pass and nothing important or open is in its reports\. This also goes for the pull requests that wait for you now\. A sensitive ticket stays yours to merge\. Don’t turn it on for a project where merging also rolls out\./);
   assert.match(boardOf(view(null, null), { asking: 'merge', busy: 'merge' }), /data-auto-yes="merge" disabled>Turning on…/);
 });
 
@@ -521,10 +536,11 @@ test('the notice and a click that failed are said at the switches, as text', () 
 test('Overview marks only a switch that is on, also for a project where nothing waits', () => {
   const part = (id, auto) => waitingPart({ id, name: id, briefs: [], cards: [], chats: [], choices: [], columns: [], epics: [], problems: [], auto });
   const quiet = overviewHtml({ projects: [part('a', view(at(2, 9), null)), part('b', view(null, null)), part('c', view(null, at(2, 9)))] });
-  assert.match(quiet, />a<\/a> <span class="tag">Auto-fix on<\/span><\/li><li><a [^>]+>b<\/a><\/li><li><a [^>]+>c<\/a> <span class="tag">Auto-merge on<\/span><\/li>/);
+  const words = quiet.replace(/<span class="signs">.*?<\/span>/g, '');
+  assert.match(words, />a<\/a> <span class="tag">Auto-fix on<\/span><\/li><li><a [^>]+>b<\/a><\/li><li><a [^>]+>c<\/a> <span class="tag">Auto-merge on<\/span><\/li>/);
   assert.equal(quiet.match(/Auto-/g).length, 2);
   const waiting = overviewHtml({ projects: [{ ...part('a', view(at(2, 9), at(2, 9))), specQuestions: 1 }] });
-  assert.match(waiting, /<h2><a [^>]+>a<\/a> <span class="tag">Auto-fix on<\/span> <span class="tag">Auto-merge on<\/span> <span class="muted">1 waiting/);
+  assert.match(waiting.replace(/<span class="signs">.*?<\/span>/g, ''), /<h2><a [^>]+>a<\/a> <span class="tag">Auto-fix on<\/span> <span class="tag">Auto-merge on<\/span> <span class="muted">1 waiting/);
   assert.doesNotMatch(waiting, /data-auto|<button[^>]*>Auto/);
 });
 

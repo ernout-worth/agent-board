@@ -6,6 +6,12 @@ import { OVERVIEW_ID } from './setup.mjs';
 export const usable = (projects) => projects.filter((p) => p.id !== OVERVIEW_ID);
 
 /**
+ * How many are at work on a project, or nothing when the sessions could not be read. `local` is what `readLocal` gave: one
+ * that is archived or went silent is not at work. Only the number leaves the server, nothing of a session.
+ */
+export const atWorkOf = ({ found, inTurn = [] }) => (found ? inTurn.filter((s) => s.state === 'work').length : undefined);
+
+/**
  * One project as the overview holds it: only what `waitingOf` lists, so the page draws the rows Home draws. A chat's line is in it, like in the project's own data.
  * `d` is what the server answers for the project.
  */
@@ -18,6 +24,7 @@ export function waitingPart(d) {
     name: d.name,
     auto: d.auto,
     pause: d.pause,
+    atWork: d.atWork,
     readAt: d.readAt ?? null,
     ...(d.reading && { reading: true }),
     cards,

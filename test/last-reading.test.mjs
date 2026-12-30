@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { finding, issue, ready, report, running, SHA, until } from './auto-merge-board.mjs';
 import { createMemory, FORM, SAVE_GAP } from '../src/github-memory.mjs';
 import { board, click } from './board-on-fake.mjs';
-import { checks, fakeGitHub, issue as anyIssue, pull } from './fake-gh.mjs';
+import { checkRun, checks, fakeGitHub, issue as anyIssue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const P = { id: 'p', name: 'Invented', repo: 'o/r' };
@@ -212,6 +212,28 @@ test('a click right after a restart waits for the new reading, and goes by it', 
   assert.equal((await b.merges()).length, 1);
 });
 
+/** PR 5 may merge by itself, and the newest commit on the main branch has this check. */
+const onMain = (conclusion) => ({ ...ready(5), main: [{ at: '2026-05-04T10:00:00Z', runs: [checkRun('test', conclusion)] }] });
+
+test('what an old reading knew of the checks on the main branch counts as not known', async (t) => {
+  const saved = await savedReading(t, onMain('FAILURE'));
+  const b = await running(t, { start: { ...onMain('FAILURE'), slow: 3000 }, auto: {}, files: { 'github/last.json': saved } });
+  const old = await b.get();
+  assert.equal(old.reading, true);
+  assert.equal(old.cards.find((c) => c.pr?.number === 5).mainFails, undefined);
+  // The new reading says it.
+  await until(async () => (await b.card()).mainFails, 'the check on main of the new reading');
+});
+
+test('a saved reading with a passing main branch merges nothing when it fails now', async (t) => {
+  const saved = await savedReading(t, onMain('SUCCESS'));
+  const b = await running(t, { start: { ...onMain('FAILURE'), slow: 2000 }, auto: { merge: true }, files: { 'github/last.json': saved } });
+  assert.equal((await b.card()).autoMerge.on, false);
+  await until(async () => (await b.card()).mainFails, 'the new reading');
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.deepEqual(await b.merges(), []);
+});
+
 test('with a used up limit the time of a saved reading of another day is said with its day', async (t) => {
   const saved = await savedReading(t, { issues: [anyIssue(1)] });
   const b = await board(t, { start: { issues: [anyIssue(1)], limitedUntil: Date.now() + HOURS }, prepare: (dir) => put(dir, { ...saved, readAt: Date.parse('2026-05-03T09:00:00Z') }) });
@@ -238,6 +260,7 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     baselines: '# Security baselines\n',
     conventions: '# Conventions\n',
     security: '# Security\n\n## Threats\n- Invented.\n',
+    main: [{ at: '2026-05-02T10:00:00Z', runs: [checkRun('test', 'SUCCESS')] }, { at: '2026-05-01T10:00:00Z', runs: [checkRun('lint', 'SUCCESS')] }],
     history: [2, 1].map(build),
   });
   const data = await createMemory().read(P);
@@ -249,8 +272,10 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.docs[].docs[].short.state .docs[].docs[].status .docs[].docs[].statusKind .docs[].docs[].summary .docs[].docs[].text .docs[].docs[].title .docs[].docs[].url',
     '.docs[].docs[].version .docs[].groups .docs[].id .docs[].name .docs[].single .external .external.other/lib#3 .external.other/lib#3.state .external.other/lib#3.title',
     '.isPrivate .issues .issues[].body .issues[].closedAt .issues[].createdAt .issues[].labels .issues[].number .issues[].state .issues[].stateReason .issues[].subIssues',
-    '.issues[].subIssues[].number .issues[].subIssues[].repo .issues[].title .issues[].updatedAt .issues[].url .map .map.folder .map.text .map.url .map.version .mapUnread .prs',
-    '.prs[].additions .prs[].baseRefName .prs[].body .prs[].branch .prs[].changedFiles .prs[].checks .prs[].checks[].name .prs[].checks[].result .prs[].checks[].source',
+    '.issues[].subIssues[].number .issues[].subIssues[].repo .issues[].title .issues[].updatedAt .issues[].url .main .main.at .main.came .main.checks .main.checks[].name',
+    '.main.checks[].result .main.checks[].source .main.checks[].startedAt .main.checks[].url .main.complete .main.last .main.name .main.usual .main.usual[].name',
+    '.main.usual[].result .main.usual[].source .main.usual[].startedAt .main.usual[].url .map .map.folder .map.text .map.url .map.version .mapUnread .prs .prs[].additions',
+    '.prs[].baseRefName .prs[].body .prs[].branch .prs[].changedFiles .prs[].checks .prs[].checks[].name .prs[].checks[].result .prs[].checks[].source',
     '.prs[].checks[].startedAt .prs[].checks[].url .prs[].closes .prs[].closesElsewhere .prs[].createdAt .prs[].deletions .prs[].files .prs[].filesComplete .prs[].filesMoved',
     '.prs[].headSha .prs[].intoMain .prs[].isDraft .prs[].mergeCommit .prs[].mergeQueue .prs[].mergeable .prs[].mergedAt .prs[].number .prs[].restComplete .prs[].state',
     '.prs[].title .prs[].updatedAt .prs[].url .readme .readme.body .readme.path .readme.url .releases .releases.branch .releases.doc .releases.doc.path .releases.doc.text',
@@ -264,5 +289,5 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.releases.environments[].rows[].versus.result .releases.environments[].rows[].versus.result.more .releases.environments[].rows[].versus.result.shas',
     '.releases.environments[].rows[].versus.result.status .releases.environments[].what .releases.error .releases.head .releasesUnread .testingDoc',
   ].join(' ');
-  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [1, held.split(' ')]);
+  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [2, held.split(' ')]);
 });

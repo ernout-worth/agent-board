@@ -76,7 +76,7 @@ before(async () => {
       // The second row is only drawn on a screen of its own tab, so each is kept.
       page.subtabs = `${page.subtabs ?? ''}${element('subtabs').innerHTML}`;
     }
-    for (const [key, at] of [['bar', 'projects'], ['tabs', 'tabs'], ['problems', 'problems']]) page[key] = element(at).innerHTML;
+    for (const [key, at] of [['bar', 'projects'], ['pauseSlot', 'pause-slot'], ['tabs', 'tabs'], ['problems', 'problems']]) page[key] = element(at).innerHTML;
     page.sync = element('sync').textContent;
     for (const card of state.data.cards) {
       location.hash = `#/${id}/board/${card.id}`;
@@ -118,7 +118,7 @@ const PARTS = {
   code: ['demo', (d, p) => has(p.home, `/team ${d.code}`)],
   repo: ['demo', (d, p) => has(p.home, `href="https://github.com/${d.repo}"`)],
   readAt: ['demo', (d, p) => has(p.sync, 'GitHub read')],
-  projects: ['demo', (d, p) => d.projects.every((x) => has(p.bar, `>${x.name}</a>`))],
+  projects: ['demo', (d, p) => d.projects.every((x) => has(p.bar, `>${x.name}<span class="signs`))],
   readme: ['demo', (d, p) => has(p.home, 'The whole README', 'An invented web shop')],
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
@@ -135,7 +135,8 @@ const PARTS = {
   securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
   auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `>Auto-merge: off</button>`)],
   // The line under the tabs is only there on pause, which the demo starts without: test/pause.test.mjs.
-  pause: ['demo', (d, p) => has(p.bar, 'data-pause="demo"', 'title="Pause"')],
+  pause: ['demo', (d, p) => has(p.pauseSlot, 'data-pause="demo"', '>Pause<') && has(p.bar, 'title="Playing, auto-fix and auto-merge are off. 3 at work."')],
+  atWork: ['greenhouse', (d, p) => has(p.bar, 'title="Auto-fix is on. 1 at work."', 'title="On pause.')],
   steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
   problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
   notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],
@@ -283,7 +284,8 @@ const OVERVIEW_PROJECT = {
   name: (p, html) => has(html, `>${p.name}</a>`),
   readAt: null, // the page says the oldest one, the `readAt` of the overview
   pause: (p, html) => has(html, `data-pause="${p.id}"`),
-  auto: null, // a mark only for a switch that is on, and the demo starts with both off: test/auto-page.test.mjs
+  auto: (p, html) => has(html, 'Auto-fix on'),
+  atWork: (p, html) => has(html, `${p.atWork} at work`),
   cards: (p, html) => p.cards.some((c) => has(html, escaped(c.name))),
   briefs: (p, html) => has(html, 'Brief, '),
   chats: (p, html) => has(html, escaped(p.chats[0].title)),

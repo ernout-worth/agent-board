@@ -14,7 +14,7 @@ G. **Van een idee een ticket maken.** De gebruiker klikt Make ticket bij wat hij
 H. **Een besluit laten wijzigen of een open vraag beantwoorden.** De gebruiker vraagt bij een ADR, een designregel of een besluit in de specs om een wijziging of intrekking, of beantwoordt een open vraag in de specs; de server bewaart het verzoek op deze computer en zet het, alleen bij een besloten repository, ook als issue daar. Het team maakt er een pull request van; een antwoord gaat mee met de pull request van een ticket dat de kaart toch wijzigt.
 I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected of Fix recommended.
 J. **Een keuze van de lead beantwoorden.** De gebruiker klikt op Home een antwoord van een keuze aan of typt er een; de server bewaart het op deze computer en de lead hoort het. Tot de lead het heeft verwerkt, staat de keuze onder "With the lead". De klik is het antwoord op die ene vraag, geen go voor meer.
-K. **Auto-fix of auto-merge aan- of uitzetten.** De gebruiker zet op Board per project een van de twee schakelaars; aanzetten vraagt eerst of je het zeker weet. De server bewaart de stand op deze computer. Auto-merge kan nu alleen in de demo aan.
+K. **Auto-fix of auto-merge aan- of uitzetten.** De gebruiker zet op Board per project een van de twee schakelaars; aanzetten vraagt eerst of je het zeker weet. De server bewaart de stand op deze computer.
 
 # Wanneer de tester test
 4. **Starten.** Na de laatste merge van een epic, of als de gebruiker het vraagt, start de lead de tester.
@@ -130,7 +130,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 
 # Decisions
 - D1 Server van het bord: Kan iemand anders bij het bord? Nee. De server luistert alleen op deze computer en weigert andere hostnamen en klikken van andere pagina's.
-- D2 Server van het bord: Verandert het bord iets zonder dat ik klik? Alleen wat je met een schakelaar hebt aangezet. Met auto-fix vraagt het de coder zelf om op te lossen wat nu moet worden opgelost. Met auto-merge voegt het samen wat vanzelf mag; die schakelaar kan nu alleen in de demo aan. Al het andere pas na een klik. De server kijkt altijd eerst alles opnieuw na.
+- D2 Server van het bord: Verandert het bord iets zonder dat ik klik? Alleen wat je met een schakelaar hebt aangezet. Met auto-fix vraagt het de coder zelf om op te lossen wat nu moet worden opgelost. Met auto-merge voegt het samen wat vanzelf mag. Al het andere pas na een klik. De server kijkt altijd eerst alles opnieuw na.
 - D3 Gegevens op deze computer: Komen mijn briefs, plannen en rapporten op GitHub? Nee. Ze staan in data/ en config.json, en git negeert die.
 - D4 Board: Kan het bord mergen als een check faalt? Nee. Alleen als het rapport over de nieuwste commit gaat, alle checks slagen en er geen conflict is.
 - D9 Documenten: Waar komen de ADR's en designregels vandaan? Van de standaardbranch op GitHub: docs/adr/ en docs/design/, één bestand per besluit of regel.
