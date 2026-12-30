@@ -57,6 +57,8 @@ test('with an open pull request it refuses and names the ordinary way; one that 
   assert.throws(() => start('reviewer', { card: card(2) }, { ready: true }), /Pull request #5 is already open for A-2 · Two\. Start the reviewer in the ordinary way: node team\.mjs start reviewer p pr-5/);
   const closed = { ...card(2), pr: { ...card(2).pr, state: 'CLOSED' } };
   assert.equal(start('reviewer', { card: closed }, { ready: true }).title, 'Reviewer standing by (ticket 2)');
+  // Also when it is of another ticket of the bundle than the first.
+  assert.throws(() => start('reviewer', { cards: [1, 2].map((n) => ({ ...card(n), epic: 9 })) }, { ready: true }), /Pull request #5 is already open for A-2/);
 });
 
 test('only a reviewer stands by, and only for a ticket', () => {
@@ -133,16 +135,24 @@ test('the reviewer of a ticket: the newest that is not archived, and that of an 
   assert.equal(reviewerFor([card(3)], list), null);
   const two = [session('first', 'Review of PR #5'), session('fresh', 'Review of PR #5', { createdAt: 7 }), session('waits', 'Reviewer standing by (ticket 2)', { createdAt: 9 })];
   assert.equal(reviewerFor([card(2, two)], two)?.id, 'local_fresh');
+  // The reviewer of a pull request that is merged has nothing more to review.
+  const merged = card(2, two.slice(0, 2));
+  assert.equal(merged.reviewers.length, 2);
+  assert.equal(reviewerFor([{ ...merged, pr: { ...merged.pr, state: 'MERGED' } }], two.slice(0, 2)), null);
 });
 
 test('`start` with `ready`, and `start coder` with the session that stands by in the folder of the project', async (t) => {
   const closing = { closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 2, repository: { nameWithOwner: 'o/r' } }] } };
-  const b = await board(t, { start: { issues: [onGitHub(1), onGitHub(2)], prs: [pullOnGitHub(5, closing)] } });
+  const b = await board(t, { start: { issues: [onGitHub(1), onGitHub(2), onGitHub(3), onGitHub(9, { labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: [1, 3].map((number) => ({ number, repository: { nameWithOwner: 'o/r' } })) } })], prs: [pullOnGitHub(5, closing)] } });
   const run = async (...args) => {
     const r = JSON.parse((await promisify(execFile)(process.execPath, ['team.mjs', 'start', ...args], { cwd: b.dir, env: b.env })).stdout);
     return { title: r.title, text: r.then?.message ?? r.prompt };
   };
   assert.equal((await run('reviewer', 'p', '#1', 'ready')).title, STANDS_BY);
+  // A bundle, and the word in capitals.
+  const bundle = await run('reviewer', 'p', '#1', '#3', 'READY');
+  assert.equal(bundle.title, STANDS_BY);
+  for (const n of [1, 3]) assert.ok(bundle.text.includes(onGitHub(n).url), String(n));
   await assert.rejects(run('reviewer', 'p', '#2', 'ready'), /Pull request #5 is already open/);
   assert.equal((await run('reviewer', 'p', '#2')).title, 'Review of PR #5');
   const waits = (cwd) => writeFile(join(b.dir, 'sessions', 'local_r.json'), JSON.stringify({ sessionId: 'local_r', title: STANDS_BY, cwd, originCwd: cwd, createdAt: 1, lastActivityAt: 1 }));
@@ -158,6 +168,9 @@ test('the files of the lead, the coder and the reviewer name the same start sign
   for (const role of [coder, reviewer]) assert.ok(role.includes('`PR <number>, head <full commit>, round <n>`'));
   assert.ok(reviewer.includes('`Review of PR #<number>`'));
   assert.ok(lead.includes('node team.mjs start reviewer <project> <ticket> ready'));
+  // The board goes by the report: a doubt that is only in a message would not hold a merge.
+  assert.match(reviewer, /Not sure also means `wouldMerge` is `false`/);
+  assert.match(lead, /For a pull request of another role [^.]*`docs\/security\.md`\) you give the start sign yourself/);
   assert.match(coder, /^\*\*The start sign\.\*\*/m);
   assert.match(reviewer, /^\*\*Standing by\.\*\*/m);
 });
