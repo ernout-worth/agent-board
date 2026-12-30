@@ -67,7 +67,7 @@ test('turning on asks first: nothing is sent until OK, and Cancel sends nothing'
   const page = open();
   await click('auto', 'fix');
   assert.match(html, /data-auto-yes="fix"/);
-  assert.equal(focused, 'auto-fix-yes');
+  assert.equal(focused, 'auto-ask');
   await click('autoNo', 'fix');
   assert.doesNotMatch(html, /data-auto-yes/);
   assert.equal(focused, 'auto-fix');
@@ -153,4 +153,66 @@ test('the sentence about a change from outside has an OK that says "off" again t
 test('without that sentence there is no OK', () => {
   open();
   assert.doesNotMatch(html, /data-auto-ok/);
+});
+
+/** What the heads hold, and what stands in the panel under them. The heads are closed where the panel begins. */
+function parts() {
+  const [before, panel = ''] = html.split('<div class="switch-says">');
+  const heads = before.split('<div class="heads">')[1];
+  if (panel) assert.equal(heads.split('</div>').length, heads.split('<div').length + 1);
+  return { heads, panel };
+}
+
+test('the question stands under the column heads, for both switches, and one at a time', async () => {
+  open();
+  assert.equal(parts().panel, '');
+  for (const [which, other] of [['fix', 'merge'], ['merge', 'fix']]) {
+    await click('auto', which);
+    const { heads, panel } = parts();
+    assert.doesNotMatch(heads, /class="confirm"|data-auto-yes/);
+    assert.match(panel, new RegExp(`class="confirm" id="auto-ask" tabindex="-1"[^]*data-auto-yes="${which}"`));
+    assert.doesNotMatch(panel, new RegExp(`data-auto-yes="${other}"`));
+    // The button stays in the head, says that its question is open, and is not on.
+    assert.match(heads, new RegExp(`data-auto="${which}" aria-pressed="false" aria-expanded="true" aria-controls="auto-ask">`));
+    assert.match(heads, new RegExp(`data-auto="${other}" aria-pressed="false">`));
+  }
+});
+
+test('the sentence about a change from outside and the one about a failed click stand in the same place', async () => {
+  open(() => ({ ok: false, text: async () => 'It could not be saved.' }));
+  state.data.auto.notice = 'Auto-fix was turned off from outside.';
+  await click('auto', 'fix');
+  await click('autoYes', 'fix');
+  const { heads, panel } = parts();
+  assert.match(panel, /Auto-fix was turned off from outside\.[^]*id="auto-ok"[^]*It could not be saved\./);
+  assert.doesNotMatch(heads, /role="alert"|auto-ok/);
+});
+
+test('after opening the keyboard is on the question, and a second click sends nothing', async () => {
+  const page = open();
+  for (const which of ['fix', 'merge']) {
+    await click('auto', which);
+    assert.equal(focused, 'auto-ask');
+    focused = null;
+    await click('auto', which);
+    assert.equal(focused, 'auto-ask');
+  }
+  assert.deepEqual(page.sent, []);
+});
+
+test('Escape closes the question, gives the keyboard back to the switch and is used up', async () => {
+  const page = open();
+  const press = (key) => {
+    let used = false;
+    for (const listener of element('view').listeners.keydown) listener({ key, preventDefault: () => (used = true) });
+    return used;
+  };
+  assert.equal(press('Escape'), false);
+  await click('auto', 'merge');
+  assert.equal(press('Tab'), false);
+  assert.match(html, /data-auto-yes="merge"/);
+  assert.equal(press('Escape'), true);
+  assert.doesNotMatch(html, /data-auto-yes/);
+  assert.equal(focused, 'auto-merge');
+  assert.deepEqual(page.sent, []);
 });

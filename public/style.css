@@ -166,9 +166,15 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .switches button { padding: .15rem .6rem; text-align: left; }
 .switches button[aria-pressed="true"] { background: var(--button); border-color: var(--button); color: var(--button-ink); font-weight: 600; }
 .switches .later-word { font-size: .82rem; margin-top: -.2rem; }
-.switches .confirm, .switches .notice { margin: 0; }
-/* A question or a notice makes the head tall: then it scrolls away with the page instead of covering it. */
-.heads:has(.switches .confirm, .switches .notice) { position: static; }
+/* A switch whose question is open shows it, and is not on yet. */
+.switches button[aria-expanded="true"] { border-color: var(--amber-line); box-shadow: inset 0 0 0 1px var(--amber-line); }
+.switches button[aria-expanded="true"]::after { content: ' ▾'; }
+/* The question, and what the switches say, over the width of the board. The heads scroll away then, so they don't cover it. */
+.switch-says { display: grid; justify-items: start; gap: .5rem; margin-top: .75rem; }
+.switch-says .confirm { justify-self: stretch; }
+.switch-says p { margin: 0; max-width: 70ch; }
+.switch-says .actions { margin-top: .75rem; }
+.heads:has(+ .switch-says) { position: static; }
 /* A filter you use every day: buttons next to each other, the pressed one filled (docs/design/filters.md). */
 .bar-left { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; min-width: 0; max-width: 100%; }
 .seg { display: inline-flex; max-width: 100%; border: 1px solid var(--edge); border-radius: 7px; }
@@ -342,7 +348,6 @@ code { font: .87em/1.5 'Cascadia Mono', Consolas, monospace; }
   .col-head { padding: 0; }
   .col-head h2 button { width: auto; margin: 0; }
   .col-head .hint { display: none; }
-  .col-head:has(.switches .confirm, .switches .notice) { flex-basis: 100%; }
   .row { grid-template-columns: minmax(0, 1fr); }
   .is-empty { display: none; }
   .cell { min-height: 0; }

@@ -93,7 +93,17 @@ $('view').addEventListener('click', (e) => {
   if (auto && state.data.auto[auto].on) return turn(auto, false);
   Object.assign(switching, { asking: auto ?? null, error: null });
   render();
-  $(auto ? `auto-${auto}-yes` : `auto-${autoNo}`)?.focus();
+  $(auto ? 'auto-ask' : `auto-${autoNo}`)?.focus();
+});
+
+// Escape in the Board is "Cancel" while a question is open. It is used up, so it clears no filter too.
+$('view').addEventListener('keydown', (e) => {
+  const which = switching.asking;
+  if (e.key !== 'Escape' || !which || switching.busy) return;
+  e.preventDefault();
+  switching.asking = null;
+  render();
+  $(`auto-${which}`)?.focus();
 });
 
 // A lane folded while a filter is on stays folded at the next redraw. "toggle" doesn't bubble, so it is caught on the way down.
