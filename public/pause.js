@@ -1,4 +1,4 @@
-// Pause and play (src/pause.mjs): the button next to the name of the open project and on Overview, the line under the
+// Pause and play (src/pause.mjs): the icon in the tab of the open project, the button on Overview, the line under the
 // tabs, and the click. On pause nothing new starts, and only these buttons pause and play.
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
@@ -6,9 +6,19 @@ import { $, hooks, route, sinceText, state, SWITCH_NAMES } from './shared.js';
 
 export const pauseMarkHtml = (pause, now) => (pause?.paused ? markHtml('later', `On pause${pause.since ? ` since ${sinceText(pause.since, now)}` : ''}`) : '');
 
-/** `p` is { id, name, pause }. The name is for a screen reader: on Overview there is one button per project. */
+/** The button with its word, on Overview. `p` is { id, name, pause }. The name is for a screen reader: there is one button per project. */
 export const pauseButtonHtml = (p, id = 'pause') =>
   (p?.pause ? `<button type="button" class="quiet pause" id="${esc(id)}" data-pause="${esc(p.id)}" data-paused="${!p.pause.paused}">${p.pause.paused ? 'Play' : 'Pause'}<span class="visually-hidden"> ${esc(p.name)}</span></button>` : '');
+
+// The signs of a music player, in the colour of the tab: what they show is what a click does.
+const SIGNS = { Pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', Play: 'M8 5l11 7-11 7z' };
+
+/** The tab of the open project: its link and, next to it in the same box, the icon. A pause that is not known leaves the link alone. */
+export function pauseTabHtml(link, p) {
+  if (!p?.pause) return link;
+  const does = p.pause.paused ? 'Play' : 'Pause';
+  return `<span class="tab">${link}<button type="button" class="quiet pause" id="pause" data-pause="${esc(p.id)}" data-paused="${!p.pause.paused}" aria-label="${does} ${esc(p.name)}" title="${does}"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="${SIGNS[does]}"/></svg></button></span>`;
+}
 
 /** "Auto-fix waits too." with the names of what is on. */
 function waits(auto) {

@@ -247,7 +247,7 @@ They are saved per project in `data/<project>/auto-merge/switch.json`. Only the 
 
 ## Pause and play
 
-The button **Pause** next to the name of the open project, on every tab and per project on Overview, puts that project on pause; **Play** lets it go on. Neither asks a question first, nothing is asked of GitHub, and the switches stay as they were.
+The icon in the tab of the open project, right after its name (two bars while it plays), puts that project on pause; while it is on pause the icon is a triangle, **Play**, which lets it go on. Overview has a button **Pause** or **Play** per project. Neither asks a question first, nothing is asked of GitHub, and the switches stay as they were.
 
 - **From Pause on** nothing new starts. `node team.mjs start` refuses every role, `watch` hands out nothing of the project (it says so once and keeps running, and other projects go on), and auto-fix sends nothing back: a card that would go back stays in "Your review" and says it goes after Play. What an agent is doing at that moment it finishes.
 - **What goes on:** every click of yours, merging included, taking over a finished review report, and the clock that writes down the times. What you choose is kept and reaches the lead after Play, each choice once. "No lead has picked this up" does not show on pause, and its ten minutes count from Play.

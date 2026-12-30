@@ -88,8 +88,12 @@ button:disabled { opacity: .6; cursor: default; }
 .projects a[aria-current] { background: var(--ground); color: var(--ink); }
 .projects .bar-count { margin-left: .15rem; padding: 0 .5rem; border-radius: 1em; background: #f2b14a; color: #17242f; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .top :focus-visible { outline-color: #fff; }
-.projects .pause { align-self: center; padding: .1rem .6rem; margin-right: .25rem; color: var(--bar-ink); border-color: currentColor; font-size: .85rem; }
-.projects .pause:hover { background: transparent; color: #fff; }
+/* The open project with a known pause: its name and the icon share one box, so they read as one tab. */
+.projects .tab { display: flex; align-items: center; background: var(--ground); color: var(--ink); border-radius: 7px 7px 0 0; }
+.projects .tab a { padding-right: .2rem; }
+.projects .pause { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-right: .15rem; padding: 0; border: 0; color: inherit; }
+/* Inside the light box the white outline of the bar would not show. */
+.top .tab :focus-visible { outline-color: var(--link); outline-offset: -2px; }
 .pause-line { margin: .75rem 1.25rem 0; }
 .sync { display: flex; align-items: center; gap: .75rem; padding-bottom: .5rem; font-size: .87rem; }
 .sync .quiet { border-color: #52708a; }
