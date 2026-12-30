@@ -242,8 +242,8 @@ const clock = () => new Date().toTimeString().slice(0, 8);
 
 /**
  * Waits until it is its turn, runs `command` in `cwd` and gives the exit code to end with: that of the command, 75 when the
- * project is on pause and 76 when a newer run replaced it (then nothing began), 1 when the disk is too full. Its own lines go to `say`, never to the output of
- * the command. `signals` is where it hears that it has to stop.
+ * project is on pause and 76 when a newer run replaced it (then nothing began), 1 when the disk is too full. Its own
+ * lines go to `say`, never to the output of the command. `signals` is where it hears that it has to stop.
  */
 export async function takeTurn({ root, project, ticket, command, cwd, light = false, max = 1, session = null, say = (line) => console.error(line), every = 2000, stdio = 'inherit', signals = process, deps = {} }) {
   const { loadNow = load, processors = cores(), freeNow = freeOn, bornAt = bornOf, save = saveJson, timeNow = Date.now } = deps;

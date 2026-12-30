@@ -455,7 +455,7 @@ test('a record of before this ticket is read as before: who asked first, and nob
   assert.deepEqual(whoBegins(asked({ ...ran, project: 'q' }, { project: 'q' }, { project: 'p', ...old })), ['r1']);
 });
 
-test('a waiting run of before this ticket is left in its place, also next to one of the same ticket', async (t) => {
+test('a newer run waits for a run of before this ticket that asked first, and leaves it in the queue', async (t) => {
   const q = await queue(t);
   await left(q.root, 'older', { state: 'waits', pid: process.pid, askedAt: new Date(Date.now() - 1000).toISOString() });
   q.start('A-1', { project: 'q' });
