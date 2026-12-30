@@ -4,6 +4,7 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseMap } from '../public/map.js';
+import { ownText, splitTitle } from './board.mjs';
 import { readMap, readRepo } from './github.mjs';
 import { mapFile, mapOf } from './project.mjs';
 import { lastCommitOf, lookInGit } from './prototype-git.mjs';
@@ -314,4 +315,78 @@ export async function checkStories(root, project, given) {
 
   problems.push(...storiesProblems(data, { name, ports, folder: git.prefix, files, earlier, parts, issues }));
   return { file, problems, unchecked };
+}
+
+// How far each story is, for the tab Prototype. The board compares nothing itself: the tickets say it, or the architect.
+
+/** The stories a ticket names, on lines that start with `**Prototype:**`. Text between backticks is not a number. */
+export function storiesOfTicket(body) {
+  const lines = ownText(String(body ?? '')).split(/\r\n|\r|\n/).filter((l) => l.startsWith('**Prototype:**'));
+  return [...new Set(lines.flatMap((l) => l.replace(/`[^`]*`/g, ' ').match(/\bP[1-9]\d*\b/g) ?? []))];
+}
+
+const dropped = (issue) => issue.stateReason === 'NOT_PLANNED';
+
+/**
+ * How far one story is: { state: 'built' | 'board' | 'todo', tickets, seen, missing }. `issues` are those of the
+ * repository, no pull requests. Tickets that name the story count; without one the architect's `product` does.
+ * `seen` is where the architect saw a story that is built without a ticket, `missing` what a partly built one lacks.
+ */
+export function storyState(story, issues) {
+  const counted = issues.filter((i) => !dropped(i));
+  const named = counted.filter((i) => storiesOfTicket(i.body).includes(story.id));
+  const answer = (state, tickets, more = {}) => ({ state, tickets, seen: null, missing: null, ...more });
+  if (named.length) return answer(named.some((i) => i.state === 'OPEN') ? 'board' : 'built', named);
+  const { product } = story;
+  const theirs = counted.filter((i) => product.tickets.includes(i.number));
+  if (theirs.some((i) => i.state === 'OPEN')) return answer('board', theirs);
+  if (product.state === 'all') return answer('built', theirs, { seen: theirs.length ? null : product.where || null });
+  return answer('todo', theirs, { missing: product.state === 'part' ? product.note : null });
+}
+
+const ticketOf = (i) => {
+  const { key, name } = splitTitle(i.title);
+  return { number: i.number, key, name, url: i.url, open: i.state === 'OPEN' };
+};
+
+/** What this computer has of the prototype of a project: its folder and the stories. Null for a project without one. */
+export async function readPrototype(root, project) {
+  if (!project.prototype) return null;
+  const folder = project.dir && join(project.dir, project.prototype);
+  const there = Boolean(folder && (await stat(folder).catch(() => null))?.isDirectory());
+  return { folder: project.prototype, dir: project.dir ?? null, there, read: await readStories(root, project.id) };
+}
+
+/**
+ * What the page gets for the tab: what `readPrototype` found, with how far each story is. With `unread` GitHub could
+ * not be read: nothing is said about what is built, and nothing is counted.
+ */
+export function prototypeView(found, { issues = [], unread = false } = {}) {
+  if (!found) return null;
+  const { read, ...rest } = found;
+  const stories = read?.stories;
+  const view = { ...rest, unread, note: read?.note ?? null, epics: null, gone: [], built: null, total: null };
+  if (!stories) return view;
+  const of = (story) => {
+    const { id, title, does, where, files, part } = story;
+    const state = unread ? { state: null, tickets: [], seen: null, missing: null } : storyState(story, issues);
+    return { id, title, does, where, files, part, ...state, tickets: state.tickets.map(ticketOf) };
+  };
+  const count = (list) => (unread ? null : list.filter((s) => s.state === 'built').length);
+  const epics = stories.epics.map((e) => {
+    const live = e.stories.filter((s) => !s.gone).map(of);
+    return { name: e.name, about: e.about, stories: live, built: count(live), total: live.length };
+  });
+  const all = epics.flatMap((e) => e.stories);
+  return {
+    ...view,
+    commit: stories.commit,
+    createdAt: stories.createdAt,
+    start: stories.start,
+    unseen: stories.note,
+    epics,
+    gone: stories.epics.flatMap((e) => e.stories.filter((s) => s.gone).map(of)),
+    built: count(all),
+    total: all.length,
+  };
 }
