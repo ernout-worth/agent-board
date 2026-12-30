@@ -141,6 +141,19 @@ function marksOf(map, c) {
 /** For every part, the choice as if it were the marked one: what the drawing looks like while you point at it. */
 const pointingOf = (map) => new Map(map.parts.map((p) => [p.slug, marksOf(map, { marked: p })]));
 
+/**
+ * The map with only the lines that a view draws: what pointing goes by in a view that keeps its own lines. `asked` is
+ * the line shown with "Show": it is drawn also where the view would leave it out.
+ */
+const onlyDrawn = (map, places, draws, asked) => ({
+  ...map,
+  links: places.roads.flatMap((road) => {
+    const own = draws(road);
+    if (own) return own.links ?? road.links;
+    return road.links.filter((link) => link === asked);
+  }),
+});
+
 /** The slugs of the parts that `test` holds for, as one attribute. */
 const slugsWhere = (points, test) => [...points].filter(([, marks]) => test(marks)).map(([slug]) => slug).join(' ');
 
@@ -175,26 +188,28 @@ export function linesLook(places, { line: draws, whole, only }, marks, points, a
   };
 }
 
-/** What the line above the drawing says of the part you point at. */
-function pointSays(part, marks) {
+/** What the line above the drawing says of the part you point at. `own`: the number counts only the lines of this view. */
+function pointSays(part, marks, own) {
   const n = marks.near.size;
-  return `${part.name} talks to ${n ? many(n, 'part') : 'no other part'} · click to put it in the middle`;
+  return `${part.name} talks to ${n ? many(n, 'part') : 'no other part'}${own ? ' in this view' : ''} · click to put it in the middle`;
 }
 
 /** What the drawing says about one part. It names every part it has a line with. */
-function looksOf(map, c, modules, frames, marks, says, points, whole) {
+function looksOf(map, c, modules, frames, marks, says, points, all, whole) {
+  // A view that keeps its own lines counts fewer than the map has.
+  const own = points !== all;
   const bySlug = new Map(map.parts.map((p) => [p.slug, p]));
   return (slug) => {
     const p = bySlug.get(slug);
     const [kind, kindWords] = kindOf(p, modules, frames);
-    // The parts pointing counts: for a frame also those that what it holds has a line with.
-    const talks = map.parts.filter((o) => points.get(slug).near.has(o.slug)).map((o) => o.name);
+    // Every part it has a line with, also one this view leaves out: for a frame also those that what it holds has one with.
+    const talks = map.parts.filter((o) => all.get(slug).near.has(o.slug)).map((o) => o.name);
     const about = c.plain(firstSentence(p.about));
     const mark = marks?.mark(slug) ?? '';
     const where = (value) => slugsWhere(points, (m) => m.mark(slug) === value);
     return {
       kind, kindWords, name: p.name, id: `part-${slug}`, marked: p === c.marked, mark, note: says?.(slug),
-      inside: whole, point: { near: where('near'), calm: where('calm'), says: pointSays(p, points.get(slug)) },
+      inside: whole, point: { near: where('near'), calm: where('calm'), says: pointSays(p, points.get(slug), own) },
       about, aboutText: about.replace(/<[^>]+>/g, ''), talks: talks.length ? `Talks to: ${talks.join(', ')}` : 'Talks to no other part',
     };
   };
@@ -286,8 +301,10 @@ function viewHtml(map, c) {
     : asked ? linePanelHtml(map, c, asked) : view.idle ?? '';
   let body = view.list;
   if (!body) {
-    const points = pointingOf(map);
-    body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, shown, view.says, points, view.whole), line: linesLook(places, view, shown, points, asked) });
+    const all = pointingOf(map);
+    // "Where is the work?" draws no lines at all, so there pointing still goes by the lines of the map.
+    const points = view.whole || view.bare ? all : pointingOf(onlyDrawn(map, places, view.line, asked));
+    body = drawingHtml(places, { name: c.name, part: looksOf(map, c, modules, places.frames, shown, view.says, points, all, view.whole), line: linesLook(places, view, shown, points, asked) });
   }
   // Narrow, the places or the parts with work come first, and the other parts in a fold, in place of the list of all.
   const narrow = view.other && panel === view.idle;

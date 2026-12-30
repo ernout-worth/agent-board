@@ -131,7 +131,10 @@ async function feedbackAct(n, path, body, focus) {
     }
     // Not when you went on to something else while it was saved, such as the reason on another row.
     const now = document.activeElement;
-    if (!now || now === document.body || `#${now.id}` === focus) $('view').querySelector(focus)?.focus();
+    if (!now || now === document.body || `#${now.id}` === focus) {
+      $('view').querySelector(focus)?.focus();
+      if (refused) showRefusal();
+    }
     return;
   }
   // Not when you have gone on to something else in the meantime.
@@ -140,9 +143,10 @@ async function feedbackAct(n, path, body, focus) {
   const pressed = refused && control ? $(control) : null;
   if (pressed) pressed.focus();
   else backTo(n, was);
-  // On a small screen the message under the buttons can fall just outside.
-  if (refused) $('view').querySelector('.in-row > .notice')?.scrollIntoView({ block: 'nearest' });
+  if (refused) showRefusal();
 }
+/** On a small screen the message under the buttons can fall just outside. */
+const showRefusal = () => $('view').querySelector('.in-row > .notice')?.scrollIntoView({ block: 'nearest' });
 $('view').addEventListener('click', (e) => {
   if (e.target.closest('[data-in-add]')) return openAdd();
   const kind = e.target.closest('[data-in-kind]');

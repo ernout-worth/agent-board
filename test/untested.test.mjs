@@ -1,7 +1,7 @@
 // `npm run untested`, on a small invented project.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -68,7 +68,12 @@ const lines = (list) => list.map((l) => l.line);
  */
 async function ownTmp(t) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'untested-project-tmp-')));
-  t.after(() => removeTempDir(dir));
+  t.after(async () => {
+    // A test that fails can leave a locked folder behind, which nothing can be removed from.
+    const inside = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => []);
+    for (const path of [dir, ...inside.filter((e) => e.isDirectory()).map((e) => join(e.parentPath, e.name))]) chmodSync(path, 0o700);
+    await removeTempDir(dir);
+  });
   return { env: { TMPDIR: dir, TEMP: dir, TMP: dir }, copies: () => readdirSync(dir).filter((n) => n.startsWith('untested-')) };
 }
 
@@ -281,4 +286,48 @@ test('limit', () => { if (!existsSync(${JSON.stringify(told)})) writeFileSync(${
 ` });
   await untested({ dir, base: 'main', jobs: 1 });
   assert.match(await readFile(told, 'utf8'), /--test-timeout=300000/);
+});
+
+// Folders without the right to write: Windows has none of that kind, and root may do anything.
+const noLocks = process.platform === 'win32' || process.getuid?.() === 0;
+
+test('a copy with a folder in it that a test left read-only is removed', { timeout: 110_000, skip: noLocks }, async (t) => {
+  const locks = `import { chmodSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import '../src/shop.mjs';
+test('leaves a locked folder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'locked-'));
+  mkdirSync(join(dir, 'inside'));
+  chmodSync(dir, 0o500);
+});
+`;
+  const dir = await project(t, { 'test/locks.test.mjs': locks });
+  const tmp = await ownTmp(t);
+  const env = { ...process.env, ...tmp.env };
+  delete env.NODE_TEST_CONTEXT;
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('./untested.mjs', import.meta.url))], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  assert.doesNotMatch(out, /could not be removed/);
+  assert.deepEqual(tmp.copies(), []);
+});
+
+test('a copy that can’t be removed still gives the whole summary, ends as usual, and names the folder that stayed', { timeout: 110_000, skip: noLocks }, async (t) => {
+  const dir = await project(t);
+  const tmp = await ownTmp(t);
+  // A test locks the folder around the copy, which the command does not touch: so the copy can't be taken out of it.
+  await write(dir, { 'test/locks.test.mjs': `import { chmodSync } from 'node:fs';
+import { test } from 'node:test';
+import '../src/shop.mjs';
+test('locks', () => chmodSync(${JSON.stringify(tmp.env.TMPDIR)}, 0o500));
+` });
+  const env = { ...process.env, ...tmp.env };
+  delete env.NODE_TEST_CONTEXT;
+  // It throws when the command ends with another code than 0.
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('./untested.mjs', import.meta.url))], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  assert.match(out, /changed lines of code: \d+ noticed/);
+  assert.match(out, /src\/shop\.mjs:3 {2}if \(n > 10\) sum -= 1;/);
+  const [left] = tmp.copies();
+  assert.ok(left && out.includes(join(tmp.env.TMPDIR, left)), out);
+  assert.match(out, /You can remove it yourself\./);
 });
