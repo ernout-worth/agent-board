@@ -525,7 +525,8 @@ test('when something is missing the view says which: no prototype, no stories, n
   assert.equal(prototypeView(null), null);
   const base = { folder: 'prototype', dir: '/shop', there: false };
   const none = prototypeView({ ...base, read: null });
-  assert.deepEqual(none, { ...base, unread: false, note: null, epics: null, gone: [], built: null, total: null });
+  assert.deepEqual(none, { ...base, unread: false, asOf: null, version: null, note: null, epics: null, gone: [], built: null, total: null });
+  assert.deepEqual([prototypeView(found(file()), { asOf: 5 }).asOf, prototypeView(found(file())).version], [5, 2]);
   const broken = prototypeView({ ...base, read: { n: null, stories: null, note: 'No version is right.' } });
   assert.deepEqual([broken.note, broken.epics], ['No version is right.', null]);
   const older = prototypeView(found(file(), '3.json is not right.'));

@@ -359,13 +359,14 @@ export async function readPrototype(root, project) {
 
 /**
  * What the page gets for the tab: what `readPrototype` found, with how far each story is. With `unread` GitHub could
- * not be read: nothing is said about what is built, and nothing is counted.
+ * not be read: nothing is said about what is built, and nothing is counted. `asOf` is when the tickets were read, given
+ * when that reading is older than it should be: the numbers then stand with that time.
  */
-export function prototypeView(found, { issues = [], unread = false } = {}) {
+export function prototypeView(found, { issues = [], unread = false, asOf = null } = {}) {
   if (!found) return null;
   const { read, ...rest } = found;
   const stories = read?.stories;
-  const view = { ...rest, unread, note: read?.note ?? null, epics: null, gone: [], built: null, total: null };
+  const view = { ...rest, unread, asOf, version: read?.n ?? null, note: read?.note ?? null, epics: null, gone: [], built: null, total: null };
   if (!stories) return view;
   const of = (story) => {
     const { id, title, does, where, files, part } = story;
