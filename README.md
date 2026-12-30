@@ -277,6 +277,7 @@ The icon in the tab of the open project, right after its name (two bars while it
 - **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up).
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
 - **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
+- **Attempts of auto-fix that failed:** `data/<project>/auto-fix-stuck.json`, per pull request why the last try made no request (`unread` or `failed`). The board writes it itself.
 - **Pause and play:** `data/<project>/auto-merge/pause.json`, the notes of the agents that wait in `data/<project>/waiting-for-play/`, and the Play the lead has taken in `data/<project>/play-taken.json`. See [Pause and play](#pause-and-play).
 - **Minor findings with their own ticket:** `data/<project>/own-tickets/`. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
@@ -381,7 +382,7 @@ says how many are set up and where each point stands. What is really there alway
 node team.mjs setup <project> <point> yes|later|no|open
 ```
 
-saves your answer, and `open` takes it away. It saves only the answer: it turns no role on and changes no folder. The answers stay on this computer, in `data/<project>/setup/<point>.json`.
+saves your answer, and `open` takes it away. It saves only the answer: it turns no role on and changes no folder. The other way round, `node team.mjs role <project> <role> off` turns an earlier `yes` for that role into a `no`, so it no longer stands as agreed and not there yet. The answers stay on this computer, in `data/<project>/setup/<point>.json`.
 
 A new role, setting of a project, document or folder in `data/` needs a point in the list, or a row in its second table with why it is never asked. `test/setup-points.test.mjs` fails until it has one.
 

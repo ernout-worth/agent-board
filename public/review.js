@@ -48,7 +48,8 @@ export const securityPicksOf = (report, current) => (current ? (report?.findings
 
 /**
  * What the writers of the reports advise to fix now, as a fix request takes it: the numbers of the findings in each report, and the conflict.
- * The one place that chooses this, for "Fix recommended" and for fixing without a click (AB-90). Never a finding that is solved or left, and never
+ * This chooses for "Fix recommended". Auto-fix chooses for itself, in `pointsNow` of src/auto-fix.mjs, because there an important finding goes
+ * back whatever its advice says, and an answered question can make a finding one to fix. Never a finding that is solved or left, and never
  * a question with answers: that stays the user's. `count` is 0 when nothing is advised, also with reports from before the advice.
  * `important` says one of the points is important.
  */
