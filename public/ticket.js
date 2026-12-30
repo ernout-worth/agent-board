@@ -384,9 +384,10 @@ export function ticketHtml(current, d, r) {
       ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
       ${card.stars ? `<p>${starsHtml(card.stars)}</p>` : ''}
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
+      ${mergedByBoardHtml(card)}
     </header>
     ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
-    ${mergedByBoardHtml(card)}${autoLineHtml(card)}${ownLineHtml(card)}
+    ${autoLineHtml(card)}${ownLineHtml(card)}
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
   // In a review, "My review is done" that is said already stands with the buttons, not once more under Details.
   const own = justMerged.has(pr?.url) || (review && card.fix?.kind === 'reviewed') ? '' : reviewedHtml(card);
