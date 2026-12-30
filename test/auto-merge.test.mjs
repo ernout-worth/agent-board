@@ -609,7 +609,7 @@ test('a line "Large" counts in any notation unless it says no, next to the line 
 
 test('the old line for many files is large and not sensitive, with any other word it stays sensitive', () => {
   for (const old of [OLD_LINE, '**Sensitive:** yes, it touches many files.', 'Sensitive: YES - touches many files', '**Sensitive:** yes (touches many files)']) assert.deepEqual(flags(old), ['no', true], old);
-  for (const more of ['**Sensitive:** yes, touches many files and sign-in', '**Sensitive:** yes, sign-in, touches many files', `${OLD_LINE}\n**Sensitive:** yes, sign-in`]) assert.equal(flags(more)[0], 'yes', more);
+  for (const more of ['**Sensitive:** yes, touches many files and sign-in', '**Sensitive:** yes, sign-in, touches many files', `${OLD_LINE}\n**Sensitive:** yes, sign-in`, `${OLD_LINE} <admin>`, `${OLD_LINE} <!-- and sign-in -->`]) assert.equal(flags(more)[0], 'yes', more);
   // In a comment it is not the line of the team, and next to a line that is unclear nothing is clear.
   assert.deepEqual(flags(`<!-- x\n${OLD_LINE}\n-->`), [null, true]);
   assert.deepEqual(flags(`${OLD_LINE}\n**Sensitive:** maybe`), [null, true]);
@@ -759,4 +759,11 @@ test('`status` goes by the memory too', async (t) => {
   await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
   await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'sensitive.json'), '{"1":{"sensitive":""}}');
   assert.match(await status(), /security/i);
+});
+
+test('an issue for a brief shows nothing about sensitive work, and is not counted', () => {
+  const b = (bodies) => buildBoard({ repo: 'example/demo', issues: [anyIssue(1, 'A-1 · One', { body: bodies }), anyIssue(2, 'Think it through', { labels: ['brief'], body: '' })], prs: [], sessions: [], reports: {} });
+  const marks = (board) => [board.noneSays, board.cards.map((c) => [c.column, Boolean(c.sensitiveUnsaid), Boolean(c.unsaidMark)])];
+  assert.deepEqual(marks(b('Nothing.')), [1, [['ready', true, false], ['brief', false, false]]]);
+  assert.deepEqual(marks(b('**Sensitive:** no')), [0, [['ready', false, false], ['brief', false, false]]]);
 });

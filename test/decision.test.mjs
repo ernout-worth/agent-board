@@ -229,13 +229,14 @@ test('a row on Home and Overview has the words after the number, each ticket of 
   const { flagWordsHtml, rowNameHtml, waitingReviewHtml } = await import('../public/decision.js');
   const { cardRowHtml, laterRowHtml } = await import('../public/waiting.js');
   const c = { id: '1', number: 1, key: 'A-1', name: 'One', sensitive: true, together: [{ id: '2', number: 2, key: 'A-2', name: 'Two', large: true, unsaidMark: true }], waitsOn: [], reviewAnswers: [], pr: null, report: null, advisedWait: { reason: 'x', ref: 'A-3' } };
-  const named = '<span class="key">A-1<span class="flags"> · Sensitive</span></span> One, <span class="key">A-2<span class="flags"> · Large</span></span> Two';
+  const named = '<span class="key">A-1<span class="flags"> · Sensitive</span></span> One, <span class="key">A-2<span class="flags"> · Large</span></span> Two <span class="tag later">Not clear if sensitive</span>';
   assert.equal(rowNameHtml(c), named);
   assert.ok(cardRowHtml('demo', c).includes(named));
   assert.ok(laterRowHtml(c, '#x').includes(named));
   const row = waitingReviewHtml(c, '#x');
   assert.ok(row.includes(named));
-  assert.match(row, /Not clear if sensitive/);
+  // Once per ticket that doesn't say it.
+  assert.equal(row.split('Not clear if sensitive').length, 2);
   assert.equal(flagWordsHtml({ sensitive: false }), '');
   assert.equal(rowNameHtml({ number: 4, name: 'No key', large: true, together: [] }), 'No key<span class="flags"> · Large</span>');
 });
@@ -244,4 +245,14 @@ test('a ticket without a key has the words on Home too', async () => {
   const { teamHtml } = await import('../public/home-blocks.js');
   const card = { id: '7', number: 7, name: 'No key', large: true, column: 'building', sessions: [], waitsOn: [], turn: { who: 'coder', line: 'building', since: null } };
   assert.match(teamHtml({ id: 'demo', cards: [card], briefs: [], choices: [], chats: [], sessionsRead: true }), /<span class="key">#7<span class="flags"> · Large<\/span><\/span> No key/);
+});
+
+test('the rows of Home without a key, and the line "Now" of a brief, say it too', async () => {
+  const { teamHtml } = await import('../public/home-blocks.js');
+  const { nowHtml } = await import('../public/brief-now.js');
+  const card = { id: '7', number: 7, key: 'A-7', name: 'Seven', sensitive: true, unsaidMark: true, column: 'review', sessions: [], waitsOn: [], reviewAnswers: [], turn: { who: 'you', line: 'review', since: null } };
+  const bare = { ...card, id: '8', number: 8, key: null, column: 'building', turn: { who: 'coder', line: 'building', since: null } };
+  assert.match(teamHtml({ id: 'demo', cards: [bare], briefs: [], choices: [], chats: [], sessionsRead: true }), /#8<span class="flags"> · Sensitive<\/span><\/span> Seven <span class="tag later">Not clear if sensitive<\/span>/);
+  const d = { id: 'demo', cards: [{ ...card, epic: 9 }], epics: [{ number: 9, name: 'Sign-in', state: 'OPEN', groups: [{ title: '', items: [{ number: 7 }] }] }], briefs: [], chats: [], choices: [] };
+  assert.match(nowHtml({ slug: 'x', name: 'X', status: 'approved', epic: 9, body: '', answers: [] }, d), />A-7<span class="flags"> · Sensitive<\/span><\/a> <span class="tag later">Not clear if sensitive<\/span>/);
 });

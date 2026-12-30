@@ -379,9 +379,10 @@ export function createSensitive({ root, demo = false }) {
     const file = demo ? { saved: {}, unread: null } : await readSensitive(root, id);
     const tickets = remember(file.saved, said);
     for (const [n, t] of Object.entries(known.get(id) ?? {})) tickets[n] = { ...t, ...tickets[n] };
-    known.set(id, remember(known.get(id) ?? {}, said));
-    let { unread } = file;
     const takeOver = Array.isArray(file.saved);
+    // All of it, also what only the file held: it stays when the file goes away. A list not taken over yet is left out.
+    known.set(id, takeOver && !said ? known.get(id) ?? {} : tickets);
+    let { unread } = file;
     if (!demo && !unread && !(takeOver && !said) && (takeOver || JSON.stringify(tickets) !== JSON.stringify(file.saved))) {
       try {
         await mkdir(dirOf(root, id), { recursive: true });

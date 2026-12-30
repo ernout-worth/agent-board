@@ -1,6 +1,6 @@
 // What happens with a brief now and who has the turn: one list of rules, the first that fits, for the line "Now" at the
 // top of an opened brief and for the few words in its folded row on Home. Text in, text out, so a test can read it.
-import { briefState, briefWaitsForUser, epicTickets, unreadOf, waitsLater } from './decision.js';
+import { briefState, briefWaitsForUser, epicTickets, flagWordsHtml, unreadOf, unsaidAfterHtml, waitsLater } from './decision.js';
 import { esc } from './markdown.js';
 import { ago, href, refOf } from './shared.js';
 
@@ -59,7 +59,7 @@ export function nowOf(brief, d) {
 export function nowHtml(brief, d, scope = '') {
   const now = nowOf(brief, d);
   const to = now.questions ? ` <button type="button" class="linklike" data-brief-goto="${esc(`${scope}open-${brief.slug}`)}">To the questions</button>` : '';
-  const keys = now.review.map((c) => `<a href="${esc(href({ project: d.id, view: 'home', item: c.id }))}">${esc(refOf(c))}</a>`).join(' · ');
+  const keys = now.review.map((c) => `<a href="${esc(href({ project: d.id, view: 'home', item: c.id }))}">${esc(refOf(c))}${flagWordsHtml(c)}</a>${unsaidAfterHtml(c)}`).join(' · ');
   const more = [now.progress, now.since ? ago(now.since) : ''].filter(Boolean).join(' · ');
   const cls = { you: 'is-you', team: 'is-team', none: 'is-none' }[now.mark];
   return `<p class="brief-now ${cls}"><span class="lbl">Now</span><span><strong>${esc(now.text)}</strong>${keys ? ` ${keys}` : ''}${to}${more ? ` <span class="muted">· ${esc(more)}</span>` : ''}</span></p>`;

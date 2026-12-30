@@ -190,6 +190,11 @@ test('the memory of sensitive tickets only grows, also when the file is gone whi
   assert.deepEqual((await see('p', [[2, yes()]])).tickets, three);
   assert.deepEqual(await readSensitive(root, 'p'), { saved: three, unread: null });
   assert.deepEqual((await see('q', [])).tickets, {});
+  // What only the file held stays too, also when the board never saw the ticket say it.
+  await writeFile(join(root, 'data', 'p', 'auto-merge', 'sensitive.json'), '{"9":{"sensitive":"payments"}}');
+  await see('p', []);
+  await rm(join(root, 'data', 'p', 'auto-merge', 'sensitive.json'));
+  assert.deepEqual((await see('p', [])).tickets[9], { sensitive: 'payments' });
 });
 
 test('work that needs a switch waits its turn, and is not done with the switch off', async (t) => {

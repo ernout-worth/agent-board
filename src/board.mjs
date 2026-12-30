@@ -227,8 +227,8 @@ function linesAbout(body, word) {
 
 const saysNo = (x) => /^no *(?:[.,;(]|$)/i.test(x.value);
 const saysYes = (x) => /^yes\b/i.test(x.value);
-/** The line of before "Large": a yes whose whole reason is that it touches many files. */
-const oldLarge = (x) => /^yes[\s,;:.(—–-]*(?:it +)?touches +many +files[\s.)]*$/i.test(x.value);
+/** The line of before "Large": a yes whose whole reason is that it touches many files, also as written: a tag counts as a word. */
+const oldLarge = (x) => /^yes[\s,;:.(—–-]*(?:it +)?touches +many +files[\s.)]*$/i.test(x.value) && /^(?:it +)?touches +many +files$/i.test(x.why);
 
 /**
  * What a ticket says in its lines "Sensitive" and "Large":
@@ -412,7 +412,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         ...(prSensitive && { prSensitive }),
         ...(prLarge && { prLarge }),
         // Only an open ticket can still say it.
-        ...(issue.state === 'OPEN' && !flags.sensitive && says.get(issue.number).sensitive === null && { sensitiveUnsaid: true }),
+        ...(issue.state === 'OPEN' && column !== 'brief' && !flags.sensitive && says.get(issue.number).sensitive === null && { sensitiveUnsaid: true }),
         ...doubtsOf(pr),
         ...(securityReview && { securityReview }),
         // Only on a project with modules on its map.
@@ -479,7 +479,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
 
   dropRequestCards(cards);
   // When no open ticket says whether it is sensitive, the board says that once and the cards have no mark.
-  const open = cards.filter((c) => c.number != null && c.column !== 'done' && !c.closedOpenPr);
+  const open = cards.filter((c) => c.number != null && !['done', 'brief'].includes(c.column) && !c.closedOpenPr);
   const noneSays = open.length && open.every((c) => c.sensitiveUnsaid) ? open.length : 0;
   for (const c of cards) if (c.sensitiveUnsaid && !noneSays) c.unsaidMark = true;
   holdTogether(cards, startKeysOf);
