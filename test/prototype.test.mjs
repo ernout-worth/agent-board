@@ -520,3 +520,14 @@ test('what this computer has of a prototype: its folder, whether it is there, an
   await mkdir(join(root, 'prototype'), { recursive: true });
   assert.equal((await readPrototype(root, project)).there, true);
 });
+
+test('when something is missing the view says which: no prototype, no stories, no version that is right, an older one', () => {
+  assert.equal(prototypeView(null), null);
+  const base = { folder: 'prototype', dir: '/shop', there: false };
+  const none = prototypeView({ ...base, read: null });
+  assert.deepEqual(none, { ...base, unread: false, note: null, epics: null, gone: [], built: null, total: null });
+  const broken = prototypeView({ ...base, read: { n: null, stories: null, note: 'No version is right.' } });
+  assert.deepEqual([broken.note, broken.epics], ['No version is right.', null]);
+  const older = prototypeView(found(file(), '3.json is not right.'));
+  assert.deepEqual([older.note, older.epics.length], ['3.json is not right.', 1]);
+});
