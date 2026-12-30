@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from './free-port.mjs';
 import { boardViewHtml } from '../public/board-view.js';
 import { buildBoard } from '../src/board.mjs';
-import { MAX_REPORT, takeReports } from '../src/found-reports.mjs';
+import { MAX_REPORT, proveReports, takeReports } from '../src/found-reports.mjs';
 import { atWork, QUIET_AFTER, readReports, readSessions } from '../src/local.mjs';
 import { buildWithReports } from '../src/project.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -310,6 +310,25 @@ test('a pull request of two tickets: the builder of either one is its builder', 
   const taken = await takeReports({ root: w.root, id: 'p', cards, sessions: reviewSessions, partsOf: () => [] });
   assert.match(taken.atReview[5].review.why, /started by the one that builds/);
   assert.equal(await exists(w.own()), false);
+});
+
+test('an older note is not renewed over the note of a report that was taken meanwhile', async (t) => {
+  const w = await world(t);
+  await w.session('rev', 'Review of PR #9');
+  await w.put('rev', report());
+  const { found } = await w.read();
+  const cards = [{ pr: PR, sessions: [], report: report() }];
+  const prove = () => proveReports({ root: w.root, id: 'p', cards, notes: { review: { 5: { headSha: HEAD, createdAt: report().createdAt } } }, sessions: found.folderSessions, partsOf: () => [], renew: true });
+  // What this reading holds is the older report. On disk there is a newer one by now, with its own note.
+  const newer = { headSha: HEAD, createdAt: '2026-06-03T10:00:00Z', digest: 'invented', session: 'local_other' };
+  await mkdir(join(w.boards, 'found'), { recursive: true });
+  await writeFile(join(w.boards, 'found', '5.json'), JSON.stringify(newer));
+  await w.keep(report({ createdAt: newer.createdAt }));
+  await prove();
+  assert.deepEqual([await json(join(w.boards, 'found', '5.json')), cards[0].reportProof], [newer, undefined]);
+  await w.keep(report());
+  await prove();
+  assert.deepEqual([(await json(join(w.boards, 'found', '5.json'))).session, cards[0].reportProof], ['local_rev', {}]);
 });
 
 test('through the board that takes reports over, the modules, plans, answers, approvals and unread sessions still arrive', async (t) => {

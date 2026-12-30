@@ -249,8 +249,14 @@ async function renewed({ root, id, pr, builders, parts, report, note, security, 
     const got = await readFound(s.cwd, ['data', id, 'reviews', nameOf(pr.number, security)], s.createdAt, now);
     if (!got?.report || !same(got.report, report)) continue;
     const next = noteOf(report, s);
-    await saveJson(join(root, 'data', id, 'reviews', 'found', nameOf(pr.number, security)), next);
-    return next;
+    const dir = join(root, 'data', id, 'reviews');
+    const file = join(dir, nameOf(pr.number, security));
+    // In the line of `look`: another reader may have taken a newer report meanwhile, and its note stays.
+    return inTurn(file, async () => {
+      if (!same(await readOwn(file), report)) return null;
+      await saveJson(join(dir, 'found', nameOf(pr.number, security)), next);
+      return next;
+    });
   }
   return null;
 }
