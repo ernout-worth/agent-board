@@ -156,7 +156,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D69 Board: Is een conflict een punt dat je kunt laten fixen? Ja, vanzelf, en aangevinkt. Het komt niet in het rapport van de reviewer en telt niet mee bij de open punten, en het bord lost zelf niets op.
 - D26 Server van het bord: Verandert mijn antwoord op een vraag na een review het rapport? Nee. Je antwoord staat apart op deze computer. Het rapport blijft geldig, en er gaat niets naar GitHub.
 - D27 Board: Houdt een vraag zonder antwoord het samenvoegen tegen? Nee. Het bord zegt dat er nog een vraag open staat, maar de knop blijft aan.
-- D28 Team: Moet ik een vraag in een tweede ronde opnieuw beantwoorden? Nee. Je antwoord hoort bij de pull request en de vraag; de nieuwe reviewer krijgt het mee en vraagt het niet opnieuw.
+- D28 Team: Moet ik een vraag in een tweede ronde opnieuw beantwoorden? Nee. Je antwoord hoort bij de pull request en de vraag; de reviewer krijgt het mee en vraagt het niet opnieuw.
 - D29 Team: Wat doet de lead met een antwoord voor later? Hij maakt er één ticket van in de repository van het project en zegt welk. Aan de pull request verandert niets.
 - D30 Server van het bord: Gaat mijn verzoek naar GitHub? Alleen als de repository van het project besloten is: dan wordt het een issue daar. Bij een openbare repository blijft het op deze computer.
 - D31 Home en Specs: Verdwijnt een besluit als ik het intrek? Nee. Het staat daarna onder Ingetrokken, met de datum en je reden.

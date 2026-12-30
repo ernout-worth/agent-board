@@ -3,7 +3,7 @@ import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
 import { autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
-import { cutTitle, isFor, titleOf } from './session-titles.mjs';
+import { cutTitle, isFor, roleOf, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
 import { NO_KIND, WINDOW } from './review-stats.mjs';
@@ -119,9 +119,45 @@ function publicCheckLine({ role, boardDir, isPrivate }) {
   return [`${why}. ${role === 'coder' ? `Before you open the pull request, do ${check} on its title and its text.` : `While you write, keep to ${check}: in every ticket and in the text of a pull request.`}`];
 }
 
+/**
+ * The session that reviews these tickets, or null: the reviewer of their open pull request, or else the one that stands by.
+ * Of more than one it is the newest, because the board takes a report only from that one.
+ */
+export function reviewerFor(tickets, sessions) {
+  const newest = (list) => list.filter((s) => !s.isArchived).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+  const numbers = tickets.map((c) => c.number);
+  return newest(tickets.flatMap((c) => (c.pr?.state === 'OPEN' ? c.reviewers ?? [] : []))) ?? newest(sessions.filter((s) => numbers.includes(roleOf(s).about?.ticket)));
+}
+
+/** The brief of a reviewer who starts together with the coder. What it needs for the report comes from `start reviewer` once there is a pull request. */
+function standByLines({ project, boardDir, tickets }) {
+  const open = tickets.find((c) => c.pr?.state === 'OPEN');
+  if (open) throw new Error(`Pull request #${open.pr.number} is already open for ${keyed(open)}. Start the reviewer in the ordinary way: node team.mjs start reviewer ${project.id} pr-${open.pr.number}`);
+  return [
+    ...tickets.map((c) => `Ticket: ${c.url} (${keyed(c)})`),
+    '',
+    `You stand by: there is no pull request yet. ${tickets.length > 1 ? 'These tickets are one bundle, with one pull request and one review. ' : ''}Prepare now ("Standing by" in your role file):`,
+    '- Read the rules, the ticket and the main branch.',
+    '- Write down for each line of "Done when" what you will check, and how you will try to break it.',
+    "- Never look at the coder's branch or session.",
+    '- Then end your turn and wait. Do not look again and do not wait in a loop.',
+    '',
+    'The coder sends you the start sign: `PR <number>, head <full commit>, round <n>`. Then, each time:',
+    '1. In the first round, give your own session the title `Review of PR #<number>`, exactly so: the board finds your report by it.',
+    '2. Check that the commit is the newest of the pull request. Is there a newer one? Review that one.',
+    `3. Run \`node "${boardDir}/team.mjs" start reviewer ${project.id} pr-<number>\` and follow the text it prints under \`prompt\`, or under \`then.message\` when that is there. Start no session with it: it is the rest of your brief.`,
+  ];
+}
+
+/** What a coder is told about its reviewer: which session it is, or that there is none yet. */
+const reviewerLine = (reviewer) => (reviewer
+  ? `Your reviewer is the session \`${reviewer.id}\` ("${reviewer.title}"). Send it the start sign yourself ("The start sign" in your role file).`
+  : 'There is no reviewer yet. The lead starts it once the pull request is open, so you send no start sign, unless the lead names the session later.');
+
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
- * `parent` is the brief that a ticket comes from, if there is one. `isPrivate` is what GitHub said of the repository; null when that is not known. */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null }) {
+ * `parent` is the brief that a ticket comes from, if there is one. `isPrivate` is what GitHub said of the repository; null when that is not known.
+ * `ready`: the reviewer stands by for a ticket without a pull request. `reviewer` is the session that reviews what this coder builds (`reviewerFor`). */
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null, ready = false, reviewer = null }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -131,7 +167,8 @@ export function startInstructions({ role, project, target, settings, boardDir, p
   if (hard && !s.hard) throw new Error(`"${role}" has no "hard" setting in team/settings.json.`);
   const { model, effort } = hard ? s.hard : s;
   const { brief, threatModel, baselines } = target;
-  if (target.cards && role !== 'coder') throw new Error('Only the coder starts with more than one ticket.');
+  if (ready && role !== 'reviewer') throw new Error('Only the reviewer stands by.');
+  if (target.cards && role !== 'coder' && !ready) throw new Error('Only the coder starts with more than one ticket.');
   const bundle = target.cards ? bundleToBuild(target.cards) : null;
   const card = bundle ? bundle[0] : target.card;
   const name = card && keyed(card);
@@ -266,6 +303,10 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       lines.push(`Your job now is the first docs/security.md: "First job" in your role file. Format: \`${boardDir}/team/templates/security.md\``, 'Write it as `docs/security.md` on a branch of its own.');
     }
     lines.push(go);
+  } else if (role === 'reviewer' && ready) {
+    if (!card?.number) throw new Error('A reviewer stands by for a ticket.');
+    title = titleOf('standBy', card.number);
+    lines.push(...standByLines({ project, boardDir, tickets: bundle ?? [card] }));
   } else if (role === 'reviewer') {
     if (!card?.pr) throw new Error('The reviewer needs a ticket with a pull request.');
     const n = card.pr.number;
@@ -321,7 +362,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       );
     }
     if (project.designs) lines.push(`Designs: the folder \`${project.designs}\` in the repository`);
-    if (role === 'coder') lines.push(CONVENTIONS_LINE.coder, ...coderAnswerLines({ answers, tickets: bundle ?? [card], map, mapUnread }));
+    if (role === 'coder') lines.push(reviewerLine(reviewer), CONVENTIONS_LINE.coder, ...coderAnswerLines({ answers, tickets: bundle ?? [card], map, mapUnread }));
     lines.push('The user said about commit, push and PR: "<the user\'s go>"');
   } else {
     title = titleOf('status', project.name);

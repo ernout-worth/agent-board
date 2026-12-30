@@ -18,14 +18,14 @@ import { keepReport } from './src/rounds.mjs';
 import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
 import { patient } from './src/github-memory.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
-import { readAllSessions, readBriefs, readReports, sessionStates } from './src/local.mjs';
+import { readAllSessions, readBriefs, readReports, readSessions, sessionStates } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
 import { readHandoffs } from './src/handoffs.mjs';
 import { playWaits, readNotes, readPause, readPlayTaken, removeNote, savePlayTaken, writeNote } from './src/pause.mjs';
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ticketPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
-import { mapFile, readMerging, readProject, readSetup, withdrawYes } from './src/project.mjs';
+import { dirOf, mapFile, readMerging, readProject, readSetup, withdrawYes } from './src/project.mjs';
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { createJson } from './src/store.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
@@ -35,7 +35,7 @@ import { findProject, newProject, put, setPrototype, setRole, readConfig, savePr
 import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -54,6 +54,7 @@ node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan ag
 node team.mjs check-test-report <project> <n>   checks the report of the tester
 node team.mjs prototype <project> <folder | none>   names the folder of the prototype, or takes it away
 node team.mjs check-prototype <project> [file]   checks the stories of the prototype, without a file the newest
+node team.mjs start reviewer <project> <ticket> [...] ready   the reviewer stands by, before there is a pull request
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
 node team.mjs start architect <project> context   one proposal for the modules and short versions of what is there
@@ -284,6 +285,8 @@ async function main() {
     if (state === 'off') await withdrawYes(here, project.id, role);
     console.log(`The ${role} is ${state} for ${project.name}.`);
   } else if (command === 'start') {
+    // A reviewer who stands by, for a ticket (or the tickets of a bundle) without a pull request.
+    const ready = rest[0] === 'reviewer' && rest.length > 3 && rest.at(-1).toLowerCase() === 'ready' && Boolean(rest.pop());
     const [role, id, ref, requestN] = rest;
     // Before anything else is read: on pause nothing starts, for any role, and no option goes around it.
     const held = projectOf(id);
@@ -319,8 +322,8 @@ async function main() {
     const securityJob = threatModel || baselines;
     const brief = ref && !forRequest && !securityJob && !contextJob && board.briefs.find((b) => b.slug === ref.toLowerCase());
     const lookbackJob = role === 'architect' && !brief && ref?.toLowerCase() === 'lookback';
-    // The coder can take the tickets of a bundle, one after the other.
-    const together = role === 'coder' && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
+    // The coder can take the tickets of a bundle, one after the other. One reviewer stands by for all of them.
+    const together = (role === 'coder' || ready) && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
       const found = findCard(board.cards, r);
       if (!found) throw new Error(`Nothing called "${r}" in ${project.name}.`);
       return found;
@@ -330,9 +333,10 @@ async function main() {
     if (ref && !brief && !card && !mapJob && !contextJob && !lookbackJob && !forRequest && !securityJob) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
     const testing = role === 'tester' && project.repo;
+    const reviewer = role === 'coder' ? reviewerFor(together ?? (card ? [card] : []), (await readSessions(dirOf(project, here))).sessions) : null;
     const testNumber = testing ? (await readTests(join(here, 'data', project.id, 'tests'))).next : null;
     const commit = testing ? await readHead(project.repo, project.account) : null;
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate, ready, reviewer }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);

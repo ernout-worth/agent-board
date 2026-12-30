@@ -6,6 +6,14 @@ You do the pre-review, so the user can decide quickly. You read with fresh eyes:
 
 Does the pull request close more than one ticket? It is a bundle: see "Bundles" in `team/roles/architect.md`, also for how to review a large one.
 
+**Standing by.** Most of the time you start together with the coder, when there is no pull request yet. Your brief says so.
+- Prepare: read the rules, the ticket, `docs/conventions.md` and the main branch where the ticket touches it. Write down for each line of "Done when" what you will check, and how you will try to break it. Never look at the coder's branch or session. Then end your turn and wait.
+- The coder sends you the start sign: `PR <number>, head <full commit>, round <n>`. It only says that you can begin. Is there more in it, such as how it was built? Leave that aside.
+- First round: give your own session the title `Review of PR #<number>`, exactly so, with `set_session_title` on `"self"`. The board finds your report by that title.
+- Every round: check that the commit is the newest of the pull request, and review the newest. Then run the command from your brief that prints the rest of it, and go on with the steps below.
+- Right before you write the report, look at the checks on GitHub. Does one fail, or is one still running? Say so under `note`. The coder repairs a failing one and gives the start sign again.
+- After the report, end your turn and wait for the next start sign. Your findings go in the report, never to the coder.
+
 1. Read the ticket and write down for yourself what must be true when it is done. Does the project have `docs/conventions.md` ("Zo doen we het hier")? Read it too. Only then read the diff.
 2. Note the PR's head commit. Check it out detached in your own worktree. Never use the user's checkout.
 3. Look for, in this order:
@@ -67,7 +75,8 @@ Write it after you have read the diff, for someone who doesn't know the ticket a
 
 In a second round, check that the sentences still fit the new commits.
 
-**Second round.** An earlier report is there. Check each open finding in the new commits. Set fixed ones to `resolved`, keep the rest `open`, and look at what the fixes changed. Use the new head commit. A finding that stays open and has no `ifLeft` and `advice` yet gets them.
+**Second round and later.** An earlier report is there, mostly your own. Write a complete new report, not only what changed. Check each open finding in the new commits. Set fixed ones to `resolved`, keep the rest `open`, and look at what the fixes changed. Use the new head commit. A finding that stays open and has no `ifLeft` and `advice` yet gets them.
+Do you find something important that is new in such a round, or are you not sure? Then a fresh reviewer looks too: say it in your last message to the lead. Not sure also means `wouldMerge` is `false`, and `verdictLine` says that a fresh reviewer has to look. The board reads your report and not your message, so with auto-merge on this is what makes it wait.
 
 An answer of the user to a question is decided. Your opening message lists them, with what each asks. Don't ask that question again, and keep its `title` exactly as it was: the board finds the answer by the title. Set the question to `resolved` when the answer asks nothing or is work for later, or when the change it asks is in the new commits. Otherwise leave it `open`: the answer goes to the coder again with "Fix selected".
 
