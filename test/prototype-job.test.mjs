@@ -80,7 +80,7 @@ const BEFORE = {
 
 test('`map`, `lookback` and a brief give the same instructions as before', () => {
   const brief = { slug: 'till', name: 'Till', status: 'approved', path: '/invented/board/data/demo/briefs/till.md', body: '## Non-negotiables\n- Invented rule\n' };
-  const other = (over) => startInstructions({ role: 'architect', project: { id: 'demo', name: 'Demo', repo: 'example/demo', dir: '/invented/demo', prototype: 'proto' }, settings, boardDir: '/invented/board', target: {}, ...over });
+  const other = (over) => startInstructions({ role: 'architect', project: { id: 'demo', name: 'Demo', repo: 'example/demo', dir: '/invented/demo', prototype: 'proto' }, settings, boardDir: '/invented/board', target: {}, isPrivate: true, ...over });
   const got = {
     map: other({ mapJob: true }),
     lookback: other({ lookbackJob: true, waiting: { unreadable: [], plans: [{ slug: 'till', name: 'Till', tickets: 2 }], points: [{ pr: 5, report: 'review', title: 'Invented point', important: true, comesBack: false, plan: 'till' }] }, briefs: [brief], stats: { kinds: [] } }),

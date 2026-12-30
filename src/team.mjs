@@ -113,9 +113,17 @@ function bundleToBuild(cards) {
 /** A reviewer writes in its own folder: the board takes the report from there (src/found-reports.mjs), and from nowhere else. */
 const ownReport = (project, name) => `Write the report to: \`<your own folder>/data/${project.id}/reviews/${name}\`. Your own folder is the one your session works in, not the board's folder. The board takes it from there once you are done.`;
 
+/** For who writes something that goes to GitHub. Only a repository that is private for certain has no need of it: `isPrivate` is what GitHub said, and anything but `true` counts as public. */
+function publicCheckLine({ role, boardDir, isPrivate }) {
+  if (isPrivate === true) return [];
+  const why = isPrivate === false ? 'The repository is public' : 'The board does not know whether the repository is public, so take it that it is';
+  const check = `"The check on a public text" in \`${boardDir}/team/roles/lead.md\``;
+  return [`${why}. ${role === 'coder' ? `Before you open the pull request, do ${check} on its title and its text.` : `While you write, keep to ${check}: in every ticket and in the text of a pull request.`}`];
+}
+
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
- * `parent` is the brief that a ticket comes from, if there is one. */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null }) {
+ * `parent` is the brief that a ticket comes from, if there is one. `isPrivate` is what GitHub said of the repository; null when that is not known. */
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -321,6 +329,8 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     title = titleOf('status', project.name);
     lines.push(`Run in \`${boardDir}\`: \`node team.mjs status ${project.id}\``);
   }
+
+  if (role === 'coder' || role === 'architect') lines.push(...publicCheckLine({ role, boardDir, isPrivate }));
 
   const own = bundle ? bundle.map(ticketName).join('-') : handoffName({ role, card, brief, mapJob, contextJob, lookbackJob, storiesJob, request, testNumber });
   if (own) {

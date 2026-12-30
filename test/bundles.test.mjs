@@ -119,7 +119,7 @@ test('a ticket without a plan, or without a key, is no part of a bundle', () => 
 
 test('starting one ticket gives the same instructions as before this ticket', () => {
   const board = build();
-  assert.deepEqual(start(board, [1]), {
+  assert.deepEqual(start(board, [1], { isPrivate: true }), {
     title: 'AB-1 · Thing 1',
     cwd: 'C:\\demo',
     use_worktree: true,
