@@ -15,6 +15,7 @@ H. **Een besluit laten wijzigen of een open vraag beantwoorden.** De gebruiker v
 I. **Een vraag na een review beantwoorden.** De gebruiker kiest bij een vraag in het reviewrapport een antwoord van de reviewer of typt er een; de server bewaart het op deze computer. Vraagt het antwoord niets aan de pull request, of werk voor later, dan hoort de lead het; vraagt het wel iets, dan gaat het mee met Fix selected of Fix recommended.
 J. **Een keuze van de lead beantwoorden.** De gebruiker klikt op Home een antwoord van een keuze aan of typt er een; de server bewaart het op deze computer en de lead hoort het. Tot de lead het heeft verwerkt, staat de keuze onder "With the lead". De klik is het antwoord op die ene vraag, geen go voor meer.
 K. **Auto-fix of auto-merge aan- of uitzetten.** De gebruiker zet op Board per project een van de twee schakelaars; aanzetten vraagt eerst of je het zeker weet. De server bewaart de stand op deze computer.
+L. **Een rol aan of uit zetten, later of niet nodig.** De gebruiker klikt onderaan Home in een rij van wat het project heeft ingericht; de server vraagt bij het aanzetten eerst GitHub of de repository besloten is, past de lijst met projecten aan en bewaart het antwoord op deze computer. Er start niemand.
 
 # Wanneer de tester test
 4. **Starten.** Na de laatste merge van een epic, of als de gebruiker het vraagt, start de lead de tester.
@@ -37,7 +38,7 @@ Kijkt op het bord en beslist met de knoppen.
 ## Server van het bord
 Leest alles, voegt het samen en doet zonder klik niets op GitHub, behalve wat je met een schakelaar hebt aangezet.
 - place: middle
-- steps: 1 2 A B C D E G H I J K
+- steps: 1 2 A B C D E G H I J K L
 - technical: server.mjs, src/
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - does: Neemt een reviewrapport dat klaar is zelf over uit de eigen map van de reviewer, en zet op de kaart of die nog werkt of waarom het niet is overgenomen.
@@ -62,6 +63,7 @@ Leest alles, voegt het samen en doet zonder klik niets op GitHub, behalve wat je
 - to Gegevens op deze computer: antwoorden op een vraag na een review [I]
 - to Gegevens op deze computer: antwoorden op een keuze [J]
 - to Gegevens op deze computer: de stand van auto-fix en auto-merge [K]
+- to Gegevens op deze computer: een rol aan of uit, later of niet nodig [L]
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord

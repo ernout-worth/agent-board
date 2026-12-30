@@ -246,12 +246,6 @@ async function designsFact(project, root, { designs, notices }) {
   return false;
 }
 
-/** A role that was turned off: an earlier yes to its question no longer counts, so it is a no now (AB-250). */
-export async function withdrawYes(root, id, role) {
-  const { answers } = await readSetupAnswers(root, id);
-  for (const p of POINTS.filter((x) => x.covers.roles.includes(role) && answers[x.id]?.answer === 'yes')) await saveSetupAnswer(root, id, p.id, 'no', answers[p.id].moment);
-}
-
 /** Why GitHub gave nothing, as one line that says so. */
 const notRead = (why) => (why.startsWith('GitHub could not be read') ? why : `GitHub could not be read: ${why}`);
 
@@ -284,8 +278,9 @@ export async function setupOfPage({ project, root, gh, error, briefs, designs, b
     if (e.code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e;
     return { setup: null, notice: `The board could not read team/settings.json, so Home does not show what is set up: ${e.message}` };
   }
-  const { points, count } = found;
-  return { setup: { points: points.map(({ id, name, gives, moment, state, note }) => ({ id, name, gives, moment, state, ...(note && { note }) })), count } };
+  const { points, count, answers, reached } = found;
+  // `answer` and `none` say which buttons a row can have: an answer can be taken back, a document that says `None.` cannot.
+  return { setup: { points: points.map(({ id, name, gives, moment, state, note, none }) => ({ id, name, gives, moment, state, ...(note && { note }), ...(answers[id] && { answer: answers[id].answer }), ...(none && { none }) })), count, reached } };
 }
 
 /** `open` and `status`: the count, what to ask now and what was agreed but is not there. docs/testing.md only adds a note. */
