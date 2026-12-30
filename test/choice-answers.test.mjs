@@ -517,3 +517,20 @@ test('a refused answer is said on Home also when the page could not be read righ
     state.data = was.data;
   }
 });
+
+test('a lost reply with a page that could not be read is never said later as not saved: the answer may be there', async () => {
+  const was = { fetch: globalThis.fetch, load: hooks.load, data: state.data };
+  const page = (choices) => project(choices, { id: 'demo', chats: [] });
+  try {
+    state.data = page(choicesOnPage([open({ n: 13 })]));
+    hooks.load = async () => {};
+    globalThis.fetch = async () => { throw new TypeError('lost'); };
+    await pick(13);
+    assert.match(homeHtml(state.data, { project: 'demo', view: 'home' }), /role="alert">The board’s server did not answer/);
+    assert.doesNotMatch(homeHtml(page([]), { project: 'demo', view: 'home' }), /was not saved/);
+  } finally {
+    globalThis.fetch = was.fetch;
+    hooks.load = was.load;
+    state.data = was.data;
+  }
+});
