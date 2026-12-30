@@ -11,7 +11,8 @@ async function drawAgain(page, id, name) {
   });
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('#panel-title')).toHaveText(name);
-  await page.unroute('**/api/projects/demo');
+  // A read can still be running, so it is waited for. Nothing else is routed where this is used.
+  await page.unrouteAll({ behavior: 'wait' });
 }
 
 const press = async (page, locator) => {
