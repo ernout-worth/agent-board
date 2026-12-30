@@ -9,9 +9,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { overviewHtml } from '../public/overview.js';
-import { pauseButtonHtml, pauseLineHtml, pauseTabHtml } from '../public/pause.js';
+import { pauseButtonHtml, pauseLineHtml, signHtml } from '../public/pause.js';
 import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
 import { createSwitches } from '../src/auto.mjs';
+import { atWorkOf } from '../src/overview.mjs';
 import { createPauses, readPause } from '../src/pause.mjs';
 import { statusText } from '../src/team.mjs';
 import { board, later, sleep } from './board-on-fake.mjs';
@@ -435,22 +436,84 @@ test('the line says since when, what it means, what waits too and a problem of t
   assert.match(pauseButtonHtml({ id: 'a', name: 'Shop', pause: PLAYS }), /data-paused="true">Pause</);
 });
 
-test('the icon in the tab shows what a click does, with the name of the project made safe, and is not there when the pause is not known', () => {
-  const link = '<a href="#/a/home" aria-current="page">Shop</a>';
-  const tab = (pause) => pauseTabHtml(link, { id: 'a', name: 'A "new" <shop>', pause });
-  const safe = 'A &quot;new&quot; &lt;shop&gt;';
-  for (const [pause, does, paused, sign] of [[PLAYS, 'Pause', 'true', 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z'], [PAUSED, 'Play', 'false', 'M8 5l11 7-11 7z']]) {
-    const html = tab(pause);
-    assert.ok(html.startsWith(`<span class="tab">${link}<button type="button" `) && html.endsWith('</button></span>'), html);
-    assert.ok(html.includes(`data-pause="a" data-paused="${paused}" aria-label="${does} ${safe}" title="${does}"`), html);
-    assert.match(html, new RegExp(`title="${does}"><svg [^>]*fill="currentColor" aria-hidden="true"><path d="${sign}"/></svg></button>`));
+/** The sign as its title says it, and the shapes it is drawn with. */
+const SHAPES = { bars: 'M6.5 4.5h4v15h-4z', spanner: 'M10 1V6.5h4V1', triangle: 'M6 3.5l14 8.5-14 8.5z', open: 'M6.5 4l12.5 8-12.5 8z' };
+const signOf = (html) => ({ words: /title="([^"]*)"/.exec(html)?.[1] ?? '', shapes: Object.keys(SHAPES).filter((k) => html.includes(SHAPES[k])), green: (html.match(/<svg class="go"/g) ?? []).length, ring: html.includes('class="signs work"') });
+const sign = (pause, auto, atWork = 0) => signOf(signHtml({ pause, auto, atWork }));
+
+test('each way a project stands has its own sign and words, and on pause there are only the bars', () => {
+  const rows = [
+    [PAUSED, autoOf(false, false), ['bars'], 0, 'On pause.'],
+    [PAUSED, autoOf(true, false), ['bars'], 0, 'On pause, auto-fix waits.'],
+    [PAUSED, autoOf(false, true), ['bars'], 0, 'On pause, auto-merge waits.'],
+    [PAUSED, autoOf(true, true), ['bars'], 0, 'On pause, auto-fix and auto-merge wait.'],
+    [PLAYS, autoOf(true, false), ['spanner'], 1, 'Auto-fix is on.'],
+    [PLAYS, autoOf(false, true), ['triangle'], 1, 'Auto-merge is on.'],
+    [PLAYS, autoOf(true, true), ['spanner', 'triangle'], 2, 'Auto-fix and auto-merge are on.'],
+    [PLAYS, autoOf(false, false), ['open'], 0, 'Playing, auto-fix and auto-merge are off.'],
+  ];
+  for (const [pause, auto, shapes, green, words] of rows) {
+    assert.deepEqual(sign(pause, auto), { words, shapes, green, ring: false }, words);
+    assert.deepEqual(sign(pause, auto, 3), { words: `${words} 3 at work.`, shapes, green, ring: true }, words);
   }
-  assert.equal(pauseTabHtml(link, { id: 'a', name: 'Shop' }), link);
+  assert.match(signHtml({ pause: PLAYS, auto: autoOf(true, false) }), /^<span class="signs" title="Auto-fix is on\."><svg [^>]*aria-hidden="true">.*<\/svg><span class="visually-hidden"> Auto-fix is on\.<\/span><\/span>$/);
+});
+
+test('a pause or switches that are not known give no sign, and someone at work still the ring', () => {
+  const unknown = [undefined, { pause: PLAYS }, { auto: autoOf(true, true) }, { pause: PAUSED, auto: { ...autoOf(false, false), unread: true } }, { pause: PLAYS, auto: { ...autoOf(false, false), unread: true } }];
+  for (const p of unknown) {
+    // The room stays, so no name moves when something becomes known.
+    assert.equal(signHtml(p), '<span class="signs"></span>', JSON.stringify(p));
+    if (p) assert.deepEqual(signOf(signHtml({ ...p, atWork: 2 })), { words: '2 at work.', shapes: [], green: 0, ring: true });
+  }
+});
+
+test('switches that the board could not read are marked, and others are not', async (t) => {
+  const root = await inFolder(t);
+  const switches = createSwitches({ root, atStart: ['shop', 'bad'] });
+  await mkdir(dirOf(root, 'bad'), { recursive: true });
+  await writeFile(join(dirOf(root, 'bad'), 'switch.json'), 'half a');
+  assert.equal((await switches.look('bad')).unread, true);
+  assert.equal('unread' in (await switches.look('shop')), false);
+});
+
+test('only those in a turn are counted, and without the sessions there is no number', () => {
+  assert.equal(atWorkOf({ found: true, inTurn: [{ state: 'work' }, { state: 'silent' }, { state: 'work' }] }), 2);
+  assert.equal(atWorkOf({ found: true }), 0);
+  assert.equal(atWorkOf({ found: false, inTurn: [{ state: 'work' }] }), undefined);
+});
+
+test('each project gets its own number, in its data and in the overview, with nothing of a session', async (t) => {
+  const b = await board(t, {
+    prepare: async (dir) => {
+      const folder = (id) => join(dir, 'data', id);
+      const project = (id, code) => ({ id, name: id, code, dir: folder(id) });
+      await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, projects: [project('p', 'P1AB'), project('q', 'Q2CD')] }));
+      const session = (id, where, more) => writeFile(join(dir, 'sessions', `local_${id}.json`), JSON.stringify({ sessionId: `local_${id}`, title: `Invented title ${id}`, cwd: folder(where), lastActivityAt: Date.now(), ...more }));
+      await mkdir(folder('p'), { recursive: true });
+      await mkdir(folder('q'), { recursive: true });
+      await session('lead', 'p');
+      await session('coder', 'p');
+      await session('done', 'p', { isArchived: true });
+      await session('silent', 'p', { lastActivityAt: Date.now() - 3 * 3600e3 });
+      await session('other', 'q');
+    },
+  });
+  const read = async (path) => (await fetch(`${b.base}${path}`)).text();
+  const [p, q, over] = [await read('/api/projects/p'), await read('/api/projects/q'), await read('/api/overview')];
+  assert.deepEqual([JSON.parse(p).atWork, JSON.parse(q).atWork], [2, 1]);
+  assert.deepEqual(JSON.parse(over).projects.map((x) => [x.id, x.atWork]), [['p', 2], ['q', 1]]);
+  assert.doesNotMatch(over, /Invented title|local_/);
 });
 
 test('Overview has the button and the mark for a project with work, one without and one that can’t be read', () => {
   const part = (id, pause, over = {}) => ({ id, name: id, briefs: [], cards: [], chats: [], choices: [], auto: autoOf(false, false), pause, ...over });
   const html = overviewHtml({ projects: [part('work', PAUSED, { specQuestions: 1 }), part('quiet', PLAYS), part('bad', PAUSED, { error: 'Gone.' })] });
+  const both = overviewHtml({ projects: [part('a', PAUSED, { auto: autoOf(true, true), atWork: 1 }), part('b', PLAYS, { auto: autoOf(true, false), atWork: 3 }), part('c', { ...PAUSED, stands: { kind: 'work', at: [{}, {}] } }, { atWork: 2 })] });
+  assert.match(both, />a<\/a> <span class="tag making">1 at work<\/span> <span class="tag later">On pause since [^<]*<\/span> <span class="muted">Auto-fix and auto-merge wait<\/span>/);
+  assert.match(both, />b<\/a> <span class="tag"><span class="signs"><svg.*?<\/svg><\/span>Auto-fix on<\/span> <span class="tag making">3 at work<\/span>/);
+  assert.doesNotMatch(both, /Auto-fix on<\/span>[^]*data-pause="a"|2 at work/);
+  assert.match(both, /2 finishing/);
   const at = (id) => html.match(new RegExp(`<a href="#/${id}/home">${id}</a>.*?data-pause="${id}".*?</button>`, 's'))?.[0];
   assert.match(at('work'), /On pause since[\s\S]*>Play</);
   assert.match(html, /<li><a href="#\/quiet\/home">quiet<\/a> <button[^>]*>Pause</);
@@ -461,7 +524,7 @@ test('Overview has the button and the mark for a project with work, one without 
 });
 
 // The page itself (public/app.js) with a made-up browser.
-test('the button and the line are there on every tab of the project on pause, and nothing of it at another', async (t) => {
+test('each name has its sign, and the button and the line are there on every tab of the open project', async (t) => {
   const listeners = {};
   let pauseOfB = PLAYS;
   const elements = new Map();
@@ -517,14 +580,15 @@ test('the button and the line are there on every tab of the project on pause, an
   };
   for (const tab of ['home', 'board']) {
     await go(`#/a/${tab}`);
-    assert.match(element('projects').innerHTML, /<span class="tab"><a [^>]*aria-current="page">a<\/a><button [^>]*data-pause="a"[^>]*title="Play">.*?<\/button><\/span><a [^>]*>b<\/a>$/, tab);
+    assert.match(element('projects').innerHTML, /<a [^>]*aria-current="page">a<span class="signs" title="On pause\.">.*?<\/span><\/a><a [^>]*>b<span class="signs">/, tab);
+    assert.match(element('pause-slot').innerHTML, /data-pause="a" data-paused="false">Play<span class="visually-hidden"> a<\/span>/, tab);
     assert.match(element('paused').innerHTML, /On pause since/, tab);
   }
   await go('#/b/board');
-  // The other tabs are a link and nothing else, and no button is inside a link.
-  assert.match(element('projects').innerHTML, />a<\/a><span class="tab"><a [^>]*>b<\/a><button [^>]*data-pause="b"[^>]*title="Pause">.*?<\/button><\/span>$/);
-  assert.equal(element('projects').innerHTML.match(/<button/g).length, 1);
-  assert.doesNotMatch(element('projects').innerHTML, /<a [^>]*>(?:(?!<\/a>).)*<button/);
+  assert.match(element('projects').innerHTML, /<a [^>]*aria-current="page">b<span class="signs" title="Playing, auto-fix and auto-merge are off\.">/);
+  // The bar holds links only: a click on a sign opens the project.
+  assert.doesNotMatch(element('projects').innerHTML, /<button/);
+  assert.match(element('pause-slot').innerHTML, /data-pause="b" data-paused="true">Pause</);
   assert.equal(element('paused').innerHTML, '');
 
   // Pause on Overview, then open the project: it is read again, without waiting for the next poll.
@@ -539,6 +603,7 @@ test('the button and the line are there on every tab of the project on pause, an
   press('b');
   await sleep(50);
   await go('#/b/board');
-  assert.match(element('projects').innerHTML, />b<\/a><button [^>]*data-pause="b"[^>]*title="Play">/);
+  assert.match(element('projects').innerHTML, />b<span class="signs" title="On pause\.">/);
+  assert.match(element('pause-slot').innerHTML, /data-pause="b" data-paused="false">Play</);
   assert.match(element('paused').innerHTML, /On pause since/);
 });

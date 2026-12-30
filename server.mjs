@@ -34,7 +34,7 @@ import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
-import { overviewOf, usable } from './src/overview.mjs';
+import { atWorkOf, overviewOf, usable } from './src/overview.mjs';
 import { planBundles } from './src/bundles.mjs';
 import { holdWaits } from './src/waits.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
@@ -65,6 +65,11 @@ const versionHeaders = await boardVersion(here);
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });
+// The demo starts with a project on pause and one with a switch on, so each sign can be seen. In memory only.
+for (const { id } of demo ? projects : []) {
+  if (demo.paused.includes(id)) await pauses.set(id, true);
+  if (demo.switchedOn[id]) await switches.set(id, demo.switchedOn[id], true);
+}
 const everSensitive = createSensitive({ root: here, demo: Boolean(demo) });
 
 // Every change of the list goes through here: a project that is gone has both switches off (src/auto.mjs).
@@ -243,6 +248,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
+  const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
   // The page gets each brief with its epic; what was found is for `status`.
   const { forgotten, ...shown } = board;
   return {
@@ -274,7 +280,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
     auto,
-    pause: demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local),
+    pause: shownPause,
+    atWork: demo ? demo.atWork(project.id, shownPause) : atWorkOf(local),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,

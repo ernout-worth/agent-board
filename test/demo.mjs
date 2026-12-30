@@ -601,6 +601,11 @@ export function demoProject() {
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
     fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
+    // Invented states for the signs in the tabs (AB-221): at the start Week Planner is on pause and Greenhouse has
+    // auto-fix on, and at the shop and Greenhouse someone is at work.
+    paused: [planner.project.id],
+    switchedOn: { [quiet.project.id]: 'fix' },
+    atWork: (id, pause) => (pause.paused ? (pause.stands.at?.length ?? 0) : { [SHOP.id]: 3, [quiet.project.id]: 1 }[id] ?? 0),
     // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
     // and Greenhouse; at the other projects nobody is at work. The demo plays the lead 20 seconds after Play.
     withTeam(id, pause) {
