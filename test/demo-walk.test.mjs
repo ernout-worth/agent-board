@@ -122,7 +122,7 @@ const PARTS = {
   readme: ['demo', (d, p) => has(p.home, 'The whole README', 'An invented web shop')],
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
-  releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="release-env"')],
+  releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="env"', 'class="hist-rows"')],
   feedback: ['demo', (d, p) => has(p.tabs, '>Input</a>') && has(p.feedback, escaped(d.feedback.items[0].name), escaped(d.feedback.items.find((x) => x.source === 'user').name))],
   map: ['demo', (d, p) => has(p.specs, 'How Demo works', 'Why it is built this way')],
   mapUnread: ['library', (d, p) => has(p.specs, 'Can’t show the map') && has(p.problems, escaped(d.mapUnread))],
@@ -134,7 +134,7 @@ const PARTS = {
   securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
   auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `>Auto-merge: off</button>`)],
   // The line under the tabs is only there on pause, which the demo starts without: test/pause.test.mjs.
-  pause: ['demo', (d, p) => has(p.bar, 'data-pause="demo"', '>Pause<span')],
+  pause: ['demo', (d, p) => has(p.bar, 'data-pause="demo"', 'title="Pause"')],
   steps: ['library', (d, p) => has(p.home, 'aria-label="Where the project is"', `Now: ${d.steps.find((s) => s.current).now}`)],
   problems: ['orchard', (d, p) => has(p.problems, d.problems[0])],
   notices: ['greenhouse', (d, p) => has(p.problems, escaped(d.notices[0]))],
@@ -197,6 +197,9 @@ const CARD_PARTS = {
   brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),
   turn: someCard('turn', (c, panel, p, d) => d.cards.some((x) => x.turn.who === 'designer') && has(p.board, 'With the designer', 'With the architect')),
   mergeBlocks: someCard('mergeBlocks', (c, panel) => has(panel, `Can't merge from here: ${escaped(c.mergeBlocks.join(' '))}`)),
+  autoMerge: null, // only shown with auto-merge on, which the demo starts without: test/auto-merge.test.mjs
+  ticketDoubts: null, // only for auto-merge, as autoMerge
+  prSensitive: null, // the board decides with it; `sensitive` is what the page draws
   stars: someCard('stars', (c, panel) => has(panel, `aria-label="${c.stars} of 3 stars"`)),
 };
 
@@ -309,16 +312,16 @@ test('the project that cannot be read opens with what could not be read, and no 
   assert.equal(said, '');
 });
 
-test('the list of reviews on Home is in order of date, and the reviews of the demo tickets come first and are counted', () => {
+test('the list of reviews on Home is in order of date, and the reviews of the demo tickets come first', () => {
   const { reviewStats, cards } = answers.demo;
   // The cards of a bundle share one pull request.
   const own = [...new Set(cards.filter((c) => c.report || c.securityReport).map((c) => c.pr.number))];
   for (const pr of own) assert.match(pages.demo.home, new RegExp(`PR #${pr}</a><span class="bar"`));
   const at = reviewStats.prs.map((p) => Date.parse(p.at));
   assert.deepEqual(at, [...at].sort((a, b) => b - a));
-  // The table per kind counts the last ones of this list.
+  // The table per kind counts the last ten of this list, and compares them with the ten before.
   assert.deepEqual(reviewStats.prs.slice(0, own.length).map((p) => p.pr).sort(), [...own].sort());
-  assert.ok(own.length <= WINDOW);
+  assert.ok(own.length <= WINDOW * 2);
   const shown = [...pages.demo.home.matchAll(/PR #(\d+)<\/a><span class="bar"/g)].map((m) => Number(m[1]));
   assert.deepEqual(shown, reviewStats.prs.slice(0, shown.length).map((p) => p.pr));
 });

@@ -104,7 +104,7 @@ test('None.: the document and one sentence, and GitHub is asked nothing more', (
   const html = releasesHtml({ repo: 'o/r' }, releasesOf({ doc: found, repo: 'o/r' }), ui);
   assert.match(html, /This project has no environment: nothing is rolled out\./);
   assert.match(html, /When we roll out/);
-  assert.match(html, /not whether it runs there/);
+  assert.match(html, /not whether the rollout worked/);
 });
 
 test('a failed question shows the reason and the document, and nothing about what was merged; an environment without commits says so', () => {
@@ -180,7 +180,7 @@ test('the first build has no tickets and its sentence; a build off the default b
   assert.match(releasesHtml({ id: 'p', repo: 'o/r' }, off, ui), /This build was not made from a commit on the default branch\./);
 });
 
-test('a change shows the ticket of its own pull request; a ticket that also changed the path says so at the build and under "in no build"', () => {
+test('a change shows the ticket of its own pull request; a ticket that also changed the path says so at the build', () => {
   const prs = [
     mergedPr(70, 5, { closes: [1] }),
     mergedPr(80, 7, { closes: [7] }), // a change under the path, in the range of the build
@@ -204,7 +204,7 @@ test('a change shows the ticket of its own pull request; a ticket that also chan
   assert.deepEqual(pending.withLines.flatMap((g) => g.tickets).filter((t) => t.also).map((t) => t.number), [9]);
   const html = releasesHtml({ id: 'p', repo: 'o/r' }, rel, ui);
   assert.match(html, /Its change under <code>p\/s\/<\/code> already went with its merge\./);
-  assert.match(html, /<h3>Merged, in no build<\/h3>/);
+  assert.match(html, /<h3>Merged, in no build yet /);
   // A change without a ticket shows its title, a commit without a pull request its own.
   assert.match(rowHtml({ id: 'p', repo: 'o/r' }, { kind: 'change', at: '2026-01-02T10:00:00Z', commit: c(1), commitUrl: '', prs: [], title: 'Direct fix', tickets: [], noTicket: [] }, { name: 'x', path: 'p/' }, ui), /Direct fix/);
 });
@@ -323,19 +323,20 @@ test('the demo: a build with more than a hundred pull requests reads in one scre
   assert.ok(proefdraai.rows[0].status === 'behind' && proefdraai.rows[0].lost.groups.length > 0);
   assert.equal(proefdraai.rows.find((r) => r.first).kind, 'build');
 
-  const html = releasesHtml({ id: 'demo', repo: 'example/demo' }, rel, ui);
-  assert.match(html, /\d{3} pull requests · 49 tickets · 31 with lines to click through/);
+  // The rows are those of one environment at a time, so both are drawn.
+  const html = ['speeltuin', 'proefdraai'].map((env) => releasesHtml({ id: 'demo', repo: 'example/demo' }, rel, { ...ui, env })).join('');
+  assert.match(html, /49 tickets · 31 with steps to click through · \d{3} pull requests/);
   assert.match(html, /<h4>(?:<span class="key">[^<]+<\/span> )?DEMO · Returns and gifts<\/h4>/);
-  assert.match(html, /ticket(?:s)? without lines to click through/);
+  assert.match(html, /tickets? without steps to click through/);
   assert.match(html, /pull requests? without a ticket/);
   assert.match(html, /commits? without a pull request/);
-  assert.match(html, /Build of <code>[0-9a-f]{7}<\/code> merged/);
+  assert.match(html, /Build of <code>[0-9a-f]{7}<\/code>/);
   assert.match(html, /in 2 steps/);
-  assert.match(html, /Change merged/);
+  assert.match(html, /<span class="kind">Change<\/span>/);
   assert.match(html, /Its change under <code>omgevingen\/speeltuin\/<\/code> already went with its merge\./);
   assert.match(html, /Rolled back to <code>[0-9a-f]{7}<\/code>/);
   assert.match(html, /The board sees no earlier build to <code>proefdraai<\/code>\./);
-  assert.match(html, /Open on GitHub/);
+  assert.match(html, /Open the whole file/);
   // The newest build of an environment is open, the older ones are folded; every fold has an id and a summary to reach with Tab.
   const folds = [...html.matchAll(/<details[^>]*data-fold-id="releases\/speeltuin\/[^"]+"([^>]*)>/g)].map((m) => /\sopen\b/.test(m[1]));
   assert.ok(folds.length >= 3 && folds.filter(Boolean).length >= 1);

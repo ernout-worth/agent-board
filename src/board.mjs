@@ -127,12 +127,24 @@ export function checksState(checks = []) {
 /** A report only counts for the commit it was written about. */
 export const reportIsCurrent = (report, pr) => Boolean(report && pr && report.headSha === pr.headSha);
 
+/** The names of files that say what comes from outside: a package, a base image, another repository. In any folder. */
+const DEPENDENCY_FILES = new RegExp(`^(?:${[
+  'package\\.json', 'package-lock\\.json', 'npm-shrinkwrap\\.json', 'yarn\\.lock', 'pnpm-lock\\.yaml', 'bun\\.lockb',
+  'requirements.*\\.txt', 'Pipfile(?:\\.lock)?', 'pyproject\\.toml', 'poetry\\.lock', 'uv\\.lock', 'setup\\.(?:py|cfg)',
+  'Gemfile(?:\\.lock)?', 'go\\.(?:mod|sum)', 'Cargo\\.(?:toml|lock)', 'composer\\.(?:json|lock)', 'pom\\.xml', 'build\\.gradle(?:\\.kts)?',
+  '.*\\.csproj', 'packages\\.config', 'packages\\.lock\\.json', 'Directory\\.Packages\\.props',
+  '(?:.*\\.)?Dockerfile', 'Containerfile', '(?:docker-)?compose.*\\.ya?ml', '\\.gitmodules',
+].join('|')})$`, 'i');
+
+/** Whether an open pull request changes a dependency. When not all its files are known, the board counts it as one that does. */
+export const changesDependency = (pr) => pr?.state === 'OPEN' && (pr.filesComplete !== true || (pr.files ?? []).some((path) => DEPENDENCY_FILES.test(path.split('/').pop())));
+
 /**
  * Whether a security review belongs to a pull request (D59b). Only in a project with the security role on: then for a sensitive
- * ticket, or when the security specialist has a session or a report for it already. With the role off nothing waits, also not
- * for what is there. The one place that asks: the column and the ticket's panel go by it.
+ * ticket or a change to a dependency, or when the security specialist has a session or a report for it already. With the role off
+ * nothing waits, also not for what is there. The one place that asks: the column and the ticket's panel go by it.
  */
-export const securityBelongs = ({ sensitive, roleOn, sessions, report, unreadable }) => Boolean(roleOn && (sensitive || sessions.length || report || unreadable));
+export const securityBelongs = ({ sensitive, roleOn, dependency = false, sessions, report, unreadable }) => Boolean(roleOn && (sensitive || dependency || sessions.length || report || unreadable));
 
 export function columnFor({ issue, pr, sessions, report, fix, securityReview = false, securityReport = null }) {
   const labels = issue?.labels ?? [];
@@ -170,8 +182,21 @@ export const reviewedPr = (s) => (roleOf(s).job === 'review' ? roleOf(s).about.p
 /** The security specialist's review of a pull request: neither builder nor reviewer. */
 export const securityPr = (s) => (roleOf(s).job === 'securityReview' ? roleOf(s).about.pr : null);
 
+/**
+ * What the lines about "Sensitive" in the issue say: 'yes', 'no', or null when that is not clear. A yes counts in any notation, so a
+ * small difference never hides it. A no only counts as the line the team writes, `**Sensitive:** no`, with no other line that says
+ * something else, and not in a comment or a piece of code.
+ */
+export function sensitiveSays(issue) {
+  const body = String(issue?.body ?? '');
+  const said = body.split(/\r\n|\r|\n/).map((line) => /^(?:[-+#]+ +|\d+[.)] +|\[.\] +)*sensitive\s*:\s*(.*)$/i.exec(line.replace(/<\/?\w+>|[*_`>]/g, '').trim())?.[1]).filter((x) => x != null);
+  if (said.some((x) => /^yes\b/i.test(x))) return 'yes';
+  const own = body.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '');
+  return said.every((x) => /^no *(?:[.,;(]|$)/i.test(x)) && /^(?:[-*] +)?\*\*Sensitive:\*\*[ \t]*no[ \t]*(?:[.,;(]|\r?$)/im.test(own) ? 'no' : null;
+}
+
 /** The line `**Sensitive:** yes` in the issue says the security specialist looks at it too. */
-export const isSensitive = (issue) => /^[\s>*-]*\*\*Sensitive:\*\*\s*yes\b/im.test(issue?.body ?? '');
+export const isSensitive = (issue) => sensitiveSays(issue) === 'yes';
 
 export function buildBoard({ repo, issues, prs, sessions: all, reports, security = {}, unreadableSecurity = [], briefs = [], fixes = {}, reviewAnswers = {}, outcomes = {}, external = {}, answers = {}, approvals = {}, plans = [], found = true, now = Date.now(), fromReviewer = {}, fromSpecialist = {}, atReview = {}, mapText = null, securityRole = false }) {
   const about = mapWithModules(mapText);
@@ -217,13 +242,27 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       return [p, !closes.length ? titled : bundle ? [...new Set([...closes, ...titled])] : closes];
     }),
   );
+  /**
+   * What keeps the board from knowing for sure which tickets an open pull request is for, and whether one is sensitive: 'unsaid' (a ticket
+   * doesn't clearly say it), 'title' (its title names a ticket that is not looked at) and 'unknown' (it closes one that is not on the board).
+   */
+  const doubtsOf = (pr) => {
+    if (pr?.state !== 'OPEN') return {};
+    const tickets = ticketsOf.get(pr);
+    const ticketDoubts = [
+      tickets.some((n) => sensitiveSays(byNumber.get(n)) === null) && 'unsaid',
+      ([...startKeys(pr.title)].some((k) => !tickets.includes(numberOf.get(k))) || [...keysInTitle(pr.title)].some((k) => numberOf.has(k) && !tickets.includes(numberOf.get(k)))) && 'title',
+      (pr.closesElsewhere !== false || pr.closes.some((n) => !byNumber.has(n))) && 'unknown',
+    ].filter(Boolean);
+    return ticketDoubts.length ? { ticketDoubts } : {};
+  };
   const prsFor = (n) =>
     prs
       .filter((p) => ticketsOf.get(p).includes(n))
       .sort((a, b) => (b.state === 'OPEN') - (a.state === 'OPEN') || b.number - a.number);
 
   // `sensitive` is true when any ticket of the pull request is: a bundle is reviewed and merged as one.
-  const securityFor = (pr, sensitive) => securityBelongs({ sensitive, roleOn: securityRole, sessions: securityOf(pr), report: pr ? security[pr.number] : null, unreadable: Boolean(pr) && unreadableSecurity.includes(String(pr.number)) });
+  const securityFor = (pr, sensitive) => securityBelongs({ sensitive, roleOn: securityRole, dependency: changesDependency(pr), sessions: securityOf(pr), report: pr ? security[pr.number] : null, unreadable: Boolean(pr) && unreadableSecurity.includes(String(pr.number)) });
 
   // A report from the app or an idea is no card until it is a ticket; they have their own tab.
   const cards = issues
@@ -236,7 +275,9 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       const own = matchSessions(sessions, { key, number: issue.number, branches: mine.map((p) => p.branch) });
       const report = pr ? reports[pr.number] ?? null : null;
       const dependsOn = parseDependencies(issue.body).map(describe);
-      const securityReview = securityFor(pr, isSensitive(issue) || Boolean(pr && ticketsOf.get(pr).some((n) => isSensitive(byNumber.get(n)))));
+      // Every issue the pull request belongs to counts, also one that has no card or shows a newer pull request.
+      const prSensitive = Boolean(pr && ticketsOf.get(pr).some((n) => isSensitive(byNumber.get(n))));
+      const securityReview = securityFor(pr, isSensitive(issue) || prSensitive);
       const column = columnFor({ issue, pr, sessions: own, report, fix: fixFor(pr), securityReview, securityReport: pr ? security[pr.number] : null });
       return {
         id: String(issue.number),
@@ -267,6 +308,8 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
         reviewAnswers: pr ? reviewAnswers[pr.number] ?? [] : [],
         outcomes: pr ? outcomes[pr.number] ?? [] : [],
         sensitive: isSensitive(issue),
+        ...(prSensitive && { prSensitive }),
+        ...doubtsOf(pr),
         ...(securityReview && { securityReview }),
         // Only on a project with modules on its map.
         ...(about && { parts: partsOf(issue.body, about.map) }),
@@ -309,6 +352,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
       reviewAnswers: reviewAnswers[pr.number] ?? [],
       outcomes: outcomes[pr.number] ?? [],
       sensitive: false,
+      ...doubtsOf(pr),
       ...(securityReview && { securityReview }),
       securityReport: security[pr.number] ?? null,
       securityCurrent: reportIsCurrent(security[pr.number], pr),
