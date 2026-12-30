@@ -1,0 +1,546 @@
+// Whether the board may merge a pull request by itself, and why not (D76). It merges nothing yet: this is only what it says.
+// Every project, report and finding here is invented.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { promisify } from 'node:util';
+import { autoMergeBlocks, mergeBlocks } from '../src/actions.mjs';
+import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
+import { buildBoard, changesDependency, columnFor, securityBelongs, sensitiveSays } from '../src/board.mjs';
+import { setAutoMerge } from '../src/project.mjs';
+import { holdWaits } from '../src/waits.mjs';
+import { statusText } from '../src/team.mjs';
+import { board as server, click, later, report as saveReport } from './board-on-fake.mjs';
+import { demoProject, issue as anyIssue, pull, session as anySession } from './demo.mjs';
+import { checks, issue as anyGhIssue, pull as ghPull } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
+
+globalThis.document = { addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null };
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+const { boardViewHtml } = await import('../public/board-view.js');
+const { ticketHtml } = await import('../public/ticket.js');
+const { state } = await import('../public/shared.js');
+
+/** A ticket that says it is not sensitive, unless its text says something about that itself. */
+const said = (body = '') => (/sensitive/i.test(body) ? body : `${body}\n**Sensitive:** no`);
+const issue = (n, title, over = {}) => anyIssue(n, title, { ...over, body: said(over.body) });
+const ghIssue = (n, over = {}) => anyGhIssue(n, { ...over, body: said(over.body) });
+/** A session that is quiet: its last turn has ended. */
+const session = (id, title, over = {}) => { const s = anySession(id, title, over); return { work: { turnEdgeAt: s.lastActivityAt, userAt: s.lastActivityAt - 5000 }, ...s }; };
+
+const HEAD = 'a'.repeat(40);
+const OLD = 'b'.repeat(40);
+const finding = (severity, title = 'The date has no year', more = {}) => ({
+  severity, kind: 'bug', title, plain: 'An order of last year reads like one of now.', ifLeft: 'Someone can be misled.', why: 'It is not clear.', comment: 'Show the year.', status: 'open',
+  advice: { do: severity === 'important' ? 'now' : 'leave', because: 'It is one line.' }, ...more,
+});
+const question = (more = {}) => finding('question', 'How long is it kept?', { kind: 'choice', options: [{ text: 'A week', then: 'Nothing changes.', asks: 'nothing', advice: true }, { text: 'A month', then: 'The coder changes it.', asks: 'fix' }], ...more });
+/** A complete report of the reviewer, that would merge. */
+const reviewed = (more = {}) => ({
+  pr: 5, headSha: HEAD, model: 'm', createdAt: '2026-01-02T10:00:00Z', summary: 'It works.', conventions: 'Nothing applied.', checked: [], wouldMerge: true, part: 'Shop',
+  about: ['A customer sees the date.', 'This belongs to the shop.'], verdictLine: 'It does what the ticket asks.', findings: [], ...more,
+});
+/** A complete report of the security specialist. */
+const secured = (more = {}) => ({ pr: 5, headSha: HEAD, model: 'm', createdAt: '2026-01-02T11:00:00Z', summary: 'Nothing found.', checked: [], findings: [], ...more });
+const REVIEWER = session('r', 'Review of PR #5');
+const SPECIALIST = session('s', 'Security review of PR #5');
+
+/** The board of one ticket with one pull request that may merge by itself, but for what `over` changes. */
+const boardOf = ({ pr = {}, body = '', report = reviewed(), security = null, roleOn = false, sessions = [REVIEWER], issues = null, prs = null, ...more } = {}) => buildBoard({
+  repo: 'example/demo', issues: issues ?? [issue(1, 'A-1 · One', { body })], prs: prs ?? [pull(5, 'A-1 · One', { closes: [1], headSha: HEAD, ...pr })], sessions,
+  reports: report ? { 5: report } : {}, security: security ? { 5: security } : {}, securityRole: roleOn, ...more,
+});
+const cardOf = (over) => boardOf(over).cards.find((c) => c.pr?.number === 5);
+/** What stops it: `over` changes the board, `given` is what `autoMergeBlocks` gets next to the card. */
+function blocksOf(over = {}, given = {}) {
+  const { cards } = boardOf(over);
+  return autoMergeBlocks(cards.find((c) => c.pr?.number === 5), { cards, ...given });
+}
+const ids = (blocks) => blocks.map((b) => b.id);
+const attempt = (headSha, more = {}) => ({ pr: 5, n: 1, of: 2, headSha, requestedAt: '2026-01-01T00:00:00Z', minorOnly: false, request: { findings: [{ title: 'Asked' }], answers: [] }, ...more });
+const run = (result) => ({ name: 'build', result });
+const userFix = { pr: 5, headSha: HEAD, status: 'new', requestedAt: '2026-01-03T00:00:00Z', findings: [] };
+
+test('a pull request with everything in order may merge by itself', () => {
+  assert.deepEqual(blocksOf(), []);
+  assert.deepEqual(blocksOf({ roleOn: true }), []);
+  assert.deepEqual(blocksOf({ roleOn: true, security: secured(), sessions: [REVIEWER, SPECIALIST] }), []);
+});
+
+const TWO = { issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two', { body: '**Sensitive:** yes' })] };
+/** A session in the middle of a turn. */
+const busy = (id, title) => session(id, title, { lastActivityAt: Date.now(), work: { turnEdgeAt: Date.now() - 9000, userAt: Date.now() - 5000 } });
+const ALONE = [
+  // What holds the button.
+  ['merged', 'The PR is already merged.', { pr: { state: 'MERGED' } }],
+  ['closed', 'The PR is closed.', { pr: { state: 'CLOSED' } }],
+  ['draft', 'The PR is still a draft.', { pr: { isDraft: true } }],
+  ['no-report', 'There is no review report yet.', { report: null }],
+  ['old-report', 'The report is about an older commit. The newest one needs a review first.', { report: reviewed({ headSha: OLD }) }],
+  ['checks-fail', 'A check fails.', { pr: { checks: [run('FAILURE')] } }],
+  ['checks-running', 'The checks are still running.', { pr: { checks: [run('IN_PROGRESS')] } }],
+  ['no-checks', 'No checks ran on this PR.', { pr: { checks: [] } }],
+  ['checks-skipped', 'None of its checks ran.', { pr: { checks: [run('SKIPPED'), { name: 'lint', result: 'NEUTRAL' }] } }],
+  ['conflict', 'The PR conflicts with the branch it goes into.', { pr: { mergeable: 'CONFLICTING' } }],
+  ['fix', 'A fix was asked for on this commit.', { fixes: { 5: userFix } }],
+  // What holds only the board.
+  ['conflict-unknown', "GitHub hasn't said yet whether it conflicts.", { pr: { mergeable: 'UNKNOWN' } }],
+  ['incomplete', 'The review report is not complete.', { report: reviewed({ conventions: '' }) }],
+  ['no-verdict', 'The report has no verdict.', { report: reviewed({ wouldMerge: undefined }) }],
+  ['verdict', 'The reviewer would not merge it yet.', { report: reviewed({ wouldMerge: false }) }],
+  ['important', 'An important finding is still open.', { report: reviewed({ findings: [finding('important')] }) }],
+  ['question', 'The report asks you a question. Merge it yourself once you have answered.', { report: reviewed({ findings: [question()] }) }],
+  ['security-report', 'Waits for the security report.', { roleOn: true, pr: { files: ['package.json'] } }],
+  ['security-important', 'Security: 1 important finding is still open.', { roleOn: true, security: secured({ findings: [finding('important')] }) }],
+  ['security-question', 'The security report asks you a question. Merge it yourself once you have answered.', { roleOn: true, security: secured({ findings: [question()] }) }],
+  ['reviewer', "The board can't see the reviewer's session for this report.", { sessions: [] }],
+  ['no-ticket', "This pull request has no ticket, so the board can't tell whether it is sensitive.", { issues: [], prs: [pull(5, 'Loose work', { headSha: HEAD })] }],
+  ['sensitive', 'The ticket is marked sensitive.', { body: '**Sensitive:** yes, sign-in' }],
+  ['sensitive', 'The ticket is marked sensitive.', {}, { sensitiveSeen: [1] }],
+  ['sensitive-unsaid', "The ticket doesn't clearly say whether it is sensitive.", { body: 'Not a word about sensitive work.' }],
+  ['sensitive-unsaid', "The ticket doesn't clearly say whether it is sensitive.", { body: '**Sensitive:** maybe' }],
+  ['title', "Its title and the tickets it closes don't agree.", { ...TWO, prs: [pull(5, 'A-2 · Two', { closes: [1], headSha: HEAD })] }],
+  ['title', "Its title and the tickets it closes don't agree.", { ...TWO, prs: [pull(5, 'A-2 Two', { closes: [1], headSha: HEAD })] }],
+  ['title', "Its title and the tickets it closes don't agree.", { ...TWO, prs: [pull(5, 'A-1, A-2, A-3, A-4, A-5, A-6 · Six', { closes: [1], headSha: HEAD })] }],
+  // The board has no ticket with this key.
+  ['title', "Its title and the tickets it closes don't agree.", { prs: [pull(5, 'B-9 · Other', { closes: [1], headSha: HEAD })] }],
+  ['ticket-unknown', "It closes a ticket that the board doesn't know.", { pr: { closes: [1, 99] } }],
+  ['ticket-unknown', "It closes a ticket that the board doesn't know.", { pr: { closesElsewhere: true } }],
+  ['ticket-unknown', "It closes a ticket that the board doesn't know.", { pr: { closesElsewhere: undefined } }],
+  ['reviewer-busy', 'A reviewer is still looking at it.', { sessions: [REVIEWER, busy('r2', 'Review of PR #5')] }],
+  ['security-busy', 'The security specialist is still looking at it.', { roleOn: true, security: secured(), sessions: [REVIEWER, busy('s', 'Security review of PR #5')] }],
+  ['goes-back', 'It goes back to the coder first.', {}, { goesBack: true }],
+  ['paused', 'The project is on pause: the board merges nothing until Play.', {}, { pause: { paused: true } }],
+  ['withdrawn', "You withdrew the board's request on this commit, so this one is yours to merge.", {}, { attempts: [attempt(HEAD, { withdrawn: '2026-01-02T00:00:00Z' })] }],
+  ['reviewed', 'You said your own review is done. The lead reads your comments first.', { fixes: { 5: { ...userFix, kind: 'reviewed' } } }],
+  ['waits', 'Waits on A-3: merge that first.', { issues: [issue(1, 'A-1 · One', { body: '**Depends on:** #3' }), issue(3, 'A-3 · Three')] }],
+  ['closes', "It doesn't say Closes #1, so the ticket stays open after the merge.", { pr: { closes: [] } }],
+  ['build', 'This is a build: it rolls out.', { pr: { body: `Text.\n\nBuilt from: ${HEAD}` } }],
+  ['build', 'This is a build: it rolls out.', { pr: { body: '- **Built from:** the newest commit' } }],
+  ['environment', 'It changes the path of Production: that rolls out.', { pr: { files: ['src/a.ts', 'deploy/production/values.yaml'] } }, { environments: [{ name: 'Test', path: 'deploy/test' }, { name: 'Production', path: 'deploy/production/' }, { name: 'Laptop', path: null }] }],
+  ['checks', 'It changes .github/, where the checks are.', { pr: { files: ['src/a.ts', '.github/workflows/test.yml'] } }],
+  ['files', "The board can't see all files of this pull request.", { pr: { filesComplete: false } }],
+  ['files', "The board can't see all files of this pull request.", { pr: { filesComplete: undefined } }],
+  // GitHub does not say where a moved file came from: it can be .github/.
+  ['files', "The board can't see all files of this pull request.", { pr: { filesMoved: true } }],
+  ['ticket-closed', 'Its ticket is closed already.', { issues: [issue(1, 'A-1 · One', { state: 'CLOSED', stateReason: 'NOT_PLANNED' })] }],
+  ['not-taken', 'There is another report that the board did not take.', { atReview: { 5: { review: { state: 'stopped', why: 'it is not complete' } } } }],
+  ['not-taken', 'There is another report that the board did not take.', { roleOn: true, security: secured(), atReview: { 5: { security: { state: 'stopped', why: 'it is not complete' } } } }],
+  ['advised', 'The advice to wait goes round.', {}, { round: true }],
+  ['unread', "The board can't read everything it needs to decide this.", { pr: { restComplete: false } }],
+  ['tried', 'The board already tried to merge this commit.', {}, { tried: 1 }],
+  ['unread', "The board can't read everything it needs to decide this.", {}, { unread: true }],
+];
+for (const [id, text, over, given] of ALONE) test(`it is held, and says why: ${id} · ${text}`, () => assert.deepEqual(blocksOf(over, given), [{ id, text }]));
+
+test('a session of a reviewer that has been quiet for a while no longer holds it', () => {
+  const now = Date.now();
+  const { cards } = boardOf({ sessions: [REVIEWER, busy('r2', 'Review of PR #5')] });
+  assert.deepEqual(ids(autoMergeBlocks(cards[0], { cards, now })), ['reviewer-busy']);
+  assert.deepEqual(autoMergeBlocks(cards[0], { cards, now: now + 31 * 60_000 }), []);
+});
+
+test('one check that passed is enough next to skipped ones, and the button takes skipped ones alone', () => {
+  assert.deepEqual(blocksOf({ pr: { checks: [run('SKIPPED'), { name: 'test', result: 'SUCCESS' }] } }), []);
+  const card = cardOf({ pr: { checks: [run('SKIPPED')] } });
+  assert.deepEqual(mergeBlocks(card.pr, card.report, card.fix), []);
+});
+
+test('a yes in any notation makes a ticket sensitive, and only the line of the team says that it is not', () => {
+  const says = (body) => sensitiveSays({ body });
+  for (const yes of ['**Sensitive:** yes', '**Sensitive**: yes', 'Sensitive: yes', '**Sensitive: yes**', '**Sensitive:** **yes**', '1. **Sensitive:** yes', '- [x] Sensitive: yes', '> **Sensitive:** yes', '## Sensitive: Yes, sign-in', '<b>Sensitive:</b> yes', '__Sensitive__: `yes`', '**Sensitive:** no\r\n**Sensitive**: yes']) assert.equal(says(yes), 'yes', yes);
+  for (const no of ['**Sensitive:** no', 'Text.\r\n**Sensitive:** no\r\nMore.', '- **Sensitive:** no', '**Sensitive:** no, only words', '**Sensitive:** No.']) assert.equal(says(no), 'no', no);
+  for (const unclear of ['', undefined, 'It is not sensitive.', '**Sensitive:**', '**Sensitive:** maybe', '**Sensitive:** no idea', '**Sensitive:** not sure', '**Sensitive:** none', 'Sensitive: no', '> **Sensitive:** no', '<!-- **Sensitive:** no -->', '<!--\n**Sensitive:** no\n-->', '```\n**Sensitive:** no\n```', '**Sensitive:** no\n**Sensitive:** maybe', '**Sensitive:** <no, or yes with the reason>']) assert.equal(says(unclear), null, String(unclear));
+  const start = Date.now();
+  for (const c of ['\n', ' ', '- ', '<!--', '```\n', '*']) says(`${c.repeat(60_000 / c.length)}x`);
+  assert.ok(Date.now() - start < 1000);
+});
+
+test('the advice of the lead to merge something else first stops it', () => {
+  const card = cardOf();
+  card.advisedWait = { ref: 'A-9', reason: 'Both change one page.' };
+  assert.deepEqual(autoMergeBlocks(card), [{ id: 'advised', text: 'The advice is to wait for A-9.' }]);
+});
+
+test('everything that holds the button holds the board too, with the same sentence, and nothing else holds the button', () => {
+  for (const [id, text, over] of ALONE) {
+    const card = cardOf(over);
+    const button = mergeBlocks(card.pr, card.report, card.fix);
+    assert.deepEqual(autoMergeBlocks(card).slice(0, button.length).map((b) => b.text), button);
+    const holds = ['merged', 'closed', 'draft', 'no-report', 'old-report', 'checks-fail', 'checks-running', 'no-checks', 'conflict', 'fix'].includes(id);
+    assert.deepEqual(button, holds ? [text] : [], id);
+  }
+});
+
+test('a question that is answered still stops it, and one the reviewer resolved does not', () => {
+  const report = reviewed({ findings: [question()] });
+  const reviewAnswers = { 5: [{ question: 'How long is it kept?', choice: 'A week', asks: 'nothing', own: '' }] };
+  assert.deepEqual(ids(blocksOf({ report, reviewAnswers })), ['question']);
+  assert.deepEqual(blocksOf({ report: reviewed({ findings: [question({ status: 'resolved' }), finding('important', 'Gone', { status: 'resolved' })] }) }), []);
+});
+
+test('a broken, older or missing security report stops it where one belongs, and also what a specialist left with the role off', () => {
+  const broken = secured({ checked: 'no list' });
+  const old = secured({ headSha: OLD });
+  // A dependency, without any session of a specialist.
+  for (const security of [null, broken, old]) assert.deepEqual(ids(blocksOf({ roleOn: true, security, pr: { files: ['api/go.mod'] } })), ['security-report']);
+  for (const security of [null, secured()]) assert.deepEqual(ids(blocksOf({ roleOn: true, security, unreadableSecurity: ['5'] })), ['security-report']);
+  for (const roleOn of [true, false]) {
+    assert.deepEqual(ids(blocksOf({ roleOn, sessions: [REVIEWER, SPECIALIST] })), ['security-report']);
+    assert.deepEqual(ids(blocksOf({ roleOn, security: old })), ['security-report']);
+  }
+  const older = blocksOf({ security: secured({ headSha: OLD, findings: [finding('important')] }) });
+  assert.deepEqual(ids(older), ['security-report', 'security-important']);
+  assert.match(older[1].text, /about an older commit/);
+  // Where none belongs, nothing waits for one.
+  assert.deepEqual(blocksOf({ pr: { files: ['package.json'] } }), []);
+});
+
+test('every ticket of the pull request counts: one that is sensitive stops them all', () => {
+  const two = { issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two', { body: '**Sensitive:** yes' })], prs: [pull(5, 'A-1, A-2 · Both', { closes: [1, 2], headSha: HEAD })] };
+  for (const card of boardOf(two).cards) assert.deepEqual(ids(autoMergeBlocks(card, { cards: boardOf(two).cards })), ['sensitive']);
+  // Also when the sensitive ticket shows a newer pull request, or has no card of its own.
+  const newer = { ...two, prs: [...two.prs, pull(6, 'A-2 · Two', { closes: [2] })] };
+  assert.deepEqual(ids(blocksOf(newer)), ['sensitive']);
+  // One of them doesn't say it.
+  for (const card of boardOf({ ...two, issues: [two.issues[0], issue(2, 'A-2 · Two', { body: 'Nothing about sensitive.' })] }).cards) assert.deepEqual(ids(autoMergeBlocks(card)), ['sensitive-unsaid']);
+  const epic = { issues: [issue(1, 'A-1 · One'), issue(2, 'Epic', { labels: ['epic'], body: '**Sensitive:** yes' })], prs: two.prs };
+  assert.deepEqual(ids(blocksOf(epic)), ['sensitive', 'title']);
+});
+
+test('the files, the checks and the path of an environment stop it with and without the role security', () => {
+  for (const roleOn of [true, false]) {
+    assert.ok(ids(blocksOf({ roleOn, pr: { filesComplete: false } })).includes('files'));
+    assert.ok(ids(blocksOf({ roleOn, pr: { files: ['.github/dependabot.yml'] } })).includes('checks'));
+    assert.ok(ids(blocksOf({ roleOn, pr: { files: ['deploy/x.yaml'] } }, { environments: [{ name: 'Test', path: './deploy' }] })).includes('environment'));
+  }
+  assert.deepEqual(blocksOf({ pr: { files: ['deploys/x.ts', 'src/.github.ts'] } }, { environments: [{ name: 'Test', path: 'deploy' }] }), []);
+  assert.deepEqual(ids(blocksOf({}, { environments: [{ name: 'Everything', path: '.' }] })), ['environment']);
+});
+
+/* ---------- together with auto-fix ---------- */
+const NOW = { advice: { do: 'now', because: 'It is one line.' } };
+/** The card after both switches did their part, as `projectData` and `readProject` do it. */
+function both({ fix = true, merge = true, attempts = [], broken = [], pause = {}, own = null, releases = null, releasesUnread = null, waitsUnread = false, blocked = false, ...over } = {}) {
+  const { cards } = boardOf(over);
+  const card = cards.find((c) => c.pr?.number === 5);
+  if (own) card.ownTickets = own;
+  const given = { attempts: { 5: attempts }, broken: new Set(broken) };
+  const send = applyAutoFix(cards, { on: fix, ...given, pause, blocked });
+  setAutoMerge(cards, { on: merge, fixing: { send, ...given }, pause, releases, releasesUnread, waitsUnread, blocked });
+  return card;
+}
+const heldBy = (over) => ids(both(over).autoMerge.blocks);
+
+test('with only auto-merge on a minor finding never stops it, in either report, whatever the advice', () => {
+  for (const more of [NOW, {}, { advice: { do: 'leave', because: 'Fine.' } }]) {
+    assert.deepEqual(heldBy({ fix: false, report: reviewed({ findings: [finding('minor', 'M', more)] }) }), []);
+    assert.deepEqual(heldBy({ fix: false, roleOn: true, security: secured({ findings: [finding('minor', 'M', more)] }) }), []);
+  }
+});
+
+test('with both on, a minor finding to fix now goes back first, and only while it can', () => {
+  const report = reviewed({ findings: [finding('minor', 'M', NOW)] });
+  assert.equal(both({ report }).column, 'building');
+  // The board can't ask: the card stays, and is not merged past that finding.
+  assert.ok(heldBy({ report, blocked: true }).includes('goes-back'));
+  const round = attempt(OLD, { minorOnly: true });
+  assert.deepEqual(heldBy({ report, attempts: [round] }), [], 'after the round for minor findings');
+  assert.deepEqual(heldBy({ report, attempts: [attempt(OLD), attempt('c'.repeat(40), { n: 2 })] }), [], 'after two attempts');
+  assert.deepEqual(heldBy({ report, own: { M: 12 } }), [], 'with a ticket of its own');
+  assert.deepEqual(heldBy({ report: reviewed({ findings: [finding('minor')] }) }), [], 'advice to leave it');
+  assert.ok(heldBy({ report, attempts: [round], broken: [5] }).includes('unread'), 'an attempt can’t be read');
+});
+
+test('with auto-merge on and auto-fix off an important finding or a conflict waits for you, and with both on it goes back', () => {
+  for (const [id, over] of [['important', { report: reviewed({ findings: [finding('important')] }) }], ['conflict', { pr: { mergeable: 'CONFLICTING' } }]]) {
+    const card = both({ fix: false, ...over });
+    assert.deepEqual([card.column, ids(card.autoMerge.blocks)], ['review', [id]]);
+    assert.equal(both(over).column, 'building');
+  }
+});
+
+test('the pause of the project reaches the rules', () => {
+  assert.deepEqual(heldBy({ pause: { paused: true } }), ['paused']);
+});
+
+test('after you withdraw the board’s request it doesn’t merge that commit, and the button works', () => {
+  const card = both({ fix: false, attempts: [attempt(HEAD, { withdrawn: '2026-01-02T00:00:00Z' })] });
+  assert.deepEqual(ids(card.autoMerge.blocks), ['withdrawn']);
+  assert.deepEqual(mergeBlocks(card.pr, card.report, card.fix), []);
+  assert.deepEqual(heldBy({ attempts: [attempt(OLD, { withdrawn: '2026-01-02T00:00:00Z' })] }), []);
+});
+
+test('what could not be read of the project or of its releases holds it', () => {
+  const doc = { text: '# R' };
+  assert.deepEqual(heldBy({ releases: { doc, environments: [{ name: 'Test', path: 'deploy' }] } }), []);
+  assert.deepEqual(heldBy({ releases: { doc, environments: [{ name: 'Test', path: 'src' }] } }), ['environment']);
+  assert.deepEqual(heldBy({ blocked: true }), ['unread']);
+  assert.deepEqual(heldBy({ releasesUnread: 'HTTP 502' }), ['unread']);
+  assert.deepEqual(heldBy({ releases: { doc: { text: null }, environments: [] } }), ['unread']);
+});
+
+test('advice to wait that can’t be read or that goes round holds it', () => {
+  assert.deepEqual(heldBy({ waitsUnread: true }), ['unread']);
+  const prs = [5, 6].map((n) => pull(n, `A-${n - 4} · Work`, { closes: [n - 4], headSha: HEAD }));
+  const { cards } = boardOf({ issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two')], prs });
+  const circles = holdWaits(cards, { 5: { pr: 5, on: 6, reason: 'x' }, 6: { pr: 6, on: 5, reason: 'x' } });
+  setAutoMerge(cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles });
+  assert.deepEqual(ids(cards.find((c) => c.pr.number === 5).autoMerge.blocks), ['advised']);
+});
+
+test('a security report with a finding that is nothing holds it and breaks nothing, also with the switch off', () => {
+  for (const merge of [true, false]) assert.deepEqual(heldBy({ fix: false, merge, security: secured({ findings: [null] }) }), ['security-report']);
+});
+
+test('a text of many blank lines is looked through at once', () => {
+  const start = Date.now();
+  assert.deepEqual(blocksOf({ pr: { body: `${'\n'.repeat(65_000)}x` } }), []);
+  assert.ok(Date.now() - start < 1000);
+});
+
+test('only a card in "Your review" gets it', () => {
+  assert.equal(both({ report: null }).autoMerge, undefined);
+  assert.deepEqual(both({ merge: false }).autoMerge, { on: false, blocks: [] });
+});
+
+/* ---------- when a security review belongs ---------- */
+test('a change to a dependency asks for a security review, in any folder, with the role on', () => {
+  const names = ['package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb', 'requirements.txt', 'requirements-dev.txt', 'Pipfile', 'Pipfile.lock', 'pyproject.toml', 'poetry.lock', 'uv.lock', 'setup.py', 'setup.cfg', 'Gemfile', 'Gemfile.lock', 'go.mod', 'go.sum', 'Cargo.toml', 'Cargo.lock', 'composer.json', 'composer.lock', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'Shop.csproj', 'packages.config', 'packages.lock.json', 'Directory.Packages.props', 'Dockerfile', 'web.Dockerfile', 'Containerfile', 'docker-compose.yml', 'docker-compose.test.yml', 'compose.yaml', 'compose.dev.yaml', '.gitmodules'];
+  const pr = (files, more = {}) => ({ state: 'OPEN', files, filesComplete: true, ...more });
+  for (const name of names) for (const path of [name, `apps/web/${name}`]) assert.equal(changesDependency(pr(['src/a.ts', path])), true, path);
+  for (const path of ['src/a.ts', 'package.json.md', 'docs/Dockerfile.md', 'my-package.json', 'go.mod/readme.md', 'composer.ts']) assert.equal(changesDependency(pr([path])), false, path);
+  assert.equal(changesDependency(pr([], { filesComplete: false })), true);
+  assert.equal(changesDependency({ state: 'OPEN' }), true, 'a pull request of which nothing is known');
+  assert.equal(changesDependency(pr(['package.json'], { state: 'MERGED' })), false);
+  const belongs = (more) => securityBelongs({ sensitive: false, roleOn: true, dependency: true, sessions: [], report: null, unreadable: false, ...more });
+  assert.deepEqual([belongs(), belongs({ roleOn: false }), belongs({ dependency: false })], [true, false, false]);
+});
+
+test('such a pull request waits in Pre-review for the security report, and `status` and the card say so', () => {
+  const over = { roleOn: true, pr: { files: ['web/package.json'] } };
+  const waits = boardOf(over);
+  assert.equal(waits.cards[0].column, 'prereview');
+  assert.match(statusText({ name: 'P', ...waits }), /## Needs a pre-review\n.*Review is in, waiting for the security report/);
+  assert.match(boardViewHtml({ id: 'demo', name: 'Demo', briefs: [], choices: [], chats: [], ...waits }, { project: 'demo', view: 'board' }, { folds: { 'board/cards': true } }), /Review is in, waiting for the security report/);
+  assert.equal(cardOf({ ...over, security: secured() }).column, 'review');
+  assert.equal(cardOf({ ...over, roleOn: false }).column, 'review');
+  const pr = { state: 'OPEN', headSha: HEAD };
+  assert.deepEqual([null, secured()].map((securityReport) => columnFor({ issue: { state: 'OPEN', labels: [] }, pr, sessions: [], report: reviewed(), securityReview: true, securityReport })), ['prereview', 'review']);
+});
+
+/* ---------- what you see ---------- */
+/** The board, the panel and `status` of one card. */
+function seen(card) {
+  const data = { id: 'demo', name: 'Demo', repo: 'example/demo', columns: boardOf().columns, cards: [card], epics: [], briefs: [], plans: [], choices: [], chats: [], requests: [] };
+  state.data = data;
+  const r = { project: 'demo', view: 'board' };
+  return {
+    cards: boardViewHtml(data, r, { folds: { 'board/cards': true } }), compact: boardViewHtml(data, r),
+    panel: ticketHtml(card, data, { ...r, item: card.id }), status: statusText({ name: 'Demo', cards: [card], columns: data.columns }),
+  };
+}
+
+test('with auto-merge off nothing says anything about it, also not with auto-fix on', () => {
+  for (const fix of [true, false]) for (const over of [{}, { body: '**Sensitive:** yes' }]) {
+    const { cards, compact, panel, status } = seen(both({ fix, merge: false, ...over }));
+    assert.doesNotMatch(cards + compact + panel, /Goes by itself|>Held<|by itself|auto-merge/);
+    assert.doesNotMatch(status, /Auto-merge|by itself|held:/);
+  }
+});
+
+test('with auto-merge on the card, the panel and `status` say that it goes by itself', () => {
+  const { cards, compact, panel, status } = seen(both());
+  for (const html of [cards, compact]) assert.match(html, /<span class="tag making">Goes by itself<\/span>/);
+  assert.match(panel, /The board merges this by itself at its next look\.<\/p>[\s\S]*<h3 id="decision"/);
+  assert.match(status, /A-1 · One: review report is in, .* Auto-merge: goes by itself\. https:/);
+});
+
+test('or that it is held, with every reason, and the button stays as it was', () => {
+  const { cards, compact, panel, status } = seen(both({ body: '**Sensitive:** yes', report: reviewed({ findings: [question()] }) }));
+  for (const html of [cards, compact]) assert.match(html, /<span class="tag later">Held<\/span>/);
+  assert.match(panel, /The board won't merge this by itself:<\/p><ul><li>The report asks you a question\. Merge it yourself once you have answered\.<\/li><li>The ticket is marked sensitive\.<\/li><\/ul>[\s\S]*<h3 id="decision"/);
+  assert.match(panel, /Approve and merge/);
+  assert.match(status, /Auto-merge: held: The report asks you a question\. Merge it yourself once you have answered\. The ticket is marked sensitive\. https:/);
+});
+
+test('why the board doesn’t send it back stands above why it doesn’t merge it', () => {
+  const { panel } = seen(both({ report: reviewed({ findings: [finding('important')] }), attempts: [attempt(OLD), attempt('c'.repeat(40), { n: 2 })] }));
+  assert.ok(panel.indexOf(HELD.twice) > 0 && panel.indexOf(HELD.twice) < panel.indexOf("The board won't merge this by itself:"));
+});
+
+test('what comes from an issue, a report or a document stays text', () => {
+  const nasty = '<img src=x onerror=alert(1)>';
+  const card = both({
+    issues: [issue(1, `A-1 · ${nasty}`, { body: '**Depends on:** example/other#4' })], external: {},
+    report: reviewed({ findings: [question({ title: nasty })] }), releases: { doc: { text: '' }, environments: [{ name: nasty, path: 'src' }] },
+  });
+  card.advisedWait = { id: 'x', ref: nasty, reason: nasty };
+  setAutoMerge([card], { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, releases: { doc: { text: '' }, environments: [{ name: nasty, path: 'src' }] } });
+  const { cards, compact, panel } = seen(card);
+  assert.match(panel, /It changes the path of &lt;img/);
+  assert.doesNotMatch(cards + compact + panel, /<img/);
+});
+
+/* ---------- the server ---------- */
+const mine = async (b) => (await b.get()).cards.find((c) => c.pr?.number === 5);
+const one = (more = {}) => ({ issues: [ghIssue(1)], prs: [ghPull(5, { commits: checks('SUCCESS'), closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] }, ...more })] });
+
+test('the board asks the paths along with the pull requests, and knows when it did not get them all', async (t) => {
+  const nodes = [{ path: 'src/a.js', changeType: 'MODIFIED' }, { path: 'b.js', changeType: 'ADDED' }];
+  const b = await server(t, { start: one({ files: { pageInfo: { hasNextPage: false }, nodes }, changedFiles: 2 }) });
+  await saveReport(b.dir);
+  const all = await mine(b);
+  assert.deepEqual([all.pr.files, all.pr.filesComplete, all.pr.filesMoved], [['src/a.js', 'b.js'], true, false]);
+  const asked = (await b.fake.calls()).map((c) => c.a.join(' ')).filter((q) => /files\(/.test(q));
+  assert.ok(asked.length && asked.every((q) => /pullRequests\(/.test(q) && /files\(first:100\)\{pageInfo\{hasNextPage\} nodes\{path changeType\}\}/.test(q)));
+  // GitHub says there is no more, but counts more files than it gave.
+  await b.fake.set({ prs: [{ ...b.fake.state.prs[0], changedFiles: 3 }] });
+  await b.post('prs/5/fix', click(all));
+  assert.equal((await mine(b)).pr.filesComplete, false);
+  await b.post('prs/5/withdraw', {});
+  await b.fake.set({ prs: [{ ...b.fake.state.prs[0], changedFiles: 2 }] });
+  await b.post('prs/5/fix', click(all));
+  assert.equal((await mine(b)).pr.filesComplete, true);
+  await b.post('prs/5/withdraw', {});
+  // A click reads this one pull request with the same question.
+  await b.fake.set({ prs: [{ ...b.fake.state.prs[0], files: { pageInfo: { hasNextPage: true }, nodes }, changedFiles: 101 }] });
+  await b.post('prs/5/fix', click(all));
+  assert.equal((await mine(b)).pr.filesComplete, false);
+});
+
+test('more checks or tickets than GitHub gives at once hold it, and so does broken advice to wait', async (t) => {
+  const more = { hasNextPage: true };
+  const start = one();
+  const b = await server(t, { start });
+  await saveReport(b.dir);
+  assert.equal((await mine(b)).pr.restComplete, true);
+  assert.ok(!ids((await mine(b)).autoMerge.blocks).includes('unread'));
+  await mkdir(join(b.dir, 'data', 'p', 'waits'), { recursive: true });
+  await writeFile(join(b.dir, 'data', 'p', 'waits', '5.json'), '{"pr": 5');
+  assert.ok(ids((await mine(b)).autoMerge.blocks).includes('unread'));
+  const full = checks('SUCCESS');
+  full.nodes[0].commit.statusCheckRollup.contexts.pageInfo = more;
+  for (const change of [{ commits: full }, { closingIssuesReferences: { ...start.prs[0].closingIssuesReferences, pageInfo: more } }]) {
+    const c = await server(t, { start: one(change) });
+    await saveReport(c.dir);
+    const card = await mine(c);
+    assert.equal(card.pr.restComplete, false);
+    assert.ok(ids(card.autoMerge.blocks).includes('unread'));
+  }
+});
+
+test('the server says it on the card, off on a real board, and refuses a merge while a fix is asked', async (t) => {
+  const b = await server(t, { start: one({ files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'b.yml', changeType: 'RENAMED' }] } }) });
+  await saveReport(b.dir);
+  await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
+  const card = await mine(b);
+  assert.equal(card.autoMerge.on, false);
+  assert.deepEqual(['incomplete', 'reviewer', 'files'].filter((id) => !ids(card.autoMerge.blocks).includes(id)), []);
+  await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'fix-5-1.json'), JSON.stringify(attempt('5'.repeat(40), { withdrawn: later() })));
+  assert.ok(ids((await mine(b)).autoMerge.blocks).includes('withdrawn'));
+  assert.equal((await b.post('prs/5/fix', click(card))).status, 200);
+  const refused = await b.post('prs/5/merge', click(await mine(b)));
+  assert.deepEqual([refused.status, refused.text], [409, 'A fix was asked for on this commit.']);
+});
+
+const DEPLOY = '# Releases\n\n## Environments\n- `test`: invented\n  - path: `src/`\n';
+/** What each reason needs on GitHub or on disk. With none of it, none of the reasons is there. */
+const REASONS = ['paused', 'environment', 'unread', 'advised'];
+const reasonsOf = (cards) => ids(cards.find((c) => c.pr?.number === 5).autoMerge.blocks).filter((id) => REASONS.includes(id));
+const circleOf = async (dir) => {
+  await mkdir(join(dir, 'data', 'p', 'waits'), { recursive: true });
+  for (const [pr, on] of [[5, 6], [6, 5]]) await writeFile(join(dir, 'data', 'p', 'waits', `${pr}.json`), JSON.stringify({ pr, on, ticket: `#${on - 4}`, reason: 'Invented.', at: later() }));
+};
+const pair = () => { const s = one(); return { issues: [...s.issues, ghIssue(2)], prs: [...s.prs, ghPull(6)] }; };
+
+test('the server hands the rules the pause, the releases, what it can’t read and the advice that goes round', async (t) => {
+  const b = await server(t, { start: pair(), refreshSeconds: 0 });
+  await saveReport(b.dir);
+  const now = async () => reasonsOf((await b.get('?refresh=1')).cards);
+  assert.deepEqual(await now(), []);
+  assert.equal((await b.post('pause', { paused: true })).status, 200);
+  assert.deepEqual(await now(), ['paused']);
+  assert.equal((await b.post('pause', { paused: false })).status, 200);
+  await circleOf(b.dir);
+  assert.deepEqual(await now(), ['advised']);
+  await removeTempDir(join(b.dir, 'data', 'p', 'waits'));
+  // GitHub doesn't answer: what the board has is of an earlier reading.
+  await b.fake.set({ down: true });
+  assert.deepEqual(await now(), ['unread']);
+});
+
+test('the server hands the rules the releases document, and that it can’t be read', async (t) => {
+  for (const [start, why] of [[{ releases: DEPLOY }, 'environment'], [{ failing: 'releases:object' }, 'unread']]) {
+    const b = await server(t, { start: { ...one(), ...start } });
+    await saveReport(b.dir);
+    assert.deepEqual(reasonsOf((await b.get()).cards), [why]);
+  }
+});
+
+test('the reading for `status` hands the rules the same', async (t) => {
+  const b = await server(t, { start: pair() });
+  await saveReport(b.dir);
+  const code = "const { readProject } = await import('./src/project.mjs'); const { cards } = await readProject({ id: 'p', name: 'Invented', repo: 'o/r', dir: 'elsewhere' }, process.cwd()); console.log(JSON.stringify(cards));";
+  const now = async (env = {}) => reasonsOf(JSON.parse((await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { cwd: b.dir, env: { ...b.env, ...env } })).stdout));
+  assert.deepEqual(await now(), []);
+  await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
+  const pause = join(b.dir, 'data', 'p', 'auto-merge', 'pause.json');
+  await writeFile(pause, JSON.stringify({ paused: true, changedAt: later() }));
+  assert.deepEqual(await now(), ['paused']);
+  await rm(pause);
+  await circleOf(b.dir);
+  assert.deepEqual(await now(), ['advised']);
+  await writeFile(join(b.dir, 'data', 'p', 'waits', '5.json'), '{"pr": 5');
+  assert.deepEqual(await now(), ['unread']);
+  await removeTempDir(join(b.dir, 'data', 'p', 'waits'));
+  assert.deepEqual(await now({ AGENT_BOARD_SESSIONS: join(b.dir, 'not-there') }), ['unread']);
+  await b.fake.set({ releases: DEPLOY });
+  assert.deepEqual(await now(), ['environment']);
+  await b.fake.set({ releases: null, failing: 'releases:object' });
+  assert.deepEqual(await now(), ['unread']);
+});
+
+test('`node team.mjs status` says it once auto-merge is built and on', async (t) => {
+  const b = await server(t, { start: one() });
+  await saveReport(b.dir);
+  const file = join(b.dir, 'src', 'auto.mjs');
+  const code = await readFile(file, 'utf8');
+  assert.match(code, /merge: false/);
+  await writeFile(file, code.replace('merge: false', 'merge: true'));
+  await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
+  const status = async (on) => {
+    await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'switch.json'), JSON.stringify({ fix: { on: false, changedAt: later() }, merge: { on, changedAt: later() } }));
+    return (await promisify(execFile)(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env })).stdout;
+  };
+  assert.match(await status(true), /T-1 · Invented ticket 1: .* Auto-merge: held: .*The report asks you a question/);
+  assert.doesNotMatch(await status(false), /Auto-merge: held/);
+});
+
+test('a ticket of another repository that a pull request closes is seen', async (t) => {
+  const start = one();
+  start.prs[0].closingIssuesReferences.nodes.push({ number: 7, repository: { nameWithOwner: 'o/other' } });
+  const b = await server(t, { start });
+  await saveReport(b.dir);
+  const card = await mine(b);
+  assert.deepEqual([card.pr.closes, card.pr.closesElsewhere], [[1], true]);
+  assert.ok(ids(card.autoMerge.blocks).includes('ticket-unknown'));
+});
+
+/* ---------- the demo ---------- */
+test('the demo has a pull request that may merge by itself, and one for each reason it promises', () => {
+  const demo = demoProject();
+  const { issues, prs, releases, map } = demo.github();
+  const { cards } = buildBoard({
+    repo: demo.project.repo, issues, prs, mapText: map.text, sessions: demo.sessions(), reports: demo.reports(), security: demo.security(), fixes: demo.fixes, reviewAnswers: demo.reviewAnswers(), securityRole: true,
+  });
+  const given = { attempts: demo.attempts('demo'), broken: new Set() };
+  setAutoMerge(cards, { on: true, fixing: { send: applyAutoFix(cards, { on: false, ...given }), ...given }, pause: {}, releases });
+  const of = (n) => cards.find((c) => c.pr?.number === n);
+  assert.deepEqual([436, 434, 437, 423, 438].map((n) => [of(n).column, ids(of(n).autoMerge.blocks)]), [
+    ['review', []], ['review', ['verdict', 'important']], ['review', ['question']], ['review', ['incomplete', 'question', 'sensitive']], ['review', ['checks']],
+  ]);
+  assert.equal(of(439).column, 'prereview');
+});

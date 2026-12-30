@@ -252,6 +252,13 @@ function attemptsHtml(card) {
 const ownLineHtml = (card) => { const line = ownTicketLineHtml(card, ticketUrl); return line ? `<p class="own-tickets">${line}</p>` : ''; };
 const autoLineHtml = (card) => `${card.goesBack ? `<p class="tags">${markHtml('making', 'Goes back to the coder')}</p>` : ''}${card.autoHeld ? `<p class="notice">${esc(card.autoHeld)}</p>` : ''}`;
 
+/** Whether the board merges it by itself, and why not (D76): above "Your decision". Nothing with auto-merge off. */
+function autoMergeHtml({ autoMerge }) {
+  if (!autoMerge?.on) return '';
+  if (!autoMerge.blocks.length) return '<p class="auto-merge">The board merges this by itself at its next look.</p>';
+  return `<div class="auto-merge"><p>The board won't merge this by itself:</p><ul>${autoMerge.blocks.map((b) => `<li>${esc(b.text)}</li>`).join('')}</ul></div>`;
+}
+
 /** "Fix asked for" under Details: one line, the rest stands with the decision. */
 const fixLineHtml = (fix) => `<p>Asked ${esc(ago(fix.requestedAt))}. ${fix.status === 'sent' ? `The lead sent it to the agent ${esc(ago(fix.sentAt))}.` : 'Not sent to the agent yet.'}</p>`;
 
@@ -387,6 +394,7 @@ export function ticketHtml(current, d, r) {
   if (review) {
     return `${head}
     ${aboutHtml(card.report)}
+    ${justMerged.has(pr?.url) ? '' : autoMergeHtml(card)}
     <section><h3 id="decision" tabindex="-1">Your decision</h3>${atReviewHtml(card)}${staleHtml(card)}${verdictLineHtml(card)}${asked ? askedHtml(card, r, d) : justMerged.has(pr?.url) ? `<p>${MERGED_HERE}</p>` : decisionHtml(card, r, d)}</section>
     ${detailsHtml(card, d, r, own)}
     ${notesHtml(card)}`;

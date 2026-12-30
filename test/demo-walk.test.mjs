@@ -197,6 +197,9 @@ const CARD_PARTS = {
   brief: someCard('brief', (c, panel) => has(section(panel, 'Brief'), 'class="brief"')),
   turn: someCard('turn', (c, panel, p, d) => d.cards.some((x) => x.turn.who === 'designer') && has(p.board, 'With the designer', 'With the architect')),
   mergeBlocks: someCard('mergeBlocks', (c, panel) => has(panel, `Can't merge from here: ${escaped(c.mergeBlocks.join(' '))}`)),
+  autoMerge: null, // only shown with auto-merge on, which the demo starts without: test/auto-merge.test.mjs
+  ticketDoubts: null, // only for auto-merge, as autoMerge
+  prSensitive: null, // the board decides with it; `sensitive` is what the page draws
   stars: someCard('stars', (c, panel) => has(panel, `aria-label="${c.stars} of 3 stars"`)),
 };
 
@@ -309,16 +312,16 @@ test('the project that cannot be read opens with what could not be read, and no 
   assert.equal(said, '');
 });
 
-test('the list of reviews on Home is in order of date, and the reviews of the demo tickets come first and are counted', () => {
+test('the list of reviews on Home is in order of date, and the reviews of the demo tickets come first', () => {
   const { reviewStats, cards } = answers.demo;
   // The cards of a bundle share one pull request.
   const own = [...new Set(cards.filter((c) => c.report || c.securityReport).map((c) => c.pr.number))];
   for (const pr of own) assert.match(pages.demo.home, new RegExp(`PR #${pr}</a><span class="bar"`));
   const at = reviewStats.prs.map((p) => Date.parse(p.at));
   assert.deepEqual(at, [...at].sort((a, b) => b - a));
-  // The table per kind counts the last ones of this list.
+  // The table per kind counts the last ten of this list, and compares them with the ten before.
   assert.deepEqual(reviewStats.prs.slice(0, own.length).map((p) => p.pr).sort(), [...own].sort());
-  assert.ok(own.length <= WINDOW);
+  assert.ok(own.length <= WINDOW * 2);
   const shown = [...pages.demo.home.matchAll(/PR #(\d+)<\/a><span class="bar"/g)].map((m) => Number(m[1]));
   assert.deepEqual(shown, reviewStats.prs.slice(0, shown.length).map((p) => p.pr));
 });

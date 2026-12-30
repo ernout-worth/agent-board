@@ -24,7 +24,7 @@ export function issue(number, title, over = {}) {
 export function pull(number, title, over = {}) {
   return {
     number, title, url: `https://github.com/${REPO}/pull/${number}`, state: 'OPEN', isDraft: false, body: '',
-    createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6,
+    createdAt: hours(4), updatedAt: hours(2), mergedAt: null, additions: 120, deletions: 14, changedFiles: 6, files: ['src/demo.ts'], filesComplete: true, filesMoved: false, restComplete: true, closesElsewhere: false,
     baseRefName: 'main', mergeable: 'MERGEABLE', branch: `feature/pr-${number}`, headSha: sha('a'), closes: [], checks: [{ name: 'build', result: 'SUCCESS', url: null }], ...over,
   };
 }
@@ -348,15 +348,33 @@ const AUTO_FINDINGS = {
   435: [autoFinding('minor', 'The slip has no page number', true)],
 };
 const autoIssues = () => [
-  ...AUTO.map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
+  ...[...AUTO, ...MERGE].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
   issue(184, 'DEMO-184 · Number the pages of the packing slip', { body: '**Sensitive:** no' }),
 ];
+// Auto-merge (D76). With it on: 436 may merge by itself, 437 is held by its open question and 438 by the checks it changes. 439 changes
+// a dependency, so with the security role on it waits in Pre-review for the security report. Of the others, 434 is held by an
+// important finding and 423 because its ticket is sensitive.
+const MERGE = [
+  { n: 185, pr: 436, name: 'Show the price per kilo', sha: '3', part: 'Shop', findings: () => [autoFinding('minor', 'The rounding stands in two places', false)] },
+  { n: 186, pr: 437, name: 'Remember the last basket', sha: '4', part: 'Shop', findings: () => [{
+    severity: 'question', kind: 'choice', title: 'How long is a basket kept?', plain: 'The ticket does not say. It is a week now.', why: 'The code needs one number.', file: 'src/basket.ts', line: 5, comment: 'How long is a basket kept?', status: 'open',
+    options: [{ text: 'A week, as it is now', then: 'Nothing changes in this pull request.', asks: 'nothing', advice: true }, { text: 'A month', then: 'The coder changes the number.', asks: 'fix', advice: false }],
+  }] },
+  { n: 187, pr: 438, name: 'Run the tests on every push', sha: '5', part: 'Shop', files: ['.github/workflows/test.yml'], findings: () => [] },
+  { n: 188, pr: 439, name: 'Draw the stock as a chart', sha: '6', part: 'Warehouse', files: ['src/stock-chart.ts', 'package.json', 'package-lock.json'], findings: () => [] },
+];
+const mergeReports = () => Object.fromEntries(MERGE.map((t) => [t.pr, {
+  pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.4), wouldMerge: true, part: t.part,
+  about: [`Invented work of the demo: ${t.name.toLowerCase()}.`, `This belongs to the part ${t.part}.`], verdictLine: 'It does what the ticket asks.',
+  summary: `Demo report of ${t.name.toLowerCase()}.`, conventions: 'Read docs/conventions.md: nothing in it applied to this change.', checked: ['The diff against the ticket'], findings: t.findings(),
+}]));
 /** As `node team.mjs own-ticket` saves it. */
 const demoOwnTickets = () => ({ 435: [{ pr: 435, headSha: sha('2'), ticket: 184, titles: ['The slip has no page number'], at: hours(0.2) }] });
-const autoPulls = () => AUTO.map((t) => pull(t.pr, `DEMO-${t.n} · ${t.name}`, { closes: [t.n], branch: `feature/demo-${t.n}`, headSha: sha(t.sha) }));
+const autoPulls = () => [...AUTO, ...MERGE].map((t) => pull(t.pr, `DEMO-${t.n} · ${t.name}`, { closes: [t.n], branch: `feature/demo-${t.n}`, headSha: sha(t.sha), ...(t.files && { files: t.files }) }));
 const autoReports = () => Object.fromEntries(AUTO.map((t) => [t.pr, {
   pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.5), wouldMerge: !AUTO_FINDINGS[t.pr].some((f) => f.severity === 'important'), part: t.part,
-  about: [`Invented work of the demo: ${t.name.toLowerCase()}.`], summary: `Demo report of ${t.name.toLowerCase()}.`, checked: ['The diff against the ticket'], findings: AUTO_FINDINGS[t.pr],
+  about: [`Invented work of the demo: ${t.name.toLowerCase()}.`, `This belongs to the part ${t.part}.`], verdictLine: 'It does what the ticket asks, but for what is listed.',
+  summary: `Demo report of ${t.name.toLowerCase()}.`, conventions: 'Read docs/conventions.md: nothing in it applied to this change.', checked: ['The diff against the ticket'], findings: AUTO_FINDINGS[t.pr],
 }]));
 /** What the board asked before, as `src/auto.mjs` saves it. `ago` in hours. */
 const attemptOf = (pr, n, ago, minorOnly, title) => {
@@ -761,6 +779,8 @@ export function demoProject() {
       session('review11', 'Review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
+      // These reviewers are done: their last turn has ended.
+      ...[423, 434, ...MERGE.map((t) => t.pr)].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } })),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
       session('demo18', 'DEMO-18, DEMO-19 · Stock of products', { branch: 'feature/demo-18-demo-19-stock' }),
       session('design-gift', 'Design: Gift wrapping', { model: 'claude-opus-5-5' }),
@@ -862,6 +882,7 @@ export function demoProject() {
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
       ...autoReports(),
+      ...mergeReports(),
       426: {
         pr: 426, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer can now buy a gift card and pay an order with it.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'One important point: a gift card can be used twice.', summary: 'Demo report. Gift cards work, but one can be spent twice.', checked: ['The diff against the ticket'],
         findings: [{ severity: 'important', kind: 'bug', title: 'A gift card can be used twice', plain: 'A customer can pay two orders with the same card.', ifLeft: 'The shop gives away what was paid for once.', advice: { do: 'now', because: 'It costs money every time.' }, why: 'The balance is read before it is lowered.', file: 'src/gift-cards.ts', line: 31, code: 'if (card.balance >= total) pay(order);', comment: 'Lower the balance in the same step that reads it.', status: 'open' }, { severity: 'minor', kind: 'bug', title: 'The amount shows without cents', plain: 'A card of 25 euros and 50 cents reads as 25.5.', ifLeft: 'Customers may wonder whether it is a mistake.', advice: { do: 'now', because: 'It is one line.' }, why: 'Money is read with two decimals.', file: 'src/gift-cards.ts', line: 12, comment: 'Show two decimals.', status: 'open' }, { severity: 'minor', kind: 'test', title: 'No test for an empty card', plain: 'You notice nothing now.', ifLeft: 'A later change can let an empty card pay.', advice: { do: 'leave', because: 'The check is simple today.' }, why: 'Nothing guards the check.', file: 'test/gift-cards.test.ts', line: 1, comment: 'Add a test for a card with nothing on it.', status: 'open' }, { severity: 'minor', kind: 'docs', title: 'The help page does not name gift cards', plain: 'A customer finds no explanation.', ifLeft: 'Some customers will ask by e-mail.', advice: { do: 'leave', because: 'The page is rewritten next month.' }, why: 'Help should follow the shop.', file: 'docs/help.md', line: 4, comment: 'Add a line about gift cards.', status: 'open' }, { severity: 'minor', kind: 'convention', title: 'Two words for the same card', plain: 'The page said voucher and gift card.', why: 'Two names confuse.', file: 'src/gift-cards.ts', line: 5, comment: 'Say gift card.', status: 'resolved' }],

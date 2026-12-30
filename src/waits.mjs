@@ -71,12 +71,12 @@ const namedBy = (cards, pr) => {
   return refs.length ? `${refs.join(', ')} (PR #${pr})` : `PR #${pr}`;
 };
 
-/** { text: who waits for whom, notice: the line on the page } of one circle. */
+/** { prs: their numbers, text: who waits for whom, notice: the line on the page } of one circle. */
 function goesRound(cards, circle) {
   const names = circle.map((pr) => namedBy(cards, pr));
   const one = circle.length === 1;
   const text = one ? `${names[0]} waits for itself` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} wait for each other`;
-  return { text, notice: `The advice to wait goes round: ${text}, so ${one ? 'it asks' : 'they ask'} for you as usual.` };
+  return { prs: circle, text, notice: `The advice to wait goes round: ${text}, so ${one ? 'it asks' : 'they ask'} for you as usual.` };
 }
 
 /**
