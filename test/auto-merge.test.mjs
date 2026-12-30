@@ -383,7 +383,8 @@ test('a ticket in Done says that the board merged it, with the time, and only wh
   };
   const made = (result, pr = 5) => ({ [pr]: [{ pr, headSha: HEAD, at, result, ...(result === 'merged' && { doneAt: at }) }] });
   const { cards, panel } = doneWith(made('merged'));
-  assert.match(cards, /Merged by the board<\/span>/);
+  // Compact is a line, Cards a card: both say it.
+  assert.equal(cards.split('Merged by the board</span>').length - 1, 2);
   assert.match(panel, /Merged by the board<\/span> <time datetime="2026-01-04T10:00:00Z">4 Jan[^<]*<\/time>/);
   assert.match(panel, /Still open/);
   for (const merges of [{}, made('refused'), made('interrupted'), made('merged', 6)]) {

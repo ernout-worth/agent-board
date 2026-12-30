@@ -233,6 +233,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   for (const card of board.cards) {
+    // When a session was in a turn is for this computer only, and decided above.
+    for (const list of ['sessions', 'reviewers', 'securitySessions']) if (card[list]) card[list] = card[list].map(({ work, ...s }) => s);
     // Which report the page shows: a click for another one is refused.
     if (card.pr) Object.assign(card, { reportSeen: seen(card.report, card.reviewerWork), securitySeen: seen(card.securityReport, card.securityWork) });
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
