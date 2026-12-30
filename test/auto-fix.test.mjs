@@ -9,8 +9,9 @@ import { createAttempt, readAttempts, saveBoardRequest, withdrawAttempt } from '
 import { buildBoard } from '../src/board.mjs';
 import { statusText } from '../src/team.mjs';
 import { issue, pull } from './demo.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 import { test } from 'node:test';
-import { element, HEAD, finding, question, reportOf, cardOf, attempt, boardOf, apply, titles, boardFix, data, home, temp, boardViewHtml, waitingOf, ticketHtml, renderPanel, state } from './auto-fix-on-fake.mjs';
+import { element, HEAD, finding, question, reportOf, cardOf, attempt, boardOf, apply, titles, boardFix, data, home, boardViewHtml, waitingOf, ticketHtml, renderPanel, state } from './auto-fix-on-fake.mjs';
 
 test('the request holds the conflict, the important findings and the minor ones to fix now, of both reports, and nothing else', () => {
   const findings = [finding('important', 'R important', 'leave'), finding('minor', 'R now', 'now'), finding('minor', 'R leave', 'leave'), finding('minor', 'R none')];
@@ -214,6 +215,14 @@ test('the message for the coder says who asks, and only for the board gives the 
   assert.match(own, /Commit and push only if the go you already have covers it/);
   assert.doesNotMatch(own, /turned on auto-fix/);
 });
+
+/* ---------- what is saved ---------- */
+const temp = async (t) => {
+  const { mkdtemp } = await import('node:fs/promises');
+  const dir = await mkdtemp(join((await import('node:os')).tmpdir(), 'auto-fix-'));
+  t.after(() => removeTempDir(dir));
+  return dir;
+};
 
 test('an attempt is saved once per number, and a withdrawn one stays', async (t) => {
   const root = await temp(t);

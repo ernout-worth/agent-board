@@ -10,7 +10,6 @@ import { buildBoard } from '../src/board.mjs';
 import { board, later, sleep } from './board-on-fake.mjs';
 import { checks, issue as ghIssue, pull as ghPull } from './fake-gh.mjs';
 import { issue, pull } from './demo.mjs';
-import { removeTempDir } from './temp-dir.mjs';
 
 // Just enough of a page: the modules of the page look for their elements when they load.
 const elements = new Map();
@@ -61,18 +60,10 @@ export const boardFix = (more = {}) => ({ pr: 5, headSha: HEAD, status: 'new', b
 export const data = (card) => ({ id: 'demo', name: 'Demo', code: 'D3M0', repo: 'example/demo', columns: [{ id: 'building', title: 'Building', hint: '' }, { id: 'prereview', title: 'Pre-review', hint: '' }, { id: 'review', title: 'Your review', hint: '' }], cards: [card], epics: [], briefs: [], plans: [], chats: [], choices: [], documents: [], requests: [], problems: [], notices: [], docs: [], releases: null, steps: null, specQuestions: 0 });
 export const home = (card) => homeHtml(data(card), { project: 'demo', view: 'home' });
 
-/* ---------- what is saved ---------- */
-export const temp = async (t) => {
-  const { mkdtemp } = await import('node:fs/promises');
-  const dir = await mkdtemp(join((await import('node:os')).tmpdir(), 'auto-fix-'));
-  t.after(() => removeTempDir(dir));
-  return dir;
-};
-
 /* ---------- the server, with its timer, against the fake GitHub ---------- */
 export const P = { issues: [ghIssue(1)], prs: [ghPull(5, { commits: checks('SUCCESS'), closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } })] };
 export const SHA = '5'.repeat(40);
-export const important = [finding('important', 'Invented important')];
+const important = [finding('important', 'Invented important')];
 
 /** The board with one pull request whose report is in, and a timer that looks every second. */
 export async function running(t, { findings = important, files = {}, start = {}, ...more } = {}) {

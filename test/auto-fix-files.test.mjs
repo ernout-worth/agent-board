@@ -7,7 +7,7 @@ import { HELD } from '../src/auto-fix.mjs';
 import { sleep } from './board-on-fake.mjs';
 import { test } from 'node:test';
 import './no-github.mjs';
-import { data, running, on, until, status, twoRounds, card, onePull, column, stays } from './auto-fix-on-fake.mjs';
+import { running, on, until, status, twoRounds, onePull, column, stays } from './auto-fix-on-fake.mjs';
 
 test('an attempt file that can’t be read is said on the page and by status', async (t) => {
   const b = await running(t, { files: { 'auto-merge/fix-7-1.json': '{' } });
