@@ -2,7 +2,7 @@
 // Every project, report and finding here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
@@ -546,13 +546,9 @@ test('the reading for `status` hands the rules the same', async (t) => {
   assert.deepEqual(await now(), ['unread']);
 });
 
-test('`node team.mjs status` says it once auto-merge is built and on', async (t) => {
+test('`node team.mjs status` says it once auto-merge is on', async (t) => {
   const b = await server(t, { start: one() });
   await saveReport(b.dir);
-  const file = join(b.dir, 'src', 'auto.mjs');
-  const code = await readFile(file, 'utf8');
-  assert.match(code, /merge: false/);
-  await writeFile(file, code.replace('merge: false', 'merge: true'));
   await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
   const status = async (on) => {
     await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'switch.json'), JSON.stringify({ fix: { on: false, changedAt: later() }, merge: { on, changedAt: later() } }));

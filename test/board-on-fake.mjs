@@ -1,5 +1,5 @@
 // The board's own server on a copy, for the tests that play GitHub with `fakeGitHub`. Every project here is invented.
-import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checks, fakeGitHub, issue, pull } from './fake-gh.mjs';
@@ -36,10 +36,6 @@ export async function board(t, { start = {}, refreshSeconds = 60, account, click
   await writeFile(join(dir, 'sessions', 'local_x.json'), JSON.stringify({ sessionId: 'local_x', title: 'Invented', cwd: join(dir, 'elsewhere') }));
   await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds, projects: [{ id: 'p', name: 'Invented', code: 'P1AB', repo: 'o/r', ...(account && { account }), ...(roles && { roles }) }] }));
   if (auto) {
-    const file = join(dir, 'src', 'auto.mjs');
-    const code = await readFile(file, 'utf8');
-    if (!/fix: true, merge: (true|false) \}/.test(code)) throw new Error('src/auto.mjs does not say what is built.');
-    await writeFile(file, code.replace('fix: true, merge: false }', 'fix: true, merge: true }'));
     await mkdir(join(dir, 'data', 'p', 'auto-merge'), { recursive: true });
     const at = (on) => ({ on: Boolean(on), changedAt: later() });
     await writeFile(join(dir, 'data', 'p', 'auto-merge', 'switch.json'), JSON.stringify({ fix: at(auto.fix), merge: at(auto.merge) }));

@@ -4,12 +4,10 @@ import { mkdir, mkdtemp, open, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { BUILT, createMerge, createSensitive, createSwitches, endMerge, readMerges, readSensitive } from '../src/auto.mjs';
+import { createMerge, createSensitive, createSwitches, endMerge, readMerges, readSensitive } from '../src/auto.mjs';
 import { run, posix, SHA, ready, report, running, until, rounds, reasons } from './auto-merge-board.mjs';
 import { click, later, sleep } from './board-on-fake.mjs';
 import { removeTempDir } from './temp-dir.mjs';
-
-test('the switch stays closed on a real board: AB-249 opens it', () => assert.deepEqual(BUILT, { fix: true, merge: false }));
 
 test('the timer merges what may merge, once, as the button does, and the ticket says that the board did it', async (t) => {
   const b = await running(t);

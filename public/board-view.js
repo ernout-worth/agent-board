@@ -249,7 +249,7 @@ function hiddenHtml(d, hidden, ofEpic, ofPart) {
 /* What the board asks before a switch goes on. */
 const SWITCH_ASKS = {
   fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first. Merging doesn’t change.'],
-  merge: ['auto-merge', 'The board then merges a reviewed pull request by itself when nothing important or open is in its reports. Don’t turn it on for a project where merging also rolls out.'],
+  merge: ['auto-merge', 'The board then merges a reviewed pull request by itself, one at a time, when its checks and those of the main branch pass and nothing important or open is in its reports. This also goes for the pull requests that wait for you now. A sensitive ticket stays yours to merge. Don’t turn it on for a project where merging also rolls out.'],
 };
 
 /** The two switches in the head of "Your review". `ui` is what the clicks chose: which one asks, which one is busy and what failed. */
