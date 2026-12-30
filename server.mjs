@@ -15,7 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
-import { buildBoard, isSensitive, withFoundEpics } from './src/board.mjs';
+import { buildBoard, withFoundEpics } from './src/board.mjs';
 import { buildFeedback, cleanReason, feedbackBlocks } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
 import { readAnswers, readApprovals, writeAnswer, writeApproval } from './src/answers.mjs';
@@ -38,17 +38,19 @@ import { atWorkOf, overviewOf, usable } from './src/overview.mjs';
 import { planBundles } from './src/bundles.mjs';
 import { holdWaits } from './src/waits.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
-import { roleOn } from './src/team.mjs';
+import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { autoFix, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, readMerging, setAutoMerge, setupOfPage, withLastMerge } from './src/project.mjs';
+import { autoFix, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, readMerging, saidByTickets, setAutoMerge, setupOfPage, withLastMerge } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
-import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects } from './src/setup.mjs';
+import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects, setRole, turnRole } from './src/setup.mjs';
+import { removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
+import { POINTS } from './src/setup-points.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const config = await readConfig(join(here, 'config.json'));
@@ -233,10 +235,14 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
+  // Which tickets were ever sensitive or large: the cards are built with it, so the word, the column, the security review and
+  // auto-merge agree. A list from before is only taken over once GitHub has been read, and a kept
+  // reading (AB-249) adds nothing: what it says may no longer be so.
+  const remembered = await everSensitive(project.id, gh.data && !gh.old ? saidByTickets(issues) : null);
   // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
   const board = demo
-    ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security') })
-    : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
+    ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security'), memory: remembered.tickets })
+    : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, memory: remembered.tickets, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
   const blocked = !demo && problems.length > 0;
@@ -253,7 +259,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const circles = holdWaits(board.cards, local.waits);
   notices.push(...circles.map((circle) => circle.notice));
   // Whether each may merge by itself, and why not (D76, D77).
-  const merging = await readMerging(here, project.id, { ...(demo && { read: demo.merges(project.id) }), sensitive: everSensitive(project.id, gh.old ? [] : issues.filter(isSensitive).map((i) => i.number)) });
+  const merging = await readMerging(here, project.id, { ...(demo && { read: demo.merges(project.id) }), sensitive: remembered });
   notices.push(...merging.notices);
   // Old data: what was known then of the checks on the main branch counts as not known (AB-249).
   setAutoMerge(board.cards, { on: auto.merge.on && !gh.old, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id), main: gh.old ? null : withLastMerge(gh.data?.main, prs) });
@@ -800,6 +806,63 @@ async function changeFiles(project, slug, action, body) {
   return { message: `${body.name} is ${action === 'add' ? 'added' : 'removed'}.` };
 }
 
+const SETUP_DOES = { on: 'yes', off: 'no', later: 'later', no: 'no', open: null };
+
+/**
+ * A button in a row of "Set up" on Home. Only a point of the list, and only a point that is a role is turned on or off:
+ * nothing the page sends names a role itself. Nothing is started, and nothing goes to GitHub.
+ */
+async function answerSetup(project, id, body) {
+  const point = POINTS.find((p) => p.id === id);
+  if (!point) throw new Refused('That is no point of the list. Reload the page.');
+  const does = typeof body.do === 'string' && Object.hasOwn(SETUP_DOES, body.do) ? body.do : null;
+  if (!does) throw new Refused('Choose on, off, later, no or open.');
+  const [role] = point.covers.roles;
+  if (does === 'on' || does === 'off') {
+    if (!role) throw new Refused(`${point.name} is not a role, so it can’t be turned on or off.`);
+    return turnFromPage(project, point, role, does);
+  }
+  // As `node team.mjs setup`: the answer keeps the moment the project has come to, so "later" comes back after it.
+  const { setup } = await projectData(project, false);
+  if (!setup) throw new Refused('Nothing changed: the board could not read what is set up.');
+  if (demo) demo.answerSetup(project.id, id, SETUP_DOES[does]);
+  else if (does === 'open') await removeSetupAnswer(here, project.id, id);
+  else await saveSetupAnswer(here, project.id, id, SETUP_DOES[does], setup.reached);
+  return { message: { later: `${point.name}: later.`, no: `${point.name}: not needed.`, open: `${point.name} is put back.` }[does] };
+}
+
+/** The private check is made with what GitHub says now, never with what was read before. */
+async function turnFromPage(project, point, role, does) {
+  const settings = JSON.parse(await readFile(join(here, 'team', 'settings.json'), 'utf8'));
+  const asks = does === 'on' && privateRole(role, settings);
+  if (asks && !project.repo) {
+    if (demo) demo.answerSetup(project.id, point.id, 'yes');
+    else await saveSetupAnswer(here, project.id, point.id, 'yes', null);
+    return { message: `${point.name} goes on once the repository of ${project.name} is there.` };
+  }
+  let isPrivate = false;
+  if (asks) {
+    const entry = demo ? await fromGitHub(project, true) : await askFresh(project, async (repo, account) => ({ isPrivate: await readPrivate(repo, account) }))
+      .catch((e) => {
+        if (e instanceof Refused) throw new Refused(`Nothing changed. ${e.message}`);
+        throw e;
+      });
+    if (entry.error) throw new Refused(`Nothing changed. ${entry.error}`);
+    isPrivate = entry.data?.isPrivate;
+  }
+  try {
+    if (demo) {
+      await setProjects(projects.map((p) => (p.id === project.id ? setRole(p, role, does, settings, isPrivate) : p)));
+      demo.answerSetup(project.id, point.id, SETUP_DOES[does]);
+    } else await turnRole({ root: here, project, role, state: does, settings, isPrivate });
+  } catch (e) {
+    // A refusal of `setRole` is a sentence for the user; what the disk refuses is not.
+    if (e.code) throw e;
+    throw new Refused(e.message);
+  }
+  return { message: `${point.name} is ${does} for ${project.name}.` };
+}
+
 /** One answer to a choice of the lead. Checked against the choice as it is on disk now; nothing goes to GitHub. */
 async function answerChoice(project, n, body) {
   try {
@@ -954,12 +1017,15 @@ const server = createServer(async (req, res) => {
       const switcher = sw && projects.find((p) => p.id === sw[1]);
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !stopper) return send(res, 404, 'Not found');
+      const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
+      const arranger = su && projects.find((p) => p.id === su[1]);
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !stopper && !arranger) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
         if (switcher) return send(res, 200, { message: await switches.set(switcher.id, sw[2], (await readBody(req)).on) });
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
+        if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));

@@ -1,6 +1,6 @@
 // The screen Input: ideas, feedback and bug reports in one list, and the panel "Add". Every `gh` here is a stand-in with invented answers.
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ import { partsOf } from '../public/parts.js';
 import { addHtml, inputHtml, SHOWN } from '../public/input.js';
 import { demoProject, issue } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { callsIn } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -360,7 +361,7 @@ else if (a[0] === 'issue' && a[1] === 'create') console.log('https://example.tes
 else process.exit(1);
 `);
   await chmod(join(bin, 'gh'), 0o755);
-  return { bin, calls: async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l)) };
+  return { bin, calls: () => callsIn(log) };
 }
 
 /** A copy of the board's code with its own data and a draft map, so nothing of the real board is touched. */

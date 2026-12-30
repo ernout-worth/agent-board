@@ -5,7 +5,7 @@ import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
 import { ownTicketLineHtml } from './own-tickets.js';
-import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, keysText, laterOf, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, verdictHtml, waitingOf, waitsLater } from './decision.js';
+import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, flagWordsHtml, keysText, laterOf, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, unsaidMarkHtml, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 import { partFilterOf, partTagsHtml } from './parts.js';
 
@@ -48,7 +48,7 @@ const matesOf = (card) => (card.together?.length ? card.together : card.plannedW
 /** `group` are the cards that stand with this one; `shared` says their pull request is told under the group. */
 function cardHtml(card, r, { group = [card], shared = false } = {}) {
   const agent = card.sessions[0];
-  const bits = [partTagsHtml(card.parts)];
+  const bits = [partTagsHtml(card.parts), unsaidMarkHtml(card)];
   // A mate that stands elsewhere is named on the card.
   const elsewhere = matesOf(card).filter((t) => !group.some((c) => c.id === t.id));
   const together = card.together?.length ? 'Together with' : 'Planned together with';
@@ -66,7 +66,7 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
   const own = shared ? '' : ownBit(card, r);
   return `<li${own ? ' class="has-own"' : ''} style="view-transition-name:card-${esc(card.id)}">
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}">
-      <span class="ref">${esc(refOf(card))}</span>
+      <span class="ref">${esc(refOf(card))}${flagWordsHtml(card)}</span>
       <span class="name">${esc(card.name)}</span>
       ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}
       ${tags ? `<span class="tags">${tags}</span>` : ''}
@@ -88,11 +88,11 @@ function keptMarks(card, needs) {
   return `${yours}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
 }
 
-const lineKey = (card) => `<span class="key">${esc(refOf(card))}</span>`;
+const lineKey = (card) => `<span class="key">${esc(refOf(card))}${flagWordsHtml(card)}</span>`;
 
 /** One ticket, one line. A brief says who has the turn, also when that is not you. */
 function lineHtml(card, r, needs) {
-  const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}${byBoardTag(card)}`;
+  const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}${unsaidMarkHtml(card)}${byBoardTag(card)}`;
   const name = `<a href="${esc(href({ ...r, item: card.id }))}" title="${esc(card.name)}">${lineKey(card)} ${esc(card.name)}</a>`;
   // The tags stand after the name, and are the first to go when there is no room for both (style.css).
   const parts = partTagsHtml(card.parts);
@@ -101,7 +101,7 @@ function lineHtml(card, r, needs) {
 
 /** "Your review" stays open, as a small card with the verdict and the counts. `shared`: its bundle says those once, under it. */
 function slimCardHtml(card, r, { shared = false } = {}) {
-  const marks = shared ? `${partTagsHtml(card.parts)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
+  const marks = shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${openConflictTag(card)}${failTag(card)}`;
   const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
   return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
 }
@@ -109,7 +109,7 @@ function slimCardHtml(card, r, { shared = false } = {}) {
 /** What a closed epic still names in its heading. */
 function keepHtml(cards, r, needs) {
   const kept = cards.map((c) => [c, keptMarks(c, needs)]).filter(([, marks]) => marks);
-  return kept.length ? `<ul class="keep">${kept.map(([c, marks]) => `<li>${marks}<a href="${esc(href({ ...r, item: c.id }))}">${lineKey(c)} ${esc(c.name)}</a></li>`).join('')}</ul>` : '';
+  return kept.length ? `<ul class="keep">${kept.map(([c, marks]) => `<li>${marks}${unsaidMarkHtml(c)}<a href="${esc(href({ ...r, item: c.id }))}">${lineKey(c)} ${esc(c.name)}</a></li>`).join('')}</ul>` : '';
 }
 
 /** The cards of one list, those of a bundle and of the same epic together, at the place of the first. */
@@ -246,10 +246,17 @@ function hiddenHtml(d, hidden, ofEpic, ofPart) {
     <button type="button" class="quiet" id="show-hidden" data-board-hidden="${column.id}"${clear ? ' data-board-clear' : ''}${part}>Show “${esc(column.title)}”</button></p>`;
 }
 
+/** Instead of a mark on every card, when no open ticket says whether it is sensitive. */
+function noneSaysHtml(n) {
+  if (!n) return '';
+  const text = n === 1 ? 'The one open ticket doesn’t say whether it is sensitive, so auto-merge leaves it to you.' : `None of the ${n} open tickets says whether it is sensitive, so auto-merge leaves them all to you.`;
+  return `<p class="none-line">${text}</p>`;
+}
+
 /* What the board asks before a switch goes on. */
 const SWITCH_ASKS = {
   fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first. Merging doesn’t change.'],
-  merge: ['auto-merge', 'The board then merges a reviewed pull request by itself, one at a time, when its checks and those of the main branch pass and nothing important or open is in its reports. This also goes for the pull requests that wait for you now. A sensitive ticket stays yours to merge. Don’t turn it on for a project where merging also rolls out.'],
+  merge: ['auto-merge', 'The board then merges a reviewed pull request by itself, one at a time, when its checks and those of the main branch pass and nothing important or open is in its reports. This also goes for the pull requests that wait for you now. A sensitive or large ticket stays yours to merge. Don’t turn it on for a project where merging also rolls out.'],
 };
 
 /** The two switches in the head of "Your review". `ui` is what the clicks chose: which one asks, which one is busy and what failed. */
@@ -342,6 +349,6 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const nothing = !shown.length && (only || chosen || byPart?.name) && !(needsOn && !needs.length) ? `<p class="none-line">No tickets to show${only ? ` in “${esc(only.title)}”` : ''}.</p>` : '';
   const hidden = needs.filter((c) => !shown.includes(c));
   return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
-    ${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
+    ${noneSaysHtml(d.noneSays)}${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
     <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
 }

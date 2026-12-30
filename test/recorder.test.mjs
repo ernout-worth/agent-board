@@ -10,6 +10,7 @@ import { buildBoard } from '../src/board.mjs';
 import { createRecorder, EVERY } from '../src/recorder.mjs';
 import { issue, pull } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { callsIn } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -242,7 +243,7 @@ async function board(t, { demo = false, every = 500, refreshSeconds = 60 } = {})
   const started = await startServer({ args: ['--import', endWithUs, 'server.mjs', ...(demo ? ['--demo'] : [])], cwd: dir, env });
   server = started.server;
   const { port } = started;
-  return { dir, port, calls: async () => (await readFile(join(dir, 'calls.log'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l)) };
+  return { dir, port, calls: () => callsIn(join(dir, 'calls.log')) };
 }
 
 /** Waits until `path` is there, for at most ten seconds. */

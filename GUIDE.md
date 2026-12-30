@@ -164,7 +164,7 @@ You can also ask the lead to make one: "Draw this as a process". It stays under 
 
 **The lead asks what the project needs.** Who is in the team and in which language, once you approve the brief; what a module is, designs and a prototype, once there is a repository; and where it runs, after the first finished epic. One question at a time, with advice. Answer "later" and it comes back at the next moment; "not needed" is fine too. You may skip all of it. With a project that already has tickets and never got these questions, it only asks when you ask it to: type `/team K7QF set up`.
 
-That's the start. Home now shows what waits for you, how far each epic is, and under **With the team** who has the turn on what. Nothing there asks anything of you. What the project is, and its story, are under **Context, Specs**. Where each ticket is, you see on the Board. Near the foot of Home, a folded line such as **Set up: 4 of 6** shows what your project has set up and what you could still add. Nothing there waits for you: copy its line for the lead when you want to arrange something. At the foot of Home, **How the work flows** unfolds into one picture of the cycle, with a link to each part and a mark where you decide.
+That's the start. Home now shows what waits for you, how far each epic is, and under **With the team** who has the turn on what. Nothing there asks anything of you. What the project is, and its story, are under **Context, Specs**. Where each ticket is, you see on the Board. Near the foot of Home, a folded line such as **Set up: 4 of 6** shows what your project has set up and what you could still add. Nothing there waits for you. In a row you turn a role on or off, or say **Later** or **Not needed**, and **Put back** takes that answer away. Turning a role on starts nobody. For a folder or a document, copy the line for the lead. At the foot of Home, **How the work flows** unfolds into one picture of the cycle, with a link to each part and a mark where you decide.
 
 ## Add a project that already exists
 
@@ -205,6 +205,8 @@ Do you want to see its thinking too? Open the menu in the title bar of that sess
 Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or "Mute this one". A muted agent stays in the list and still reports and asks questions. It only stops writing down its reasoning, which also costs less. "Unmute" turns it back on.
 
 ## Decide
+
+After the number of a ticket the board says **Sensitive** or **Large** (very many files), also with auto-merge off, and the open ticket says why. An open ticket that doesn't say it clearly is marked **Not clear if sensitive**: ask the lead to write it in the ticket.
 
 In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** lets the board merge by itself what is reviewed, has passed its checks and leaves nothing for you to decide. With it off, merging stays your click. With it on, a card in that column says **Goes by itself** or **Held**. One that goes by itself is merged within a minute or so, one at a time, and says **Merged by the board** in Done. **Held** means the board leaves that merge to you, and the ticket says why, above **Your decision**: for example an open question, also one you answered, or a ticket that is sensitive or doesn't say whether it is. When a check on the main branch fails or still runs, the board waits with every merge. The merge button keeps working as always.
 
@@ -297,7 +299,7 @@ On **Context, Specs** you can do the same with a decision. Under "Why it is buil
 
 ## What protects you
 
-- Agents don't merge. Only your click does, or the board where you turned on **Auto-merge**, and that never merges a sensitive ticket.
+- Agents don't merge. Only your click does, or the board where you turned on **Auto-merge**, and that never merges a sensitive or large ticket.
 - Nothing goes to GitHub without your yes.
 - The board only merges reviewed work whose checks pass.
 - Removing a project from the board deletes nothing.

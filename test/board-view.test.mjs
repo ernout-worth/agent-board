@@ -528,3 +528,54 @@ test('the lanes folded while a filter is on open again when another part is chos
   stored.set('part:folded', 'm:Mail');
   assert.match(draw(), /data-filter-fold="none" open/);
 });
+
+/* "Sensitive" and "Large" after the number (D257). */
+
+const flagged = [
+  card(1, 'ready', { sensitive: true }),
+  card(2, 'building', { large: true }),
+  card(3, 'review', { sensitive: true, large: true }),
+  card(4, 'ready', { unsaidMark: true, sensitiveUnsaid: true }),
+  card(5, 'ready'),
+];
+const words = (key, text) => new RegExp(`<span class="(?:ref|key)">${key}<span class="flags"> · ${text}</span></span>`);
+const UNSAID = '<span class="tag later">Not clear if sensitive</span>';
+
+for (const [name, folds] of [['Compact', {}], ['Cards', { 'board/cards': true }]]) {
+  test(`${name}: the words stand after the number, and the mark on a ticket that does not say it`, () => {
+    const html = view_(project({ cards: flagged }), { folds });
+    assert.match(html, words('A-1', 'Sensitive'));
+    assert.match(html, words('A-2', 'Large'));
+    assert.match(html, words('A-3', 'Sensitive · Large'));
+    assert.match(html, /<span class="(?:ref|key)">A-5<\/span>/);
+    assert.equal(html.split(UNSAID).length, 2);
+    // The mark stands with the ticket that does not say it, and with no other.
+    assert.match(html.split('<li').find((x) => x.includes('item=4') || x.includes('/4"')) ?? '', /Not clear if sensitive/);
+    assert.doesNotMatch(html, /None of the/);
+  });
+}
+
+test('the lines under a folded group say the words too', () => {
+  const d = project({ epics: [epic(9, 'Sign-in', [1])], cards: [card(1, 'review', { epic: 9, sensitive: true, noLead: 'Waits for you' })] });
+  assert.match(view_(d, { folds: { 9: false } }), /<ul class="keep">.*A-1<span class="flags"> · Sensitive<\/span>/s);
+});
+
+test('when no open ticket says it, one line above the columns says so', () => {
+  const one = (n) => view_(project({ cards: [card(1, 'ready', { sensitiveUnsaid: true })], noneSays: n }));
+  assert.match(one(15), /<p class="none-line">None of the 15 open tickets says whether it is sensitive, so auto-merge leaves them all to you\.<\/p>/);
+  assert.match(one(1), /The one open ticket doesn’t say whether it is sensitive, so auto-merge leaves it to you\./);
+  assert.doesNotMatch(one(1), /Not clear if sensitive/);
+});
+
+test('the small cards of "Your review", its bundles and a folded group keep the mark', () => {
+  const unsaid = { unsaidMark: true, sensitiveUnsaid: true };
+  const mates = (...n) => n.map((x) => ({ id: String(x), number: x, key: `A-${x}` }));
+  const marked = (cards) => view_(project({ cards })).split('<li').filter((x) => x.includes('card slim') && x.includes(UNSAID)).length;
+  assert.equal(marked([card(1, 'review', unsaid)]), 1);
+  assert.equal(marked([card(1, 'review', { ...unsaid, together: mates(2) }), card(2, 'review', { together: mates(1) })]), 1);
+  // One pull request for both: the small cards share what it says, and each keeps its own mark.
+  const pr = { number: 5, state: 'OPEN', url: 'https://github.com/example/demo/pull/5', checksState: 'pass' };
+  assert.equal(marked([card(1, 'review', { ...unsaid, pr, together: mates(2) }), card(2, 'review', { pr, together: mates(1) })]), 1);
+  const folded = project({ epics: [epic(9, 'Sign-in', [1])], cards: [card(1, 'review', { epic: 9, noLead: 'Waits for you', ...unsaid })] });
+  assert.match(view_(folded, { folds: { 9: false } }).match(/<ul class="keep">.*?<\/ul>/s)[0], /Not clear if sensitive/);
+});

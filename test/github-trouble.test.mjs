@@ -15,6 +15,7 @@ import { decideFeedback } from '../src/github.mjs';
 import { isGitHubTrouble } from '../src/team.mjs';
 import { writeIdeaRequest } from '../src/idea-requests.mjs';
 import { startServer } from './free-port.mjs';
+import { callsIn } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
@@ -58,7 +59,7 @@ else process.exit(1);
   return {
     bin,
     path: `${bin}:${process.env.PATH}`,
-    calls: async () => (await readFile(log, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((l) => JSON.parse(l)),
+    calls: () => callsIn(log),
     issue: async () => JSON.parse(await readFile(state, 'utf8')),
   };
 }

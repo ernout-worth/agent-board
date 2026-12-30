@@ -132,6 +132,7 @@ const PARTS = {
   reviewStats: ['demo', (d, p) => has(p.home, '<ol class="stats">', 'comes back')],
   requests: ['demo', (d, p) => has(p.specs, 'May someone order without giving a phone number?', 'You chose “Yes, the number is optional.”', 'It goes along with the next pull request that changes the specs.', 'It goes along with ticket <a href="#/demo/board/7">DEMO-7 · Audit log</a>.')],
   privateRepo: ['demo', (d, p) => has(p.specs, 'private repository on GitHub')],
+  noneSays: ['greenhouse', (d, p) => has(p.board, `None of the ${d.noneSays} open tickets says whether it is sensitive`)],
   securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
   auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `>Auto-merge: off</button>`)],
   // The line under the tabs is only there on pause, which the demo starts without: test/pause.test.mjs.
@@ -202,6 +203,12 @@ const CARD_PARTS = {
   autoMerge: null, // only shown with auto-merge on, which the demo starts without: test/auto-merge.test.mjs
   ticketDoubts: null, // only for auto-merge, as autoMerge
   prSensitive: null, // the board decides with it; `sensitive` is what the page draws
+  prLarge: null, // as prSensitive, with `large`
+  sensitiveWhy: someCard('sensitiveWhy', (c, panel) => has(panel, `<strong>Sensitive:</strong> ${escaped(c.sensitiveWhy)}.`)),
+  large: someCard('large', (c, panel) => has(panel, '<span class="flags"> · Sensitive · Large</span>')),
+  largeWhy: someCard('largeWhy', (c, panel) => has(panel, `<strong>Large:</strong> ${escaped(c.largeWhy)}.`)),
+  sensitiveUnsaid: someCard('sensitiveUnsaid', (c, panel) => has(panel, 'Not clear if sensitive', 'Ask the lead to write it in the ticket.')),
+  unsaidMark: someCard('unsaidMark', (c, panel, p) => has(p.board, '>Not clear if sensitive</span>')),
   stars: someCard('stars', (c, panel) => has(panel, `aria-label="${c.stars} of 3 stars"`)),
 };
 

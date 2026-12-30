@@ -214,7 +214,7 @@ export function standing({ point, real, answer = null, broken = null, reached })
   if (real.unknown) return { state: 'unknown', note: real.unknown };
   if (real.there) return { state: 'there', ...(real.note ? { note: real.note } : {}) };
   if (real.impossible) return { state: 'impossible', note: real.impossible };
-  if (real.none) return { state: 'not-needed' };
+  if (real.none) return { state: 'not-needed', none: true };
   if (broken) return { state: 'unknown', note: broken };
   if (answer === 'yes') return { state: 'agreed' };
   if (answer === 'later') return { state: 'later' };

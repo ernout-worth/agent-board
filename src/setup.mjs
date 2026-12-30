@@ -3,6 +3,8 @@ import { randomInt } from 'node:crypto';
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { readSetupAnswers, saveSetupAnswer } from './setup-answers.mjs';
+import { POINTS } from './setup-points.mjs';
 import { createJson, saveJson } from './store.mjs';
 import { privateOnly } from './private-only.mjs';
 import { privateRole } from './team.mjs';
@@ -197,10 +199,35 @@ export async function readConfig(file) {
   }
 }
 
-/** Changes the list in config.json and keeps everything else in that file. */
-export async function saveProjects(file, change) {
-  const config = await readConfig(file);
-  config.projects = withCodes(change(config.projects));
-  await saveJson(file, config, { newline: true });
-  return config.projects;
+let saving = Promise.resolve();
+
+/**
+ * Changes the list in config.json and keeps everything else in that file. One at a time within this program: two at once
+ * would both read the old list, and a removed project could come back.
+ */
+export function saveProjects(file, change) {
+  const saved = saving.then(async () => {
+    const config = await readConfig(file);
+    config.projects = withCodes(change(config.projects));
+    await saveJson(file, config, { newline: true });
+    return config.projects;
+  });
+  // The caller gets the error; the next one in line goes on.
+  saving = saved.catch(() => {});
+  return saved;
+}
+
+/**
+ * A role on or off for one project, as the button on Home and `node team.mjs role` both do it: config.json and the answer
+ * about that role. So a role that was turned off is "Not needed" and not something missing. `isPrivate` is what GitHub
+ * said just now about `project.repo`; a project that meanwhile has another repository does not count as private.
+ */
+export async function turnRole({ root, project, role, state, settings, isPrivate }) {
+  await saveProjects(join(root, 'config.json'), (list) => {
+    if (!list.some((p) => p.id === project.id)) throw new Error(`${project.name} is not on the board any more.`);
+    return list.map((p) => (p.id === project.id ? setRole(p, role, state, settings, p.repo === project.repo && isPrivate) : p));
+  });
+  if (!POINTS.some((p) => p.id === role)) return;
+  const before = (await readSetupAnswers(root, project.id)).answers[role];
+  await saveSetupAnswer(root, project.id, role, state === 'on' ? 'yes' : 'no', before?.moment ?? null);
 }

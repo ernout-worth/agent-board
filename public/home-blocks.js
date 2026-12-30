@@ -1,7 +1,7 @@
 // The blocks of Home of a project with tickets, in their fixed order: what waits for you, how far each epic is,
 // who of the team has the turn, and what is good to start next. Text in, text out, so a test can read it.
 import { firstParagraph } from './brief.js';
-import { autoFixText, briefState, epicTickets, leadsBrief, oneRowEach, rowNameHtml, securityWaitOf } from './decision.js';
+import { autoFixText, briefState, epicTickets, flagWordsHtml, leadsBrief, oneRowEach, rowNameHtml, securityWaitOf, unsaidAfterHtml } from './decision.js';
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
@@ -53,7 +53,7 @@ const rowHtml = (mark, what, when) => `${mark}<div class="turn-what">${what}</di
 
 /** A brief or a ticket as a link that opens over Home. */
 const nameHtml = (d, c) => {
-  const name = c.column === 'brief' ? `<span class="key">Brief</span> ${esc(c.name)}` : c.key ? rowNameHtml(c) : `<span class="key">${esc(refOf(c))}</span> ${esc(c.name)}`;
+  const name = c.column === 'brief' ? `<span class="key">Brief</span> ${esc(c.name)}` : c.key ? rowNameHtml(c) : `<span class="key">${esc(refOf(c))}${flagWordsHtml(c)}</span> ${esc(c.name)}${unsaidAfterHtml(c)}`;
   return `<a href="${esc(href({ project: d.id, view: 'home', item: c.id }))}">${name}</a>`;
 };
 

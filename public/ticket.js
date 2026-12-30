@@ -2,7 +2,7 @@
 import { aboutHtml } from './about.js';
 import { answerParams, answerSaving, briefHtml, justAnswered } from './brief-view.js';
 import { epicLineHtml } from './board-view.js';
-import { MERGED_HERE, attemptText, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, attemptText, advisedMarkHtml, approveButton, bundleOf, conflictPickHtml, conflictUnknownHtml, explainHtml, flagWordsHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml, starsHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -369,6 +369,17 @@ function notesHtml(card) {
   ]);
 }
 
+/** Under the name, in every column: why the ticket is sensitive or large, or that it doesn't say clearly. */
+function flagsWhyHtml(card) {
+  const line = (word, why, before) => `<strong>${word}:</strong> ${esc(why || 'the ticket doesn’t say why')}.${before ? ' The ticket said this before.' : ''}`;
+  const lines = [
+    card.sensitive && line('Sensitive', card.sensitiveWhy, card.sensitiveBefore),
+    card.large && line('Large', card.largeWhy, card.largeBefore),
+    card.sensitiveUnsaid && `${markHtml('later', 'Not clear if sensitive')} Ask the lead to write it in the ticket.`,
+  ].filter(Boolean);
+  return lines.length ? `<p class="flags-why">${lines.join('<br>')}</p>` : '';
+}
+
 export function ticketHtml(current, d, r) {
   const card = asChosen(current);
   const column = d.columns.find((c) => c.id === card.column).title;
@@ -377,11 +388,12 @@ export function ticketHtml(current, d, r) {
   const asked = card.column === 'building' && Boolean(card.report) && fixAsked(card);
   const review = card.column === 'review' || asked;
   const { pr } = card;
-  const others = (card.together ?? []).map((t) => `<a href="${esc(href({ ...r, item: t.id }))}">${esc(t.key ? `${t.key} · ${t.name}` : t.name)}</a>`).join(', ');
+  const others = (card.together ?? []).map((t) => `<a href="${esc(href({ ...r, item: t.id }))}">${t.key ? `${esc(t.key)}${flagWordsHtml(t)} · ${esc(t.name)}` : `${esc(t.name)}${flagWordsHtml(t)}`}</a>`).join(', ');
   const head = `<header class="panel-head">
-      <p><span class="ref">${esc(refOf(card))}</span> <span class="tag${waitsLater(card) ? '' : ` state-${card.column}`}">${esc(column)}</span> ${mergedByBoardHtml(card)}${advisedMarkHtml(card)}</p>
+      <p><span class="ref">${esc(refOf(card))}${flagWordsHtml(card)}</span> <span class="tag${waitsLater(card) ? '' : ` state-${card.column}`}">${esc(column)}</span> ${mergedByBoardHtml(card)}${advisedMarkHtml(card)}</p>
       <button type="button" class="quiet" data-close>Close</button>
       <h2 id="panel-title">${esc(card.name)}</h2>
+      ${flagsWhyHtml(card)}
       ${card.parts ? `<p>${partTagsHtml(card.parts, { href: (name) => href({ project: r.project, view: 'specs', item: slugOf(name) }), all: true })}</p>` : ''}
       ${card.stars ? `<p>${starsHtml(card.stars)}</p>` : ''}
       ${epicLineHtml(d, r, card.epic)}

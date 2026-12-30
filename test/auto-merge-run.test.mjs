@@ -178,15 +178,23 @@ test('an attempt file that is about another pull request or commit than its name
   assert.deepEqual([merges, [...broken]], [{}, [5, 7]]);
 });
 
-test('the list of sensitive tickets only grows, also when the file is gone while the board runs', async (t) => {
+test('the memory of sensitive tickets only grows, also when the file is gone while the board runs', async (t) => {
   const root = await temp(t);
   const see = createSensitive({ root });
-  await Promise.all([see('p', [3]), see('p', [1])]);
-  assert.deepEqual((await see('p', [])).numbers, [1, 3]);
+  const yes = (why = '') => ({ sensitive: 'yes', sensitiveWhy: why, large: false });
+  await Promise.all([see('p', [[3, yes('sign-in')]]), see('p', [[1, yes()]])]);
+  const both = { 1: { sensitive: '' }, 3: { sensitive: 'sign-in' } };
+  assert.deepEqual((await see('p', [])).tickets, both);
   await rm(join(root, 'data', 'p', 'auto-merge', 'sensitive.json'));
-  assert.deepEqual((await see('p', [2])).numbers, [1, 2, 3]);
-  assert.deepEqual(await readSensitive(root, 'p'), { numbers: [1, 2, 3], unread: null });
-  assert.deepEqual((await see('q', [])).numbers, []);
+  const three = { ...both, 2: { sensitive: '' } };
+  assert.deepEqual((await see('p', [[2, yes()]])).tickets, three);
+  assert.deepEqual(await readSensitive(root, 'p'), { saved: three, unread: null });
+  assert.deepEqual((await see('q', [])).tickets, {});
+  // What only the file held stays too, also when the board never saw the ticket say it.
+  await writeFile(join(root, 'data', 'p', 'auto-merge', 'sensitive.json'), '{"9":{"sensitive":"payments"}}');
+  await see('p', []);
+  await rm(join(root, 'data', 'p', 'auto-merge', 'sensitive.json'));
+  assert.deepEqual((await see('p', [])).tickets[9], { sensitive: 'payments' });
 });
 
 test('work that needs a switch waits its turn, and is not done with the switch off', async (t) => {
