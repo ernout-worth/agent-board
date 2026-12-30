@@ -8,6 +8,7 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import { board, later, sleep } from './board-on-fake.mjs';
 import { issue } from './fake-gh.mjs';
+import { unusableLine } from '../src/team.mjs';
 import { spawnWatch } from './ports.mjs';
 
 const run = promisify(execFile);
@@ -74,27 +75,67 @@ test('a broken record of a merge is named once, also next to a folder that stops
 
 test('`watch` names every folder it reads that can’t be opened, and hears the project once that folder is right again', async (t) => {
   const b = await twoProjects(t);
-  const folders = ['fixes', 'ideas', 'requests', 'answers', 'review-answers', 'choices', 'choice-answers', 'merged-seen', 'own-tickets'];
+  const folders = ['fixes', 'ideas', 'requests', 'briefs', 'answers', 'review-answers', 'choices', 'choice-answers', 'merged-seen', 'own-tickets'];
   for (const folder of folders) await b.write('p', folder, 'not a folder');
   const said = b.watch();
   await looks(said, /own-tickets/);
   for (const folder of folders) assert.equal(said.err.match(new RegExp(`^watch: Invented: .*data/p/${folder} \\(ENOTDIR\\).*$`, 'gm'))?.length, 1, `${folder}: ${said.err}`);
   assert.equal(said.out, '');
+  await rm(b.at('p', 'briefs'));
   await rm(b.at('p', 'answers'));
   await b.answer('p', 'Which colour?');
   assert.equal(await said.ended, 0, said.err);
   assert.match(said.out, /Which colour/);
 });
 
+test('a folder that breaks again is named again', async (t) => {
+  const b = await twoProjects(t);
+  await b.write('p', 'requests', 'not a folder');
+  const said = b.watch();
+  await looks(said, /requests/);
+  await rm(b.at('p', 'requests'));
+  await sleep(4500);
+  await b.write('p', 'requests', 'not a folder');
+  await looks(said, /requests[^]*requests/);
+  assert.equal(said.err.match(/^watch: Invented: .*data\/p\/requests.*$/gm).length, 2, said.err);
+});
+
+test('only an error of a file in the folder of the project gets a line; every other one stops the command', () => {
+  const error = (more) => Object.assign(new Error('invented'), more);
+  const root = join('board');
+  const path = join(root, 'data', 'p', 'fixes', '9.json');
+  assert.match(unusableLine(root, 'p', error({ code: 'EACCES', path: `${path}.01234567-89ab-cdef-0123-456789abcdef.tmp` })), /^The board can’t use data\/p\/fixes\/9\.json \(EACCES\)/);
+  for (const other of [join(root, 'config.json'), join(root, 'data', 'q', 'fixes'), join(root, 'data', 'pq')]) assert.equal(unusableLine(root, 'p', error({ code: 'EACCES', path: other })), null, other);
+  assert.equal(unusableLine(root, 'p', error({ code: 'EISDIR' })), null);
+  assert.equal(unusableLine(root, 'p', error({ path })), null);
+});
+
+test('after Play `next` says "Go on." when the note can’t be removed, and why', async (t) => {
+  const b = await twoProjects(t);
+  await b.write('p', 'waiting-for-play', 'not a folder');
+  const env = { ...b.env, CLAUDE_CODE_HOST_SESSION_ID: 'local_one' };
+  const { stdout, stderr } = await run(process.execPath, ['team.mjs', 'next', 'p', 'write the test'], { cwd: b.dir, env });
+  assert.equal(stdout, 'Go on.\n');
+  assert.match(stderr, /^Your note of the pause could not be removed \(E[A-Z]+\)\. That does not hold you back\.\n$/);
+});
+
 // Only there can a folder be made so that nothing can be written in it.
-test('a save of `watch` that keeps failing is said once', { skip: process.platform === 'win32' || process.getuid() === 0 }, async (t) => {
+test('a save of `watch` that keeps failing is said once, and GitHub is not read at every look', { skip: process.platform === 'win32' || process.getuid() === 0 }, async (t) => {
   const b = await twoProjects(t);
   // A request for a pull request that is gone: `watch` wants to mark it as out of date.
   await b.write('p', 'fixes/9.json', { pr: 9, headSha: '5'.repeat(40), status: 'new', kind: 'reviewed', requestedAt: later() });
   await chmod(b.at('p', 'fixes'), 0o500);
   try {
+    const calls = async () => (await b.fake.calls()).length;
+    const before = await calls();
     const said = b.watch();
-    await looks(said, /fixes/);
+    for (const end = Date.now() + 20_000; !/fixes/.test(said.err); await sleep(100)) assert.ok(Date.now() < end, said.err);
+    const reading = (await calls()) - before;
+    // Past the second wait, so a line that a waiting reader drops would show again.
+    await sleep(15_000);
+    // One reading at the start, then after 2 and 10 more seconds: not one at every look, which would be eight.
+    const all = (await calls()) - before;
+    assert.ok(reading > 0 && all <= reading * 4, `${all} calls, ${reading} for the first reading`);
     assert.deepEqual(said.err.match(/^.*fixes.*$/gm), ['watch: Invented: The board can’t use data/p/fixes/9.json (EACCES), so it may not hand out all of this project.']);
     said.child.kill();
   } finally {

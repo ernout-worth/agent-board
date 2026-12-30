@@ -1,4 +1,5 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
+import { join, relative, sep } from 'node:path';
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
@@ -945,6 +946,17 @@ export const waitingIdeas = (requests) => Object.values(requests).filter((r) => 
 
 /** One line per answer to a question of a review report that the lead has not handled yet: those that ask nothing, or work for later. */
 export const waitingReviewLines = (answers) => answers.map((a) => `PR #${a.pr}: "${a.question}" ${a.choice ? `chose "${a.choice}"` : `wrote "${a.own}"`}, asks ${a.asks} (review answer ${a.n})`);
+
+/**
+ * The line for an error of a file or folder in data/<id>/ that stops a reader of `watch`, or null for every other error:
+ * that one is not about this project and has to stop the command.
+ */
+export function unusableLine(boardDir, id, e) {
+  if (!e.code || !String(e.path).startsWith(join(boardDir, 'data', id) + sep)) return null;
+  // A save fails on its temporary file, which has a new name each time: the line names the file itself.
+  const at = relative(boardDir, String(e.path).replace(/\.[0-9a-f-]{36}\.tmp$/, '')).replaceAll('\\', '/');
+  return `The board can’t use ${at} (${e.code}), so it may not hand out all of this project.`;
+}
 
 /** Is this error "GitHub could not be answered" (from the GitHub CLI or the board's own sentences), and not a bug in the board's own code? `watch` goes on for the first and stops for the second. */
 export const isGitHubTrouble = (e) => Boolean(e) && (Boolean(e.limitUntil) || typeof e.stderr === 'string' || /^(GitHub could not be read|The GitHub CLI is not signed in)/.test(String(e.message)));

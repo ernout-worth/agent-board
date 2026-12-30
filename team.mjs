@@ -2,7 +2,7 @@
 // connect and prototype, the list of projects in config.json.
 import { mkdir, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
@@ -36,7 +36,7 @@ import { findProject, newProject, put, setPrototype, readConfig, saveProjects, t
 import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -182,7 +182,11 @@ async function main() {
     const session = chatOf();
     const pause = await readPause(here, project.id);
     if (!pause.paused) {
-      if (session) await removeNote(here, project.id, session);
+      // A note that can't be removed says nothing about the pause, so the agent goes on.
+      if (session) await removeNote(here, project.id, session).catch((e) => {
+        if (!e.code) throw e;
+        console.error(`Your note of the pause could not be removed (${e.code}). That does not hold you back.`);
+      });
       return console.log('Go on.');
     }
     // A note that can't be saved changes nothing about the pause: the agent does not begin and names the step itself.
@@ -477,13 +481,18 @@ async function main() {
         }
         return found;
       }),
-      // An answer that asks a change is not here: it goes along with the fix request.
       // Read for their lines only: the readers that ask GitHub wait after an error of GitHub, and would name these late.
+      // `readBriefs` takes a folder it can't open for an empty one, and then an answer or approval waits without a word.
+      async (project) => {
+        await readdir(join(here, 'data', project.id, 'briefs')).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+        return [];
+      },
       async (project) => {
         lines.push(...(await brokenFixes(here, project.id)).unread);
         await readIdeaRequests(here, project.id, lines);
         return [];
       },
+      // An answer that asks a change is not here: it goes along with the fix request.
       async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id, lines)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readRequests(here, project.id, lines)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
       async (project) => {
@@ -498,11 +507,32 @@ async function main() {
     ];
     // A reader that needs GitHub: when GitHub can't be read, the others go on, it waits longer before it asks again, and
     // the error is said once until it reads again. A bug in the board's own code is not GitHub's fault: it stops here.
+    // A file or folder of the project that stops it gets the same wait, or GitHub would be read again at every look. Its
+    // line is added at every look, also while it waits, so it is said once.
     function githubReader(read) {
-      return patient(read, {
+      const asks = patient(read, {
         expected: isGitHubTrouble,
         failed: (project, e) => console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`),
       });
+      const stopped = new Map(); // project id -> the line
+      const waits = patient(async (project) => {
+        stopped.delete(project.id);
+        try {
+          return await asks(project);
+        } catch (e) {
+          const line = unusableLine(here, project.id, e);
+          if (line) {
+            stopped.set(project.id, line);
+            e.ofProject = true;
+          }
+          throw e;
+        }
+      }, { expected: (e) => e.ofProject === true, failed: () => {} });
+      return async (project) => {
+        const found = await waits(project);
+        if (stopped.has(project.id)) lines.push(stopped.get(project.id));
+        return found;
+      };
     }
     // Of a project on pause nothing is handed out: it stays new, so it comes after Play. Said once for each pause.
     const said = new Set();
@@ -519,10 +549,9 @@ async function main() {
       try {
         return await work(project);
       } catch (e) {
-        if (!e.code || !String(e.path).startsWith(join(here, 'data', project.id) + sep)) throw e;
-        // A save fails on its temporary file, which has a new name each time: the line names the file itself.
-        const at = relative(here, String(e.path).replace(/\.[0-9a-f-]{36}\.tmp$/, '')).replaceAll('\\', '/');
-        lines.push(`The board can’t use ${at} (${e.code}), so it may not hand out all of this project.`);
+        const line = unusableLine(here, project.id, e);
+        if (!line) throw e;
+        lines.push(line);
         return [];
       }
     };
