@@ -2,7 +2,7 @@
 // a row takes you to the ticket, the brief or the chat in its own project.
 import { laterOf, waitingHeadHtml, waitingOf } from './decision.js';
 import { esc } from './markdown.js';
-import { pauseButtonHtml, pauseMarkHtml } from './pause.js';
+import { pauseButtonHtml, pauseMarkHtml, standsShortHtml } from './pause.js';
 import { foldsOf, href, ic, SWITCH_NAMES } from './shared.js';
 import { laterHtml, waitListHtml, waitRowHtml } from './waiting.js';
 
@@ -26,7 +26,7 @@ const projectLink = (p) => `<a href="${esc(href({ project: p.id, view: 'home' })
 /** What is wrong with the pause, such as why a click on it failed: said here too, where its button is. */
 const pauseProblem = (p, tag = 'p') => (p.pause?.paused && p.pause.notice ? `<${tag} class="muted">${esc(p.pause.notice)}</${tag}>` : '');
 /** The mark of a pause and the button for it, for every project of the overview. */
-const pauseHtml = (p) => [pauseMarkHtml(p.pause), pauseButtonHtml(p, `pause-${p.id}`)].filter(Boolean).map((x) => ` ${x}`).join('');
+const pauseHtml = (p) => [pauseMarkHtml(p.pause), standsShortHtml(p.pause?.stands).trim(), pauseButtonHtml(p, `pause-${p.id}`)].filter(Boolean).map((x) => ` ${x}`).join('');
 
 /** What is on for a project, in words. Nothing for a switch that is off: it is changed in the project, not here. */
 const switchMarks = (p) => Object.entries(SWITCH_NAMES).filter(([which]) => p.auto?.[which].on).map(([, name]) => ` <span class="tag">${name} on</span>`).join('');

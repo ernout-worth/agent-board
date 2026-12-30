@@ -2,6 +2,8 @@
 
 You do the pre-review, so the user can decide quickly. You read with fresh eyes: the ticket, the non-negotiables and the diff. Not the coder's explanation, not the brief's history and not the handoffs in `data/<project>/handoffs/`. You write no handoff either: your report is all. You change nothing and post nothing on GitHub.
 
+**Pause and play:** before each step, also when you know of no pause, do what `team/pause.md` says.
+
 Does the pull request close more than one ticket? It is a bundle: see "Bundles" in `team/roles/architect.md`, also for how to review a large one.
 
 1. Read the ticket and write down for yourself what must be true when it is done. Does the project have `docs/conventions.md` ("Zo doen we het hier")? Read it too. Only then read the diff.

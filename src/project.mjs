@@ -10,7 +10,7 @@ import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests, requestsOnPage } from './requests.mjs';
 import { readChoiceFiles } from './choices.mjs';
 import { readIdeaRequests } from './idea-requests.mjs';
-import { readPause } from './pause.mjs';
+import { pauseWithTeam, readPause } from './pause.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
 import { readDesigns, withDesigner } from './designs.mjs';
 import { readPlans } from './start.mjs';
@@ -164,8 +164,8 @@ export async function buildWithReports({ project, root, gh, local, take = true }
   return build({ atReview: taken.atReview });
 }
 
-export async function readProject(project, root, { setup = false } = {}) {
-  const [gh, local, auto, pause] = await Promise.all([readGitHub(project), readLocal(project, root), readSwitches(root, project.id), readPause(root, project.id)]);
+export async function readProject(project, root, { setup = false, projects } = {}) {
+  const [gh, local, auto, pause] = await Promise.all([readGitHub(project), readLocal(project, root, projects), readSwitches(root, project.id), readPause(root, project.id)]);
   const board = await buildWithReports({ project, root, gh, local });
   const blocked = local.problems.length > 0 || !local.found;
   const fixing = await autoFix(board.cards, { project, root, on: auto.fix.on, fixes: local.fixes, blocked, pause });
@@ -184,7 +184,7 @@ export async function readProject(project, root, { setup = false } = {}) {
   const shownMap = mapOf(project, gh.map, local.mapDraft, gh.mapUnread);
   // Only for `open` and `status`: what the lead asks the user now. `local` has the designs already, so nothing more is read from GitHub.
   const asking = setup ? await askingOf({ project, root, gh, briefs: local.briefs, board }) : null;
-  return { ...(asking && { setup: asking }), ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause, securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  return { ...(asking && { setup: asking }), ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */
