@@ -154,7 +154,8 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
   return {
     look: (id) => inLine(id, async () => {
       const { entry } = await check(id);
-      return viewOf(entry.state, open, entry.notice);
+      // `unread`: the file could not be read, so off is not what the user chose, and the page shows no sign for it.
+      return { ...viewOf(entry.state, open, entry.notice), ...(entry.notice === cantRead(id) && { unread: true }) };
     }),
     /** Runs `work` only while this switch is on, in the project's line: a click on the switch comes before all of it or after it. */
     whileOn: (id, which, work) => inLine(id, async () => {
