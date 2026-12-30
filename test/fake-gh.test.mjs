@@ -63,6 +63,18 @@ test('asked for only the number, both stand-ins give only that, of a pull reques
   }
 });
 
+test('a list that is longer than one page gives a cursor, and the rest after it, in both stand-ins', { skip: process.platform === 'win32' }, async (t) => {
+  for (const make of [fakeGh, fakeGitHub]) {
+    const fake = await make({ isPrivate: true, prs: [pull(1), pull(2), pull(3)] });
+    t.after(() => removeTempDir(fake.bin));
+    const question = 'query($after:String){repository(owner:"o",name:"r"){pullRequests(first:2,after:$after){pageInfo{hasNextPage endCursor} nodes{number}}}}';
+    const first = (await answered(fake, question)).repository.pullRequests;
+    assert.deepEqual(first, { pageInfo: { hasNextPage: true, endCursor: '2' }, nodes: [{ number: 1 }, { number: 2 }] }, make.name);
+    const rest = (await answered(fake, question, ['-f', `after=${first.pageInfo.endCursor}`])).repository.pullRequests;
+    assert.deepEqual([rest.pageInfo.hasNextPage, rest.nodes], [false, [{ number: 3 }]], make.name);
+  }
+});
+
 test('a field under another name, a fragment, `first` and `last` give what GitHub would give', () => {
   const data = { one: { number: 7, title: 'Invented', labels: { nodes: [{ name: 'a' }, { name: 'b' }, { name: 'c' }] }, contexts: { nodes: [checkRun('build', 'SUCCESS'), status('lint', 'SUCCESS')] } } };
   assert.deepEqual(onlyAsked('query{kept:one{n:number labels(first:2){pageInfo{hasNextPage} nodes{name}}}}', data), { kept: { n: 7, labels: { pageInfo: { hasNextPage: true }, nodes: [{ name: 'a' }, { name: 'b' }] } } });
@@ -90,7 +102,8 @@ test('a field that is asked for and not invented is refused by name, so the test
 
 test('the stand-in of `fakeGh` writes a refusal down also for a program that was started with an environment of its own', { skip: process.platform === 'win32' }, async (t) => {
   const own = process.env.AGENT_BOARD_GH_REFUSED;
-  t.after(() => (process.env.AGENT_BOARD_GH_REFUSED = own));
+  // Assigning `undefined` would leave the text "undefined" behind.
+  t.after(() => (own === undefined ? delete process.env.AGENT_BOARD_GH_REFUSED : (process.env.AGENT_BOARD_GH_REFUSED = own)));
   const dir = await mkdtemp(join(tmpdir(), 'refused-'));
   t.after(() => removeTempDir(dir));
   // The log of this run stays out of it: the one the stand-in is made with is read here.

@@ -135,11 +135,19 @@ async function give(question, data, log = process.env.AGENT_BOARD_GH_REFUSED) {
   }
 }
 
+/** The page of `list` that `args` asks for, from the cursor `after`, with the cursor for the rest. */
+function pageOf(list, args, after) {
+  const from = args.includes('after:$after') ? Number(after ?? 0) : 0;
+  const to = from + Number(/first:(\d+)/.exec(args)[1]);
+  return { nodes: list.slice(from, to), pageInfo: { hasNextPage: to < list.length, endCursor: String(to) } };
+}
+
 /** The answer of the stand-in of `fakeGh` on a question for issues or pull requests, from what it was made with. */
 export async function answerWork(args, { isPrivate = null, issues, prs, refused }) {
   const question = args.find((x) => x.startsWith('query=')).slice(6);
   const n = args.find((x) => x.startsWith('n='))?.slice(2);
-  const all = (nodes) => () => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
+  const after = args.find((x) => x.startsWith('after='))?.slice(6);
+  const all = (nodes) => (words) => pageOf(nodes, words, after);
   const byNumber = (list) => () => list.find((x) => String(x.number) === n);
   const repository = { isPrivate, defaultBranchRef: null, issues: all(issues), pullRequests: all(prs), issue: byNumber(issues), pullRequest: byNumber(prs) };
   // A test may start the board with an environment of its own: then the log of the run that made the stand-in counts.
@@ -243,9 +251,7 @@ export async function answer(stateFile, logFile) {
     const by = /field:(\w+)/.exec(args)?.[1] === 'UPDATED_AT' ? 'updatedAt' : 'createdAt';
     const back = args.includes('direction:DESC') ? -1 : 1;
     list = [...list].sort((x, y) => back * (Date.parse(x[by]) - Date.parse(y[by]) || x.number - y.number));
-    const from = args.includes('after:$after') ? Number(vars.after ?? 0) : 0;
-    const to = from + Number(/first:(\d+)/.exec(args)[1]);
-    return { nodes: list.slice(from, to), pageInfo: { hasNextPage: to < list.length, endCursor: String(to) } };
+    return pageOf(list, args, vars.after);
   };
   const one = () => s.issues.find((i) => String(i.number) === vars.n);
   const repository = {
