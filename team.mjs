@@ -25,9 +25,8 @@ import { playWaits, readNotes, readPause, readPlayTaken, removeNote, savePlayTak
 import { markRequest, prPatch, readRequests, requestInstructions, takenPatch, ticketPatch, waitingRequests } from './src/requests.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { readMapFiles } from './src/map-files.mjs';
-import { mapFile, readProject, readSetup } from './src/project.mjs';
+import { mapFile, readMerging, readProject, readSetup } from './src/project.mjs';
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
-import { readMerges } from './src/auto.mjs';
 import { createJson } from './src/store.mjs';
 import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
@@ -121,7 +120,7 @@ async function main() {
   const seenDir = (project) => join(here, 'data', project.id, 'merged-seen');
   const boardMerges = async (project) => {
     const [{ merges, notices }, seen, own] = await Promise.all([
-      readMerges(here, project.id),
+      readMerging(here, project.id),
       readdir(seenDir(project)).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; }),
       readOwnTickets(here, project.id),
     ]);
@@ -531,7 +530,7 @@ async function main() {
     const [, pr, commit] = rest;
     const waiting = (await boardMerges(project)).requests.filter((r) => String(r.pr) === pr && (!commit || r.commit === commit));
     if (!waiting.length) throw new Error(`There is no merge of the board waiting for PR #${pr ?? ''}.`);
-    // In a folder of its own: data/<project>/auto-merge/ is only written by the server.
+    // In a folder of its own: where the attempts are, only the server writes.
     await mkdir(seenDir(project), { recursive: true });
     for (const r of waiting) await createJson(join(seenDir(project), seenName(r.pr, r.commit)), { pr: r.pr, headSha: r.commit, seenAt: new Date().toISOString() });
     console.log('Noted on the board.');
