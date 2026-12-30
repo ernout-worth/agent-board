@@ -34,7 +34,7 @@ import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
-import { overviewOf, usable } from './src/overview.mjs';
+import { atWorkOf, overviewOf, usable } from './src/overview.mjs';
 import { planBundles } from './src/bundles.mjs';
 import { holdWaits } from './src/waits.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
@@ -44,7 +44,7 @@ import { createRecorder } from './src/recorder.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, readMerging, setAutoMerge, setupOfPage } from './src/project.mjs';
+import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, readMerging, setAutoMerge, setupOfPage, withLastMerge } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -65,6 +65,11 @@ const versionHeaders = await boardVersion(here);
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });
+// The demo starts with a project on pause and one with a switch on, so each sign can be seen. In memory only.
+for (const { id } of demo ? projects : []) {
+  if (demo.paused.includes(id)) await pauses.set(id, true);
+  if (demo.switchedOn[id]) await switches.set(id, demo.switchedOn[id], true);
+}
 const everSensitive = createSensitive({ root: here, demo: Boolean(demo) });
 
 // Every change of the list goes through here: a project that is gone has both switches off (src/auto.mjs).
@@ -130,7 +135,7 @@ async function fromGitHub(project, force, wait = false, refresh = false) {
 
 /** A list with this one in it: in its place, or where a new one of its kind goes. */
 const withOne = (list, one, atEnd) => (list.some((x) => x.number === one.number) ? list.map((x) => (x.number === one.number ? one : x)) : atEnd ? [...list, one] : [one, ...list]);
-const withAsked = (data, { isPrivate, pr, issue, issues = issue ? [issue] : [] }) => ({ ...data, isPrivate, ...(pr && { prs: withOne(data.prs, pr) }), ...(issues.length && { issues: issues.reduce((all, one) => withOne(all, one, true), data.issues) }) });
+const withAsked = (data, { isPrivate, main, pr, issue, issues = issue ? [issue] : [] }) => ({ ...data, isPrivate, ...(main !== undefined && { main }), ...(pr && { prs: withOne(data.prs, pr) }), ...(issues.length && { issues: issues.reduce((all, one) => withOne(all, one, true), data.issues) }) });
 
 /** Starts the one reading of a project. Only when none is running. */
 function startReading(entry, project) {
@@ -229,7 +234,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Whether each may merge by itself, and why not (D76, D77).
   const merging = await readMerging(here, project.id, { ...(demo && { read: demo.merges(project.id) }), sensitive: everSensitive(project.id, issues.filter(isSensitive).map((i) => i.number)) });
   notices.push(...merging.notices);
-  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id) });
+  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id), main: withLastMerge(gh.data?.main, prs) });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).
@@ -243,6 +248,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     if (card.column === 'review') card.mergeBlocks = mergeBlocks(card.pr, card.report);
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
+  const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
   // The page gets each brief with its epic; what was found is for `status`.
   const { forgotten, ...shown } = board;
   return {
@@ -274,7 +280,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
     auto,
-    pause: demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local),
+    pause: shownPause,
+    atWork: demo ? demo.atWork(project.id, shownPause) : atWorkOf(local),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,
@@ -342,7 +349,7 @@ const seen = (report, work) => (report || work?.why ? createHash('sha1').update(
 
 /**
  * Asks GitHub for one thing at this moment and puts it in the last reading, for a click that must not go on what was read
- * before. `ask(repo, account)` gives { isPrivate } and `pr`, `issue` or `issues`. Gives what `projectData` takes: the last reading
+ * before. `ask(repo, account)` gives { isPrivate } and `pr`, `issue` or `issues`, with a pull request also `main`. Gives what `projectData` takes: the last reading
  * with that in it, and `stale` when the rest of it could not be read again.
  */
 async function askFresh(project, ask) {

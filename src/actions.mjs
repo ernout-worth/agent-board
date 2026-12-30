@@ -27,6 +27,43 @@ function buttonBlocks(pr, report, fix) {
   return why;
 }
 
+/** How long after a commit on the main branch, or after the last sign of its checks, another check can still come. */
+const CHECK_WAIT_MS = 5 * 60_000;
+
+/** Between the commit of a merge and the time GitHub says it was merged is a moment at most. */
+const MERGE_MS = 30_000;
+
+/**
+ * What the checks of the newest commit on the main branch mean for merging without a click: null when they pass or when the branch
+ * never has any, and otherwise { id, text }, with the checks that fail as `failing`. `main` is what `mainOf` gave, with `mergedAt`: when
+ * the last pull request was merged into it.
+ * A check that was skipped tested nothing, so it doesn't count. For one that this commit skipped or doesn't get, what it said last on a
+ * commit before still stands: a failure there is not repaired. The button does not go by this.
+ */
+export function mainBlock(main, now = Date.now()) {
+  const branch = main?.name ?? 'the main branch';
+  const unread = { id: 'main-unread', text: `The board can't see whether the checks on ${branch} pass.` };
+  const running = { id: 'main-running', text: `The checks on ${branch} are still running.` };
+  if (!main) return unread;
+  const ran = main.checks.filter((c) => c.result !== 'SKIPPED');
+  const same = (a) => (b) => a.name === b.name && a.source === b.source;
+  const recent = now - Math.max(Date.parse(main.at), main.last ? Date.parse(main.last) : 0) < CHECK_WAIT_MS;
+  // One that earlier commits had can still come. After a while it is taken as one that this commit does not get.
+  const missing = main.usual.filter((u) => !main.checks.some(same(u)));
+  const skipped = main.usual.filter((u) => main.checks.some(same(u)) && !ran.some(same(u)));
+  const counts = [...ran, ...skipped, ...(main.complete && !recent ? missing : [])];
+  const state = checksState(counts);
+  if (state === 'fail') return { id: 'main-fails', text: `A check on ${branch} fails. The board merges nothing until that is repaired.`, failing: counts.filter((c) => checksState([c]) === 'fail') };
+  if (state === 'running') return running;
+  if (!main.complete) return unread;
+  // Just merged, and GitHub still gives the commit from before it: what passed there says nothing of that merge.
+  const merged = main.mergedAt ? Date.parse(main.mergedAt) : 0;
+  if ((ran.length || main.usual.length) && merged > Date.parse(main.at) + MERGE_MS && now - merged < CHECK_WAIT_MS) return running;
+  if (missing.length && recent) return running;
+  // With none of its own nothing is known of this commit, also when a check ran on it by the clock.
+  return main.usual.length && !main.came ? unread : null;
+}
+
 /** What came of the merge that the board tried by itself. */
 function triedText({ at, result, reason }) {
   const time = new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -52,9 +89,9 @@ const isUnder = (path, folder) => folder === '' || path === folder || path.start
  * `attempts` are its attempts of auto-fix as saved, `pause` is that of the project, `environments` those of docs/releases.md.
  * `round`: the advice to wait goes round, so it names no one to wait for. `unread`: the board could not read something it needs. `sensitiveSeen` are the numbers of the tickets that were ever
  * sensitive, `tried` is what the board tried on this commit (src/auto.mjs), and `again` why its last look could not go on: that one alone
- * does not keep it from trying again (`mayMerge`).
+ * does not keep it from trying again (`mayMerge`). `main` is what `mainBlock` gave.
  */
-export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], tried = null, again = null, now = Date.now() } = {}) {
+export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], tried = null, again = null, main = null, now = Date.now() } = {}) {
   const { pr, report, securityReport } = card;
   const why = buttonBlocks(pr, report, card.fix);
   if (pr.state !== 'OPEN') return why;
@@ -128,6 +165,7 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   for (const env of environments) if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
   if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
   if (pr.filesComplete !== true || pr.filesMoved) add('files', "The board can't see all files of this pull request.");
+  if (main) add(main.id, main.text);
   if (tried) add('tried', triedText(tried));
   if (again) add('again', again);
   if (unread || pr.restComplete !== true) add('unread', "The board can't read everything it needs to decide this.");

@@ -9,6 +9,11 @@
   --link: #17588f;
   --bar: #17324d;
   --bar-ink: #ffffff;
+  /* The signs on the bar and on the open tab: the bar is dark in light mode too. */
+  --bar-green: #8fd3b1;
+  --bar-blue: #b5d3ea;
+  --tab-green: #1c6243;
+  --tab-blue: #17588f;
   --button: #17588f;
   --button-ink: #ffffff;
   --amber: #7d4a00;
@@ -59,6 +64,8 @@
     --blue-mark: #b5d3ea;
     --on-mark: #17242f;
     --tag: #1d3a4c;
+    --tab-green: #8fd3b1;
+    --tab-blue: #b5d3ea;
   }
 }
 * { box-sizing: border-box; }
@@ -90,12 +97,24 @@ button:disabled { opacity: .6; cursor: default; }
 .projects a[aria-current] { background: var(--ground); color: var(--ink); }
 .projects .bar-count { margin-left: .15rem; padding: 0 .5rem; border-radius: 1em; background: #f2b14a; color: #17242f; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .top :focus-visible { outline-color: #fff; }
-/* The open project with a known pause: its name and the icon share one box, so they read as one tab. */
-.projects .tab { display: flex; align-items: center; background: var(--ground); color: var(--ink); border-radius: 7px 7px 0 0; }
-.projects .tab a { padding-right: .2rem; }
-.projects .pause { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; margin-right: .15rem; padding: 0; border: 0; color: inherit; }
-/* Inside the light box the white outline of the bar would not show. */
-.top .tab :focus-visible { outline-color: var(--link); outline-offset: -2px; }
+/* The sign after the name of a project says how it stands. Its room is always there, so a name never moves. */
+.projects .signs { display: inline-flex; align-items: center; justify-content: center; gap: .15rem; margin: -1px 0 -1px .4rem; padding: 0 5px; min-width: 26px; height: 24px; position: relative; vertical-align: middle; }
+.signs svg { display: block; width: 16px; height: 16px; flex: none; }
+.projects .go { color: var(--bar-green); }
+.projects [aria-current] .go { color: var(--tab-green); }
+/* The ring: someone is at work there. */
+.projects .signs.work::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--bar-blue); border-radius: 1em; animation: at-work 2.4s ease-in-out infinite; }
+.projects [aria-current] .signs.work::after { border-color: var(--tab-blue); }
+.away .signs.work::after { animation-play-state: paused; }
+@keyframes at-work { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .projects .signs.work::after { animation: none; } }
+.tag .signs { display: inline-flex; vertical-align: -.12rem; margin-right: .25rem; color: var(--green-mark); }
+.tag .signs svg { width: 13px; height: 13px; }
+/* The row of tabs, with Pause or Play at its end: the tabs scroll, the button stays. */
+.views { display: flex; align-items: center; }
+.views .tabs { flex: 1; min-width: 0; }
+#pause-slot { flex: none; padding: .5rem 1.25rem 0 0; }
+#pause-slot .pause { padding: .15rem .8rem; border-color: var(--edge); }
 .pause-line { margin: .75rem 1.25rem 0; }
 .sync { display: flex; align-items: center; gap: .75rem; padding-bottom: .5rem; font-size: .87rem; }
 .sync .quiet { border-color: #52708a; }
