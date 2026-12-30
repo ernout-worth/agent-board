@@ -540,7 +540,7 @@ No test reaches GitHub: `npm test` puts a `gh` first that refuses every question
 npm run untested
 ```
 
-Which lines you added or changed (against `main`, in `src/`, `public/`, `server.mjs` and `team.mjs`) can be taken out without a test failing? It is for the coder of a sensitive ticket: a help, no check, and a line it names may stay. It works in a copy in the temporary folder, so your folder is not written. It runs the tests with low priority on at most half of the processors, for at most fifteen minutes, and says which lines it did not get to. A test file that already fails or takes too long can notice nothing: the command names it, and says of the lines that depend on it that it does not know. It runs no tests through the screens.
+Which lines you added or changed (against `main`, in `src/`, `public/`, `server.mjs` and `team.mjs`) can be taken out without a test failing? It is for the coder of a sensitive ticket: a help, no check, and a line it names may stay. It works in a copy in the temporary folder, so your folder is not written. It runs the tests with low priority on at most half of the processors, for at most fifteen minutes, and says which lines it did not get to. A test file that already fails or takes too long can notice nothing: the command names it, and says of the lines that depend on it that it does not know. It runs no tests through the screens. The summary comes also when the copy can't be removed: it then names the folder that stayed, for you to remove.
 
 Every pull request runs these tests on GitHub, and the board's merge button waits for that check.
 
