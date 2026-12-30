@@ -161,8 +161,9 @@ test('a project with little set up names what is missing, and one that can’t b
   await expect(summary(page)).toHaveText('Set up: 3 of 6 Not set up: Language, Prototype, Modules');
   await summary(page).click();
   for (const point of ['language', 'prototype', 'modules']) await expect(row(page, point).locator('.tag')).toHaveText('Not set up');
-  // Nothing here waits for you.
+  // Nothing here waits for you, in the list or at the top of Home.
   await expect(fold(page).locator('.tag.waits')).toHaveCount(0);
+  await expect(page.locator('.tiles .you h2').first()).toHaveText('Nothing is waiting for you');
 
   await page.goto(`${base}/#/orchard/home`);
   await expect(summary(page)).toHaveText('Set up: 1 of 7, 4 not known now Not set up: Designs, Prototype');
