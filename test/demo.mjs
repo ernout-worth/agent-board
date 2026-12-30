@@ -348,8 +348,18 @@ const AUTO_FINDINGS = {
   434: [autoFinding('important', 'A cancelled product is ordered again', true)],
   435: [autoFinding('minor', 'The slip has no page number', true)],
 };
+// A fix that changed only the text of its pull request (AB-290): no new commit, and the reviewer looked again. So it is in
+// "Your review" with the request done. It changes .github/, so auto-merge leaves it alone.
+const REWORDED = { n: 195, pr: 441, name: 'Say what a voucher does', sha: '9', part: 'Shop' };
+const reworded = (status, createdAt) => ({
+  pr: REWORDED.pr, headSha: sha(REWORDED.sha), model: 'claude-opus-5-5', createdAt, wouldMerge: status === 'resolved', part: REWORDED.part,
+  about: ['The text about a voucher says how long it is good.', 'This belongs to the part Shop.'], verdictLine: status === 'resolved' ? 'It does what the ticket asks.' : 'The text of the pull request says too little.',
+  summary: 'Demo report of a text about a voucher.', conventions: 'Read docs/conventions.md: nothing in it applied to this change.', checked: ['The diff against the ticket'],
+  findings: [autoFinding('important', 'The pull request does not say what was tested', true, { kind: 'docs', file: undefined, line: undefined, status })],
+});
+const rewordedPull = () => pull(REWORDED.pr, `DEMO-${REWORDED.n} · ${REWORDED.name}`, { closes: [REWORDED.n], branch: `feature/demo-${REWORDED.n}`, headSha: sha(REWORDED.sha), files: ['.github/pull_request_template.md'] });
 const autoIssues = () => [
-  ...[...AUTO, ...MERGE].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
+  ...[...AUTO, ...MERGE, REWORDED].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
   issue(184, 'DEMO-184 · Number the pages of the packing slip', { body: '**Sensitive:** no' }),
 ];
 // Auto-merge (D76). With it on: 436 may merge by itself, 437 is held by its open question and 438 by the checks it changes. 439 changes
@@ -612,7 +622,10 @@ export function demoProject() {
     other: (id) => [quiet, broken, library, planner].find((p) => p.project.id === id),
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
-    fixes: { 422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }) },
+    fixes: {
+      422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
+      [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },
+    },
     // Invented states for the signs in the tabs (AB-221): at the start Week Planner is on pause and Greenhouse has
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
@@ -770,6 +783,7 @@ export function demoProject() {
         pull(433, 'DEMO-53 · Change your email address', { closes: [53], branch: 'feature/demo-53-email', headSha: sha('e') }),
         pull(428, 'DEMO-14, DEMO-15 · Orders by date', { closes: [23, 24], branch: 'feature/demo-14-demo-15-order-dates', headSha: sha('8') }),
         ...autoPulls(),
+        rewordedPull(),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
         pull(28, 'DEMO-1 · Project skeleton', { closes: [1], state: 'MERGED', mergedAt: hours(20), branch: 'feature/demo-1' }),
@@ -935,6 +949,7 @@ export function demoProject() {
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
       ...autoReports(),
+      [REWORDED.pr]: reworded('resolved', hours(0.4)),
       ...mergeReports(),
       426: {
         pr: 426, headSha: sha('d'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: false, part: 'Shop', about: ['A customer can now buy a gift card and pay an order with it.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'One important point: a gift card can be used twice.', summary: 'Demo report. Gift cards work, but one can be spent twice.', checked: ['The diff against the ticket'],

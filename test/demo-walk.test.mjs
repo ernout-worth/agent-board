@@ -173,6 +173,7 @@ const CARD_PARTS = {
   sessions: someCard('sessions', (c, panel) => has(section(panel, 'Agent') || section(panel, 'Sessions'), escaped(c.sessions[0].title))),
   reviewers: someCard('reviewers', (c, panel) => has(section(panel, 'Sessions') || section(panel, 'Findings'), escaped(c.reviewers[0].title))),
   fix: someCard('fix', (c, panel) => has(section(panel, 'Your decision'), 'An empty postcode is saved') && has(section(panel, 'Fix asked for'), 'Asked ')),
+  fixDone: someCard('fixDone', (c, panel) => c.column === 'review' && has(section(panel, 'Fix asked for'), 'Done without a new commit. The reviewer looked again.', escaped(c.fixDone.findings[0].title))),
   fixMessage: someCard('fixMessage', (c, panel) => has(section(panel, 'The fix message'), 'data-copy="The user chose on the agent board')),
   // The summary by "Your decision", and at the top what the pull request is about.
   report: someCard('report', (c, panel) => has(section(panel, 'Review report'), escaped(c.report.summary)) && Boolean(c.report.about) && has(panel, 'class="about-text"', escaped(c.report.about[0]))),
