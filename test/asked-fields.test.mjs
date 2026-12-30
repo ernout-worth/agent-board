@@ -23,13 +23,15 @@ const run = (name, conclusion, minutes, more = {}) => checkRun(name, conclusion,
 /** The same check run, by a workflow of another name. */
 const of = (workflow, check) => ({ ...check, checkSuite: { workflowRun: { ...check.checkSuite.workflowRun, workflow: { name: workflow } } } });
 
+// A test may put more than one stand-in in place: each clean-up goes back to the PATH of before all of them.
+const PATH = process.env.PATH;
+
 /** A stand-in for GitHub as the only `gh`, for as long as the test lasts. */
 async function github(t, start) {
   const fake = await fakeGitHub(start);
-  const was = process.env.PATH;
   process.env.PATH = fake.path;
   t.after(async () => {
-    process.env.PATH = was;
+    process.env.PATH = PATH;
     await removeTempDir(fake.bin);
   });
 }
