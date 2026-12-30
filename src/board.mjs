@@ -200,8 +200,9 @@ export function checksWaitOf(pr, { prs = [], runs = [], now = Date.now() } = {})
 
   const recent = prs.filter((p) => p.number !== pr.number).sort((a, b) => b.number - a.number).slice(0, RECENT_PRS);
   if (!pr.hadChecks && !recent.some((p) => p.checks?.length)) return null;
-  // Of one that was cut off nobody may have written down when: then its start counts.
-  const done = mine.map((r) => ({ cut: r.state === 'cut', at: read(r.endedAt ?? r.since ?? r.askedAt) }));
+  // Of one that was cut off without a word, its end is only when another run found it gone (`tidy`): its start counts.
+  const endOf = (r) => (r.state === 'cut' && !r.signal ? null : r.endedAt);
+  const done = mine.map((r) => ({ cut: r.state === 'cut', at: read(endOf(r) ?? r.since ?? r.askedAt) }));
   const last = done.find((r) => Number.isNaN(r.at)) ?? done.sort((a, b) => b.at - a.at)[0];
   const since = last ? last.at : read(pr.committedAt);
   const over = isOver(since, NOTHING_HOURS);

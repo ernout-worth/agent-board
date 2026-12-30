@@ -157,9 +157,11 @@ test('a run that is over: a check can come for five minutes, then the board says
   await says(after(HOUR - 1000), false, /ended at .*no check/, 'just before an hour');
   await says(after(HOUR), true, /1 hour/, 'an hour');
   await says(after(10 * MINUTE, { endedAt: 'not a time' }), true, /can.t tell since when/, 'an end that can’t be read');
-  await says(after(10 * MINUTE, { state: 'cut' }), false, /^The tests on this computer were cut off/, 'cut off');
+  await says(after(10 * MINUTE, { state: 'cut', signal: 'SIGTERM', since: ago(4 * HOUR) }), false, /^The tests on this computer were cut off/, 'cut off');
   // What ends it is nowhere written down when the program is just gone: then its start counts.
   await says(build({ ...committed, testRuns: [run({ state: 'cut' })] }), false, /were cut off/, 'cut off without an end');
+  // The next run in the queue writes an end on it, hours later: that may not start the hour again.
+  await says(after(MINUTE, { state: 'cut', since: ago(4 * HOUR) }), true, /cut off.*4 hours/, 'cut off, and its end written by another run');
   await says(build({ checks: [passed], testRuns: [ended(ago(10 * MINUTE))] }), true, null, 'with a check after it');
   // Without checks nothing can come: as before.
   await says(build({ others: [], testRuns: [ended(ago(MINUTE))] }), true, null, 'ended in a project without checks');
