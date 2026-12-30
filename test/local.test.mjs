@@ -1,12 +1,15 @@
 // What is kept of the session files, so that after a restart only changed files are read (AB-282). Every session is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, open, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readdir, readFile, realpath, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { finding, ready, report, running, until } from './auto-merge-board.mjs';
+import { board } from './board-on-fake.mjs';
+import { issue } from './fake-gh.mjs';
+import { startServer } from './free-port.mjs';
 import { SESSIONS_FORM, SESSIONS_SAVE_GAP, sessionReader } from '../src/local.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -106,6 +109,64 @@ test('a session that changes while others are still read is not saved as if it w
   await slow.answer({ sessionId: 'local_slow' });
   await first;
   assert.deepEqual(titles(await f.read(f.start(), 'a')), ['Invented a, the third']);
+});
+
+test('after a restart of the board a session file that did not change is not read again', async (t) => {
+  // First, so that it goes before the folder does.
+  let second;
+  t.after(() => second && second.exitCode === null && new Promise((gone) => (second.once('exit', gone), second.kill())));
+  const then = new Date('2026-05-04T12:00:00Z');
+  let file;
+  const b = await board(t, {
+    start: { issues: [issue(1)] },
+    prepare: async (made) => {
+      // The server knows its folder by its real path, and a session has to lie in it.
+      const dir = await realpath(made);
+      file = join(dir, 'sessions', 'local_a.json');
+      await writeFile(file, JSON.stringify({ sessionId: 'local_a', title: 'T-1 · Invented a', cwd: join(dir, 'data', 'p') }));
+      await utimes(file, then, then);
+    },
+  });
+  const title = (data) => data.cards.find((c) => c.number === 1).sessions[0]?.title;
+  assert.equal(title(await b.get()), 'T-1 · Invented a');
+  await until(() => readFile(join(b.dir, 'data', 'sessions.json'), 'utf8').then(JSON.parse, () => null), 'what is kept');
+  await new Promise((gone) => (b.server.once('exit', gone), b.server.kill()));
+  // Another text with the same time and size: only a board that reads the file again shows it.
+  await writeFile(file, (await readFile(file, 'utf8')).replace('Invented a', 'Invented z'));
+  await utimes(file, then, then);
+  const again = await startServer({ cwd: b.dir, env: b.env });
+  second = again.server;
+  assert.equal(title(await (await fetch(`http://127.0.0.1:${again.port}/api/projects/p`)).json()), 'T-1 · Invented a');
+});
+
+test('no more than eight session files are read at the same moment, so other requests are answered in between', async (t) => {
+  const f = await folder(t);
+  const names = Array.from({ length: 40 }, (_, i) => `s${i}`);
+  for (const name of names) await f.session(name);
+  let reading = 0;
+  let most = 0;
+  const parse = async (file) => {
+    most = Math.max(most, ++reading);
+    await new Promise((r) => setTimeout(r, 5));
+    reading--;
+    return { id: file, cwd: f.project, originCwd: f.project, lastActivityAt: 0, work: {} };
+  };
+  const { all } = await f.read(f.start({ parse }), ...names);
+  assert.equal(all.length, 40);
+  assert.equal(most, 8);
+});
+
+test('of several session files that can not be read the time of the newest one counts', async (t) => {
+  const f = await folder(t);
+  const names = ['new', 'old1', 'old2', 'old3', 'old4', 'old5'];
+  const newest = new Date('2026-05-06T12:00:00Z');
+  for (const name of names) {
+    await writeFile(f.at(name), 'not JSON');
+    const at = name === 'new' ? newest : f.then;
+    await utimes(f.at(name), at, at);
+  }
+  // Which of them is looked at last differs from time to time.
+  for (let i = 0; i < 50; i++) assert.equal((await f.read(sessionReader(), ...names)).unreadAt, newest.getTime(), `time ${i + 1}`);
 });
 
 test('what is kept in another form, or can not be read, is ignored and the files are read', async (t) => {

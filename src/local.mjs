@@ -114,7 +114,7 @@ const isKept = (x) => Number.isFinite(x?.mtimeMs) && Number.isFinite(x.size) && 
  * conversation goes into it: a chat that waits has a line of one, so it is left out and read again. `dirs` gives the
  * folders of the projects; the title of a session that is in none of them shows nowhere, so it is not kept either.
  */
-export function sessionReader({ file = null, dirs = () => [], now = Date.now } = {}) {
+export function sessionReader({ file = null, dirs = () => [], now = Date.now, parse = parseSession } = {}) {
   const cache = new Map(); // session file -> { mtimeMs, size, session: the session, or the reading that gives it }
   // The time and size a session was read at go with it: by the time it is saved its file may be further.
   const readAt = new WeakMap();
@@ -140,7 +140,7 @@ export function sessionReader({ file = null, dirs = () => [], now = Date.now } =
     const hit = cache.get(name);
     if (hit?.mtimeMs === mtimeMs && hit.size === size) return hit.session;
     // Kept as it starts, so two who ask at once read the file once.
-    const entry = { mtimeMs, size, session: inTurn(() => parseSession(name)) };
+    const entry = { mtimeMs, size, session: inTurn(() => parse(name)) };
     cache.set(name, entry);
     changed = true;
     entry.session.then((session) => readAt.set(session, { mtimeMs, size }), () => cache.get(name) === entry && cache.delete(name));
@@ -178,7 +178,9 @@ export function sessionReader({ file = null, dirs = () => [], now = Date.now } =
     if (file) await (loading ??= load());
     let unreadAt = 0;
     const get = (name) => one(name).catch(async () => {
-      unreadAt = Math.max(unreadAt, await stat(name).then((s) => s.mtimeMs, () => 0));
+      // The wait comes first: several are looked at side by side, and each must go by what the others left.
+      const at = await stat(name).then((s) => s.mtimeMs, () => 0);
+      unreadAt = Math.max(unreadAt, at);
       return null;
     });
     const all = await Promise.all(names.map(get));
