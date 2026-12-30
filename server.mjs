@@ -44,7 +44,7 @@ import { createRecorder } from './src/recorder.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, readMerging, setAutoMerge, setupOfPage } from './src/project.mjs';
+import { autoFix, buildWithReports, designPlaces, mapFile, mapOf, readLocal, readMerging, setAutoMerge, setupOfPage, withLastMerge } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -229,7 +229,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Whether each may merge by itself, and why not (D76, D77).
   const merging = await readMerging(here, project.id, { ...(demo && { read: demo.merges(project.id) }), sensitive: everSensitive(project.id, issues.filter(isSensitive).map((i) => i.number)) });
   notices.push(...merging.notices);
-  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id), main: gh.data?.main });
+  setAutoMerge(board.cards, { on: auto.merge.on, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again: again.get(project.id), main: withLastMerge(gh.data?.main, prs) });
   // Only a reading of GitHub that went well is written down.
   if (recorder && project.repo && gh.data && !(gh.stale ?? gh.error)) notices.push(...(await recorder.look(project, { startedAt, cards: board.cards, issues, prs })));
   // What the project has set up, for the foot of Home: the same function as `node team.mjs setup` asks (AB-213).

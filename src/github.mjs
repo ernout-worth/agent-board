@@ -550,9 +550,12 @@ const checksOf = (commit) => latestChecks((commit?.statusCheckRollup?.contexts.n
 /** What a commit gets by being on the branch. Not what runs by the clock or by hand: that says nothing about the next commit. */
 const COMES_ALONG = [undefined, 'push', 'dynamic', 'workflow_run'];
 
+const comesAlong = (nodes = []) => nodes.filter((c) => COMES_ALONG.includes(c.checkSuite?.workflowRun?.event));
+const ranOf = (nodes) => checksOf({ statusCheckRollup: { contexts: { nodes } } }).filter((c) => c.result !== 'SKIPPED');
+
 /**
- * The default branch: { name, at, checks, last, usual, complete }. `at` is when its newest commit was made, `checks` are those of
- * that commit, `last` is when the newest of them started or ended, and `usual` the checks that commits before it got.
+ * The default branch: { name, at, checks, came, last, usual, complete }. `at` is when its newest commit was made, `checks` are those of
+ * that commit, `came` says whether one of them ran because of the commit itself, `last` is when the newest of them started or ended, and `usual` the checks that commits before it got.
  * Null when GitHub did not say. `mainBlock` (src/actions.mjs) decides what it means.
  */
 export function mainOf(ref) {
@@ -561,11 +564,10 @@ export function mainOf(ref) {
   const contexts = commit.statusCheckRollup?.contexts;
   const usual = new Map();
   for (let old = commit.parents?.nodes[0]; old; old = old.parents?.nodes[0]) {
-    const nodes = (old.statusCheckRollup?.contexts.nodes ?? []).filter((c) => COMES_ALONG.includes(c.checkSuite?.workflowRun?.event));
-    for (const { source, name, result } of checksOf({ statusCheckRollup: { contexts: { nodes } } })) if (result !== 'SKIPPED') usual.set(`${source}/${name}`, { source, name });
+    for (const { source, name } of ranOf(comesAlong(old.statusCheckRollup?.contexts.nodes))) usual.set(`${source}/${name}`, { source, name });
   }
   const times = (contexts?.nodes ?? []).flatMap((c) => [c.startedAt, c.completedAt, c.createdAt]).filter(Boolean).map((t) => Date.parse(t));
-  return { name: ref.name, at: commit.committedDate, checks: checksOf(commit), last: times.length ? new Date(Math.max(...times)).toISOString() : null, usual: [...usual.values()], complete: !contexts || contexts.pageInfo?.hasNextPage === false };
+  return { name: ref.name, at: commit.committedDate, checks: checksOf(commit), came: ranOf(comesAlong(contexts?.nodes)).length > 0, last: times.length ? new Date(Math.max(...times)).toISOString() : null, usual: [...usual.values()], complete: !contexts || contexts.pageInfo?.hasNextPage === false };
 }
 
 /** `main` is the name of the default branch. */

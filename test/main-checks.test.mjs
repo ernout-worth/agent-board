@@ -58,6 +58,23 @@ test('a check that earlier commits had is waited for a while when the others pas
   assert.equal(idOf(commit(1, [], commit(5, [], passed))), 'main-running');
 });
 
+test('a check that ran by the clock does not stand in for those a commit should get', () => {
+  const weekly = checkOf('audit', 'SUCCESS', 20, { event: 'schedule' });
+  assert.equal(idOf(commit(60, [weekly], passed)), 'main-unread');
+  assert.equal(idOf(commit(60, [weekly, checkOf('test', 'SUCCESS')], passed)), null);
+  // One that fails holds all the same.
+  assert.equal(idOf(commit(60, [checkOf('audit', 'FAILURE', 20, { event: 'schedule' })], passed)), 'main-fails');
+});
+
+test('when GitHub is a moment behind after a merge, the commit from before it does not count as passed', () => {
+  const at = (minutes, target = passed) => mainBlock({ ...mainOf({ name: 'trunk', target }), mergedAt: ago(minutes) }, NOW)?.id ?? null;
+  assert.equal(at(1), 'main-running');
+  assert.equal(at(1, commit(1, [checkOf('test', 'SUCCESS', 0), checkOf('lint', 'SUCCESS', 0)], passed)), null, 'it is that merge');
+  // The branch was set back later, or the newest commit was made elsewhere before: no waiting for ever.
+  assert.equal(at(30), null);
+  assert.equal(at(1, commit(60)), null, 'never any checks');
+});
+
 test('none of these reasons stops the button', () => {
   const pr = { number: 5, state: 'OPEN', headSha: 'a', checks: [{ name: 'test', result: 'SUCCESS' }], mergeable: 'MERGEABLE' };
   const card = { pr, report: { headSha: 'a', findings: [] }, column: 'review' };
@@ -93,6 +110,15 @@ test('right after a merge of the board nothing merges until the check on that me
   assert.deepEqual([reasons(await b.card(6)), await b.tried(6)], [['main-fails'], null]);
   await set('SUCCESS');
   await merged(b, 6);
+});
+
+test('nothing merges on top of a merge that GitHub does not show on the main branch yet', async (t) => {
+  const b = await running(t, { start: { ...ready(5, 6), mainBehind: true, main: [{ at: '2026-05-01T10:00:00Z', runs: green }] } });
+  await merged(b, 5);
+  await rounds(b);
+  assert.deepEqual([reasons(await b.card(6)), await b.tried(6)], [['main-running'], null]);
+  const { stdout } = await exec(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env });
+  assert.match(stdout, /Auto-merge: held: The checks on main are still running\./);
 });
 
 test('a check on the main branch that fails between the look and the merge stops it', async (t) => {

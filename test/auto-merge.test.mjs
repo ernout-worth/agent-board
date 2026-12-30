@@ -230,7 +230,7 @@ test('the files, the checks and the path of an environment stop it with and with
 /* ---------- together with auto-fix ---------- */
 const NOW = { advice: { do: 'now', because: 'It is one line.' } };
 /** The main branch, with its one check passed. */
-const PASSES = { name: 'main', at: '2026-05-01T10:00:00Z', last: null, checks: [{ name: 'test', source: '/', result: 'SUCCESS', url: null }], usual: [], complete: true };
+const PASSES = { name: 'main', at: '2026-05-01T10:00:00Z', last: null, checks: [{ name: 'test', source: '/', result: 'SUCCESS', url: null }], came: true, usual: [], complete: true };
 /** The card after both switches did their part, as `projectData` and `readProject` do it. */
 function both({ main = PASSES, fix = true, merge = true, attempts = [], broken = [], pause = {}, own = null, releases = null, releasesUnread = null, waitsUnread = false, blocked = false, ...over } = {}) {
   const { cards } = boardOf(over);

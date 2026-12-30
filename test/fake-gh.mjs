@@ -35,7 +35,7 @@ export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: 
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
  * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. A merge fails with the words `refuse`, and with `later` it is said to be fine and not done; `moved` is the commit the branch is at by then, and with `later` it hangs for `hang` ms. From the first call that holds the words `thenFailing.after`, which takes `wait` ms itself, calls that hold `thenFailing.words` fail. `fresh` has what the question for one issue adds, by number. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
- * without them there is none. `baselines` is the text of docs/security-baselines.md and `conventions` that of docs/conventions.md. `main` are the commits on the main branch, see `onMain`, and `thenMain` those from the question for the commits of a pull request on. `set` changes what it holds; `counted()` gives the questions that count
+ * without them there is none. `baselines` is the text of docs/security-baselines.md and `conventions` that of docs/conventions.md. `main` are the commits on the main branch, see `onMain`, and `thenMain` those from the question for the commits of a pull request on; with `mainBehind` a merge does not show there yet. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
 export async function fakeGitHub(start = {}) {
@@ -121,7 +121,7 @@ export async function answer(stateFile, logFile) {
     // GitHub closes the issues the pull request closes.
     for (const { number } of merged.closingIssuesReferences.nodes) Object.assign(s.issues.find((i) => i.number === number) ?? {}, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: when, updatedAt: when });
     // The merge is the newest commit on the main branch, and its checks still have to come.
-    if (s.main) s.main.unshift({ at: when, runs: [] });
+    if (s.main && !s.mainBehind) s.main.unshift({ at: when, runs: [] });
     return save();
   }
   if (a[0] === 'issue' && a[1] === 'edit') {

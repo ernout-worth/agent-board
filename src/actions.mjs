@@ -30,9 +30,13 @@ function buttonBlocks(pr, report, fix) {
 /** How long after a commit on the main branch, or after the last sign of its checks, another check can still come. */
 const CHECK_WAIT_MS = 5 * 60_000;
 
+/** Between the commit of a merge and the time GitHub says it was merged is a moment at most. */
+const MERGE_MS = 30_000;
+
 /**
  * What the checks of the newest commit on the main branch mean for merging without a click: null when they pass or when the branch
- * never has any, and otherwise { id, text }, with the checks that fail as `failing`. `main` is what `mainOf` gave.
+ * never has any, and otherwise { id, text }, with the checks that fail as `failing`. `main` is what `mainOf` gave, with `mergedAt`: when
+ * the last pull request was merged into it.
  * A check that was skipped tested nothing, so it doesn't count. The button does not go by this.
  */
 export function mainBlock(main, now = Date.now()) {
@@ -45,12 +49,15 @@ export function mainBlock(main, now = Date.now()) {
   if (state === 'fail') return { id: 'main-fails', text: `A check on ${branch} fails. The board merges nothing until that is repaired.`, failing: ran.filter((c) => checksState([c]) === 'fail') };
   if (state === 'running') return running;
   if (!main.complete) return unread;
+  // Just merged, and GitHub still gives the commit from before it: what passed there says nothing of that merge.
+  const merged = main.mergedAt ? Date.parse(main.mergedAt) : 0;
+  if ((ran.length || main.usual.length) && merged > Date.parse(main.at) + MERGE_MS && now - merged < CHECK_WAIT_MS) return running;
   const recent = now - Math.max(Date.parse(main.at), main.last ? Date.parse(main.last) : 0) < CHECK_WAIT_MS;
   // One that earlier commits had can still come. After a while it is taken as one that this commit does not get,
-  // but with none at all nothing is known of this commit.
+  // but with none of its own nothing is known of this commit, also when a check ran on it by the clock.
   const missing = main.usual.some((u) => !main.checks.some((c) => c.name === u.name && c.source === u.source));
   if (missing && recent) return running;
-  return state === 'none' && main.usual.length ? unread : null;
+  return main.usual.length && !main.came ? unread : null;
 }
 
 /** What came of the merge that the board tried by itself. */
