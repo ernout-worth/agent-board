@@ -222,3 +222,20 @@ test('every open question in a new review report of the demo has answers to choo
     assert.equal(f.options.filter((o) => o.advice === true).length, 1, f.title);
   }
 });
+
+/* "Sensitive" and "Large" after the number on Home and Overview (D257). */
+
+test('a row on Home and Overview has the words after the number, each ticket of a bundle its own', async () => {
+  const { flagWordsHtml, rowNameHtml, waitingReviewHtml } = await import('../public/decision.js');
+  const { cardRowHtml, laterRowHtml } = await import('../public/waiting.js');
+  const c = { id: '1', number: 1, key: 'A-1', name: 'One', sensitive: true, together: [{ id: '2', number: 2, key: 'A-2', name: 'Two', large: true, unsaidMark: true }], waitsOn: [], reviewAnswers: [], pr: null, report: null, advisedWait: { reason: 'x', ref: 'A-3' } };
+  const named = '<span class="key">A-1<span class="flags"> · Sensitive</span></span> One, <span class="key">A-2<span class="flags"> · Large</span></span> Two';
+  assert.equal(rowNameHtml(c), named);
+  assert.ok(cardRowHtml('demo', c).includes(named));
+  assert.ok(laterRowHtml(c, '#x').includes(named));
+  const row = waitingReviewHtml(c, '#x');
+  assert.ok(row.includes(named));
+  assert.match(row, /Not clear if sensitive/);
+  assert.equal(flagWordsHtml({ sensitive: false }), '');
+  assert.equal(rowNameHtml({ number: 4, name: 'No key', large: true, together: [] }), 'No key<span class="flags"> · Large</span>');
+});

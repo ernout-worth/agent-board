@@ -237,8 +237,17 @@ export function rowCountsText(card) {
   return counts === 'No findings' ? '1 conflict' : `1 conflict, ${counts}`;
 }
 
+/** "· Sensitive · Large" behind the number of a ticket, so it is read out with it. Empty for a ticket that is neither. */
+export function flagWordsHtml(c) {
+  const words = [c.sensitive && 'Sensitive', c.large && 'Large'].filter(Boolean);
+  return words.length ? `<span class="flags"> · ${words.join(' · ')}</span>` : '';
+}
+
+/** On an open ticket that doesn't say clearly whether it is sensitive, unless none does: the board says that once. */
+export const unsaidMarkHtml = (c) => (c.unsaidMark ? markHtml('later', 'Not clear if sensitive') : '');
+
 /** The key and name of a ticket on a row; a bundle names every ticket. */
-export const rowNameHtml = (card) => bundleOf(card).map((c) => `${c.key ? `<span class="key">${esc(c.key)}</span> ` : ''}${esc(c.name)}`).join(', ');
+export const rowNameHtml = (card) => bundleOf(card).map((c) => (c.key ? `<span class="key">${esc(c.key)}${flagWordsHtml(c)}</span> ${esc(c.name)}` : `${esc(c.name)}${flagWordsHtml(c)}`)).join(', ');
 
 /** A ticket waiting for the user on Home: what it is about, the verdict with the counts, and the two buttons. `url` opens the ticket's panel. With `buttons: false` (the overview) there are no buttons: the link takes you to the ticket, where you decide. `targetUrl` finds the board address of a ticket this one waits on. */
 export function waitingReviewHtml(card, url, { buttons = true, targetUrl, ownUrl } = {}) {
@@ -249,7 +258,7 @@ export function waitingReviewHtml(card, url, { buttons = true, targetUrl, ownUrl
   const verdict = verdictHtml(card);
   return `<li class="verdict"><a href="${esc(url)}">${rowNameHtml(card)}</a>
     ${rowAboutHtml(card.report)}
-    <span class="state-line">${card.advisedWait ? `${advisedMarkHtml(card)} ` : ''}${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span>${auto ? ` <span class="tag">${esc(auto)}</span>` : ''}</span>${card.autoHeld ? `
+    <span class="state-line">${bundleOf(card).some((c) => c.unsaidMark) ? `${markHtml('later', 'Not clear if sensitive')} ` : ''}${card.advisedWait ? `${advisedMarkHtml(card)} ` : ''}${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span>${auto ? ` <span class="tag">${esc(auto)}</span>` : ''}</span>${card.autoHeld ? `
     <span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}${own ? `
     <span class="muted own-tickets">${own}</span>` : ''}${card.advisedWait ? `
     <span class="muted advised-why">${esc(card.advisedWait.reason)}</span>` : ''}${holdsUp ? `

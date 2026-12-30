@@ -709,7 +709,7 @@ export function demoProject() {
         issue(71, 'DEMO-16 · Sort the products by name', { body: '**Sensitive:** no\n**Part:** Catalogue' }),
         issue(72, 'DEMO-17 · Filter the products', { body: '**Sensitive:** no\n**Part:** Catalogue, Cart, Checkout, Mail' }),
         issue(73, 'DEMO-18 · Keep the stock per product', { body: '**Sensitive:** no' }),
-        issue(74, 'DEMO-19 · Say when a product is sold out', { body: '**Sensitive:** no' }),
+        issue(74, 'DEMO-19 · Say when a product is sold out', { body: '**Sensitive:** no\n**Large:** yes, it touches 23 files of code' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**Part:** Checkout\n**Page:** Checkout\n\n**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),
         issue(10, 'Search should remember my last query', { labels: ['feedback', 'kind:idea', 'level:low', 'env:web'], body: 'I search for the same thing every day. Could it remember it?\n\nReported by user u-1177.', createdAt: hours(28) }),
         issue(13, 'Order list is slow after 100 orders', { labels: ['stars:3', 'feedback', 'kind:bug', 'level:medium', 'env:api', 'status:accepted'], body: '**Part:** Shop\n**Page:** Orders\n\nThe list takes several seconds.\n\nReported by user u-3050.', createdAt: hours(40) }),
@@ -731,7 +731,7 @@ export function demoProject() {
         issue(48, 'Play a sound at checkout', { labels: ['idea'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(11), body: 'Not for a shop.', createdAt: hours(65) }),
         issue(51, 'DEMO-51 · Address book', { body: 'A customer keeps the addresses they send to.' }),
         // Sensitive, and only the reviewer has reported: it waits in Pre-review for the security report (D59b).
-        issue(53, 'DEMO-53 · Change your email address', { body: '**Sensitive:** yes, sign-in and customer data\n**Part:** Accounts\n\n## Done when\n\n- [ ] A customer can change their email address.' }),
+        issue(53, 'DEMO-53 · Change your email address', { body: '**Sensitive:** yes, sign-in and customer data\n**Large:** yes, it touches 17 files of code\n**Part:** Accounts\n\n## Done when\n\n- [ ] A customer can change their email address.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
         ...autoIssues(),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),

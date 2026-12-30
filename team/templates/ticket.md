@@ -4,7 +4,8 @@
 
 **Depends on:** #1, #2
 **Part:** <the modules of the map it is about, `Whole product`, or nothing when you are not sure>
-**Sensitive:** <no, or yes with the reason, such as "yes, it changes who may sign in". Yes for login, rights, data, integrations, the rules for merging or very many files: see "Two lines in every ticket" in team/roles/architect.md>
+**Sensitive:** <no, or yes with the reason, such as "yes, it changes who may sign in". Yes for login, rights, data, integrations, the rules for merging: see "Two lines in every ticket" in team/roles/architect.md>
+**Large:** <leave the line out, or yes with the reason, such as "yes, it touches 17 files of code", for more than about twelve files of code>
 **Touches:** `src/orders.mjs`, `test/orders.test.mjs`, `public/shop/`
 
 ## What to build

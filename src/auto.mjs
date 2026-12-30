@@ -331,39 +331,66 @@ export async function createMerge(root, id, merge) {
 /** Writes down how an attempt ended. */
 export const endMerge = (root, id, merge) => saveJson(mergeFile(root, id, merge), merge);
 
+/*
+ * sensitive.json: per ticket whether it was ever sensitive or large, with the last reason it gave:
+ * { "<number>": { sensitive?: "<reason>", large?: "<reason>" } }. It only grows. Before "Large" it was a list of numbers.
+ */
 const isNumbers = (v) => Array.isArray(v) && v.every((n) => Number.isInteger(n));
+const isEntry = ([n, t]) => /^\d+$/.test(n) && ['sensitive', 'large'].some((k) => k in Object(t)) && ['sensitive', 'large'].every((k) => !(k in t) || typeof t[k] === 'string');
+const isMemory = (v) => isNumbers(v) || (Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(isEntry));
 
-/** The numbers of the tickets that were ever sensitive. `unread` is the line about a list that can't be read: then none may go by itself. */
+/**
+ * The memory after a reading. `saved` is what the file holds, `said` the tickets as they are now ([number, what `ticketSays`
+ * gives]), or null while GitHub has not been read. A list of numbers is taken over here: a ticket that has exactly the old line
+ * for many files becomes large, every other number stays sensitive, also one that can't be found.
+ */
+export function remember(saved, said) {
+  const now = new Map(said ?? []);
+  const tickets = {};
+  if (Array.isArray(saved)) {
+    for (const n of saved) {
+      const t = now.get(n);
+      tickets[n] = t?.oldLine && t.sensitive === 'no' ? { large: t.largeWhy } : { sensitive: t?.sensitiveWhy ?? '' };
+    }
+  } else for (const [n, t] of Object.entries(saved)) tickets[n] = { ...t };
+  for (const [n, t] of now) {
+    if (t.sensitive === 'yes') tickets[n] = { ...tickets[n], sensitive: t.sensitiveWhy };
+    if (t.large) tickets[n] = { ...tickets[n], large: t.largeWhy };
+  }
+  return tickets;
+}
+
+/** What the file holds. `unread` is the line about one that can't be read: then none may go by itself. */
 export async function readSensitive(root, id) {
   const why = [];
   const line = (name, it) => `The board can’t read data/${id}/auto-merge/${name} (it ${it}), so it merges nothing by itself.`;
-  const numbers = await readJsonFile(join(dirOf(root, id), 'sensitive.json'), { check: (v) => (isNumbers(v) ? null : 'is no list of numbers'), line, unread: why });
-  return { numbers: numbers ?? [], unread: why[0] ?? null };
+  const saved = await readJsonFile(join(dirOf(root, id), 'sensitive.json'), { check: (v) => (isMemory(v) ? null : 'is no list of tickets'), line, unread: why });
+  return { saved: saved ?? {}, unread: why[0] ?? null };
 }
 
 /**
- * The same list as the server keeps it: it only grows, also when the line in the issue goes away. What was seen counts at
- * once, also when it can't be saved; the next look tries again. A list that can't be read is never replaced.
+ * The memory as the server keeps it. What was seen counts at once, also when it can't be saved; the next look tries again. A
+ * file that can't be read is never replaced. A list from before is not taken over while GitHub has not been read.
  */
 export function createSensitive({ root, demo = false }) {
-  const known = new Map(); // project id -> Set of numbers
+  const known = new Map(); // project id -> what was seen since the server started
   const inLine = lineUp();
-  /** `now` are the tickets that say it at this moment. */
-  return (id, now) => inLine(id, async () => {
-    const file = demo ? { numbers: [], unread: null } : await readSensitive(root, id);
-    const all = new Set([...file.numbers, ...(known.get(id) ?? []), ...now]);
-    known.set(id, all);
-    const numbers = [...all].sort((a, b) => a - b);
+  return (id, said) => inLine(id, async () => {
+    const file = demo ? { saved: {}, unread: null } : await readSensitive(root, id);
+    const tickets = remember(file.saved, said);
+    for (const [n, t] of Object.entries(known.get(id) ?? {})) tickets[n] = { ...t, ...tickets[n] };
+    known.set(id, remember(known.get(id) ?? {}, said));
     let { unread } = file;
-    if (!demo && !unread && all.size > file.numbers.length) {
+    const takeOver = Array.isArray(file.saved);
+    if (!demo && !unread && !(takeOver && !said) && (takeOver || JSON.stringify(tickets) !== JSON.stringify(file.saved))) {
       try {
         await mkdir(dirOf(root, id), { recursive: true });
-        await saveJson(join(dirOf(root, id), 'sensitive.json'), numbers);
+        await saveJson(join(dirOf(root, id), 'sensitive.json'), tickets);
       } catch (e) {
         if (!e.code) throw e;
         unread = `The board could not save data/${id}/auto-merge/sensitive.json (${e.code}), so it merges nothing by itself.`;
       }
     }
-    return { numbers, unread };
+    return { tickets, unread };
   });
 }

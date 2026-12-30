@@ -63,7 +63,7 @@ const LANGUAGE_LINE = 'Work in the language on the line `Language:` of `docs/con
 /** The two lines the architect puts in every ticket, or in every ticket draft of a look-back. */
 function ticketLines(project, what) {
   const who = roleOn(project, 'security') ? 'This project has a security specialist, who looks along at a sensitive ticket.' : 'A sensitive ticket never merges by itself.';
-  return `Put under **Depends on:** in every ${what} two lines. First \`**Sensitive:** yes, <reason>\` when it touches login, rights, data, integrations or the rules for merging, or very many files ("Two lines in every ticket" in your role file), otherwise \`**Sensitive:** no\`. ${who} Then \`**Touches:**\` with the files it changes or creates, each between backticks, from the root of the repository. A whole folder ends in \`/\`. Paths only, no names of functions.`;
+  return `Put under **Depends on:** in every ${what} these lines. First \`**Sensitive:** yes, <reason>\` when it touches login, rights, data, integrations or the rules for merging ("Two lines in every ticket" in your role file), otherwise \`**Sensitive:** no\`. ${who} Under it, only for very many files, \`**Large:** yes, <reason>\`. Then \`**Touches:**\` with the files it changes or creates, each between backticks, from the root of the repository. A whole folder ends in \`/\`. Paths only, no names of functions.`;
 }
 
 const keyed = (c) => (c.key ? `${c.key} · ${c.name}` : c.name);
@@ -85,6 +85,8 @@ function bundleToBuild(cards) {
   if (cards.some((c) => c.epic == null || c.epic !== cards[0].epic)) throw new Error(`${cards.map(named).join(' and ')} are not tickets of one plan. A bundle stays within one plan.`);
   const sensitive = cards.find((c) => c.sensitive);
   if (sensitive) throw new Error(`${named(sensitive)} is sensitive, so it is built alone.`);
+  const large = cards.find((c) => c.large);
+  if (large) throw new Error(`${named(large)} is large, so it is built alone.`);
   // The board reads the keys back from the start of the session's title, so they have to fit in it, with the dot after them.
   const head = `${cards.map((c) => c.key).join(', ')} ·`;
   if (cutTitle(head) !== head) throw new Error('The keys of these tickets don’t fit in the title of a session. Start fewer of them together.');
