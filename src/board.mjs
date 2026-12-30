@@ -239,7 +239,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const roles = new Map(all.map((s) => [s, roleOf(s)]));
   const keysOf = oncePer((s) => keysInTitle(s.title));
   const startKeysOf = oncePer((s) => startKeys(s.title));
-  const sessions = all.filter((s) => !['review', 'securityReview'].includes(roles.get(s).job));
+  const sessions = all.filter((s) => !['review', 'securityReview', 'standBy'].includes(roles.get(s).job));
   // A brief's turn is only ever that of a designer or an architect (src/turns.mjs), so it gets no other sessions to read.
   const drawing = all.filter((s) => ['designer', 'architect'].includes(roles.get(s).role));
   /** pull request -> its sessions of one job, the one last active first. */

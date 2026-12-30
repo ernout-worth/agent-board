@@ -16,6 +16,12 @@ You build one ticket, completely and no further. Does your brief name more than 
 8. Does your start instruction name answers of the user? They are part of your pull request: move each question to the decisions as it says, put `Request <n>` in the text, and change nothing else for it. The click was the go for that one line in the map.
 9. Follow the checks until they finish. A failing check is yours to fix.
 
+**The start sign.** Does your brief, or the lead later, name the session of your reviewer? Then tell it yourself when it can begin: the pull request is open and your own runs pass. Don't wait for the checks on GitHub.
+- Send it one message with `SendMessage`, with only this: `PR <number>, head <full commit>, round <n>`. The first round is 1. Nothing about how you built it, what you doubt or what you did not check: the reviewer looks with fresh eyes. That goes in your report to the lead.
+- Send it again, with the next round, after every push that follows: a repair, a conflict, a red check.
+- You get no findings from the reviewer. They come through the lead or the board, after the user chose, or with auto-fix on.
+- Is no reviewer named? Then send nothing: the lead starts it.
+
 **Short versions.** Do you change an ADR or a design rule with a section `## In short`, or that section itself? It is for someone who reads no code, and its first sentence is the heading of the card. Read it against the details, make the two agree, and run `node team.mjs short <project> <the full path of the file>` in the board's folder.
 
 **Stuck?** If the same thing fails twice for the same reason, stop. Report what you tried, what you saw and what you suspect. Don't weaken a test, skip a check or change the ticket's goal to get through.

@@ -23,6 +23,8 @@ const PULL = {
   review: ['reviewer', 'Review of PR #', /^Review of PR #(\d+)\b/i],
   securityReview: ['security', 'Security review of PR #', /^Security review of PR #(\d+)\b/i],
 };
+/** A reviewer who waits for a pull request. The number of the ticket, never its key: with a key the board takes the session for the coder's. */
+const STANDS_BY = /^Reviewer standing by \(ticket (\d+)\)/i;
 /** A test without a brief has its number in the title. */
 const NUMBERED_TEST = /^Test (\d+): (.*)$/i;
 
@@ -30,12 +32,14 @@ const NUMBERED_TEST = /^Test (\d+): (.*)$/i;
 export const cutTitle = (title) => title.slice(0, CUT);
 
 /**
- * The title of a session for one job. `subject` is the name of the brief or the project, or the number of the pull request.
+ * The title of a session for one job. `subject` is the name of the brief or the project, or the number of the pull request
+ * ("standBy": of the ticket).
  * A request is `{ n, title }`, a test without a brief ("numberedTest") `{ n, name }`; a ticket or a bundle ("ticket") is its whole
  * title already. The title is not cut yet: `cutTitle` does that.
  */
 export function titleOf(job, subject) {
   if (PULL[job]) return `${PULL[job][1]}${subject}`;
+  if (job === 'standBy') return `Reviewer standing by (ticket ${subject})`;
   if (job === 'request') return `Request ${subject.n}: ${subject.title}`;
   if (job === 'numberedTest') return `Test ${subject.n}: ${subject.name}`;
   return job === 'ticket' ? subject : `${NAMED[job][1]}${subject}`;
@@ -43,7 +47,7 @@ export function titleOf(job, subject) {
 
 /**
  * What the title of a session says: { role, job, about }. `role` is 'architect', 'designer', 'reviewer', 'security', 'tester' or null.
- * `about` is { pr }, { name } or { n, name }, the name as far as the title holds it (it may be cut off; `isFor` compares with that).
+ * `about` is { pr }, { ticket }, { name } or { n, name }, the name as far as the title holds it (it may be cut off; `isFor` compares with that).
  * The title of a chat the user started, of a coder, of the scrum assistant and of a request gives no role.
  */
 export function roleOf(session) {
@@ -52,6 +56,8 @@ export function roleOf(session) {
     const pr = Number(re.exec(title)?.[1]);
     if (pr) return { role, job, about: { pr } };
   }
+  const ticket = Number(STANDS_BY.exec(title)?.[1]);
+  if (ticket) return { role: 'reviewer', job: 'standBy', about: { ticket } };
   const test = NUMBERED_TEST.exec(title);
   if (test) return { role: 'tester', job: 'numberedTest', about: { n: Number(test[1]), name: test[2] } };
   for (const [job, [role, start]] of Object.entries(NAMED)) {
