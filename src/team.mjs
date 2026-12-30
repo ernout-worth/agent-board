@@ -786,7 +786,9 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   ]);
   add('Advice to wait that goes round, so it counts for none of them. End one: node team.mjs wait <project> <PR number> off', adviceRound);
   add('Advised to wait, not asked of the user yet', rows(active.filter((c) => waitsLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)}${merges(c)} ${c.pr.url}`));
-  add('Brief with the lead, not waiting for the user', active.filter(leads).map((c) => {
+  // One that stays because the board can't pick its epic has tickets already: it is said below, with why.
+  const unsure = new Set(forgotten.filter((f) => !f.epic).map((f) => `brief-${f.slug}`));
+  add('Brief with the lead, not waiting for the user', active.filter((c) => leads(c) && !unsure.has(c.id)).map((c) => {
     const b = briefs.find((x) => `brief-${x.slug}` === c.id);
     const approved = !b || briefState(b).kind === 'approved';
     // A session that is on it comes first: then nobody starts a second one.

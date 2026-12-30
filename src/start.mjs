@@ -80,8 +80,9 @@ export async function readPlans(root, id) {
     const text = await readFile(join(dir, slug, 'plan.md'), 'utf8').catch(() => null);
     if (text == null) continue;
     const files = (await readdir(join(dir, slug))).filter((n) => /^\d+-.+\.md$/.test(n));
-    const headings = await Promise.all(files.map(async (n) => /^#\s+(.+)$/m.exec(await readFile(join(dir, slug, n), 'utf8').catch(() => ''))?.[1] ?? ''));
-    const keys = headings.map((h) => splitTitle(h).key).filter(Boolean);
+    const texts = await Promise.all(files.map((n) => readFile(join(dir, slug, n), 'utf8').catch(() => null)));
+    // One ticket that can't be read: its key is not known, so none is given and no epic is judged from the rest.
+    const keys = texts.includes(null) ? [] : texts.map((t) => splitTitle(/^#\s+(.+)$/m.exec(t.replace(/^\uFEFF/, ''))?.[1] ?? '').key).filter(Boolean);
     const tickets = files.length;
     const security = await readFile(join(dir, slug, 'security.md'), 'utf8').catch(() => null);
     const lookback = await readFile(join(dir, slug, 'lookback.md'), 'utf8').catch(() => null);

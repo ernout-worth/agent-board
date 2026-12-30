@@ -124,10 +124,13 @@ test('the keys of a plan come from the headings of its ticket files', async () =
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, 'plan.md'), '# Plan: Cart');
     await writeFile(join(dir, '01-cart.md'), '# SHOP-1 · Cart\n\nText.');
-    await writeFile(join(dir, '02-pay.md'), '# SHOP-2 · Pay\n');
+    await writeFile(join(dir, '02-pay.md'), '\uFEFF# SHOP-2 · Pay\n');
     await writeFile(join(dir, '03-note.md'), 'No heading.');
     const [p] = await readPlans(root, 'shop');
     assert.deepEqual([p.keys.sort(), p.tickets], [['SHOP-1', 'SHOP-2'], 3]);
+    // A ticket that can't be read (here a folder) could be in any epic: then no key counts.
+    await mkdir(join(dir, '04-mail.md'));
+    assert.deepEqual((await readPlans(root, 'shop'))[0].keys, []);
   } finally {
     await removeTempDir(root);
   }
@@ -145,4 +148,7 @@ test('status names the brief with the forgotten epic and the line to write, or s
   assert.match(said(issues, ['SHOP-3']), /- Cart: its tickets are in no epic, so/);
   assert.match(said(issues, ['SHOP-1', 'SHOP-3']), /- Cart: some of its tickets are in epic #10 and others in none, so/);
   assert.doesNotMatch(said(issues, ['SHOP-9']), /has no line/);
+  // With its tickets there, it is not also said that it has none yet.
+  assert.doesNotMatch(said(issues, ['SHOP-1', 'SHOP-2']), /it has no tickets yet/);
+  assert.match(said(issues, ['SHOP-9']), /it has no tickets yet/);
 });

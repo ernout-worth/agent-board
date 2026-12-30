@@ -174,7 +174,7 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .lane > details[open] > summary::before { top: .9rem; }
 .lane > details > summary:hover h3 { text-decoration: underline; }
 .lane h3 { font-size: 1rem; }
-.epic-brief { font-size: .87rem; }
+.epic-brief { font-size: .87rem; min-width: 0; overflow-wrap: anywhere; }
 .of-epic .epic-brief { margin-left: .4rem; font-size: inherit; }
 .lane > details:not([open]) ~ .row { display: none; }
 .lane > .row { flex: 0 0 100%; min-width: 0; }
