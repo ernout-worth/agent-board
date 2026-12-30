@@ -1,6 +1,6 @@
 // The page and `status` go by the same rules, put on the board in one place (AB-283). Every project here is invented.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -230,6 +230,6 @@ test('a project that could not be read at all still has its button Pause on Over
   await button('Pause');
   assert.equal((await b.post('pause', { paused: true })).status, 200);
   await button('Play');
-  await rm(join(b.dir, 'data', 'p', 'briefs', 'broken.md'), { recursive: true });
+  await removeTempDir(join(b.dir, 'data', 'p', 'briefs', 'broken.md'));
   assert.equal((await overview()).projects[0].error, undefined);
 });
