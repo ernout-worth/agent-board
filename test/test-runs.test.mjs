@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readMerging } from '../src/project.mjs';
 import { readNotes } from '../src/pause.mjs';
-import { commandOf, locked, mayBegin, MIN_FREE, PAUSED_EXIT, readRuns, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
+import { commandOf, locked, mayBegin, MIN_FREE, PAUSED_EXIT, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -41,14 +41,14 @@ const HELD_OPEN = "setTimeout(()=>process.exit(1),60000);const f=require('node:f
 /** A queue in a folder of its own, on a computer the test decides about. */
 async function queue(t) {
   const root = await temp(t);
-  const at = { load: 0, free: MIN_FREE, save: undefined };
+  const at = { load: 0, free: MIN_FREE, save: undefined, later: 0 };
   const running = [];
   const start = (name, { project = 'p', command, ...more } = {}) => {
     const signals = new EventEmitter();
     const said = [];
     const done = takeTurn({
       root, project: { id: project, name: `Invented ${project}` }, ticket: name, command: command ?? [process.execPath, '-e', HELD_OPEN, root, name], cwd: root,
-      say: (line) => said.push(line), every: 20, stdio: 'ignore', signals, deps: { loadNow: () => at.load, processors: 4, freeNow: async () => at.free, save: at.save }, ...more,
+      say: (line) => said.push(line), every: 20, stdio: 'ignore', signals, deps: { loadNow: () => at.load, processors: 4, freeNow: async () => at.free, save: at.save, timeNow: () => Date.now() + at.later }, ...more,
     });
     const run = { name, done, said, signals };
     running.push(run);
@@ -99,7 +99,7 @@ test('with a busy computer heavy runs go one after the other, with room next to 
 
 test('a light run does not wait for a heavy one, and has one place of its own', async (t) => {
   const q = await queue(t);
-  q.at.load = 100;
+  q.at.load = 8; // twice the processors: not above
   q.start('heavy');
   await q.starts('heavy');
   q.start('light', { light: true });
@@ -400,6 +400,172 @@ test('on Windows npm and npx are run by Node, since only a shell can start their
   assert.match(commandOf(['npx.cmd', 'x'], 'win32', node)[1][0], /npx-cli\.js$/);
   assert.deepEqual(commandOf(['git', 'status'], 'win32', node), ['git', ['status']]);
   assert.deepEqual(commandOf(['npm', 'test'], 'darwin', node), ['npm', ['test']]);
+});
+
+/* ---------- turns for projects, and a run that is replaced (AB-288) ---------- */
+
+test('after five waiting runs of one project, the one of another project is next; the rest keep their order', async (t) => {
+  const q = await queue(t);
+  q.at.load = 100;
+  q.start('p0');
+  await q.starts('p0');
+  const names = ['p1', 'p2', 'p3', 'p4', 'p5'];
+  for (const name of names) {
+    q.start(name);
+    await q.waits(name);
+    await sleep(5);
+  }
+  q.start('other', { project: 'q' });
+  await q.waits('other', 'q');
+  await q.end('p0');
+  await q.starts('other');
+  assert.equal(q.began('p1'), false);
+  let before = 'other';
+  for (const [i, name] of names.entries()) {
+    await q.end(before);
+    await q.starts(name);
+    if (names[i + 1]) await q.still(names[i + 1]);
+    before = name;
+  }
+});
+
+/** Invented records, asked in the order given. */
+const asked = (...list) => list.map((r, i) => ({ name: `r${i}`, same: 'x', state: 'waits', askedAt: new Date(2026, 0, 1, 0, i).toISOString(), ...r }));
+const whoBegins = (runs, more = {}) => runs.filter((r) => r.state === 'waits' && mayBegin({ runs, me: { name: r.name, light: Boolean(r.light) }, max: 1, busy: 0, processors: 4, ...more })).map((r) => r.name);
+
+test('the turn is for the project whose last heavy run began longest ago, or that had none', () => {
+  const ran = (project, since, more) => ({ project, state: 'ended', since, ...more });
+  // p ran last of all, though also before q did: its newest run counts.
+  assert.deepEqual(whoBegins(asked(ran('p', '3'), ran('q', '2'), ran('p', '1'), { project: 'p' }, { project: 'q' })), ['r4']);
+  assert.deepEqual(whoBegins(asked(ran('p', '1'), ran('q', '2'), { project: 'q' }, { project: 'p' })), ['r3']);
+  // None yet goes before one that had a turn, and of two such the first asked.
+  assert.deepEqual(whoBegins(asked(ran('p', '1'), { project: 'p' }, { project: 'n' }, { project: 'm' })), ['r2']);
+  // The light runs have no turns: who asked first.
+  assert.deepEqual(whoBegins(asked(ran('p', '1', { light: true }), { project: 'p', light: true }, { project: 'q', light: true })), ['r1']);
+  // A light run is no turn of the project.
+  assert.deepEqual(whoBegins(asked(ran('p', '1', { light: true }), { project: 'p' }, { project: 'q' })), ['r1']);
+});
+
+test('a record of before this ticket is read as before: who asked first, and nobody waits for one that did not', () => {
+  const old = { same: undefined };
+  const ran = { project: 'p', state: 'ended', since: '1' };
+  // An older command begins its run only when it asked first. So it is next then, whatever the projects did.
+  assert.deepEqual(whoBegins(asked(ran, { project: 'p', ...old }, { project: 'q' })), ['r1']);
+  // And it is not next when it asked later, or both it and the other would wait for ever.
+  assert.deepEqual(whoBegins(asked({ ...ran, project: 'q' }, { project: 'q' }, { project: 'p', ...old })), ['r1']);
+});
+
+test('a newer run waits for a run of before this ticket that asked first, and leaves it in the queue', async (t) => {
+  const q = await queue(t);
+  await left(q.root, 'older', { state: 'waits', pid: process.pid, askedAt: new Date(Date.now() - 1000).toISOString() });
+  q.start('A-1', { project: 'q' });
+  await q.waits('A-1', 'q');
+  await q.still('A-1');
+  assert.equal((await q.record('older')).state, 'waits');
+});
+
+test('the same command asked again in the same folder replaces the one that waits, which ends without testing', async (t) => {
+  const q = await queue(t);
+  q.at.load = 100;
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Invented', '-c', 'user.email=invented@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: q.root, env: { ...process.env, GIT_CONFIG_GLOBAL: join(q.root, 'no-config') } });
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'first');
+  q.start('A-1');
+  await q.starts('A-1');
+  // The same command as the one that goes on: it waits, and leaves that one alone.
+  const old = q.start('A-1');
+  await until(async () => (await q.records()).length === 2, 'the second waits');
+  // Asked later, so it is never the one that replaces.
+  await sleep(100);
+  const between = q.start('B-1');
+  await q.waits('B-1');
+  git('commit', '-q', '--allow-empty', '-m', 'second');
+  q.start('A-1');
+  assert.equal(await old.done, REPLACED_EXIT);
+  assert.deepEqual(old.said.slice(-1), ['A newer run of this command in this folder took its place, so this run did not begin and nothing was tested.']);
+  assert.deepEqual((await q.records()).map((r) => [r.ticket, r.state]), [['A-1', 'goes'], ['B-1', 'waits'], ['A-1', 'waits']]);
+  await q.end('A-1');
+  await q.starts('B-1');
+  assert.equal((await q.records()).at(-1).state, 'waits', 'the new one has no place it did not wait for');
+  between.signals.emit('SIGTERM', 'SIGTERM');
+});
+
+test('only a later run of the same command in the same folder and project replaces, and only one that waits or has begun', () => {
+  const me = { project: 'p', same: 'x', askedAt: '2' };
+  const after = (more) => replaced([me, { ...me, state: 'waits', askedAt: '3', ...more }], me);
+  assert.equal(after(), true);
+  assert.equal(after({ state: 'ended', since: '4' }), true);
+  assert.equal(after({ project: 'q' }), false);
+  assert.equal(after({ same: 'y' }), false);
+  assert.equal(after({ same: undefined }), false);
+  assert.equal(after({ state: 'cut' }), false);
+  assert.equal(after({ askedAt: '1' }), false);
+});
+
+test('what is written down tells another folder and another command apart', async (t) => {
+  const q = await queue(t);
+  const nothing = [process.execPath, '-e', ''];
+  const elsewhere = await temp(t);
+  // One after the other, so none of them ever waits.
+  for (const [name, more] of [['one', {}], ['again', {}], ['folder', { cwd: elsewhere }], ['command', { command: [...nothing, 'x'] }]]) {
+    assert.equal(await q.start(name, { command: nothing, ...more }).done, 0);
+  }
+  const same = Object.fromEntries((await q.records()).map((r) => [r.ticket, r.same]));
+  assert.equal(same.again, same.one);
+  assert.equal(new Set([same.one, same.folder, same.command]).size, 3);
+});
+
+test('a newer run of the same command that has begun already replaces the one that waits', async (t) => {
+  const q = await queue(t);
+  q.at.load = 8;
+  q.start('hold');
+  await q.starts('hold');
+  const old = q.start('A-1');
+  await q.waits('A-1');
+  // A light one has a place of its own, so it begins while the heavy one waits.
+  q.start('A-1', { light: true });
+  assert.equal(await old.done, REPLACED_EXIT);
+});
+
+test('a light run next to a heavy one waits while the load is above twice the processors, ten minutes at most', async (t) => {
+  const q = await queue(t);
+  q.at.load = 8.1;
+  q.start('heavy');
+  await q.starts('heavy');
+  q.start('light', { light: true });
+  await q.waits('light');
+  await q.still('light');
+  q.at.later = 9 * 60_000;
+  await q.still('light');
+  q.at.later = 10 * 60_000;
+  await q.starts('light');
+});
+
+test('without a heavy run that goes on a light run begins, however high the load is', async (t) => {
+  const q = await queue(t);
+  q.at.load = 100;
+  q.start('light', { light: true });
+  await q.starts('light');
+});
+
+test('`status` says how many wait per project on the computer, and which is next', async (t) => {
+  const q = await queue(t);
+  const waits = (name, project, askedAt, more) => left(q.root, name, { state: 'waits', pid: process.pid, askedAt, same: name, ...more });
+  // Seconds ago: a run asked before the computer started counts as gone, and one can have started just now.
+  const at = (second) => new Date(Date.now() - 1000 * (10 - second)).toISOString();
+  await left(q.root, 'ran', { state: 'ended', since: at(0), endedAt: at(0) });
+  await waits('A-1', 'p', at(1));
+  await waits('A-2', 'p', at(2));
+  await mkdir(join(q.root, 'data', 'q', 'test-runs'), { recursive: true });
+  const other = { ticket: 'B-1', light: false, state: 'waits', askedAt: at(3), same: 'b', pid: process.pid };
+  await writeFile(join(q.root, 'data', 'q', 'test-runs', 'b.json'), JSON.stringify(other));
+  const line = 'Waiting on this computer, per project: p 2, q 1. Next: B-1 of q.';
+  assert.equal(await runsText(q.root, 'p'), ['## Test runs', '2 waiting, 0 going on.', line].join('\n'));
+  assert.equal(await runsText(q.root, 'q'), ['## Test runs', '1 waiting, 0 going on.', line].join('\n'));
+  // A project with nothing in the queue still hears what waits.
+  assert.equal(await runsText(q.root, 'r'), ['## Test runs', '0 waiting, 0 going on.', line].join('\n'));
+  await waits('A-3', 'p', at(4), { light: true });
+  assert.match(await runsText(q.root, 'p'), /p 3, q 1\. Next: B-1 of q\. Next light run: A-3 of p\.$/);
 });
 
 /* ---------- the command ---------- */

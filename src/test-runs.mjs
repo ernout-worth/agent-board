@@ -1,9 +1,10 @@
 // Heavy test runs take turns (AB-269): one queue for the whole computer, over all projects. `node team.mjs turn` runs it.
 // Each run is a file of its own, data/<project>/test-runs/<id>.json, so the board knows what waits, goes on, ended or was
 // cut off. Nothing here says whether a test passed for merging: only what GitHub says about a commit does that.
+// The projects take turns, and only the newest run of one command in one folder waits (AB-288).
 // data/test-runs-lock/ makes sure that two programs never take a place at the same moment.
 import { execFile, spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, stat, statfs, unlink } from 'node:fs/promises';
 import { availableParallelism, constants, getPriority, loadavg, setPriority, uptime } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -13,6 +14,10 @@ import { createJson, readFolders, readJsonDir, readJsonFile, saveJson } from './
 
 const run = promisify(execFile);
 export const PAUSED_EXIT = 75;
+/** A newer run of the same command in the same folder took its place: nothing was tested. */
+export const REPLACED_EXIT = 76;
+/** The longest the load holds a light run back. */
+const LIGHT_HELD = 10 * 60_000;
 export const MIN_FREE = 4 * 1024 ** 3;
 const KEPT = 24 * 3600_000;
 const RECORD = /^[\w-]+\.json$/;
@@ -96,8 +101,21 @@ export async function runsText(root, id, deps) {
   const waits = runs.filter((r) => r.state === 'waits');
   const goes = runs.filter((r) => r.state === 'goes');
   const one = (r) => `- ${r.ticket}${r.commit ? ` at ${r.commit.slice(0, 7)}` : ''}${r.light ? ', light' : ''}, since ${r.since ?? r.askedAt}`;
-  const lines = waits.length || goes.length ? ['## Test runs', `${waits.length} waiting, ${goes.length} going on.`, ...goes.map(one)] : [];
+  const queue = queueText(await everyRun(root, deps));
+  const lines = waits.length || goes.length || queue ? ['## Test runs', `${waits.length} waiting, ${goes.length} going on.`, ...goes.map(one), ...(queue ? [queue] : [])] : [];
   return [...lines, ...unread.map((u) => `Problem: ${u}`)].join('\n');
+}
+
+/** How many runs wait per project on the whole computer and which is next, or nothing when none waits. */
+function queueText(runs) {
+  const per = new Map();
+  for (const r of runs) if (r.state === 'waits') per.set(r.project, (per.get(r.project) ?? 0) + 1);
+  if (!per.size) return '';
+  const next = [['Next', false], ['Next light run', true]].flatMap(([label, light]) => {
+    const r = nextOf(runs.filter((r) => Boolean(r.light) === light), light);
+    return r ? [`${label}: ${r.ticket} of ${r.project}.`] : [];
+  });
+  return [`Waiting on this computer, per project: ${[...per].map(([id, n]) => `${id} ${n}`).join(', ')}.`, ...next].join(' ');
 }
 
 /** Runs of every project on this computer, also one that is not on the board any more: the queue is the computer's. */
@@ -172,14 +190,37 @@ const cores = () => availableParallelism();
 const load = () => (process.platform === 'win32' ? null : loadavg()[0]);
 const freeOn = async (dir) => statfs(dir).then((s) => s.bavail * s.bsize, () => null);
 
+/**
+ * The waiting run whose turn it is: `runs` are the heavy or the light ones, in the order they were asked for. Of the heavy
+ * ones it is the first of the project whose last run began longest ago, or that had none.
+ */
+function nextOf(runs, light) {
+  const waits = runs.filter((r) => r.state === 'waits');
+  // Without `same` an older command asked it, and that one begins only when it asked first: any other answer here, and
+  // both would wait for each other.
+  if (light || !waits[0]?.same) return waits[0];
+  const began = new Map();
+  for (const r of runs) if (r.since && !(began.get(r.project) >= r.since)) began.set(r.project, r.since);
+  const last = (r) => began.get(r.project) ?? '';
+  return waits.filter((r) => r.same).reduce((a, b) => (last(b) < last(a) ? b : a));
+}
+
 /** Whether a run may begin: `runs` are those of the whole computer, `me` waits among them. */
-export function mayBegin({ runs, me, max, busy, processors }) {
+export function mayBegin({ runs, me, max, busy, processors, now = Date.now() }) {
   const same = runs.filter((r) => Boolean(r.light) === me.light);
-  const first = same.find((r) => r.state === 'waits');
-  if (first && first.name !== me.name) return false;
+  const next = nextOf(same, me.light);
+  if (next && next.name !== me.name) return false;
+  // A light run next to a heavy one, on a computer that has far too much to do: it waits, though never for long.
+  const heavyGoes = runs.some((r) => !r.light && r.state === 'goes');
+  if (me.light && heavyGoes && busy > 2 * processors && now - Date.parse(next?.askedAt) < LIGHT_HELD) return false;
   const going = same.filter((r) => r.state === 'goes').length;
   if (going === 0) return true;
   return !me.light && going < max && busy !== null && busy < processors;
+}
+
+/** Whether a run asked after `me`, of the same command in the same folder of its project, waits or has begun. */
+export function replaced(runs, me) {
+  return runs.some((r) => r.project === me.project && r.same === me.same && r.askedAt > me.askedAt && (r.state === 'waits' || r.since));
 }
 
 /** The program to start: on Windows `npm` and `npx` are scripts, which only a shell can start, so Node runs them itself. */
@@ -201,14 +242,16 @@ const clock = () => new Date().toTimeString().slice(0, 8);
 
 /**
  * Waits until it is its turn, runs `command` in `cwd` and gives the exit code to end with: that of the command, 75 when the
- * project is on pause (then nothing began), 1 when the disk is too full. Its own lines go to `say`, never to the output of
- * the command. `signals` is where it hears that it has to stop.
+ * project is on pause and 76 when a newer run replaced it (then nothing began), 1 when the disk is too full. Its own
+ * lines go to `say`, never to the output of the command. `signals` is where it hears that it has to stop.
  */
 export async function takeTurn({ root, project, ticket, command, cwd, light = false, max = 1, session = null, say = (line) => console.error(line), every = 2000, stdio = 'inherit', signals = process, deps = {} }) {
-  const { loadNow = load, processors = cores(), freeNow = freeOn, bornAt = bornOf, save = saveJson } = deps;
+  const { loadNow = load, processors = cores(), freeNow = freeOn, bornAt = bornOf, save = saveJson, timeNow = Date.now } = deps;
   const id = `${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
   const self = { pid: process.pid, born: await bornAt(process.pid) };
-  const record = { ticket, ...(await folderOf(cwd)), light, state: 'waits', askedAt: new Date().toISOString(), ...self };
+  // Which command in which folder, without writing either down.
+  const same = createHash('sha256').update(JSON.stringify([cwd, command])).digest('hex').slice(0, 16);
+  const record = { ticket, ...(await folderOf(cwd)), light, same, state: 'waits', askedAt: new Date().toISOString(), ...self };
   const file = join(runsDir(root, project.id), `${id}.json`);
   let written = true;
   /** Writing down is for the board; it never stops the run. */
@@ -263,7 +306,9 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
         turn = await locked(root, self, async () => {
           const runs = await everyRun(root, { bornAt });
           await tidy(root, runs, new Date());
-          if (!mayBegin({ runs, me: { name: `${id}.json`, light }, max, busy: loadNow(), processors })) return 'wait';
+          const me = { name: `${id}.json`, project: project.id, light, same, askedAt: record.askedAt };
+          if (replaced(runs, me)) return 'replaced';
+          if (!mayBegin({ runs, me, max, busy: loadNow(), processors, now: timeNow() })) return 'wait';
           if (await full()) return 'full';
           if (await held()) return 'paused';
           await write({ state: 'goes', since: new Date().toISOString() });
@@ -277,6 +322,10 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
       if (turn.value === 'go') break;
       if (turn.value === 'paused') return await remove(PAUSED_EXIT);
       if (turn.value === 'full') return await noRoom();
+      if (turn.value === 'replaced') {
+        say('A newer run of this command in this folder took its place, so this run did not begin and nothing was tested.');
+        return await remove(REPLACED_EXIT);
+      }
       if (!told) say(`Waiting for a turn since ${clock()}.`);
       told = true;
       // Only busy with another's look: try again soon.
