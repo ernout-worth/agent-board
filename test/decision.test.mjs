@@ -239,3 +239,9 @@ test('a row on Home and Overview has the words after the number, each ticket of 
   assert.equal(flagWordsHtml({ sensitive: false }), '');
   assert.equal(rowNameHtml({ number: 4, name: 'No key', large: true, together: [] }), 'No key<span class="flags"> · Large</span>');
 });
+
+test('a ticket without a key has the words on Home too', async () => {
+  const { teamHtml } = await import('../public/home-blocks.js');
+  const card = { id: '7', number: 7, name: 'No key', large: true, column: 'building', sessions: [], waitsOn: [], turn: { who: 'coder', line: 'building', since: null } };
+  assert.match(teamHtml({ id: 'demo', cards: [card], briefs: [], choices: [], chats: [], sessionsRead: true }), /<span class="key">#7<span class="flags"> · Large<\/span><\/span> No key/);
+});

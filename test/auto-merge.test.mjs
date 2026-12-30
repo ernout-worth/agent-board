@@ -658,9 +658,9 @@ test('the cards say what the board remembers, why, and whether the ticket said i
 });
 
 test('the list from before is taken over once: exactly the old line becomes large, every other number stays sensitive', () => {
-  const said = saidByTickets([issue(1, 'A', { body: OLD_LINE }), issue(2, 'B', { body: '**Sensitive:** yes, sign-in' }), issue(3, 'C', { body: '**Sensitive:** no' }), issue(4, 'D', { body: `${OLD_LINE} and sign-in` })]);
-  const taken = remember([1, 2, 3, 4, 9], said);
-  assert.deepEqual(taken, { 1: { large: 'touches many files' }, 2: { sensitive: 'sign-in' }, 3: { sensitive: '' }, 4: { sensitive: 'touches many files and sign-in' }, 9: { sensitive: '' } });
+  const said = saidByTickets([issue(1, 'A', { body: OLD_LINE }), issue(2, 'B', { body: '**Sensitive:** yes, sign-in' }), issue(3, 'C', { body: '**Sensitive:** no' }), issue(4, 'D', { body: `${OLD_LINE} and sign-in` }), issue(5, 'E', { body: `${OLD_LINE}\n**Sensitive:** yes, rights` })]);
+  const taken = remember([1, 2, 3, 4, 5, 9], said);
+  assert.deepEqual(taken, { 1: { large: 'touches many files' }, 2: { sensitive: 'sign-in' }, 3: { sensitive: '' }, 4: { sensitive: 'touches many files and sign-in' }, 5: { sensitive: 'rights', large: 'touches many files' }, 9: { sensitive: '' } });
   // A dropped line changes nothing, and a new one is added next to what was there.
   assert.deepEqual(remember(taken, saidByTickets([issue(1, 'A'), issue(2, 'B')])), taken);
   assert.deepEqual(remember(taken, saidByTickets([issue(2, 'B', { body: '**Sensitive:** no\n**Large:** yes, 20 files' })]))[2], { sensitive: 'sign-in', large: '20 files' });
@@ -724,4 +724,39 @@ test('the open ticket gives the reason as plain text, in every column', () => {
   }
   assert.match(panel({ prs: [], memory: { 1: { sensitive: 'sign-in' } } }), /<strong>Sensitive:<\/strong> sign-in\. The ticket said this before\./);
   assert.match(panel({ prs: [], body: '**Large:** yes, 17 files' }), /<span class="ref">A-1<span class="flags"> · Large<\/span><\/span>/);
+});
+
+test('the switch holds a ticket the memory has as large, also when its card does not know', () => {
+  const { cards } = boardOf();
+  setAutoMerge(cards, { on: false, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, merging: { merges: {}, broken: new Set(), sensitive: [], large: [1] } });
+  assert.ok(ids(cards.find((c) => c.pr?.number === 5).autoMerge.blocks).includes('large'));
+});
+
+test('the tickets of a bundle name each other with their own words', () => {
+  const b = boardOf({ issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two', { body: '**Sensitive:** yes\n**Large:** yes' }), anyIssue(3, 'A-3 · Three', { body: '' })], prs: [pull(5, 'A-1, A-2, A-3 · All', { closes: [1, 2, 3], headSha: HEAD })] });
+  const mates = b.cards.find((c) => c.number === 1).together.map((t) => [t.number, Boolean(t.sensitive), Boolean(t.large), Boolean(t.unsaidMark)]);
+  assert.deepEqual(mates, [[2, true, true, false], [3, false, false, true]]);
+  const d = { id: 'demo', repo: 'example/demo', ...b, briefs: [], chats: [], choices: [], requests: [], plans: [], problems: [] };
+  assert.match(ticketHtml(b.cards.find((c) => c.number === 1), d, { project: 'demo', view: 'board' }), /Together with [^\n]*A-2<span class="flags"> · Sensitive · Large<\/span> · Two/);
+});
+
+test('the server keeps what a ticket said, also when its line is gone', async (t) => {
+  const start = { issues: [ghIssue(1, { body: '**Large:** yes, 17 files' })], prs: one().prs };
+  const b = await server(t, { start, refreshSeconds: 3600 });
+  await saveReport(b.dir);
+  assert.equal((await mine(b)).large, true);
+  await b.fake.set({ issues: [ghIssue(1, { body: 'Nothing about it.' })] });
+  const card = (await b.get('?refresh=1')).cards.find((c) => c.pr?.number === 5);
+  assert.deepEqual([card.large, card.largeBefore, card.largeWhy], [true, true, '17 files']);
+  assert.ok(ids(card.autoMerge.blocks).includes('large'));
+});
+
+test('`status` goes by the memory too', async (t) => {
+  const b = await server(t, { start: one(), roles: ['security'] });
+  await saveReport(b.dir);
+  const status = async () => (await promisify(execFile)('node', ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env })).stdout;
+  assert.doesNotMatch(await status(), /security/i);
+  await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });
+  await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'sensitive.json'), '{"1":{"sensitive":""}}');
+  assert.match(await status(), /security/i);
 });

@@ -566,3 +566,13 @@ test('when no open ticket says it, one line above the columns says so', () => {
   assert.match(one(1), /The one open ticket doesn’t say whether it is sensitive, so auto-merge leaves it to you\./);
   assert.doesNotMatch(one(1), /Not clear if sensitive/);
 });
+
+test('the small cards of "Your review", its bundles and a folded group keep the mark', () => {
+  const unsaid = { unsaidMark: true, sensitiveUnsaid: true };
+  const mates = (...n) => n.map((x) => ({ id: String(x), number: x, key: `A-${x}` }));
+  const marked = (cards) => view_(project({ cards })).split('<li').filter((x) => x.includes('card slim') && x.includes(UNSAID)).length;
+  assert.equal(marked([card(1, 'review', unsaid)]), 1);
+  assert.equal(marked([card(1, 'review', { ...unsaid, together: mates(2) }), card(2, 'review', { together: mates(1) })]), 1);
+  const folded = project({ epics: [epic(9, 'Sign-in', [1])], cards: [card(1, 'review', { epic: 9, noLead: 'Waits for you', ...unsaid })] });
+  assert.match(view_(folded, { folds: { 9: false } }).match(/<ul class="keep">.*?<\/ul>/s)[0], /Not clear if sensitive/);
+});

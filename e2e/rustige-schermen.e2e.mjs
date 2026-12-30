@@ -28,7 +28,7 @@ async function waiting(page) {
 }
 
 /** The keys of the tickets in a list, sorted, each once. */
-const keys = async (locator) => [...new Set(await locator.allTextContents())].sort();
+const keys = async (locator) => [...new Set((await locator.allTextContents()).map((t) => t.split(' · ')[0]))].sort();
 
 test('on Board amber shows only in "Your review" and on what waits for you, and every mark has words, light and dark', async ({ page }) => {
   for (const colorScheme of ['light', 'dark']) {
