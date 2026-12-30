@@ -9,7 +9,7 @@ import { decisionRequestHtml, requestsOnQuestion } from './request.js';
 import { questionsHtml } from './questions.js';
 import { partPageHtml } from './part-page.js';
 import { screenHeadHtml } from './screen-head.js';
-import { markHtml } from './marks.js';
+import { changedHtml, markHtml } from './marks.js';
 
 const READ = new Map(); // text -> parsed map, so a refresh doesn't read the same text again
 export const read = (text) => {
@@ -54,7 +54,8 @@ export function specsHtml(d, r, item, ui) {
   };
   const under = (slugs, ref) => `<span class="m-mini">${[nameOf(slugs), ref].filter(Boolean).join(' · ')}</span>`;
   const qa = (x) => (x.q ? `<span class="m-q">${inl(x.q)}</span><span class="m-a">${inl(x.a)}</span>` : `<span class="m-a">${inl(x.a)}</span>`);
-  const card = (x) => `<li>${qa(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div>${ui.ago ? decisionRequestHtml(x, ui) : ''}</li>`;
+  const changedOf = (x) => (d.changes && Object.hasOwn(d.changes.decisions, x.id) ? changedHtml(d.changes.decisions[x.id], ui.now) : '');
+  const card = (x) => `<li>${qa(x)}${changedOf(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div>${ui.ago ? decisionRequestHtml(x, ui) : ''}</li>`;
   // A decision that was withdrawn stays readable, without buttons. Its answer ends with the date and the reason.
   const gone = (x) => `<li>${qa(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div></li>`;
   const taken = wanted(map.withdrawn);

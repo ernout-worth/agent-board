@@ -403,3 +403,31 @@ test('the comparison with the baselines is read as a document; one that is too l
   // Something of that name that is not a file, such as a folder, is there but cannot be read.
   assert.equal(read({ entries: [] }).text, null);
 });
+
+const changedTab = () => ({ id: 'adr', name: 'ADR', groups: null, docs: [['a.md', 'Alpha', null], ['b.md', 'Beta', { kind: 'new', at: '2026-06-04T10:00:00Z' }], ['c.md', 'Gamma', { kind: 'changed', at: '2026-06-07T10:00:00Z' }]].map(([name, title, changed]) => ({ name, path: `docs/adr/${name}`, title, text: title, status: null, short: null, ...(changed && { changed }) })) });
+const changedScreen = (since, recent) => docsHtml({ repo: 'o/r', changes: { since, decisions: {} } }, { project: 'p', view: 'adr' }, changedTab(), undefined, '', { href: () => '#', ic: () => '', requests: [], recent, now: Date.parse('2026-06-10T10:00:00Z') });
+const plain = (html) => html.replace(/<[^>]*>/g, '');
+
+test('the filter shows the cards that changed, with their number, and each says when', () => {
+  const all = changedScreen('2026-01-01T00:00:00Z', false);
+  assert.match(plain(all), /All 3Changed in 14 days 2/);
+  assert.match(plain(all), /Alpha[\s\S]*Beta[\s\S]*New 6 days ago[\s\S]*Gamma[\s\S]*Changed 3 days ago/);
+  assert.doesNotMatch(all, /Showing what changed only/);
+  const only = changedScreen('2026-01-01T00:00:00Z', true);
+  assert.doesNotMatch(only, /Alpha/);
+  assert.match(plain(only), /Beta[\s\S]*Gamma/);
+  assert.match(plain(only), /Showing what changed only\. Show all/);
+  assert.match(only, /data-docs-changed="1" aria-pressed="true"/);
+});
+
+test('while the board looks for less than 14 days the filter says since when', () => {
+  assert.match(plain(changedScreen('2026-06-01T12:00:00Z', false)), /Changed since 1 Jun 2/);
+  assert.match(plain(changedScreen('2026-05-27T09:00:00Z', false)), /Changed in 14 days 2/);
+});
+
+test('without knowing what changed there is no filter and no number', () => {
+  const html = docsHtml({ repo: 'o/r' }, { project: 'p', view: 'adr' }, changedTab(), undefined, '', { href: () => '#', ic: () => '', requests: [], recent: true });
+  assert.doesNotMatch(html, /data-docs-changed/);
+  assert.match(plain(html), /Alpha/);
+});
+

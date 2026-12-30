@@ -158,10 +158,12 @@ function openAttack(id) {
   at.scrollIntoView();
 }
 let docQueryFor = '';
+// "Changed in 14 days" instead of "All", until another tab is opened.
+let docRecent = false;
 export const drawDocs = (d, r) => {
   // Each tab starts with an empty search.
-  if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docQueryFor] = ['', `${r.project}/${r.view}`];
-  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project), show: securityShown.get(r.project) });
+  if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docRecent, docQueryFor] = ['', false, `${r.project}/${r.view}`];
+  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project), recent: docRecent, show: securityShown.get(r.project) });
 };
 
 $('view').addEventListener('input', (e) => {
@@ -228,6 +230,14 @@ $('view').addEventListener('click', (e) => {
   if (fold) fold.open = true;
   (asked?.querySelector('button, textarea') || block).focus({ preventScroll: true });
   block.scrollIntoView();
+});
+
+$('view').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-docs-changed]');
+  if (!button) return;
+  docRecent = Boolean(button.dataset.docsChanged);
+  render();
+  $(docRecent ? 'docs-recent' : 'docs-all')?.focus();
 });
 
 // "Collapse all" and "Expand all" above the groups: the toggle events save each group, as for the lanes of Board.

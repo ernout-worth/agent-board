@@ -1,7 +1,7 @@
 // The tabs with documents (ADR, Design system, Security): a list with a search field, and one document open. A tab that is one file shows that document at once.
 import { esc, markdown } from './markdown.js';
 import { askShortHtml, requestHtml, requestsOn } from './request.js';
-import { markHtml } from './marks.js';
+import { changedHtml, markHtml } from './marks.js';
 import { screenHeadHtml } from './screen-head.js';
 import { slugOf } from './map.js';
 import { withoutShort } from './short-text.js';
@@ -17,7 +17,18 @@ export function filterDocs(docs, query) {
   });
 }
 
-/** `tab`: { id, name, docs }. `ui`: what the page lends: href(route), ic(name), ago(time), requests (what the server says is asked), req (what is being typed), part (the choice of the part filter). `query`: the search text. `item`: the file that is open. */
+/** How long the filter and its number look back, as src/changes.mjs does. */
+const RECENT_MS = 14 * 86_400_000;
+
+/** "All" and what changed lately (AB-154). `since` is when the board started to look: while that is less than 14 days ago, it says so. */
+function changedSegHtml(since, all, changed, on, now) {
+  const young = now - Date.parse(since) < RECENT_MS;
+  const name = young ? `Changed since ${new Date(since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'Changed in 14 days';
+  const button = (id, value, pressed, text, count) => `<button type="button" id="${id}" data-docs-changed="${value}" aria-pressed="${pressed}">${esc(text)} <span class="count">${count}</span></button>`;
+  return `<div class="seg docs-changed" role="group" aria-label="Which documents">${button('docs-all', '', !on, 'All', all)}${button('docs-recent', '1', on, name, changed)}</div>`;
+}
+
+/** `tab`: { id, name, docs }. `ui`: what the page lends: href(route), ic(name), ago(time), requests (what the server says is asked), req (what is being typed), part (the choice of the part filter), recent (only what changed lately). `query`: the search text. `item`: the file that is open. */
 export function docsHtml(d, r, tab, item, query, ui) {
   if (!tab) return `<div class="docs"><p class="empty">This project has no documents for this tab.</p></div>`;
   // Security is one file too, and a screen of its own.
@@ -28,7 +39,10 @@ export function docsHtml(d, r, tab, item, query, ui) {
   const about = mapWithModules(d.map?.text);
   const found = about ? new Map(tab.docs.map((x) => [x, x.text == null ? null : partsOf(x.text, about.map)])) : null;
   const chosen = about ? choiceFor(ui.part, about.modules) : '';
-  const shown = filterDocs(tab.docs, query).filter((x) => !found || inChoice(found.get(x), chosen, about.modules));
+  const inPart = (x) => !found || inChoice(found.get(x), chosen, about.modules);
+  // Without `changes` the board does not know what changed, so it offers no choice and says no number.
+  const recent = Boolean(d.changes && ui.recent);
+  const shown = filterDocs(tab.docs, query).filter((x) => inPart(x) && (!recent || x.changed));
   const card = (x) => docCardHtml(x, tab, r, ui, found?.get(x));
   const kept = new Set(shown);
   const groups = (tab.groups ?? [{ name: null, docs: tab.docs.map((x) => x.name) }])
@@ -40,7 +54,7 @@ export function docsHtml(d, r, tab, item, query, ui) {
   const block = (g) => {
     if (!named) return `<section class="docs-group"><ul class="rules">${g.docs.map(card).join('')}</ul></section>`;
     const id = `docs:${tab.id}:${g.name ?? '~rest'}`;
-    const narrowed = Boolean(query.trim() || chosen);
+    const narrowed = Boolean(query.trim() || chosen || recent);
     const open = narrowed ? true : (ui.folds?.[id] ?? true);
     return `<details class="docs-group${g.name || !named ? '' : ' rest'}"${narrowed ? '' : ` data-fold-id="${esc(id)}"`}${open ? ' open' : ''}><summary><h2>${esc(g.name ?? 'Other')}</h2><span class="count">${g.docs.length}</span></summary><ul class="rules">${g.docs.map(card).join('')}</ul></details>`;
   };
@@ -50,13 +64,15 @@ export function docsHtml(d, r, tab, item, query, ui) {
   const name = chosen.startsWith('m:') ? chosen.slice(2) : { whole: 'Whole product', other: 'Other parts', none: 'No part yet' }[chosen];
   const bar = about ? partFilterHtml([...found.values()], about.modules, chosen) : '';
   const on = chosen ? `<p class="muted part-on">Showing ${esc(name)} only. ${showPart('', 'Show all parts')}</p>` : '';
+  const seg = d.changes ? changedSegHtml(d.changes.since, tab.docs.filter(inPart).length, tab.docs.filter((x) => inPart(x) && x.changed).length, recent, ui.now ?? Date.now()) : '';
+  const onlyChanged = recent ? '<p class="muted part-on">Showing what changed only. <button type="button" class="quiet" data-docs-changed="">Show all</button></p>' : '';
   const whole = chosen.startsWith('m:') ? tab.docs.filter((x) => found.get(x)?.whole && !kept.has(x)).length : null;
   const also = whole == null ? '' : `<p class="muted part-also">${whole ? `${whole} more ${whole === 1 ? 'holds' : 'hold'} for the whole product. ${showPart('whole', 'Show')}` : 'No others hold for the whole product.'}</p>`;
   return `<div class="docs docs-cards">${screenHeadHtml(tab.id, d) || `<h1>${esc(tab.name)}</h1>`}
     ${countHtml(tab.docs)}
-    ${bar}<p class="docs-find"><label for="doc-q">Search in ${esc(tab.name)}</label><input id="doc-q" type="search" value="${esc(query)}" autocomplete="off" aria-controls="doc-list"></p>
+    ${seg}${bar}<p class="docs-find"><label for="doc-q">Search in ${esc(tab.name)}</label><input id="doc-q" type="search" value="${esc(query)}" autocomplete="off" aria-controls="doc-list"></p>
     <p class="muted" role="status">${shown.length === tab.docs.length ? `${tab.docs.length} ${tab.docs.length === 1 ? 'document' : 'documents'}` : `${shown.length} of ${tab.docs.length} match`}</p>
-    ${on}${tools}<div id="doc-list" class="docs-groups${named ? ' named' : ''}">${groups.map(block).join('')}</div>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}${also}</div>`;
+    ${onlyChanged}${on}${tools}<div id="doc-list" class="docs-groups${named ? ' named' : ''}">${groups.map(block).join('')}</div>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}${also}</div>`;
 }
 
 /** One document as a card. `found` is what `partsOf` read in it; without it the card has no tags. */
@@ -73,7 +89,8 @@ export function docCardHtml(x, tab, r, ui, found) {
   const at = esc(ui.href({ project: r.project, view: tab.id, item: x.name }));
   const text = x.text == null ? '<p class="muted">This document is too large, or is not text, to show here.</p>' : short ? (short.meaning ? `<p>${esc(short.meaning)}</p>` : '') : x.summary ? `<p>${esc(x.summary)}</p>` : '';
   const under = short?.state === 'check' ? `<p class="rule-check">${esc(changedSince(short))} <a href="${at}">Compare</a></p>` : x.short?.state === 'none' ? askShortHtml(x, tab.id, ui) : '';
-  return `<li class="rule${cls}">${top}<strong><a href="${at}"${mark ? ` aria-describedby="${esc(markId)}"` : ''}>${esc(short ? short.rule : x.title)}</a></strong>${text}${under}</li>`;
+  const changed = x.changed ? changedHtml(x.changed, ui.now) : '';
+  return `<li class="rule${cls}">${top}<strong><a href="${at}"${mark ? ` aria-describedby="${esc(markId)}"` : ''}>${esc(short ? short.rule : x.title)}</a></strong>${text}${changed}${under}</li>`;
   }
 
 /** The day a short version was checked, as "9 Sep 2026". */
