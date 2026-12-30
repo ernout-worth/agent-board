@@ -27,6 +27,16 @@ function buttonBlocks(pr, report, fix) {
   return why;
 }
 
+/** What came of the merge that the board tried by itself. */
+function triedText({ at, result, reason }) {
+  const time = new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (result === 'merging') return `The board started to merge it at ${time} and does not know yet how that ended.`;
+  return `The board tried at ${time}: ${reason ?? 'it can’t tell what came of it.'}`;
+}
+
+/** Whether the board may merge it now, going by `card.autoMerge`: nothing holds it but a look that could not go on. */
+export const mayMerge = ({ autoMerge }) => Boolean(autoMerge?.on) && autoMerge.blocks.every((b) => b.id === 'again');
+
 /** Why a PR can't be merged from the board. Empty means it can. `fix` is the request on this commit, as the card has it. */
 export const mergeBlocks = (pr, report, fix = null) => buttonBlocks(pr, report, fix).map((b) => b.text);
 
@@ -41,14 +51,18 @@ const isUnder = (path, folder) => folder === '' || path === folder || path.start
  * `cards` are all cards of the board: a pull request can stand on more than one. `goesBack` says auto-fix sends it to the coder,
  * `attempts` are its attempts of auto-fix as saved, `pause` is that of the project, `environments` those of docs/releases.md.
  * `round`: the advice to wait goes round, so it names no one to wait for. `unread`: the board could not read something it needs. `sensitiveSeen` are the numbers of the tickets that were ever
- * sensitive, and `tried` how often the board tried to merge this commit.
+ * sensitive, `tried` is what the board tried on this commit (src/auto.mjs), and `again` why its last look could not go on: that one alone
+ * does not keep it from trying again (`mayMerge`).
  */
-export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], tried = 0, now = Date.now() } = {}) {
+export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], tried = null, again = null, now = Date.now() } = {}) {
   const { pr, report, securityReport } = card;
   const why = buttonBlocks(pr, report, card.fix);
   if (pr.state !== 'OPEN') return why;
   const add = (id, text) => why.push({ id, text });
 
+  // GitHub takes such a merge on its own time, so also after a click on Pause.
+  if (pr.mergeQueue !== false) add('queue', 'GitHub merges into this branch from a queue. Merge it yourself.');
+  if (pr.intoMain !== true) add('branch', `It goes into ${pr.baseRefName}, not into the main branch.`);
   if (!['MERGEABLE', 'CONFLICTING'].includes(pr.mergeable)) add('conflict-unknown', "GitHub hasn't said yet whether it conflicts.");
 
   // Skipped checks don't hold the button, but nothing was tested then.
@@ -73,7 +87,13 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   if (security?.why) add('security-important', security.why);
   if (openOf(securityReport, 'question').length) add('security-question', 'The security report asks you a question. Merge it yourself once you have answered.');
 
-  if (!card.reviewers?.length) add('reviewer', "The board can't see the reviewer's session for this report.");
+  // Who wrote them (D77): a session with the title of this pull request, or what the board wrote down when it took the report (`proveReports`).
+  if (card.reportProof?.why) add('reviewer', card.reportProof.why);
+  else if (!card.reviewers?.length && !card.reportProof) add('reviewer', "The board can't tell that a reviewer wrote this report.");
+  // A security report that is missing or broken is said already.
+  const writer = why.some((b) => b.id === 'security-report') ? null
+    : card.securityProof?.why ?? (securityReport && !card.securitySessions?.length && !card.securityProof ? "The board can't tell that the security specialist wrote the security report." : null);
+  if (writer) add('security-writer', writer);
   // One that is at work can still find something, also when there is a report about this commit already.
   if (card.reviewers?.some((s) => atWork(s, now))) add('reviewer-busy', 'A reviewer is still looking at it.');
   if (card.securitySessions?.some((s) => atWork(s, now))) add('security-busy', 'The security specialist is still looking at it.');
@@ -108,7 +128,8 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   for (const env of environments) if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
   if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
   if (pr.filesComplete !== true || pr.filesMoved) add('files', "The board can't see all files of this pull request.");
-  if (tried) add('tried', 'The board already tried to merge this commit.');
+  if (tried) add('tried', triedText(tried));
+  if (again) add('again', again);
   if (unread || pr.restComplete !== true) add('unread', "The board can't read everything it needs to decide this.");
   return why;
 }

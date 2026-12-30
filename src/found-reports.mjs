@@ -4,7 +4,7 @@
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readFile, realpath, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
-import { atWork } from './local.mjs';
+import { atWork, digestOf } from './local.mjs';
 import { keepReport, keepReports } from './rounds.mjs';
 import { saveJson } from './store.mjs';
 import { reportProblems } from './team.mjs';
@@ -16,6 +16,9 @@ export const MAX_REPORT = 1_000_000;
 /** A report dated further ahead than this would hold every later one back. */
 const AHEAD = 86_400_000;
 const COMMIT = /^[0-9a-f]{40}$/i;
+
+/** The name of a report, and of the note about it. */
+const nameOf = (number, security) => `${number}${security ? '-security' : ''}.json`;
 
 /** A report that is not taken, with why. */
 const no = (why) => ({ why });
@@ -104,6 +107,9 @@ function notBetter(report, own) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/** What the board writes down about a report it took: which one, a mark of all that is in it, and the session that wrote it. */
+const noteOf = (report, s) => ({ headSha: report.headSha, createdAt: report.createdAt, digest: digestOf(report), session: s.id });
+
 // One copy at a time per file: a second reader at the same moment waits and then finds it done.
 const writing = new Map();
 function inTurn(file, job) {
@@ -117,7 +123,7 @@ function inTurn(file, job) {
  * taken, `work`: what to say about the session, and `notice`: what went wrong on this computer. Each only when there is one.
  */
 async function look({ root, id, s, pr, builders, parts, now }) {
-  const name = `${pr.number}${s.security ? '-security' : ''}.json`;
+  const name = nameOf(pr.number, s.security);
   const dir = join(root, 'data', id, 'reviews');
   const file = join(dir, name);
   const own = await readOwn(file);
@@ -154,41 +160,49 @@ async function look({ root, id, s, pr, builders, parts, now }) {
     const unkept = before ? await keepReports(root, id, { [s.security ? 'security' : 'reports']: { [pr.number]: before } }) : [];
     if (unkept.length) return { ...say('the earlier round could not be saved'), notice: unkept.join(' ') };
     // The note first: until the report is there, it matches nothing.
-    await saveJson(join(dir, 'found', name), { headSha: report.headSha, createdAt: report.createdAt });
+    const note = noteOf(report, s);
+    await saveJson(join(dir, 'found', name), note);
     await saveJson(file, report);
     const notice = await keepReport(root, id, pr.number, report, s.security).then(() => undefined, (e) => {
       if (!e.code) throw e;
       return `The board took over a report of PR #${pr.number} but could not keep a copy of it: ${e.message}`;
     });
-    return { report, notice };
+    return { report, note, notice };
   });
 }
 
-/**
- * Takes the reports that are ready, for the open pull requests of one project. `cards` are those of the board as it is
- * now, `partsOf(card)` the names `check-report` accepts for "part". Asks GitHub nothing.
- * Gives { reports, security } that were taken, `fromReviewer` and `fromSpecialist` for those, `atReview` per pull request
- * ({ review, security }, each { state: 'working', since }, { state: 'stopped', why } or { state: 'done' }), and `notices`.
- */
-export async function takeReports({ root, id, cards, sessions = [], partsOf, now = Date.now() }) {
-  const result = { reports: {}, security: {}, fromReviewer: {}, fromSpecialist: {}, atReview: {}, notices: [] };
-  const open = new Map(); // pr number -> { pr, builders }
+/** The open pull requests: number -> { pr, builders, card }. */
+function openPulls(cards) {
+  const open = new Map();
   for (const card of cards.filter((c) => c.pr?.state === 'OPEN')) {
     const at = open.get(card.pr.number) ?? { pr: card.pr, builders: new Set() };
     // A bundle has a card per ticket, each with the sessions that build it.
     for (const x of card.sessions ?? []) at.builders.add(x.id);
     open.set(card.pr.number, { ...at, card });
   }
+  return open;
+}
+
+/**
+ * Takes the reports that are ready, for the open pull requests of one project. `cards` are those of the board as it is
+ * now, `partsOf(card)` the names `check-report` accepts for "part". Asks GitHub nothing.
+ * Gives { reports, security } that were taken, `notes` about them ({ review, security }), `fromReviewer` and `fromSpecialist` for those, `atReview` per pull request
+ * ({ review, security }, each { state: 'working', since }, { state: 'stopped', why } or { state: 'done' }), and `notices`.
+ */
+export async function takeReports({ root, id, cards, sessions = [], partsOf, now = Date.now() }) {
+  const result = { reports: {}, security: {}, notes: { review: {}, security: {} }, fromReviewer: {}, fromSpecialist: {}, atReview: {}, notices: [] };
+  const open = openPulls(cards);
   for (const s of sessions) {
     if (!open.has(s.pr)) continue;
     const { pr, builders, card } = open.get(s.pr);
     const kind = s.security ? 'security' : 'review';
     try {
-      const { report, work, notice } = await look({ root, id, s, pr, builders, parts: s.security ? undefined : partsOf(card), now });
+      const { report, note, work, notice } = await look({ root, id, s, pr, builders, parts: s.security ? undefined : partsOf(card), now });
       if (notice) result.notices.push(notice);
       if (report) {
         result[s.security ? 'security' : 'reports'][s.pr] = report;
         result[s.security ? 'fromSpecialist' : 'fromReviewer'][s.pr] = true;
+        result.notes[kind][s.pr] = note;
       }
       if (work) (result.atReview[s.pr] ??= {})[kind] = work;
     } catch (e) {
@@ -198,4 +212,63 @@ export async function takeReports({ root, id, cards, sessions = [], partsOf, now
     }
   }
   return result;
+}
+
+const WHO = { review: 'reviewer', security: 'security specialist' };
+
+/**
+ * Whether the board can tell that the report it has was written by a reviewer, whatever the title of that session is now:
+ * {} when it can, { why } when something speaks against it, and null when there is no proof. `sessions` are all sessions, by id.
+ */
+async function proofOf({ root, id, pr, report, note, security, sessions, now }) {
+  if (!note?.digest || note.headSha !== report.headSha || note.createdAt !== report.createdAt) return null;
+  const who = WHO[security ? 'security' : 'review'];
+  if (note.digest !== digestOf(report)) return no(`The report was changed after the board took it from the ${who}.`);
+  const s = sessions.get(note.session);
+  if (!s?.cwd) return no(`The session of the ${who} is gone, so the board can't check that this is the last report.`);
+  try {
+    await stat(s.cwd);
+  } catch (e) {
+    if (!e.code) throw e;
+    return no(e.code === 'ENOENT' ? `The folder of the ${who} is gone, so the board can't check that this is the last report.` : `The board can't read the folder of the ${who} (${e.code}).`);
+  }
+  // A later report in there that the board did not take, for example because the session got the title of its next pull request.
+  const got = await readFound(s.cwd, ['data', id, 'reviews', nameOf(pr.number, security)], s.createdAt, now);
+  if (got?.why) return no(`The board can't use the report in the folder of the ${who}: ${got.why}.`);
+  return got && !same(got.report, report) ? no(`There is another report about this pull request in the folder of the ${who}.`) : {};
+}
+
+/**
+ * A note from before the board wrote down who wrote a report gets that now, only when the same report still lies in the folder
+ * of a session with the title of a reviewer (of any pull request), and every check of a new report passes. Gives the new note or null.
+ */
+async function renewed({ root, id, pr, builders, parts, report, note, security, sessions, now }) {
+  if (!note || note.digest || note.headSha !== report.headSha || note.createdAt !== report.createdAt || wrong(report, pr, { security, parts, now })) return null;
+  for (const s of sessions.values()) {
+    if (!s.here || !s.pr || s.security !== security || atWork(s, now) || refusal(s, pr.branch, builders)) continue;
+    const got = await readFound(s.cwd, ['data', id, 'reviews', nameOf(pr.number, security)], s.createdAt, now);
+    if (!got?.report || !same(got.report, report)) continue;
+    const next = noteOf(report, s);
+    await saveJson(join(root, 'data', id, 'reviews', 'found', nameOf(pr.number, security)), next);
+    return next;
+  }
+  return null;
+}
+
+/**
+ * Puts on each card with an open pull request whether its reports have a known writer: `reportProof` and `securityProof`, as `proofOf`
+ * gives them. `notes` are those of reviews/found ({ review, security }, by pull request). `renew` false: nothing is written.
+ */
+export async function proveReports({ root, id, cards, notes, sessions = new Map(), partsOf, renew = false, now = Date.now() }) {
+  for (const [number, { pr, builders, card }] of openPulls(cards)) {
+    for (const security of [false, true]) {
+      const report = security ? card.securityReport : card.report;
+      const note = notes?.[security ? 'security' : 'review']?.[number];
+      if (!report || !note) continue;
+      const about = { root, id, pr, report, note, security, sessions, now };
+      const next = renew ? await renewed({ ...about, builders, parts: security ? undefined : partsOf(card) }).catch((e) => { if (!e.code) throw e; return null; }) : null;
+      const proof = await proofOf({ ...about, note: next ?? note });
+      if (proof) for (const c of cards) if (c.pr?.number === number) c[security ? 'securityProof' : 'reportProof'] = proof;
+    }
+  }
 }

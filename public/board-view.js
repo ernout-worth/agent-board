@@ -57,6 +57,7 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
   if (card.waitsOn.length) bits.push(markHtml('later', `Waits on ${card.waitsOn.map((d) => d.key ?? d.ref).join(', ')}`));
   if (!shared) bits.push(fixBit(card), autoBits(card));
   if (card.leftOpen || card.wontClose || card.closedOpenPr) bits.push(openMarksHtml(card));
+  if (card.mergedByBoard) bits.push(markHtml('holds', 'Merged by the board'));
   if (card.dropped) bits.push('<span class="tag">Not planned</span>');
   const quiet = agent && card.column === 'building' ? Date.now() - agent.lastActivityAt : 0;
   if (quiet > 86_400_000) bits.push(markHtml('later', `Agent last active ${ago(agent.lastActivityAt)}`));

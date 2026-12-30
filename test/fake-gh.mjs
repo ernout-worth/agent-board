@@ -28,13 +28,13 @@ const at = (day) => `2026-05-${String(day).padStart(2, '0')}T10:00:00Z`;
 
 /** An invented issue and pull request, as GitHub's answer holds them. */
 export const issue = (number, more = {}) => ({ number, title: `T-${number} · Invented ticket ${number}`, url: `https://example.test/o/r/issues/${number}`, state: 'OPEN', stateReason: null, body: '', createdAt: at(1), updatedAt: at(2), closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, ...more });
-export const pull = (number, more = {}) => ({ number, title: `Invented work ${number}`, url: `https://example.test/o/r/pull/${number}`, state: 'OPEN', isDraft: false, body: '', createdAt: at(1), updatedAt: at(2), mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: `work-${number}`, headRefOid: String(number % 10).repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [] }, commits: { nodes: [] }, ...more });
+export const pull = (number, more = {}) => ({ number, title: `Invented work ${number}`, url: `https://example.test/o/r/pull/${number}`, state: 'OPEN', isDraft: false, body: '', createdAt: at(1), updatedAt: at(2), mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', isMergeQueueEnabled: false, headRefName: `work-${number}`, headRefOid: String(number % 10).repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [] }, commits: { nodes: [] }, ...more });
 export const checks = (conclusion) => ({ nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [{ name: 'test', conclusion, status: 'COMPLETED', detailsUrl: 'https://example.test/check' }] } } } }] });
 
 /**
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
- * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
+ * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. A merge fails with the words `refuse`, and with `later` it is said to be fine and not done; `moved` is the commit the branch is at by then. `fresh` has what the question for one issue adds, by number. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
  * without them there is none. `baselines` is the text of docs/security-baselines.md and `conventions` that of docs/conventions.md. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
@@ -42,7 +42,7 @@ export async function fakeGitHub(start = {}) {
   const bin = await mkdtemp(join(tmpdir(), 'fake-github-'));
   const state = join(bin, 'state.json');
   const log = join(bin, 'calls.log');
-  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, ...start };
+  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', refuse: '', later: false, slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, ...start };
   const write = () => writeFile(state, JSON.stringify(now));
   await write();
   await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
@@ -94,6 +94,10 @@ export async function answer(stateFile, logFile) {
   if (a[0] === 'pr' && a[1] === 'merge') {
     const when = new Date().toISOString();
     const merged = s.prs.find((p) => String(p.number) === a[2]);
+    // As GitHub does: not at another commit, and not when a rule of the branch is not met (`refuse`).
+    if (s.refuse || !a.includes(s.moved ?? merged.headRefOid)) return fail(s.refuse || 'GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)');
+    // It says yes and merges later, as with a queue.
+    if (s.later) return;
     Object.assign(merged, { state: 'MERGED', mergedAt: when, updatedAt: when });
     // GitHub closes the issues the pull request closes.
     for (const { number } of merged.closingIssuesReferences.nodes) Object.assign(s.issues.find((i) => i.number === number) ?? {}, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: when, updatedAt: when });
@@ -130,7 +134,7 @@ export async function answer(stateFile, logFile) {
   if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));
   if (s.slowPull && q.includes('pullRequest(number:$n)')) await new Promise((r) => setTimeout(r, s.slowPull));
-  const repository = { isPrivate: s.isPrivate };
+  const repository = { isPrivate: s.isPrivate, defaultBranchRef: { name: 'main' } };
   for (const [, as, field, args] of q.matchAll(/(?:(\w+): )?\b(issues|pullRequests)\(([^)]*)\)/g)) {
     let list = field === 'issues' ? s.issues : s.prs;
     if (args.includes('since:$since')) list = list.filter((x) => Date.parse(x.updatedAt) >= Date.parse(vars.since));
@@ -144,6 +148,6 @@ export async function answer(stateFile, logFile) {
     repository[as ?? field] = { nodes: list.slice(from, to), pageInfo: { hasNextPage: to < list.length, endCursor: String(to) } };
   }
   if (q.includes('pullRequest(number:$n)')) repository.pullRequest = s.prs.find((p) => String(p.number) === vars.n);
-  if (/\bissue\(number:\$n\)/.test(q)) repository.issue = s.issues.find((i) => String(i.number) === vars.n);
+  if (/\bissue\(number:\$n\)/.test(q)) repository.issue = { ...s.issues.find((i) => String(i.number) === vars.n), ...s.fresh?.[vars.n] };
   out({ data: { rateLimit: { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3_600_000).toISOString() }, repository } });
 }

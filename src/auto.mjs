@@ -1,5 +1,6 @@
 // The two switches per project: auto-fix and auto-merge, in data/<project>/auto-merge/switch.json on this computer,
 // and next to it each attempt of auto-fix, fix-<pr>-<n>.json: n is the next free number, a file is never replaced by another attempt.
+// Of auto-merge there is one attempt per commit, <pr>-<commit>.json, and sensitive.json has the tickets that were ever sensitive.
 // Only this module writes there, through src/store.mjs. Only a click of the user on the page sets a switch: there is no
 // command for it. The server reads the files of its projects at the start and keeps the switches itself after that, so
 // whatever changes a file while it runs never turns anything on: it turns both off. The same goes for a project that
@@ -8,7 +9,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeFix } from './fixes.mjs';
 import { Refused } from './requests.mjs';
-import { createJson, readJsonDir, saveJson } from './store.mjs';
+import { createJson, readJsonDir, readJsonFile, saveJson } from './store.mjs';
 
 const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
 const KEYS = Object.keys(NAMES);
@@ -155,6 +156,11 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       const { entry } = await check(id);
       return viewOf(entry.state, open, entry.notice);
     }),
+    /** Runs `work` only while this switch is on, in the project's line: a click on the switch comes before all of it or after it. */
+    whileOn: (id, which, work) => inLine(id, async () => {
+      const { entry } = await check(id);
+      return open[which] && entry.state[which].on ? { value: await work() } : { held: true };
+    }),
     /** The project is no longer on the board. One that comes back under this id starts with both off. */
     leave: (id) => inLine(id, async () => {
       const { entry } = await check(id);
@@ -283,4 +289,80 @@ export async function readStuck(root, id) {
 export async function saveStuck(root, id, stuck) {
   await mkdir(join(root, 'data', id), { recursive: true });
   await saveJson(stuckFile(root, id), stuck);
+}
+
+/* ---------- Auto-merge (D77): what the board tried, and which tickets were ever sensitive. ---------- */
+
+const mergeName = /^(\d+)-([0-9a-f]{40})\.json$/;
+const mergeFile = (root, id, { pr, headSha }) => join(dirOf(root, id), `${Number(pr)}-${headSha}.json`);
+const RESULTS = ['merging', 'merged', 'refused', 'interrupted'];
+const isMerge = (m) => RESULTS.includes(m?.result) && !Number.isNaN(Date.parse(m.at));
+
+/**
+ * What the board tried to merge by itself, by pull request, oldest first: { pr, headSha, ticket, at, result, doneAt, reason }.
+ * A pull request with a file that can't be read is `broken`: the board can't tell what it tried, so it merges that one no more.
+ */
+export async function readMerges(root, id) {
+  const merges = {};
+  const broken = new Set();
+  const notices = [];
+  const check = (value, name) => {
+    const [, pr, headSha] = mergeName.exec(name);
+    return isMerge(value) && value.pr === Number(pr) && value.headSha === headSha ? null : 'is no attempt';
+  };
+  const line = (name) => {
+    const pr = Number(mergeName.exec(name)[1]);
+    broken.add(pr);
+    return `The board can’t read data/${id}/auto-merge/${name}, so it does not merge PR #${pr} by itself.`;
+  };
+  // `strict`: without the folder the board can't tell what it tried.
+  for (const { value } of await readJsonDir(dirOf(root, id), { match: mergeName, check, line, unread: notices, strict: true })) (merges[value.pr] ??= []).push(value);
+  for (const list of Object.values(merges)) list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return { merges, broken, notices };
+}
+
+/** Writes down that the board starts to merge, before it does. False when it tried this commit already: then it must not. */
+export async function createMerge(root, id, merge) {
+  await mkdir(dirOf(root, id), { recursive: true });
+  return createJson(mergeFile(root, id, merge), merge);
+}
+
+/** Writes down how an attempt ended. */
+export const endMerge = (root, id, merge) => saveJson(mergeFile(root, id, merge), merge);
+
+const isNumbers = (v) => Array.isArray(v) && v.every((n) => Number.isInteger(n));
+
+/** The numbers of the tickets that were ever sensitive. `unread` is the line about a list that can't be read: then none may go by itself. */
+export async function readSensitive(root, id) {
+  const why = [];
+  const line = (name, it) => `The board can’t read data/${id}/auto-merge/${name} (it ${it}), so it merges nothing by itself.`;
+  const numbers = await readJsonFile(join(dirOf(root, id), 'sensitive.json'), { check: (v) => (isNumbers(v) ? null : 'is no list of numbers'), line, unread: why });
+  return { numbers: numbers ?? [], unread: why[0] ?? null };
+}
+
+/**
+ * The same list as the server keeps it: it only grows, also when the line in the issue goes away. What was seen counts at
+ * once, also when it can't be saved; the next look tries again. A list that can't be read is never replaced.
+ */
+export function createSensitive({ root, demo = false }) {
+  const known = new Map(); // project id -> Set of numbers
+  const inLine = lineUp();
+  /** `now` are the tickets that say it at this moment. */
+  return (id, now) => inLine(id, async () => {
+    const file = demo ? { numbers: [], unread: null } : await readSensitive(root, id);
+    const all = new Set([...file.numbers, ...(known.get(id) ?? []), ...now]);
+    known.set(id, all);
+    const numbers = [...all].sort((a, b) => a - b);
+    let { unread } = file;
+    if (!demo && !unread && all.size > file.numbers.length) {
+      try {
+        await mkdir(dirOf(root, id), { recursive: true });
+        await saveJson(join(dirOf(root, id), 'sensitive.json'), numbers);
+      } catch (e) {
+        if (!e.code) throw e;
+        unread = `The board could not save data/${id}/auto-merge/sensitive.json (${e.code}), so it merges nothing by itself.`;
+      }
+    }
+    return { numbers, unread };
+  });
 }

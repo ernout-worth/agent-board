@@ -12,7 +12,7 @@ import { partTagsHtml } from './parts.js';
 import { questionsHtml } from './questions.js';
 import { advisedPicks, afterText, answerOf, conflictBase, conflictTitle, conventionsOf, decisionQuestions, hasOptions, placeOf, securityPicksOf } from './review.js';
 import { adviceOf, coderPartHtml, findingHtml, fromText, kindTagHtml, securitySection, severityTagHtml, underDecisionHtml, workHtml } from './report-view.js';
-import { $, ago, checksTag, conflictTag, href, keeps, link, load, loadOverview, modelName, refOf, render, route, state } from './shared.js';
+import { $, ago, checksTag, conflictTag, href, keeps, link, load, loadOverview, modelName, refOf, render, route, sinceText, state } from './shared.js';
 
 /** The verdict as a mark and the reviewer's conclusion, with a notice when the report is about an older commit. */
 const staleHtml = (card) => (!card.reportCurrent ? `<p class="notice">The PR has new commits since this report. It was written about ${esc(card.report.headSha?.slice(0, 7))}.</p>` : '');
@@ -252,6 +252,9 @@ function attemptsHtml(card) {
 const ownLineHtml = (card) => { const line = ownTicketLineHtml(card, ticketUrl); return line ? `<p class="own-tickets">${line}</p>` : ''; };
 const autoLineHtml = (card) => `${card.goesBack ? `<p class="tags">${markHtml('making', 'Goes back to the coder')}</p>` : ''}${card.autoHeld ? `<p class="notice">${esc(card.autoHeld)}</p>` : ''}`;
 
+/** That the board merged it, without a click (D77). */
+const mergedByBoardHtml = ({ mergedByBoard: at }) => (at ? `<p class="tags">${markHtml('holds', 'Merged by the board')} <time datetime="${esc(at)}">${esc(sinceText(at))}</time></p>` : '');
+
 /** Whether the board merges it by itself, and why not (D76): above "Your decision". Nothing with auto-merge off. */
 function autoMergeHtml({ autoMerge }) {
   if (!autoMerge?.on) return '';
@@ -383,7 +386,7 @@ export function ticketHtml(current, d, r) {
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
     ${card.advisedWait ? `<p class="advised">${esc(card.advisedWait.reason)} <a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. You can still merge or choose what to fix.</p>` : ''}
-    ${autoLineHtml(card)}${ownLineHtml(card)}
+    ${mergedByBoardHtml(card)}${autoLineHtml(card)}${ownLineHtml(card)}
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;
   // In a review, "My review is done" that is said already stands with the buttons, not once more under Details.
   const own = justMerged.has(pr?.url) || (review && card.fix?.kind === 'reviewed') ? '' : reviewedHtml(card);

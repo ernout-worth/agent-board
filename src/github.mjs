@@ -459,7 +459,8 @@ export async function mergePr({ repo, account }, merge) {
   try {
     await gh(mergeArgs({ repo, ...merge }), account);
   } catch (e) {
-    throw new Error(`GitHub did not merge it: ${lastLine(e)}`);
+    // `cut`: gh was stopped before it was done, so the merge may have gone through.
+    throw Object.assign(new Error(`GitHub did not merge it: ${e.killed ? 'it took too long.' : lastLine(e)}`), { cut: Boolean(e.killed) });
   }
 }
 
@@ -474,7 +475,7 @@ async function graphql(query, vars, account) {
 
 const ISSUE = 'number title url state stateReason body createdAt updatedAt closedAt labels(first:20){nodes{name}} subIssues(first:50){nodes{number repository{nameWithOwner}}}';
 
-const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
+const PR = `number title url state isDraft body createdAt updatedAt mergedAt mergeable baseRefName isMergeQueueEnabled headRefName headRefOid mergeCommit{oid} additions deletions changedFiles
   files(first:100){pageInfo{hasNextPage} nodes{path changeType}}
   closingIssuesReferences(first:20){pageInfo{hasNextPage} nodes{number repository{nameWithOwner}}}
   commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){pageInfo{hasNextPage} nodes{
@@ -491,7 +492,7 @@ async function ask(repo, account, parts, vars = {}) {
   const [owner, name] = repo.split('/');
   const types = { after: 'String', since: 'DateTime!', n: 'Int!' };
   const declared = Object.keys(types).filter((v) => parts.includes(`$${v}`)).map((v) => `,$${v}:${types[v]}`).join('');
-  const data = await graphql(`query($owner:String!,$name:String!${declared}){${RATE} repository(owner:$owner,name:$name){isPrivate ${parts}}}`, { owner, name, ...vars }, account);
+  const data = await graphql(`query($owner:String!,$name:String!${declared}){${RATE} repository(owner:$owner,name:$name){isPrivate defaultBranchRef{name} ${parts}}}`, { owner, name, ...vars }, account);
   noteRate(account, data.rateLimit);
   return data.repository;
 }
@@ -504,6 +505,7 @@ async function pages(repo, account, { field, args, first = null, vars = {}, enou
     if (!page) {
       const repository = await ask(repo, account, connection(field, `${args},after:$after`), vars);
       out.isPrivate ??= repository.isPrivate;
+      out.main ??= repository.defaultBranchRef?.name;
       page = repository[field];
     }
     out.push(...page.nodes);
@@ -530,8 +532,12 @@ const filesOf = (files, changed) => ({
   filesMoved: (files?.nodes ?? []).some((f) => f.changeType === 'RENAMED'),
 });
 
-const toPr = (repo) => ({ headRefName, headRefOid, closingIssuesReferences, commits, files, ...p }) => ({
+/** `main` is the name of the default branch. */
+const toPr = (repo, main) => ({ headRefName, headRefOid, isMergeQueueEnabled, closingIssuesReferences, commits, files, ...p }) => ({
   ...p,
+  // Whether it goes into the default branch, and whether GitHub merges there from a queue, on its own time.
+  intoMain: Boolean(main) && p.baseRefName === main,
+  mergeQueue: isMergeQueueEnabled !== false,
   ...filesOf(files, p.changedFiles),
   // Whether these are all its checks and all the tickets it closes.
   restComplete: [closingIssuesReferences, commits.nodes[0]?.commit.statusCheckRollup?.contexts].every((list) => !list || list.pageInfo?.hasNextPage === false),
@@ -558,7 +564,7 @@ const ALL_PRS = 'first:50,orderBy:{field:CREATED_AT,direction:DESC}';
 export async function readRepo(repo, account) {
   const [issues, prs] = await Promise.all([pages(repo, account, { field: 'issues', args: ALL_ISSUES }), pages(repo, account, { field: 'pullRequests', args: ALL_PRS })]);
   // Only a repository that says it is private may show its reports.
-  return { isPrivate: issues.isPrivate === true, issues: issues.map(toIssue), prs: prs.map(toPr(repo)) };
+  return { isPrivate: issues.isPrivate === true, issues: issues.map(toIssue), prs: prs.map(toPr(repo, prs.main)) };
 }
 
 /**
@@ -574,13 +580,20 @@ export async function readChanged(repo, account, since) {
   const parts = Object.entries({ changed, epics, open, recent });
   const first = await ask(repo, account, parts.map(([as, q]) => `${as}: ${connection(q.field, q.args)}`).join(' '), { since });
   const [c, e, o, r] = await Promise.all(parts.map(([as, q]) => pages(repo, account, { ...q, first: first[as] })));
-  return { isPrivate: first.isPrivate === true, issues: [...e, ...c].map(toIssue), prs: [...r, ...o].map(toPr(repo)) };
+  return { isPrivate: first.isPrivate === true, issues: [...e, ...c].map(toIssue), prs: [...r, ...o].map(toPr(repo, first.defaultBranchRef?.name)) };
 }
 
 /** One pull request as GitHub has it at this moment. */
 export async function readPull(repo, account, number) {
   const found = await ask(repo, account, `pullRequest(number:$n){${PR}}`, { n: number });
-  return { isPrivate: found.isPrivate === true, pr: toPr(repo)(found.pullRequest) };
+  return { isPrivate: found.isPrivate === true, pr: toPr(repo, found.defaultBranchRef?.name)(found.pullRequest) };
+}
+
+/** The same with its tickets: those it closes and `more`. One that can't be read fails it all. For a merge without a click. */
+export async function readPullAndTickets(repo, account, number, more = []) {
+  const { isPrivate, pr } = await readPull(repo, account, number);
+  const issues = await Promise.all([...new Set([...pr.closes, ...more])].map(async (n) => (await readIssue(repo, account, n)).issue));
+  return { isPrivate, pr, issues };
 }
 
 /** One issue as GitHub has it at this moment. */
