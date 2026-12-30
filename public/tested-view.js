@@ -27,13 +27,15 @@ export function testedHtml(d, tested) {
   const head = `<p><span class="lbl">Was it tested?</span> ${markHtml(mark, words)}</p>`;
   if (tested.state === 'unknown') return `<div class="tested">${head}<p class="muted">${tested.asking ? 'The board is still comparing the tested code with this build.' : 'The board could not tell whether a tested commit is in this build.'}</p></div>`;
   if (tested.state === 'later') return `<div class="tested">${head}</div>`;
-  const { report, after, loose, more, total, bugs } = tested;
+  const { report, after, loose, more, total, bugs, found } = tested;
   const count = total ? `${tested.tested} of the ${many(total, 'ticket')} in the tested code · ` : '';
   const lines = [
     after.length ? `<li><strong>Merged after that test:</strong> ${names(d, after)}${more ? ', and more' : ''}</li>` : '',
     loose ? `<li>${many(loose, 'change')} without a ticket ${loose === 1 ? 'was' : 'were'} merged after that test.</li>` : '',
     more && !after.length ? '<li>More was merged after that test than the board read.</li>' : '',
     bugs.length ? `<li><strong>${many(bugs.length, 'sure bug')} of that test, ticket still open:</strong> ${names(d, bugs)}</li>` : '',
+    // Without a ticket to name, the number stays: it says what the test found, also once that is repaired.
+    found ? `<li>${reportLink(d, report, `The test found ${many(found, 'sure bug')}`)}</li>` : '',
   ].join('');
   return `<div class="tested">${head}<p>${count}${reportLink(d, report, `test of ${esc(day(report.at))}`)}</p>${lines ? `<ul class="lines">${lines}</ul>` : ''}</div>`;
 }

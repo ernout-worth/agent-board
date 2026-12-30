@@ -41,15 +41,6 @@ export async function readTests(dir) {
   return { next, reports: reports.sort((a, b) => at(b) - at(a) || b.n - a.n), problems: problems.filter(Boolean) };
 }
 
-/**
- * What ties a point of a report to the ticket made for it, from data/<project>/test-points/: [{ report, title, issue }].
- * A file of another form gives nothing here: whatever writes that folder says what is wrong with its files.
- */
-export async function readLinks(dir) {
-  const found = await readJsonDir(dir, { match: /\.json$/, folderLine: () => null, check: () => null, line: () => null, unread: [] });
-  return found.map((f) => f.value).filter((v) => isObject(v) && Number.isInteger(v.report) && filled(v.title) && Number.isInteger(v.issue)).map((v) => ({ report: v.report, title: v.title, issue: v.issue }));
-}
-
 const word = (x) => (filled(x) ? x : null);
 const words = (x) => (Array.isArray(x) ? x.filter(filled) : []);
 /** A list of a report, or null when it is in the wrong form: that is not the same as an empty one. */

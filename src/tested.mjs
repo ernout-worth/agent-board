@@ -28,22 +28,29 @@ export function ticketsAt({ cards, prs }) {
   };
 }
 
-/** The sure bugs of a report whose ticket is still open. `links` is what ties a point to its ticket: [{ report, title, issue }]. */
-function openBugs(report, links, openTicket) {
-  return (report.findings ?? [])
-    .filter((f) => f.kind === 'bug' && f.sure)
-    .map((f) => openTicket(links.find((l) => l.report === report.n && l.title === f.title)?.issue))
-    .filter(Boolean)
-    .map((c) => ({ number: c.number, id: c.id, key: c.key, name: c.name }));
+/**
+ * The sure bugs of a report. `bugs`: those whose ticket is still open, by name. `found`: how many have no ticket the board
+ * knows, so that none drops out of sight. A closed ticket is done and is in neither.
+ * `links` ties a point to its ticket: [{ report, title, issue }].
+ */
+function sureBugs(report, links, ticketOf) {
+  const bugs = [];
+  let found = 0;
+  for (const f of (report.findings ?? []).filter((x) => x.kind === 'bug' && x.sure)) {
+    const ticket = ticketOf(links.find((l) => l.report === report.n && l.title === f.title)?.issue);
+    if (!ticket) found++;
+    else if (ticket.card) bugs.push({ number: ticket.card.number, id: ticket.card.id, key: ticket.card.key, name: ticket.card.name });
+  }
+  return { bugs, found };
 }
 
 /**
  * Was a build tested: by the newest report whose commit is in it. `build` is { built, tickets } (`tickets`: their numbers,
  * null when the board does not know them), `reports` newest first as the page gets them.
  * Gives { state: 'holds' | 'partly' | 'later' | 'unknown' }, and with a report also `report`, `after`, `loose`, `more`,
- * `tested`, `total` and `bugs`. 'later': no report. 'unknown' with `asking`: the comparison is not there yet.
+ * `tested`, `total`, `bugs` and `found`. 'later': no report. 'unknown' with `asking`: the comparison is not there yet.
  */
-export function testedOf(build, reports, { compare, at, openTicket = () => null, links = [], unread = false }) {
+export function testedOf(build, reports, { compare, at, ticketOf = () => null, links = [], unread = false }) {
   let unplaced = unread || reports.length > REPORTS;
   for (const report of reports.slice(0, REPORTS)) {
     if (!report.commit) {
@@ -65,7 +72,7 @@ export function testedOf(build, reports, { compare, at, openTicket = () => null,
       more,
       tested: build.tickets && build.tickets.filter((n) => !later.has(n)).length,
       total: build.tickets?.length ?? null,
-      bugs: openBugs(report, links, openTicket),
+      ...sureBugs(report, links, ticketOf),
     };
   }
   return { state: unplaced ? 'unknown' : 'later' };
@@ -93,9 +100,15 @@ const numbersOf = (row) => (row.withLines ? [...row.withLines, ...row.withoutLin
 export function joinTested({ releases, tests, compare, cards, prs, issues, links = [] }) {
   if (!releases?.environments?.some((e) => e.path)) return { releases, tests };
   const at = ticketsAt({ cards, prs });
-  const open = new Set(issues.filter((i) => i.state === 'OPEN').map((i) => i.number));
-  const openTicket = (number) => (open.has(number) ? cards.find((c) => c.number === number) : null);
-  const deps = { compare, at, openTicket, links, unread: tests.unread };
+  // null: no ticket the board knows. Without a `card`: a closed one.
+  const ticketOf = (number) => {
+    const issue = issues.find((i) => i.number === number);
+    if (!issue) return null;
+    if (issue.state !== 'OPEN') return { card: null };
+    const card = cards.find((c) => c.number === number);
+    return card ? { card } : null;
+  };
+  const deps = { compare, at, ticketOf, links, unread: tests.unread };
   return {
     releases: {
       ...releases,
