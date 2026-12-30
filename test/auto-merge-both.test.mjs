@@ -3,16 +3,20 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { run, SHA, ready, finding, report, running, until, rounds, reasons } from './auto-merge-board.mjs';
+import { closing, run, SHA, ready, finding, report, running, until, rounds, reasons } from './auto-merge-board.mjs';
 import { click, later, sleep } from './board-on-fake.mjs';
 
 test('at most one per project per look, the lowest number first', async (t) => {
+  // On the board pull request 6 comes first: it belongs to ticket 1, and 5 to ticket 2.
+  const start = ready(6, 5);
+  start.prs.forEach((p, i) => Object.assign(p, { title: `T-${i + 1} · Invented`, closingIssuesReferences: closing(i + 1) }));
   // One look only: the next one is far away.
-  const one = await running(t, { start: ready(6, 5), refreshSeconds: 600 });
+  const one = await running(t, { start: structuredClone(start), refreshSeconds: 600 });
+  assert.deepEqual((await one.get()).cards.map((c) => c.pr.number), [6, 5]);
   await until(async () => (await one.tried(5))?.result === 'merged', 'the first merge');
   await sleep(2500);
   assert.deepEqual((await one.merges()).map((a) => a[2]), ['5']);
-  const more = await running(t, { start: ready(6, 5) });
+  const more = await running(t, { start });
   await until(async () => (await more.tried(6))?.result === 'merged', 'the second merge');
   assert.deepEqual((await more.merges()).map((a) => a[2]), ['5', '6']);
 });

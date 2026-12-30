@@ -428,16 +428,16 @@ const CUT_OFF_MS = 2 * 60_000;
 async function endOf(project, merge, otherwise) {
   const { data } = await askFresh(project, (repo, account) => readPull(repo, account, merge.pr));
   const pr = data.prs.find((p) => p.number === merge.pr);
-  const end = pr.state === 'MERGED' && pr.headSha === merge.headSha ? { result: 'merged', doneAt: pr.mergedAt } : otherwise;
+  const end = pr.state === 'MERGED' && pr.headSha === merge.headSha ? { result: 'merged', doneAt: pr.mergedAt, reason: undefined } : otherwise;
   if (end) await endMerge(here, project.id, { ...merge, ...end });
 }
 
-/** Attempts that never ended: the board stopped while it merged, or GitHub could not be asked after it. None is tried again. */
+/** Attempts that never ended: the board stopped while it merged, or GitHub could not be asked after it. One with a `reason` was refused. None is tried again. */
 async function endCutOff(project) {
   if (demo) return;
   const { merges } = await readMerges(here, project.id);
   for (const merge of Object.values(merges).flat().filter((m) => m.result === 'merging' && Date.now() - Date.parse(m.at) > CUT_OFF_MS)) {
-    await inLine(`${project.id}/${merge.pr}`, () => endOf(project, merge, { result: 'interrupted', reason: 'The board stopped while merging. Merge it yourself.' }))
+    await inLine(`${project.id}/${merge.pr}`, () => endOf(project, merge, merge.reason ? { result: 'refused' } : { result: 'interrupted', reason: 'The board stopped while merging. Merge it yourself.' }))
       .catch((e) => console.error(`The board could not ask what came of merging PR #${merge.pr} of ${project.id}:`, e.message));
   }
 }
@@ -478,7 +478,12 @@ async function mergeByItself(project, { number, tickets }) {
   if (demo) return true;
   try {
     // Only what GitHub says counts. Not merged, and no refusal either? Then a later look finds out (`endCutOff`).
-    await endOf(project, merge, refused && !refused.cut ? { result: 'refused', reason: refused.message } : null);
+    if (refused && !refused.cut) {
+      // GitHub's reason first: the question after it can fail, and then a later look still has it.
+      merge.reason = refused.message;
+      await endMerge(here, project.id, merge);
+    }
+    await endOf(project, merge, merge.reason ? { result: 'refused' } : null);
     // The tickets it closed, and what now conflicts.
     const entry = github.get(project.id);
     await readSince(entry, project, ++entry.seq);

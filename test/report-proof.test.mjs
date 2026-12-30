@@ -82,6 +82,25 @@ for (const security of [false, true]) {
     await b.write({ ...own, summary: 'Other words.' });
     await held('not the same report');
     await b.write(own);
+    // The same report, in the folder of a session of another project.
+    const elsewhere = join(b.dir, 'other', 'rev');
+    const there = join(elsewhere, 'data', 'p', 'reviews', b.name);
+    await mkdir(dirname(there), { recursive: true });
+    await writeFile(there, JSON.stringify(own));
+    await utimes(there, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    await b.title(title, { cwd: elsewhere, originCwd: join(b.dir, 'other') });
+    await held('of another project');
+    await b.title(title);
+    // The same report on both sides, but one that would not be taken as a new one: its date is days ahead.
+    const ahead = { ...own, createdAt: new Date(Date.now() + 3 * 86_400_000).toISOString() };
+    const note = { headSha, createdAt: ahead.createdAt };
+    await writeFile(b.own, JSON.stringify(ahead));
+    await b.write(ahead);
+    await writeFile(b.note, JSON.stringify(note));
+    assert.ok((await textsOf(b)).includes(NOBODY[security]));
+    assert.deepEqual(JSON.parse(await readFile(b.note, 'utf8')), note);
+    await writeFile(b.own, JSON.stringify(own));
+    await b.write(own);
     await old();
     assert.deepEqual(await textsOf(b), []);
     assert.equal(JSON.parse(await readFile(b.note, 'utf8')).session, 'local_rev');

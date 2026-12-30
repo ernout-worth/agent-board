@@ -1,6 +1,6 @@
 // The board merges by itself what may merge by itself (D77): the timer of the server and what it writes down. Everything here is invented.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, open, rm, unlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -169,6 +169,15 @@ test('one attempt per commit: a second one is refused, and how it ended is kept'
   await endMerge(root, 'p', { ...merge, result: 'merged', doneAt: later(3) });
   assert.equal(await createMerge(root, 'p', { ...merge, headSha: SHA(6), at: later(10) }), true);
   assert.deepEqual((await readMerges(root, 'p')).merges[5].map((m) => [m.at, m.result]), [[later(), 'merged'], [later(10), 'merging']]);
+});
+
+test('an attempt file that is about another pull request or commit than its name says can’t be read', async (t) => {
+  const root = await temp(t);
+  const dir = join(root, 'data', 'p', 'auto-merge');
+  await mkdir(dir, { recursive: true });
+  for (const [n, more] of [[5, { pr: 6 }], [7, { headSha: SHA(1) }]]) await writeFile(join(dir, `${n}-${SHA(n)}.json`), JSON.stringify({ pr: n, headSha: SHA(n), at: later(), result: 'refused', ...more }));
+  const { merges, broken } = await readMerges(root, 'p');
+  assert.deepEqual([merges, [...broken]], [{}, [5, 7]]);
 });
 
 test('the list of sensitive tickets only grows, also when the file is gone while the board runs', async (t) => {

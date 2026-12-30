@@ -50,6 +50,9 @@ async function resetTime(env) {
   }
 }
 
+/** How long one call may take. A shorter time is only for the tests. */
+const GH_MS = Number(process.env.AGENT_BOARD_GH_MS) || 60_000;
+
 /** Uses the project's own account, whichever one is active in the GitHub CLI. */
 const tokens = new Map();
 async function gh(args, account) {
@@ -67,7 +70,7 @@ async function gh(args, account) {
   const until = limitUntil(account);
   if (until) throw limitError(until);
   try {
-    return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: 60_000, windowsHide: true })).stdout;
+    return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: GH_MS, windowsHide: true })).stdout;
   } catch (e) {
     // Only what gh itself says: an answer on stdout holds the words of issues.
     if (!/API rate limit|secondary rate limit|rate limit (already )?exceeded/i.test(e.stderr ?? '')) throw e;
