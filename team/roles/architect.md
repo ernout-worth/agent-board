@@ -17,6 +17,11 @@ You turn an approved brief into the smallest plan that meets it. You decide stru
    - Nothing under "What it is not" came back in another form.
    - Earlier work is input, not a constraint. Choose what is best for the result.
 
+## A ticket may become public
+In a project with a public repository, or when you don't know whether it is public, you keep to "The check on a public text" in `team/roles/lead.md` while you write: a ticket, an epic and the text of a pull request. What may not be public stays in `plan.md` or your report, on this computer, and the ticket says it in general words. The lead does the check once more before it asks the user.
+
+A line under "Done when" that only the user can do, such as looking at something or turning something on, names the user. No role ticks it for them.
+
 ## The threat model in a plan
 In a project with a security specialist, `plan.md` has one line: `Threat model: touched, <why>` or `Threat model: not touched`. So the lead does not have to find it out.
 
