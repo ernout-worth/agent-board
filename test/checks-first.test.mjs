@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import './no-github.mjs';
-import { board as boardOnFake } from './board-on-fake.mjs';
+import { board as boardOnFake, click } from './board-on-fake.mjs';
 import { issue, pull } from './demo.mjs';
 import { fakeGitHub, pull as onGitHub, status } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -17,7 +17,7 @@ globalThis.document = { getElementById: () => ({ addEventListener() {}, classLis
 globalThis.location = { hash: '' };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
-const { buildBoard, rememberChecks } = await import('../src/board.mjs');
+const { buildBoard, checksWaitOf, rememberChecks } = await import('../src/board.mjs');
 const { createMemory } = await import('../src/github-memory.mjs');
 const { readRuns, takeTurn } = await import('../src/test-runs.mjs');
 const { autoMergeBlocks, mergeBlocks } = await import('../src/actions.mjs');
@@ -26,7 +26,7 @@ const { holdWaits } = await import('../src/waits.mjs');
 const { turnOf } = await import('../src/turns.mjs');
 const { statusText } = await import('../src/team.mjs');
 const { overviewOf } = await import('../src/overview.mjs');
-const { checksWaitText, laterOf, waitingOf, waitsLater } = await import('../public/decision.js');
+const { checksWaitText, laterOf, waitingOf, waitingReviewHtml, waitsLater } = await import('../public/decision.js');
 const { boardViewHtml, needsOf } = await import('../public/board-view.js');
 const { homeHtml } = await import('../public/home.js');
 const { countOf } = await import('../public/overview.js');
@@ -51,12 +51,12 @@ const ended = (at, over) => run({ state: 'ended', code: 0, endedAt: at, ...over 
 const finding = (over) => ({ severity: 'important', kind: 'bug', title: 'It counts double', plain: 'Twice.', status: 'open', ...over });
 const question = finding({ severity: 'question', title: 'Which of the two?', options: [{ text: 'This', asks: 'nothing' }, { text: 'That', asks: 'fix' }] });
 
-/** AB-1 in PR 51, reviewed on its newest commit; AB-2 in PR 40, merged, with `others` as its checks. */
+/** AB-1 in PR 51, reviewed on its newest commit; AB-2 in PR 40, merged, with `others` as its checks. With `waits`, advice to wait, PR 40 is still open. */
 function build({ checks = [], others = [passed], testRuns = [], findings = [], pr = {}, answers = [], waits = null } = {}) {
   const board = buildBoard({
     repo: 'example/demo', sessions: [], now: NOW, testRuns,
-    issues: [issue(1, 'AB-1 · Thing 1', { body: '**Sensitive:** no' }), issue(2, 'AB-2 · Thing 2', { state: 'CLOSED' })],
-    prs: [pull(51, 'AB-1 · Thing 1', { closes: [1], headSha: SHA, committedAt: ago(10 * MINUTE), checks, ...pr }), pull(40, 'AB-2 · Thing 2', { closes: [2], state: 'MERGED', mergedAt: ago(5 * HOUR), headSha: OLD, committedAt: ago(6 * HOUR), checks: others })],
+    issues: [issue(1, 'AB-1 · Thing 1', { body: '**Sensitive:** no' }), issue(2, 'AB-2 · Thing 2', { state: waits ? 'OPEN' : 'CLOSED' })],
+    prs: [pull(51, 'AB-1 · Thing 1', { closes: [1], headSha: SHA, committedAt: ago(10 * MINUTE), checks, ...pr }), pull(40, 'AB-2 · Thing 2', { closes: [2], ...(!waits && { state: 'MERGED', mergedAt: ago(5 * HOUR) }), headSha: OLD, committedAt: ago(6 * HOUR), checks: others })],
     reports: { 51: { pr: 51, headSha: SHA, model: 'claude-opus-5-6', createdAt: ago(5 * MINUTE), summary: 'S', wouldMerge: true, findings } },
     reviewAnswers: { 51: answers },
   });
@@ -86,7 +86,8 @@ async function says(d, asked, words, name) {
   if (words === null) return assert.equal(checksWaitText(c), '', `${name}: no words`);
   const text = checksWaitText(c);
   assert.match(text, words, name);
-  if (!asked) assert.ok(under(status, HEADING).includes(text), `${name}: status says it`);
+  assert.ok(under(status, asked ? 'Waiting for the user' : HEADING).includes(text), `${name}: status says it`);
+  if (asked) assert.ok(waitingReviewHtml(c, '#x', { buttons: false }).includes(text), `${name}: in the row on Overview`);
   const r = { project: 'demo', view: 'board' };
   state.data = d;
   c.mergeBlocks = mergeBlocks(c.pr, c.report, c.fix, c.checksWait);
@@ -163,6 +164,10 @@ test('a run that is over: a check can come for five minutes, then the board says
   // The next run in the queue writes an end on it, hours later: that may not start the hour again.
   await says(after(MINUTE, { state: 'cut', since: ago(4 * HOUR) }), true, /cut off.*4 hours/, 'cut off, and its end written by another run');
   await says(build({ checks: [passed], testRuns: [ended(ago(10 * MINUTE))] }), true, null, 'with a check after it');
+  // Of more than one the newest counts, in whichever order they were read; one that can't be read is as good as over.
+  const [older, newer, unread] = [ended(ago(4 * HOUR)), ended(ago(10 * MINUTE)), ended('not a time')];
+  for (const testRuns of [[older, newer], [newer, older]]) await says(build({ ...committed, testRuns }), false, new RegExp(`ended at ${DAY}${clock(newer.endedAt)}`), 'the newest of two');
+  for (const testRuns of [[unread, newer], [newer, unread]]) await says(build({ ...committed, testRuns }), true, /can.t tell since when/, 'one of two can’t be read');
   // Without checks nothing can come: as before.
   await says(build({ others: [], testRuns: [ended(ago(MINUTE))] }), true, null, 'ended in a project without checks');
 });
@@ -196,6 +201,25 @@ test('an open important finding, an open question and a conflict are asked at on
   await says(build({ ...running, findings: [finding({ severity: 'minor' })] }), false, /still running/, 'minor');
   await says(build({ ...running, findings: [finding({ status: 'resolved' })] }), false, /still running/, 'solved');
   await says(build({ ...running, findings: [question], answers: [{ question: question.title, choice: 'This', asks: 'nothing' }] }), false, /still running/, 'answered');
+});
+
+test('advice to wait comes first: a pull request whose checks run too stands under one heading', () => {
+  const d = build({ checks: [going(ago(MINUTE))], waits: { 51: { ticket: 'AB-2', on: 40, reason: 'Both change the list.' } } });
+  const c = card(d);
+  assert.match(checksWaitText(c), /still running/);
+  assert.equal(c.turn.line, 'better merged after AB-2');
+  const status = statusText({ name: 'Demo', cards: d.cards, columns: d.columns, now: NOW });
+  assert.match(under(status, 'Advised to wait, not asked of the user yet'), /AB-1/);
+  assert.equal(under(status, HEADING), '');
+  assert.equal(laterOf(d).length, 1);
+});
+
+test('the ten newest other pull requests say whether a project gets checks', () => {
+  const pr = { number: 51, state: 'OPEN', headSha: SHA, committedAt: ago(MINUTE), checks: [] };
+  // The oldest one had checks, `n` newer ones had none.
+  const prs = (n) => [pr, { number: 1, checks: [passed] }, ...Array.from({ length: n }, (_, i) => ({ number: i + 2, checks: [] }))];
+  assert.match(checksWaitOf(pr, { prs: prs(9), now: NOW }).text, /not reported yet/);
+  assert.equal(checksWaitOf(pr, { prs: prs(10), now: NOW }), null);
 });
 
 test('the button, auto-merge and auto-fix answer as before in every case', () => {
@@ -293,6 +317,12 @@ test('GitHub is asked for the time of the newest commit and of a commit status, 
   assert.equal((await pr(memory, { refresh: true })).hadChecks, true);
   assert.equal((await pr(createMemory({ root }))).hadChecks, true);
   assert.equal((await pr(createMemory())).hadChecks, undefined);
+  // The number says nothing in another repository.
+  const moved = createMemory();
+  await fake.set({ prs: [first] });
+  await pr(moved);
+  await fake.set({ prs: [{ ...first, headRefOid: 'f'.repeat(40), commits: commits([]) }] });
+  assert.equal((await moved.read({ ...project, repo: 'o/other' })).prs[0].hadChecks, undefined);
   assert.deepEqual(rememberChecks([{ number: 5, state: 'MERGED' }, { number: 6, state: 'OPEN' }], [{ number: 5, hadChecks: true }]), [{ number: 5, state: 'MERGED' }, { number: 6, state: 'OPEN' }]);
 });
 
@@ -313,4 +343,29 @@ test('the board and `status` read the runs of this computer, and say the same', 
   assert.ok(said.includes(checksWaitText(c)), said);
   await write({ clean: false });
   assert.equal(waitsLater(await shown()), false);
+  // One that can't be read is named, and stops nothing.
+  await writeFile(join(dir, 'data', 'p', 'test-runs', 'b.json'), 'no json');
+  const { cards, notices } = await get();
+  assert.ok(cards.length && notices.some((n) => n.includes('data/p/test-runs/b.json')), notices.join(' '));
+});
+
+test('after a new commit in a project with one pull request, a click, the page and `status` all know that checks come', async (t) => {
+  const now = new Date().toISOString();
+  const [first, second] = ['5'.repeat(40), '6'.repeat(40)];
+  const on = (head, nodes) => ({ prs: [onGitHub(5, { headRefOid: head, updatedAt: now, commits: { nodes: [{ commit: { committedDate: now, statusCheckRollup: nodes && { contexts: { pageInfo: { hasNextPage: false }, nodes } } } }] } })] });
+  const { fake, dir, env, get, post } = await boardOnFake(t, { start: on(first, [status('tests', 'SUCCESS', { at: now })]) });
+  assert.equal((await get()).cards.find((c) => c.pr?.number === 5).pr.checksState, 'pass');
+  await mkdir(join(dir, 'data', 'p', 'reviews'), { recursive: true });
+  await writeFile(join(dir, 'data', 'p', 'reviews', '5.json'), JSON.stringify({ pr: 5, headSha: second, model: 'm', createdAt: now, summary: 'S', wouldMerge: true, findings: [] }));
+  await fake.set(on(second, null));
+  const words = 'The checks on the newest commit have not reported yet.';
+  const shown = async () => (await get()).cards.find((c) => c.pr?.number === 5);
+  // The click reads this pull request again, and is refused in the words of the page.
+  const refused = await post('prs/5/merge', { ...click(await shown()), headSha: second });
+  assert.ok(refused.status !== 200 && refused.text.includes(words), refused.text);
+  const c = await shown();
+  assert.deepEqual([c.pr.headSha, checksWaitText(c), waitsLater(c)], [second, words, true]);
+  const said = (await promisify(execFile)(process.execPath, ['team.mjs', 'status', 'p'], { cwd: dir, env })).stdout;
+  assert.ok(under(said, HEADING).includes(words), said);
+  assert.doesNotMatch(under(said, 'Waiting for the user'), /#5|pull\/5/);
 });
