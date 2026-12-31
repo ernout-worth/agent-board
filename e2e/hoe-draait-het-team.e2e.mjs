@@ -29,6 +29,7 @@ test('every screen of Team, with all its rows open, has no error and nothing fal
     // With the keyboard, one row after the other. A row in a row shows once the outer one is open.
     const folds = page.locator('#view details:not([open]) > summary:visible');
     for (let i = 0; i < 40 && (await folds.count()); i++) await press(page, folds.first());
+    await expect(folds, at).toHaveCount(0);
     await page.waitForLoadState('networkidle');
     expect(await sideways(page), at).toBe(0);
   }
