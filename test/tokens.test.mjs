@@ -183,6 +183,42 @@ test('a line that can’t be read is skipped and counted, and nothing of what it
   assert.doesNotMatch((await p.data()) + p.log.join('\n'), new RegExp(SECRET));
 });
 
+test('a wrong number of tokens from memory makes a broken line, and the total stays a number', async (t) => {
+  const p = await place(t);
+  await p.session('a');
+  await p.write('one/cli-a.jsonl', answer('msg_1', 1, [1, 0, 'many', 0]) + answer('msg_2', 1, [2, 0, 30, 0]));
+  await p.count();
+  assert.deepEqual([(await p.kept('a')).broken, (await p.kept('a')).tens], [1, { [at(0)]: [2, 30] }]);
+});
+
+test('a later line of an answer with a lower number changes nothing: the highest counts', async (t) => {
+  const p = await place(t);
+  await p.session('fresh');
+  await p.session('memory');
+  await p.write('one/cli-fresh.jsonl', answer('msg_1', 1, [50, 0, 300, 0]) + answer('msg_1', 1, [40, 0, 300, 0]));
+  await p.write('one/cli-memory.jsonl', answer('msg_1', 1, [50, 0, 300, 0]) + answer('msg_1', 1, [50, 0, 200, 0]));
+  await p.count();
+  for (const id of ['fresh', 'memory']) assert.deepEqual([id, (await p.kept(id)).tens], [id, { [at(0)]: [50, 300] }]);
+});
+
+test('agents with the same file name under two transcripts of one session both count', async (t) => {
+  const p = await place(t);
+  await p.session('a', { priorCliSessionIds: ['cli-before'] });
+  await p.write('one/cli-before/subagents/agent-1.jsonl', answer('msg_1', 1, [1, 0, 0, 0]));
+  await p.write('one/cli-a/subagents/agent-1.jsonl', answer('msg_2', 1, [10, 0, 0, 0]));
+  await p.count();
+  assert.deepEqual((await p.kept('a')).tens, { [at(0)]: [11, 0] });
+});
+
+test('the file name of an agent, which can hold the words of its task, is not kept', async (t) => {
+  const p = await place(t);
+  await p.session('a');
+  await p.write(`one/cli-a/subagents/${SECRET}/agent-${SECRET}.jsonl`, answer('msg_1', 1, [1, 0, 0, 0]));
+  await p.count();
+  assert.deepEqual((await p.kept('a')).tens, { [at(0)]: [1, 0] });
+  assert.doesNotMatch((await p.data()) + p.log.join('\n'), new RegExp(SECRET));
+});
+
 test('the page gets nothing of a transcript, also not of a broken line', async (t) => {
   const p = await place(t);
   let files;
