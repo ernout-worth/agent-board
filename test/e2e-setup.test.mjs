@@ -13,7 +13,7 @@ import { demoProject } from './demo.mjs';
 
 /** The config as a process with this environment reads it: the one that starts the demo, or a worker. */
 let read = 0;
-const NAMES = ['AGENT_BOARD_E2E_PORT', 'AGENT_BOARD_E2E_FOUND'];
+const NAMES = ['AGENT_BOARD_E2E_PORT', 'AGENT_BOARD_E2E_FOUND', 'CI'];
 const OUTSIDE = NAMES.map((name) => [name, process.env[name]]);
 async function configWith(t, env) {
   t.after(() => OUTSIDE.forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value))));
@@ -155,6 +155,15 @@ test('every worker gets the port the demo said it has', async (t) => {
   const env = Object.fromEntries(Object.entries(said).map(([name, value]) => [name.toUpperCase(), value]));
   for (const worker of [await configWith(t, env), await configWith(t, env)]) assert.equal(worker.use.baseURL, 'http://127.0.0.1:5007');
   assert.equal((await configWith(t, { AGENT_BOARD_E2E_PORT: '5001' })).use.baseURL, 'http://127.0.0.1:5001');
+});
+
+test('a test is never tried again, and only on GitHub one left alone is refused and a failed one keeps its trace and a screenshot', async (t) => {
+  const here = await configWith(t, {});
+  const there = await configWith(t, { CI: 'true' });
+  assert.deepEqual([there.use.trace, there.use.screenshot], [{ mode: 'retain-on-failure', snapshots: false }, 'only-on-failure']);
+  assert.deepEqual([here.use.trace, here.use.screenshot], [undefined, undefined]);
+  assert.deepEqual([there.forbidOnly, here.forbidOnly], [true, false]);
+  for (const each of [here, there]) assert.deepEqual([each.retries, each.use.retries, ...each.projects.map((p) => p.retries)], [undefined, undefined, undefined, undefined]);
 });
 
 test('the tests start a still demo of their own, on 127.0.0.1, in the installed Chrome', () => {

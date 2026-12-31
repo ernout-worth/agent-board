@@ -38,6 +38,33 @@ jobs:
           node-version: 22
       - run: npm test
 
+  # The tests through the screens of the demo (AB-318), in the Google Chrome of GitHub's machine: no browser is downloaded.
+  e2e:
+    name: Screens
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      # Without Chrome the job fails here, and the log says which one the tests ran in.
+      - run: google-chrome --version
+      - run: npm ci
+      - run: npm run e2e
+      # The traces and screenshots of the tests that failed. They show only the invented demo.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          # A name per attempt: a run that is done again can't save under a name that is taken.
+          name: screens-that-failed-${{ github.run_attempt }}
+          path: test-results/
+          retention-days: 5
+          if-no-files-found: ignore
+
   # Known vulnerabilities in what package-lock.json names. It installs nothing.
   audit:
     name: Audit

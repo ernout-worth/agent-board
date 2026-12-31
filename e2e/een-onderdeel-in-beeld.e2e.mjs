@@ -152,6 +152,20 @@ for (const { kind, name, says, map, io, when, runs } of KINDS) {
   });
 }
 
+// At this width a sentence of the group just fits its line, also with the fonts of this computer: a mark that takes room
+// beside the text pushes everything below it down.
+test('a marked group in a narrow list: its sentence keeps its lines, so nothing below it moves', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 844 });
+  await withMap(page, () => readMap('large-map.md'));
+  await open(page);
+  const stood = await layout(page);
+  await block(page, 'Lending').click();
+  await expect(middle(page)).toHaveText('Lending');
+  await back(page).click();
+  await markedWhere(page, 'Lending', stood);
+  expect(await sideways(page)).toBe(0);
+});
+
 /** Lines of text that stick out of the block they are in, on either side. What a screen reader alone gets is clipped away. */
 const spilled = (blocks) => blocks.evaluateAll((all) => all.flatMap((e) => {
   const own = e.getBoundingClientRect();

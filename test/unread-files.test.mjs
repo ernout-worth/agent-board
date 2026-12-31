@@ -46,6 +46,7 @@ const FOLDERS = {
   ideas: { good: { 'ideas/3.json': { number: 3, status: 'new' } }, bad: 'ideas/66.json' },
   'own-tickets': { bad: `own-tickets/67-${'a'.repeat(40)}.json` },
   'plans/*': { good: OUTCOMES, bad: 'plans/two/outcomes.json', with: { 'plans/two/plan.md': '# Another plan' } },
+  'prototype/asks': { good: { 'prototype/asks/1.json': { n: 1, kind: 'build', stories: ['P1'], version: 1, commit: null, at: later(), status: 'new', free: [] } }, bad: 'prototype/asks/75.json' },
   requests: { good: { 'requests/1.json': { n: 1, tab: 'specs', kind: 'change', status: 'new', text: 'Invented.', requestedAt: later() } }, bad: 'requests/68.json' },
   'review-answers/*': { good: { 'review-answers/5/1.json': { n: 1, question: 'Which way?', status: 'new', headSha: SHA(5), at: later() } }, bad: 'review-answers/5/69.json' },
   reviews: { good: { 'reviews/5.json': report(5) }, bad: 'reviews/70.json' },
