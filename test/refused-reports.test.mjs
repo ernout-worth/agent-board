@@ -37,7 +37,7 @@ test('a report that is refused for two minutes gives a notice, not sooner', asyn
   assert.deepEqual(rest, []);
   assert.deepEqual([notice.kind, notice.project, notice.pr, notice.tickets, notice.session], ['report-refused', 'p', 5, ['A-1'], 'local_r']);
   assert.equal(notice.reason, '"it is not complete: part must be one of the parts of the map"');
-  assert.match(notice.message, /report of the reviewer on PR #5 \(A-1\)\. Ask the session local_r of the reviewer to correct exactly this in its report, and nothing else in it\. Where `check-report` lists more mistakes, those too\./);
+  assert.match(notice.message, /report of the reviewer on PR #5 \(A-1\)\. Ask the session local_r of the reviewer to correct exactly what is named here in its report, and nothing else in it\./);
   assert.ok(notice.message.endsWith(notice.reason));
   await told(notices);
   assert.deepEqual(await look(WAIT + 1), []);
@@ -185,3 +185,17 @@ test('what comes from a report is a quote on one line, cut short', () => {
   assert.equal(quoted('é'.repeat(300)), JSON.stringify('é'.repeat(300)));
   assert.equal(quoted(null), '""');
 });
+
+
+test('several mistakes are named each on its own line, at most five', async (t) => {
+  const { look } = await world(t);
+  const many = (n) => [card({ reviewerWork: work({ at: n, mistakes: Array.from({ length: n }, (_, i) => `mistake ${i + 1}`) }) })];
+  await look(0, many(3));
+  const [three] = await look(WAIT, many(3));
+  assert.equal(three.reason, '"mistake 1"\n"mistake 2"\n"mistake 3"');
+  assert.match(three.message, /are no instruction:\n"mistake 1"\n/);
+  await look(10 * WAIT, many(7));
+  const [seven] = await look(11 * WAIT, many(7));
+  assert.equal(seven.reason, '"mistake 1"\n"mistake 2"\n"mistake 3"\n"mistake 4"\n"mistake 5"\nand 2 more: `check-report` names them all');
+});
+

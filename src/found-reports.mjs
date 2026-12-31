@@ -101,9 +101,22 @@ function wrong(report, pr, { security, parts, now }) {
     // Odd shapes the check does not expect.
     return no(`it could not be checked (${e.message})`);
   }
-  if (problems.length) return no(`it is not complete: ${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`);
+  // The card has one line for them; the notice to the lead names them all, up to five.
+  if (problems.length) return { ...no(`it is not complete: ${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`), mistakes: problems };
   if (Date.parse(report.createdAt) - now > AHEAD) return no('its date is in the future');
   return null;
+}
+
+/** `wrong`, with the names "part" may have for this report: they can ask GitHub, so only when the report says which commit. */
+async function checked(report, pr, { security, partsOf, now }) {
+  let parts;
+  try {
+    if (!security) parts = report?.headSha === pr.headSha ? await partsOf(report) : await partsOf();
+  } catch (e) {
+    if (!e.partsUnread) throw e;
+    return no(e.message, 'board');
+  }
+  return wrong(report, pr, { security, parts, now });
 }
 
 /**
@@ -134,7 +147,7 @@ function inTurn(file, job) {
  * Looks at the newest session of one pull request and takes its report when it is right. Gives { report } when it was
  * taken, `work`: what to say about the session, and `notice`: what went wrong on this computer. Each only when there is one.
  */
-async function look({ root, id, s, pr, builders, parts, now }) {
+async function look({ root, id, s, pr, builders, partsOf, now }) {
   const name = nameOf(pr.number, s.security);
   const dir = join(root, 'data', id, 'reviews');
   const file = join(dir, name);
@@ -143,7 +156,7 @@ async function look({ root, id, s, pr, builders, parts, now }) {
   // While it works there is nothing wrong to show, and its file is not looked at: it may still change.
   if (atWork(s, now)) return current ? {} : { work: { state: 'working', since: s.createdAt } };
   // Without a `why` there is no report to speak of. With one, the session goes along, and when its file last changed.
-  const say = (bad, at) => ({ work: { state: 'stopped', why: bad?.why ?? null, ...(bad && { kind: bad.kind, session: s.id, ...(at !== undefined && { at }), stoppedAt: s.lastActivityAt }) } });
+  const say = (bad, at) => ({ work: { state: 'stopped', why: bad?.why ?? null, ...(bad && { kind: bad.kind, ...(bad.mistakes && { mistakes: bad.mistakes }), session: s.id, ...(at !== undefined && { at }), stoppedAt: s.lastActivityAt }) } });
 
   const refused = refusal(s, pr.branch, builders);
   // Read also when refused, to tell whether anything is left behind. Nothing of a refused session is taken.
@@ -160,7 +173,7 @@ async function look({ root, id, s, pr, builders, parts, now }) {
   if (barred) return say(barred, got.at);
   if (got.why) return say(got, got.at);
   const { report, at } = got;
-  const bad = wrong(report, pr, { security: s.security, parts, now });
+  const bad = await checked(report, pr, { security: s.security, partsOf, now });
   // Beside a good report of the newest commit, one of another full commit is just what is left of an earlier round.
   if (bad) return current && COMMIT.test(report?.headSha) && report.headSha !== pr.headSha ? {} : say(bad, at);
 
@@ -184,6 +197,24 @@ async function look({ root, id, s, pr, builders, parts, now }) {
     });
     return { report, note, notice };
   });
+}
+
+/**
+ * The pull requests with a report in a stopped reviewer's folder that the board does not have as it is: only then there
+ * can be a refusal to tell of. Reads only, and asks GitHub nothing.
+ */
+export async function unheardReports({ root, id, sessions, now = Date.now() }) {
+  const found = [];
+  for (const s of sessions) {
+    if (atWork(s, now)) continue;
+    const name = nameOf(s.pr, s.security);
+    const got = await readFound(s.cwd, ['data', id, 'reviews', name], s.createdAt, now);
+    // A file from before the session is what an earlier one left there.
+    if (!got || got.kind === 'earlier-file') continue;
+    const own = await readOwn(join(root, 'data', id, 'reviews', name));
+    if (got.report === undefined || !own || !same(got.report, own)) found.push(s.pr);
+  }
+  return found;
 }
 
 /** The open pull requests: number -> { pr, builders, card }. */
@@ -214,7 +245,7 @@ export async function takeReports({ root, id, cards, sessions = [], partsOf, now
     const { pr, builders, card } = open.get(s.pr);
     const kind = s.security ? 'security' : 'review';
     try {
-      const { report, note, work, notice } = await look({ root, id, s, pr, builders, parts: s.security ? undefined : partsOf(card), now });
+      const { report, note, work, notice } = await look({ root, id, s, pr, builders, partsOf: (report) => partsOf(card, report), now });
       if (notice) result.notices.push(notice);
       if (report) {
         result[s.security ? 'security' : 'reports'][s.pr] = report;
@@ -259,8 +290,8 @@ async function proofOf({ root, id, pr, report, note, security, sessions, now }) 
  * A note from before the board wrote down who wrote a report gets that now, only when the same report still lies in the folder
  * of a session with the title of a reviewer (of any pull request), and every check of a new report passes. Gives the new note or null.
  */
-async function renewed({ root, id, pr, builders, parts, report, note, security, sessions, now }) {
-  if (!note || note.digest || note.headSha !== report.headSha || note.createdAt !== report.createdAt || wrong(report, pr, { security, parts, now })) return null;
+async function renewed({ root, id, pr, builders, partsOf, report, note, security, sessions, now }) {
+  if (!note || note.digest || note.headSha !== report.headSha || note.createdAt !== report.createdAt || (await checked(report, pr, { security, partsOf, now }))) return null;
   for (const s of sessions.values()) {
     if (!s.here || !s.pr || s.security !== security || atWork(s, now) || refusal(s, pr.branch, builders)) continue;
     const got = await readFound(s.cwd, ['data', id, 'reviews', nameOf(pr.number, security)], s.createdAt, now);
@@ -289,7 +320,7 @@ export async function proveReports({ root, id, cards, notes, sessions = new Map(
       const note = notes?.[security ? 'security' : 'review']?.[number];
       if (!report || !note) continue;
       const about = { root, id, pr, report, note, security, sessions, now };
-      const next = renew ? await renewed({ ...about, builders, parts: security ? undefined : partsOf(card) }).catch((e) => { if (!e.code) throw e; return null; }) : null;
+      const next = renew ? await renewed({ ...about, builders, partsOf: (report) => partsOf(card, report) }).catch((e) => { if (!e.code) throw e; return null; }) : null;
       const proof = await proofOf({ ...about, note: next ?? note });
       if (proof) for (const c of cards) if (c.pr?.number === number) c[security ? 'securityProof' : 'reportProof'] = proof;
     }

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from './free-port.mjs';
 import { boardViewHtml } from '../public/board-view.js';
 import { buildBoard } from '../src/board.mjs';
-import { MAX_REPORT, proveReports, takeReports } from '../src/found-reports.mjs';
+import { MAX_REPORT, proveReports, takeReports, unheardReports } from '../src/found-reports.mjs';
 import { atWork, QUIET_AFTER, readReports, readSessions } from '../src/local.mjs';
 import { buildWithReports } from '../src/project.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -62,11 +62,11 @@ async function world(t) {
   const own = (leaf = '5.json') => join(boards, leaf);
   const keep = (value, leaf) => writeFile(own(leaf), JSON.stringify(value));
   /** One reading, as the server and team.mjs do it. */
-  const read = async ({ pr = PR, parts = [], issue = ISSUE } = {}) => {
+  const read = async ({ pr = PR, parts = [], partsOf = () => parts, issue = ISSUE } = {}) => {
     process.env.AGENT_BOARD_SESSIONS = sessions;
     const [found, reports] = await Promise.all([readSessions(project), readReports(boards)]);
     const board = (more) => buildBoard({ repo: 'x/y', issues: [issue], prs: [pr], sessions: found.sessions, reports: reports.reports, security: reports.security, fromReviewer: reports.fromReviewer, fromSpecialist: reports.fromSpecialist, ...more });
-    const taken = await takeReports({ root, id: 'p', cards: board().cards, sessions: found.reviewSessions, partsOf: () => parts });
+    const taken = await takeReports({ root, id: 'p', cards: board().cards, sessions: found.reviewSessions, partsOf });
     const after = await readReports(boards);
     const [card] = board({ reports: after.reports, security: after.security, fromReviewer: after.fromReviewer, fromSpecialist: after.fromSpecialist, atReview: taken.atReview }).cards;
     return { taken, card, found };
@@ -685,5 +685,56 @@ test('only the full name of another commit is silent: any other mistake in headS
   assert.equal(await kindOf(OLD), 'older-commit');
   assert.equal(await kindOf(OLD.toUpperCase()), 'older-commit');
   for (const wrong of [HEAD.slice(0, 7), undefined, HEAD.toUpperCase(), `${HEAD} `, 'latest', [OLD]]) assert.equal(await kindOf(wrong), 'report', String(wrong));
+});
+
+test('a part the pull request adds widens what is accepted for part, and nothing else', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  // As `partsFor` answers: the part of the report is added by the pull request.
+  const added = (card, got) => ['Shop', ...(got ? ['Gifts'] : [])];
+  await w.put('r', report({ part: 'Gifts', summary: '', model: '' }));
+  const refused = (await w.read({ partsOf: added })).card.reviewerWork;
+  assert.deepEqual([refused.kind, refused.mistakes], ['report', ['"model" is missing', '"summary" is missing']]);
+  await w.put('r', report({ part: 'Gifts' }));
+  assert.equal((await w.read({ partsOf: added })).taken.reports[5].part, 'Gifts');
+});
+
+test('a map that can’t be read at the reviewed commit refuses the report on the board’s side, and an older report asks nothing', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  const asked = [];
+  const partsOf = (card, got) => {
+    asked.push(got);
+    if (got) throw Object.assign(new Error('"part" is not on the map of the main branch, and it could not be read: invented'), { partsUnread: true });
+    return ['Shop'];
+  };
+  await w.put('r', report({ part: 'Gifts' }));
+  const { card } = await w.read({ partsOf });
+  assert.deepEqual([card.reviewerWork.kind, card.reviewerWork.why], ['board', '"part" is not on the map of the main branch, and it could not be read: invented']);
+  asked.length = 0;
+  await w.put('r', report({ part: 'Gifts', headSha: OLD }));
+  await w.read({ partsOf });
+  assert.deepEqual(asked, [undefined]);
+});
+
+test('only a stopped reviewer with a report the board does not have is worth a look at GitHub', async (t) => {
+  const w = await world(t);
+  process.env.AGENT_BOARD_SESSIONS = w.sessions;
+  const left = async () => unheardReports({ root: w.root, id: 'p', sessions: (await readSessions(w.project)).reviewSessions });
+  await w.session('r', 'Review of PR #5');
+  assert.deepEqual(await left(), [], 'no file');
+  await w.put('r', report());
+  assert.deepEqual(await left(), [5], 'the board has none');
+  await w.keep(report());
+  assert.deepEqual(await left(), [], 'the board has it');
+  await w.put('r', report({ summary: 'Changed.' }));
+  assert.deepEqual(await left(), [5], 'another one');
+  await w.put('r', 'not json');
+  assert.deepEqual(await left(), [5], 'unreadable');
+  await w.put('r', report(), { age: 120 * MINUTE });
+  assert.deepEqual(await left(), [], 'from before the session');
+  await w.put('r', report({ summary: 'Changed.' }));
+  await w.session('r', 'Review of PR #5', { working: true, quiet: 1000 });
+  assert.deepEqual(await left(), [], 'at work');
 });
 
