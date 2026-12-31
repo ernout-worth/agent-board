@@ -21,9 +21,11 @@ const SUBJECTS = {
 };
 const WHOM = { you: 'for you', reviewer: 'for the reviewer', coder: 'for a coder', ticket: 'on other tickets' };
 
+const LONGER = 'Work waits longer than before';
+
 function waitingSays(said, waiting) {
   const [party, { ms }] = Object.entries(waiting.last.parties).sort((a, b) => b[1].ms - a[1].ms)[0];
-  if (said === 'more') return `Work waits longer than before${ms ? `, most of all ${WHOM[party]}` : ''}.`;
+  if (said === 'more') return `${LONGER}${ms ? `, most of all ${WHOM[party]}` : ''}.`;
   return `Work waits less than before${ms ? `; what still waits is most of all ${WHOM[party]}` : ''}.`;
 }
 
@@ -47,6 +49,23 @@ function whyFew({ last, before }) {
   const only = (n, days) => ` ${days} ${n ? `only ${plural(n, 'finished ticket')}` : 'no finished ticket'}.`;
   if (last < ENOUGH) return only(last, 'These 14 days have');
   return before < ENOUGH ? only(before, 'The 14 days before have') : '';
+}
+
+/** What Home names, in this order. Findings can also mean the reviewer looked well, and tokens are not compared. */
+const ON_HOME = ['waiting', 'rounds', 'bugs', 'conflicts'];
+
+/**
+ * The one line of Home (AB-133): what is clearly worse, in Team's own sentences. Gives { text, subject, at } for the first
+ * one it names, or null. With one it is Team's sentence; more are joined into one, and then waiting does not say on whom.
+ */
+export function worseSays(numbers) {
+  const worse = ON_HOME.filter((subject) => numbers?.compare?.some((r) => r.subject === subject && r.verdict === 'more'));
+  if (!worse.length) return null;
+  const said = worse.map((s) => (s !== 'waiting' ? SUBJECTS[s].said.more : worse.length > 1 ? `${LONGER}.` : waitingSays('more', numbers.waiting)));
+  const parts = said.map((text, i) => (i ? text[0].toLowerCase() + text.slice(1) : text).replace(/\.$/, ''));
+  const last = parts.pop();
+  const text = parts.length ? `${parts.join(', ')}${parts.length > 1 ? ',' : ''} and ${last}.` : `${last}.`;
+  return { text, subject: worse[0], at: SUBJECTS[worse[0]].at };
 }
 
 const dayText = (day) => `${day.getDate()} ${MONTHS[day.getMonth()]}`;

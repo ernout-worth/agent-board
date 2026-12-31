@@ -174,6 +174,9 @@ export function homeHtml(d, r) {
 }
 
 $('view').addEventListener('click', (e) => {
+  // The line about what goes worse: the row it goes to is open when you arrive.
+  const worse = e.target.closest('[data-home-worse]');
+  if (worse) keepOpen(state.data.id, worse.dataset.homeWorse);
   const open = e.target.closest('[data-want]');
   const card = open && state.data.cards.find((c) => c.id === open.dataset.item);
   if (card?.pr && card.report) askFix(card);
