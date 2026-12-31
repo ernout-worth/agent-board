@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import './no-github.mjs';
-import { readMerging } from '../src/project.mjs';
+import { readLocal, readMerging } from '../src/project.mjs';
 import { readNotes } from '../src/pause.mjs';
 import { bornSoon, commandOf, expectedOrder, locked, mayBegin, MIN_FREE, pageQueue, PAUSED_EXIT, queueOnPage, readQueue, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
 import { board } from './board-on-fake.mjs';
@@ -675,11 +675,12 @@ test('the expected order is what a turn would choose, one after the other, over 
 test('a run keeps the id of the session that asked it, and nothing else of it', async (t) => {
   const q = await queue(t);
   const first = q.start('first', { session: 'local_one' });
+  // One after the other: of two started at once, either can ask first.
+  await q.starts('first');
   const second = q.start('second');
   await until(async () => (await readRuns(q.root, 'p')).runs.length === 2, 'two runs');
   const { runs } = await readRuns(q.root, 'p');
   assert.deepEqual(runs.map((r) => r.session).sort(), ['local_one', undefined].sort());
-  await q.starts('first');
   await q.end('first');
   await q.starts('second');
   await q.end('second');
@@ -791,4 +792,18 @@ test('the server gives the tab Team the queue of every project, and the board on
   const { team } = await b.get();
   assert.deepEqual(team.tests.per.map((r) => `${r.project} ${r.waiting}`).sort(), ['Invented 1', 'other 1']);
   assert.equal(team.tests.waiting, 2);
+});
+
+test('the projects of one round share one reading of the queue', async (t) => {
+  const root = await temp(t);
+  // No session of this computer is read.
+  const before = process.env.AGENT_BOARD_SESSIONS;
+  process.env.AGENT_BOARD_SESSIONS = join(root, 'sessions');
+  t.after(() => (before === undefined ? delete process.env.AGENT_BOARD_SESSIONS : (process.env.AGENT_BOARD_SESSIONS = before)));
+  // The first has more to read before the queue than the second.
+  await mkdir(join(root, 'data', 'a', 'plans'), { recursive: true });
+  for (let i = 0; i < 40; i++) await writeFile(join(root, 'data', 'a', 'plans', `plan-${i}.md`), '# Invented');
+  const projects = ['a', 'b'].map((id) => ({ id, name: id, dir: join(root, 'nowhere', id) }));
+  const [a, b] = await Promise.all(projects.map((p) => readLocal(p, root, projects)));
+  assert.equal(a.testQueue.runs, b.testQueue.runs);
 });

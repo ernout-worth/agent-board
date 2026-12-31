@@ -200,15 +200,15 @@ export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
   // One list per reader, so the lines come in the same order every time, however the reads end.
   const unread = { answers: [], approvals: [], requests: [], reviewAnswers: [], ideas: [] };
-  const [sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices, { waits, notices: waitNotices }] = await Promise.all([readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id, unread.answers), readApprovals(root, project.id, unread.approvals), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id, unread.requests), readReviewAnswers(root, project.id, unread.reviewAnswers), readChoiceFiles(root, project.id), readWaits(root, project.id),
+  // The queue of the test runs is the computer's. Asked at once, so the projects of one round share one reading.
+  const [testQueue, sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices, { waits, notices: waitNotices }] = await Promise.all([pageQueue(root, projects), readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id, unread.answers), readApprovals(root, project.id, unread.approvals), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id, unread.requests), readReviewAnswers(root, project.id, unread.reviewAnswers), readChoiceFiles(root, project.id), readWaits(root, project.id),
     // Nothing on the page comes from the new ideas; they are read so that a broken one is named.
     readIdeaRequests(root, project.id, unread.ideas)]);
   const [tests, found, testPointsSaved] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs), readTestPoints(join(data, 'test-points'))]);
   const outcomes = outcomeProblems(plans);
   const mergeOrder = await readOrders(root, project.id);
   // `status` names a run that can't be read itself (`runsText`), so that line is only for the page.
-  // The queue of the test runs is the computer's; the board uses the runs of this project.
-  const testQueue = await pageQueue(root, projects);
+  // The board uses the runs of this project.
   const testRuns = testQueue.runs.filter((r) => r.project === project.id);
   const runsUnread = testQueue.by.get(project.id) ?? [];
   // Every file of data/ that could not be read. The fix requests, own tickets and attempts are read, and named, by `autoFix`.

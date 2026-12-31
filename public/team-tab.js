@@ -108,7 +108,9 @@ function testsHtml(project, tests, open) {
   const each = per.length > 1 ? `: ${per.map((p) => `${esc(p.project)} ${runsOf(p.going, p.waiting)}`).join(', ')}` : '';
   const why = busy ? ' <span class="muted">A run waits though a place is free: the computer is busy.</span>' : '';
   const row = (r, i) => {
-    const ticket = r.id === undefined ? esc(r.ticket) : `<a id="team-run-${i}" href="${esc(urlOf(project, { kind: 'ticket', id: r.id }))}">${esc(r.ticket)}</a>`;
+    // Named after its ticket, so the keyboard finds it again when the queue has moved.
+    const nth = list.slice(0, i).filter((other) => other.id === r.id).length;
+    const ticket = r.id === undefined ? esc(r.ticket) : `<a id="${esc(`team-run-${r.id}-${nth}`)}" href="${esc(urlOf(project, { kind: 'ticket', id: r.id }))}">${esc(r.ticket)}</a>`;
     return `<li><span class="key">${ticket}</span> · ${esc(r.project)} · <span class="muted">${r.goes ? 'going on' : 'waiting'} ${forText(r.since)}</span>${r.light ? ' · light' : ''}</li>`;
   };
   return `<p class="tm-tests"><strong>Tests:</strong> ${first} on this computer${each}.${why}</p>${lost}

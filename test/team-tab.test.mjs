@@ -167,7 +167,10 @@ test('a line says how many test runs go on and wait, and a fold lists them in or
   assert.match(words(html), /LS-1&lt;\/i&gt; · Lemon · going on for 3 min/);
   assert.match(words(html), /PL-2&lt;\/u&gt; · &lt;b&gt;Plum&lt;\/b&gt; · waiting since just now · light/);
   assert.doesNotMatch(html, /<i>LS|<b>Plum|<u>PL/);
-  assert.equal(html.match(/id="team-run-\d"/g).length, 1);
+  assert.equal(html.match(/id="team-run-1-0"/g).length, 1);
+  // The name of a link stays when the runs before it are gone.
+  const later = [{ ticket: 'LS-9', id: 9, project: 'Lemon', since: ago(5), goes: true, light: false }, { ticket: 'LS-1', id: 1, project: 'Lemon', since: ago(3), goes: false, light: false }, { ticket: 'LS-1', id: 1, project: 'Lemon', since: ago(1), goes: false, light: true }];
+  assert.deepEqual(withTests({ list: later }).match(/team-run-[\w-]+/g), ['team-run-9-0', 'team-run-1-0', 'team-run-1-1']);
   assert.match(html, /<details class="rest" data-fold-id="team\/tests">/);
   assert.match(words(withTests({ per: [{ project: 'Lemon', going: 2, waiting: 3 }, { project: 'Plum', going: 0, waiting: 4 }] })), /on this computer: Lemon 2 going on and 3 waiting, Plum 4 waiting\./);
   assert.match(withTests({ per: [{ project: 'Lemon', going: 2, waiting: 3 }, { project: '<s>Fig</s>', going: 0, waiting: 4 }] }), /, &lt;s&gt;Fig&lt;\/s&gt; 4 waiting\./);
