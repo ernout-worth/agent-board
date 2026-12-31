@@ -25,12 +25,15 @@ const sinceDay = (date) => `<span class="since-day">Since ${esc(day(date))}</spa
 // The arrows have no colour: green and red already say how an item stands.
 const move = (arrow, text) => `<span class="mv"><span aria-hidden="true">${arrow}</span><span>${text}</span></span>`;
 
-/** Beside the row of a baseline; nothing for one that was never compared. It stands in a `summary`: no link and no button. */
-export function trendSideHtml(trend) {
+/**
+ * Beside the row of a baseline; nothing for one that was never compared. `closed`: replaced or no longer used, so it gets no
+ * next comparison. It stands in a `summary`: no link and no button.
+ */
+export function trendSideHtml(trend, closed = false) {
   if (!trend) return '';
   if (trend.state === 'reading') return side(quiet('The trend is being read.'));
   if (trend.state === 'unknown') return side(markHtml('later', 'Trend not known'), quiet(esc(trend.why)));
-  if (trend.state === 'once') return side(markHtml('later', 'No trend yet'), quiet('Compared once. The next comparison gives a trend.'));
+  if (trend.state === 'once') return side(markHtml('later', closed ? 'No trend' : 'No trend yet'), quiet(closed ? 'Compared once.' : 'Compared once. The next comparison gives a trend.'));
   if (trend.state === 'same') return side(sinceDay(trend.since), '<span>Nothing changed</span>');
   const { counts } = trend;
   const apart = quietCounts(counts);
@@ -40,8 +43,9 @@ export function trendSideHtml(trend) {
 /** What an item was or became. */
 const stand = (outcome, item) => {
   if (outcome !== null) return markOf(outcome);
-  if (item.name === null || item.kind === 'unknown') return markOf(null);
-  return `<span class="muted">${item.from === null ? 'New item' : markOf(null)}</span>`;
+  if (item.kind === 'unknown') return markOf(null);
+  // Not there on one side: it is new, or gone, and the board knows which.
+  return `<span class="muted">${item.from === null ? 'New item' : 'Removed'}</span>`;
 };
 
 function changeHtml(item) {

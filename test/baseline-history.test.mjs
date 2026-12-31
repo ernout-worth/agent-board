@@ -8,7 +8,7 @@ import { readBaselineTexts, readBaselineVersions } from '../src/github.mjs';
 import { board, sleep } from './board-on-fake.mjs';
 import { fakeGitHub as fakeGh } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
-import { baselineHistory, changesOf, historyFile, KINDS, kindOf, LOOKS_BACK, NOT_READ, olderThan, summaryOf, trendsOf } from '../src/baseline-history.mjs';
+import { baselineHistory, changesOf, historyFile, KINDS, kindOf, LOOKS_BACK, NOT_READ, olderThan, summaryOf, trendsOf, versionOf } from '../src/baseline-history.mjs';
 
 const folders = [];
 after(() => Promise.all(folders.map((f) => rm(f, { recursive: true, force: true }))));
@@ -405,7 +405,7 @@ test('50 versions without a comparison before, while there are more', async () =
 
 test('a broken baselines.json is read as not there, and is written again', async () => {
   const good = { form: 1, repo: project.repo, seen: 'v2', versions: ['v2', 'v1'], more: false, texts: { v1: { text: one('2026-01-01', { A01: 'gap' }) } } };
-  const broken = ['{', 'null', '[]', ...[{ form: 0 }, { repo: 1 }, { repo: 'example/other' }, { seen: null }, { versions: 'v2' }, { versions: [1] }, { more: 'no' }, { texts: null }, { texts: { v1: {} } }].map((x) => JSON.stringify({ ...good, ...x }))];
+  const broken = ['{', 'null', '[]', ...[{ form: 0 }, { repo: 1 }, { repo: 'example/other' }, { seen: null }, { versions: 'v2' }, { versions: [1] }, { seen: 'v9' }, { more: 'no' }, { texts: null }, { texts: { v1: {} } }].map((x) => JSON.stringify({ ...good, ...x }))];
   for (const written of broken) {
     const root = await folder();
     await mkdir(dirname(historyFile(root, 'shop')), { recursive: true });
@@ -470,6 +470,23 @@ test('a fault of the board itself is logged by its kind only, and waits like a f
   const board = await setUp(github);
   assert.deepEqual((await board.through()).lists, [{ state: 'unknown', why: NOT_READ }]);
   assert.deepEqual(said.mock.calls.map((c) => c.arguments.join(' ')), ['The board could not read the older versions of shop: TypeError.']);
+});
+
+test('a version whose heading is broken is not known, and is never skipped for an older one', () => {
+  const now = one('2026-05-04', { A01: 'covered' });
+  const older = one('2026-01-12', { A01: 'gap' });
+  const against = (broken) => trendsOf(parseBaselines(now), [versionOf(broken), versionOf(older)])[0];
+  const between = one('2026-03-01', { A01: 'partly' });
+  assert.equal(against(between).since, '2026-03-01');
+  // Without the space it is no heading, and with other words neither: the whole list is in lines that are not understood.
+  assert.equal(against(between.replace('## [', '##[')).state, 'unknown');
+  assert.equal(against(between.replace('## [OWASP Top 10](https://example.org/x), edition 2025', 'Some words')).state, 'unknown');
+  // Also next to a list that reads well.
+  const beside = `${fileOf({ name: 'OWASP API Security Top 10', edition: '2023', date: '2026-03-01', items: { API1: 'gap' } })}\n##[OWASP Top 10](https://example.org/x), edition 2025\nCompared: 2026-03-01, by the security specialist.\n`;
+  assert.equal(against(beside).state, 'unknown');
+  // A file without this baseline and without such a line is only one where it was not there yet.
+  assert.equal(against('# Security baselines\n\nNone.\n').since, '2026-01-12');
+  assert.equal(against(fileOf({ name: 'OWASP API Security Top 10', edition: '2023', date: '2026-03-01', items: { API1: 'gap' }, lines: ['a stray line'] })).since, '2026-01-12');
 });
 
 // The same through the board's own server and the two questions to GitHub, with a stand-in as the only `gh`.

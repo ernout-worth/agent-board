@@ -37,6 +37,17 @@ export const summaryOf = (model) => model.lists.map((l) => {
   return { name: l.name.toLowerCase(), edition: l.edition, state: l.state, compared: l.compared, unread: l.unread, items };
 });
 
+/**
+ * One older text as `trendsOf` wants it: its baselines, and in lower case the lines that were not understood and are no
+ * heading. A broken heading is such a line.
+ */
+export function versionOf(text) {
+  const model = parseBaselines(text);
+  const lines = text.split(/\r?\n/);
+  const strays = model.problems.map((p) => (lines[p.line - 1] ?? '').trim().toLowerCase()).filter((l) => !/^##\s/.test(l));
+  return { lists: summaryOf(model), strays };
+}
+
 /** The items that differ between two summaries of one baseline, as [{ kind, code, from, to }], and how many of each kind. */
 export function changesOf(now, before) {
   const items = [];
@@ -56,7 +67,7 @@ export function changesOf(now, before) {
 
 /**
  * The newest version from `from` on in which this baseline has an earlier date of comparison. `older` is newest first, each
- * { lists }, or { why } when it can't be read, or { reading: true } when it is not there yet. A version that can't be read
+ * { lists } (see `versionOf`), or { why } when it can't be read, or { reading: true } when it is not there yet. A version that can't be read
  * ends the search: an older one never takes its place.
  */
 function comparisonBefore(older, from, of, more) {
@@ -66,8 +77,10 @@ function comparisonBefore(older, from, of, more) {
     if (version.why) return { why: version.why };
     const found = version.lists.filter((l) => l.name === of.name && l.edition === of.edition);
     if (!found.length) {
-      // A heading that was not understood has no edition and keeps the whole line as its name: it may be this baseline.
-      if (version.lists.some((l) => l.edition === null && l.name.includes(of.name))) return { why: 'An older version has lines that can’t be read.' };
+      // It may be in a line that was not understood: a heading without an edition keeps the whole line as its name, one
+      // that is no heading at all names it, and a version with such lines and no baseline at all says nothing.
+      const stray = version.strays?.some((l) => !version.lists.length || l.includes(of.name));
+      if (stray || version.lists.some((l) => l.edition === null && l.name.includes(of.name))) return { why: 'An older version has lines that can’t be read.' };
       continue;
     }
     if (found.length > 1) return { why: 'An older version has this baseline twice.' };
@@ -139,7 +152,7 @@ export const historyFile = (root, id) => join(root, 'data', id, 'github', 'basel
 const FORM = 1;
 const isText = (x) => typeof x === 'string';
 const isKept = (x) => x?.form === FORM && isText(x.repo) && isText(x.seen) && Array.isArray(x.versions) && x.versions.every(isText) &&
-  typeof x.more === 'boolean' && x.texts !== null && typeof x.texts === 'object' && Object.values(x.texts).every((t) => isText(t?.text) || isText(t?.why));
+  (x.seen === '' || x.versions.includes(x.seen)) && typeof x.more === 'boolean' && x.texts !== null && typeof x.texts === 'object' && Object.values(x.texts).every((t) => isText(t?.text) || isText(t?.why));
 
 /** What is kept of one older text. One that is cut off, too large or not text is never kept as a text. */
 function keptOf({ byteSize, isBinary, isTruncated, text }) {
@@ -254,8 +267,8 @@ export function baselineHistory({ fileOf, readVersions, readTexts, retry = 60_00
       if (!Object.hasOwn(entry.kept.texts, blob)) return marker;
       const { text, why } = entry.kept.texts[blob];
       if (why) return { why: `An older version ${why}.` };
-      if (!entry.summaries.has(blob)) entry.summaries.set(blob, summaryOf(parseBaselines(text)));
-      return { lists: entry.summaries.get(blob) };
+      if (!entry.summaries.has(blob)) entry.summaries.set(blob, versionOf(text));
+      return entry.summaries.get(blob);
     });
   }
 

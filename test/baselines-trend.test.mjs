@@ -73,7 +73,7 @@ test('the fold: what went back first, each with what it was and became, and the 
 
 test('an item that is gone shows its code and says so: no word of an older text reaches the page', () => {
   const html = trendFoldHtml(changed(), 'x', { folds: {} });
-  assert.match(words(html), /A5 No longer in the baseline ✓ Covered → became Not known/);
+  assert.match(words(html), /A5 No longer in the baseline ✓ Covered → became Removed/);
   assert.doesNotMatch(html, /Old name of five|old-note/);
 });
 
@@ -140,4 +140,12 @@ test('a baseline that was never compared has no line about a trend, and a trend 
   assert.match(draw(text, lists), /No trend yet/);
   assert.doesNotMatch(draw(text, lists, 'another'), /class="tr"|trend/i);
   assert.doesNotMatch(draw(text), /class="tr"|trend/i);
+});
+
+test('a list that is replaced or no longer used promises no next comparison', () => {
+  assert.equal(words(trendSideHtml({ state: 'once' }, true)), 'No trend Compared once.');
+  const closed = file(list('2026-05-04', item('A1', 'gap')).toSpliced(2, 0, 'No longer used since: 2026-06-01.'));
+  const html = words(draw(closed, [{ state: 'once' }]));
+  assert.match(html, /No trend Compared once\./);
+  assert.doesNotMatch(html, /next comparison/);
 });
