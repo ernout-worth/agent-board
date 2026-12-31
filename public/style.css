@@ -133,7 +133,7 @@ button:disabled { opacity: .6; cursor: default; }
 .subtabs a[aria-current] { background: var(--paper); border-color: var(--edge); font-weight: 600; }
 .subtabs .count { margin-left: .15rem; font-size: .87rem; }
 main { padding: 1rem 1.25rem 2rem; outline: none; }
-#problems { padding: 0 1.25rem; }
+#problems, #add-failed { padding: 0 1.25rem; }
 .version:not(:empty) { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; padding: .35rem 1.25rem; border-bottom: 1px solid var(--line); background: var(--paper); }
 .notice { background: var(--amber-bg); color: var(--amber); border-radius: 6px; padding: .5rem .75rem; margin-top: .75rem; }
 /* A link in such a line, in its colour: the link colour of the dark theme can’t be read on it. */

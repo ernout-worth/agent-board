@@ -311,3 +311,36 @@ test('a click in "Set up" is said on its row while it is on its way, and the row
     globalThis.fetch = real;
   }
 });
+
+test('when you went on while a click in "Set up" was on its way, nothing is scrolled to its row', async () => {
+  const setup = { points: [{ id: 'language', name: 'Language', gives: 'Words.', moment: 'start', state: 'not-set-up' }], count: { there: 0, of: 1, unknown: 0 } };
+  // Two projects, or the address of the other one would open this one.
+  const next = project([1], { setup, projects: [{ id: 'demo', name: 'Demo' }, { id: 'other', name: 'Other' }] });
+  const real = globalThis.fetch;
+  // With a second project the page also reads how they stand.
+  const two = async (url, options) => (url === '/api/overview' ? { ok: true, json: async () => ({ projects: [] }) } : real(url, options));
+  /** Clicks in the row, does `act` while the click is on its way, answers it, and gives what the page was scrolled to. */
+  async function wentOn(act) {
+    globalThis.location.hash = '#/demo/home';
+    globalThis.fetch = two;
+    await start(next);
+    let reply;
+    globalThis.fetch = (url, options) => (options?.method === 'POST' ? new Promise((resolve) => (reply = () => resolve({ ok: true, json: async () => ({ message: 'Language: later.' }) }))) : two(url, options));
+    for (const listen of view.listeners.click) listen({ target: view.querySelector('[data-setup-do]'), preventDefault() {} });
+    act();
+    return scrolledWith((n) => n.id === 'setup-language', async () => {
+      reply();
+      for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    });
+  }
+  try {
+    assert.deepEqual(await wentOn(() => titleOf(rows()[0]).focus()), [], 'the keyboard is on another control');
+    assert.equal(where(), 'Thing 1: AB-1 Thing 1');
+    // Every project has a row with this name: on the Home of another one the page stays where it is.
+    assert.deepEqual(await wentOn(() => (globalThis.location.hash = '#/other/home')), [], 'another project');
+    assert.deepEqual(await wentOn(() => (globalThis.location.hash = '#/demo/board')), [], 'another page');
+  } finally {
+    globalThis.location.hash = '#/demo/home';
+    globalThis.fetch = real;
+  }
+});
