@@ -281,7 +281,7 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.prs[].checks[].startedAt .prs[].checks[].url .prs[].closes .prs[].closesElsewhere .prs[].committedAt .prs[].createdAt .prs[].deletions .prs[].files .prs[].filesComplete .prs[].filesMoved',
     '.prs[].headSha .prs[].intoMain .prs[].isDraft .prs[].mergeCommit .prs[].mergeQueue .prs[].mergeable .prs[].mergedAt .prs[].number .prs[].restComplete .prs[].state',
     '.prs[].title .prs[].updatedAt .prs[].url .readme .readme.body .readme.path .readme.url .releases .releases.branch .releases.doc .releases.doc.path .releases.doc.text',
-    '.releases.doc.title .releases.doc.url .releases.environments .releases.environments[].error .releases.environments[].more .releases.environments[].name',
+    '.releases.doc.title .releases.doc.url .releases.environments .releases.environments[].error .releases.environments[].kind .releases.environments[].more .releases.environments[].name',
     '.releases.environments[].path .releases.environments[].pending .releases.environments[].pending.base .releases.environments[].pending.head',
     '.releases.environments[].pending.result .releases.environments[].pending.result.more .releases.environments[].pending.result.shas',
     '.releases.environments[].pending.result.status .releases.environments[].rows .releases.environments[].rows[].at .releases.environments[].rows[].built',
@@ -291,5 +291,5 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.releases.environments[].rows[].versus.result .releases.environments[].rows[].versus.result.more .releases.environments[].rows[].versus.result.shas',
     '.releases.environments[].rows[].versus.result.status .releases.environments[].what .releases.error .releases.head .releasesUnread .testing .testing.path .testing.text .testing.url .testingDoc',
   ].join(' ');
-  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [5, held.split(' ')]);
+  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [6, held.split(' ')]);
 });
