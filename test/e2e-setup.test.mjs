@@ -1,7 +1,7 @@
 // What `npm run e2e` relies on, checked without Playwright installed.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { register } from 'node:module';
 import { connect, createServer } from 'node:net';
 import { test } from 'node:test';
@@ -221,4 +221,15 @@ test('the check before the tests starts Chrome with the settings that keep it on
   t.after(() => delete globalThis.launched);
   await (await import('../e2e/chrome.mjs')).default();
   assert.deepEqual(globalThis.launched, [{ channel: 'chrome', args: LOCAL_ONLY }]);
+});
+
+test('every test through the screens takes `test` from e2e/test.mjs, which ends its requests (AB-328)', async () => {
+  const dir = new URL('../e2e/', import.meta.url);
+  const own = [];
+  for (const name of (await readdir(dir)).filter((n) => n.endsWith('.mjs') && n !== 'test.mjs')) {
+    const text = await readFile(new URL(name, dir), 'utf8');
+    // `test` straight from Playwright, under its own name or another, or all of Playwright at once.
+    if (/import\s*(\{[^}]*\btest\b[^}]*\}|\*[^;]*)\s*from\s*'@playwright\/test'/.test(text)) own.push(name);
+  }
+  assert.deepEqual(own, []);
 });

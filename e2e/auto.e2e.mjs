@@ -1,6 +1,6 @@
 // Auto-fix and the three positions of auto-merge (AB-258) in the head of "Your review" with only the keyboard, wide and 390 wide. Each width has a demo project of its own,
 // as both run against one demo at the same time.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const press = async (page, locator) => {
   await locator.focus();

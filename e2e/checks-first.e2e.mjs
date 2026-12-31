@@ -1,5 +1,5 @@
 // A ticket whose checks still run is not asked of you; when they pass it is, without a reload (AB-275). Both widths.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 // DEMO-189 in PR 440: reviewed, nothing open, and its check runs. No other test uses it.
 const ID = '189';

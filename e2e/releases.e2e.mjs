@@ -1,5 +1,5 @@
 // Releases through the screens: the two cards, the steps of a build, the environment of the rows and the filter Part.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const history = (page) => page.locator('section.history');
 

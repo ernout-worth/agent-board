@@ -1,5 +1,5 @@
 // Input in the demo, wide and 390 wide: the panel "Add" with the keyboard, and what is added.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 test('"Add" opens a panel; Escape closes it and the keyboard is back on "Add"', async ({ page }) => {
   await page.goto('/#/demo/feedback');

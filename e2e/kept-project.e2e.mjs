@@ -1,11 +1,8 @@
 // What the board showed is there at once (AB-265). Both widths: playwright.config.mjs runs this file wide and at 390.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 /** The link in the bar: its name goes on with how the project stands (AB-221). */
 const linkTo = (p) => ({ name: new RegExp(`^${p.name}\\b`) });
-
-// A test can end while a stand-in answer is still on its way (AB-280).
-test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
 /** Holds every answer about this project until `go()`, so only what the page already has can be on the screen. */
 async function held(page, id) {

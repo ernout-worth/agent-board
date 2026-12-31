@@ -1,7 +1,7 @@
 // Epic: Een project goed inrichten
 // The list at the foot of Home (AB-213, AB-214), by what is read on the screen, wide and 390 wide. Each test has a demo of its
 // own: a click here is kept by the server, and no other test or width may see it.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import { startDemo } from '../test/ports.mjs';
 
 let server;
