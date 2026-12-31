@@ -187,6 +187,9 @@ export async function answer(stateFile, logFile) {
   note(true);
   if (a[0] === 'api' && a[1]?.endsWith('/readme')) return s.readme == null ? fail('gh: HTTP 404') : out({ path: 'README.md', url: 'https://example.test/readme', content: Buffer.from(s.readme).toString('base64') });
   if (a[0] === 'api' && a[1]?.endsWith('/contents/docs/map.md') && s.map != null) return out({ url: 'https://example.test/map', content: Buffer.from(s.map).toString('base64'), version: 'm1' });
+  // The map at one commit (AB-300): `mapAt` is { commit: text }.
+  const atCommit = /\/contents\/docs\/map\.md\?ref=(\w+)$/.exec(a[1] ?? '')?.[1];
+  if (a[0] === 'api' && atCommit && s.mapAt?.[atCommit] != null) return out(Buffer.from(s.mapAt[atCommit]).toString('base64'));
   if (a[0] === 'api' && a[1]?.includes('/contents/docs/')) return fail('gh: HTTP 404');
   if (s.thenFailing && line.includes(s.thenFailing.after)) {
     s.failing = s.thenFailing.words;
@@ -195,6 +198,7 @@ export async function answer(stateFile, logFile) {
   }
   if (s.thenMain && line.includes('/pulls/')) Object.assign(s, { main: s.thenMain, thenMain: null }), save();
   if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
+  if (a[0] === 'api' && a.includes('.merge_base_commit.sha')) return out(`${'c'.repeat(40)}\n`);
   if (a[0] === 'api' && a[1]?.includes('/compare/')) return out({ status: 'ahead', total: 0, shas: [] });
   if (a[0] === 'label') return out('ok');
   // What `gh` says when it can't make the issue; an empty text is a failure without a word.
@@ -235,6 +239,7 @@ export async function answer(stateFile, logFile) {
     out({ data });
     return missing ? fail('gh: Could not resolve to a Repository') : undefined;
   }
+  if (vars.folder) return out({ data: { repository: { mapFolder: null } } });
   if (q.includes('object(expression')) {
     const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;
     const mapFolder = s.folder && { entries: Object.entries(s.folder).map(([name, x]) => ({ name, type: 'blob', object: { oid: `o-${name}-${x.length}`, isBinary: false, isTruncated: false, ...(typeof x === 'string' ? { text: x } : x) } })) };
