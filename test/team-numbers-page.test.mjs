@@ -153,7 +153,7 @@ test('merge conflicts stand first, say "at least", "None seen" or why it is not 
   assert.match(said(period1({ unread: 1 }), period1({ unread: 2 })), /None seen, but the board can’t read what it kept of 1 ticket\. Before: none seen, but the board can’t read what it kept of 2 tickets\./);
   const off = { kind: 'off', from: new Date(2026, 11, 18, 12).getTime(), to: new Date(2026, 11, 24, 12).getTime() };
   const gone = row(period1({ why: off, tickets: 1, list: [{ id: '1', count: 1 }] }), period1({ why: { kind: 'since', at: new Date(2026, 11, 20).getTime() } }));
-  assert.match(words(gone), /Merge conflicts Not measured: the board was off from 18 to 24 December, so it can’t say how many there were\. Before: not measured, the board keeps merge conflicts only since 20 December\./);
+  assert.match(words(gone), /Merge conflicts Not measured: the board was not looking from 18 December until 24 December, so it can’t say how many there were\. Before: not measured, the board keeps merge conflicts only since 20 December\./);
   // Without a count there is no list: a part would read as all of them.
   assert.match(gone, /<p class="tm-row" id="team-conflicts">/);
   assert.match(said(period1({ why: { kind: 'never' } }), period1({ of: 0 })), /Not measured: the board has not kept merge conflicts yet\. Before: no ticket was finished\./);

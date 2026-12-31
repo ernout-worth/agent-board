@@ -82,7 +82,8 @@ function findingsSays({ last, before }) {
 /** Why the conflicts of a period are not counted: never as 0. */
 function whyText({ kind, at, from, to }) {
   if (kind === 'since') return `the board keeps merge conflicts only since ${dayText(at)}`;
-  if (kind === 'off') return `the board was off from ${datesText({ from, to: to + 1 })}, so it can’t say how many there were`;
+  // Not "off": it writes down no look either while GitHub can't be read, although it is on.
+  if (kind === 'off') return `the board was not looking from ${dayText(from)} until ${dayText(to)}, so it can’t say how many there were`;
   return kind === 'never' ? 'the board has not kept merge conflicts yet' : 'the board can’t read since when it kept merge conflicts';
 }
 
@@ -153,7 +154,7 @@ function bodyHtml(d, folds, now) {
 export const NUMBERS_COUNTED = `<h3>The last 14 days</h3>
   <p>Today and the 13 days before it, next to the 14 days before those, in whole days of this computer.</p>
   <p>A finished ticket is on Done with a merged pull request and was not dropped. It belongs to the day of the merge. A pull request without a ticket is no ticket.</p>
-  <p>The board counts a merge conflict when it sees one. One that came and went while the board was off is missing, so the text says “at least”. It is not measured for 14 days that began before the board kept conflicts, or in which it was off for a day or longer while a pull request was opened or merged.</p>
+  <p>The board counts a merge conflict when it sees one. One that came and went while the board was not looking is missing, so the text says “at least”. It is not measured for 14 days that began before the board kept conflicts, or in which it was not looking for a day or longer while a pull request was opened or merged.</p>
   <p>A finding is a point in the report of a review or of a security review of a merged pull request of the ticket: open, fixed or a question. A ticket without a report is not counted as one without findings, and one with a report the board can’t read is not counted either.</p>
   <p>A pull request of more than one ticket counts its findings once in the total, and for each of its tickets, so the tickets can add up to more than the total. A kind comes back from two tickets and two pull requests on.</p>
   <p>A repair round is one time the ticket went back to the coder after a review, counted on its merged pull requests only: rounds of a pull request that was closed without a merge don’t count. A ticket the board knows no review of is not counted. “At least” means the board can’t see every round.</p>
