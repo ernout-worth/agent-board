@@ -115,10 +115,22 @@ test('how it is counted is folded, and stays open when you opened it', () => {
   const html = page({ agents: [agent('a')] });
   assert.match(html, /<details class="rest" data-fold-id="team\/counted"><summary>How this is counted<\/summary>/);
   assert.match(page({}, {}, { folds: { 'team/counted': true } }), /data-fold-id="team\/counted" open>/);
+  assert.match(html, /a “Quiet” lead has nothing to do at this moment, or is waiting for its team\./);
+  assert.match(html, /A reviewer who stands by “Waits for the coder” whenever it is not at work: there is nothing for you to do\./);
   assert.match(words(html), /it can be stopped, or waiting for something/);
   assert.match(words(html), /The lead may answer it too/);
   assert.match(words(html), /never what is said in it/);
   assert.match(words(html), /can still hold a merge/);
   // The page and `status` can say something else for a while, so that is said.
   assert.match(words(html), /On a pause the line under the tabs also names whoever is at work here\. The command status goes by the older rule/);
+});
+
+test('a reviewer who stands by waits for the coder, in the quiet look, and is counted apart from who waits for you', () => {
+  const reviewer = (id) => agent(id, { role: 'reviewer', state: 'coder', since: ago(12) });
+  const one = page({ agents: [agent('a'), reviewer('r'), agent('q', { state: 'quiet' })] });
+  assert.equal(words(rows(one)[1]), 'Reviewer Waits for the coder LS-1 Ticket 1 Last active 12 min ago Open in Claude : Reviewer, Session r');
+  assert.match(rows(one)[1], /^<li class="tm-agent is-quiet">/);
+  assert.match(now(one), /^Now 1 agent at work , 1 waits for the coder, 1 is quiet /);
+  assert.match(now(page({ agents: [reviewer('r'), reviewer('s')] })), /^Now No agent is at work , 2 wait for the coder /);
+  assert.doesNotMatch(now(one), /for you/);
 });
