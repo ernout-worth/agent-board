@@ -609,6 +609,10 @@ test('the widest position is not built on a real board, and another value than t
   await put(root, onAll(true), 'other');
   const other = await createSwitches({ root, atStart: ['other'] }).look('other');
   assert.deepEqual([other.merge.on, other.notice], [false, CHANGED_OUTSIDE]);
+  // Next to "off" it counts for nothing, so it turns nothing off either.
+  await put(root, { fix: { on: true, changedAt: AT }, merge: { on: false, changedAt: AT, all: true } }, 'stale');
+  const stale = await createSwitches({ root, atStart: ['stale'] }).look('stale');
+  assert.deepEqual([stale.fix.on, stale.notice], [true, null]);
 }));
 
 test('a click on a narrower position that comes first stops the merge', () => inFolder(async (root) => {

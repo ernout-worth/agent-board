@@ -184,7 +184,7 @@ test('a change to the rules for merging waits for the user in both positions', (
   for (const [c, over = {}] of cases) {
     for (const position of ['ordinary', 'all']) assert.equal(autoMergeBlocks(c, { ...given, cards: [c], ...over, position }).find((b) => b.id === 'rules')?.text, MINE, JSON.stringify([c.body, c.pr.files, over]));
   }
-  for (const c of [card({ body: '**Sensitive:** no, the rules for merging stay' }), card({ body: 'About the rules for merging.\n<!-- Sensitive: yes, rules for merging -->' }), card({}, { files: ['src/actions.mjs', 'src/auto.mjs'] })]) {
+  for (const c of [card({ body: '**Sensitive:** no, the rules for merging stay' }), card({ body: 'About the rules for merging.\n<!--\nSensitive: yes, rules for merging\n-->' }), card({}, { files: ['src/actions.mjs', 'src/auto.mjs'] })]) {
     assert.ok(!ids(c).includes('rules'), JSON.stringify([c.body, c.pr.files]));
   }
   // Not knowing whether the folder is the board's own, or what was remembered, holds.
