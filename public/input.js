@@ -158,7 +158,10 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
     const name = !part ? null : part.startsWith('m:') ? part.slice(2) : { whole: WHOLE, other: 'other parts', none: 'what has no part yet' }[part];
     list = `<p class="none-line">${KINDS.find((k) => k.id === kind)?.none ?? 'Nothing'}${name ? ` for ${esc(name)}` : ''}. <button type="button" class="quiet" id="input-show-all" data-in-all>Show all${whole.length ? ` ${whole.length}` : ''}</button></p>`;
   } else list = GROUPS.map(group).join('');
-  const said = `${ui.notice ? `<p class="notice" role="status">${esc(ui.notice)}</p>` : ''}${fb.notice && !onRow ? `<p class="notice" role="alert">${esc(fb.notice)}</p>` : ''}`;
+  // A refusal stands in the form it was sent with. When that row is gone by now, as a point can be, it stands above the list.
+  const lost = fb.error && !f.items.some((x) => keyOf(x) === String(fb.rejecting)) ? fb.error : null;
+  const above = fb.notice && !onRow ? fb.notice : lost;
+  const said = `${ui.notice ? `<p class="notice" role="status">${esc(ui.notice)}</p>` : ''}${above ? `<p class="notice" role="alert">${esc(above)}</p>` : ''}`;
   return `<div class="input">${screenHeadHtml(f.local ? 'feedbackLocal' : 'feedback', d)}${bar}${hiddenHtml(f.items.filter((x) => waits(x) && !shown.includes(x)))}${said}${list}</div>`;
 }
 

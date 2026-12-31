@@ -288,8 +288,8 @@ test('the route of Drop refuses what is not on Input, another host name and anot
 });
 
 /** Just enough of the page to send a click on Drop: the listeners of the tab, and what it sends. */
+const elements = new Map(); // the tab's listeners are added once, so every test gets the same page
 async function inputPage(input) {
-  const elements = new Map();
   const element = (id) => elements.get(id) ?? elements.set(id, {
     id, on: {}, value: '', textContent: '', innerHTML: '', open: false, dataset: {}, focus() {}, setSelectionRange() {}, dispatchEvent() {},
     addEventListener(type, f) { (this.on[type] ??= []).push(f); }, classList: { toggle() {} }, querySelector: () => null, querySelectorAll: () => [],
@@ -328,6 +328,30 @@ test('Drop opens its form, Cancel closes it, and "Drop it" sends the report, the
   await submit();
   assert.match(p.draw(), /Dropped “The voucher is not taken off”\. Tests says so\./);
   assert.doesNotMatch(p.draw(), /data-drop-form/);
+});
+
+test('a refused Drop of a point that is gone by then says so above the list, and so does a form whose point left', async (t) => {
+  const input = withPoints(null, points(), true);
+  const [first] = input.items;
+  const p = await inputPage({ ...input, items: [...input.items] });
+  const form = { dataset: { dropForm: first.id }, elements: { reason: { value: '' } } };
+  const submit = () => p.fire('submit', { closest: (s) => (s === '[data-drop-form]' ? form : null) });
+  const click = () => p.fire('click', { closest: (s) => (s === '[data-fb]' ? { dataset: { fb: 'drop', n: first.id } } : null) });
+  const was = globalThis.fetch;
+  t.after(() => { globalThis.fetch = was; });
+  const { state } = await import('../public/shared.js');
+  await click();
+  globalThis.fetch = async () => {
+    state.data.feedback.items.shift();
+    return { ok: false, text: async () => 'This point was dropped already. Read the page again.' };
+  };
+  await submit();
+  assert.match(p.draw(), /role="alert">This point was dropped already\./);
+  assert.doesNotMatch(p.draw(), /data-drop-form/);
+  // Gone before the click was sent: nothing is asked of the server.
+  globalThis.fetch = async () => assert.fail('nothing to send');
+  await submit();
+  assert.match(p.draw(), /role="alert">This point is not on Input any more, so nothing was dropped\./);
 });
 
 test('on the board a point stands under the epic of its brief, and a report it can’t read gets a line', async (t) => {

@@ -259,8 +259,11 @@ $('view').addEventListener('submit', (e) => {
     fb.reason = drop.elements.reason.value;
     const id = drop.dataset.dropForm;
     const { point } = state.data.feedback.items.find((x) => x.id === id) ?? {};
-    // Gone while you typed: the list as it is now says so.
-    if (!point) return render();
+    // Gone while you typed: say why the click did nothing.
+    if (!point) {
+      Object.assign(fb, { rejecting: null, notice: 'This point is not on Input any more, so nothing was dropped.', at: id });
+      return render();
+    }
     return feedbackAct(id, `tests/${point.report}/drop`, { title: point.title, reason: fb.reason });
   }
   const form = e.target.closest('[data-fb-form]');
