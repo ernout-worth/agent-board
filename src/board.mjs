@@ -699,7 +699,8 @@ function countHeldUp(cards) {
     const reached = new Set(own);
     // A set also visits what is added to it while it is walked, and adds nothing twice.
     for (const n of reached) for (const next of waitingFor.get(n) ?? []) reached.add(next);
-    card.holdsUp = reached.size - own.length;
+    card.heldUpBy = [...reached].filter((n) => !own.includes(n));
+    card.holdsUp = card.heldUpBy.length;
   }
 }
 

@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
 import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
+import { PIECE_FOLDER } from '../public/map.js';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { checkTicketText } from './post-check.mjs';
@@ -365,6 +366,40 @@ export async function readMapFile(repo, account) {
     if (e.limitUntil) throw e;
     throw new Error(`Couldn’t read docs/map.md on GitHub: ${lastLine(e)}`);
   }
+}
+
+/**
+ * The gh arguments that ask where `head` left the branch `base`: a plain read of a compare, so never a change. A test
+ * looks at them.
+ */
+export function mergeBaseArgs({ repo, base, head }) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/i.test(head) || !base || base.includes('..')) throw new Error('Not a branch and a commit to compare.');
+  return ['api', `repos/${repo}/compare/${base.split('/').map(encodeURIComponent).join('/')}...${head}?per_page=1`, '--jq', '.merge_base_commit.sha'];
+}
+
+/** The commit where the branch of a pull request left its base (the merge base). */
+export async function readMergeBase(repo, base, head, account) {
+  const sha = (await gh(mergeBaseArgs({ repo, base, head }), account).catch((e) => {
+    throw e.limitUntil ? e : new Error(`Couldn’t ask GitHub where the branch left ${base}: ${lastLine(e)}`);
+  })).trim();
+  if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error(`GitHub did not say where the branch left ${base}.`);
+  return sha;
+}
+
+/** The whole map at one commit, as text: docs/map.md with the pieces in docs/map/, or null when there is no docs/map.md. */
+export async function readMapAt(repo, commit, account) {
+  if (!/^[0-9a-f]{40}$/i.test(commit)) throw new Error('Not a commit.');
+  let text;
+  try {
+    text = Buffer.from(await gh(['api', `repos/${repo}/contents/docs/map.md?ref=${commit}`, '--jq', '.content'], account), 'base64').toString('utf8');
+  } catch (e) {
+    if (/HTTP 404/.test(e.stderr ?? '')) return null;
+    if (e.limitUntil) throw e;
+    throw new Error(`Couldn’t read docs/map.md on GitHub: ${lastLine(e)}`);
+  }
+  const [owner, name] = repo.split('/');
+  const { repository } = await graphql(`query($owner:String!,$name:String!,$folder:String!){repository(owner:$owner,name:$name){${FOLDER_QUERY.replace(`"HEAD:${PIECE_FOLDER}"`, '$folder')}}}`, { owner, name, folder: `${commit}:${PIECE_FOLDER}` }, account);
+  return withPieces({ text }, piecesOf(repository.mapFolder)).text;
 }
 
 /** docs/security.md on the default branch, as text, or null when there is none. Any other failure is thrown. */

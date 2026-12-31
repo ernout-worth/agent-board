@@ -156,6 +156,10 @@ const PARTS = {
 
 /** Every part of a card, as CARD_PARTS[name] = what shows it for a ticket of the demo shop. `null`: the page does not draw it, the board only works with it. */
 const CARD_PARTS = {
+  place: null,
+  mergeOrder: someCard('mergeOrder', (c, panel, p) => has(p.board, 'merge-order">Best ')),
+  // Said with auto-merge on, as one of its reasons; the demo starts with it off.
+  orderHold: null,
   securityReview: someCard('securityReview', (c, panel) => has(panel, '<h3>Security report</h3>')),
   id: someCard('id', (c, panel, p) => has(p.board, `href="#/demo/board/${c.id}"`)),
   number: someCard('number', (c, panel) => has(panel, `Issue #${c.number} on GitHub`)),
