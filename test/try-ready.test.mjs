@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { newestThings, readReady, readyFrom, saveReady, toPutReady, tryPlaceOf } from '../src/try-ready.mjs';
+import { KEPT_MAX, newestThings, NO_FILL, readReady, readyFrom, saveReady, toPutReady, tryPlaceOf } from '../src/try-ready.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const doc = (...lines) => ['# Testing', '', '## Try it yourself', ...lines, '', '## Never', '- where: production'].join('\n');
@@ -13,7 +13,9 @@ const here = { where: 'this computer', start: 'npm run demo', address: 'http://1
 
 test('the place is an environment or this computer, and no heading says nothing', () => {
   assert.deepEqual(tryPlaceOf(doc('- where: sandbox', '- fill: `npm run fill`')), env);
-  assert.deepEqual(tryPlaceOf(doc('- where: sandbox')), { where: 'sandbox', fill: null });
+  // Without a command the result says so, for the lead to propose a ticket.
+  assert.deepEqual(tryPlaceOf(doc('- where: sandbox')), { where: 'sandbox', fill: null, note: NO_FILL });
+  assert.match(NO_FILL, /no command yet.*propose a ticket/);
   assert.deepEqual(tryPlaceOf(doc('- where: This computer', '- start: npm run demo', '- address: http://127.0.0.1:4400')), here);
   assert.deepEqual(tryPlaceOf(doc('- where: this computer', '- start: npm run demo', '- address: http://localhost:4400')).address, 'http://localhost:4400');
   for (const text of [null, '', '# Testing\n\n## Start\n- where: sandbox', '## Try it yourself too\n- where: sandbox', '### Try it yourself\n- where: sandbox']) assert.equal(tryPlaceOf(text), null, String(text));
@@ -56,6 +58,10 @@ const made = (text, over = {}) => readyFrom(text, { brief: 'gift', reports, plac
 const yes = { id: 'wrap', ready: true, account: 'customer@example.test', keptIn: 'the password manager', data: '5 things' };
 const no = { id: 'card', ready: false, waitsFor: 'a command', ticket: 'D2XY-12' };
 
+test('the template says what "keptIn" is', () => {
+  assert.match(JSON.parse(template).things[0].keptIn, /the name of the place, never the password itself/);
+});
+
 test('ready, and not ready with and without a ticket', () => {
   assert.deepEqual(made(ready([yes, no])), { at: '2030-02-01T00:00:00.000Z', where: 'sandbox', brief: 'gift', things: [yes, no] });
   assert.deepEqual(made(ready([{ id: 'wrap', ready: true }, { id: 'card', ready: false, waitsFor: 'a command' }])).things, [{ id: 'wrap', ready: true, account: null, keptIn: null, data: null }, { id: 'card', ready: false, waitsFor: 'a command', ticket: null }]);
@@ -82,7 +88,9 @@ test('every refusal, and no message holds anything of what was given', () => {
   refused(ready([{ ...yes, id: secret }]), /Thing 1: "id" is not a thing in the newest report/);
   refused(ready([{ ...yes, id: 'gone' }]), /not a thing in the newest report/);
   refused(ready([{ ...yes, ready: secret }]), /"ready" must be true or false/);
-  refused(ready([{ ...yes, keptIn: null }]), /an account needs "keptIn"/);
+  refused(ready([{ ...yes, keptIn: null }]), /an account needs "keptIn".*never the password itself/);
+  refused(ready([{ ...yes, keptIn: secret.padEnd(KEPT_MAX + 1, 'x') }]), /"keptIn" is longer than 120 characters.*never the password itself/);
+  assert.equal(made(ready([{ ...yes, keptIn: 'x'.repeat(KEPT_MAX) }])).things[0].keptIn.length, KEPT_MAX);
   refused(ready([{ ...yes, account: null }]), /"keptIn" needs an account/);
   refused(ready([{ ...yes, data: 5 }]), /"data" must be a text or null/);
   refused(ready([{ id: 'card', ready: false }]), /"waitsFor" is missing/);

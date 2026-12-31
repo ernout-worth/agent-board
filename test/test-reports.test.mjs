@@ -265,8 +265,14 @@ test('a report about a brief has the things to try, none to five; without a brie
   assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'Test the cart.'; delete r.try; delete r.changed; })), []);
   assert.deepEqual(problems(changed((r) => { r.brief = null; r.asked = 'The main routes.'; })), []);
   one((r) => { r.brief = null; r.asked = 'The main routes.'; r.try = copies(r, 6); }, /give at most five/);
-  // From before this list was asked: still right, without both lists.
-  assert.deepEqual(problems(changed((r) => { r.createdAt = '2026-12-30T23:59:59Z'; delete r.try; delete r.changed; })), []);
+});
+
+test('a report that already lies there never fails on a list it has not; handing one in asks for "try"', () => {
+  const old = changed((r) => { delete r.try; delete r.changed; });
+  assert.deepEqual(problems(old, { handingIn: false }), []);
+  for (const over of [{}, { handingIn: true }]) assert.match(problems(old, over).join(), /^"try" is missing/);
+  // Reading still says what is wrong in a list that is there.
+  assert.match(problems(changed(try0((t) => { t.password = 'x'; })), { handingIn: false }).join(), /has no field "password"/);
 });
 
 test('each thing to try has its fields and no other', () => {
