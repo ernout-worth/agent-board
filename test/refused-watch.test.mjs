@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import './no-github.mjs';
 import { fakeGitHub, issue, pull } from './fake-gh.mjs';
+import { runWatch } from './ports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -45,20 +46,22 @@ async function world(t, { files = 'docs/map.md', report = {} } = {}) {
   const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(dir, 'sessions') };
   const run = (args, timeout = 30_000) => new Promise((resolve) => execFile(process.execPath, ['team.mjs', ...args], { cwd: dir, env, timeout }, (e, out, err) => resolve({ code: e?.code ?? (e ? 1 : 0), out, err })));
   const asked = async (what) => (await fake.calls()).filter((c) => c.a.join(' ').includes(what)).length;
-  return { dir, folder, fake, run, asked };
+  // It ends by itself when a notice is due; `timeout` ends one that goes on waiting.
+  const watch = (timeout = 30_000) => runWatch(['p'], { cwd: dir, env, timeout }).then(({ stdout, stderr }) => ({ out: stdout, err: stderr }), (e) => ({ out: e.stdout, err: e.stderr }));
+  return { dir, folder, fake, run, watch, asked };
 }
 
 test('`watch` wakes the lead about a refused report, again until `report-told`, and not after it', async (t) => {
   const w = await world(t, { report: { summary: '', conventions: '' } });
-  const first = await w.run(['watch', 'p']);
+  const first = await w.watch();
   const [notice] = JSON.parse(first.out);
   assert.deepEqual([notice.kind, notice.pr, notice.tickets, notice.session], ['report-refused', 5, ['T-1'], 'local_rev'], first.err);
   assert.match(notice.message, /"\\"summary\\" is missing"\n"\\"conventions\\" is missing"/);
-  assert.equal(JSON.parse((await w.run(['watch', 'p'])).out)[0].after, notice.after);
+  assert.equal(JSON.parse((await w.watch()).out)[0].after, notice.after);
   const [, , ...after] = notice.after.split(' ');
   assert.equal((await w.run(after)).code, 0);
   // Nothing is left to say, so it goes on waiting.
-  const quiet = await w.run(['watch', 'p'], 5000);
+  const quiet = await w.watch(5000);
   assert.equal(quiet.out, '');
 });
 
@@ -84,7 +87,7 @@ test('a map that can’t be read at the reviewed commit is the reason, for check
   assert.match(checked.err, /"part" is not on the map of the main branch, and the map of this pull request could not be read/);
   // What stands on the board's side counts its two minutes from the first look.
   await mkdir(join(w.dir, 'data', 'p'), { recursive: true });
-  const waiting = await w.run(['watch', 'p'], 8000);
+  const waiting = await w.watch(8000);
   assert.equal(waiting.out, '');
   const saved = JSON.parse(await readFile(join(w.dir, 'data', 'p', 'refused-reports.json'), 'utf8'));
   assert.ok(saved['5-review'].waiting);
