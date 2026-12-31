@@ -1114,6 +1114,19 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .tests .hist-rows .report-body { border-radius: 0 0 10px 10px; padding-top: 0; }
 .tests > .doc-short, .tests > p { margin-top: 1rem; }
 
+/* What Tests and Releases say about each other (AB-165). */
+.tested { display: grid; gap: .3rem; margin-top: .5rem; }
+.tested p, .tested ul, .tested details { margin-block: 0; }
+.tested .lines { margin-left: -.3rem; }
+.in-build { display: grid; gap: .4rem; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding-block: .6rem; }
+.in-build h3, .tests .report-body .in-build h3 { margin: 0; }
+.in-build ul { display: grid; gap: .3rem; padding: 0; margin: 0; list-style: none; }
+.facts.counts { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 45%), 1fr)); gap: .5rem; }
+.tests .facts.counts li { border: 1px solid var(--line); }
+.tests .facts.counts li.hot { border-color: transparent; }
+.tests .facts.counts li.unknown { border: 1px dashed var(--edge); }
+.tests .facts.counts li.hot .muted { color: inherit; }
+
 /* The screen Prototype (AB-112). */
 .proto { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); max-width: 86rem; }
 .proto p, .proto ul, .proto ol, .proto h2, .proto h3, .proto h4 { margin: 0; }
@@ -1173,6 +1186,7 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .pt-more ul.plain, .pt-more ul.pt-tix { padding: 0; }
 .pt-more h4:not(:first-child) { margin-top: .5rem; }
 .pt-more .path { font-weight: 600; }
+.pt-more details { width: 100%; }
 .pt-more details > summary { color: var(--link); }
 .pt-tix { list-style: none; display: grid; gap: .3rem; }
 .pt-tix li { display: flex; flex-wrap: wrap; gap: .2rem .5rem; align-items: baseline; }
