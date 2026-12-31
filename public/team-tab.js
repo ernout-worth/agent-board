@@ -4,6 +4,7 @@ import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { screenHeadHtml } from './screen-head.js';
 import { numbersHtml, NUMBERS_COUNTED } from './team-numbers.js';
+import { TOKENS_COUNTED } from './team-tokens.js';
 import { ago, href } from './shared.js';
 
 const ROLES = {
@@ -131,5 +132,5 @@ export function teamHtml(d, { folds = {} } = {}) {
   return `<div class="tm-page">${screenHeadHtml('team', d)}
     <section class="tm-now" aria-labelledby="team-now"><h2 id="team-now" tabindex="-1">Now</h2>${nowHtml(d, folds)}</section>
     ${numbersHtml(d, { folds })}
-    <details class="rest" data-fold-id="team/counted"${folds['team/counted'] ? ' open' : ''}><summary>How this is counted</summary>${COUNTED}${NUMBERS_COUNTED}</details></div>`;
+    <details class="rest" data-fold-id="team/counted"${folds['team/counted'] ? ' open' : ''}><summary>How this is counted</summary>${COUNTED}${NUMBERS_COUNTED}${TOKENS_COUNTED}</details></div>`;
 }

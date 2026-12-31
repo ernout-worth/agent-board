@@ -5,6 +5,7 @@ import { KIND_KEYS, kindLabel } from './kinds.js';
 import { esc } from './markdown.js';
 import { plural } from './report-view.js';
 import { href, sinceText } from './shared.js';
+import { tokensHtml } from './team-tokens.js';
 
 /** The tickets that stand in a row of their own; the others share one line of links. */
 const ROWS = 5;
@@ -111,7 +112,7 @@ function bodyHtml(d, folds, now) {
   const { periods, finished } = numbers;
   const of = (name) => `${datesText(periods[name])}, ${finished[name] ? plural(finished[name], 'finished ticket') : 'no finished ticket'}`;
   const head = `<p>${of('last')} <span class="muted">· next to ${of('before')}</span></p>`;
-  return `${unread}${head}${finished.last ? wrongHtml(d, numbers, folds) : '<p>No ticket was finished in these 14 days.</p>'}`;
+  return `${unread}${head}${finished.last ? wrongHtml(d, numbers, folds) : '<p>No ticket was finished in these 14 days.</p>'}${tokensHtml(d, numbers.tokens, ticketLink)}`;
 }
 
 /** What the words of this part mean, for "How this is counted". */
