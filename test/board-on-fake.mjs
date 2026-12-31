@@ -2,6 +2,9 @@
 import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import './no-github.mjs';
+import { RECORD } from '../src/auto.mjs';
+import { ownRecord } from '../src/own-record.mjs';
 import { checks, fakeGitHub, issue, pull } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -38,7 +41,10 @@ export async function board(t, { start = {}, refreshSeconds = 60, account, click
   if (auto) {
     await mkdir(join(dir, 'data', 'p', 'auto-merge'), { recursive: true });
     const at = (on) => ({ on: Boolean(on), changedAt: later() });
-    await writeFile(join(dir, 'data', 'p', 'auto-merge', 'switch.json'), JSON.stringify({ fix: at(auto.fix), merge: at(auto.merge) }));
+    // As the board left them itself: the file and its own record of it.
+    const switches = JSON.stringify({ fix: at(auto.fix), merge: at(auto.merge) });
+    await writeFile(join(dir, 'data', 'p', 'auto-merge', 'switch.json'), switches);
+    await ownRecord(dir).keep('p', RECORD, switches);
   }
   await prepare?.(dir);
   const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(dir, 'sessions'), AGENT_BOARD_RECORD_MS: String(recordMs), ...(clickWait && { AGENT_BOARD_CLICK_WAIT_MS: String(clickWait) }), ...(ghMs && { AGENT_BOARD_GH_MS: String(ghMs) }) };

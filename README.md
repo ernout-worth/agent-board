@@ -290,7 +290,11 @@ How it merges:
 
 Turning auto-fix off stops new requests; one that is there goes on, and the attempts still count when you turn it on again.
 
-They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the files at the start and keeps the switches itself. When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
+They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the files at the start and keeps the switches itself.
+
+**A record of what you chose.** With every click, and every time the board turns a switch off, it also keeps what that file holds then, in your own user folder: `.agent-board/`, outside the folder of the board, one file per copy of the board and per project, with a fingerprint and the time and nothing of the project. Only the server writes it. At the start the file counts only when it is exactly what the record holds: then the switches stand as you left them. When it differs, or there is no record, or it can’t be read, both are off and the board asks you at the switches to turn them on again. That is also what happens after you moved the board to another folder or computer, or put back a backup, and once at the first start after the update that brought the record. `AGENT_BOARD_OWN_RECORD` names another folder for the records; the board then says so in its log.
+
+When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
 
 ## Who works on what
 
@@ -360,7 +364,7 @@ The button **Pause**, at the right end of the row with Home and Board on every t
 - **Choices of the lead, and your answers to them:** `data/<project>/choices/<n>.json` and `data/<project>/choice-answers/<n>/<answer>.json`.
 - **Answers about what a project has set up:** `data/<project>/setup/<point>.json`. See [What a project has set up](#what-a-project-has-set-up). **Turn on** there asks GitHub afresh whether the repository is private, where the role needs that; a reading from before never counts.
 - **New ideas for the lead:** `data/<project>/ideas/<issue number>.json`.
-- **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`), and what auto-merge tried (`<pull request>-<commit>.json` and `sensitive.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
+- **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`), and what auto-merge tried (`<pull request>-<commit>.json` and `sensitive.json`). The board's own record of the switches is not in there: it is in `.agent-board/` in your user folder. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Attempts of auto-fix that failed:** `data/<project>/auto-fix-stuck.json`, per pull request why the last try made no request (`unread` or `failed`). The board writes it itself.
 - **Pause and play:** `data/<project>/auto-merge/pause.json`, the notes of the agents that wait in `data/<project>/waiting-for-play/`, and the Play the lead has taken in `data/<project>/play-taken.json`. See [Pause and play](#pause-and-play).
 - **Test runs:** one file per run in `data/<project>/test-runs/`, and the lock of the queue in `data/test-runs-lock/`. See [Test runs take turns](#test-runs-take-turns). For the tab [Team](#who-works-on-what) the board reads these files of every project on this computer: how many runs go on and wait, in which order they are expected to begin, and at which session a run belongs. Of a run only its ticket, project, kind (light or not) and time are shown, never its command, folder or output.

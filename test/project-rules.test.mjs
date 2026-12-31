@@ -17,7 +17,8 @@ globalThis.location = { hash: '' };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 const { HELD } = await import('../src/auto-fix.mjs');
-const { readSwitches } = await import('../src/auto.mjs');
+const { readSwitches, RECORD } = await import('../src/auto.mjs');
+const { ownRecord } = await import('../src/own-record.mjs');
 const { readPause } = await import('../src/pause.mjs');
 const { applyRules, buildWithReports, readLocal, readRemembered, withLastMerge } = await import('../src/project.mjs');
 const { overviewHtml } = await import('../public/overview.js');
@@ -45,7 +46,10 @@ async function rules(t, { files = {}, gh: more = {}, given = {} } = {}) {
   for (const [name, value] of Object.entries(all)) {
     const file = join(root, 'data', 'p', name);
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, typeof value === 'string' ? value : JSON.stringify(value));
+    const text = typeof value === 'string' ? value : JSON.stringify(value);
+    await writeFile(file, text);
+    // Switches the board saved itself: with its own record of them.
+    if (name === 'auto-merge/switch.json') await ownRecord(root).keep('p', RECORD, text);
   }
   await mkdir(join(root, 'sessions'));
   // The board took each report from the folder of its reviewer. One that is no report stays as it was given.

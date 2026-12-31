@@ -48,6 +48,7 @@ import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { noteChanges } from './src/changes.mjs';
+import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
@@ -74,6 +75,7 @@ if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects
 // Read at the start: the mark of the code this server runs, which travels with what the page asks for.
 const versionHeaders = await boardVersion(here);
 
+if (!demo && process.env[RECORD_ENV]) console.log(`The board keeps its record of the switches in ${recordDir()}, from ${RECORD_ENV}.`);
 // Read at the start and kept here after that.
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
@@ -1254,6 +1256,7 @@ server.on('error', (e) => {
 server.listen(port, '127.0.0.1', () => {
   console.log(`Agent board: http://localhost:${port}${demo ? ' (demo data)' : ''}`);
   // Only a board that has its port: a second one that could not start writes nothing.
+  switches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
   for (const p of projects) switches.look(p.id).catch((e) => console.error(e));
   for (const p of projects) pauses.look(p.id).catch((e) => console.error(e));
   recorder?.start();

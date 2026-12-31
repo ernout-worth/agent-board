@@ -20,6 +20,9 @@ import { board as server, click, later, report as saveReport } from './board-on-
 import { demoProject, issue as anyIssue, pull, session as anySession } from './demo.mjs';
 import { checks, issue as anyGhIssue, pull as ghPull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
+import './no-github.mjs';
+import { RECORD } from '../src/auto.mjs';
+import { ownRecord } from '../src/own-record.mjs';
 
 globalThis.document = { addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
@@ -629,7 +632,10 @@ test('`node team.mjs status` says it once auto-merge is on', async (t) => {
   b.server.kill();
   await gone;
   const status = async (on) => {
-    await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'switch.json'), JSON.stringify({ fix: { on: false, changedAt: later() }, merge: { on, changedAt: later() } }));
+    // As the board left them itself: the file and its own record of it.
+    const switches = JSON.stringify({ fix: { on: false, changedAt: later() }, merge: { on, changedAt: later() } });
+    await writeFile(join(b.dir, 'data', 'p', 'auto-merge', 'switch.json'), switches);
+    await ownRecord(b.dir).keep('p', RECORD, switches);
     return (await promisify(execFile)(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env })).stdout;
   };
   assert.match(await status(true), /T-1 · Invented ticket 1: .* Auto-merge: held: .*The report asks you a question/);
