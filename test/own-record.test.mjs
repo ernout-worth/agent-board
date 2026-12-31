@@ -221,6 +221,24 @@ test('a record that could not be taken away at the start is taken away at a late
   assert.deepEqual((await restarted(root)).on, [true, false]);
 }));
 
+test('a click that is saved after that is not taken away by the second try', readOnly, () => inFolder(async (root) => {
+  await bothOn(root);
+  const folder = join(await recordOf(root), '..');
+  await rm(fileOf(root));
+  const switches = start(root);
+  await chmod(folder, 0o500);
+  try {
+    await switches.look('shop');
+  } finally {
+    await chmod(folder, 0o700);
+  }
+  // Changed from outside before the next look: the click then saves both off first, and after that its own choice.
+  await writeFile(fileOf(root), '{}');
+  await switches.set('shop', 'fix', true);
+  await switches.look('shop');
+  assert.deepEqual((await restarted(root)).on, [true, false]);
+}));
+
 test('a project that is not on the list at a start loses its record, and no other does', () => inFolder(async (root) => {
   await bothOn(root);
   const record = ownRecord(root);
