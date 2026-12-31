@@ -132,7 +132,7 @@ test('a plan is chosen with the keyboard, its ticket opens on top, and nothing s
   await page.goto('/#/lantern/team');
   await press(page, page.locator('#subtabs a', { hasText: 'Per plan' }));
   await expect(page.locator('#plan-name')).toHaveText('Order mails');
-  await press(page, page.locator('#plan-shop-on-a-phone'));
+  await press(page, page.locator('#pp-pick-shop-on-a-phone'));
   await expect(page).toHaveURL(/#\/lantern\/plans\?plan=shop-on-a-phone$/);
   await expect(page.locator('#plan-name')).toHaveText('Shop on a phone');
   await expect(page.locator('.pp-numbers')).toContainText('Not measured: no session of this plan is left to count.');
@@ -142,7 +142,7 @@ test('a plan is chosen with the keyboard, its ticket opens on top, and nothing s
   await expect(page.locator('#plan-name')).toHaveText('Shop on a phone');
   await page.keyboard.press('Escape');
   await expect(page.locator('#panel')).toBeHidden();
-  await press(page, page.locator('#plan-order-mails'));
+  await press(page, page.locator('#pp-pick-order-mails'));
   await expect(page.locator('.pp-learned')).toContainText('Built twice');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });

@@ -74,7 +74,9 @@ function lookbackSessions(sessions, plans) {
   }));
 }
 
-const spent = (cell) => ({ fresh: cell.fresh, memory: cell.memory ?? 0, sessions: cell.sessions, gone: cell.gone, part: cell.part, atLeast: cell.atLeast, unsure: cell.unsure });
+/** With nothing counted and something missing it is no 0. */
+const measured = (cell) => ({ ...cell, measured: cell.fresh + cell.memory > 0 || !cell.atLeast });
+const spent = (cell) => measured({ fresh: cell.fresh, memory: cell.memory ?? 0, sessions: cell.sessions, gone: cell.gone, part: cell.part, atLeast: cell.atLeast, unsure: cell.unsure });
 
 /** `tokenSteps` over all time, of the given blocks of the sessions. */
 function stepsOf(list, cards, byPr) {
@@ -89,17 +91,20 @@ function together(result) {
   // A session stands in more than one step, so these are not added: the total counts each session once.
   const { sessions, gone, part, atLeast, unsure } = result.total.last;
   const other = result.other.last;
-  return { fresh: sum('fresh'), memory: sum('memory'), sessions: Math.max(sessions, other.sessions), gone: Math.max(gone, other.gone), part: Math.max(part, other.part), atLeast: atLeast || other.atLeast, unsure: Math.max(unsure, other.unsure) };
+  return measured({ fresh: sum('fresh'), memory: sum('memory'), sessions: Math.max(sessions, other.sessions), gone: Math.max(gone, other.gone), part: Math.max(part, other.part), atLeast: atLeast || other.atLeast, unsure: Math.max(unsure, other.unsure) });
 }
 
 /**
  * The tokens of one plan. `sessions` are all of the project, each with `kept`, `works`, `createdAt` and `lastActivityAt`.
- * Gives { total, steps: [{ step, ... }], other, rows: Map(card id -> numbers), lookback: { together } | { unknown } | null }.
+ * Gives { total, steps: [{ step, ... }], other, rows: Map(card id -> numbers), built: ids a coder session names,
+ * shared: ids of those in a session with other tickets, lookback: { together } | { unknown } | null }.
  */
 function tokensOf({ plan, brief, tickets }, sessions, lookbacks, cards, byPr) {
   const mine = [];
   const own = new Map(tickets.map((c) => [c.id, []]));
   const wrote = lookbacks.get(plan.slug);
+  const built = new Set();
+  const shared = new Set();
   for (const s of sessions) {
     const spans = [];
     const perTicket = new Map();
@@ -112,7 +117,12 @@ function tokensOf({ plan, brief, tickets }, sessions, lookbacks, cards, byPr) {
       if (!named.length && !ofBrief(work, brief)) continue;
       spans.push(work);
       // A session with several tickets is in no ticket's row: nobody can tell which of them it worked on.
-      if (named.length === 1 && (work.about?.keys?.length ?? 1) === 1) perTicket.set(named[0].id, [...(perTicket.get(named[0].id) ?? []), work]);
+      const alone = named.length === 1 && (work.about?.keys?.length ?? 1) === 1;
+      if (alone) perTicket.set(named[0].id, [...(perTicket.get(named[0].id) ?? []), work]);
+      for (const c of named) {
+        if (!alone) shared.add(c.id);
+        if (work.role === 'coder') built.add(c.id);
+      }
     }
     if (!spans.length) continue;
     mine.push({ ...s, spans });
@@ -127,6 +137,8 @@ function tokensOf({ plan, brief, tickets }, sessions, lookbacks, cards, byPr) {
     steps: all.steps.filter((row) => row.last.sessions || row.last.atLeast).map((row) => ({ step: row.step, ...spent(row.last) })),
     other: spent(all.other.last),
     rows,
+    built,
+    shared,
     lookback,
   };
 }
@@ -138,12 +150,12 @@ const noWaiting = (began, mergedAt) => (!began || (mergedAt && mergedAt < Date.p
  * One row per listed plan, finished plans first with the newest merge first. `tokens` is { counted, sessions, found } as
  * `tokenNumbers` takes them; `times` is what `readTurns` gives; `prs` are the pull requests as GitHub has them; `reports`,
  * `security`, `byPr`, `unreadable` and `roundsUnread` are as for `teamNumbers`; `tests` are the test reports of the page and
- * `saved` the clicks on their points.
+ * `testsUnread` says one of them can't be read, `saved` the clicks on their points.
  *
  * Gives [{ slug, name, epic, finished, total, done, from, mergedAt, rows, findings, outcomes, rounds, conflicts, waiting,
  * bugs, tokens }]. A number the board does not know is null or says why, never 0.
  */
-export function planNumbers({ cards, briefs, plans, reports = {}, security = {}, byPr = {}, unreadable = [], roundsUnread = false, tokens = {}, times = {}, prs = [], tests = [], saved = [], code = null, now = Date.now() }) {
+export function planNumbers({ cards, briefs, plans, reports = {}, security = {}, byPr = {}, unreadable = [], roundsUnread = false, tokens = {}, times = {}, prs = [], tests = [], testsUnread = false, saved = [], code = null, now = Date.now() }) {
   const broken = new Set(unreadable.map(Number));
   const reviewed = reviewedBy(reports, security, byPr);
   // Whole hours, or an open wait would give the page other data on every reading.
@@ -192,16 +204,18 @@ export function planNumbers({ cards, briefs, plans, reports = {}, security = {},
         conflicts: why || times.unread?.includes?.(card.id) ? null : times.conflicts?.[card.id]?.length ?? 0,
         // null: not measured. `party` null: it waited on nobody.
         waited: own?.measured ? own.longest[0] ?? { party: null, ms: 0 } : null,
-        tokens: tokensOfRow && (tokensOfRow.sessions || tokensOfRow.gone) ? tokensOfRow : null,
+        // What a session with other tickets spent on it is in no row, so what is left is "at least".
+        tokens: tokensOfRow && (tokensOfRow.sessions || tokensOfRow.gone) ? { ...tokensOfRow, atLeast: tokensOfRow.atLeast || spentOn.shared.has(card.id) } : null,
+        shared: spentOn?.shared.has(card.id) ?? false,
       };
     });
     const lost = tickets.filter((c) => times.unread?.includes?.(c.id)).length;
     const conflicted = tickets.map((c) => times.conflicts?.[c.id]?.length ?? 0).filter(Boolean);
     const bugs = tests.filter((r) => r.brief === plan.slug);
     const { kinds: _, list: __, ...totals } = findings;
-    const { rows: ___, ...plain } = spentOn ?? {};
-    // A finished ticket without any session left: the total misses it.
-    const missed = spentOn ? rows.filter((r, i) => !r.tokens && tickets[i].column === 'done').length : 0;
+    const { rows: ___, built, shared, ...plain } = spentOn ?? {};
+    // A finished ticket whose building no session tells: the total misses it.
+    const missed = built ? tickets.filter((c) => c.column === 'done' && !built.has(c.id)).length : 0;
     return {
       slug: plan.slug,
       name: brief.name,
@@ -219,10 +233,10 @@ export function planNumbers({ cards, briefs, plans, reports = {}, security = {},
       waiting: waiting.measured
         ? { measured: waiting.measured, notMeasured: tickets.length - waiting.measured, parties: Object.fromEntries(Object.entries(waiting.parties).map(([k, v]) => [k, v.ms])), longest: waiting.longest[0] ?? null }
         : { why: noWaiting(times.began, finished && mergedAt) },
-      bugs: { reports: bugs.length, list: testerBugs(bugs, saved, cards).map(({ title, number, url, card, report }) => ({ title, number, url, card, report })) },
+      bugs: { reports: bugs.length, unread: testsUnread || bugs.some((r) => !r.findings), list: testerBugs(bugs, saved, cards).map(({ title, number, url, card, report }) => ({ title, number, url, card, report })) },
       tokens: !found ? { why: 'sessions' } : !counted ? { why: 'unread' }
-        : !plain.total.sessions && !plain.total.gone ? { why: 'gone' }
-        : { ...plain, total: { ...plain.total, atLeast: plain.total.atLeast || missed > 0 }, missed },
+        : (!plain.total.sessions && !plain.total.gone) || !plain.total.measured ? { why: 'gone' }
+        : { ...plain, total: { ...plain.total, atLeast: plain.total.atLeast || missed > 0 || Boolean(counted.counting) }, missed, counting: Boolean(counted.counting) },
     };
   });
   return out.sort((a, b) => b.finished - a.finished || (a.finished ? (b.mergedAt ?? 0) - (a.mergedAt ?? 0) : a.name.localeCompare(b.name)));

@@ -104,6 +104,13 @@ test('a session with several tickets counts for the plan and stands in no row', 
   const mails = of(planNumbers(project({ tokens: { counted: { sessions: [both] }, sessions: [], found: true } })), 'mails');
   assert.equal(mails.tokens.total.fresh, 500_000);
   assert.deepEqual(mails.rows.map((r) => r.tokens), [null, null, null]);
+  assert.deepEqual(mails.rows.map((r) => r.shared), [true, true, false]);
+  // Only SH-3 has no session: the two that were built together are not called missing.
+  assert.equal(mails.tokens.missed, 1);
+  const review = kept('r', 'reviewer', 'review', { pr: 101 }, [[day(2, 2), 50_000]]);
+  const reviewed = of(planNumbers(project({ tokens: { counted: { sessions: [both, review], counting: true }, sessions: [], found: true } })), 'mails');
+  assert.deepEqual([reviewed.rows[0].tokens.fresh, reviewed.rows[0].tokens.atLeast], [50_000, true]);
+  assert.deepEqual([reviewed.tokens.counting, reviewed.tokens.total.atLeast], [true, true]);
 });
 
 test('a plan from before the board counted says "not measured" for each number, never 0', () => {
@@ -125,4 +132,7 @@ test('the bugs are those of a test report about the brief of the plan', () => {
   const mails = of(planNumbers(project({ tests })), 'mails');
   assert.equal(mails.bugs.reports, 1);
   assert.deepEqual(mails.bugs.list.map((b) => b.title), ['The mail is empty']);
+  assert.equal(mails.bugs.unread, false);
+  assert.equal(of(planNumbers(project({ tests: [{ n: 1, brief: 'mails', at: day(9) }] })), 'mails').bugs.unread, true);
+  assert.equal(of(planNumbers(project({ tests, testsUnread: true })), 'mails').bugs.unread, true);
 });

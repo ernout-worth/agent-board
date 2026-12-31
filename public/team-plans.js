@@ -31,7 +31,7 @@ const ticketLink = (d, plan, id, at) => `<a id="${esc(`plan-${at}-${id}`)}" href
 const shortText = (p) => (p.finished ? `${plural(p.total, 'ticket')}${p.mergedAt ? `, ${dayText(p.mergedAt)}` : ''}` : `${p.done} of ${p.total} done`);
 
 function listHtml(d, list, chosen) {
-  const group = (name, plans) => (plans.length ? `<div><h2>${name}</h2><ul>${plans.map((p) => `<li><a id="${esc(`plan-${p.slug}`)}" href="${esc(planHref(d, p.slug))}"${p === chosen ? ' aria-current="true"' : ''}><strong>${esc(p.name)}</strong> <span class="muted">${shortText(p)}</span></a></li>`).join('')}</ul></div>` : '');
+  const group = (name, plans) => (plans.length ? `<div><h2>${name}</h2><ul>${plans.map((p) => `<li><a id="${esc(`pp-pick-${p.slug}`)}" href="${esc(planHref(d, p.slug))}"${p === chosen ? ' aria-current="true"' : ''}><strong>${esc(p.name)}</strong> <span class="muted">${shortText(p)}</span></a></li>`).join('')}</ul></div>` : '');
   return `<nav class="pp-list" aria-label="Plans">${group('Finished', list.filter((p) => p.finished))}${group('Under way', list.filter((p) => !p.finished))}</nav>`;
 }
 
@@ -67,16 +67,17 @@ function conflictsSays(p) {
 }
 
 function bugsSays(d, p) {
-  const { reports, list } = p.bugs;
+  const { reports, unread, list } = p.bugs;
+  const lost = unread ? ' <span class="muted">A test report can’t be read, so there can be more.</span>' : '';
   const app = ' <span class="muted">A bug report from the app names no plan, so it is not here.</span>';
-  if (!reports) return `${notMeasured('the tester made no report about this plan')}${app}`;
-  const one = (bug) => {
+  if (!reports) return `${notMeasured(unread ? 'the board can’t read a test report' : 'the tester made no report about this plan')}${app}`;
+  const one = (bug, i) => {
     const url = bug.url && safeUrl(bug.url);
     const title = esc(bug.title ?? 'A bug without a title');
-    if (bug.card && cardOf(d, bug.card)) return `${ticketLink(d, p, bug.card, 'bug')} ${title}`;
+    if (bug.card && cardOf(d, bug.card)) return `${ticketLink(d, p, bug.card, `bug${i}`)} ${title}`;
     return url ? `<a href="${esc(url)}" rel="noreferrer" target="_blank">${title}</a>` : title;
   };
-  return `${list.length ? `${list.length}${so(p)}: ${list.map(one).join(' · ')}.` : `None found by the tester${so(p)}.`}${app}`;
+  return `${list.length ? `${list.length}${so(p)}: ${list.map(one).join(' · ')}.` : `None ${unread ? 'seen' : `found by the tester${so(p)}`}.`}${lost}${app}`;
 }
 
 function findingsSays(p) {
@@ -91,7 +92,7 @@ function findingsSays(p) {
 }
 
 const sure = (cell) => (cell.unsure ? 'about ' : cell.atLeast ? 'at least ' : '');
-const tokenText = (cell, key = 'fresh') => `${sure(cell)}${amount(cell[key], key === 'memory')}`;
+const tokenText = (cell, key = 'fresh') => (cell.measured === false ? 'not measured' : `${sure(cell)}${amount(cell[key], key === 'memory')}`);
 const TOKEN_WHY = { gone: 'no session of this plan is left to count', sessions: 'the board found no sessions of Claude on this computer', unread: 'the board can’t read the tokens it counted' };
 
 function tokensSays(p) {
@@ -103,9 +104,10 @@ function tokensSays(p) {
     : t.lookback.together ? ` The look-back was written together with ${plural(t.lookback.together, 'other plan')}: its tokens stand here once, and are not divided.` : '';
   const gone = t.total.gone ? ` ${plural(t.total.gone, 'session')} ${t.total.gone === 1 ? 'is' : 'are'} gone.` : '';
   const missed = t.missed ? ` Of ${plural(t.missed, 'finished ticket')} no session is left.` : '';
+  const counting = t.counting ? ' The board is still counting the tokens of this computer.' : '';
   return `${capital(tokenText(t.total))} new${so(p)}.
     <table class="pp-steps"><thead><tr><th scope="col">Step</th><th scope="col">New tokens</th><th scope="col">Also from memory</th></tr></thead><tbody>${t.steps.filter((s) => s.fresh || s.memory || s.atLeast).map((s) => row(STEPS[s.step], s)).join('')}${other}</tbody></table>
-    <span class="muted">M is a million. Without the lead, who works on several plans at once.${look}${gone}${missed}</span>`;
+    <span class="muted">M is a million. Without the lead, who works on several plans at once.${look}${gone}${missed}${counting}</span>`;
 }
 
 function numbersHtml(d, p) {
@@ -160,7 +162,7 @@ function ticketsHtml(d, p) {
     ['Repair rounds', row.rounds ? (row.rounds.rounds ? `${row.rounds.atLeast ? 'at least ' : ''}${row.rounds.rounds}` : row.rounds.atLeast ? unknown : 'none') : unknown],
     ['Conflicts', count(row.conflicts)],
     ['Waited longest on', waitedText(d, row.waited)],
-    ['New tokens', row.tokens ? tokenText(row.tokens) : unknown],
+    ['New tokens', row.tokens ? capital(tokenText(row.tokens)) : row.shared ? '<span class="muted">In a session with other tickets</span>' : unknown],
   ];
   const tr = (row) => `<tr><th scope="row">${ticketLink(d, p, row.id, 'row')} ${esc(cardOf(d, row.id)?.name ?? '')}</th>${cells(row).map(([label, value]) => `<td data-label="${label}">${value}</td>`).join('')}</tr>`;
   return `<section class="pp-tickets" aria-labelledby="plan-tickets"><h3 id="plan-tickets">The ${plural(p.total, 'ticket')}</h3>

@@ -70,9 +70,20 @@ test('the address says which plan is chosen, else the first; without a plan the 
   assert.match(page(project(two)), /<h2 id="plan-name" tabindex="-1">Mails<\/h2>/);
   const chosen = page(project(two), 'phone');
   assert.match(chosen, /<h2 id="plan-name" tabindex="-1">Phone<\/h2>/);
-  assert.match(chosen, /<a id="plan-phone" href="#\/shop\/plans\?plan=phone" aria-current="true">/);
+  assert.match(chosen, /<a id="pp-pick-phone" href="#\/shop\/plans\?plan=phone" aria-current="true">/);
   assert.match(words(chosen), /Finished Mails 2 tickets, 22 June Under way Phone 1 of 2 done/);
   assert.match(words(page(project([]))), /No plan to show yet/);
   assert.match(words(page(project([], null, { numbers: null }))), /Not known\./);
   assert.match(words(page(project([], null, { numbers: null, repo: null }))), /no repository on GitHub/);
+});
+
+test('nothing counted is "not measured", a shared session and an unreadable report are said', () => {
+  const gone = { fresh: 0, memory: 0, atLeast: true, measured: false };
+  const plan = numbers({ rows: [row('1', null, { tokens: gone }), row('2', null, { shared: true })], bugs: { reports: 1, unread: true, list: [] } });
+  plan.tokens = { ...plan.tokens, counting: true, steps: [{ step: 'review', ...gone }] };
+  const text = words(page(project([plan])));
+  assert.doesNotMatch(text, /at least none/i);
+  assert.match(text, /In a session with other tickets/);
+  assert.match(text, /Bugs found None seen\. A test report can’t be read, so there can be more\./);
+  assert.match(text, /The board is still counting the tokens of this computer\./);
 });
