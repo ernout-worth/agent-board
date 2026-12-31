@@ -46,6 +46,7 @@ import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { noteChanges } from './src/changes.mjs';
+import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
@@ -73,6 +74,7 @@ if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects
 const versionHeaders = await boardVersion(here);
 
 // Read at the start and kept here after that.
+if (!demo && process.env[RECORD_ENV]) console.log(`The board keeps its record of the switches in ${recordDir()}, from ${RECORD_ENV}.`);
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });

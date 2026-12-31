@@ -8,6 +8,7 @@ import { createMerge, createSensitive, createSwitches, endMerge, readMerges, rea
 import { run, posix, SHA, ready, report, running, until, rounds, reasons } from './auto-merge-board.mjs';
 import { click, later, sleep } from './board-on-fake.mjs';
 import { removeTempDir } from './temp-dir.mjs';
+import './no-github.mjs';
 
 test('the timer merges what may merge, once, as the button does, and the ticket says that the board did it', async (t) => {
   const b = await running(t);

@@ -290,7 +290,11 @@ How it merges:
 
 Turning auto-fix off stops new requests; one that is there goes on, and the attempts still count when you turn it on again.
 
-They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the files at the start and keeps the switches itself. When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
+They are saved per project in `data/<project>/auto-merge/switch.json`. Only the page changes them: `team.mjs` has no command for it. The server reads the files at the start and keeps the switches itself.
+
+**A record of what you chose.** With every click, and every time the board turns a switch off, it also keeps what that file holds then, in your own user folder: `.agent-board/`, outside the folder of the board, one file per copy of the board and per project, with a fingerprint and the time and nothing of the project. Only the server writes it. At the start the file counts only when it is exactly what the record holds: then the switches stand as you left them. When it differs, or there is no record, or it can’t be read, both are off and the board asks you at the switches to turn them on again. That is also what happens after you moved the board to another folder or computer, or put back a backup, and once at the first start after the update that brought the record. `AGENT_BOARD_OWN_RECORD` names another folder for the records; the board then says so in its log.
+
+When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
 
 ## Who works on what
 

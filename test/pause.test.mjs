@@ -18,6 +18,7 @@ import { statusText } from '../src/team.mjs';
 import { board, later, sleep } from './board-on-fake.mjs';
 import { checks, issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
+import './no-github.mjs';
 
 const run = promisify(execFile);
 const SHA = '5'.repeat(40);

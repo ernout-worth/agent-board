@@ -1,0 +1,264 @@
+// The board's own record of its switches (AB-330): at a start an "on" counts only when the board saved exactly that.
+// Everything here is invented and stands in temporary folders: no test reads or writes in the user's own folder.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir, userInfo } from 'node:os';
+import { join, relative } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import './no-github.mjs';
+import { CANT_TELL, createSwitches, readSwitches, RECORD } from '../src/auto.mjs';
+import { ownRecord, recordDir, RECORD_ENV } from '../src/own-record.mjs';
+import { removeTempDir } from './temp-dir.mjs';
+
+const WIDE = { fix: true, merge: true, mergeAll: true };
+const AT = '2030-01-01T08:00:00.000Z';
+const readOnly = { skip: (process.platform === 'win32' || process.getuid?.() === 0) && 'a read-only folder does not stop writing here' };
+
+const inFolder = async (fn) => {
+  const root = await mkdtemp(join(tmpdir(), 'agent-board-record-'));
+  try { await fn(root); } finally { await removeTempDir(root); }
+};
+const dirOf = (root, id = 'shop') => join(root, 'data', id, 'auto-merge');
+const fileOf = (root, id) => join(dirOf(root, id), 'switch.json');
+const start = (root) => createSwitches({ root, built: WIDE, atStart: ['shop'] });
+const onOff = (view) => [view.fix.on, view.merge.on];
+const shown = (view) => ({ on: onOff(view), all: view.merge.all === true, notice: view.notice });
+/** Every record there is, whatever its name. */
+const records = async () => {
+  const found = [];
+  for (const e of await readdir(recordDir(), { recursive: true, withFileTypes: true }).catch(() => [])) if (e.isFile()) found.push(join(e.parentPath, e.name));
+  return found;
+};
+/** The record of the switches of `shop` in this copy. */
+const recordOf = async (root) => {
+  const before = new Set(await records());
+  const record = ownRecord(root);
+  await record.keep('where', RECORD, 'x');
+  const [probe] = (await records()).filter((f) => !before.has(f));
+  await record.forget('where', RECORD);
+  const text = await readFile(fileOf(root), 'utf8');
+  for (const file of await records()) if (file.startsWith(join(probe, '..')) && (await record.holds('shop', RECORD, text))) return file;
+  return null;
+};
+/** Both switches on, saved by the board itself. */
+const bothOn = async (root) => {
+  const switches = start(root);
+  await switches.set('shop', 'fix', true);
+  await switches.set('shop', 'merge', true);
+  return switches;
+};
+/**
+ * A new start: `status` says what the page then says, both before the board looked and after, and writes nothing. Gives
+ * what the page says.
+ */
+async function restarted(root) {
+  const snapshot = async () => Promise.all([...(await records()), fileOf(root)].map((f) => readFile(f, 'utf8').catch((e) => e.code)));
+  const before = await snapshot();
+  const said = shown(await readSwitches(root, 'shop', WIDE));
+  assert.deepEqual(await snapshot(), before, '`status` writes nothing');
+  const page = shown(await start(root).look('shop'));
+  assert.deepEqual(said, page);
+  assert.deepEqual(shown(await readSwitches(root, 'shop', WIDE)), page);
+  return page;
+}
+const OFF_AND_ASKS = { on: [false, false], all: false, notice: CANT_TELL };
+
+test('each of the four combinations stands after a restart as it was, twice in a row', () => inFolder(async (root) => {
+  for (const want of [[false, false], [true, false], [false, true], [true, true]]) {
+    const switches = start(root);
+    await switches.set('shop', 'fix', want[0]);
+    await switches.set('shop', 'merge', want[1]);
+    for (let n = 0; n < 2; n++) assert.deepEqual(await restarted(root), { on: want, all: false, notice: null }, String(want));
+  }
+  await start(root).setPosition('shop', 'all');
+  assert.deepEqual(await restarted(root), { on: [true, true], all: true, notice: null });
+}));
+
+test('a file that is not what the board saved last gives both off, and the sentence stays until a click', () => inFolder(async (root) => {
+  const changes = {
+    'an older file of the board': async (text, older) => older,
+    'the position of auto-merge': async (text) => text.replace('"on": true,\n    "changedAt"', '"on": true,\n    "all": true,\n    "changedAt"'),
+    'a field the board does not know': async (text) => text.replace('{', '{\n  "extra": 1,'),
+    'only white space': async (text) => `${text}\n`,
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    await start(root).set('shop', 'fix', true);
+    const older = await readFile(fileOf(root), 'utf8');
+    await bothOn(root);
+    const text = await readFile(fileOf(root), 'utf8');
+    const other = await change(text, older);
+    assert.notEqual(other, text, what);
+    await writeFile(fileOf(root), other);
+    assert.deepEqual(await restarted(root), OFF_AND_ASKS, what);
+    // Saved off, and another restart still says it: it was not read yet.
+    const saved = JSON.parse(await readFile(fileOf(root), 'utf8'));
+    assert.deepEqual([saved.fix.on, saved.merge.on], [false, false], what);
+    assert.deepEqual(await restarted(root), OFF_AND_ASKS, what);
+    const switches = start(root);
+    await switches.set('shop', 'fix', false);
+    assert.equal((await switches.look('shop')).notice, null);
+    assert.equal((await restarted(root)).notice, null);
+  }
+}));
+
+test('with the record missing, broken, of another copy or not to be read, both are off with the sentence', () => inFolder(async (root) => inFolder(async (other) => {
+  const ways = {
+    missing: (file) => rm(file),
+    broken: (file) => writeFile(file, '{ half'),
+    empty: (file) => writeFile(file, 'null'),
+    // A file without rights: not on Windows and not as root, where it can be read all the same.
+    ...(!readOnly.skip && { 'not to be read': (file) => chmod(file, 0o000) }),
+    'of another copy of the board': async (file) => {
+      // The same switches, saved by a board in another folder.
+      await mkdir(dirOf(other), { recursive: true });
+      await cp(fileOf(root), fileOf(other));
+      await ownRecord(other).keep('shop', RECORD, await readFile(fileOf(other), 'utf8'));
+      const theirs = await recordOf(other);
+      await cp(theirs, file);
+    },
+    'the board moved to another folder': async () => {},
+  };
+  for (const [what, spoil] of Object.entries(ways)) {
+    await rm(recordDir(), { recursive: true, force: true });
+    await rm(join(root, 'data'), { recursive: true, force: true });
+    await bothOn(root);
+    const file = await recordOf(root);
+    assert.ok(file, what);
+    await spoil(file);
+    let at = root;
+    if (what === 'the board moved to another folder') {
+      at = join(other, 'moved');
+      await cp(join(root, 'data'), join(at, 'data'), { recursive: true });
+    }
+    assert.deepEqual(await restarted(at), OFF_AND_ASKS, what);
+  }
+})));
+
+test('both off already: nothing is said, with or without a record', () => inFolder(async (root) => {
+  await mkdir(dirOf(root), { recursive: true });
+  await writeFile(fileOf(root), JSON.stringify({ fix: { on: false, changedAt: AT }, merge: { on: false, changedAt: AT }, extra: true }));
+  assert.deepEqual(await restarted(root), { on: [false, false], all: false, notice: null });
+}));
+
+test('the record holds a fingerprint and a time, and no name and no path', () => inFolder(async (root) => {
+  await rm(recordDir(), { recursive: true, force: true });
+  await bothOn(root);
+  const [file, ...more] = await records();
+  assert.deepEqual(more, []);
+  assert.match(relative(recordDir(), file).replaceAll('\\', '/'), /^[0-9a-f]{64}\/[0-9a-f]{64}\.json$/);
+  const value = JSON.parse(await readFile(file, 'utf8'));
+  assert.deepEqual(Object.keys(value), ['fingerprint', 'at']);
+  assert.match(value.fingerprint, /^[0-9a-f]{64}$/);
+  assert.ok(!Number.isNaN(Date.parse(value.at)));
+}));
+
+test('a project that was removed and added again starts with both off, also after a restart', () => inFolder(async (root) => {
+  const switches = await bothOn(root);
+  const older = await readFile(fileOf(root), 'utf8');
+  await switches.leave('shop');
+  assert.deepEqual(await restarted(root), { on: [false, false], all: false, notice: null });
+  // Nor does the file from before turn them on again.
+  await writeFile(fileOf(root), older);
+  assert.deepEqual(await restarted(root), OFF_AND_ASKS);
+}));
+
+/* ---------- saving that fails halfway: off is what remains ---------- */
+
+/** Saving with the file, the record or both not to be written. */
+async function failing(root, which, fn) {
+  const dirs = { file: [dirOf(root)], record: [join((await recordOf(root)), '..')] }[which];
+  for (const d of dirs) await chmod(d, 0o500);
+  try {
+    await fn();
+  } finally {
+    for (const d of dirs) await chmod(d, 0o700);
+  }
+}
+
+test('"on" counts only when the file and the record are both saved', readOnly, () => inFolder(async (root) => {
+  for (const which of ['file', 'record']) {
+    await rm(join(root, 'data'), { recursive: true, force: true });
+    const switches = start(root);
+    await switches.set('shop', 'fix', true);
+    await failing(root, which, async () => {
+      await assert.rejects(switches.set('shop', 'merge', true), /Auto-merge stays off: it could not be saved \(EACCES\)/);
+      assert.deepEqual(onOff(await switches.look('shop')), [true, false], which);
+    });
+    assert.deepEqual(await restarted(root), { on: [true, false], all: false, notice: null }, which);
+  }
+}));
+
+test('"off" counts at once, and no restart turns it on again', readOnly, () => inFolder(async (root) => {
+  for (const which of ['file', 'record']) {
+    await rm(join(root, 'data'), { recursive: true, force: true });
+    const switches = await bothOn(root);
+    const older = await readFile(fileOf(root), 'utf8');
+    await failing(root, which, async () => {
+      // The record can't be taken away in a folder that can't be written, so only the file case takes it first.
+      await assert.rejects(switches.set('shop', 'merge', false), /Auto-merge is off now, but that could not be saved/);
+      assert.equal((await switches.look('shop')).merge.on, false, which);
+    });
+    const after = shown(await start(root).look('shop'));
+    assert.equal(after.on[1], false, which);
+    // And the file from before does not come back to life.
+    await writeFile(fileOf(root), older);
+    if (which === 'file') assert.deepEqual(await restarted(root), OFF_AND_ASKS);
+  }
+}));
+
+test('a stop between the file and the record leaves off, for "on" and for "off"', () => inFolder(async (root) => {
+  // What a board that stopped halfway leaves: the new file, and the record of before (for "on") or none (for "off").
+  for (const to of [true, false]) {
+    await rm(join(root, 'data'), { recursive: true, force: true });
+    const switches = start(root);
+    await switches.set('shop', 'fix', true);
+    await switches.set('shop', 'merge', !to);
+    const file = await recordOf(root);
+    const before = await readFile(file, 'utf8');
+    await switches.set('shop', 'merge', to);
+    if (to) await writeFile(file, before);
+    else await rm(file);
+    assert.deepEqual(await restarted(root), OFF_AND_ASKS, String(to));
+  }
+}));
+
+test('a narrower choice takes the record away before it writes the file', readOnly, () => inFolder(async (root) => {
+  const switches = await bothOn(root);
+  const file = await recordOf(root);
+  await chmod(dirOf(root), 0o500);
+  try {
+    await assert.rejects(switches.set('shop', 'fix', false), /After a restart both may be off\./);
+    await assert.rejects(readFile(file), { code: 'ENOENT' });
+  } finally {
+    await chmod(dirOf(root), 0o700);
+  }
+}));
+
+/* ---------- not in the user's folder ---------- */
+
+test('no test reads or writes the record in the user’s own folder, and the demo writes none at all', () => inFolder(async (root) => {
+  assert.ok(process.env[RECORD_ENV], 'test/no-github.mjs sets it');
+  for (const home of [homedir(), userInfo().homedir]) assert.ok(!recordDir().startsWith(join(home, '.agent-board')));
+  await rm(recordDir(), { recursive: true, force: true });
+  const demo = createSwitches({ root, demo: true });
+  await demo.set('shop', 'fix', true);
+  await demo.look('shop');
+  await demo.leave('shop');
+  assert.deepEqual(await records(), []);
+  // A program a test starts inherits the folder.
+  const said = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `import { recordDir } from ${JSON.stringify(new URL('../src/own-record.mjs', import.meta.url).href)}; process.stdout.write(recordDir());`], { env: { ...process.env } });
+  assert.equal(said.stdout, recordDir());
+  assert.equal(recordDir({}), join(homedir(), '.agent-board'));
+}));
+
+test('every test file that keeps switches loads the guard', async () => {
+  const here = fileURLToPath(new URL('.', import.meta.url));
+  for (const name of await readdir(here)) {
+    if (!name.endsWith('.test.mjs')) continue;
+    const text = await readFile(join(here, name), 'utf8');
+    if (/createSwitches|readSwitches/.test(text)) assert.match(text, /no-github\.mjs/, name);
+  }
+});
