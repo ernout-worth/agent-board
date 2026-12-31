@@ -19,6 +19,8 @@ if (!process.env.AGENT_BOARD_GH_GUARD) {
   chmodSync(join(dir, 'gh'), 0o755);
   mkdirSync(join(dir, 'no-chats'));
   process.env.AGENT_BOARD_SESSIONS = join(dir, 'no-chats');
+  // Where Claude Code keeps whole conversations: a folder that is not there.
+  process.env.CLAUDE_CONFIG_DIR = join(dir, 'no-claude');
   Object.assign(process.env, { AGENT_BOARD_GH_GUARD: dir, PATH: `${dir}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'signed-out'), GH_TOKEN: 'invented' });
   delete process.env.GITHUB_TOKEN;
   process.on('exit', () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
