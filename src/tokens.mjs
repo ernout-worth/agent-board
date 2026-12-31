@@ -12,7 +12,7 @@ import { saveJson } from './store.mjs';
 
 const TEN = 10 * 60_000;
 const FORM = 1;
-/** Read at once; after each piece the server can do something else. */
+/** Read at once. Between two pieces the server answers a page. */
 const PIECE = 256 * 1024;
 /** A longer line is skipped, and counted as one that can't be read. The longest real ones are a few megabytes. */
 const MAX_LINE = 64 * 1024 * 1024;
@@ -20,7 +20,6 @@ const MAX_LINE = 64 * 1024 * 1024;
 const ID = /^[\w-]{1,128}$/;
 const NEWLINE = 10;
 
-const breathe = () => new Promise((go) => setImmediate(go));
 const gone = (e) => e.code === 'ENOENT' || e.code === 'ENOTDIR';
 const amount = (n) => (n == null ? 0 : Number.isSafeInteger(n) && n >= 0 ? n : NaN);
 
@@ -44,7 +43,7 @@ function answerIn(line) {
 const blank = () => ({ read: 0, broken: 0, answers: new Map() });
 
 /** Opens a plain file inside `root`, or gives null. Never through a link, and never waiting on a pipe. */
-async function openPlain(path, root) {
+export async function openPlain(path, root) {
   if (!(await lstat(path)).isFile() || !(await realpath(path)).startsWith((await realpath(root)) + sep)) return null;
   const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   if ((await handle.stat()).isFile()) return handle;
@@ -53,16 +52,14 @@ async function openPlain(path, root) {
 }
 
 /**
- * Reads on in a transcript from where `known` stopped, and gives what is known of it then; `known` itself stays as it is. An
+ * Reads on in a transcript from where `known` stopped, and gives what is known of it then. An
  * answer from before `since` is a copy. A line without its end waits for the next time.
  */
-async function readOn(handle, known, { since, stopped }) {
-  const { size } = await handle.stat();
+async function readOn(handle, known, { since, stopped, longest }) {
   const before = Buffer.alloc(1);
   if (known.read) await handle.read(before, 0, 1, known.read - 1);
-  // Shorter than it was, or another file: from the start.
-  const goesOn = known.read === 0 || (size >= known.read && before[0] === NEWLINE);
-  const part = goesOn ? { ...known, answers: new Map(known.answers) } : blank();
+  // No end of a line where the reading stopped: it is shorter than it was, or another file. Then from the start.
+  const part = known.read === 0 || before[0] === NEWLINE ? { ...known } : blank();
   const take = (line) => {
     if (!line.trim()) return;
     const answer = answerIn(line);
@@ -84,17 +81,16 @@ async function readOn(handle, known, { since, stopped }) {
     const got = piece.subarray(0, bytesRead);
     let from = 0;
     for (let end; (end = got.indexOf(NEWLINE, from)) >= 0; from = end + 1) {
-      if (length > MAX_LINE) part.broken++;
+      if (length > longest) part.broken++;
       else take(Buffer.concat([...rest, got.subarray(from, end)]).toString('utf8'));
       rest = [];
       length = 0;
       part.read = at + end + 1;
     }
     length += bytesRead - from;
-    if (length > MAX_LINE) rest = [];
+    if (length > longest) rest = [];
     else if (from < bytesRead) rest.push(Buffer.from(got.subarray(from)));
     at += bytesRead;
-    await breathe();
   }
 }
 
@@ -112,7 +108,7 @@ async function entriesOf(dir, odd) {
 /** Where the transcripts are: `files` and `folders`, each a Map from the id of a transcript to its paths. */
 async function transcriptsIn(root, odd) {
   const [files, folders] = [new Map(), new Map()];
-  const add = (map, id, path) => ID.test(id) && map.set(id, [...(map.get(id) ?? []), path]);
+  const add = (map, id, path) => map.set(id, [...(map.get(id) ?? []), path]);
   for (const folder of await entriesOf(root, odd)) {
     if (!folder.isDirectory()) continue;
     for (const e of await entriesOf(join(root, folder.name), odd)) {
@@ -160,7 +156,7 @@ function tensOf(parts) {
   for (const { answers: own } of parts.values()) {
     for (const [id, [ten, fresh, memory]] of own) {
       const was = answers.get(id) ?? [ten, 0, 0];
-      answers.set(id, [Math.min(was[0], ten), Math.max(was[1], fresh), Math.max(was[2], memory)]);
+      answers.set(id, [was[0], Math.max(was[1], fresh), Math.max(was[2], memory)]);
     }
   }
   const tens = new Map();
@@ -184,10 +180,10 @@ async function readKept(file) {
 }
 
 /**
- * Counts for the server. `root` is the board's folder; `transcripts` and `sessions` are there for the tests. `log` gets lines that
+ * Counts for the server. `root` is the board's folder; `transcripts`, `sessions` and `longest` (a line) are there for the tests. `log` gets lines that
  * name a session by its id and say how many, never what.
  */
-export function createTokenCounter({ root, now = Date.now, log = console.error, transcripts = claudeProjects, sessions = readAllSessions }) {
+export function createTokenCounter({ root, now = Date.now, log = console.error, transcripts = claudeProjects, sessions = readAllSessions, longest = MAX_LINE }) {
   const seen = new Map(); // session id -> what its files looked like when it was counted
   const said = new Set();
   let stopped = false;
@@ -222,7 +218,7 @@ export function createTokenCounter({ root, now = Date.now, log = console.error, 
       let handle = null;
       try {
         handle = await openPlain(path, folder);
-        const part = handle && (await readOn(handle, parts.get(name) ?? blank(), { since: s.createdAt, stopped: () => stopped }));
+        const part = handle && (await readOn(handle, parts.get(name) ?? blank(), { since: s.createdAt, stopped: () => stopped, longest }));
         if (stopped) return false;
         if (part) parts.set(name, part);
         else whole = false;
@@ -298,7 +294,6 @@ export function createTokenCounter({ root, now = Date.now, log = console.error, 
         unread.set(home, unread.get(home) + 1);
         once(`Tokens: session ${session.id} could not be counted (${e.code ?? e.name}).`);
       }
-      await breathe();
     }
     if (stopped) return;
     for (const [id, n] of unread) await status(id, { counting: false, at: new Date(now()).toISOString(), ...(n && { unread: n }) });

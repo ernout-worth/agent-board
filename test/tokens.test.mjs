@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { claudeProjects } from '../src/local.mjs';
 import { createRecorder } from '../src/recorder.mjs';
-import { createTokenCounter } from '../src/tokens.mjs';
+import { createTokenCounter, openPlain } from '../src/tokens.mjs';
 import { board } from './board-on-fake.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -69,10 +69,19 @@ test('a copy from before the session was made does not count, a moved transcript
   await utimes(p.file('two/cli-a.jsonl'), young, young);
   // From before the session began again. The answer that both have counts once.
   await p.write('one/cli-before.jsonl', answer('msg_1', 0, [1, 0, 0, 0]) + answer('msg_0', 0, [40, 0, 0, 0]));
+  await appendFile(p.file('two/cli-a.jsonl'), answer('msg_0', 12, [40, 0, 0, 0]));
+  await utimes(p.file('two/cli-a.jsonl'), young, young);
+  // The other way round: the newest is in the folder that comes first.
+  await p.session('b');
+  await p.write('one/cli-b.jsonl', answer('msg_5', 0, [5, 0, 0, 0]));
+  await p.write('two/cli-b.jsonl', answer('msg_6', 0, [6, 0, 0, 0]));
+  await utimes(p.file('one/cli-b.jsonl'), young, young);
+  await utimes(p.file('two/cli-b.jsonl'), old, old);
   await p.write('one/cli-a/subagents/agent-1.jsonl', answer('msg_3', 2, [100, 0, 0, 0]));
   await p.write('one/cli-a/subagents/deeper/agent-2.jsonl', answer('msg_4', 2, [1000, 0, 0, 0]));
   await p.count();
   assert.deepEqual((await p.kept('a')).tens, { [at(0)]: [1143, 0] });
+  assert.deepEqual((await p.kept('b')).tens, { [at(0)]: [5, 0] });
 });
 
 test('reading in parts gives the same as at once, half a last line waits, and a shorter file is counted again', async (t) => {
@@ -103,6 +112,44 @@ test('reading in parts gives the same as at once, half a last line waits, and a 
   assert.deepEqual((await p.kept('parts')).tens, { [at(0)]: [8, 0] });
 });
 
+test('what was read is not read again', async (t) => {
+  const p = await place(t);
+  await p.session('a');
+  const first = answer('msg_1', 1, [1, 0, 0, 0]);
+  await p.write('one/cli-a.jsonl', first);
+  await p.count();
+  // The same length, so only who reads from the start sees it.
+  await p.write('one/cli-a.jsonl', first.replace('"input_tokens":1', '"input_tokens":9') + answer('msg_2', 1, [2, 0, 0, 0]));
+  await p.count();
+  assert.deepEqual((await p.kept('a')).tens, { [at(0)]: [3, 0] });
+});
+
+test('a line that is far too long is skipped and counted, once it has ended', async (t) => {
+  const p = await place(t);
+  await p.session('a');
+  const counter = p.start({ longest: 300_000 });
+  const long = `{"text":"${'x'.repeat(900_000)}"}`;
+  await p.write('one/cli-a.jsonl', answer('msg_1', 1, [1, 0, 0, 0]) + long);
+  await p.count(counter);
+  assert.deepEqual([(await p.kept('a')).broken, (await p.kept('a')).tens], [undefined, { [at(0)]: [1, 0] }]);
+  await appendFile(p.file('one/cli-a.jsonl'), `\n${answer('msg_2', 1, [2, 0, 0, 0])}`);
+  await p.count(counter);
+  assert.deepEqual([(await p.kept('a')).broken, (await p.kept('a')).tens], [1, { [at(0)]: [3, 0] }]);
+});
+
+test('only a plain file inside the folder is opened, also when a link was put there just now', async (t) => {
+  const p = await place(t);
+  await p.write('one/fine.jsonl', 'x');
+  await mkdir(join(p.dir, 'far'));
+  await writeFile(join(p.dir, 'far', 'x.jsonl'), 'x');
+  await symlink(join(p.dir, 'far'), p.file('linked'));
+  await symlink(p.file('one/fine.jsonl'), p.file('one/link.jsonl'));
+  for (const path of ['linked/x.jsonl', 'one/link.jsonl', 'one']) assert.equal(await openPlain(p.file(path), claudeProjects()), null, path);
+  const handle = await openPlain(p.file('one/fine.jsonl'), claudeProjects());
+  assert.ok(handle);
+  await handle.close();
+});
+
 test('a line longer than what is read at once is read whole', async (t) => {
   const p = await place(t);
   await p.session('a');
@@ -129,6 +176,10 @@ test('a line that can’t be read is skipped and counted, and nothing of what it
   const kept = await p.kept('a');
   assert.deepEqual([kept.broken, kept.tens], [5, { [at(0)]: [4021, 300] }]);
   assert.deepEqual(p.log, ['Tokens: 5 lines of session local_a can’t be read, so they are not counted.']);
+  // It grew, and the same lines are still wrong: said once.
+  await appendFile(p.file('one/cli-a.jsonl'), user(2));
+  await p.count();
+  assert.equal(p.log.length, 1);
   assert.doesNotMatch((await p.data()) + p.log.join('\n'), new RegExp(SECRET));
 });
 
@@ -183,7 +234,7 @@ test('a transcript that goes away keeps its numbers, and one that was never coun
   const before = await p.kept('a');
   assert.deepEqual([before.tens, before.gone, before.missing], [{ [at(0)]: [4021, 300] }, undefined, 1]);
   assert.deepEqual([(await p.kept('b')).gone, (await p.kept('b')).tens], [true, {}]);
-  await rm(p.file('one'), { recursive: true });
+  await rename(p.file('one'), join(p.dir, 'away'));
   await p.count();
   await p.count(p.start());
   assert.deepEqual(await p.kept('a'), before);
@@ -203,7 +254,7 @@ test('what can’t be opened is not called gone, and the numbers say that someth
   await chmod(p.file('two'), 0);
   await p.count();
   await chmod(p.file('two'), 0o755);
-  for (const id of ['file', 'folder']) assert.deepEqual([id, (await p.kept(id)).gone, (await p.kept(id)).unread], [id, undefined, true]);
+  for (const id of ['file', 'folder']) assert.deepEqual([id, (await p.kept(id)).gone, (await p.kept(id)).missing, (await p.kept(id)).unread], [id, undefined, undefined, true]);
   assert.equal((await p.kept('fine')).unread, undefined);
   assert.deepEqual(await p.status(), { counting: false, at: at(0), unread: 2 });
   assert.deepEqual(p.log, ['Tokens: a transcript of session local_file can’t be read (EACCES).']);
@@ -241,13 +292,19 @@ test('a session counts in the project it works in, and a chat of the lead whole 
   // As many here as there, and it runs in neither: it stays. Then most run in the shop, and its transcript is gone by now.
   await p.session('lead', { cwd: join(p.dir, 'elsewhere') });
   await p.session('b', by);
+  await appendFile(p.file('one/cli-lead.jsonl'), answer('msg_2', 1, [1, 0, 0, 0]));
   await p.count();
-  assert.ok(await p.kept('lead', 'blog'));
+  assert.deepEqual((await p.kept('lead', 'blog')).tens, { [at(0)]: [4022, 300] });
   await p.session('c', by);
   await rm(p.file('one/cli-lead.jsonl'));
   await p.count();
   assert.equal(await p.kept('lead', 'blog'), null);
-  assert.deepEqual((await p.kept('lead')).tens, { [at(0)]: [4021, 300] });
+  const lead = await p.kept('lead');
+  assert.deepEqual(lead.tens, { [at(0)]: [4022, 300] });
+  // Stopped between writing it here and taking it away there: the next count does that.
+  await writeFile(join(p.dir, 'data', 'blog', 'numbers', 'sessions', 'local_lead.json'), JSON.stringify(lead));
+  await p.count();
+  assert.deepEqual([await p.kept('lead', 'blog'), await p.kept('lead')], [null, lead]);
 });
 
 test('the first time the numbers say that it is still counting, and what did not change is not read again', async (t) => {
@@ -255,7 +312,6 @@ test('the first time the numbers say that it is still counting, and what did not
   await p.session('a');
   await p.write('one/cli-a.jsonl', answer('msg_1', 1));
   let during;
-  const { readAllSessions } = await import('../src/local.mjs');
   const counter = p.start({ transcripts: () => ((during = p.status()), claudeProjects()) });
   await p.count(counter);
   assert.deepEqual(await during, { counting: true });
@@ -264,9 +320,10 @@ test('the first time the numbers say that it is still counting, and what did not
   await p.count(counter);
   assert.deepEqual(await during, { counting: false, at: at(0) });
   assert.equal(await p.kept('a'), null, 'the same files: nothing was read or written');
-  // Without any session nothing is known, so nothing is written either.
+  // Without any session that could be read nothing is known, so nothing is written either.
+  await rename(join(p.dir, 'data'), join(p.dir, 'data-before'));
   await p.count(p.start({ sessions: async () => ({ all: [null] }) }));
-  assert.equal((await readAllSessions()).all.length, 1);
+  assert.ok(!(await readdir(p.dir)).includes('data'));
 });
 
 test('what the board kept and can’t be read stays as it is', async (t) => {
@@ -275,7 +332,8 @@ test('what the board kept and can’t be read stays as it is', async (t) => {
   await p.write('one/cli-a.jsonl', answer('msg_1', 1));
   await p.count();
   const file = join(p.dir, 'data', 'shop', 'numbers', 'sessions', 'local_a.json');
-  for (const text of ['{"half', '{"form":9}', 'null']) {
+  const later = JSON.stringify({ ...(await p.kept('a')), form: 9 });
+  for (const text of ['{"half', '{"form":1}', later, 'null']) {
     await writeFile(file, text);
     await p.count(p.start());
     assert.equal(await readFile(file, 'utf8'), text);
@@ -293,6 +351,30 @@ test('a counter that is stopped writes nothing more', async (t) => {
   await p.count(counter);
   assert.equal(await p.kept('a'), null);
   assert.deepEqual(await p.status(), { counting: true });
+});
+
+test('stopped halfway a session, the board writes nothing of it, nothing of the next and not that it is done', async (t) => {
+  const p = await place(t);
+  await p.write('one/cli-a.jsonl', answer('msg_1', 1));
+  let asked = 0;
+  const counter = p.start({ sessions: async () => ({ all: [
+    // The newest goes first, whatever the order.
+    { id: 'local_b', title: 'b', cwd: join(p.dir, 'shop'), originCwd: '', lastActivityAt: 1, createdAt: MADE, work: { transcripts: [] } },
+    // The time it was made is asked last right before its transcript is read.
+    { id: 'local_a', title: 'a', cwd: join(p.dir, 'shop'), originCwd: '', lastActivityAt: 2, work: { transcripts: ['cli-a'] }, get createdAt() { if (++asked === 2) counter.stop(); return MADE; } },
+  ] }) });
+  await p.count(counter);
+  assert.equal(asked, 2);
+  assert.deepEqual([await p.kept('a'), await p.kept('b'), await p.status()], [null, null, { counting: true }]);
+});
+
+test('a session that can’t be counted holds up no other, and its error is not quoted', async (t) => {
+  const p = await place(t);
+  await p.write('one/cli-b.jsonl', answer('msg_1', 1));
+  const one = (id, at) => ({ id, title: id, cwd: join(p.dir, 'shop'), originCwd: '', lastActivityAt: at, createdAt: MADE });
+  await p.count(p.start({ sessions: async () => ({ all: [{ ...one('local_a', 2), work: { get transcripts() { throw new TypeError(SECRET); } } }, { ...one('local_b', 1), work: { transcripts: ['cli-b'] } }] }) }));
+  assert.deepEqual((await p.kept('b')).tens, { [at(0)]: [4021, 300] });
+  assert.deepEqual([p.log, (await p.status()).unread], [['Tokens: session local_a could not be counted (TypeError).'], 1]);
 });
 
 test('the recorder counts after its round, every ten minutes, waits for nothing and never says what went wrong in words', async () => {
