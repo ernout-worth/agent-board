@@ -95,3 +95,26 @@ test('with the keyboard only: two stars are heard as "2 stars", and the row move
   await expect(page.locator('.in-rated .in-row').filter({ hasText: name })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
+
+test('"Add to the list" that fails after you went on says so there, and its link opens the text again', async ({ page }) => {
+  let fail;
+  await page.route('**/api/projects/demo/ideas', async (route) => {
+    await new Promise((resolve) => (fail = resolve));
+    await route.fulfill({ status: 409, body: 'GitHub did not answer.' });
+  });
+  await page.goto('/#/demo/feedback');
+  await page.locator('#input-add').click();
+  await page.locator('#add-text').fill('The invented mail is late');
+  await page.locator('#add-send').click();
+  await expect.poll(() => typeof fail).toBe('function');
+  await page.evaluate(() => (location.hash = '#/demo/home'));
+  await expect(page.locator('#add')).toBeHidden();
+  fail();
+  const line = page.locator('#add-failed').getByRole('alert');
+  await expect(line).toContainText('“The invented mail is late” was not added to Demo. GitHub did not answer.');
+  await line.getByRole('link', { name: 'Open it on Input' }).click();
+  await expect(page.locator('#add')).toBeVisible();
+  await expect(page.locator('#add-text')).toHaveValue('The invented mail is late');
+  await expect(page.locator('#add-text')).toBeFocused();
+  await expect(line).toHaveCount(0);
+});

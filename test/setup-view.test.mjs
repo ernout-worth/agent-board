@@ -211,12 +211,13 @@ test('a click sends the value, keeps you on the row, opens the fold it moves to 
   globalThis.fetch = async (url, options) => (happened.push(`${options.method} ${url} ${options.body}`), answer);
   const press = async (does, point) => {
     const row = { focus: () => happened.push(`focus ${point}`) };
-    const button = { dataset: { setupDo: does, point }, closest: () => row };
+    const button = { dataset: { setupDo: does, point }, closest: (s) => (s === 'li' ? row : null) };
     for (const f of listeners) f({ target: { closest: (s) => (s === '[data-setup-do]' ? button : null) } });
     await new Promise((r) => setTimeout(r, 10));
   };
   await press('no', 'language');
-  assert.deepEqual(happened, ['focus language', 'POST /api/projects/shop/setup/language {"do":"no"}', 'load']);
+  // Drawn at the click, with the row saying it is on its way, and again after it.
+  assert.deepEqual(happened, ['focus language', 'render', 'POST /api/projects/shop/setup/language {"do":"no"}', 'load', 'render']);
   assert.equal(element('said').textContent, 'Language: not needed.');
   assert.equal(JSON.parse(stored['lanes:shop'])['home/setup-off'], true);
 

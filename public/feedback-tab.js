@@ -1,24 +1,26 @@
 // The screen Input: accept, reject, make a ticket and give stars, the filters, and the panel "Add". What it draws is in input.js.
 import { partChosen } from './docs-tab.js';
 import { addHtml, inputHtml, SHOWN } from './input.js';
+import { esc } from './markdown.js';
 import { mapWithModules } from './parts.js';
 import { $, ago, href, ic, keeps, load, render, route, state } from './shared.js';
 
-// The report that is being rejected, with the reason typed so far.
-let fbDraft = { rejecting: null, reason: '', error: null, busy: false };
+// Per project: the report that is being rejected with the reason typed so far, and what a click could not do.
+const fbDrafts = new Map();
+const noDraft = () => ({ rejecting: null, reason: '', error: null, notice: null, busy: false });
+const fbOf = (project) => fbDrafts.get(project) ?? fbDrafts.set(project, noDraft()).get(project);
 // What is typed in the panel "Add", per project. Cancel, Escape and "Add to the list" let it go; going to another page only closes the panel.
 const drafts = new Map();
 let adding = null; // the project whose panel is open
+let shownAt = null; // the address at which the panel was opened by itself
 // What the bar shows, per project, as long as the page is, and what was said after something was added.
 const shownOf = new Map();
 const shownFor = (project) => shownOf.get(project) ?? shownOf.set(project, { kind: '', more: new Set(), unfolded: new Set(), notice: null }).get(project);
 const holds = (x) => x.busy || x.text.trim() || x.part || x.stars || x.kind !== 'idea';
-keeps(() => Boolean(fbDraft.busy || fbDraft.reason.trim() || [...drafts.values()].some(holds)));
+keeps(() => [...fbDrafts.values()].some((x) => x.busy || x.reason.trim()) || [...drafts.values()].some(holds));
 export const drawFeedback = (d, r) => {
   const { kind, more, unfolded, notice } = shownFor(d.id);
-  // Stars that were not saved are said in their own project only: "Try again" writes to the project on screen.
-  const fb = fbDraft.of && fbDraft.of !== d.id ? { ...fbDraft, notice: null } : fbDraft;
-  return inputHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, ago, fb, kind, more, unfolded, notice, part: partChosen(d.id) });
+  return inputHtml(d, r, d.feedback, route().item, Object.fromEntries(d.columns.map((c) => [c.id, c.title])), { ic, href, ago, fb: fbOf(d.id), kind, more, unfolded, notice, part: partChosen(d.id) });
 };
 
 const modules = () => mapWithModules(state.data?.map?.text)?.modules ?? [];
@@ -31,10 +33,39 @@ function openAdd() {
   adding = state.data.id;
   if (!drafts.has(adding)) drafts.set(adding, { kind: 'idea', text: '', part: '', stars: 0, busy: false, error: null });
   shownFor(adding).notice = null;
+  const draft = drafts.get(adding);
+  // You see the failure here, so the line about it goes.
+  const failed = draft.away;
+  draft.away = false;
+  drawAway();
   drawAdd();
   $('add').showModal();
-  $(`add-kind-${drafts.get(adding).kind}`)?.focus();
+  $(failed ? 'add-text' : `add-kind-${draft.kind}`)?.focus();
   render();
+}
+
+let awayHtml = '';
+/**
+ * What could not be added while you were on another page: a line above the page you are on, until Input has shown it.
+ * Written only when it changed, so a screen reader hears it once. Of a project that left the board nothing is said.
+ */
+export function drawAway() {
+  const lines = [...drafts].filter(([, x]) => x.away).map(([project, x]) => {
+    const name = state.projects.find((p) => p.id === project)?.name;
+    if (!name) return '';
+    const what = x.text.trim().replace(/\s+/g, ' ');
+    const short = `“${what.length > 60 ? `${what.slice(0, 60)}…` : what}”`;
+    return `<p class="notice" role="alert">${esc(x.unknown ? `It is not known whether ${short} was added to ${name}.` : `${short} was not added to ${name}.`)} ${esc(x.error)} <a href="${esc(href({ project, view: 'feedback' }))}">Open it on Input</a></p>`;
+  });
+  const html = lines.join('');
+  if (html !== awayHtml) $('add-failed').innerHTML = awayHtml = html;
+}
+
+/** Input of `project` is on screen: it opens the text again that could not be added while you were away. */
+export function inputShown(project) {
+  if (!drafts.get(project)?.away || ['add', 'panel', 'setup'].some((id) => $(id).open)) return;
+  openAdd();
+  shownAt = location.hash;
 }
 
 /** Closes the panel. `keep`: what is typed stays for the next time. The keyboard goes back to "Add". */
@@ -70,6 +101,11 @@ async function send() {
       // A second Escape closes a dialog, whatever the page says, so it is opened again: the failure must be seen.
       if (!$('add').open) $('add').showModal();
       drawAdd('add-text');
+    } else {
+      // You left the page while it was on its way.
+      draft.away = true;
+      drawAway();
+      if (route().view === 'feedback' && state.data?.id === route().project) inputShown(route().project);
     }
     return;
   }
@@ -94,39 +130,43 @@ function backTo(n, was) {
 
 /** Accept, reject, make a ticket of, or give stars to report `n`. The server checks everything again on fresh GitHub data. */
 async function feedbackAct(n, path, body, focus) {
-  if (fbDraft.busy) return;
+  const project = state.data.id;
+  let fb = fbOf(project);
+  if (fb.busy) return;
   const was = placeOf(n);
   const control = document.activeElement?.id;
-  const project = state.data.id;
   let refused = false;
   // Stars leave a rejection you are typing on another row as it is.
   const stars = 'stars' in body;
-  fbDraft.busy = true;
-  fbDraft.error = null;
-  fbDraft.notice = null;
-  delete fbDraft.retry;
-  delete fbDraft.of;
+  fb.busy = true;
+  fb.error = null;
+  fb.notice = null;
+  delete fb.retry;
   render();
   try {
     const res = await fetch(`/api/projects/${project}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) throw new Error(await res.text());
     $('said').textContent = (await res.json()).message;
-    if (stars) fbDraft.busy = false;
-    else fbDraft = { rejecting: null, reason: '', error: null, notice: null, busy: false };
+    if (stars) fb.busy = false;
+    else fbDrafts.set(project, noDraft());
   } catch (e) {
     refused = true;
-    fbDraft.busy = false;
+    // Reject or Cancel pressed while this was on its way made a new draft: the failure goes in that one.
+    fb = fbOf(project);
+    fb.busy = false;
     const msg = e instanceof TypeError ? 'The board’s server did not answer. Reload the page to see whether it went through.' : e.message;
-    if (stars) Object.assign(fbDraft, { notice: e instanceof TypeError ? msg : `The stars were not saved: ${msg}`, at: n, retry: body.stars, of: project });
-    else if (fbDraft.rejecting != null) fbDraft.error = msg;
-    else Object.assign(fbDraft, { notice: msg, at: n });
+    if (stars) Object.assign(fb, { notice: e instanceof TypeError ? msg : `The stars were not saved: ${msg}`, at: n, retry: body.stars });
+    else if (fb.rejecting === n) fb.error = msg;
+    else Object.assign(fb, { notice: msg, at: n });
   }
   await load();
   render();
+  // You are on another project by now: the keyboard is not moved there.
+  if (state.data?.id !== project) return;
   if (focus) {
     // The row moved to another group, maybe behind "Show more": show it, so the keyboard stays on it.
     if (stars && !$('view').querySelector(focus)) {
-      for (const group of ['unrated', 'rated']) shownFor(state.data.id).more.add(group);
+      for (const group of ['unrated', 'rated']) shownFor(project).more.add(group);
       render();
     }
     // Not when you went on to something else while it was saved, such as the reason on another row.
@@ -194,7 +234,7 @@ $('view').addEventListener('click', (e) => {
     const act = fb.dataset.fb;
     if (act === 'accept' || act === 'ticket') return feedbackAct(n, `feedback/${n}/${act}`, {});
     if (act === 'reject' || act === 'cancel') {
-      fbDraft = { rejecting: act === 'reject' ? n : null, reason: '', error: null, notice: null, busy: false };
+      fbDrafts.set(state.data.id, { ...noDraft(), rejecting: act === 'reject' ? n : null });
       render();
       return $('view').querySelector(act === 'reject' ? '#fb-reason' : `#input-reject-${n}`)?.focus();
     }
@@ -204,8 +244,9 @@ $('view').addEventListener('submit', (e) => {
   const form = e.target.closest('[data-fb-form]');
   if (!form) return;
   e.preventDefault();
-  fbDraft.reason = form.elements.reason.value;
-  feedbackAct(Number(form.dataset.fbForm), `feedback/${form.dataset.fbForm}/reject`, { reason: fbDraft.reason });
+  const fb = fbOf(state.data.id);
+  fb.reason = form.elements.reason.value;
+  feedbackAct(Number(form.dataset.fbForm), `feedback/${form.dataset.fbForm}/reject`, { reason: fb.reason });
 });
 // Which folded groups are open. "toggle" does not bubble, so it is caught on its way down.
 $('view').addEventListener('toggle', (e) => {
@@ -213,7 +254,7 @@ $('view').addEventListener('toggle', (e) => {
   if (id) shownFor(state.data.id).unfolded[e.target.open ? 'add' : 'delete'](id);
 }, true);
 $('view').addEventListener('input', (e) => {
-  if (e.target.id === 'fb-reason') fbDraft.reason = e.target.value;
+  if (e.target.id === 'fb-reason') fbOf(state.data.id).reason = e.target.value;
 });
 
 $('add').addEventListener('click', (e) => {
@@ -245,4 +286,5 @@ $('add').addEventListener('cancel', (e) => {
   if (!drafts.get(adding)?.busy) closeAdd();
 });
 // Back and forward in the browser: the panel belongs to the page it was opened on.
-globalThis.addEventListener?.('hashchange', () => adding && closeAdd({ keep: true }));
+// A click on a link draws the page before this is said, so the panel that this drawing opened stays.
+globalThis.addEventListener?.('hashchange', () => adding && location.hash !== shownAt && closeAdd({ keep: true }));
