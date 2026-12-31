@@ -108,8 +108,13 @@ test('the next comparison starts from the last version before it, so nothing cou
   ]);
 });
 
+test('the comparisons before stand one behind the other, also with one version each', () => {
+  const trend = trendOf([one('2026-08-28', { A01: 'covered' }), one('2026-05-04', { A01: 'partly' }), one('2026-02-12', { A01: 'gap' })]);
+  assert.deepEqual(trend.before.map((b) => [b.date, b.counts?.forward, b.first]), [['2026-05-04', 1, undefined], ['2026-02-12', undefined, true]]);
+});
+
 test('each baseline has a comparison before of its own, also when one has another date', () => {
-  const asvs = (date, outcome) => ({ name: 'OWASP ASVS', edition: '5', date, items: { V1: outcome } });
+  const asvs = (date, outcome) => ({ name: 'OWASP ASVS', edition: '2025', date, items: { V1: outcome } });
   const top = (date, outcome) => ({ date, items: { A01: outcome } });
   const texts = [
     fileOf(top('2026-08-28', 'covered'), asvs('2026-06-01', 'gap')),
@@ -386,7 +391,7 @@ test('50 versions without a comparison before, while there are more', async () =
 
 test('a broken baselines.json is read as not there, and is written again', async () => {
   const good = { form: 1, repo: project.repo, seen: 'v2', versions: ['v2', 'v1'], more: false, texts: { v1: { text: one('2026-01-01', { A01: 'gap' }) } } };
-  const broken = ['{', 'null', '[]', ...[{ form: 0 }, { repo: 1 }, { seen: null }, { versions: 'v2' }, { versions: [1] }, { more: 'no' }, { texts: null }, { texts: { v1: {} } }].map((x) => JSON.stringify({ ...good, ...x }))];
+  const broken = ['{', 'null', '[]', ...[{ form: 0 }, { repo: 1 }, { repo: 'example/other' }, { seen: null }, { versions: 'v2' }, { versions: [1] }, { more: 'no' }, { texts: null }, { texts: { v1: {} } }].map((x) => JSON.stringify({ ...good, ...x }))];
   for (const written of broken) {
     const root = await folder();
     await mkdir(dirname(historyFile(root, 'shop')), { recursive: true });
