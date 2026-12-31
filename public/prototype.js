@@ -51,6 +51,7 @@ function productHtml(d, s) {
     s.state === 'board' && s.tickets.length ? `<p class="muted">Built when ${all} done.</p>` : '',
     s.missing ? `<p>Still missing: ${esc(s.missing)}</p>` : '',
     s.seen ? `<p>The architect saw it in the product: ${esc(s.seen)}</p>` : '',
+    s.state === 'built' && !s.seen && !s.tickets.length ? '<p>The architect saw it in the product, and didn’t say where.</p>' : '',
   ].join('');
   return lines || '<p class="muted">Nothing yet.</p>';
 }

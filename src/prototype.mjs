@@ -335,24 +335,26 @@ const isCard = (issue) => !isEpic(issue) && !isLoneFeedback(issue) && !isLoneIde
 /**
  * How far one story is: { state: 'built' | 'board' | 'todo', tickets, seen, missing }. `issues` are those of the
  * repository, no pull requests. Tickets that name the story count; without one the architect's `product` does.
- * An epic, a report and an idea are no tickets.
+ * An epic, a report and an idea are no tickets. `stillWork` has the numbers of the closed issues with a pull request
+ * that is still open: they are not done, as on Board (`columnFor`).
  * `seen` is where the architect saw a story that is built without a ticket, `missing` what a partly built one lacks.
  */
-export function storyState(story, issues) {
+export function storyState(story, issues, stillWork = new Set()) {
+  const isOpen = (i) => i.state === 'OPEN' || stillWork.has(i.number);
   const counted = issues.filter((i) => isCard(i) && !dropped(i));
   const named = counted.filter((i) => storiesOfTicket(i.body).includes(story.id));
   const answer = (state, tickets, more = {}) => ({ state, tickets, seen: null, missing: null, ...more });
-  if (named.length) return answer(named.some((i) => i.state === 'OPEN') ? 'board' : 'built', named);
+  if (named.length) return answer(named.some(isOpen) ? 'board' : 'built', named);
   const { product } = story;
   const theirs = counted.filter((i) => product.tickets.includes(i.number));
-  if (theirs.some((i) => i.state === 'OPEN')) return answer('board', theirs);
+  if (theirs.some(isOpen)) return answer('board', theirs);
   if (product.state === 'all') return answer('built', theirs, { seen: theirs.length ? null : product.where || null });
   return answer('todo', theirs, { missing: product.state === 'part' ? product.note : null });
 }
 
-const ticketOf = (i) => {
+const ticketOf = (i, stillWork) => {
   const { key, name } = splitTitle(i.title);
-  return { number: i.number, key, name, url: i.url, open: i.state === 'OPEN' };
+  return { number: i.number, key, name, url: i.url, open: i.state === 'OPEN' || stillWork.has(i.number) };
 };
 
 /**
@@ -395,7 +397,8 @@ export async function readPrototype(root, project) {
  * not be read: nothing is said about what is built, and nothing is counted. `asOf` is when the tickets were read, given
  * when that reading is older than it should be: the numbers then stand with that time.
  */
-export function prototypeView(found, { issues = [], unread = false, asOf = null } = {}) {
+export function prototypeView(found, { issues = [], stillWork = [], unread = false, asOf = null } = {}) {
+  const working = new Set(stillWork);
   if (!found) return null;
   const { read, since = {}, ...rest } = found;
   const stories = read?.stories;
@@ -403,8 +406,8 @@ export function prototypeView(found, { issues = [], unread = false, asOf = null 
   if (!stories) return view;
   const of = (story) => {
     const { id, title, does, where, files, part } = story;
-    const state = unread ? { state: null, tickets: [], seen: null, missing: null } : storyState(story, issues);
-    return { id, title, does, where, files, part, ...state, tickets: state.tickets.map(ticketOf) };
+    const state = unread ? { state: null, tickets: [], seen: null, missing: null } : storyState(story, issues, working);
+    return { id, title, does, where, files, part, ...state, tickets: state.tickets.map((i) => ticketOf(i, working)) };
   };
   const count = (list) => (unread ? null : list.filter((s) => s.state === 'built').length);
   const epics = stories.epics.map((e) => {

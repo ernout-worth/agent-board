@@ -163,3 +163,17 @@ test('text from the stories is shown as text, never as HTML', () => {
 test('before the server has said anything, it says it is reading', () => {
   assert.match(draw(undefined), /Reading the stories…/);
 });
+
+test('a built story without a ticket and without a place says that the architect did not say where', () => {
+  const html = draw(view({ epics: [epic('Orders', [story('P1', { state: 'built' })])], gone: [] }));
+  assert.match(html, /<p>The architect saw it in the product, and didn’t say where\.<\/p>/);
+  assert.doesNotMatch(html, /Nothing yet/);
+  // With a place or a ticket, or not built, the sentence is not there.
+  for (const more of [{ state: 'built', seen: 'src/x' }, { state: 'built', tickets: [ticket(7)] }, { state: 'todo' }]) assert.doesNotMatch(draw(view({ epics: [epic('Orders', [story('P1', more)])], gone: [] })), /didn’t say where/);
+});
+
+test('the folders of the project and of the prototype are text, never HTML', () => {
+  const html = draw(view({ dir: 'C:/<b>shop', folder: '<i>proto', there: true }));
+  assert.match(html, /<code>C:\/&lt;b&gt;shop<\/code>/);
+  assert.match(draw(view({ folder: '<i>proto', there: false })), /<code>&lt;i&gt;proto\/<\/code>/);
+});

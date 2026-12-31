@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { FORM } from '../src/github-memory.mjs';
 import { storiesDir } from '../src/prototype.mjs';
-import { fakeGh, issue } from './fake-gh.mjs';
+import { fakeGh, issue, pull } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
 import './no-github.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -16,21 +17,32 @@ const here = fileURLToPath(new URL('..', import.meta.url));
 const template = JSON.parse(await readFile(join(here, 'team', 'templates', 'prototype-stories.json'), 'utf8'));
 const shop = { id: 'shop', name: 'Shop', repo: 'example/shop', prototype: 'prototype' };
 
-/** A board with a project that has a prototype and one that has none, on a GitHub that answers with `issues`, or not at all. */
-async function board(t, { issues = [], broken = false } = {}) {
+/**
+ * A board with a project that has a prototype and one that has none, on a GitHub that answers with `issues` and `prs`,
+ * or not at all. `saved` is what an earlier run of the board kept, `gh` takes the place of the stand-in.
+ */
+async function board(t, { issues = [], prs = [], broken = false, saved = null, gh = null } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'prototype-server-'));
   t.after(() => removeTempDir(root));
   for (const part of ['server.mjs', 'src', 'public', 'team', 'package.json', 'test']) await cp(join(here, part), join(root, part), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   await writeFile(join(root, 'config.json'), JSON.stringify({ port: 4999, refreshSeconds: 60, projects: [{ ...shop, dir: root }, { id: 'plain', name: 'Plain', repo: 'example/plain', dir: root }] }));
   await mkdir(storiesDir(root, 'shop'), { recursive: true });
   await writeFile(join(storiesDir(root, 'shop'), '1.json'), JSON.stringify(template));
-  const fake = await fakeGh({ isPrivate: true, issues });
+  if (saved) {
+    await mkdir(join(root, 'data', 'shop', 'github'), { recursive: true });
+    await writeFile(join(root, 'data', 'shop', 'github', 'last.json'), JSON.stringify({ form: FORM, repo: shop.repo, account: null, ...saved }));
+  }
+  const fake = await fakeGh({ isPrivate: true, issues, prs });
   t.after(() => removeTempDir(fake.bin));
   // A gh that only fails: the board has nothing of this project.
-  if (broken) await writeFile(join(fake.bin, 'gh'), `#!${process.execPath}\nconsole.error('gh: invented (HTTP 502)'); process.exit(1);\n`);
+  const standIn = (code) => writeFile(join(fake.bin, 'gh'), `#!${process.execPath}\n${code}\n`);
+  const fail = () => standIn("console.error('gh: invented (HTTP 502)'); process.exit(1);");
+  if (broken) await fail();
+  if (gh) await standIn(gh);
   const { server, port } = await startServer({ cwd: root, env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root, AGENT_BOARD_SESSIONS: join(root, 'no-sessions') } });
   t.after(() => server.kill());
-  return async (id) => (await fetch(`http://127.0.0.1:${port}/api/projects/${id}`)).json();
+  const read = async (id) => (await fetch(`http://127.0.0.1:${port}/api/projects/${id}`)).json();
+  return Object.assign(read, { fail });
 }
 
 test('the page gets the stories with how far each one is by the tickets, only for a project with a prototype', async (t) => {
@@ -51,4 +63,26 @@ test('without anything from GitHub the page gets no state and no count', async (
   const { prototypeView } = await read('shop');
   assert.deepEqual([prototypeView.unread, prototypeView.built], [true, null]);
   assert.deepEqual([...new Set(prototypeView.epics.flatMap((e) => e.stories).map((s) => s.state))], [null]);
+});
+
+test('a closed ticket with an open pull request keeps its story on the board', async (t) => {
+  const first = template.epics[0].stories[0].id;
+  const read = await board(t, { issues: [issue(61, { title: 'SH-1 · Invented', state: 'CLOSED', stateReason: 'COMPLETED', body: `**Prototype:** ${first}` })], prs: [pull(70, { title: 'SH-1 · Invented',  closingIssuesReferences: { nodes: [{ number: 61, repository: { nameWithOwner: shop.repo } }] } })] });
+  const story = (await read('shop')).prototypeView.epics.flatMap((e) => e.stories).find((s) => s.id === first);
+  assert.deepEqual([story.state, story.tickets[0].open], ['board', true]);
+});
+
+test('when GitHub fails after an answer, the numbers come with the time of that answer', async (t) => {
+  const read = await board(t);
+  assert.equal((await read('shop')).prototypeView.asOf, null);
+  await read.fail();
+  const data = await read('shop?refresh=1');
+  assert.equal(data.prototypeView.unread, false);
+  assert.ok(data.prototypeView.asOf > 0, `asOf is ${data.prototypeView.asOf}`);
+});
+
+test('a reading kept from an earlier run comes with its time while GitHub has not answered yet', async (t) => {
+  const readAt = Date.parse('2026-05-01T10:00:00Z');
+  const read = await board(t, { saved: { readAt, data: { isPrivate: true, issues: [], prs: [], docs: [] } }, gh: 'setTimeout(() => process.exit(1), 8000);' });
+  assert.equal((await read('shop')).prototypeView.asOf, readAt);
 });

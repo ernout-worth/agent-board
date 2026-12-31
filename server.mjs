@@ -238,13 +238,6 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], baselines = null, releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
-  // The tab Prototype (AB-112). Without any reading of GitHub nothing is said about what is built; an older reading
-  // counts, with the time it was made.
-  const prototype = project.prototype ? prototypeView(demo ? demo.prototype(project.id) : await readPrototype(here, project), {
-    issues,
-    unread: Boolean(project.repo && !gh.data),
-    asOf: project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null,
-  }) : null;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
   // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
@@ -272,6 +265,14 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Before any click or request of this round can write over a request that was sent (D95).
   if (!demo) notices.push(...(await noteSent(here, project.id, local.fixes)));
   for (const [number, what] of fixing.send) send.set(number, what);
+  // The tab Prototype (AB-112). Without any reading of GitHub nothing is said about what is built; an older reading
+  // counts, with the time it was made.
+  const prototype = project.prototype ? prototypeView(demo ? demo.prototype(project.id) : await readPrototype(here, project), {
+    issues,
+    stillWork: board.cards.filter((c) => c.closedOpenPr).map((c) => c.number),
+    unread: Boolean(project.repo && !gh.data),
+    asOf: project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null,
+  }) : null;
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   notices.push(...circles.map((circle) => circle.notice));

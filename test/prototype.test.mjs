@@ -568,3 +568,10 @@ test('an epic, a report and an idea are no tickets, until a report or an idea is
 test('a ticket closed as duplicate made nothing, as one closed as not planned', () => {
   assert.equal(stands(story(), [names(1, { state: 'CLOSED', stateReason: 'DUPLICATE' })]), 'todo');
 });
+
+test('a closed ticket with a pull request that is still open is not done yet, as on Board', () => {
+  const shut = names(1, closed);
+  assert.equal(stands(story(), [shut]), 'built');
+  assert.equal(storyState(story(), [shut], new Set([1])).state, 'board');
+  assert.equal(storyState(story({ state: 'all', tickets: [2] }), [ticket(2, closed)], new Set([2])).state, 'board');
+});
