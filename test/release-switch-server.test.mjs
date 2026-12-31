@@ -51,4 +51,7 @@ test('the demo: one starts on, a click turns another on and off, and production 
   assert.equal(await click({ environment: 'proefdraai', on: false }), 200);
   assert.equal(await click({ environment: 'winkel', on: true }), 409);
   assert.equal((await autos()).proefdraai.on, false);
+  // A click on another project of the demo goes by the document of that project, not by the shop's.
+  const elsewhere = await fetch(`${base}/api/projects/library/release-switch`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify({ environment: 'speeltuin', on: true }) });
+  assert.equal(elsewhere.status, 409);
 });
