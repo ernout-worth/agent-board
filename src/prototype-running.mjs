@@ -18,7 +18,9 @@ function takes(host, port, open, ms) {
       resolve(yes);
     };
     const timer = setTimeout(done, ms, false);
-    socket.once('connect', () => done(true));
+    // With nothing on a port of the range for outgoing connections, a connection can get that port as its own and connect to
+    // itself: that is nothing running.
+    socket.once('connect', () => done(socket.localPort !== port));
     socket.on('error', () => done(false));
   });
 }
@@ -28,7 +30,7 @@ function takes(host, port, open, ms) {
  * runs on, only when it does. Looked at most once in 5 seconds per project; in between the answer of the same port holds.
  * `ownPorts()` are the board's, which it never connects to.
  */
-export function createLooker({ ownPorts, open = connect, ms = WAIT_MS, now = Date.now }) {
+export function createLooker({ ownPorts, open = connect, ms = WAIT_MS, now = () => performance.now() }) {
   const last = new Map(); // project id -> { port, at, answer }
   return async function withRunning(data) {
     const view = data.prototypeView;

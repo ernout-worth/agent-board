@@ -1,7 +1,8 @@
 // Whether something runs on the port of a prototype (AB-121), and that the board asks that and nothing else. All invented.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -76,6 +77,15 @@ test('a connection that stays hanging gives no link within the time limit, and i
   assert.deepEqual(made.map((s) => s.destroyed), [true, true]);
 });
 
+test('a connection that got the port itself connected to itself: nothing runs', async () => {
+  const open = ({ port }) => {
+    const socket = Object.assign(new EventEmitter(), { localPort: port, destroy: () => {} });
+    queueMicrotask(() => socket.emit('connect'));
+    return socket;
+  };
+  assert.equal(await running(looker({ open }), page(50000)), undefined);
+});
+
 test('no prototype, no folder, no port, a port that is not right and the board’s own port make no connection', async () => {
   const asked = [];
   const withRunning = createLooker({ ownPorts: () => [5000, 4317], open: (to) => { asked.push(to); return hangs([])(); }, ms: 1 });
@@ -115,6 +125,37 @@ test('a project is looked at once in 5 seconds; in between the answer of the sam
   at = 4999 + 5000;
   assert.equal(await running(withRunning, page(4401)), 4401);
   assert.equal(asked.length, 8);
+});
+
+test('the five seconds are not those of the computer’s clock, which can be set back or forward', async (t) => {
+  let asked = 0;
+  const open = () => {
+    asked++;
+    const socket = Object.assign(new EventEmitter(), { destroy: () => {} });
+    queueMicrotask(() => socket.emit('connect'));
+    return socket;
+  };
+  let clock = 0;
+  t.mock.method(Date, 'now', () => (clock += 3_600_000));
+  const withRunning = looker({ open });
+  await withRunning(page(4400));
+  await withRunning(page(4400));
+  assert.equal(asked, 2);
+});
+
+test('the invented prototype starts also from a checkout behind a linked folder', { timeout: 20_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'prototype-linked-'));
+  t.after(() => removeTempDir(dir));
+  await symlink(here, join(dir, 'board'), 'junction');
+  const child = spawn(process.execPath, [join(dir, 'board', 'test', 'demo-prototype.mjs')]);
+  t.after(() => child.kill());
+  let said = '';
+  // Its port is a fixed one: when something has it already, the error about that shows just as well that it tried.
+  await new Promise((resolve) => {
+    for (const out of [child.stdout, child.stderr]) out.on('data', (d) => /localhost:4411|EADDRINUSE/.test((said += d)) && resolve());
+    child.once('close', resolve);
+  });
+  assert.match(said, /localhost:4411|EADDRINUSE/);
 });
 
 test('the invented prototype of the demo runs on the port its stories name, which is not the board’s', () => {

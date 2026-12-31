@@ -163,6 +163,18 @@ function openHtml(view, folds) {
   return `<section class="pt-card" id="pt-start" tabindex="-1"><h2>Open the prototype</h2>${inside}</section>`;
 }
 
+/**
+ * Call it before the page is drawn again, and what it gives back after: a keyboard that was in "Open the prototype" stays
+ * there, on the card itself when its control is gone or folded away by then. `find` gives the element with an id.
+ */
+export function keepStart(find) {
+  const had = find('pt-start')?.contains?.(document.activeElement);
+  return () => {
+    const card = had ? find('pt-start') : null;
+    if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
+  };
+}
+
 function aboutHtml(view) {
   const from = view.commit ? `, from commit <code>${esc(view.commit.slice(0, 7))}</code>` : '';
   return `<section class="pt-card"><h2>These stories</h2><p class="small">The architect wrote them on ${esc(day(view.createdAt))}${from}.${view.note && view.version ? ` This is version ${esc(view.version)}.` : ''}</p>${view.unseen ? `<p class="small"><strong>What the architect couldn’t see:</strong> ${esc(view.unseen)}</p>` : ''}<p class="muted small">Is a story wrong? Tell the lead its number. The architect corrects it.</p></section>`;

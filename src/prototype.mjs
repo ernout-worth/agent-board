@@ -27,7 +27,7 @@ const numberOf = (id) => Number(id.slice(1));
 export const portsOf = (boardPort = 4317) => [Number(boardPort), Number(boardPort) + 1];
 
 /** Whether a prototype can run on `port`: a whole number from 1024 to 65535 that is none of `ports`, the board's. */
-export const isPrototypePort = (port, ports = portsOf()) => Number.isInteger(port) && port >= 1024 && port <= 65535 && !ports.includes(port);
+export const isPrototypePort = (port, ports) => Number.isInteger(port) && port >= 1024 && port <= 65535 && !ports.includes(port);
 
 /** Why this is not a path from the root of the repository, or null. `folders` also allows a folder, ending in "/". */
 function pathProblem(path, folders) {
