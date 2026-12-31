@@ -221,6 +221,10 @@ test('sessions without numbers are counted as missing: not one made after the la
   assert.equal(got(), 2);
   // Nothing was counted yet: then the first count says it.
   assert.equal(got({ at: null }), 1);
+  // And that the first count still runs reaches the page.
+  const says = (counting) => words(show(tokenNumbers({ counted: counted([kept('a', [[now - DAY, 9]])], { counting }), sessions, cards: [card(1)], now })));
+  assert.match(says(true), /still counting for the first time/);
+  assert.doesNotMatch(says(false), /still counting/);
   assert.deepEqual(tokenNumbers({ counted: undefined, cards: [] }), { unknown: 'numbers' });
   assert.deepEqual(tokenNumbers({ counted: counted([]), found: false, cards: [] }), { unknown: 'sessions' });
 });
@@ -257,7 +261,7 @@ test('what was kept is read without the answers, a file that can’t be read is 
   await rm(join(dir, 'sessions', 'a.json'));
   assert.deepEqual((await readCounted(root, 'shop')).sessions, []);
   // A folder that can't be opened is no empty one.
-  await rm(join(dir, 'sessions'), { recursive: true });
+  await removeTempDir(join(dir, 'sessions'));
   await writeFile(join(dir, 'sessions'), 'a file where the folder belongs');
   await assert.rejects(readCounted(root, 'shop'), { code: 'ENOTDIR' });
 });
@@ -293,7 +297,7 @@ test('the server gives the page the tokens, with the first report of a ticket in
   const got = await read();
   const used = Object.fromEntries(got.steps.map((r) => [r.step, r.last.fresh]));
   assert.deepEqual([used.build, used.repair, got.lead.last.fresh, got.missing], [100, 30, 7, 1]);
-  await rm(join(numbers, 'sessions'), { recursive: true });
+  await removeTempDir(join(numbers, 'sessions'));
   await writeFile(join(numbers, 'sessions'), 'a file where the folder belongs');
   const page = await b.get('?refresh');
   assert.deepEqual(page.numbers.tokens, { unknown: 'numbers' });
