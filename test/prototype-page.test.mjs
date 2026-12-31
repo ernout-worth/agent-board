@@ -1,8 +1,11 @@
 // The tab Prototype as the page draws it. Everything here is invented.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { OPEN_UP_TO, prototypeHtml, prototypeLineHtml } from '../public/prototype.js';
 import { tabsOf } from '../public/tabs.js';
+import { prototypeView } from '../src/prototype.mjs';
+import { demoProject } from './demo.mjs';
 
 const r = { project: 'shop', view: 'prototype', item: null };
 const story = (id, more = {}) => ({ id, title: `Story ${id}`, does: ['You add products.'], where: 'Orders → New', files: ['prototype/a.html'], part: 'Shop', state: 'todo', tickets: [], seen: null, missing: null, ...more });
@@ -255,3 +258,95 @@ test('a broken file of stories is the reason, not GitHub, also when both are wro
   assert.doesNotMatch(line(view({ epics: null, unread: true, note: 'No version of the stories is right: check 1.json.' })), /GitHub/);
 });
 
+
+// That the prototype changed since the stories were written (AB-117).
+
+const commits = { from: { commit: '4c81d0e'.padEnd(40, '0'), at: '2026-12-21T09:00:00Z' }, to: { commit: '9e27b40'.padEnd(40, '0'), at: new Date().toISOString() } };
+const compared = (more = {}) => ({ compared: true, branch: 'main', ...commits, dirty: false, stories: [], shared: 0, added: 0, files: [], more: 0, ...more });
+const file = (path, stories = [], shared = false) => ({ path, stories, shared });
+const two = compared({ stories: ['P1', 'P4'], added: 1, files: [file('prototype/a.html', ['P1', 'P4']), file('prototype/new.html')] });
+const withChange = (change) => draw(view({ change }));
+const homeOf = (change) => prototypeLineHtml(project(view({ change })));
+
+test('a change stands above the number, with the stories it touches and what the board compared', () => {
+  const html = withChange(two);
+  assert.match(html, /<section class="pt-note" aria-label="The prototype changed"><h2>The prototype changed since these stories were written<\/h2><p>Two stories may no longer say what it does: P1 and P4\. One new file belongs to no story yet\.<\/p><p class="muted">The lead can have the stories updated\.<\/p><details data-fold-id="prototype\/compared"><summary>What the board compared<\/summary>/);
+  assert.ok(html.indexOf('pt-note') < html.indexOf('pt-total"><div class="pt-far"'));
+  assert.match(html, /<p class="muted">The prototype on this computer, branch <code>main<\/code>, commit <code>9e27b40<\/code> of today, with commit <code>4c81d0e<\/code> of 21 Dec 2026\.<\/p>/);
+  assert.match(html, /<ul><li><code>prototype\/a\.html<\/code>: P1 and P4<\/li><li><code>prototype\/new\.html<\/code>: new<\/li><\/ul><\/details>/);
+  assert.match(html, /<p class="small">Two of them may no longer fit\.<\/p>/);
+  assert.equal(html.match(/May have changed/g).length, 2);
+});
+
+test('shared and new files are counted, one story is one, and what has no name is escaped', () => {
+  const html = withChange(compared({ branch: null, stories: ['P2'], shared: 2, added: 13, more: 4, files: [file('prototype/<b>.js', ['P2'], true), file('prototype/data.js', [], true)] }));
+  assert.match(html, /<p>One story may no longer say what it does: P2\. 13 new files belong to no story yet\. Two shared files changed\.<\/p>/);
+  assert.match(html, /on this computer, no branch, commit/);
+  assert.match(html, /<li><code>prototype\/&lt;b&gt;\.js<\/code>: P2, shared<\/li><li><code>prototype\/data\.js<\/code>: shared<\/li><\/ul><p class="muted">And 4 more\.<\/p>/);
+  assert.match(html, /One of them may no longer fit\./);
+  const only = withChange(compared({ shared: 1, files: [file('prototype/data.js', [], true)] }));
+  assert.match(only, /<p>One shared file changed\.<\/p>/);
+  assert.match(only, /The prototype changed since then, in no file of a story\./);
+});
+
+test('without a change there is no notice, and one line that the stories fit', () => {
+  const html = withChange(compared());
+  assert.doesNotMatch(html, /pt-note|pt-cant|May have changed/);
+  assert.match(html, /<p class="small">They fit the prototype as it is now\.<\/p>/);
+  assert.doesNotMatch(homeOf(compared()), /changed/);
+  // Nothing was compared: nothing is said at all.
+  assert.doesNotMatch(withChange(null), /pt-note|pt-cant|fit/);
+});
+
+test('what is not committed is said, beside a change and alone, and then nothing says that the stories fit', () => {
+  const sentence = /<div class="pt-cant"><p><strong>The prototype has changes that are not committed\.<\/strong> The board sees them once they are\.<\/p><\/div>/;
+  const alone = withChange(compared({ dirty: true }));
+  assert.match(alone, sentence);
+  assert.match(alone, /Whether they fit what is not committed is not known\./);
+  assert.doesNotMatch(alone, /pt-note|as it is now/);
+  const both = withChange({ ...two, dirty: true });
+  assert.match(both, sentence);
+  assert.match(both, /pt-note/);
+});
+
+test('where the board can not compare it says so, never that nothing changed', () => {
+  const cant = (why, commit = commits.from.commit) => withChange({ compared: false, why, commit });
+  assert.match(cant('not-in-git'), /<strong>The board can’t see whether the prototype changed\.<\/strong> Its folder is not in Git\./);
+  const unknown = '<strong>Whether the prototype changed is not known.</strong> ';
+  assert.ok(cant('no-commit').includes(`${unknown}The board can’t find the prototype on commit <code>4c81d0e</code> on this computer.`));
+  assert.ok(cant('no-commit', null).includes(`${unknown}The stories name no commit.`));
+  assert.ok(cant('git').includes(`${unknown}Git gave an error.`));
+  assert.ok(cant('submodule').includes(`${unknown}Git gave an error.`));
+  for (const why of ['not-in-git', 'no-commit', 'git', 'submodule']) {
+    assert.match(cant(why), /Whether they still fit the prototype is not known\./);
+    assert.doesNotMatch(cant(why), /as it is now|pt-note/);
+    assert.doesNotMatch(homeOf({ compared: false, why }), /changed/);
+  }
+});
+
+test('Home says that it changed under the line of the prototype, in grey, and the line leads to the tab', () => {
+  const html = homeOf(two);
+  assert.match(html, /^<a class="pt-total"[^>]*href="[^"]*prototype[^"]*">[^]*<span class="muted">The prototype changed since the stories were written<\/span><\/a>$/);
+  // Also when there is no number to give.
+  assert.match(prototypeLineHtml(project(view({ change: two, unread: true }))), /changed since the stories were written/);
+});
+
+test('the notice has no colour of something that waits for you', async () => {
+  const css = await readFile(new URL('../public/prototype.css', import.meta.url), 'utf8');
+  assert.deepEqual([...new Set(css.match(/var\(--[\w-]+\)/g))].sort(), ['var(--edge)', 'var(--link)', 'var(--paper)']);
+  assert.doesNotMatch(withChange(two).match(/<section class="pt-note"[^]*?<\/section>/)[0], /class="[^"]*(waits|turn|is-you|notice)/);
+  assert.match(await readFile(new URL('../public/index.html', import.meta.url), 'utf8'), /<link rel="stylesheet" href="\/prototype\.css">/);
+});
+
+test('the demo has a prototype in which two stories are touched and one file is new', () => {
+  const found = demoProject().prototype('demo');
+  const shown = prototypeView(found, {});
+  assert.deepEqual([shown.change.stories, shown.change.added], [['P2', 'P6'], 1]);
+});
+
+test('what the board compared stays open when it was open, and a branch name is only text', () => {
+  assert.match(withChange(two), /<details data-fold-id="prototype\/compared"><summary>What the board compared/);
+  assert.match(draw(view({ change: two }), {}, { folds: { 'prototype/compared': true } }), /<details data-fold-id="prototype\/compared" open><summary>What the board compared/);
+  const html = withChange({ ...two, branch: '<b>x' });
+  assert.ok(html.includes('branch <code>&lt;b&gt;x</code>') && !html.includes('<b>x'));
+});

@@ -41,6 +41,7 @@ import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
 import { planBundles } from './src/bundles.mjs';
 import { portsOf, prototypeView, readPrototype } from './src/prototype.mjs';
 import { createLooker } from './src/prototype-running.mjs';
+import { comparedAtMost } from './src/prototype-git.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
 import { withReports } from './src/release-reports.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
@@ -77,6 +78,7 @@ const versionHeaders = await boardVersion(here);
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });
+const compared = comparedAtMost(config.refreshSeconds);
 // The demo starts with a project on pause and one with a switch on, so each sign can be seen. In memory only.
 for (const { id } of demo ? projects : []) {
   if (demo.paused.includes(id)) await pauses.set(id, true);
@@ -274,7 +276,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   for (const [number, what] of fixing.send) send.set(number, what);
   // The tab Prototype (AB-112). Without any reading of GitHub nothing is said about what is built; an older reading
   // counts, with the time it was made.
-  const prototype = project.prototype ? prototypeView(demo ? demo.prototype(project.id) : await readPrototype(here, project), {
+  const found = project.prototype ? (demo ? demo.prototype(project.id) : await readPrototype(here, project)) : null;
+  // Whether it changed since its stories, from Git on this computer (AB-117). The demo brings its own and starts no Git.
+  if (!demo && found?.read?.stories) found.compared = await compared(project, found.read.stories.commit);
+  const prototype = found ? prototypeView(found, {
     issues,
     stillWork: board.cards.filter((c) => c.closedOpenPr).map((c) => c.number),
     unread: Boolean(project.repo && !gh.data),
