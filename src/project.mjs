@@ -9,6 +9,7 @@ import { brokenFixes, readFixes } from './fixes.mjs';
 import { readReviewAnswers } from './review-answers.mjs';
 import { readRequests, requestsOnPage } from './requests.mjs';
 import { readChoiceFiles } from './choices.mjs';
+import { readAsks } from './prototype-asks.mjs';
 import { readIdeaRequests } from './idea-requests.mjs';
 import { pauseWithTeam, readPause } from './pause.mjs';
 import { readBriefs, readReports, readSessions } from './local.mjs';
@@ -223,9 +224,9 @@ export async function readGitHub({ repo, account }) {
 export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
   // One list per reader, so the lines come in the same order every time, however the reads end.
-  const unread = { answers: [], approvals: [], requests: [], reviewAnswers: [], ideas: [] };
+  const unread = { answers: [], approvals: [], requests: [], reviewAnswers: [], ideas: [], asks: [] };
   // The queue of the test runs is the computer's. Asked at once, so the projects of one round share one reading.
-  const [testQueue, sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices, { waits, notices: waitNotices }] = await Promise.all([pageQueue(root, projects), readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id, unread.answers), readApprovals(root, project.id, unread.approvals), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id, unread.requests), readReviewAnswers(root, project.id, unread.reviewAnswers), readChoiceFiles(root, project.id), readWaits(root, project.id),
+  const [testQueue, sessions, review, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices, { waits, notices: waitNotices }, asks] = await Promise.all([pageQueue(root, projects), readSessions(dirOf(project, root), projects.map((p) => dirOf(p, root))), readReports(join(data, 'reviews')), readBriefs(join(data, 'briefs')), readFixes(root, project.id), readAnswers(root, project.id, unread.answers), readApprovals(root, project.id, unread.approvals), readPlans(root, project.id), readFile(mapFile(root, project.id), 'utf8').catch(() => null), readRequests(root, project.id, unread.requests), readReviewAnswers(root, project.id, unread.reviewAnswers), readChoiceFiles(root, project.id), readWaits(root, project.id), readAsks(root, project.id, unread.asks),
     // Nothing on the page comes from the new ideas; they are read so that a broken one is named.
     readIdeaRequests(root, project.id, unread.ideas)]);
   const [tests, found, testPointsSaved] = await Promise.all([readTests(join(data, 'tests')), readDesigns(designPlaces(project, root), briefs), readTestPoints(join(data, 'test-points'))]);
@@ -239,7 +240,7 @@ export async function readLocal(project, root, projects = [project]) {
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices, asks };
 }
 
 /**
@@ -299,7 +300,7 @@ export async function readProject(project, root, { setup = false, projects } = {
   const asking = setup ? await askingOf({ project, root, gh, briefs: local.briefs, board }) : null;
   // For `status`: an architect that is quiet is still there (AB-250).
   const architects = (local.sessions ?? []).filter((s) => !s.isArchived && roleOf(s).role === 'architect');
-  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, isPrivate: project.repo ? gh.isPrivate : null, architects, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
+  return { ...(asking && { setup: asking }), main: project.repo ? mainBlock(main) : null, isPrivate: project.repo ? gh.isPrivate : null, architects, ownTickets, tester, adviceRound, documents: documentRows(gh.docs, shownMap?.text, gh.docsUnread), securityRole: roleOn(project, 'security'), auto, pause: await pauseWithTeam(root, project.id, pause, local), securityDoc: gh.docs.some((t) => t.id === 'security'), problems: local.problems, unread: [...local.unread, ...(gh.mapUnread ? [gh.mapUnread] : [])], mapUnread: gh.mapUnread ?? null, briefs, plans: local.plans, choices: local.choices, asks: local.asks, reviewStats: reviewStats(local), architect, map: shownMap, requests: requestsOnPage(local.requests, gh.prs, project.repo), ...board };
 }
 
 /** Whether the board finds a design, as the tab Designs does (src/designs.mjs): true, false, or { unread: why }. */

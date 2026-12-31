@@ -771,7 +771,7 @@ export const pausedRefusal = (name, pause, now) => `${pausedText(name, pause, no
 const pausedLine = (pause, now) => `On pause${pause.since ? ` since ${sinceText(pause.since, now)}` : ''}: start nothing and send nothing on.${pause.notice ? ` ${pause.notice}` : ''}`;
 
 /** What `/team <code>` starts with: where the project is and what the last lead left. */
-export function openText({ answers = [], requests = [], choices = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir, setup = null, pause = null }) {
+export function openText({ answers = [], requests = [], choices = [], asks = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir, setup = null, pause = null }) {
   const data = `${boardDir}/data/${project.id}`;
   const out = [...(pause?.paused ? [pausedLine(pause), ''] : []), `# ${project.name}`, `Code ${project.code ?? '-'}, project ${project.id}, ${project.repo ? `repository ${project.repo} in ${project.dir}` : 'no repository yet'}`, `Data: ${data}`];
   const now = steps?.find((s) => s.current);
@@ -781,6 +781,7 @@ export function openText({ answers = [], requests = [], choices = [], project, s
   if (answers.length) out.push('', '## Answers and approvals from the board, not handled yet', ...answers.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions.')
   if (choices.length) out.push('', '## Choices on the board, waiting for the user', ...choices.map((c) => `- ${c}`), 'When the user answers in the chat, or it no longer applies: `node team.mjs choice-done <project> <number>`.');
   if (requests.length) out.push('', '## Requests from the board to change a decision, not handled yet', ...requests.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions. See "A request from the board" in team/roles/lead.md.');
+  if (asks.length) out.push('', '## Stories of the prototype the user chose, not picked up yet', ...asks.map((a) => `- ${a}`), 'See "A prototype" in team/roles/lead.md.');
   if (plans.length) out.push('', '## Plans', ...plans.map((p) => `- ${p.slug}: ${data}/plans/${p.slug}/plan.md, ${p.tickets} tickets`));
   if (mapProblems?.length) out.push('', '## Mistakes in the specs map', ...mapProblems.map((p) => `- ${mistakeLine(p)}`));
   out.push('', '## Handoff from the last lead', lead?.trim() || `None yet. ${status ? 'Go by what is below' : 'Start at the beginning'}, and keep one in ${data}/handoffs/lead.md.`);
@@ -845,7 +846,7 @@ function mainLine(main) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), ...mainLine(main), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
@@ -910,6 +911,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   }));
   add('Tickets of a brief are on GitHub, and the brief has no line "Epic: #n"', forgotten.map(forgottenRow));
   add('Choices on the board, waiting for the user', choices);
+  add('Stories of the prototype the user chose, not picked up yet ("A prototype" in team/roles/lead.md)', asks);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
   add('Set up: ask the user now, one question at a time ("What a project needs" in team/roles/lead.md)', (setup?.ask ?? []).map((p) => `${named(p)}: ${p.ask}`));
   add('Merged by the board, not seen by the lead yet', merged);
