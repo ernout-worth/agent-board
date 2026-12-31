@@ -187,6 +187,7 @@ export const NEVER_ASKED = {
     'choice-answers': 'made by your clicks',
     choices: 'made by the work',
     'feedback-order.json': 'made by your clicks',
+    'merge-order.json': 'made by the work',
     fixes: 'made by the work',
     handoffs: 'made by the work',
     ideas: 'made by your clicks',

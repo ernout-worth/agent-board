@@ -83,7 +83,7 @@ node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor f
 node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
 node team.mjs wait <project> <PR number> step "<what has to happen first>"   the same, for a step of the user, until "off"
 node team.mjs wait <project> <PR number> off
-node team.mjs order <project> <PR> <PR> [...] "<reason>"   the order of merging, first to last: every list of pull requests follows it, and auto-merge too
+node team.mjs order <project> <PR> <PR> [...] "<reason>"   the order of merging, first to last: every list of pull requests follows it, and so does the board when it merges
 node team.mjs order <project> <PR> off    takes a pull request out of its order
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>

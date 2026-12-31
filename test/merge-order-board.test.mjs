@@ -19,7 +19,7 @@ import { removeTempDir } from './temp-dir.mjs';
 
 globalThis.document = { addEventListener() {}, getElementById: () => ({ addEventListener() {} }), querySelector: () => null };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
-const { unreadOf, waitingOf } = await import('../public/decision.js');
+const { unreadOf, waitingOf, waitingReviewHtml } = await import('../public/decision.js');
 const { boardViewHtml } = await import('../public/board-view.js');
 
 const HEAD = 'a'.repeat(40);
@@ -59,6 +59,27 @@ test('Home, "Your review" and status list the same sequence, and each card says 
   assert.equal([...html.matchAll(/merge-order">Best /g)].length, 2);
 });
 
+test('the line stands on Home, on the small card and once under a bundle, and not on a finished ticket', () => {
+  const lines = (html) => [...html.matchAll(/merge-order">([^<]*)/g)].map((m) => m[1]);
+  const compact = (d) => boardViewHtml(d, { project: 'demo', view: 'board' }, { folds: {} });
+  const board = build();
+  placeCards(board.cards, { orders: [order([53, 51])] });
+  assert.match(waitingReviewHtml(of(board, 1), '#'), /merge-order">Best after AB-3: Same file\.</);
+  assert.doesNotMatch(waitingReviewHtml(of(board, 2), '#'), /merge-order/);
+  assert.deepEqual(lines(compact(page(board))).sort(), ['Best after AB-3: Same file.', 'Best before AB-1: Same file.']);
+  of(board, 1).column = 'done';
+  assert.deepEqual(lines(boardViewHtml(page(board), { project: 'demo', view: 'board' }, { folds: { 'board/cards': true } })), ['Best before AB-1: Same file.']);
+
+  // One pull request of two tickets: the line is told once, under the two.
+  const bundle = buildBoard({
+    repo: 'example/demo', issues: [ticket(1), ticket(2), ticket(3)], sessions: [], reports: {}, securityRole: false,
+    prs: [pull(51, 'AB-1, AB-2 · Things', { closes: [1, 2], headSha: HEAD }), pull(53, 'AB-3 · Thing 3', { closes: [3], headSha: HEAD })],
+  });
+  bundle.cards.forEach((c) => (c.column = 'review'));
+  placeCards(bundle.cards, { orders: [order([53, 51])] });
+  assert.deepEqual(lines(boardViewHtml(page(bundle), { project: 'demo', view: 'board' }, { folds: { 'board/cards': true } })).sort(), ['Best after AB-3: Same file.', 'Best before AB-1 and AB-2: Same file.']);
+});
+
 test('without an order "Your review" follows the sequence too, and no card says anything new', () => {
   const board = build({ more: [ticket(4, { body: '**Depends on:** #3\n**Sensitive:** no' })] });
   placeCards(board.cards, { orders: [] });
@@ -87,6 +108,9 @@ test('the advice to wait places a pull request, also through a ticket without on
   assert.deepEqual(advicePairs(board.cards, { 51: advice(51, { on: 52 }) }), [{ pr: 51, on: 52 }]);
   assert.deepEqual(advicePairs(board.cards, { 51: advice(51, { issue: 3 }) }), [{ pr: 51, on: 52 }]);
   assert.deepEqual(advicePairs(board.cards, { 51: advice(51, { on: 52 }), 52: advice(52, { on: 51 }) }), []);
+  const plain = build({ numbers: [1, 2] });
+  placeCards(plain.cards, undefined, { 51: advice(51, { on: 52 }) });
+  assert.deepEqual([of(plain, 2).place, of(plain, 1).place], [0, 1]);
   holdWaits(board.cards, { 51: advice(51, { issue: 3 }) });
   placeCards(board.cards, undefined, { 51: advice(51, { issue: 3 }) });
   assert.deepEqual([of(board, 2).place, of(board, 1).place], [0, 1]);
@@ -101,6 +125,12 @@ test('wait refuses a circle with the orders, and an order never releases an advi
   assert.throws(() => wait(51, 2, [order([51, 53, 52])]), { message });
   assert.throws(() => wait(51, 4, [order([51, 53])]), /PR #51 has to go before AB-4/);
   assert.equal(wait(52, 1, [order([51, 52])]).on, 51);
+  // A merged one in the middle of an order does not break it.
+  assert.throws(() => wait(51, 2, [order([51, 59, 52])]), { message });
+  // The pull request on the way waits by its order and by an advice: both are followed.
+  const through = (what) => () => waitFor({ cards: board.cards, waits: { 52: { pr: 52, reason: 'r', ...what } }, pr: 51, target: of(board, 2), reason: 'r', orders: [order([51, 52])] });
+  assert.throws(through({ on: 53 }), { message });
+  assert.throws(through({ issue: 4 }), { message });
   // Advice and order that contradict each other, as a file written by hand can: the advice stays.
   const waits = { 51: { pr: 51, on: 52, ticket: 'AB-2', reason: 'r', at: '2026-01-01T00:00:00Z' } };
   assert.deepEqual(holdWaits(board.cards, waits), []);
@@ -153,22 +183,28 @@ test('the orders are kept in one file, and one that can’t be read is named and
 });
 
 const titled = (n, over = {}) => ghIssue(n, { title: `T-${n} · Invented`, ...over });
-/** Tickets 1 to 3 with pull requests 5 to 7; ticket 4 waits for ticket 2, so pull request 6 holds up the most. */
-const three = () => ({ ...ready(5, 6, 7), issues: [titled(1), titled(2), titled(3), titled(4, { body: '**Depends on:** #2\n**Sensitive:** no' })] });
+/** Tickets 1 to 3 with pull requests 5 to 7; ticket 4 waits for ticket 3, so pull request 7 holds up the most. */
+const three = () => ({ ...ready(5, 6, 7), issues: [titled(1), titled(2), titled(3), titled(4, { body: '**Depends on:** #3\n**Sensitive:** no' })] });
 const file = (...orders) => ({ 'merge-order.json': { orders } });
 const merged = async (b) => (await b.merges()).map((a) => Number(a[2]));
 
 test('the timer takes the first in the sequence that Home, "Your review" and status show, one after the other', async (t) => {
   const paused = { 'auto-merge/pause.json': { paused: true, changedAt: '2026-06-01T10:00:00.000Z' } };
-  const b = await running(t, { start: three(), files: { ...file(order([7, 5])), ...paused } });
+  const b = await running(t, { start: three(), files: { ...file(order([6, 5])), ...paused } });
   const d = await b.get();
-  assert.deepEqual(homeOrder(d), [2, 3, 1]);
-  assert.deepEqual(column(d), [2, 3, 1]);
+  assert.deepEqual(homeOrder(d), [3, 2, 1]);
+  assert.deepEqual(column(d), [3, 2, 1]);
   const { stdout } = await new Promise((done, fail) => execFile(process.execPath, [join(b.dir, 'team.mjs'), 'status', 'p'], { cwd: b.dir, env: b.env }, (e, stdout, stderr) => (e ? fail(new Error(stderr)) : done({ stdout }))));
-  assert.deepEqual([...stdout.matchAll(/^- T-(\d) .*review report is in/gm)].map((m) => Number(m[1])), [2, 3, 1]);
+  assert.deepEqual([...stdout.matchAll(/^- T-(\d) .*review report is in/gm)].map((m) => Number(m[1])), [3, 2, 1]);
   await b.post('pause', { paused: false });
   await until(async () => (await merged(b)).length === 3, 'three merges');
-  assert.deepEqual(await merged(b), [6, 7, 5]);
+  assert.deepEqual(await merged(b), [7, 6, 5]);
+});
+
+test('the advice to wait reaches the sequence of the board', async (t) => {
+  const advice = { pr: 5, on: 6, ticket: 'T-2', reason: 'r', at: '2026-06-01T10:00:00.000Z' };
+  const b = await running(t, { start: ready(5, 6), auto: {}, files: { 'waits/5.json': advice } });
+  assert.deepEqual([(await b.card(6)).place, (await b.card(5)).place], [0, 1]);
 });
 
 test('while the earlier one waits for the user the later one is held, and an order that can’t be read holds all', async (t) => {

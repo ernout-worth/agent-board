@@ -76,8 +76,7 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}${flagWordsHtml(card)}</span>
       <span class="name">${esc(card.name)}</span>
-      ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}
-      ${shared ? '' : orderBit(card)}
+      ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}${shared ? '' : orderBit(card)}
       ${tags ? `<span class="tags">${tags}</span>` : ''}
       <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
     </a>${own}</li>`;

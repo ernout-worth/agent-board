@@ -237,4 +237,6 @@ export function placeCards(cards, { orders = [], broken = false } = {}, waits = 
     if (line) card.mergeOrder = { after: named(line.after), before: named(line.before), reason: line.reason };
     if (held[number]) card.orderHold = held[number];
   }
+  // What `countHeldUp` left for this is no part of a card that a page gets.
+  for (const card of cards) delete card.heldUpBy;
 }

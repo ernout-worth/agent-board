@@ -46,7 +46,6 @@ const openCardsOf = (cards, pr) => cards.filter((c) => c.pr?.state === 'OPEN' &&
 const refOf = (card) => card.key ?? (card.number ? `#${card.number}` : `PR #${card.pr.number}`);
 
 const openPrOf = (card) => (card?.pr?.state === 'OPEN' ? card.pr.number : null);
-const isOpenPr = (cards, pr) => cards.some((c) => [c.pr, ...(c.otherPrs ?? [])].some((p) => p?.state === 'OPEN' && p.number === pr));
 /** The card of a ticket that is not done yet, or nothing: what is closed or merged holds nobody. */
 const unfinished = (cards, number) => cards.find((c) => c.number === number && c.column !== 'done');
 
@@ -59,10 +58,8 @@ function nextOf(cards, waits, node, orders = []) {
   if (typeof node === 'string') return (unfinished(cards, Number(node.slice(1)))?.waitsOn ?? []).flatMap((d) => (d.number ? nodeOf(unfinished(cards, d.number)) : []));
   // An order of the lead (AB-278) makes a pull request wait for the open one before it. Only `waitFor` gives the orders: an
   // order never counts where advice is taken away for going round.
-  const before = orders.flatMap(({ prs }) => {
-    const open = prs.filter((pr) => isOpenPr(cards, pr));
-    return open.indexOf(node) > 0 ? [open[open.indexOf(node) - 1]] : [];
-  });
+  // A merged one in between is walked through.
+  const before = orders.flatMap(({ prs }) => (prs.indexOf(node) > 0 ? [prs[prs.indexOf(node) - 1]] : []));
   const wait = waits[node];
   if (!wait || !openCardsOf(cards, node).length) return before;
   if (wait.on) return openCardsOf(cards, wait.on).length ? [...before, wait.on] : before;
