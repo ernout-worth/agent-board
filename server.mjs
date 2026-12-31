@@ -83,7 +83,7 @@ const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: proj
 const pauses = createPauses({ root: here, demo: Boolean(demo) });
 // "Release by itself" per environment (AB-313).
 const releaseSwitches = createReleaseSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
-if (demo) for (const environment of demo.releasesByItself) await releaseSwitches.set(demo.project.id, { environment, on: true }, demo.github().releases.environments);
+if (demo) for (const environment of demo.releasesByItself) await releaseSwitches.set(demo.project.id, { environment, on: true }, environmentsRead(demo.github().releases));
 const compared = comparedAtMost(config.refreshSeconds);
 // The demo starts with a project on pause and one with a switch on, so each sign can be seen. In memory only.
 for (const { id } of demo ? projects : []) {

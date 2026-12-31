@@ -29,6 +29,7 @@ const TURNED_OFF = {
   production: 'Release by itself was turned off: docs/releases.md now counts this environment as production.',
   unknown: 'Release by itself was turned off: docs/releases.md no longer says that this environment is for testing.',
   around: 'Release by itself was turned off: its path now touches that of production.',
+  unclear: 'Release by itself was turned off: the board can no longer read a path in docs/releases.md, so it can’t tell whether this environment touches production.',
   unfollowable: 'Release by itself was turned off: docs/releases.md no longer says how the board can follow a release here.',
   gone: 'Release by itself was turned off: docs/releases.md did not name this environment for a while.',
 };
@@ -38,6 +39,7 @@ const NO_SWITCH = {
   never: () => '<p><strong>Never.</strong> An environment for customers has no switch: a release here is always your own step.</p>',
   unknown: () => '<p><strong>Kind not known.</strong> <code>docs/releases.md</code> does not say what kind of environment this is, so it counts as production: no switch. Is it only for testing? Ask the lead to write that down there.</p>',
   around: (env, auto) => `<p><strong>No switch.</strong> The path of this environment is the same as, inside or around that of <code>${esc(auto.with)}</code>, which counts as production.</p>`,
+  unclear: (env, auto) => `<p><strong>No switch.</strong> The board can’t read the path of <code>${esc(auto.with)}</code> in <code>docs/releases.md</code>, so it can’t tell whether this environment shares a folder with production. Ask the lead to write one <code>path:</code> line with one folder.</p>`,
   unfollowable: () => '<p><strong>No switch.</strong> The board could never follow a release here: <code>docs/releases.md</code> names no <code>path</code> and no <code>reports</code> for it. Ask the lead to add one of those lines.</p>',
 };
 
@@ -65,7 +67,7 @@ export function releaseSwitchHtml(env, ui, now = Date.now()) {
   if (!auto) return '';
   const { name } = env;
   const off = ui.busy ? ' disabled' : '';
-  const told = [auto.why, auto.says].map((key) => TURNED_OFF[key]).filter(Boolean);
+  const told = [...new Set([auto.why, auto.on ? null : auto.says].map((key) => TURNED_OFF[key]).filter(Boolean))];
   const failed = auto.failed ? [`The board could not save this switch (${auto.failed}).`] : [];
   const said = ui.error?.env === name ? [ui.error.text] : [];
   const notices = [...told, ...failed, ...said].map((t) => `<p class="notice" role="alert">${esc(t)}</p>`).join('')

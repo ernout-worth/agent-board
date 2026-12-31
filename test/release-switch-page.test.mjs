@@ -124,3 +124,11 @@ test('a click on a switch that is off asks first, a double click on "Turn on" an
   escape();
   assert.deepEqual([used, switchState('p').asking], [1, null]);
 });
+
+test('a name with < in it stays text, in the question and under "No switch"', () => {
+  const asked = releaseSwitchHtml({ ...env(), name: '<b>' }, { ...switchState('p'), asking: '<b>' });
+  const barred = html({ show: 'unclear', with: '<i>' });
+  for (const out of [asked, barred]) assert.doesNotMatch(out, /<[bi]>/);
+  assert.match(asked, /&lt;b&gt;/);
+  assert.match(barred, /can’t read the path of <code>&lt;i&gt;<\/code>/);
+});

@@ -1,6 +1,7 @@
 // The route of "Release by itself" (AB-313), on the board's own server: a real project on the invented GitHub, and the demo.
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { cp, mkdtemp, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -54,4 +55,103 @@ test('the demo: one starts on, a click turns another on and off, and production 
   // A click on another project of the demo goes by the document of that project, not by the shop's.
   const elsewhere = await fetch(`${base}/api/projects/library/release-switch`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify({ environment: 'speeltuin', on: true }) });
   assert.equal(elsewhere.status, 409);
+});
+
+/**
+ * A board on the invented GitHub with the switch opened, in its copy only: what AB-315 does with one word. It also reads
+ * the documents again at every Refresh.
+ */
+async function opened(t, start = {}) {
+  const change = async (file, from, to) => {
+    const text = await readFile(file, 'utf8');
+    assert.ok(text.includes(from), from);
+    await writeFile(file, text.replace(from, to));
+  };
+  const b = await board(t, {
+    start: { releases, ...start },
+    prepare: async (dir) => {
+      await change(join(dir, 'src', 'release-switches.mjs'), 'export const BUILT = false;', 'export const BUILT = true;');
+      await change(join(dir, 'src', 'github-memory.mjs'), 'export const REFRESH_GAP = 60_000;', 'export const REFRESH_GAP = 0;');
+    },
+  });
+  const sandbox = async (query = '') => (await b.get(query)).releases.environments[0].auto;
+  const turn = (on) => b.post('release-switch', { environment: 'sandbox', on });
+  const config = join(b.dir, 'config.json');
+  const listed = await readFile(config, 'utf8');
+  let server = b.server;
+  const stop = async () => {
+    if (server.exitCode !== null || server.signalCode !== null) return;
+    const gone = new Promise((resolve) => server.once('exit', resolve));
+    server.kill();
+    await gone;
+  };
+  /** The same copy of the board, started again. The answers then come from its new port. */
+  const restart = async () => {
+    await stop();
+    const next = await startServer({ cwd: b.dir, env: b.env });
+    server = next.server;
+    const base = `http://127.0.0.1:${next.port}`;
+    b.get = async (query = '') => (await fetch(`${base}/api/projects/p${query}`)).json();
+    b.base = base;
+  };
+  t.after(stop);
+  return { b, sandbox, turn, config, listed, restart };
+}
+const production = releases.replace('kind: sandbox', 'kind: production');
+
+test('opened: on stays on after a restart, and a project taken off the list and put back starts off', async (t) => {
+  const { b, sandbox, turn, config, listed, restart } = await opened(t);
+  await sandbox();
+  assert.equal((await turn(true)).status, 200);
+  await restart();
+  assert.equal((await sandbox()).on, true);
+  const removed = await fetch(`${b.base}/api/setup/remove`, { method: 'POST', headers: { origin: b.base, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'p' }) });
+  assert.equal(removed.status, 200, await removed.text());
+  await writeFile(config, listed);
+  await fetch(`${b.base}/api/overview`);
+  assert.equal((await sandbox()).on, false);
+});
+
+test('opened: a project that was off the list at a start comes back with its switch off', async (t) => {
+  const { b, sandbox, turn, config, listed, restart } = await opened(t);
+  await sandbox();
+  assert.equal((await turn(true)).status, 200);
+  await writeFile(config, JSON.stringify({ port: 1, refreshSeconds: 60, projects: [] }));
+  await restart();
+  // The record of a project that is gone goes right after the start: wait for that.
+  const records = join(process.env.AGENT_BOARD_OWN_RECORD, createHash('sha256').update(await realpath(b.dir)).digest('hex'), 'release-switches');
+  for (let i = 0; i < 100 && (await readdir(records)).length; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(await readdir(records), [], 'no record is left');
+  await writeFile(config, listed);
+  await restart();
+  assert.equal((await sandbox()).on, false);
+});
+
+test('opened: a document that changes to production turns it off for good', async (t) => {
+  const { b, sandbox, turn } = await opened(t);
+  await sandbox();
+  assert.equal((await turn(true)).status, 200);
+  await b.fake.set({ releases: production });
+  await sandbox('?refresh=1');
+  await b.fake.set({ releases });
+  const back = await sandbox('?refresh=1');
+  assert.deepEqual([back.show, back.on, back.why], ['switch', false, 'production']);
+});
+
+test('opened: a failed reading changes nothing, and no click goes by a document kept from before', async (t) => {
+  const { b, sandbox, turn, restart } = await opened(t);
+  await sandbox();
+  assert.equal((await turn(true)).status, 200);
+  await b.fake.set({ down: true });
+  assert.equal((await sandbox('?refresh=1')).on, true);
+  const kept = await b.post('release-switch', { environment: 'sandbox', at: '08:00' });
+  assert.deepEqual([kept.status, /has not read/.test(kept.text)], [409, true], kept.text);
+  await restart();
+  assert.equal((await sandbox()).on, true, 'a reading saved before, with GitHub down');
+});
+
+test('opened: a click before the first reading is refused', async (t) => {
+  const { turn } = await opened(t, { slow: 3000 });
+  const early = await turn(true);
+  assert.deepEqual([early.status, /has not read/.test(early.text)], [409, true], early.text);
 });

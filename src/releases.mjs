@@ -59,7 +59,27 @@ export function withAddresses(rel, addresses) {
  * - for something the board advises about production, null is not production;
  * - for something that may happen without asking, null counts as production, so it doesn't happen.
  */
-export function environmentsOf(text) {
+export const environmentsOf = (text) => itemsOf(text).filter((e) => !e.stray && !/^none\.?$/i.test(e.name)).map(environmentOf);
+
+/**
+ * The list items there that are no environment (a name of more words without a colon) but have a `path:` line. For a right
+ * each of them counts as an environment whose kind isn't known.
+ */
+export const strayItemsOf = (text) => itemsOf(text).filter((e) => e.stray && e.paths.length).map((e) => ({ ...environmentOf(e), kind: null }));
+
+/** One folder, written as it stands: no second line or folder on the line, no remark, `..`, `//`, `*` or link. */
+const isFolder = (written) => written.replace(/^(\.?\/)+/, '').replace(/\/$/, '').split('/').every((part) => /^[\p{L}\p{M}\p{N}._@+~-]+$/u.test(part) && part !== '..') || /^\.\/?$/.test(written);
+
+function environmentOf({ name, what, path, kinds, lines, paths, address }) {
+  const [word, ...others] = kinds;
+  // `odd`: what is written there can't be read as one folder. A right reads that as: it may be anything.
+  const odd = paths.length > 1 || paths.some((p) => !isFolder(unquote(p)));
+  // `reports`, `takes` and `takesNamed` only where the document says something about reporting.
+  return { name, what, path, ...(address && { address }), kind: !others.length && KINDS.includes(word) ? word : null, ...(odd && { odd }), ...(lines.length && reportingOf(lines)) };
+}
+
+/** Every item of the list, with what its sub-lines say. */
+function itemsOf(text) {
   const out = [];
   let inside = false;
   let fence = false;
@@ -79,12 +99,14 @@ export function environmentsOf(text) {
     const top = line.match(/^[-*+] +(.+)$/);
     if (top) {
       const m = top[1].match(/^(`[^`]+`|[^:`]+?) *:(?: +(.*))?$/) ?? top[1].match(/^(`[^`]+`|\S+)()$/);
-      if (m) out.push({ name: unquote(m[1]), what: (m[2] ?? '').trim(), path: null, kinds: new Set(), lines: [] });
-      else out.push(null); // a list item that is no environment: its sub-lines are not an environment's
+      const item = { name: m ? unquote(m[1]) : top[1], what: (m?.[2] ?? '').trim(), path: null, kinds: new Set(), lines: [], paths: [] };
+      // A list item that is no environment keeps its sub-lines to itself: they are not those of the one before it.
+      out.push(m && item.name ? item : { ...item, stray: true });
       continue;
     }
     const sub = line.match(/^\s+[-*+] +path *: *(.*?) *$/i);
     const last = out.at(-1);
+    if (sub && last && unquote(sub[1])) last.paths.push(sub[1]);
     if (sub && last && last.path === null) last.path = unquote(sub[1]).replace(/^\/+/, '') || null;
     const kind = line.replace(/`/g, '').match(/^\s+[-*+] +kind *:(.*)$/i);
     if (kind && !hidden && last) last.kinds.add(kind[1].trim().toLowerCase());
@@ -94,11 +116,7 @@ export function environmentsOf(text) {
     const address = at && addressIn(at[1]);
     if (address && last && !last.address) last.address = address;
   }
-  return out.filter((e) => e && e.name && !/^none\.?$/i.test(e.name)).map(({ kinds, lines, ...env }) => {
-    const [word, ...others] = kinds;
-    // `reports`, `takes` and `takesNamed` only where the document says something about reporting.
-    return { ...env, kind: !others.length && KINDS.includes(word) ? word : null, ...(lines.length && reportingOf(lines)) };
-  });
+  return out;
 }
 
 /** The one GraphQL question for the environments `askedEnvironments` gives (each with its `i`), with a part of its own for each: the commits that changed that path, with their merged pull request. Only a question, never a mutation. */
@@ -155,7 +173,8 @@ export function releasesOf({ doc, repo, history = null, error = null }) {
     const part = history?.target?.[`e${i}`];
     return { ...e, rows: e.path && part ? rowsOf(part.nodes, repo) : [], more: Boolean(part?.pageInfo?.hasNextPage), error: null };
   });
-  return { doc: { path: doc.path, url: doc.url, title: doc.title, text: doc.text }, branch, head: history?.target?.oid ?? null, environments, error };
+  const unreadable = strayItemsOf(doc.text);
+  return { doc: { path: doc.path, url: doc.url, title: doc.title, text: doc.text }, branch, head: history?.target?.oid ?? null, environments, ...(unreadable.length && { unreadable }), error };
 }
 
 /** Only the environments with a path are asked about. The index in the answer is the index among all environments. */

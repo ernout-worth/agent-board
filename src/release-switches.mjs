@@ -26,8 +26,12 @@ const overlap = (a, b) => isUnder(plain(a), plain(b)) || isUnder(plain(b), plain
 function barOf(env, environments) {
   if (env.kind === 'production') return { why: 'production' };
   if (!TESTING.includes(env.kind)) return { why: 'unknown' };
+  const others = environments.filter((e) => e !== env && !TESTING.includes(e.kind));
+  // A path that can't be read may be any folder: that of production, or the test environment's own around production's.
+  const unread = others.find((e) => e.odd) ?? (env.odd && others.some((e) => e.path != null) ? env : null);
+  if (unread) return { why: 'unclear', with: unread.name };
   if (env.path != null) {
-    const other = environments.find((e) => e !== env && !TESTING.includes(e.kind) && e.path != null && overlap(env.path, e.path));
+    const other = others.find((e) => e.path != null && overlap(env.path, e.path));
     if (other) return { why: 'around', with: other.name };
   } else if (!env.reports) return { why: 'unfollowable' };
   return null;
@@ -48,7 +52,7 @@ export function mayRelease(name, environments) {
  * The environments of a releases document that was read, or null when its text could not be: a document that is too large or
  * is no text says nothing about who may, and nothing changes. No document at all names no environment.
  */
-export const environmentsRead = (releases) => (releases?.doc && releases.doc.text == null ? null : releases?.environments ?? []);
+export const environmentsRead = (releases) => (releases?.doc && releases.doc.text == null ? null : [...(releases?.environments ?? []), ...(releases?.unreadable ?? [])]);
 
 /** The first time the clock of this computer says `at` after `now`. On a day the clock changes there is one too. */
 export function nextMoment(at, now = new Date()) {
@@ -67,7 +71,7 @@ const fileOf = (root, id) => join(dirOf(root, id), 'release-switches.json');
 const textOf = (state) => JSON.stringify(state, null, 2);
 const isTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
-const WHY = ['production', 'unknown', 'around', 'unfollowable', 'gone'];
+const WHY = ['production', 'unknown', 'around', 'unclear', 'unfollowable', 'gone', 'outside', 'record'];
 /** What the board says about all switches of a project together: 'outside' or 'record'. */
 const SAYS = ['outside', 'record'];
 const anyOn = (state) => Object.values(state.environments).some((e) => e.on);
@@ -121,8 +125,12 @@ export function createReleaseSwitches({ root, atStart = [], demo = false, built 
     return e;
   };
   const stamp = () => now().toISOString();
+  /** Everything off. With `says` each switch that was on keeps that as its own reason, until its "OK". */
   const allOff = (state, says) => ({
-    environments: Object.fromEntries(Object.entries(state.environments).map(([name, { at }]) => [name, { on: false, changedAt: stamp(), at }])),
+    environments: Object.fromEntries(Object.entries(state.environments).map(([name, { on, at, why }]) => {
+      const reason = says && (on ? says : why);
+      return [name, { on: false, changedAt: stamp(), at, ...(reason && { why: reason }) }];
+    })),
     says,
   });
 
@@ -242,7 +250,9 @@ export function createReleaseSwitches({ root, atStart = [], demo = false, built 
       }
       const isOn = on ?? Boolean(known?.on);
       const changedAt = stamp();
-      const one = { on: isOn, changedAt, at: at ?? known?.at ?? FIRST_TIME, ...(isOn && { since: known?.on ? known.since : changedAt }) };
+      // A new time on a switch that is off is no click on the switch: why the board turned it off stays.
+      const why = on === undefined && !isOn ? known?.why : undefined;
+      const one = { on: isOn, changedAt, at: at ?? known?.at ?? FIRST_TIME, ...(isOn && { since: known?.on ? known.since : changedAt }), ...(why && { why }) };
       const next = { environments: { ...entry.state.environments, [name]: one } };
       const narrower = !isOn;
       try {
@@ -263,7 +273,7 @@ export function createReleaseSwitches({ root, atStart = [], demo = false, built 
       entry.state = next;
       entry.unread = false;
       if (on === false) return 'Release by itself is off. Nothing new is asked from now on.';
-      return on ? `${name} releases by itself now, every day at ${one.at}.` : `The time of ${name} is ${one.at}.`;
+      return on ? `${name} releases by itself now, every day at ${one.at}.` : `The time of ${name} is ${one.at}.${isOn ? '' : ' Release by itself is off.'}`;
     }),
 
     /** At the start: the record of a project that is not on the list goes, so it starts off when it comes back. */
@@ -287,14 +297,16 @@ const waiting = (env) => (env.pending?.more ? 0 : [...(env.pending?.withLines ??
 
 /**
  * What the page gets on each environment: `auto`, with `show` for what the card says ('switch', 'never', 'around',
- * 'unknown', 'unfollowable' or null), and `switchNotes` for environments that are gone from the document. `view` is what
+ * 'unclear', 'unknown', 'unfollowable' or null), and `switchNotes` for environments that are gone from the document. `view` is what
  * `look` gave. "Next" stands only in the demo until the board asks releases (AB-314).
  */
 export function withSwitches(releases, view, { demo = false, now = new Date() } = {}) {
   if (!releases) return releases;
-  const all = releases.environments;
-  const tries = all.some((e) => TESTING.includes(e.kind));
-  const environments = all.map((env) => {
+  const cards = releases.environments;
+  // Who may also goes by the items that are no card: a document without text has neither.
+  const all = environmentsRead(releases) ?? cards;
+  const tries = cards.some((e) => TESTING.includes(e.kind));
+  const environments = cards.map((env) => {
     const may = mayRelease(env.name, all);
     const known = Object.hasOwn(view.environments, env.name) ? view.environments[env.name] : null;
     const on = may.can && Boolean(known?.on);
@@ -316,6 +328,6 @@ export function withSwitches(releases, view, { demo = false, now = new Date() } 
       },
     };
   });
-  const gone = Object.entries(view.environments).filter(([name, e]) => e.why === 'gone' && !all.some((env) => env.name === name)).map(([name]) => name);
+  const gone = Object.entries(view.environments).filter(([name, e]) => e.why === 'gone' && !cards.some((env) => env.name === name)).map(([name]) => name);
   return { ...releases, environments, ...(gone.length && { switchNotes: gone }) };
 }

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { RECORD_ENV } from '../src/own-record.mjs';
 import { BUILT, createReleaseSwitches, environmentsRead, mayRelease, nextMoment, withSwitches } from '../src/release-switches.mjs';
-import { environmentsOf } from '../src/releases.mjs';
+import { environmentsOf, releasesOf } from '../src/releases.mjs';
 import { autoMergeBlocks } from '../src/actions.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -230,4 +230,75 @@ test('a time that is no text counts as no switch, and only a part that was read 
   assert.deepEqual(view.environments, {});
   const releases = { environments: [{ ...usual[1], rows: [], pending: { more: true, withLines: [{ tickets: [1] }], withoutLines: [] } }] };
   assert.equal(withSwitches(releases, view).environments[0].auto.waits, 0);
+});
+
+/** The document as the server reads it, with a sandbox inside deploy/ and these lines under production. */
+const beside = (...items) => environmentsRead(releasesOf({ repo: 'o/r', doc: { text: `## Environments\n- \`sandbox\`: invented\n  - path: \`deploy/sandbox/\`\n  - kind: sandbox\n${items.join('\n')}\n` } }));
+const production = (...lines) => ['- `production`: invented', '  - kind: production', ...lines.map((l) => `  - ${l}`)].join('\n');
+
+test('a path of production that is not one plain folder counts as touching every path', () => {
+  for (const lines of [['path: /'], ['path: `/`'], ['path: `live/`', 'path: `deploy/`'], ['path: `live/`, `deploy/`'], ['path: `deploy/` (the shop)'], ['path: `deploy/a/../sandbox/`'],
+    ['path: `deploy//sandbox/`'], ['path: `deploy/**`'], ['path: [deploy](deploy/)']]) {
+    const may = mayRelease('sandbox', beside(production(...lines)));
+    assert.deepEqual(may, { can: false, why: 'unclear', with: 'production' }, lines.join(' and '));
+  }
+  // An item without a colon is no card, and counts as an environment whose kind isn't known.
+  assert.equal(mayRelease('sandbox', beside('- Production for customers', '  - kind: production', '  - path: `deploy/`')).why, 'around');
+  assert.equal(mayRelease('sandbox', beside('- Production for customers', '  - path: `deploy//`')).why, 'unclear');
+  // Written plainly, in each way, it is read.
+  for (const path of ['path: `other/`', 'path: ./other', 'path: `apps/my-shop_2.0/`']) assert.deepEqual(mayRelease('sandbox', beside(production(path))), { can: true }, path);
+  assert.equal(mayRelease('sandbox', beside(production('path: `.`'))).why, 'around');
+});
+
+test('a test environment whose own path can’t be read has no switch next to production', () => {
+  const own = (path) => mayRelease('a', doc([['a', `path: ${path}`, 'kind: test'], ['live', 'path: `live/`', 'kind: production']]));
+  assert.deepEqual(own('`x/../live/`'), { can: false, why: 'unclear', with: 'a' });
+  assert.equal(own('/').why, 'unclear');
+});
+
+test('why the board turned a switch off stays until its OK, also after a click on another one', async (t) => {
+  const { file, board } = await place(t);
+  const b = board();
+  await turnOn(b, 'test');
+  await turnOn(b, 'sandbox');
+  await writeFile(file, `${await readFile(file, 'utf8')}\n`);
+  // This click finds the change itself.
+  await turnOn(b, 'test');
+  let { environments } = await b.look('p');
+  assert.deepEqual([environments.test.on, environments.test.why, environments.sandbox.on, environments.sandbox.why], [true, null, false, 'outside']);
+  assert.match(await b.set('p', { environment: 'sandbox', at: '08:00' }, usual), /08:00\. Release by itself is off\./);
+  assert.equal((await board().look('p')).environments.sandbox.why, 'outside', 'also after a restart');
+  await b.set('p', { environment: 'sandbox', on: false }, usual);
+  ({ environments } = await b.look('p'));
+  assert.deepEqual([environments.sandbox.on, environments.sandbox.why, environments.sandbox.at], [false, null, '08:00']);
+});
+
+test('a time sent to a switch that is off leaves it off', async (t) => {
+  const { board } = await place(t);
+  const b = board();
+  await b.set('p', { environment: 'test', at: '08:00' }, usual);
+  assert.equal(await onOf(b), false);
+  assert.equal(await onOf(board()), false);
+});
+
+test('an old file that comes back after a start without a file stays off', async (t) => {
+  const { file, board } = await place(t);
+  await turnOn(board());
+  const old = await readFile(file, 'utf8');
+  await rm(file);
+  assert.equal(await onOf(board()), false);
+  await writeFile(file, old);
+  assert.equal(await onOf(board()), false);
+});
+
+test('when only the record can’t be saved, the file goes back and the switch does not move', async (t) => {
+  const { root, file, board } = await place(t);
+  const b = board();
+  await turnOn(b, 'test');
+  const before = JSON.parse(await readFile(file, 'utf8'));
+  await rm(join(root, 'record'), { recursive: true });
+  await writeFile(join(root, 'record'), 'no folder');
+  await assert.rejects(turnOn(b, 'sandbox'), /did not move/);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), before);
+  assert.equal(await onOf(b, 'sandbox'), false);
 });
