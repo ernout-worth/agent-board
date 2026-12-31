@@ -63,6 +63,9 @@ test('the line of the tickets after the fifth keeps "at least", and no review is
   const blind = words(page({ numbers: numbers({ rounds: { last: { ...none, unreviewed: 9 }, before: none } }) }));
   assert.match(blind, /No finished ticket had a review, so the board can’t tell\./);
   assert.doesNotMatch(blind, /No ticket went back/);
+  const earlier = words(page({ numbers: numbers({ rounds: { last: { ...none, of: 9 }, before: { ...none, of: 1, atLeast: true } } }) }));
+  assert.match(earlier, /Before: none seen, but the board can’t tell for every ticket\./);
+  assert.doesNotMatch(earlier, /at least 0/);
 });
 
 test('a period before with an empty report is not one without reports, and an unread report is said', () => {

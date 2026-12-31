@@ -58,7 +58,8 @@ function roundsSays({ last, before }) {
   const back = !last.of ? 'No finished ticket had a review, so the board can’t tell.'
     : `${last.tickets ? `${last.atLeast ? 'At least ' : ''}${plural(last.tickets, 'ticket')} went back to the coder after a review.`
       : last.atLeast ? 'None seen, but the board can’t tell for every ticket.' : 'No ticket went back to the coder after a review.'}${left(last.unreviewed, 'had no review')}`;
-  const earlier = before.of ? `Before: ${before.atLeast ? 'at least ' : ''}${before.tickets} of ${before.of}${before.unreviewed ? ' with a review' : ''}.`
+  const earlier = before.of && before.atLeast && !before.tickets ? 'Before: none seen, but the board can’t tell for every ticket.'
+    : before.of ? `Before: ${before.atLeast ? 'at least ' : ''}${before.tickets} of ${before.of}${before.unreviewed ? ' with a review' : ''}.`
     : before.unreviewed ? 'Before: no ticket had a review.' : 'Before: no ticket was finished.';
   return `${back} ${earlier}`;
 }
