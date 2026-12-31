@@ -984,6 +984,7 @@ export function demoProject() {
       docs: docsOf(applied()),
       baselines: shopBaselines(),
       releases: shop().releases,
+      releaseReports: shop().reports,
       testingDoc: true,
       testing: { path: 'docs/testing.md', url: `https://github.com/${REPO}/blob/main/docs/testing.md`, text: TESTING_DOC },
       isPrivate: true,

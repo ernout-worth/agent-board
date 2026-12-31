@@ -5,6 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createMemory, FULL_EVERY, REFRESH_GAP } from '../src/github-memory.mjs';
+import { readReleaseReports } from '../src/github.mjs';
 import { askedForPull, board, click, later, ready, report, sleep } from './board-on-fake.mjs';
 import { checks, fakeGitHub, issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -341,4 +342,68 @@ test('after an idea is made a ticket the page has its card', async (t) => {
   const made = await post('ideas/7/ticket', {});
   assert.equal(made.status, 200, made.text);
   assert.ok((await get()).cards.find((c) => c.number === 7));
+});
+
+/* ---------- what the project reported of its releases (AB-312) ---------- */
+const environments = (more = '') => `# Releases\n\n## Environments\n- \`sandbox\`: tries\n  - kind: sandbox\n  - reports: deployments\n- \`test\`: tests\n  - kind: test\n  - reports: deployments\n- \`acc\`: accepts\n  - kind: test\n  - reports: deployments\n- \`demo\`: shows\n  - kind: sandbox\n  - reports: deployments\n${more}`;
+const NOT_ASKED = '- `production`: live\n  - kind: production\n  - reports: deployments\n- `other`: who knows\n  - reports: deployments\n- `quiet`: silent\n  - kind: test\n';
+const deployed = (environment, id, state, at) => {
+  const word = { state, description: null, createdAt: at, logUrl: null };
+  return { databaseId: id, createdAt: at, commitOid: 'c'.repeat(40), description: null, environment, statuses: { nodes: [word] }, latestStatus: word };
+};
+const questions = async (fake) => (await fake.calls()).map((c) => c.a.join(' ')).filter((c) => c.includes('deployments('));
+
+test('one question for four environments, none for production, no kind or without "reports"', async (t) => {
+  const fake = await github(t, { releases: environments(NOT_ASKED), deployments: [deployed('sandbox', 1, 'SUCCESS', later(0)), deployed('Sandbox', 2, 'FAILURE', later(5))] });
+  const read = await createMemory().read(project('reports'));
+  const asked = await questions(fake);
+  assert.equal(asked.length, 1);
+  for (const name of ['sandbox', 'test', 'acc', 'demo']) assert.ok(asked[0].includes(`environments:["${name}"]`), name);
+  for (const name of ['production', 'other', 'quiet']) assert.ok(!asked[0].includes(`environments:["${name}"]`), name);
+  assert.deepEqual(read.releaseReports.environments.sandbox.map((d) => d.databaseId), [1], 'the exact name only');
+});
+
+test('a project where no environment reports is not asked about deployments', async (t) => {
+  const fake = await github(t, { releases: '# Releases\n\n## Environments\n- `sandbox`: tries\n  - kind: sandbox\n' });
+  const read = await createMemory().read(project('silent'));
+  assert.equal((await questions(fake)).length, 0);
+  assert.equal(Object.hasOwn(read, 'releaseReports'), false);
+});
+
+test('asked at every reading while a release goes on, otherwise once in ten minutes and always at Refresh', async (t) => {
+  let time = Date.parse(later(60));
+  const fake = await github(t, { releases: environments(), deployments: [deployed('sandbox', 1, 'IN_PROGRESS', later(0))] });
+  const memory = createMemory({ now: () => time });
+  const count = async (more, options) => {
+    time += more;
+    await memory.read(project('rhythm'), options);
+    return (await questions(fake)).length;
+  };
+  assert.equal(await count(0), 1);
+  assert.equal(await count(1000), 2, 'going on');
+  await fake.set({ deployments: [deployed('sandbox', 1, 'SUCCESS', later(1))] });
+  assert.equal(await count(1000), 3);
+  assert.equal(await count(1000), 3, 'done');
+  assert.equal(await count(1000, { refresh: true }), 4);
+  assert.equal(await count(10 * 60_000), 5);
+});
+
+test('a question that fails keeps the last word with its time, and the rest is read as before', async (t) => {
+  let time = Date.parse(later(60));
+  const fake = await github(t, { releases: environments(), issues: [issue(1)], deployments: [deployed('sandbox', 1, 'IN_PROGRESS', later(0))] });
+  const memory = createMemory({ now: () => time });
+  const first = await memory.read(project('fails'));
+  const readAt = time;
+  await fake.set({ failing: 'deployments(', issues: [issue(1), issue(2)] });
+  time += 1000;
+  const next = await memory.read(project('fails'));
+  assert.deepEqual(next.releaseReports.environments, first.releaseReports.environments);
+  assert.equal(next.releaseReports.readAt, readAt);
+  assert.match(next.releaseReports.error, /could not be read/);
+  assert.equal(next.issues.length, 2);
+});
+
+test('an error of the board’s own code is not taken for GitHub that could not be read', async () => {
+  const broken = { get name() { throw new TypeError('a mistake of ours'); } };
+  await assert.rejects(readReleaseReports('o/r', null, [broken]), TypeError);
 });

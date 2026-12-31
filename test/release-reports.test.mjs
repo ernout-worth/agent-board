@@ -1,7 +1,8 @@
 // How far a release is, as the project reports it (AB-312). Every project, release and ticket here is invented.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { afterAsking, askAgain, countedCommit, currentRelease, deploymentsOf, doneBefore, environmentReport, releaseCompare, releaseOf, releaseOfBuild, releaseReportsQuery, reportingEnvironments, reportingOf, reportLine, SLOW, TAKES } from '../src/release-reports.mjs';
+import { afterAsking, askAgain, countedCommit, currentRelease, deploymentsOf, doneBefore, environmentReport, releaseCompare, releaseOf, releaseReportsQuery, reportingEnvironments, SLOW, TAKES, withReports } from '../src/release-reports.mjs';
+import { environmentsOf, reportingOf, reportLine } from '../src/releases.mjs';
 import { buildWordHtml, releaseBlockHtml, saysPutHtml, timeWords } from '../public/release-block.js';
 
 // Times are made with local parts, so the words on the card are the same in every time zone.
@@ -155,13 +156,6 @@ test('the commit of a release is the one the version was made from', () => {
   assert.deepEqual(releaseCompare([first, last, back], back, []), [NEW, OLD]);
 });
 
-test('a build gets the word only of a release of exactly that build', () => {
-  const merge = { mergeCommit: { oid: NEW }, body: 'Built from: d0d0d0d' };
-  assert.equal(releaseOfBuild([first, last], { kind: 'build', built: 'd0d0d0d' }, [merge]), last);
-  assert.equal(releaseOfBuild([first, last], { kind: 'build', built: 'e1e1e1e' }, [merge]), null);
-  assert.equal(releaseOfBuild([first, last], { kind: 'change', built: null }, [merge]), null);
-});
-
 test('GitHub is asked at every reading while a release goes on, otherwise once in ten minutes and at Refresh', () => {
   const envs = [sandbox];
   const going = deployment(1, time(5, 7), NEW, [status('IN_PROGRESS', time(5, 7, 1))]);
@@ -202,7 +196,7 @@ const ticketLink = (t) => `<a>${t.name}</a>`;
 const shown = (statuses, { now = ms(5, 14, 20), env = sandbox, more, before = [first] } = {}) => {
   const known = afterAsking(null, ['sandbox'], { environments: { sandbox: [...before, deployment(3, time(5, 7), NEW, statuses, more)] } }, now);
   const report = environmentReport(env, known, []);
-  return releaseBlockHtml(report, { now, along, ticketLink }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return releaseBlockHtml(report && { ...report, along: report.compare ? along : null }, { now, ticketLink }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 };
 
 test('picture 5: going on', () => {
@@ -248,7 +242,6 @@ test('what the project wrote is shown as text, and its link only when it is a we
   const html = releaseBlockHtml(environmentReport(sandbox, known, []), { now: ms(5, 8), ticketLink });
   assert.match(html, /The project wrote: “&lt;img src=x onerror=alert\(1\)&gt; &amp; &quot;so&quot;”/);
   assert.doesNotMatch(html, /<img|href=/);
-  assert.match(html, /<p role="status">/);
 });
 
 test('the sentence next to "Open" only after a report that says done', () => {
@@ -266,4 +259,47 @@ test('the word on a build, and a date when it is not today or yesterday', () => 
   assert.equal(buildWordHtml(null, ms(5, 8)), '');
   assert.equal(timeWords(time(4, 7, 6), ms(5, 8)), 'yesterday at 07:06');
   assert.equal(timeWords(time(5, 7, 6), ms(5, 8)), 'today at 07:06');
+});
+
+/* ---------- the tickets and the builds, on the releases of the page ---------- */
+const sha = (c) => c.repeat(40);
+const merged = (number, oid, body = '') => ({ number, title: `Work ${number}`, url: `u${number}`, state: 'MERGED', body, closes: [number * 10], mergeCommit: { oid } });
+const cards = [70, 80, 90].map((number) => ({ number, id: `t${number}`, key: `T-${number}`, name: `Ticket ${number}`, body: '' }));
+const rows = [
+  { kind: 'build', commit: sha('2'), built: sha('b'), prs: [] },
+  { kind: 'change', commit: sha('b'), built: null, prs: [] },
+  { kind: 'build', commit: sha('1'), built: sha('a'), prs: [] },
+];
+const reported = (deployments, compares, prs = [merged(7, sha('b')), merged(9, sha('2'), `Built from: ${sha('b')}`)]) => {
+  const known = { ...afterAsking(null, ['sandbox'], { environments: { sandbox: deployments } }, ms(5, 8)), compares };
+  return withReports({ environments: [{ ...sandbox, rows }, { name: 'production', kind: 'production', rows }] }, known, { cards, epics: [], prs }).environments;
+};
+const done = (id, at, commit) => deployment(id, at, commit, [status('SUCCESS', at)]);
+
+test('the tickets that went along are those of the commits between the two releases, and the merge of a build counts as its build', () => {
+  const [env, production] = reported([done(1, time(3, 7), sha('1')), done(2, time(5, 7), sha('2'))], { sandbox: { status: 'ahead', total: 1, shas: [sha('b')] } });
+  assert.deepEqual(env.report.compare, [sha('1'), sha('b')], 'without a Built from on the first, its own commit');
+  assert.deepEqual(env.report.along.withoutLines.flatMap((g) => g.tickets.map((t) => t.number)), [70], 'the build itself is no ticket');
+  assert.equal(env.report.commit, sha('b'));
+  assert.equal(production.report, undefined);
+  assert.equal(production.rows, rows);
+});
+
+test('back to an older commit, a compare that failed and no earlier release are said', () => {
+  const both = [done(1, time(3, 7), sha('2')), done(2, time(5, 7), sha('1'))];
+  const block = (env) => releaseBlockHtml(env.report, { now: ms(5, 8), ticketLink });
+  assert.match(block(reported(both, { sandbox: { status: 'behind', total: 0, shas: [] } })[0]), /It went back to an earlier commit than the last release that was done, so no new ticket goes with it\./);
+  assert.match(block(reported(both, { sandbox: null })[0]), /GitHub could not say which tickets went along\./);
+  assert.match(block(reported([done(2, time(5, 7), sha('1'))], {})[0]), /Which tickets went along is not known/);
+});
+
+test('a build gets the word only of a release of exactly that build, a build in steps on its newest row', () => {
+  const [env] = reported([done(1, time(3, 7), sha('1')), deployment(2, time(5, 7), sha('2'), [status('FAILURE', time(5, 7))])], {});
+  assert.deepEqual(env.rows.map((r) => r.said?.state), ['failed', undefined, 'done']);
+  // Released from the commit the build was made from: the row of the build, never the change.
+  assert.deepEqual(reported([done(1, time(5, 7), sha('b'))], {})[0].rows.map((r) => r.said?.state), ['done', undefined, undefined]);
+  const steps = [{ kind: 'build', commit: sha('2'), built: sha('b'), prs: [] }, { kind: 'build', commit: sha('3'), built: sha('b'), prs: [] }];
+  const known = { ...afterAsking(null, ['sandbox'], { environments: { sandbox: [done(1, time(5, 7), sha('b'))] } }, ms(5, 8)) };
+  const out = withReports({ environments: [{ ...sandbox, rows: steps }] }, known, { cards, epics: [], prs: [] });
+  assert.deepEqual(out.environments[0].rows.map((r) => Boolean(r.said)), [true, false]);
 });

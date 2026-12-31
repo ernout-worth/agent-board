@@ -2,6 +2,7 @@
 // It says when something was merged, never that it runs: the board does not see that.
 import { esc, markdown } from './markdown.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, partTagsHtml } from './parts.js';
+import { buildWordHtml } from './release-block.js';
 import { buildId, count, envCardsHtml, out, short, size, ticketLink, wentBackTo, when } from './releases-view.js';
 import { screenHeadHtml } from './screen-head.js';
 import { foldsOf, href } from './shared.js';
@@ -88,7 +89,7 @@ export function rowHtml(d, row, env, ui, { folds = {}, open = false, keeps = () 
           : esc(countsText(row));
     const inPart = filter && row.withLines && row.status !== 'behind' ? ` <span class="muted">· ${size(kept(row.withLines, keeps)) + size(kept(row.withoutLines, keeps))} in ${esc(filter)}</span>` : '';
     const title = row.prs.length ? row.prs.map((p) => esc(p.title)).join('<br>') : esc(row.title);
-    return `<li class="build"><details data-fold-id="${esc(id)}"${(folds[id] ?? open) ? ' open' : ''}><summary id="${esc(buildSpot(env.name, row.commit))}"><span class="kind">Build of <code>${esc(short(row.built))}</code></span><span>${says}${inPart}${steps}</span><span class="when">${timeHtml(row, ui)}</span><span class="chev" aria-hidden="true"></span></summary>
+    return `<li class="build"><details data-fold-id="${esc(id)}"${(folds[id] ?? open) ? ' open' : ''}><summary id="${esc(buildSpot(env.name, row.commit))}"><span class="kind">Build of <code>${esc(short(row.built))}</code></span><span>${says}${inPart}${steps}${row.said ? ` ${buildWordHtml(row.said, ui.now ?? Date.now())}` : ''}</span><span class="when">${timeHtml(row, ui)}</span><span class="chev" aria-hidden="true"></span></summary>
       <div class="build-body"><p class="release-what">${title}</p>
       ${d.tests ? testedHtml(d, row.tested, { folds, at: `${env.name}/${short(row.commit)}` }) : ''}
       <p class="muted">Merged ${esc(when(row.at))} · made from ${out(row.builtUrl, `<code>${esc(short(row.built))}</code>`)} · ${prs ? `pull request ${prs}` : 'no pull request'} · commit ${out(row.commitUrl, `<code>${esc(short(row.commit))}</code>`)}</p>

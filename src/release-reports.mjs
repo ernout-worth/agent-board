@@ -1,7 +1,9 @@
 // How far a release is, as the project reports it with GitHub deployments (AB-312). Pure functions: what they read they
 // get from outside, and nothing here asks or writes anything. Never "done" on a guess.
 import { safeUrl } from '../public/markdown.js';
-import { builtFrom } from './releases.mjs';
+import { builtFrom, TAKES, withTickets } from './releases.mjs';
+
+export { TAKES };
 
 /** How many deployments of an environment are read, and how many statuses of each. */
 const RELEASES = 5;
@@ -25,31 +27,8 @@ export function releaseReportsQuery(environments) {
 export const deploymentsOf = (repository, environments) =>
   Object.fromEntries(environments.map((e, i) => [e.name, (repository?.[`d${i}`]?.nodes ?? []).filter((d) => d?.environment === e.name)]));
 
-/** How long a release takes at most, in minutes, when the project names no time. */
-export const TAKES = 30;
-const LONGEST = 720;
 /** While no release is going on, GitHub is asked at most this often. */
 export const SLOW = 10 * 60_000;
-
-/** An indented `- reports: …` or `- takes: …` under an environment, as [name, value], or null for any other line. */
-export function reportLine(line) {
-  const m = String(line).replace(/`/g, '').match(/^\s+[-*+] +(reports|takes) *:(.*)$/i);
-  return m ? [m[1].toLowerCase(), m[2].trim().toLowerCase()] : null;
-}
-
-/** The one value that lines of the same name give: none, or lines that differ, give null. */
-const one = (values) => (new Set(values).size === 1 ? [...values][0] : null);
-
-/**
- * What the values of those lines mean: { reports, takes, takesNamed }. Only `deployments` makes the board ask. `takes`
- * is whole minutes, 1 to 720; with anything else the board counts 30 and `takesNamed` is false.
- */
-export function reportingOf(lines) {
-  const values = (name) => lines.filter(([n]) => n === name).map(([, v]) => v);
-  const minutes = Number(/^(\d{1,3}) +minutes?$/.exec(one(values('takes')) ?? '')?.[1]);
-  const named = minutes >= 1 && minutes <= LONGEST;
-  return { reports: one(values('reports')) === 'deployments', takes: named ? minutes : TAKES, takesNamed: named };
-}
 
 /** The environments the board asks about: only where trying things out, and only where the project says it reports. */
 export const reportingEnvironments = (environments) => environments.filter((e) => e.reports && (e.kind === 'test' || e.kind === 'sandbox'));
@@ -150,9 +129,6 @@ export function releaseCompare(deployments, release, prs) {
 
 const sameCommit = (a, b) => Boolean(a && b) && (a.startsWith(b) || b.startsWith(a));
 
-/** The newest release of exactly this build (a row of kind `build`), or null: another build gets no word of it. */
-export const releaseOfBuild = (deployments, row, prs) => newestFirst(deployments).find((d) => sameCommit(countedCommit(d.commitOid, prs), row.built)) ?? null;
-
 /**
  * Is it time to ask GitHub again? Always at Refresh, at the first reading and for an environment that was never asked;
  * at every reading while a release waits or goes on and is not quiet; otherwise at most once in ten minutes.
@@ -199,5 +175,53 @@ export function environmentReport(env, known, prs = []) {
     error: known.error,
     takes: env.takes,
     takesNamed: env.takesNamed,
+  };
+}
+
+/** The commits to compare for the tickets of the release that counts, for each environment that has two: [name, from, to]. */
+export const reportCompares = (known, environments, prs) =>
+  environments.flatMap((e) => {
+    const deployments = known.environments?.[e.name] ?? [];
+    const newest = currentRelease(deployments);
+    const pair = newest && releaseCompare(deployments, newest, prs);
+    return pair ? [[e.name, ...pair]] : [];
+  });
+
+/** The tickets among the commits of a compare, as `withTickets` gives them for what is in no build yet. */
+function ticketsAlong(env, compare, board) {
+  if (!compare) return { failed: true };
+  // The release goes back to an earlier commit: nothing new goes along.
+  if (compare.status === 'behind') return { back: true };
+  const pending = { result: { shas: compare.shas, more: compare.total > compare.shas.length } };
+  return withTickets({ environments: [{ name: env.name, rows: [], pending }] }, board).environments[0].pending;
+}
+
+/** Each build the project reported on gets `said`. A build merged twice from one commit: the newest row, unless the release names its merge. */
+function said(rows, env, known, prs) {
+  const builds = rows.filter((r) => r.kind === 'build');
+  const word = new Map();
+  for (const deployment of newestFirst(known.environments?.[env.name])) {
+    const built = countedCommit(deployment.commitOid, prs);
+    const row = builds.find((r) => r.commit === deployment.commitOid) ?? builds.find((r) => sameCommit(r.built, built));
+    if (row && !word.has(row)) word.set(row, releaseOf(deployment, { takes: env.takes, at: known.readAt }));
+  }
+  return rows.map((row) => (word.has(row) ? { ...row, said: word.get(row) } : row));
+}
+
+/**
+ * The releases for the page with what the project reported: an environment that reports gets `report` (with `along`, the
+ * tickets that went along, or null without an earlier release) and `said` on the builds. `rel` is what `withTickets` gave,
+ * `known` what was kept with its `compares`. An environment that does not report stays as it is.
+ */
+export function withReports(rel, known, { cards, epics, prs }) {
+  if (!rel?.environments || !known) return rel;
+  return {
+    ...rel,
+    environments: rel.environments.map((env) => {
+      const report = environmentReport(env, known, prs);
+      if (!report) return env;
+      const along = report.compare ? ticketsAlong(env, known.compares?.[env.name] ?? null, { cards, epics, prs }) : null;
+      return { ...env, rows: said(env.rows, env, known, prs), report: { ...report, along } };
+    }),
   };
 }

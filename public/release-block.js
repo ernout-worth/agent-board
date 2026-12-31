@@ -48,7 +48,7 @@ function stateHtml(release, now) {
   } else if (state === 'unknown') line = `${markHtml(...SAYS.unknown)} From what the project reported last, ${esc(timeWords(since, now))}, the board cannot tell how it went.`;
   else if (state === 'going' || state === 'waiting') line = `${markHtml(...SAYS[state])} Since ${esc(at(since, now))}, ${ago(since, now)} ago.`;
   else line = `${markHtml(...SAYS[state])} Since ${esc(timeWords(since, now))}.`;
-  return `<p role="status">${line}</p>`;
+  return `<p>${line}</p>`;
 }
 
 function factsHtml({ release, takes, takesNamed }, now) {
@@ -67,24 +67,36 @@ const alongWords = (release) => (release.quiet || release.state === 'failed' || 
  * `along`: null when there is no earlier release to count from, `{ failed: true }` when GitHub could not compare, or the
  * answer of `withTickets` for the two commits: { counts: { prs, tickets }, withLines, withoutLines, noTicket, more }.
  */
-function ticketsHtml(release, along, ticketLink) {
+function ticketsHtml(release, along, ticketLink, fold) {
   if (!along) return '<p>Which tickets went along is not known: the board sees no earlier release that was done.</p>';
   if (along.failed) return '<p class="notice">GitHub could not say which tickets went along.</p>';
+  if (along.back) return '<p>It went back to an earlier commit than the last release that was done, so no new ticket goes with it.</p>';
   const [one, many] = alongWords(release);
   const tickets = [...along.withLines, ...along.withoutLines].flatMap((g) => g.tickets).sort((a, b) => a.number - b.number);
   const loose = along.noTicket.length;
   const more = along.more ? ' The first 1000 commits were read; there are more.' : '';
   if (!tickets.length) return `<p>${loose ? `${count(loose, 'pull request')} without a ticket ${loose === 1 ? one : many}.` : `No ticket ${one}.`}${more}</p>`;
-  return `<p>${count(tickets.length, 'ticket')} ${tickets.length === 1 ? one : many}${loose ? `, and ${count(loose, 'pull request')} without a ticket` : ''}.${more}</p><ul class="lines">${tickets.map((t) => `<li>${ticketLink(t)}</li>`).join('')}</ul>`;
+  return `<p>${count(tickets.length, 'ticket')} ${tickets.length === 1 ? one : many}${loose ? `, and ${count(loose, 'pull request')} without a ticket` : ''}.${more}</p>${list(tickets.map((t) => `<li>${ticketLink(t)}</li>`), fold)}`;
 }
+
+/** The first tickets by name, and the rest in a fold, as for what is in no build. */
+function list(lines, { id, open }) {
+  const shown = lines.length > FIRST + 1 ? FIRST : lines.length;
+  const rest = lines.length - shown;
+  return `<ul class="lines">${lines.slice(0, shown).join('')}</ul>${rest ? `<details class="more rest" data-fold-id="${esc(id)}"${open ? ' open' : ''}><summary>and ${count(rest, 'more ticket')}</summary><ul class="lines">${lines.slice(shown).join('')}</ul></details>` : ''}`;
+}
+
+/** How many tickets stand by name before the rest is folded. */
+const FIRST = 3;
 
 const cell = (title, html) => `<div class="env-cell release"><h3>${title}</h3>${html}</div>`;
 
 /**
  * The block above "Latest build": "This release" while it goes on, "The last release" after that. `report` is what
- * `environmentReport` gives, or null where the project does not report. `along` as for `ticketsHtml`.
+ * `withReports` put on the environment (`report`, with `along` as for `ticketsHtml`), or null where the project does not
+ * report.
  */
-export function releaseBlockHtml(report, { now, along = null, ticketLink }) {
+export function releaseBlockHtml(report, { now, ticketLink, fold = { id: 'releases/release', open: false } }) {
   if (!report) return '';
   const { release, readAt, error } = report;
   const notRead = error ? `<p class="notice">${readAt ? `GitHub could not say how the release is now. What stands here was read ${esc(timeWords(readAt, now))}.` : 'How the release went could not be read, so it is not known.'}</p>` : '';
@@ -92,8 +104,15 @@ export function releaseBlockHtml(report, { now, along = null, ticketLink }) {
   const going = (release.state === 'going' || release.state === 'waiting') && !release.quiet;
   const wrote = release.description ? `<p class="muted">The project wrote: “${esc(release.description)}”</p>` : '';
   const log = safeUrl(release.logUrl) ? `<p><a href="${esc(release.logUrl)}" target="_blank" rel="noopener noreferrer">What the project reported<span class="visually-hidden"> (opens in a new window)</span></a></p>` : '';
-  return cell(going ? 'This release' : 'The last release', `${notRead}${stateHtml(release, now)}${wrote}${factsHtml(report, now)}${ticketsHtml(release, report.compare ? along : null, ticketLink)}${log}`);
+  return cell(going ? 'This release' : 'The last release', `${notRead}${stateHtml(release, now)}${wrote}${factsHtml(report, now)}${ticketsHtml(release, report.along, ticketLink, fold)}${log}`);
 }
+
+/** What each environment with a release says now, as a short line by name: the page says a changed one quietly (AB-312). */
+export const releaseLines = (environments = []) =>
+  new Map(environments.filter((e) => e.report?.release).map((e) => {
+    const { id, state, quiet } = e.report.release;
+    return [e.name, { key: `${id}:${state}:${quiet}`, text: `${e.name}: ${quiet ? 'No word from the project any more' : SAYS[state][1]}.` }];
+  }));
 
 /** The sentence next to "Open" after a report that says done; null otherwise, and the card keeps its own sentence. */
 export function saysPutHtml(report, now) {

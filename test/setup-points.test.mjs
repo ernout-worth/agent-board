@@ -53,7 +53,10 @@ test('the environments are there with and without their kind, and the note names
   const unsaid = at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `production`: y\n- `trial`: z\n  - kind: maybe') });
   assert.equal(unsaid.state, 'there');
   assert.equal(unsaid.note, 'What kind is not said for: production, trial. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under each in docs/releases.md.');
-  assert.deepEqual(at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `trial`: z\n  - kind: sandbox') }), { state: 'there' });
+  assert.deepEqual(at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `trial`: z\n  - kind: sandbox\n  - reports: deployments') }), { state: 'there' });
+  // A test or sandbox environment that does not report is named; production never is.
+  const silent = at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `trial`: z\n  - kind: sandbox\n- `check`: y\n  - kind: test\n- `ok`: o\n  - kind: test\n  - reports: deployments') });
+  assert.deepEqual([silent.state, silent.note], ['there', 'How a release went is not reported for: trial, check. Once the project makes a deployment on GitHub for each release, add “- reports: deployments” under each.']);
 });
 
 test('a security specialist without docs/security.md is there, with the first picture still to be made', () => {
