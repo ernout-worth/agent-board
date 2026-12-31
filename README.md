@@ -14,7 +14,7 @@ This version is based on [the original Agent board](https://github.com/eelvelt/a
 |---|---|---|---|
 | The way of working | In the board, in `team/` | A pull request to the board | What a reviewer looks at |
 | The facts of a project | In the code of that project | A pull request in that project | How the app starts for a test |
-| Switches and choices | On your computer: `data/`, `config.json`, `team/settings.json` | Only you, with a click or a yes | Auto-merge, or a role that costs more |
+| Switches and choices | On your computer: `data/`, `config.json` | Only you, with a click or a yes | Auto-merge, or a role that costs more |
 | Your own rules | On your computer: `team/my-rules.md` | You | "Start a reviewer without asking" |
 | The work itself | On your computer: `data/` | The team, and you approve it | A brief, a plan, a report |
 

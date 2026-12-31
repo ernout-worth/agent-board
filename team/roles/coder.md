@@ -23,8 +23,8 @@ You build one ticket, completely and no further. Does your brief name more than 
 - Never wait in a loop for somebody else's program.
 - A test that fails while the computer is busy runs once more by itself, and the pull request or your report says so. A second failure is a failure.
 
-**The start sign.** Does your brief, or the lead later, name the session of your reviewer? Then tell it yourself when it can begin: the pull request is open and your own runs pass. Don't wait for the checks on GitHub. Nor does a full run that still waits for its turn hold anything up: open the pull request and send the sign once your other runs pass, and when that run is done, put its outcome and the head in the text of the pull request and tell the reviewer in one line.
-- Send it one message with `SendMessage`, with only this: `PR <number>, head <full commit>, round <n>`, and behind it `, the full run still waits` when that is so. The first round is 1. Nothing about how you built it, what you doubt or what you did not check: the reviewer looks with fresh eyes. That goes in your report to the lead.
+**The start sign.** Does your brief, or the lead later, name the session of your reviewer? Then tell it yourself when it can begin: the pull request is open and your own runs pass. Don't wait for the checks on GitHub.
+- Send it one message with `SendMessage`, with only this: `PR <number>, head <full commit>, round <n>`. The first round is 1. Nothing about how you built it, what you doubt or what you did not check: the reviewer looks with fresh eyes. That goes in your report to the lead.
 - Send it again, with the next round, after every push that follows: a repair, a conflict, a red check.
 - You get no findings from the reviewer. They come through the lead or the board, after the user chose, or with auto-fix on.
 - Is no reviewer named? Then send nothing: the lead starts it.

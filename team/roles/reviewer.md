@@ -8,7 +8,7 @@ Does the pull request close more than one ticket? It is a bundle: see "Bundles" 
 
 **Standing by.** Most of the time you start together with the coder, when there is no pull request yet. Your brief says so.
 - Prepare: read the rules, the ticket, `docs/conventions.md` and the main branch where the ticket touches it. Write down for each line of "Done when" what you will check, and how you will try to break it. Never look at the coder's branch or session. Then end your turn and wait.
-- The coder sends you the start sign: `PR <number>, head <full commit>, round <n>`, at most with that the full run still waits. It only says that you can begin. Is there more in it, such as how it was built? Leave that aside.
+- The coder sends you the start sign: `PR <number>, head <full commit>, round <n>`. It only says that you can begin. Is there more in it, such as how it was built? Leave that aside.
 - First round: give your own session the title `Review of PR #<number>`, exactly so, with `set_session_title` on `"self"`. The board finds your report by that title.
 - Every round: check that the commit is the newest of the pull request, and review the newest. Then run the command from your brief that prints the rest of it, and go on with the steps below.
 - Right before you write the report, look at the checks on GitHub. Does one fail, or is one still running? Say so under `note`. The coder repairs a failing one and gives the start sign again.
