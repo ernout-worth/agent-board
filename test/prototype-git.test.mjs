@@ -325,3 +325,31 @@ test('Git is asked at most once in the time per project, and not at all without 
   time += 60_000;
   assert.equal(await look({ ...shop, prototype: 'else' }, 'b'), 5);
 });
+
+test('a slow Git is not asked twice at a time, and does not hold up who has an answer already', async () => {
+  let time = 0;
+  const open = [];
+  const look = comparedAtMost(60, { now: () => time, wait: 20, compare: () => new Promise((resolve) => open.push(resolve)) });
+  const shop = { id: 'shop', dir: '/invented/shop', prototype: 'proto' };
+  // Without an earlier answer there is nothing to give: it waits.
+  const first = look(shop, 'a');
+  await new Promise((r) => setTimeout(r, 50));
+  open[0]('first');
+  assert.equal(await first, 'first');
+  time = 60_000;
+  assert.equal(await look(shop, 'a'), 'first');
+  time = 600_000;
+  assert.equal(await look(shop, 'a'), 'first');
+  assert.equal(open.length, 2);
+  open[1]('second');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(await look(shop, 'a'), 'second');
+  open[2]('third');
+  await new Promise((r) => setTimeout(r, 0));
+  // Another question is not answered with the answer of the last one.
+  time += 1;
+  const other = look(shop, 'b');
+  await new Promise((r) => setTimeout(r, 50));
+  open.at(-1)('of b');
+  assert.equal(await other, 'of b');
+});

@@ -205,21 +205,26 @@ export function touchedBy(stories, changed) {
 
 /**
  * `compare` at most once in `seconds` per project: who asks in between gets the same answer, also while Git is still
- * being asked. New stories (another commit) or another folder are looked at at once. A project without a prototype
- * gives null and starts no Git.
+ * being asked. One that still runs is not started again. With an earlier answer to the same question nobody waits longer
+ * than `wait` ms: a slow Git holds up no page and no click. New stories (another commit) or another folder are looked at
+ * at once. A project without a prototype gives null and starts no Git.
  */
-export function comparedAtMost(seconds, { compare = compareWithStories, now = Date.now } = {}) {
-  const last = new Map(); // id -> { question, at, answer }
+export function comparedAtMost(seconds, { compare = compareWithStories, now = Date.now, wait = 2000 } = {}) {
+  const last = new Map(); // id -> { question, at, done, answer, before }
   return async (project, commit) => {
     if (!project.prototype || !project.dir) return null;
     const question = JSON.stringify([project.dir, project.prototype, commit]);
     let entry = last.get(project.id);
-    if (entry?.question !== question || now() - entry.at >= seconds * 1000) {
+    const same = entry?.question === question;
+    if (!same || (entry.done && now() - entry.at >= seconds * 1000)) {
+      const next = { question, at: now(), done: false, before: same ? entry.answer : null };
       // What goes wrong here is "not known" too: a page never fails on it.
-      const answer = Promise.resolve().then(() => compare(project.dir, project.prototype, commit)).catch(() => ({ compared: false, why: 'git' }));
-      entry = { question, at: now(), answer };
-      last.set(project.id, entry);
+      next.answer = Promise.resolve().then(() => compare(project.dir, project.prototype, commit)).catch(() => ({ compared: false, why: 'git' })).finally(() => (next.done = true));
+      last.set(project.id, (entry = next));
     }
-    return entry.answer;
+    if (entry.done || !entry.before) return entry.answer;
+    let timer;
+    const late = new Promise((resolve) => (timer = setTimeout(resolve, wait, entry.before)));
+    return Promise.race([entry.answer, late]).finally(() => clearTimeout(timer));
   };
 }
