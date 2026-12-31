@@ -3,7 +3,7 @@
   "asked": null,
   "commit": "0123456789abcdef0123456789abcdef01234567",
   "model": "claude-sonnet-5-6",
-  "createdAt": "2026-12-16T10:00:00Z",
+  "createdAt": "2026-12-31T00:00:00Z",
   "url": "http://127.0.0.1:4400",
   "browser": "Chrome 140",
   "summary": "The conclusion in one or two sentences.",
@@ -13,6 +13,21 @@
   ],
   "checked": ["The cart shows the total (Click through: add two items and open the cart)"],
   "note": "What was not tested, and why.",
+  "try": [
+    {
+      "id": "order-as-a-gift",
+      "title": "Order something as a gift",
+      "line": "You wrap one of two things and write a card with it.",
+      "at": "/cart",
+      "steps": ["Sign in as a customer", "Put two things in the cart", "Mark one of them as a gift and write a card", "Pay with the invented card"],
+      "see": "The order shows one wrapped thing with your card, and one without.",
+      "account": "a customer",
+      "data": "5 things in stock"
+    }
+  ],
+  "changed": [
+    { "name": "checkout/pay-an-order", "tickets": ["D2XY-12"], "what": "The pay button now stands under the total." }
+  ],
   "findings": [
     {
       "kind": "bug",

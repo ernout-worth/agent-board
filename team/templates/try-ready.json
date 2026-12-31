@@ -1,0 +1,6 @@
+{
+  "things": [
+    { "id": "order-as-a-gift", "ready": true, "account": "customer@example.test", "keptIn": "the password manager, entry \"Shop test accounts\"", "data": "5 things in stock" },
+    { "id": "pay-with-a-gift-card", "ready": false, "waitsFor": "a command that makes gift cards in the test environment", "ticket": "D2XY-12" }
+  ]
+}

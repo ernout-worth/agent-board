@@ -1,0 +1,164 @@
+// What the user can try after an epic (AB-262): where they try it, and what the lead put ready there. What is ready is on
+// this computer only, in data/<project>/ready/<brief>.json. It names an account and where its password is kept, and it
+// has no field for a password. Nothing here prints what it was given: every message names a thing by its place in the list.
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { thingName, triesOf } from './test-reports.mjs';
+import { readJsonDir, saveJson } from './store.mjs';
+
+export const HERE = 'this computer';
+const HEADING = 'Try it yourself';
+const PLACE_FIELDS = ['where', 'fill', 'start', 'address'];
+const BRIEF = /^[^\\/.][^\\/]*$/;
+const TICKET = /^[A-Z][A-Z0-9]*-\d+$/;
+const filled = (x) => typeof x === 'string' && x.trim() !== '';
+const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+
+/** The lines `- name: value` under `## Try it yourself`, outside pieces of code, or null when there is no such heading. */
+function placeLines(text) {
+  const found = [];
+  let there = false;
+  let inside = false;
+  let fence = false;
+  for (const line of String(text ?? '').replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
+    if (fence) continue;
+    const heading = line.match(/^(#{1,6}) +(.+?) *#*\s*$/);
+    if (heading) {
+      inside = heading[1].length === 2 && heading[2].toLowerCase() === HEADING.toLowerCase();
+      there ||= inside;
+      continue;
+    }
+    const item = inside && line.match(/^[-*+] +([a-z]+) *: *(.*?) *$/i);
+    if (item) found.push([item[1].toLowerCase(), item[2].replace(/^`+|`+$/g, '').trim()]);
+  }
+  return there ? found : null;
+}
+
+/** Whether the address is one of this computer. */
+function onThisComputer(text) {
+  const url = URL.canParse(text) ? new URL(text) : null;
+  return Boolean(url) && ['http:', 'https:'].includes(url.protocol) && ['127.0.0.1', 'localhost'].includes(url.hostname);
+}
+
+/**
+ * Where the user tries, from the text of docs/testing.md: null when it is not said, { wrong } with what is wrong with it,
+ * or the place: { where: <environment>, fill: <command or button, or null> } or { where: 'this computer', start, address }.
+ */
+export function tryPlaceOf(text) {
+  const lines = placeLines(text);
+  if (!lines) return null;
+  const wrong = (why) => ({ wrong: `"## ${HEADING}" in docs/testing.md ${why}` });
+  const found = {};
+  for (const [name, value] of lines) {
+    if (!PLACE_FIELDS.includes(name)) continue;
+    if (Object.hasOwn(found, name)) return wrong(`says "- ${name}:" twice`);
+    if (value) found[name] = value;
+  }
+  const { where, fill, start, address } = found;
+  if (!where) return wrong('needs "- where:" with the name of an environment, or "this computer"');
+  if (where.toLowerCase() !== HERE) {
+    if (start || address) return wrong('names an environment and also how to start on this computer: keep one of the two');
+    return { where, fill: fill ?? null };
+  }
+  if (fill) return wrong('names this computer and also "- fill:", which is for an environment: keep one of the two');
+  if (!start || !address) return wrong('needs "- start:" and "- address:" for this computer');
+  if (!onThisComputer(address)) return wrong('has an address that is not on this computer: 127.0.0.1 or localhost');
+  return { where: HERE, start, address };
+}
+
+/**
+ * The newest things to try about each brief, `main` for the main routes. `reports` are those of `readTests`, newest first.
+ * For a brief that is its newest report; for the main routes the newest report without a brief that has the list.
+ */
+export function newestThings(reports) {
+  const out = new Map();
+  for (const r of reports) {
+    const brief = r.brief ?? 'main';
+    if (!out.has(brief) && (r.brief != null || Array.isArray(r.try))) out.set(brief, triesOf(r));
+  }
+  return out;
+}
+
+/** The fields of one thing of the list, or null and its lines in `problems`. */
+function thingOf(given, where, known, problems) {
+  if (!isObject(given)) return problems.push(`${where}is not an object`), null;
+  const fields = given.ready === true ? ['id', 'ready', 'account', 'keptIn', 'data'] : ['id', 'ready', 'waitsFor', 'ticket'];
+  const before = problems.length;
+  if (typeof given.ready !== 'boolean') return problems.push(`${where}"ready" must be true or false`), null;
+  if (Object.keys(given).some((k) => !fields.includes(k))) problems.push(`${where}has a field the command doesn't know. With "ready": ${given.ready} it has only ${fields.join(', ')}`);
+  if (!known.has(given.id)) problems.push(`${where}"id" is not a thing in the newest report about this brief`);
+  const texts = given.ready ? ['account', 'keptIn', 'data'] : ['waitsFor'];
+  for (const k of texts) if (given[k] != null && !filled(given[k])) problems.push(`${where}"${k}" must be a text or null`);
+  if (given.ready && (given.account == null) !== (given.keptIn == null)) problems.push(`${where}an account needs "keptIn", where its password is kept, and "keptIn" needs an account`);
+  if (!given.ready && !filled(given.waitsFor)) problems.push(`${where}"waitsFor" is missing`);
+  if (!given.ready && given.ticket != null && !(typeof given.ticket === 'string' && TICKET.test(given.ticket))) problems.push(`${where}"ticket" must be the key of a ticket, such as D2XY-12, or null`);
+  if (problems.length > before) return null;
+  return Object.fromEntries(fields.map((k) => [k, given[k] ?? null]));
+}
+
+/**
+ * What `try-ready` saves, from the text on its stdin: { at, where, brief, things }. `reports` are those of `readTests`,
+ * `place` is what `tryPlaceOf` gave. Throws an Error with one line per mistake, which holds nothing of what was given.
+ */
+export function readyFrom(text, { brief, reports, place, now = new Date() }) {
+  if (place?.wrong) throw new Error(place.wrong);
+  if (!place) throw new Error(`docs/testing.md does not say where the user tries: "## ${HEADING}".`);
+  if (place.where === HERE) throw new Error(`docs/testing.md says "${HERE}": nothing has to be put ready there.`);
+  const newest = newestThings(reports).get(brief);
+  if (!newest || !BRIEF.test(brief)) throw new Error('There is no test report with things to try about this brief.');
+  let list;
+  try {
+    list = JSON.parse(text);
+  } catch {
+    // The message of JSON.parse quotes what it read.
+    throw new Error('The list on stdin is not valid JSON. See team/templates/try-ready.json.');
+  }
+  if (!isObject(list) || Object.keys(list).some((k) => k !== 'things') || !Array.isArray(list.things) || !list.things.length) {
+    throw new Error('Give an object with "things" and nothing else: a list with one entry per thing. See team/templates/try-ready.json.');
+  }
+  const known = new Set(newest.map((t) => t.id));
+  const problems = [];
+  const seen = new Set();
+  const things = list.things.map((given, i) => {
+    const thing = thingOf(given, `Thing ${i + 1}: `, known, problems);
+    if (thing && seen.has(thing.id)) problems.push(`Thing ${i + 1}: this thing is in the list twice`);
+    if (thing) seen.add(thing.id);
+    return thing;
+  });
+  if (problems.length) throw new Error(`The list is not right, so nothing is saved:\n- ${problems.join('\n- ')}`);
+  return { at: now.toISOString(), where: place.where, brief, things };
+}
+
+const dirOf = (root, id) => join(root, 'data', id, 'ready');
+
+/** Saves what `readyFrom` gave; the next time replaces it. */
+export async function saveReady(root, id, ready) {
+  await mkdir(dirOf(root, id), { recursive: true });
+  await saveJson(join(dirOf(root, id), `${ready.brief}.json`), ready);
+}
+
+/** What was put ready, by brief, and one line in `unread` for each file that can't be read. */
+export async function readReady(root, id) {
+  const unread = [];
+  const found = await readJsonDir(dirOf(root, id), {
+    match: /\.json$/,
+    check: (r, name) => (isObject(r) && `${r.brief}.json` === name && Array.isArray(r.things) && r.things.every(isObject) ? null : 'is no list of what is ready'),
+    line: (name, why) => `The board can’t read data/${id}/ready/${name} (it ${why}).`,
+    unread,
+  });
+  return { ready: Object.fromEntries(found.map(({ value }) => [value.brief, value])), unread };
+}
+
+/**
+ * The things the lead has not noted anything about yet, per brief: [{ brief, names }]. Only an environment has something
+ * to put ready. `ready` is what `readReady` gave.
+ */
+export function toPutReady({ reports, ready, place }) {
+  if (!place || place.wrong || place.where === HERE) return [];
+  return [...newestThings(reports)].flatMap(([brief, things]) => {
+    const noted = new Set((Object.hasOwn(ready, brief) ? ready[brief].things : []).map((t) => t.id));
+    const names = things.filter((t) => !noted.has(t.id)).map((t) => thingName(brief === 'main' ? null : brief, t.id));
+    return names.length ? [{ brief, names }] : [];
+  });
+}
