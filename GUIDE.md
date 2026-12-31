@@ -249,7 +249,7 @@ Does the pull request conflict with the branch it goes into? Then the first poin
 Then choose:
 
 - **Fix recommended (4)** asks in one click for everything that is advised to fix now, and for the conflict, without ticking; the number says how many points that is. A question stays yours: it is never answered for you.
-- **Fix selected** sends the findings you ticked back to the coder. You can add a note. The panel stays as it was: under **Your decision** it now says what you asked for and whether the lead has sent it to the agent, with **Withdraw the fix request** if you change your mind. You can't merge while the request is there; a new review comes when the agent has pushed the fix.
+- **Fix selected** sends the findings you ticked back to the coder. You can add a note. A coder that may push the repair, by your go or because **Auto-fix** sent it, may then also correct the text of the pull request where the repair made it untrue or a point asks it. The panel stays as it was: under **Your decision** it now says what you asked for and whether the lead has sent it to the agent, with **Withdraw the fix request** if you change your mind. You can't merge while the request is there; a new review comes when the agent has pushed the fix.
 - **Approve and merge** puts the work in the project. It asks once more, because you can't undo it on the board. After the merge the ticket closes and the board says it was merged, so you can open the next one right away.
 
 Is **Approve and merge** grey? The reason is written below it, for example that a check fails. Ask the lead to solve it.
