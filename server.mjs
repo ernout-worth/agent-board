@@ -562,14 +562,14 @@ async function mergeByItself(project, { number, tickets }) {
   return true;
 }
 
-let autoRunning = false;
-/** The timer's look at the projects with a switch on, one at a time: it asks for what has to be fixed now, and then merges at most one pull request. */
 /** What may merge by itself, in the one sequence of the pull requests (AB-278). */
 function inSequence(ready, cards) {
   const placeOf = new Map(cards.filter((c) => c.pr).map((c) => [c.pr.number, c.place]));
   return [...ready].sort(([a], [b]) => placeOf.get(a) - placeOf.get(b));
 }
 
+let autoRunning = false;
+/** The timer's look at the projects with a switch on, one at a time: it asks for what has to be fixed now, and then merges at most one pull request. */
 async function autoRound() {
   if (autoRunning) return;
   autoRunning = true;
