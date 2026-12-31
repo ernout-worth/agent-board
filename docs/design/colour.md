@@ -5,7 +5,7 @@ Amber is always "this waits for you", and every other status has its own colour,
 ## In short
 A colour means one thing, and amber always means "this waits for you". Every other status has its own colour, outline or sign. You can tell from across the room whether something needs you.
 
-Short text checked: 2026-12-31 · 1995d530deeb · 705138cfaa88
+Short text checked: 2026-12-31 · f7c16640d4d8 · 705138cfaa88
 
 ## Details
 
@@ -28,5 +28,7 @@ Every token has a value for light and for dark in `public/style.css`. Text on a 
 A small square without words, such as one item of a baseline on Security, has the meaning and the shape of its mark, and its count in words beside it. A red one takes `--red-mark`: `--red` is made for text on its own tint, and can't be seen on a card in the dark. A square has a contrast of at least 3 to 1 with the card, light and dark.
 
 The sign after the name of a project in the bar has two of these meanings without the words next to it (they are its title): a green spanner or triangle for a switch that is on (`holds`), and a blue ring while someone is at work there (`making`). The bar is dark in light mode too, so the sign has its own green and blue there (`--bar-green`, `--bar-blue`, and `--tab-green`, `--tab-blue` on the open tab), with a contrast of at least 4.5.
+
+The two switches under "Your review" on Board use the signs of the tab: green and filled is on, an outline in the colour of the text is off. A word stands next to the sign, and its whole name is there for a screen reader.
 
 Example: `markHtml('later', 'Waits on LS-4')`.

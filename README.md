@@ -234,7 +234,7 @@ The server only accepts these clicks from its own page.
 
 ### Auto-fix and auto-merge
 
-A line above the columns on Board says what the board may do by itself for that project: the switch **Auto-fix**, and next to it **Auto-merge** with three positions, **Off**, **Ordinary tickets** and **Almost all tickets**. Both are off at first, and each is set separately. Turning auto-fix on, or giving auto-merge a wider position, asks first; turning off or going narrower works at once. Overview says which is on, and `node team.mjs status` shows both.
+Two small buttons under the name of the column **Your review** on Board say what the board may do by itself for that project: a spanner for **Auto-fix** and a triangle for **Auto-merge**, each with one word. A press changes nothing: it opens a panel under the column heads. There auto-fix is turned on or off, and auto-merge has three positions, **Off**, **Ordinary tickets** and **Almost all tickets**. Both are off at first, and each is set separately. Turning auto-fix on, or giving auto-merge a wider position, asks first; turning off or going narrower takes only the press in the panel. Overview says which is on, and `node team.mjs status` shows both.
 
 **Auto-fix** sends what has to be fixed now back to the coder by itself. Merging stays yours.
 

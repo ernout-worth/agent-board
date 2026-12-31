@@ -531,9 +531,10 @@ const NOW = new Date(2030, 0, 2, 15, 0).getTime();
 const at = (day, hour) => new Date(2030, 0, day, hour, 5).toISOString();
 const view = (fix, merge, { built = true, notice = null } = {}) => ({ fix: { on: Boolean(fix), since: fix || null, built }, merge: { on: Boolean(merge), since: merge || null, built }, notice });
 const boardOf = (auto, ui) => boardViewHtml({ id: 'shop', name: 'Shop <b>', cards: [], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'ready', title: 'Ready', hint: 'Can start' }, { id: 'review', title: 'Your review', hint: 'Yours' }], auto }, { project: 'shop', view: 'board' }, { auto: ui, now: NOW });
-// What stands above the column heads: the line with the switches and what they ask and say. And the heads themselves.
-const aboveOf = (html) => html.slice(html.indexOf('<div class="switches"'), html.indexOf('<div class="board'));
-const headsOf = (html) => html.slice(html.indexOf('<div class="heads">'));
+// The column heads, and the panel right after them: what a switch asks and says. There are no cards here, so no lanes.
+const headsOf = (html) => html.slice(html.indexOf('<div class="heads">')).split('<div class="sw-panel')[0];
+const panelOf = (html) => html.split('<div class="sw-panel')[1] ?? '';
+const switchOf = (html, which) => headsOf(html).match(new RegExp(`<button type="button" class="sw" id="auto-${which}".*?</button>`))[0];
 
 test('the time since a switch is on: the clock today, the day before that', () => {
   assert.equal(sinceText(at(2, 9), NOW), '09:05');
@@ -541,45 +542,80 @@ test('the time since a switch is on: the clock today, the day before that', () =
   assert.equal(sinceText(new Date(2029, 11, 31, 8, 5).toISOString(), NOW), '31 Dec 2029 08:05');
 });
 
-test('the line above the columns has the button of auto-fix and the three of auto-merge', () => {
-  const head = aboveOf(boardOf(view(at(2, 9), null)));
-  assert.match(head, /<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="true">Auto-fix: on since 09:05<\/button>/);
-  assert.match(head, /data-merge="off" aria-pressed="true">Off<\/button>/);
-  assert.match(head, /<span class="muted auto-line">Every ticket waits for you\.<\/span>/);
-  assert.match(aboveOf(boardOf(view(null, at(2, 9)))), /data-merge="ordinary" aria-pressed="true">Ordinary tickets[^]*Since 09:05\. Sensitive and large tickets wait for you\./);
-  assert.doesNotMatch(headsOf(boardOf(view(null, null))), /data-auto|data-merge/);
-  assert.doesNotMatch(boardOf(view(at(2, 9), null)), /role="alert"|data-auto-yes|data-merge-yes/);
+test('each switch shows a sign and one word, and has its whole name, in every position', () => {
+  const merge = (all) => ({ ...view(null, at(2, 9)), merge: { on: true, since: at(2, 9), built: true, allBuilt: true, ...(all && { all: true }) } });
+  const cases = [
+    [view(null, null), 'fix', 'Auto-fix: off', 'Off', false],
+    [view(at(2, 9), null), 'fix', 'Auto-fix: on', 'On', true],
+    [view(null, null), 'merge', 'Auto-merge: off', 'Off', false],
+    [merge(false), 'merge', 'Auto-merge: ordinary tickets', 'Ordinary', true],
+    [merge(true), 'merge', 'Auto-merge: almost all tickets', 'Almost all', true],
+    // A switch that isn't there yet is off, and can still be pressed.
+    [view(null, null, { built: false }), 'fix', 'Auto-fix: off', 'Off', false],
+    [view(null, null, { built: false }), 'merge', 'Auto-merge: off', 'Off', false],
+  ];
+  for (const [auto, which, name, word, filled] of cases) {
+    const button = switchOf(boardOf(auto), which);
+    assert.ok(button.includes(`data-switch="${which}" aria-expanded="false" aria-label="${name}">`), button);
+    assert.ok(button.endsWith(`<span>${word}</span></button>`), button);
+    assert.equal(button.includes('class="go"'), filled, name);
+    assert.equal(button.includes('fill="none"'), !filled, name);
+    assert.doesNotMatch(button, /disabled|aria-pressed/);
+  }
+  // Two triangles only for the widest.
+  const triangles = (auto) => switchOf(boardOf(auto), 'merge').match(/ d="([^"]+)"/)[1].split('z').filter(Boolean).length;
+  assert.deepEqual([triangles(merge(false)), triangles(merge(true))], [1, 2]);
 });
 
-test('the switches stand before the column heads and in none of them, whatever is filtered, and without them there is no line', () => {
+test('the switches stand under "Your review" in place of its hint, whatever is filtered; without them the hint stays', () => {
   const card = { id: 't1', key: 'S-1', name: 'T', number: 1, column: 'ready', place: 1, waitsOn: [], parts: null, together: [] };
   const d = { id: 'shop', name: 'Shop', cards: [card], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'ready', title: 'Ready', hint: 'Can start' }, { id: 'review', title: 'Your review', hint: 'Yours' }], auto: view(null, null) };
   for (const filter of [{}, { column: 'ready' }, { needs: true }]) {
     const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { ...filter, now: NOW });
-    assert.equal(html.split('<div class="switches"').length, 2, JSON.stringify(filter));
-    assert.ok(html.indexOf('<div class="switches"') < html.indexOf('<div class="heads">'), JSON.stringify(filter));
-    assert.doesNotMatch(headsOf(html), /class="switches"|data-auto|data-merge/);
-    assert.doesNotMatch(boardViewHtml({ ...d, auto: undefined }, { project: 'shop', view: 'board' }, { ...filter, now: NOW }), /switches|switch-says|data-auto|data-merge/);
+    assert.match(html, /<div class="col-head head-review">.*?<p class="visually-hidden">Yours<\/p><div class="sws" role="group" aria-label="What the board does by itself">/, JSON.stringify(filter));
+    assert.equal(html.split('data-switch=').length, 3);
+    // "Your review" keeps room for the two, also when it is empty.
+    assert.match(html, /--cols:minmax\(0,[\d.]+fr\) minmax\(12rem,[\d.]+fr\)/);
+    assert.doesNotMatch(html, /sw-panel|data-merge|role="alert"/);
+    const without = boardViewHtml({ ...d, auto: undefined }, { project: 'shop', view: 'board' }, { ...filter, now: NOW });
+    assert.match(without, /<p class="hint">Yours<\/p>/);
+    assert.doesNotMatch(without, /class="sw|data-switch|12rem/);
   }
 });
 
-test('a switch that is not built is disabled and says "Coming later"', () => {
-  const html = boardOf(view(null, null, { built: false }));
-  assert.match(html, /data-auto="fix" aria-pressed="false" disabled aria-describedby="auto-fix-later">Auto-fix: off<\/button><span class="muted later-word" id="auto-fix-later">Coming later<\/span>/);
-  for (const position of ['ordinary', 'all']) assert.match(html, new RegExp(`data-merge="${position}" aria-pressed="false" disabled`));
-  // Also when something asked for it: there is nothing to say OK to.
-  for (const asking of ['fix', 'ordinary', 'all']) assert.doesNotMatch(boardOf(view(null, null, { built: false }), { asking }), /data-auto-yes|data-merge-yes/);
+test('the panel of auto-fix when it is on says since when and what it does, with "Turn off" and "Close"', () => {
+  const panel = panelOf(boardOf(view(at(2, 9), null), { open: 'fix' }));
+  assert.match(panel, /^ framed" id="switch-panel" tabindex="-1" role="group" aria-label="Auto-fix"><p class="ask-title">Auto-fix is on<\/p><p>Since 09:05\. The board sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. Merging doesn’t change\.<\/p>/);
+  assert.match(panel, /data-auto-off="fix">Turn off<\/button><button type="button" class="quiet" id="switch-close" data-switch-close>Close<\/button>/);
+  assert.doesNotMatch(panel, /data-auto-yes/);
+  // On without a known time: no "Since".
+  const unknown = { ...view(null, null), fix: { on: true, since: null, built: true } };
+  assert.match(panelOf(boardOf(unknown, { open: 'fix' })), /<p>The board sends /);
+});
+
+test('the panel of auto-merge has the choice of three with its sentence, and "Close"', () => {
+  const panel = panelOf(boardOf(view(null, at(2, 9)), { open: 'merge' }));
+  assert.match(panel, /aria-label="Auto-merge"><div class="switches"><div class="three">/);
+  assert.match(panel, /data-merge="ordinary" aria-pressed="true">Ordinary tickets[^]*Since 09:05\. Sensitive and large tickets wait for you\.[^]*Almost all tickets: coming later[^]*data-switch-close>Close/);
+  assert.doesNotMatch(panel, /data-merge-yes/);
+});
+
+test('a switch that is not built opens a panel that says it comes later, with nothing to say OK to', () => {
+  const none = view(null, null, { built: false });
+  assert.match(panelOf(boardOf(none, { open: 'fix' })), /<p>Auto-fix is coming later\.<\/p>[^]*data-switch-close/);
+  const merge = panelOf(boardOf(none, { open: 'merge' }));
+  for (const position of ['ordinary', 'all']) assert.match(merge, new RegExp(`data-merge="${position}" aria-pressed="false" disabled`));
+  for (const ui of [{ open: 'fix' }, { open: 'merge', asking: 'ordinary' }, { open: 'merge', asking: 'all' }]) assert.doesNotMatch(boardOf(none, ui), /data-auto-yes|data-merge-yes/);
   // The widest is not built on a real board, so nothing asks for it either.
-  assert.match(boardOf(view(null, null)), /data-merge="all" aria-pressed="false" disabled aria-describedby="auto-merge-all-later"/);
-  assert.doesNotMatch(boardOf(view(null, null), { asking: 'all' }), /data-merge-yes/);
+  assert.doesNotMatch(boardOf(view(null, null), { open: 'merge', asking: 'all' }), /data-merge-yes/);
 });
 
 test('turning on asks its own question per switch', () => {
-  const fix = boardOf(view(null, null), { asking: 'fix' });
+  const fix = boardOf(view(null, null), { open: 'fix' });
   assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request, and change the text of the pull request where the repair made it untrue or the report asks it\. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first\. Merging doesn’t change\./);
   assert.match(fix, /data-auto-yes="fix">OK<\/button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix">Cancel/);
-  assert.match(boardOf(view(null, null), { asking: 'ordinary' }), /Let the board merge ordinary tickets in Shop &lt;b&gt;\?[^]*data-merge-yes="ordinary">Turn on</);
-  assert.match(boardOf(view(null, null), { asking: 'ordinary', busy: 'merge' }), /data-merge-yes="ordinary" disabled>/);
+  assert.match(boardOf(view(null, null), { open: 'merge', asking: 'ordinary' }), /Let the board merge ordinary tickets in Shop &lt;b&gt;\?[^]*data-merge-yes="ordinary">Turn on</);
+  assert.match(boardOf(view(null, null), { open: 'merge', asking: 'ordinary', busy: 'merge' }), /data-merge-yes="ordinary" disabled>/);
 });
 
 /* A card in "Your review" for the question: `goes` says on which positions it would merge. */
@@ -588,8 +624,8 @@ const waiting = (n, goes) => ({ id: `t${n}`, key: `S-${n}`, name: `T ${n}`, numb
 test('the question names the tickets that go then, in the order the board merges them', () => {
   const cards = [waiting(1, { ordinary: true, all: true }), waiting(2, { ordinary: false, all: true }), waiting(3, { ordinary: false, all: false })];
   const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
-  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'all' }, now: NOW });
-  const words = html.split('<div class="switch-says">')[1].split('</div></div>').join(' ').replace(/<[^>]*>/g, '');
+  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { open: 'merge', asking: 'all' }, now: NOW });
+  const words = html.split('<div class="sw-panel')[1].replace(/<[^>]*>/g, '');
   assert.match(words, /2 are ready now, and the board merges them one by one: S-2 and S-1\. With only ordinary tickets that is S-1\./);
   assert.match(html, /This project has no security specialist/);
 });
@@ -597,19 +633,19 @@ test('the question names the tickets that go then, in the order the board merges
 test('the question counts pull requests: tickets built together are one', () => {
   const cards = [waiting(1, { ordinary: true, all: true }), { ...waiting(2, { ordinary: true, all: true }), pr: waiting(1).pr, place: waiting(1).place }];
   const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
-  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'ordinary' }, now: NOW });
+  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { open: 'merge', asking: 'ordinary' }, now: NOW });
   assert.match(html.replace(/<[^>]*>/g, ''), /1 is ready now and goes at the next look: S-1 with S-2\./);
 });
 
 test('the question names the pull requests in the order they would merge in', () => {
   const cards = [{ ...waiting(1, { ordinary: true, all: true }), place: 2 }, { ...waiting(2, { ordinary: true, all: true }), place: 1 }];
   const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
-  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'ordinary' }, now: NOW });
+  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { open: 'merge', asking: 'ordinary' }, now: NOW });
   assert.match(html.replace(/<[^>]*>/g, ''), /S-2[^.]*S-1/);
 });
 
-test('the notice and a click that failed are said at the switches, as text', () => {
-  const head = aboveOf(boardOf(view(null, null, { notice: CHANGED_OUTSIDE }), { error: 'No <luck>.' }));
+test('the notice and a click that failed show without a press, as text', () => {
+  const head = panelOf(boardOf(view(null, null, { notice: CHANGED_OUTSIDE }), { error: 'No <luck>.' }));
   assert.ok(head.includes(`<p class="notice" role="alert">${CHANGED_OUTSIDE}</p>`));
   assert.ok(head.includes('<p class="notice" role="alert">No &lt;luck&gt;.</p>'));
 });

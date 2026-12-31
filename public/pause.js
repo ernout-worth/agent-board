@@ -25,10 +25,14 @@ const ICONS = {
   fix: '<path transform="rotate(45 12 12) translate(-1.2 -1.2) scale(1.1)" d="M10 1V6.5h4V1A5.8 5.8 0 0 1 14.5 11.8V20.6a2.5 2.5 0 0 1-5 0V11.8A5.8 5.8 0 0 1 10 1z"/>',
   merge: '<path d="M6 3.5l14 8.5-14 8.5z"/>',
   play: '<path d="M6.5 4l12.5 8-12.5 8z"/>',
+  mergeAll: '<path d="M2.5 5l9.5 7-9.5 7zM12 5l9.5 7-9.5 7z"/>',
 };
 // Each state has a shape of its own, so colour is never the only signal. Green is what is in force.
 const icon = (name, kind = '') => `<svg${kind} viewBox="0 0 24 24" ${name === 'play' ? 'fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"' : 'fill="currentColor"'} aria-hidden="true">${ICONS[name]}</svg>`;
 export const switchIcon = (which) => `<span class="signs">${icon(which)}</span>`;
+/** The sign in a switch on Board (AB-334): an outline is off, filled and green is on, two triangles are the widest. */
+export const switchSignHtml = (which, { on = false, all = false } = {}) =>
+  (on ? icon(all ? 'mergeAll' : which, ' class="go"') : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${ICONS[which]}</svg>`);
 
 /** How a project stands, as { icons, words }. Null when the pause or the switches are not known. */
 function standing({ pause, auto } = {}) {
