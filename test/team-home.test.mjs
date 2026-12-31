@@ -71,3 +71,18 @@ test('with nobody at work, no sessions found or not all read, Home says that as 
   assert.match(onTeam({ team: { found: false, agents: [] } }), /Not known The board found no sessions of Claude on this computer/);
   for (const over of [{ team: { ...quiet, unread: true } }, { team: quiet, problems: ['x'] }]) assert.match(words(home(over)), /no agent is at work, as far as the board could read\./);
 });
+
+test('a click on the line opens the row it goes to, so it is open when you arrive', async () => {
+  const listeners = [];
+  const kept = {};
+  globalThis.document = { getElementById: () => ({ addEventListener: (_, run) => listeners.push(run) }), addEventListener() {}, querySelector: () => null };
+  globalThis.localStorage = { getItem: (key) => kept[key] ?? null, setItem: (key, value) => (kept[key] = value) };
+  globalThis.location = { hash: '' };
+  globalThis.window = globalThis;
+  await import('../public/home.js');
+  const { state } = await import('../public/shared.js');
+  state.data = { id: 'shop', cards: [] };
+  const link = { dataset: { homeWorse: 'team/conflicts' } };
+  for (const run of listeners) run({ target: { closest: (selector) => (selector === '[data-home-worse]' ? link : null) } });
+  assert.deepEqual(JSON.parse(kept['lanes:shop']), { 'team/conflicts': true });
+});
