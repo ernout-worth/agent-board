@@ -52,7 +52,7 @@ import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { createReleaseSwitches, withSwitches } from './src/release-switches.mjs';
+import { createReleaseSwitches, environmentsRead, withSwitches } from './src/release-switches.mjs';
 import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge, readRemembered } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
@@ -331,9 +331,9 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const builds = releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withAddresses(withTickets(releases, { cards: board.cards, epics: board.epics, prs }), project.addresses);
   // How far a release is, where the project reports it (AB-312).
   const reported = withReports(builds, gh.data?.releaseReports, { cards: board.cards, epics: board.epics, prs, unread: gh.stale ?? gh.error });
-  // And what of it was tested, through the commit (AB-165).
   // Whether an environment releases by itself (AB-313). Only a document that was just read says who may.
-  const byItself = await releaseSwitches.look(project.id, project.repo && !releasesUnread && justRead(gh) ? builds?.environments ?? [] : null);
+  const byItself = await releaseSwitches.look(project.id, project.repo && !releasesUnread && justRead(gh) ? environmentsRead(builds) : null);
+  // And what of it was tested, through the commit (AB-165).
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
@@ -556,8 +556,8 @@ const justRead = (gh) => Boolean(gh?.data && !gh.old && !(gh.stale ?? gh.error) 
 
 /** One click on "Release by itself". It goes by the document as the board has it: nothing is asked of GitHub. */
 function setReleaseSwitch(project, body) {
-  const gh = demo ? { data: demo.github() } : github.get(project.id);
-  return releaseSwitches.set(project.id, body, justRead(gh) ? gh.data.releases?.environments ?? [] : null);
+  const gh = demo ? { data: (project.id === demo.project.id ? demo : demo.other(project.id)).github() } : github.get(project.id);
+  return releaseSwitches.set(project.id, body, justRead(gh) ? environmentsRead(gh.data.releases) : null);
 }
 
 /** One click on a switch: auto-merge has three positions (AB-258). "On" without one, as a page from before sends it, is the narrow one. */

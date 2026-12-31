@@ -30,6 +30,7 @@ const TURNED_OFF = {
   unknown: 'Release by itself was turned off: docs/releases.md no longer says that this environment is for testing.',
   around: 'Release by itself was turned off: its path now touches that of production.',
   unfollowable: 'Release by itself was turned off: docs/releases.md no longer says how the board can follow a release here.',
+  gone: 'Release by itself was turned off: docs/releases.md did not name this environment for a while.',
 };
 export const goneText = (name) => `Release by itself of “${name}” was turned off: docs/releases.md no longer names it.`;
 
@@ -108,6 +109,8 @@ const choose = (next, env, part) => {
 /** Sends one click to the server and reads the page again. `focus` is the part that gets the keyboard back. */
 async function send(env, body, focus = 'switch') {
   const { project } = route();
+  // "OK" of a notice sends "off" too, to a switch that is off already: that is no turning off.
+  const turnsOff = body.on === false && Boolean(envOf(env)?.auto.on);
   chosen = { ...switchState(project), busy: env, error: null, said: null };
   draw();
   let failed = null;
@@ -124,7 +127,7 @@ async function send(env, body, focus = 'switch') {
   if (route().project !== project) return;
   // A click that failed keeps the question or the time, so it can be tried again.
   const kept = failed ? { asking: chosen.asking, editing: chosen.editing, typed: chosen.typed } : {};
-  const said = !failed && body.on === false ? { env, going: envOf(env)?.report?.release?.state === 'going' } : null;
+  const said = !failed && turnsOff ? { env, going: envOf(env)?.report?.release?.state === 'going' } : null;
   chosen = { project, ...blank(), ...kept, said, error: failed ? { env, text: failed } : null };
   draw(env, focus);
   if (message && $('said')) $('said').textContent = message;
@@ -161,7 +164,8 @@ export function releaseSwitchInput(e) {
 /** Escape is "Cancel" while a question or the time is open, and Enter in the time of a switch that is on saves it. */
 export function releaseSwitchKey(e) {
   const ui = switchState(route().project);
-  if (ui.busy) return;
+  // The listener is on the whole view: a question left open here takes no key of another screen.
+  if (ui.busy || route().view !== 'releases') return;
   if (e.key === 'Enter' && ui.editing && e.target.matches?.('[data-rs-time]')) {
     e.preventDefault();
     return send(ui.editing, { at: timeOf(ui.editing) }, 'change');

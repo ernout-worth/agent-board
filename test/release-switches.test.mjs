@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { RECORD_ENV } from '../src/own-record.mjs';
-import { BUILT, createReleaseSwitches, mayRelease, nextMoment, withSwitches } from '../src/release-switches.mjs';
+import { BUILT, createReleaseSwitches, environmentsRead, mayRelease, nextMoment, withSwitches } from '../src/release-switches.mjs';
 import { environmentsOf } from '../src/releases.mjs';
 import { autoMergeBlocks } from '../src/actions.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -210,4 +210,24 @@ test('auto-merge holds every pull request that touches the path of an environmen
     const why = autoMergeBlocks(card, { environments: usual, position: 'all', rulesSeen: [] });
     assert.ok(why.some((w) => w.id === 'environment'), env.name);
   }
+});
+
+test('a document without text changes nothing, and no document names no environment', async (t) => {
+  assert.equal(environmentsRead({ doc: { text: null }, environments: [] }), null);
+  assert.deepEqual(environmentsRead(null), []);
+  assert.deepEqual(environmentsRead({ doc: { text: '' }, environments: [] }), []);
+  const { board } = await place(t);
+  const b = board();
+  await turnOn(b);
+  assert.equal((await b.look('p', environmentsRead({ doc: { text: null }, environments: [] }))).environments.test.on, true);
+});
+
+test('a time that is no text counts as no switch, and only a part that was read gives no number', async (t) => {
+  const { root, file, board } = await place(t);
+  await mkdir(join(root, 'data', 'p', 'auto-merge'), { recursive: true });
+  await writeFile(file, JSON.stringify({ environments: { test: { on: false, changedAt: '2026-05-04T10:00:00.000Z', at: ['07:00'] } } }));
+  const view = await board().look('p');
+  assert.deepEqual(view.environments, {});
+  const releases = { environments: [{ ...usual[1], rows: [], pending: { more: true, withLines: [{ tickets: [1] }], withoutLines: [] } }] };
+  assert.equal(withSwitches(releases, view).environments[0].auto.waits, 0);
 });

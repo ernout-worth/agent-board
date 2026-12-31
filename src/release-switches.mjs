@@ -44,6 +44,12 @@ export function mayRelease(name, environments) {
   return bar ? { can: false, ...bar } : { can: true };
 }
 
+/**
+ * The environments of a releases document that was read, or null when its text could not be: a document that is too large or
+ * is no text says nothing about who may, and nothing changes. No document at all names no environment.
+ */
+export const environmentsRead = (releases) => (releases?.doc && releases.doc.text == null ? null : releases?.environments ?? []);
+
 /** The first time the clock of this computer says `at` after `now`. On a day the clock changes there is one too. */
 export function nextMoment(at, now = new Date()) {
   const [hours, minutes] = at.split(':').map(Number);
@@ -91,7 +97,7 @@ function parse(text) {
   if (!isObject(value) || !isObject(value.environments)) return { state, broken: true };
   state.environments = Object.fromEntries(Object.entries(value.environments).flatMap(([name, entry]) => {
     const { on, changedAt, at, since, why } = Object(entry);
-    if (!isTime(changedAt) || !TIME.test(at)) return [];
+    if (!isTime(changedAt) || typeof at !== 'string' || !TIME.test(at)) return [];
     const isOn = on === true && isTime(since);
     return [[name, { on: isOn, changedAt, at, ...(isOn && { since }), ...(!isOn && WHY.includes(why) && { why }) }]];
   }));
@@ -276,8 +282,8 @@ export function createReleaseSwitches({ root, atStart = [], demo = false, built 
   };
 }
 
-/** The tickets that are merged and in no build yet. */
-const waiting = (env) => [...(env.pending?.withLines ?? []), ...(env.pending?.withoutLines ?? [])].reduce((n, g) => n + g.tickets.length, 0);
+/** The tickets that are merged and in no build yet. 0 when only a part was read: then the card names no number. */
+const waiting = (env) => (env.pending?.more ? 0 : [...(env.pending?.withLines ?? []), ...(env.pending?.withoutLines ?? [])].reduce((n, g) => n + g.tickets.length, 0));
 
 /**
  * What the page gets on each environment: `auto`, with `show` for what the card says ('switch', 'never', 'around',

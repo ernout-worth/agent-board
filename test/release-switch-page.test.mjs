@@ -1,7 +1,7 @@
 // The block "By itself" on the card (AB-313): every picture of sketch 2 and the four cards of sketch 1.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { goneText, releaseSwitchClick, releaseSwitchHtml, switchState, timeHint } from '../public/release-switch.js';
+import { goneText, releaseSwitchClick, releaseSwitchKey, releaseSwitchHtml, switchState, timeHint } from '../public/release-switch.js';
 import { envCardsHtml } from '../public/releases-view.js';
 import { state } from '../public/shared.js';
 
@@ -77,6 +77,10 @@ test('not built yet: the switch says "Coming later" and can’t be clicked', () 
   assert.match(html({ built: false }), /disabled aria-describedby="rs-test-later" aria-pressed="false">Release by itself: off<\/button> <span class="muted later-word" id="rs-test-later">Coming later/);
 });
 
+test('a returned environment says why it is off', () => {
+  assert.match(html({ why: 'gone' }), /did not name this environment for a while/);
+});
+
 test('the block stands above everything on the card, and a gone environment has a sentence with "OK"', () => {
   const rel = { environments: [env(on, 'sand')], switchNotes: ['old <one>'], branch: 'main' };
   const h = envCardsHtml({ id: 'p', columns: [] }, rel, { ui: { now } });
@@ -104,4 +108,19 @@ test('a click on a switch that is off asks first, a double click on "Turn on" an
   one.auto.on = true;
   await click('switch');
   assert.deepEqual(sent[1][1], { environment: 'test', on: false });
+  assert.ok(switchState('p').said, 'it was on: the card says that nothing new is asked');
+  one.auto.on = false;
+  await click('ok');
+  assert.equal(switchState('p').said, null, '"OK" on a sentence is no turning off');
+  // A question that is left open takes no Escape on another screen.
+  await click('switch');
+  let used = 0;
+  const escape = () => releaseSwitchKey({ key: 'Escape', preventDefault: () => used++, target: {} });
+  Object.assign(state, { data: { ...state.data, repo: 'o/r' } });
+  globalThis.location = { hash: '#/p/board' };
+  escape();
+  assert.deepEqual([used, switchState('p').asking], [0, 'test']);
+  globalThis.location = { hash: '#/p/releases' };
+  escape();
+  assert.deepEqual([used, switchState('p').asking], [1, null]);
 });
