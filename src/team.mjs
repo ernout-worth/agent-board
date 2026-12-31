@@ -41,9 +41,6 @@ export function settingsProblems(settings) {
       if (!EFFORTS.includes(x?.effort)) problems.push(`${name}: effort must be one of ${EFFORTS.join(', ')}`);
     }
   }
-  const names = ['all', ...Object.keys(settings.roles ?? {})];
-  const mute = settings.mute ?? [];
-  if (!Array.isArray(mute) || mute.some((m) => !names.includes(m))) problems.push(`mute must be a list with names from ${names.join(', ')}`);
   return problems;
 }
 
@@ -173,7 +170,7 @@ const reviewerLine = (reviewer) => (reviewer
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. `isPrivate` is what GitHub said of the repository; null when that is not known.
  * `ready`: the reviewer stands by for a ticket without a pull request. `reviewer` is the session that reviews what this coder builds (`reviewerFor`). */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null, ready = false, reviewer = null }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null, ready = false, reviewer = null }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -416,7 +413,6 @@ export function startInstructions({ role, project, target, settings, boardDir, p
 
   const up = { ...(overModel({ model }, lead) ? { model } : {}), ...(overEffort({ effort }, lead) ? { effort } : {}) };
   const raise = Object.keys(up).length > 0;
-  if (mute || ['all', role].some((m) => settings.mute?.includes(m))) lines.push('', 'You are muted: skip rule 12, "Show your reasoning". Your report and your questions stay.');
   const clicks = Object.keys(up).length;
   const prompt = lines.join('\n');
   const base = {
@@ -992,12 +988,13 @@ function lookbackLines({ lines, project, boardDir, waiting, stats, briefs }) {
   const data = `${boardDir}/data/${project.id}`;
   const slugs = [...new Set([...waiting.plans.map((p) => p.slug), ...waiting.points.map((p) => p.plan).filter(Boolean)])];
   lines.push(
-    'Your job now is one look-back over what waits below: "After a review" in your role file. No plan, no tickets, and you change nothing in the repository: no code, no pull request, no issue.',
+    'Your job now is one look-back over what waits below: "After a review" in your role file. No plan, no tickets, and you change nothing in the repository: no code, no pull request, no issue.' + (waiting.plans.length ? ' The one exception is the map of a finished plan, as "After a review" says.' : ''),
     'Read only the reports named here, not the older ones.',
     '',
     ...(waiting.unreadable.length ? ['The board could not read these, so more may wait than is listed:', ...waiting.unreadable.map((u) => `- ${u}`), ''] : []),
     'Plans that are finished and have no look-back yet:',
     ...(waiting.plans.length ? waiting.plans.map((p) => `- ${p.name} (${p.slug}): all ${p.tickets} tickets are closed`) : ['- none']),
+    ...(waiting.plans.length ? ['The user said about commit, push and PR: "<the user\'s go>" (only for a pull request that corrects the map)'] : []),
     '',
     'Points without an outcome:',
     ...(waiting.points.length ? waiting.points.map((p) => `- PR #${p.pr} (https://github.com/${project.repo}/pull/${p.pr}), ${p.report} report \`${data}/reviews/${PR_FILE(p.pr, p.report)}\`, "${p.title}": ${[p.important && 'important', p.comesBack && `came back (${kindLabel(p.kind)} in ${p.file}, also in PR ${p.earlier.map((n) => `#${n}`).join(', ')})`].filter(Boolean).join('; ')}. ${p.plan ? `Its outcome goes in the plan ${p.plan}.` : 'There is no plan to put it in: tell the lead.'}`) : ['- none']),

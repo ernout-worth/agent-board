@@ -1,10 +1,24 @@
 # Agent board
 
+Agent board is for building and maintaining larger software well with a team of agents, efficiently, and with as little chance of mistakes and risks as possible.
+
 A local board that shows what the agents are working on, per project, and the team that does the work. On GitHub the board only changes something when you click.
 
 ![The board, with invented tickets](docs/board.png)
 
 This version is based on [the original Agent board](https://github.com/eelvelt/agent-board), with thanks to its maker.
+
+## What is where
+
+| What | Where it stands | Who changes it | Example |
+|---|---|---|---|
+| The way of working | In the board, in `team/` | A pull request to the board | What a reviewer looks at |
+| The facts of a project | In the code of that project | A pull request in that project | How the app starts for a test |
+| Switches and choices | On your computer: `data/`, `config.json` | Only you, with a click or a yes | Auto-merge, or a role that costs more |
+| Your own rules | On your computer: `team/my-rules.md` | You | "Start a reviewer without asking" |
+| The work itself | On your computer: `data/` | The team, and you approve it | A brief, a plan, a report |
+
+One exception: the addresses of a public project are a fact that stays on your computer, in `config.json`.
 
 ## Set it up with Claude
 
@@ -213,7 +227,7 @@ The server only accepts these clicks from its own page.
 
 ### Auto-fix and auto-merge
 
-Two switches in the head of the column **Your review** on Board say what the board may do by itself for that project. Both are off at first, and each goes on and off separately. Turning one on asks first; turning it off doesn't. A project with a switch on says so on Overview, and `node team.mjs status` shows both.
+The head of the column **Your review** on Board says what the board may do by itself for that project: the switch **Auto-fix**, and under it **Auto-merge** with three positions, **Off**, **Ordinary tickets** and **Almost all tickets**. Both are off at first, and each is set separately. Turning auto-fix on, or giving auto-merge a wider position, asks first; turning off or going narrower works at once. Overview says which is on, and `node team.mjs status` shows both.
 
 **Auto-fix** sends what has to be fixed now back to the coder by itself. Merging stays yours.
 
@@ -228,7 +242,12 @@ Two switches in the head of the column **Your review** on Board say what the boa
 - **No lead?** A request that no lead picked up within ten minutes puts the card under "Waiting for you", with the command to type.
 - **The board looks** shortly after it starts and then every `refreshSeconds`, also with no page open, and only for a project with a switch on. It reads GitHub again right before it asks, and does nothing when the project can't be read completely (a map that can't be read is not a reason).
 
-**Auto-merge** merges what may be merged by itself, without your click. It is off until you turn it on, per project. With the switch on, the card says "Goes by itself" or "Held", the panel gives every reason above "Your decision", and `node team.mjs status` says "goes by itself" or "held:" with the reasons. With the switch off none of this shows. The button "Approve and merge" goes by its own rules and keeps working on a card that is held. In doubt it is held. It goes by itself only when all of this is right:
+**Auto-merge** merges what may be merged by itself, without your click. It is off until you turn it on, per project, and has two positions that are on:
+
+- **Ordinary tickets:** sensitive and large tickets stay yours to merge. A project that had auto-merge on before there were positions is here.
+- **Almost all tickets:** sensitive and large tickets go too. All other rules below stay, and where the project has a security specialist a ticket that is or ever was sensitive still needs the security report, with nothing important in it. This position is not built yet for a real project: its button says "Coming later". The demo has it.
+
+With auto-merge on, the card says "Goes by itself" or "Held", the panel gives every reason above "Your decision", and `node team.mjs status` says "goes by itself" or "held:" with the reasons. With the switch off none of this shows. The button "Approve and merge" goes by its own rules and keeps working on a card that is held. In doubt it is held. It goes by itself only when all of this is right:
 
 - **The button could merge it:** open, no draft, checks that passed, no conflict, a report about the newest commit, and no fix asked for on it. At least one check really ran: skipped ones alone are not enough. GitHub also has to have said that it doesn't conflict.
 - **The reviewer's report** is complete, would merge it, and has no important finding open.
@@ -237,7 +256,8 @@ Two switches in the head of the column **Your review** on Board say what the boa
 - **The security report**, where a security review belongs, is there, complete and about the newest commit, with no important finding and no question open. What a specialist left counts here also when the role is off by now.
 - **The board can tell who wrote each report,** the reviewer's and the security specialist's. There is a session with the title of that review on this computer, or the board took the report from the session's folder itself. In that case its note in `data/<project>/reviews/found/` holds a fingerprint of the report and the session, so the session may go on with another review. The report still has to be the same, the session and its folder have to be there, and no other report about this pull request may lie in it. A note from before this has no fingerprint; the board renews it when the same report still lies in the folder of a reviewer who did not build this pull request.
 - **Nobody is still looking at it:** no reviewer or security specialist is at work on it, and no other report about the pull request was left that the board did not take.
-- **The ticket is not sensitive and not large:** it belongs to a ticket, every ticket it belongs to has the line `**Sensitive:** no`, and none has a `**Large:**` line that says anything but no. Without the line "Sensitive", or with another word, it is held. The board remembers a ticket that was ever sensitive or large, so taking the line away changes nothing.
+- **The ticket is not sensitive and not large** (only on "Ordinary tickets"): every ticket it belongs to has the line `**Sensitive:** no`, and none has a `**Large:**` line that says anything but no. Without the line "Sensitive", or with another word, it is held. The board remembers a ticket that was ever sensitive or large, so taking the line away changes nothing. On both positions it belongs to a ticket, and each ticket says clearly whether it is sensitive.
+- **It leaves the rules for merging alone,** on both positions. A ticket whose line `**Sensitive:**` or `**Large:**` has the words "rules for merging" stays yours to merge, also after the words are gone. That also goes for "Sensitive: no" with those words: the board can't tell a no from a doubt. So does a change to a file named `CODEOWNERS`, and in the board's own project a change to `src/actions.mjs`, `src/auto.mjs`, `src/found-reports.mjs` or `team/rules.md`.
 - **The board knows its tickets:** its title names no ticket that it doesn't belong to, and it closes no ticket that the board doesn't know, such as one in another repository.
 - **Nothing goes back first.** With auto-fix on, what the board sends back to the coder goes before the merge. Apart from that a minor finding never stops it.
 - **The project is not on pause**, you withdrew no request of the board on this commit, and you did not say your own review is done.
@@ -256,9 +276,9 @@ How it merges:
 - **When:** at the same look as auto-fix (see above), after what goes back to the coder. At most one pull request per project per look: the first in [the order of merging](#the-order-of-merging) that may go; the next one waits for the next look.
 - **Right before it merges** the board reads the pull request and its tickets on GitHub again and goes through the whole list once more. A ticket that can't be read then holds it, and the board looks again later. A ticket that was sensitive or large at any look stays so for the board, also when the line changes later: the list is in `data/<project>/auto-merge/sensitive.json`.
 - **As the button does:** a squash merge with the same text, and only of the commit the board looked at. GitHub refuses when a newer one was pushed. A click and the board at the same moment give one merge.
-- **Pause and the switch** count up to the last moment. Press Pause, or turn auto-merge off, before the merge starts and it doesn't happen; it isn't counted as an attempt either.
-- **Never twice.** Before it merges, the board writes down that it tries: `data/<project>/auto-merge/<pull request>-<commit>.json`. A commit with such a file is never tried again, whatever came of it; you can still merge it with the button. Afterwards the board reads the pull request again, and only when GitHub says it is merged does the file say `merged`. Otherwise it says `refused`, with GitHub's reason, or `interrupted` when the board stopped in between. The ticket gives the reason.
-- **What you see:** the ticket goes to Done and says "Merged by the board", with the time.
+- **Pause and the switch** count up to the last moment. Press Pause, turn auto-merge off, or go to a narrower position before the merge starts and it doesn't happen; it isn't counted as an attempt either.
+- **Never twice.** Before it merges, the board writes down that it tries: `data/<project>/auto-merge/<pull request>-<commit>.json`. The file also holds the position, every ticket of the pull request with whether it was sensitive or large and why, and whether there was a security report. A commit with such a file is never tried again, whatever came of it; you can still merge it with the button. Afterwards the board reads the pull request again, and only when GitHub says it is merged does the file say `merged`. Otherwise it says `refused`, with GitHub's reason, or `interrupted` when the board stopped in between. The ticket gives the reason.
+- **What you see:** the ticket goes to Done. Its card says "Merged by the board" (in Compact only when it is sensitive or large), and the open ticket says when, the position and what was looked at. The lead hears it too, and tells you in the chat when the ticket was sensitive or large.
 - **In doubt it is held:** an attempt or the memory of the sensitive and large tickets that can't be read holds, and the page says which file.
 
 Turning auto-fix off stops new requests; one that is there goes on, and the attempts still count when you turn it on again.
@@ -358,7 +378,7 @@ For a project that was on the board already, the architect makes one proposal fo
 
 Every change to the code has a unit test that fails without it, and the reviewer checks that. A project with screens in a browser tests them with Playwright, unless it already has another tool that works or Playwright can't do it.
 
-- **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `jobs` gives a large job of a role a setting of its own. The security specialist has three: `first` (the first `docs/security.md`), `threat-model` and `baselines`, all on the strongest model, which costs more. The rest of its work stays on the setting of the role. To change that back, change the model there, or take the job (or all of `jobs`) out: it then runs on the setting of the role. When the model can't be used, the job goes on with that setting too, and the lead says so. `mute` lists the roles that don't write down their reasoning, or `all`. A change counts from the next session that starts.
+- **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `jobs` gives a large job of a role a setting of its own. The security specialist has three: `first` (the first `docs/security.md`), `threat-model` and `baselines`, all on the strongest model, which costs more. The rest of its work stays on the setting of the role. To change that back, change the model there, or take the job (or all of `jobs`) out: it then runs on the setting of the role. When the model can't be used, the job goes on with that setting too, and the lead says so. A change counts from the next session that starts.
 - **Rules for everyone** are in `team/rules.md`: local by default, no AI as co-author, the repository's own rules first. Put your own in `team/my-rules.md`; they win.
 - **Formats** for briefs, tickets and reports are in `team/templates/`.
 - **Lines in every ticket.** `**Sensitive:** yes` means in every project that the board doesn't merge the ticket by itself; a security review follows only with a security specialist. `**Large:** yes` is for very many files: the board doesn't merge it by itself either, and it is built alone, but it asks for no security review. The old line `**Sensitive:** yes, touches many files` counts as large and not as sensitive. The board shows "Sensitive" and "Large" after the number of a ticket, and the open ticket gives the reason. `**Touches:**` names the files and folders the ticket changes or creates.

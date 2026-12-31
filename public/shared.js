@@ -111,7 +111,8 @@ export function sinceText(time, now = Date.now()) {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const SWITCH_NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
 /** "Auto-fix: off" or "Auto-fix: on since 14:05": the same words on the page and in `status`. */
-export const switchText = (which, { on, since }, now) => `${SWITCH_NAMES[which]}: ${on ? `on since ${sinceText(since, now)}` : 'off'}`;
+// Auto-merge has two positions that are on (AB-258).
+export const switchText = (which, { on, since, all }, now) => `${SWITCH_NAMES[which]}: ${on ? `${which === 'merge' ? `${all === true ? 'almost all' : 'ordinary'} tickets, ` : ''}on since ${sinceText(since, now)}` : 'off'}`;
 export const modelName = (m) => {
   const x = /claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(m ?? '');
   return x ? `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}${x[3] ? `.${x[3]}` : ''}` : 'Unknown model';

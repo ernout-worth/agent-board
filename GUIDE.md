@@ -200,17 +200,15 @@ For the architect, the reviewer and sometimes the designer, Claude asks you in t
 
 ## Watch an agent think
 
-Every agent, from coder to architect, has its own session under the lead's session in the list on the left. Open it to read along. The agent writes down how it understands the task, what it chooses and why.
+Every agent, from coder to architect, has its own session under the lead's session in the list on the left. Open it to read along.
 
-Do you want to see its thinking too? Open the menu in the title bar of that session and choose **Transcript view**, then the view with thinking. The agents try to set this themselves, but that only works while their session is open on your screen. You can choose a default for new sessions in the app's Settings.
-
-Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or "Mute this one". A muted agent stays in the list and still reports and asks questions. It only stops writing down its reasoning, which also costs less. "Unmute" turns it back on.
+Do you want to see its thinking too? Open the menu in the title bar of that session and choose **Transcript view**, then the view with thinking. The lead tries to set this for an agent it starts, but that only works while that session is open on your screen. You can choose a default for new sessions in the app's Settings.
 
 ## Decide
 
 After the number of a ticket the board says **Sensitive** or **Large** (very many files), also with auto-merge off, and the open ticket says why. An open ticket that doesn't say it clearly is marked **Not clear if sensitive**: ask the lead to write it in the ticket.
 
-In the head of the column **Your review** on Board are two switches per project, **Auto-fix** and **Auto-merge**, for what the board may do by itself. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** lets the board merge by itself what is reviewed, has passed its checks and leaves nothing for you to decide. With it off, merging stays your click. With it on, a card in that column says **Goes by itself** or **Held**. One that goes by itself is merged within a minute or so, one at a time and in the order of merging, and says **Merged by the board** in Done. **Held** means the board leaves that merge to you, and the ticket says why, above **Your decision**: for example an open question, also one you answered, or a ticket that is sensitive or doesn't say whether it is. When a check on the main branch fails or still runs, the board waits with every merge. The merge button keeps working as always.
+In the head of the column **Your review** on Board are the switch **Auto-fix** and the choice **Auto-merge**, for what the board may do by itself for that project. Both are off at first. With **Auto-fix** on, what has to be fixed now goes back to the coder by itself, at most twice per pull request, and you see the card when that is done. Instead of sending a minor finding back, the lead may give it its own ticket; the card then says so, with the number. **Auto-merge** lets the board merge by itself what is reviewed, has passed its checks and leaves nothing for you to decide. It has three positions: **Off**, **Ordinary tickets** (sensitive and large tickets stay yours) and **Almost all tickets** (they go too; not there yet for a real project). A wider position asks first. A change to the rules for merging always stays yours, also when the ticket says "Sensitive: no" and names them. With it off, merging stays your click. With it on, a card in that column says **Goes by itself** or **Held**. One that goes by itself is merged within a minute or so, one at a time and in the order of merging, and says **Merged by the board** in Done. **Held** means the board leaves that merge to you, and the ticket says why, above **Your decision**: for example an open question, also one you answered, or a ticket that is sensitive or doesn't say whether it is. When a check on the main branch fails or still runs, the board waits with every merge. The merge button keeps working as always.
 
 With **Pause**, the button at the right of the row with Home and Board or on Overview, you stop a project: from then on nothing new starts there and the board sends nothing back by itself, while what an agent is doing it finishes. What you choose is kept, and you can still merge. Under the tabs you see who is **finishing** their step, and then that the project **stands still**: nobody is at work. **Can't tell** means the board does not know. It only sees sessions on this computer. **Play**, the same button, lets everything go on with the switches as they stood, and only you press these two buttons. After Play the board first says that the lead hears it soon, or is busy and hears it after this step. Only when the lead stays away does it give you a line to paste in a new session.
 
@@ -309,7 +307,7 @@ A project with a prototype also has a screen **Prototype**. It lists what the pr
 
 ## What protects you
 
-- Agents don't merge. Only your click does, or the board where you turned on **Auto-merge**, and that never merges a sensitive or large ticket.
+- Agents don't merge. Only your click does, or the board where you turned on **Auto-merge**, and on **Ordinary tickets** that never merges a sensitive or large ticket.
 - Nothing goes to GitHub without your yes.
 - The board only merges reviewed work whose checks pass.
 - Removing a project from the board deletes nothing.
