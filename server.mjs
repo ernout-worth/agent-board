@@ -514,7 +514,7 @@ async function endCutOff(project) {
 /** What goes into the file of a try, for a later look back (AB-258). The demo has no memory of its own to add. */
 async function recordOf(project, card, cards, position) {
   const memory = demo ? {} : (await readRemembered(here, project.id, null)).tickets;
-  return mergeRecord(card, { cards, position, memory });
+  return mergeRecord(card, { cards, position, specialist: card.autoMerge.specialist, memory });
 }
 
 /** One click on a switch: auto-merge has three positions (AB-258). "On" without one, as a page from before sends it, is the narrow one. */

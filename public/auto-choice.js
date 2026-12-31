@@ -3,7 +3,10 @@
 import { esc } from './markdown.js';
 import { sinceText } from './shared.js';
 
-const NAMES = { off: 'Off', ordinary: 'Ordinary tickets', all: 'Almost all tickets' };
+export const NAMES = { off: 'Off', ordinary: 'Ordinary tickets', all: 'Almost all tickets' };
+
+/** Whether going from one position to another lets more go by itself. */
+export const widens = (from, to) => Object.keys(NAMES).indexOf(to) > Object.keys(NAMES).indexOf(from);
 
 /** Where `auto.merge` of a project stands: 'off', 'ordinary' or 'all'. Only an `all` that is exactly true is the widest. */
 export const positionOf = (merge) => (merge?.on ? (merge.all === true ? 'all' : 'ordinary') : 'off');

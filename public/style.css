@@ -171,6 +171,15 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 /* A switch whose question is open shows it, and is not on yet. */
 .switches button[aria-expanded="true"] { border-color: var(--amber-line); box-shadow: inset 0 0 0 1px var(--amber-line); }
 .switches button[aria-expanded="true"]::after { content: ' ▾'; }
+/* Auto-merge: one choice of three, with its line under it (AB-258). */
+.switches .three { display: grid; justify-items: start; gap: .2rem; margin-top: .25rem; }
+.switches .seg { flex-wrap: wrap; }
+.switches .seg button { padding: .15rem .5rem; }
+.switches .auto-line { font-size: .82rem; }
+.ask-title { font-weight: 600; }
+.ask-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .75rem 1.5rem; margin: .75rem 0; }
+.ask-cols h4 { margin: 0 0 .3rem; }
+.ask-cols ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .25rem; align-content: start; }
 /* The question, and what the switches say, over the width of the board. The heads scroll away then, so they don't cover it. */
 .switch-says { display: grid; justify-items: start; gap: .5rem; margin-top: .75rem; }
 .switch-says .confirm { justify-self: stretch; }

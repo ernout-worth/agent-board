@@ -84,16 +84,19 @@ export function setAutoMerge(cards, { on, position, own, specialist, fixing, pau
   for (const card of cards.filter((c) => c.column === 'review' && c.pr)) {
     if (onMain?.failing) card.mainFails = `A check on ${main.name} fails.`;
     const { number } = card.pr;
-    card.autoMerge = {
-      on: Boolean(on),
-      position,
-      blocks: autoMergeBlocks(card, { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
-        sensitiveSeen: merging.sensitive, largeSeen: merging.large, position, own, specialist, rulesSeen: merging.rules, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number], main: onMain }),
-    };
+    const facts = { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
+      sensitiveSeen: merging.sensitive, largeSeen: merging.large, own, specialist, rulesSeen: merging.rules, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number], main: onMain };
+    const blocks = (at) => autoMergeBlocks(card, { ...facts, position: at });
+    // `goes`: whether it would merge on each position, for the question before a wider one.
+    card.autoMerge = { on: Boolean(on), position, specialist, blocks: blocks(position), goes: { ordinary: !blocks('ordinary').length, all: !blocks('all').length } };
   }
   for (const card of cards.filter((c) => c.column === 'done' && c.pr?.state === 'MERGED')) {
     const merged = merging.merges[card.pr.number]?.find((m) => m.result === 'merged');
-    if (merged) card.mergedByBoard = merged.doneAt ?? merged.at;
+    if (!merged) continue;
+    card.mergedByBoard = merged.doneAt ?? merged.at;
+    // What the file of the try says, for the line in the panel (AB-258). One from before has none of it.
+    const ticket = merged.tickets?.find((t) => t.number === card.number);
+    card.mergedRecord = { position: merged.position, sensitive: ticket?.sensitive === true, large: ticket?.large === true, securityReport: merged.securityReport === true, specialist: merged.specialist };
   }
 }
 

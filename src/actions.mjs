@@ -71,7 +71,7 @@ export function mainBlock(main, now = Date.now()) {
  * What the board writes down with a try to merge, before it merges (AB-258), for a later look back: the position, every ticket of the
  * pull request and whether there was a security report. `cards` are all cards, `memory` is that of sensitive.json.
  */
-export function mergeRecord(card, { cards = [card], position, memory = {} }) {
+export function mergeRecord(card, { cards = [card], position, specialist, memory = {} }) {
   const { pr } = card;
   const same = cards.filter((c) => c.number != null && (c.pr?.number === pr.number || c.otherPrs?.some((p) => p.number === pr.number)));
   const numbers = [...new Set([...same.map((c) => c.number), ...(pr.closes ?? [])])];
@@ -82,7 +82,7 @@ export function mergeRecord(card, { cards = [card], position, memory = {} }) {
     const large = Boolean(c?.large) || before.large != null;
     return { number, key: c?.key ?? null, name: c?.name ?? null, sensitive, large, sensitiveWhy: sensitive ? c?.sensitiveWhy ?? before.sensitive ?? '' : null, largeWhy: large ? c?.largeWhy ?? before.large ?? '' : null };
   });
-  return { position: position === 'all' ? 'all' : 'ordinary', tickets, securityReport: Boolean(card.securityReport) };
+  return { position: position === 'all' ? 'all' : 'ordinary', tickets, securityReport: Boolean(card.securityReport), specialist: specialist !== false };
 }
 
 /** What came of the merge that the board tried by itself. */

@@ -494,7 +494,7 @@ test('`status` shows the switches and sets none: no command of team.mjs names th
   const run = (...args) => promisify(execFile)(process.execPath, ['team.mjs', ...args], { cwd: copy, env }).then((r) => r.stdout + r.stderr, (e) => e.stdout + e.stderr);
   assert.match(await run('status', 'shop'), /\nAuto-fix: off\nAuto-merge: off\n/);
   await put(copy, BOTH_ON);
-  assert.match(await run('status', 'shop'), /\nAuto-fix: on since 1 Jan 2030 \d\d:00\nAuto-merge: on since 1 Jan 2030 \d\d:00\n/);
+  assert.match(await run('status', 'shop'), /\nAuto-fix: on since 1 Jan 2030 \d\d:00\nAuto-merge: ordinary tickets, on since 1 Jan 2030 \d\d:00\n/);
   // It only reads: the file is as it was.
   assert.deepEqual(await saved(copy), BOTH_ON);
   const usage = await run();
@@ -517,30 +517,45 @@ test('the time since a switch is on: the clock today, the day before that', () =
   assert.equal(sinceText(new Date(2029, 11, 31, 8, 5).toISOString(), NOW), '31 Dec 2029 08:05');
 });
 
-test('the head of "Your review" has two buttons with the state in words and aria-pressed', () => {
-  const html = boardOf(view(at(2, 9), null));
-  assert.match(headOf(html, 'review'), /<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="true">Auto-fix: on since 09:05<\/button>/);
-  assert.match(headOf(html, 'review'), /<button type="button" class="quiet" id="auto-merge" data-auto="merge" aria-pressed="false">Auto-merge: off<\/button>/);
-  assert.doesNotMatch(headOf(html, 'ready'), /data-auto/);
-  assert.doesNotMatch(html, /Coming later|role="alert"|data-auto-yes/);
+test('the head of "Your review" has the button of auto-fix and the three of auto-merge', () => {
+  const head = headOf(boardOf(view(at(2, 9), null)), 'review');
+  assert.match(head, /<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="true">Auto-fix: on since 09:05<\/button>/);
+  assert.match(head, /data-merge="off" aria-pressed="true">Off<\/button>/);
+  assert.match(head, /<span class="muted auto-line">Every ticket waits for you\.<\/span>/);
+  assert.match(headOf(boardOf(view(null, at(2, 9))), 'review'), /data-merge="ordinary" aria-pressed="true">Ordinary tickets[^]*Since 09:05\. Sensitive and large tickets wait for you\./);
+  assert.doesNotMatch(headOf(boardOf(view(null, null)), 'ready'), /data-auto|data-merge/);
+  assert.doesNotMatch(boardOf(view(at(2, 9), null)), /role="alert"|data-auto-yes|data-merge-yes/);
 });
 
 test('a switch that is not built is disabled and says "Coming later"', () => {
   const html = boardOf(view(null, null, { built: false }));
-  for (const which of ['fix', 'merge']) {
-    assert.match(html, new RegExp(`data-auto="${which}" aria-pressed="false" disabled aria-describedby="auto-${which}-later">Auto-${which}: off</button><span class="muted later-word" id="auto-${which}-later">Coming later</span>`));
-  }
+  assert.match(html, /data-auto="fix" aria-pressed="false" disabled aria-describedby="auto-fix-later">Auto-fix: off<\/button><span class="muted later-word" id="auto-fix-later">Coming later<\/span>/);
+  for (const position of ['ordinary', 'all']) assert.match(html, new RegExp(`data-merge="${position}" aria-pressed="false" disabled`));
   // Also when something asked for it: there is nothing to say OK to.
-  assert.doesNotMatch(boardOf(view(null, null, { built: false }), { asking: 'fix' }), /data-auto-yes/);
+  for (const asking of ['fix', 'ordinary', 'all']) assert.doesNotMatch(boardOf(view(null, null, { built: false }), { asking }), /data-auto-yes|data-merge-yes/);
+  // The widest is not built on a real board, so nothing asks for it either.
+  assert.match(boardOf(view(null, null)), /data-merge="all" aria-pressed="false" disabled aria-describedby="auto-merge-all-later"/);
+  assert.doesNotMatch(boardOf(view(null, null), { asking: 'all' }), /data-merge-yes/);
 });
 
 test('turning on asks its own question per switch', () => {
   const fix = boardOf(view(null, null), { asking: 'fix' });
   assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request\. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first\. Merging doesn’t change\./);
   assert.match(fix, /data-auto-yes="fix">OK<\/button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix">Cancel/);
-  assert.match(fix, /data-auto="merge"/);
-  assert.match(boardOf(view(null, null), { asking: 'merge' }), /<strong>Turn on auto-merge for Shop &lt;b&gt;\?<\/strong> The board then merges a reviewed pull request by itself, one at a time, when its checks and those of the main branch pass and nothing important or open is in its reports\. This also goes for the pull requests that wait for you now\. A sensitive or large ticket stays yours to merge\. Don’t turn it on for a project where merging also rolls out\./);
-  assert.match(boardOf(view(null, null), { asking: 'merge', busy: 'merge' }), /data-auto-yes="merge" disabled>Turning on…/);
+  assert.match(boardOf(view(null, null), { asking: 'ordinary' }), /Let the board merge ordinary tickets in Shop &lt;b&gt;\?[^]*data-merge-yes="ordinary">Turn on</);
+  assert.match(boardOf(view(null, null), { asking: 'ordinary', busy: 'merge' }), /data-merge-yes="ordinary" disabled>/);
+});
+
+/* A card in "Your review" for the question: `goes` says on which positions it would merge. */
+const waiting = (n, goes) => ({ id: `t${n}`, key: `S-${n}`, name: `T ${n}`, number: n, column: 'review', pr: { number: 100 - n, url: `u${n}`, checks: [] }, autoMerge: { on: false, blocks: [], goes }, waitsOn: [], parts: null, together: [] });
+
+test('the question names the tickets that go then, in the order the board merges them', () => {
+  const cards = [waiting(1, { ordinary: true, all: true }), waiting(2, { ordinary: false, all: true }), waiting(3, { ordinary: false, all: false })];
+  const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
+  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'all' }, now: NOW });
+  const words = html.split('<div class="switch-says">')[1].split('</div></div>').join(' ').replace(/<[^>]*>/g, '');
+  assert.match(words, /2 are ready now, and the board merges them one by one: S-2 and S-1\. With only ordinary tickets that is S-1\./);
+  assert.match(html, /This project has no security specialist/);
 });
 
 test('the notice and a click that failed are said at the switches, as text', () => {
@@ -553,11 +568,14 @@ test('Overview marks only a switch that is on, also for a project where nothing 
   const part = (id, auto) => waitingPart({ id, name: id, briefs: [], cards: [], chats: [], choices: [], columns: [], epics: [], problems: [], auto });
   const quiet = overviewHtml({ projects: [part('a', view(at(2, 9), null)), part('b', view(null, null)), part('c', view(null, at(2, 9)))] });
   const words = quiet.replace(/<span class="signs">.*?<\/span>/g, '');
-  assert.match(words, />a<\/a> <span class="tag">Auto-fix on<\/span><\/li><li><a [^>]+>b<\/a><\/li><li><a [^>]+>c<\/a> <span class="tag">Auto-merge on<\/span><\/li>/);
+  assert.match(words, />a<\/a> <span class="tag">Auto-fix on<\/span><\/li><li><a [^>]+>b<\/a><\/li><li><a [^>]+>c<\/a> <span class="tag">Auto-merge: ordinary tickets<\/span><\/li>/);
   assert.equal(quiet.match(/Auto-/g).length, 2);
-  const waiting = overviewHtml({ projects: [{ ...part('a', view(at(2, 9), at(2, 9))), specQuestions: 1 }] });
-  assert.match(waiting.replace(/<span class="signs">.*?<\/span>/g, ''), /<h2><a [^>]+>a<\/a> <span class="tag">Auto-fix on<\/span> <span class="tag">Auto-merge on<\/span> <span class="muted">1 waiting/);
-  assert.doesNotMatch(waiting, /data-auto|<button[^>]*>Auto/);
+  const widest = view(at(2, 9), at(2, 9));
+  widest.merge.all = true;
+  const busy = overviewHtml({ projects: [{ ...part('a', widest), specQuestions: 1 }] });
+  assert.match(busy.replace(/<span class="signs">.*?<\/span>/g, ''), /<h2><a [^>]+>a<\/a> <span class="tag">Auto-fix on<\/span> <span class="tag">Auto-merge: almost all tickets<\/span> <span class="muted">1 waiting/);
+  assert.doesNotMatch(busy, /data-auto|data-merge|<button[^>]*>Auto/);
+  assert.match(statusText({ name: 'Shop', cards: [], columns: [], auto: widest, now: NOW }), /\nAuto-merge: almost all tickets, on since 09:05/);
 });
 
 test('`status` says both switches in its first lines, on and off', () => {

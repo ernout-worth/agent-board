@@ -20,7 +20,8 @@ const { boardHtml } = await import('../public/board.js');
 const { hooks, route, state } = await import('../public/shared.js');
 
 const off = { on: false, since: null, built: true };
-const project = (id) => ({ id, name: id, cards: [], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: '' }], auto: { fix: { ...off }, merge: { ...off }, notice: null } });
+const choice = { on: false, since: null, built: true, allBuilt: true };
+const project = (id) => ({ id, name: id, securityRole: false, cards: [], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: '' }], auto: { fix: { ...off }, merge: { ...choice }, notice: null } });
 state.projects = [{ id: 'shop' }, { id: 'other' }];
 
 let html = '';
@@ -41,7 +42,11 @@ function open(answer = () => ({ ok: true, json: async () => ({ message: 'Done.' 
   hooks.overview = async () => overviews++;
   hooks.load = async () => {
     loads++;
-    for (const [, url, body] of saved) state.data.auto[url.endsWith('fix') ? 'fix' : 'merge'].on = JSON.parse(body).on;
+    for (const [, url, body] of saved) {
+      const { on, position } = JSON.parse(body);
+      if (url.endsWith('fix')) state.data.auto.fix.on = on;
+      else Object.assign(state.data.auto.merge, { on: position ? position !== 'off' : on, all: position === 'all', since: '2030-01-01T10:00:00.000Z' });
+    }
     draw();
   };
   globalThis.fetch = async (url, options) => {
@@ -76,17 +81,44 @@ test('turning on asks first: nothing is sent until OK, and Cancel sends nothing'
 
 test('OK turns it on, reads the project again and says so', async () => {
   const page = open();
-  await click('auto', 'merge');
-  await click('autoYes', 'merge');
-  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"on":true}']]);
+  await click('merge', 'ordinary');
+  assert.equal(focused, 'auto-merge-ask');
+  assert.deepEqual(page.sent, []);
+  await click('mergeYes', 'ordinary');
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"position":"ordinary"}']]);
   assert.equal(page.loads(), 1);
   // The Overview says which switch is on, so it is read again too.
   assert.equal(page.overviews(), 1);
   assert.equal(element('said').textContent, 'Done.');
-  assert.equal(focused, 'auto-merge');
-  assert.doesNotMatch(html, /data-auto-yes/);
-  assert.match(html, /data-auto="merge" aria-pressed="true"/);
+  assert.equal(focused, 'auto-merge-ordinary');
+  assert.doesNotMatch(html, /data-merge-yes/);
+  assert.match(html, /data-merge="ordinary" aria-pressed="true"/);
   assert.match(html, /data-auto="fix" aria-pressed="false"/);
+});
+
+test('a wider position asks first and a narrower one works at once', async () => {
+  const page = open();
+  state.data.auto.merge = { ...choice, on: true, since: '2030-01-01T10:00:00.000Z' };
+  draw();
+  await click('merge', 'all');
+  assert.match(html, /data-merge-yes="all"/);
+  assert.deepEqual(page.sent, []);
+  await click('mergeNo', '');
+  assert.doesNotMatch(html, /data-merge-yes/);
+  assert.equal(focused, 'auto-merge-all');
+  assert.deepEqual(page.sent, []);
+  await click('merge', 'off');
+  assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"position":"off"}']]);
+  assert.doesNotMatch(html, /data-merge-yes/);
+});
+
+test('the position that holds sends nothing, and closes a question', async () => {
+  const page = open();
+  await click('merge', 'all');
+  await click('merge', 'off');
+  assert.doesNotMatch(html, /data-merge-yes/);
+  assert.equal(focused, 'auto-merge-off');
+  assert.deepEqual(page.sent, []);
 });
 
 test('turning off asks nothing', async () => {
@@ -120,12 +152,12 @@ test('the question and a failed click belong to one project', async () => {
   open(() => ({ ok: false, text: async () => 'No.' }));
   await click('auto', 'fix');
   await click('autoYes', 'fix');
-  await click('auto', 'merge');
-  assert.match(html, /data-auto-yes="merge"/);
+  await click('merge', 'ordinary');
+  assert.match(html, /data-merge-yes="ordinary"/);
   location.hash = '#/other/board';
   state.data = project('other');
   draw();
-  assert.doesNotMatch(html, /data-auto-yes|role="alert"/);
+  assert.doesNotMatch(html, /data-auto-yes|data-merge-yes|role="alert"/);
 });
 
 test('a click that fails after the user went to another project is not said there', async () => {
@@ -143,7 +175,7 @@ test('a click that fails after the user went to another project is not said ther
 
 test('the sentence about a change from outside has an OK that says "off" again to a switch that is off', async () => {
   const page = open();
-  state.data.auto = { fix: { on: true, since: null, built: true }, merge: { ...off }, notice: 'The switches were changed outside the board.' };
+  state.data.auto = { fix: { on: true, since: null, built: true }, merge: { ...choice }, notice: 'The switches were changed outside the board.' };
   draw();
   assert.match(html, /role="alert">The switches were changed outside the board\.<\/p><button type="button" class="quiet" id="auto-ok" data-auto-ok="merge">OK<\/button>/);
   await click('autoOk', 'merge');
@@ -166,16 +198,19 @@ function parts() {
 test('the question stands under the column heads, for both switches, and one at a time', async () => {
   open();
   assert.equal(parts().panel, '');
-  for (const [which, other] of [['fix', 'merge'], ['merge', 'fix']]) {
-    await click('auto', which);
-    const { heads, panel } = parts();
-    assert.doesNotMatch(heads, /class="confirm"|data-auto-yes/);
-    assert.match(panel, new RegExp(`class="confirm" id="auto-ask" tabindex="-1"[^]*data-auto-yes="${which}"`));
-    assert.doesNotMatch(panel, new RegExp(`data-auto-yes="${other}"`));
-    // The button stays in the head, says that its question is open, and is not on.
-    assert.match(heads, new RegExp(`data-auto="${which}" aria-pressed="false" aria-expanded="true" aria-controls="auto-ask">`));
-    assert.match(heads, new RegExp(`data-auto="${other}" aria-pressed="false">`));
-  }
+  await click('auto', 'fix');
+  let { heads, panel } = parts();
+  assert.doesNotMatch(heads, /class="confirm|data-auto-yes/);
+  assert.match(panel, /class="confirm" id="auto-ask" tabindex="-1"[^]*data-auto-yes="fix"/);
+  assert.doesNotMatch(panel, /data-merge-yes/);
+  // The button stays in the head, says that its question is open, and is not on.
+  assert.match(heads, /data-auto="fix" aria-pressed="false" aria-expanded="true" aria-controls="auto-ask">/);
+  await click('merge', 'ordinary');
+  ({ heads, panel } = parts());
+  assert.doesNotMatch(heads, /class="confirm|data-merge-yes/);
+  assert.match(panel, /class="confirm ask-strip" id="auto-merge-ask"[^]*data-merge-yes="ordinary"/);
+  assert.doesNotMatch(panel, /data-auto-yes/);
+  assert.match(heads, /data-merge="ordinary" aria-pressed="false" aria-expanded="true" aria-controls="auto-merge-ask">/);
 });
 
 test('the sentence about a change from outside and the one about a failed click stand in the same place', async () => {
@@ -190,12 +225,12 @@ test('the sentence about a change from outside and the one about a failed click 
 
 test('after opening the keyboard is on the question, and a second click sends nothing', async () => {
   const page = open();
-  for (const which of ['fix', 'merge']) {
-    await click('auto', which);
-    assert.equal(focused, 'auto-ask');
+  for (const [name, which, question] of [['auto', 'fix', 'auto-ask'], ['merge', 'ordinary', 'auto-merge-ask']]) {
+    await click(name, which);
+    assert.equal(focused, question);
     focused = null;
-    await click('auto', which);
-    assert.equal(focused, 'auto-ask');
+    await click(name, which);
+    assert.equal(focused, question);
   }
   assert.deepEqual(page.sent, []);
 });
@@ -210,12 +245,12 @@ function press(key) {
 test('Escape closes the question, gives the keyboard back to the switch and is used up', async () => {
   const page = open();
   assert.equal(press('Escape'), false);
-  await click('auto', 'merge');
+  await click('merge', 'all');
   assert.equal(press('Tab'), false);
-  assert.match(html, /data-auto-yes="merge"/);
+  assert.match(html, /data-merge-yes="all"/);
   assert.equal(press('Escape'), true);
-  assert.doesNotMatch(html, /data-auto-yes/);
-  assert.equal(focused, 'auto-merge');
+  assert.doesNotMatch(html, /data-merge-yes/);
+  assert.equal(focused, 'auto-merge-all');
   assert.deepEqual(page.sent, []);
 });
 
@@ -228,24 +263,26 @@ test('Escape is left alone while the switch is being saved, and when it was turn
   assert.match(html, /data-auto-yes="fix" disabled>Turning on…/);
   answer();
   await new Promise((resolve) => setImmediate(resolve));
-  await click('auto', 'merge');
-  state.data.auto.merge = { on: true, since: '2030-01-01T10:00:00.000Z', built: true };
+  await click('merge', 'ordinary');
+  state.data.auto.merge = { ...choice, on: true, since: '2030-01-01T10:00:00.000Z' };
   draw();
   assert.equal(press('Escape'), false);
 });
 
 test('the second click of a double click that lands on "OK" turns nothing on, and Enter on "OK" still does', async () => {
   const page = open();
-  await click('auto', 'merge');
-  for (const clicks of [2, 3]) await click('autoYes', 'merge', clicks);
+  await click('merge', 'all');
+  for (const clicks of [2, 3]) await click('mergeYes', 'all', clicks);
+  await click('auto', 'fix');
+  await click('autoYes', 'fix', 2);
   assert.deepEqual(page.sent, []);
-  assert.match(html, /data-auto-yes="merge"/);
+  assert.match(html, /data-auto-yes="fix"/);
   // A key press counts as no click at all.
-  await click('autoYes', 'merge', 0);
+  await click('autoYes', 'fix', 0);
   assert.equal(page.sent.length, 1);
 });
 
-/* ---------- the three positions of auto-merge (AB-258): the markup, which the board shows from part 2 ---------- */
+/* ---------- the three positions of auto-merge (AB-258): the markup ---------- */
 const { autoChoiceHtml, mergeQuestionHtml, positionOf } = await import('../public/auto-choice.js');
 const { sinceText } = await import('../public/shared.js');
 const words = (html) => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');

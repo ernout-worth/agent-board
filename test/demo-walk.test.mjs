@@ -139,7 +139,7 @@ const PARTS = {
   privateRepo: ['demo', (d, p) => has(p.specs, 'private repository on GitHub')],
   noneSays: ['greenhouse', (d, p) => has(p.board, `None of the ${d.noneSays} open tickets says whether it is sensitive`)],
   securityRole: ['demo', (d, p) => d.cards.some((c) => c.sensitive && !c.securityReport && has(p.tickets[c.id], 'Review is in, waiting for the security report', 'The security report is still to come.'))],
-  auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `>Auto-merge: off</button>`)],
+  auto: ['demo', (d, p) => has(p.board, `>Auto-fix: off</button>`, `data-merge="off" aria-pressed="true">Off</button>`)],
   // The line under the tabs is only there on pause, which the demo starts without: test/pause.test.mjs.
   pause: ['demo', (d, p) => has(p.pauseSlot, 'data-pause="demo"', '>Pause<') && has(p.bar, 'title="Playing, auto-fix and auto-merge are off. 4 at work."')],
   atWork: ['greenhouse', (d, p) => has(p.bar, 'title="Auto-fix is on. 1 at work."', 'title="On pause.')],

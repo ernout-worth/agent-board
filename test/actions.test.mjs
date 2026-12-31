@@ -222,11 +222,13 @@ test('a try to merge says the position, every ticket with both reasons, and whet
   assert.deepEqual(mergeRecord(cards[0], { cards, position: 'all' }), {
     position: 'all',
     securityReport: false,
+    specialist: true,
     tickets: [
       { number: 1, key: 'A-1', name: 'Ticket 1', sensitive: true, large: false, sensitiveWhy: 'sign-in', largeWhy: null },
       { number: 2, key: 'A-2', name: 'Ticket 2', sensitive: false, large: true, sensitiveWhy: null, largeWhy: '17 files' },
     ],
   });
+  assert.equal(mergeRecord(cards[0], { cards, position: 'all', specialist: false }).specialist, false);
   // An ordinary one, with a ticket the board has no card of, known from before.
   const ordinary = card({ securityReport: {} }, { closes: [1, 3] });
   const written = mergeRecord(ordinary, { cards: [ordinary], position: undefined, memory: { 3: { sensitive: 'rights' } } });
