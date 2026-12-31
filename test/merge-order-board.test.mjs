@@ -175,7 +175,7 @@ test('no order ever lets something merge that was held without it', () => {
     of(board, 2).report = { ...report(52), wouldMerge: false };
     holdWaits(board.cards, waits);
     if (placed) placeCards(board.cards, placed, waits);
-    setAutoMerge(board.cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, main: MAIN });
+    setAutoMerge(board.cards, { on: true, position: 'ordinary', own: false, specialist: false, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, main: MAIN });
     return board.cards.filter((c) => c.column === 'review' && mayMerge(c)).map((c) => c.pr.number);
   };
   for (const waits of [{}, { 53: { pr: 53, on: 51, ticket: 'AB-1', reason: 'r', at: '2026-01-01T00:00:00Z' } }]) {

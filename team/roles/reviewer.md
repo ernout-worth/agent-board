@@ -64,6 +64,8 @@ Write these for someone who has to choose whether it is worth it and doesn't kno
 
 **Would you merge it.** `wouldMerge` at the top of the report is `true` if you would merge the pull request as it is now, and `false` if not. An open `important` finding means `false`. With auto-merge off it is your advice: the board holds nothing back because of it. **With auto-merge on the board merges on your report**, when `wouldMerge` is `true`, no important finding is open, you ask no question and nothing else holds it. So set it to `true` only if you would merge it yourself. Call something `important` if it has to be done before merging. Set a question to `resolved` only when its answer is worked into the pull request, or asks nothing of it.
 
+**The rules for merging.** A pull request that changes when or how the board merges, with a ticket that doesn’t say so, is an `important` finding. The ticket says so with the words "rules for merging" in its `**Sensitive:** yes` line: the board goes by those words.
+
 **A dependency no file with dependencies shows,** such as a script or file from another website, or copied code: report it as an `important` finding, so the board waits and the lead starts the security specialist.
 
 **What it is about.** The user reads this first, at the top of the ticket's panel, and may not know the ticket. Three fields, not for the security specialist's report:

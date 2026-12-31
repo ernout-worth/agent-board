@@ -14,7 +14,7 @@ import { createServer } from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
+import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs, mergeRecord } from './src/actions.mjs';
 import { buildBoard, rememberChecks } from './src/board.mjs';
 import { buildFeedback, cleanReason, feedbackBlocks } from './src/feedback.mjs';
 import { addFile, MAX_FILE, readDiagram, removeFile } from './src/files.mjs';
@@ -47,7 +47,7 @@ import { noteChanges } from './src/changes.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
-import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge } from './src/project.mjs';
+import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge, readRemembered } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
@@ -512,6 +512,17 @@ async function endCutOff(project) {
   }
 }
 
+/** What goes into the file of a try, for a later look back (AB-258). The demo has no memory of its own to add. */
+async function recordOf(project, card, cards, position) {
+  const memory = demo ? {} : (await readRemembered(here, project.id, null)).tickets;
+  return mergeRecord(card, { cards, position, specialist: card.autoMerge.specialist, memory });
+}
+
+/** One click on a switch: auto-merge has three positions (AB-258). "On" without one, as a page from before sends it, is the narrow one. */
+function setSwitch(id, which, { on, position }) {
+  return which === 'merge' && position !== undefined ? switches.setPosition(id, position) : switches.set(id, which, on);
+}
+
 /**
  * Merges one pull request without a click, in its line. Everything is read again: it and its tickets from GitHub, the rest from
  * this computer. Then, in one go that a click on Pause or on the switch comes before or after: write down the attempt, and merge.
@@ -536,14 +547,15 @@ async function mergeByItself(project, { number, tickets }) {
   // `stale`: the rest of the project could not be read lately.
   if ((!demo && (asked.stale || data.problems.length)) || !card || card.column !== 'review' || !mayMerge(card)) return false;
   const { pr } = card;
-  const merge = { pr: number, headSha: pr.headSha, ticket: card.key ?? null, at: new Date().toISOString(), result: 'merging' };
+  const { position } = card.autoMerge;
+  const merge = { pr: number, headSha: pr.headSha, ticket: card.key ?? null, at: new Date().toISOString(), result: 'merging', ...(await recordOf(project, card, data.cards, position)) };
   let refused = null;
   const tried = await pauses.whilePlaying(project.id, () => switches.whileOn(project.id, 'merge', async () => {
     if (demo) return demo.mergeByItself(merge);
     if (!(await createMerge(here, project.id, merge))) return false;
     await mergePr(project, { number, headSha: pr.headSha, ...squashMessage(pr, messages) }).catch((e) => (refused = e));
     return true;
-  }));
+  }, position));
   if (!tried.value?.value) return false;
   if (demo) return true;
   try {
@@ -1127,7 +1139,7 @@ const server = createServer(async (req, res) => {
       if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !stopper && !arranger && !dropper) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
-        if (switcher) return send(res, 200, { message: await switches.set(switcher.id, sw[2], (await readBody(req)).on) });
+        if (switcher) return send(res, 200, { message: await setSwitch(switcher.id, sw[2], await readBody(req)) });
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));

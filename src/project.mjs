@@ -1,5 +1,5 @@
 // Reads everything about one project and turns it into a board. Used by the server and by team.mjs.
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildBoard, externalRefs, rememberChecks, ticketSays, withFoundEpics } from './board.mjs';
 import { readExternal, readDocsAndFolder, readMapFile, readMapFolder, readReadme, readReleases, readRepo } from './github.mjs';
@@ -24,7 +24,7 @@ import { proveReports, takeReports } from './found-reports.mjs';
 import { partsFor } from './added-parts.mjs';
 import { readAttempts, readMerges, readSensitive, readStuck, readSwitches, remember } from './auto.mjs';
 import { applyAutoFix } from './auto-fix.mjs';
-import { autoMergeBlocks, mainBlock } from './actions.mjs';
+import { autoMergeBlocks, bodyNamesMergingRules, mainBlock } from './actions.mjs';
 import { applyOwnTickets, readOwnTickets } from './own-tickets.mjs';
 import { readTestPoints, ticketsOfPoints } from './test-points.mjs';
 import { readTests } from './test-reports.mjs';
@@ -77,33 +77,39 @@ async function autoFix(cards, { project, root, on, fixes, attempts = null, ownTi
  * `circles` is what `holdWaits` gave, `waitsUnread` whether some advice to wait can't be read. `merging` is what `readMerging` gave, and
  * `again` by pull request why the last look could not go on. `main` is what `withLastMerge` gave; does a check fail there,
  * then the card has `mainFails`, also with auto-merge off. A ticket in Done that the board merged gets `mergedByBoard`: when.
+ * `position`, `own` and `specialist` are for `autoMergeBlocks` (AB-258); what is missing of them holds.
  */
-export function setAutoMerge(cards, { on, fixing, pause, releases = null, releasesUnread = null, waitsUnread = false, circles = [], blocked = false, merging = NO_MERGING, again = {}, main = null }) {
+export function setAutoMerge(cards, { on, position, own, specialist, fixing, pause, releases = null, releasesUnread = null, waitsUnread = false, circles = [], blocked = false, merging = NO_MERGING, again = {}, main = null }) {
   // A document that is there without its text says nothing about its environments.
   const unread = blocked || waitsUnread || merging.sensitiveUnread || Boolean(releasesUnread) || Boolean(releases && releases.doc?.text == null);
   const onMain = mainBlock(main);
   for (const card of cards.filter((c) => c.column === 'review' && c.pr)) {
     if (onMain?.failing) card.mainFails = `A check on ${main.name} fails.`;
     const { number } = card.pr;
-    card.autoMerge = {
-      on: Boolean(on),
-      blocks: autoMergeBlocks(card, { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
-        sensitiveSeen: merging.sensitive, largeSeen: merging.large, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number], main: onMain }),
-    };
+    const facts = { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
+      sensitiveSeen: merging.sensitive, largeSeen: merging.large, own, specialist, rulesSeen: merging.rules, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number], main: onMain };
+    const blocks = (at) => autoMergeBlocks(card, { ...facts, position: at });
+    // `goes`: whether it would merge on each position, for the question before a wider one. As `mayMerge`: `again` alone holds nothing.
+    const goes = (at) => blocks(at).every((b) => b.id === 'again');
+    card.autoMerge = { on: Boolean(on), position, specialist, blocks: blocks(position), goes: { ordinary: goes('ordinary'), all: goes('all') } };
   }
   for (const card of cards.filter((c) => c.column === 'done' && c.pr?.state === 'MERGED')) {
     const merged = merging.merges[card.pr.number]?.find((m) => m.result === 'merged');
-    if (merged) card.mergedByBoard = merged.doneAt ?? merged.at;
+    if (!merged) continue;
+    card.mergedByBoard = merged.doneAt ?? merged.at;
+    // What the file of the try says, for the line in the panel (AB-258). One from before has none of it.
+    const ticket = merged.tickets?.find((t) => t.number === card.number);
+    card.mergedRecord = { position: merged.position, sensitive: ticket?.sensitive === true, large: ticket?.large === true, securityReport: merged.securityReport === true, specialist: merged.specialist };
   }
 }
 
 /** The default branch as GitHub gave it, with when the last pull request was merged into it: what `mainBlock` goes by. */
 export const withLastMerge = (main, prs) => (main ? { ...main, mergedAt: prs.filter((p) => p.intoMain && p.mergedAt).map((p) => p.mergedAt).sort().at(-1) ?? null } : null);
 
-const NO_MERGING = { merges: {}, broken: new Set(), sensitive: [], large: [], sensitiveUnread: false, notices: [] };
+const NO_MERGING = { merges: {}, broken: new Set(), sensitive: [], large: [], rules: [], sensitiveUnread: false, notices: [] };
 
 /** What each ticket says, for the memory of the sensitive and large ones. */
-export const saidByTickets = (issues) => issues.map((i) => [i.number, ticketSays(i)]);
+export const saidByTickets = (issues) => issues.map((i) => [i.number, { ...ticketSays(i), rules: bodyNamesMergingRules(i.body) }]);
 
 /** The memory without saving it, as `status` reads it. */
 export async function readRemembered(root, id, issues) {
@@ -120,7 +126,25 @@ const numbersOf = (tickets, key) => Object.entries(tickets).filter(([, t]) => t[
  */
 export async function readMerging(root, id, { read = readMerges(root, id), sensitive = readRemembered(root, id, null) } = {}) {
   const [{ merges, broken = new Set(), notices = [] }, seen] = await Promise.all([read, sensitive]);
-  return { merges, broken, sensitive: numbersOf(seen.tickets, 'sensitive'), large: numbersOf(seen.tickets, 'large'), sensitiveUnread: Boolean(seen.unread), notices: [...notices, ...(seen.unread ? [seen.unread] : [])] };
+  return { merges, broken, sensitive: numbersOf(seen.tickets, 'sensitive'), large: numbersOf(seen.tickets, 'large'), rules: numbersOf(seen.tickets, 'rules'), sensitiveUnread: Boolean(seen.unread), notices: [...notices, ...(seen.unread ? [seen.unread] : [])] };
+}
+
+/** Whether the project's folder is the board's own, as far as that can be told: not knowing counts as yes (AB-258). */
+async function isBoardsOwn(project, root) {
+  try {
+    const [a, b] = await Promise.all([realpath(dirOf(project, root)), realpath(root)]);
+    const [x, y] = await Promise.all([stat(a), stat(b)]);
+    return x.dev === y.dev && x.ino === y.ino;
+  } catch {
+    return true;
+  }
+}
+
+/** What `setAutoMerge` needs to know of the project itself for the position of auto-merge. */
+async function mergeFacts(project, root, auto) {
+  // Settings that can't be read count as a specialist: then a sensitive ticket waits for that report.
+  const specialist = await readSettings(root).then((settings) => roleOn(project, 'security', settings), () => true);
+  return { position: auto.merge.all === true ? 'all' : 'ordinary', own: await isBoardsOwn(project, root), specialist };
 }
 
 /** What `applyRules` can't do without. A fact that is not there would read as "no", and a rule for merging would let through what it should hold. */
@@ -150,7 +174,7 @@ export async function applyRules(given) {
   // Whether each may merge by itself, and why not (D76, D77).
   const merging = await readMerging(root, project.id, { ...(invented && { read: invented.merges }), sensitive: remembered });
   // Old data: what was known then of the checks on the main branch counts as not known (AB-249).
-  setAutoMerge(board.cards, { on: auto.merge.on && !old, fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again, main: old ? null : main });
+  setAutoMerge(board.cards, { on: auto.merge.on && !old, ...(await mergeFacts(project, root, auto)), fixing, pause, releases, releasesUnread, waitsUnread: local.waitsUnread, circles, blocked, merging, again, main: old ? null : main });
   return { fixing, circles, merging, briefs: withFoundEpics(local.briefs, board.forgotten) };
 }
 

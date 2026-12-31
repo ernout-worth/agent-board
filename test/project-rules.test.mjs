@@ -1,6 +1,6 @@
 // The page and `status` go by the same rules, put on the board in one place (AB-283). Every project here is invented.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -33,7 +33,7 @@ const goesBack = { 'reviews/6.json': report(6, { wouldMerge: false, findings: [f
 
 /**
  * An invented project on this computer, with PR 5 that may merge by itself and PR 6, and what the rules make of it: `files` go in its
- * folder, `gh` over what was read of GitHub, and `given` over what the function gets; undefined is left out. Gives what the function gave, and the cards by pull request.
+ * folder, `gh` over what was read of GitHub, and `given` over what the function gets, or a function that makes that of `root` and `project`; undefined is left out. Gives what the function gave, and the cards by pull request.
  */
 async function rules(t, { files = {}, gh: more = {}, given = {} } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'project-rules-')));
@@ -58,10 +58,40 @@ async function rules(t, { files = {}, gh: more = {}, given = {} } = {}) {
   const local = await readLocal(project, root);
   const remembered = await readRemembered(root, 'p', gh.issues);
   const board = await buildWithReports({ project, root, gh, local, memory: remembered.tickets, take: false });
-  const facts = { project, root, board, local, remembered, auto: await readSwitches(root, 'p'), pause: await readPause(root, 'p'), blocked: !local.found, releases: gh.releases, releasesUnread: gh.releasesUnread, main: withLastMerge(gh.main, gh.prs), ...given };
+  const facts = { project, root, board, local, remembered, auto: await readSwitches(root, 'p'), pause: await readPause(root, 'p'), blocked: !local.found, releases: gh.releases, releasesUnread: gh.releasesUnread, main: withLastMerge(gh.main, gh.prs), ...(typeof given === 'function' ? await given({ root, project }) : given) };
   const gave = await applyRules(Object.fromEntries(Object.entries(facts).filter(([, value]) => value !== undefined)));
   return { gave, of: (n) => board.cards.find((c) => c.pr?.number === n), why: (n = 5) => board.cards.find((c) => c.pr?.number === n).autoMerge?.blocks.map((b) => b.id) };
 }
+
+test('a change to the files that decide about merging is held in the board’s own project, also through a link to its folder', async (t) => {
+  const gh = { prs: [5, 6].map((n) => pull(n, `T-${n - 4} · Thing ${n - 4}`, { closes: [n - 4], headSha: SHA(n), files: ['src/auto.mjs'], checks: [passed] })) };
+  const folders = {
+    'its own folder': [(root) => root, true],
+    'a link to it': [async (root) => { await symlink(root, join(root, 'link'), 'junction'); return join(root, 'link'); }, true],
+    'another folder': [(root) => join(root, 'data'), false],
+    'a folder that is gone': [(root) => join(root, 'gone'), true],
+  };
+  for (const [where, [folder, held]] of Object.entries(folders)) {
+    const given = async ({ root, project }) => ({ project: { ...project, dir: await folder(root) } });
+    assert.equal((await rules(t, { gh, given })).why(5).includes('rules'), held, where);
+  }
+});
+
+test('settings that can’t be read count as a security specialist: a sensitive ticket waits for that report', async (t) => {
+  const issues = [...[1, 2].map((n) => issue(n, `T-${n} · Thing ${n}`, { body: '**Sensitive:** yes, sign-in' }))];
+  // The widest position, which only the demo has so far.
+  const given = (settings) => async ({ root }) => {
+    if (settings) {
+      await mkdir(join(root, 'team'));
+      await writeFile(join(root, 'team', 'settings.json'), settings);
+    }
+    const auto = await readSwitches(root, 'p');
+    return { auto: { ...auto, merge: { ...auto.merge, on: true, all: true } } };
+  };
+  for (const [settings, held] of [[null, true], ['{', true], ['{}', false]]) {
+    assert.equal((await rules(t, { gh: { issues }, given: given(settings) })).why(5).includes('security-report'), held, String(settings));
+  }
+});
 
 test('the rules know which tickets are closed: an advice for a split up ticket ends with its epic', async (t) => {
   const files = { 'waits/5.json': { pr: 5, issue: 11, ticket: 'T-11', reason: 'x', at: '2026-01-01T00:00:00Z' } };
