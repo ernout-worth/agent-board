@@ -121,14 +121,16 @@ export async function dropFix(root, id, fix) {
  * Everything `roundsOf` needs: `byPr` is { [pr]: { reports, security, fixes, request, answers, broken } }. `reports` and `security`
  * are the copies, oldest first; the last report on disk is the newest word about its commit. `request` is the request on
  * disk when its commit has no copy. `answers` are the user's answers to the questions of the reports. `last` is what `readReports` and `readFixes` give. A copy that can't be read is named
- * in `notices`, and its pull request is `broken`.
+ * in `notices`, and its pull request is `broken`. With `only` (a set of pull request numbers) no other copy is opened:
+ * the folders keep every round ever.
  */
-export async function readRounds(root, id, last = {}) {
+export async function readRounds(root, id, last = {}, only = null) {
   const byPr = {};
   const notices = [];
   const of = (pr) => (byPr[pr] ??= { reports: [], security: [], fixes: [], request: null, answers: [], broken: false });
   const readCopies = (dir, match) => readJsonDir(dir, {
-    match,
+    match: only ? { test: (name) => only.has(Number(match.exec(name)?.[1])), exec: (name) => match.exec(name) } : match,
+    together: 16,
     strict: true,
     unread: notices,
     line: (name, why) => {
@@ -139,12 +141,11 @@ export async function readRounds(root, id, last = {}) {
 
   const dir = reportDir(root, id);
   const REPORT = /^(\d+)-([0-9a-z]+?)(-security)?\.json$/i;
-  const copies = [];
-  for (const { name, value: report } of await readCopies(dir, REPORT)) {
+  // When the copy was written says which round came first; `createdAt` is typed by the reviewer and can be off.
+  const copies = await Promise.all((await readCopies(dir, REPORT)).map(async ({ name, value: report }) => {
     const m = REPORT.exec(name);
-    // When the copy was written says which round came first; `createdAt` is typed by the reviewer and can be off.
-    copies.push({ pr: m[1], security: Boolean(m[3]), report, at: (await stat(join(dir, name))).mtimeMs });
-  }
+    return { pr: m[1], security: Boolean(m[3]), report, at: (await stat(join(dir, name))).mtimeMs };
+  }));
   for (const c of copies.sort((a, b) => a.at - b.at)) of(c.pr)[c.security ? 'security' : 'reports'].push(c.report);
   for (const [kind, reports] of [['reports', last.reports], ['security', last.security]]) {
     for (const [pr, report] of Object.entries(reports ?? {})) {

@@ -188,3 +188,10 @@ test('a line says how many test runs go on and wait, and a fold lists them in or
   // Also when nobody is listed.
   assert.match(words(page({ agents: [], last: null, tests: tests() })), /Tests: 2 runs going on/);
 });
+
+test('the tab names every source, holds the last 14 days under "Now" and explains their words', () => {
+  const html = page({});
+  assert.match(html, /Source: [^<]*sessions of Claude and the test runs on this computer[^<]*review reports\./);
+  assert.ok(html.indexOf('class="tm-days"') > html.indexOf('class="tm-now"'));
+  assert.match(words(html), /can add up to more than the total\..*closed without a merge don’t count\./);
+});

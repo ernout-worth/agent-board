@@ -116,6 +116,8 @@ test('after a restart the project comes at once with the old time, and the new d
   assert.ok(Date.now() - started < 3000, 'it did not wait for GitHub');
   assert.equal(shown.readAt, saved.readAt);
   assert.equal(shown.reading, true);
+  // The numbers on Team say until when they run (AB-127).
+  assert.equal(shown.asOf, saved.readAt);
   assert.equal(shown.cards.length, 1);
   assert.equal(overview.readAt, saved.readAt);
   assert.equal(overview.reading, true);
@@ -125,6 +127,7 @@ test('after a restart the project comes at once with the old time, and the new d
   }, 'the new reading');
   assert.ok(then.readAt > saved.readAt);
   assert.equal(then.reading, undefined);
+  assert.equal(then.asOf, undefined);
 });
 
 // PR 5 may merge by itself, PR 6 has a finding that sends it back, and PR 7 has a newer report in the session of its reviewer.
@@ -195,6 +198,7 @@ test('when GitHub cannot be read after a restart, the old data stays for looking
     return data.problems.length && !data.reading && data;
   }, 'the reading failed');
   assert.equal(shown.readAt, saved.readAt);
+  assert.equal(shown.asOf, saved.readAt);
   const card = shown.cards.find((c) => c.pr?.number === 5);
   const refused = await b.post(`prs/5/merge`, click(card));
   assert.equal(refused.status, 409, refused.text);
