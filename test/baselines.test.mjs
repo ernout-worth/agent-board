@@ -596,25 +596,25 @@ test('a link to another item or to "arranged elsewhere" is no proof', () => {
 });
 
 test('an end or a term that is not read is reported, and never stays unseen in the place', () => {
-  for (const said of ['Contract. Until 2027-07-01.', 'Contract, until July 2027.', 'Contract. Check again every 12 months, it runs on.', 'Contract, checked on 2026-01-01. Until: 2027-07-01.', 'Contract 2027-07-01.']) {
+  for (const said of ['Contract. Until 2027-07-01.', 'Contract, until July 2027.', 'Contract, until 1 July.', 'Contract, until 2027.', 'Contract. Check again every 12 months, it runs on.', 'Contract, checked on 2026-01-01. Until: 2027-07-01.', 'Contract 2027-07-01.']) {
     assert.deepEqual(outcomeOf(`arranged elsewhere. ${said}`), ['arranged elsewhere', 1], said);
   }
   assert.match(said(parseBaselines(doc(ITEM('A01', 'arranged elsewhere. Contract, valid until: 2027-07-01.'))))[0], /The place ends with a point/);
   assert.deepEqual(outcomeOf('covered. Risk 1 Checked: 2026-02-03.'), ['covered', 0], 'only a place has to end');
   assert.deepEqual(outcomeOf('arranged elsewhere. Contract. Until 2027-07-01. Check again: soon.'), ['arranged elsewhere', 1], 'one mistake is said once');
-  for (const said of ['Contract', 'Statement of 2026-01-15. Until: 2027-01-15.', 'Statement of 2026-01-15. Check again: every 12 months, it runs on.', 'The list checked by office 3.', 'Handbook, until further notice.']) {
+  for (const said of ['Contract', 'Statement of 2026-01-15. Until: 2027-01-15.', 'Statement of 2026-01-15. Check again: every 12 months, it runs on.', 'The list checked by office 3.', 'Handbook, until further notice.', 'The host keeps this until decided otherwise.', 'The host, until marketing moves.', 'The host, until 3 shops close.']) {
     assert.deepEqual(outcomeOf(`arranged elsewhere. ${said}`), ['arranged elsewhere', 0], said);
   }
 });
 
 test('a reason with "checked:" or "check again:" in it stays a reason, unless a date or a term follows', () => {
-  for (const said of ['Checked: all 3 shops have no calls.', 'Checked: 3 shops have no calls.', 'No calls. Check again: when phase 2 starts.']) {
+  for (const said of ['Checked: all 3 shops have no calls.', 'Checked: 3 shops have no calls.', 'Checked: 24/7 by the host, no calls.', 'Checked: 2.5 years of orders, none.', 'Checked: 1/2 of the shops, none has calls.', 'Checked: 2.5-3 years of orders, none.', 'Checked: 3 marketing sites have no calls.', 'Checked: 2 decoders, no calls.', 'Checked: 3 may have calls, later.', 'No calls. Check again: when phase 2 starts.']) {
     const m = parseBaselines(doc(ITEM('A01', `does not apply. ${said}`)));
     assert.deepEqual([m.problems, m.lists[0].items[0].note], [[], said], said);
   }
   const item = parseBaselines(doc(ITEM('A01', 'does not apply. No calls. Checked: 2026-02-03. Check again: every 6 months, shops change.'))).lists[0].items[0];
   assert.deepEqual([item.note, item.checked, item.term], ['No calls.', '2026-02-03', { months: 6, reason: 'shops change' }]);
-  for (const date of ['3 March 2026', '3-3-2026', '2026-13-40']) assert.equal(outcomeOf(`does not apply. No calls. Checked: ${date}.`)[1], 1, date);
+  for (const date of ['3 March 2026', '3 mar 2026', '3 Sept 2026', '3-3-2026', '3/3/26', '2026-13-40']) assert.equal(outcomeOf(`does not apply. No calls. Checked: ${date}.`)[1], 1, date);
 });
 
 test('with a contradiction in the newer edition the old one keeps counting', () => {
@@ -627,6 +627,8 @@ test('with a contradiction in the newer edition the old one keeps counting', () 
   // Its only item says covered, and a gap names it: then it is not known.
   const unknown = parseBaselines(whole(OLD, LIST('A list', 'edition 2025', 'Replaces: edition 2021.', DAY, ITEM('A05', 'covered. Risk 1')), GAPS('- New. Items: A list 2025 A05. Follow-up: no risk yet', '- Old. Items: A list 2021 A05. Follow-up: no risk yet')));
   assert.deepEqual([unknown.lists.map((l) => l.closed), unknown.gaps.map((g) => g.counts)], [[null, null], [true, true]]);
+  assert.deepEqual(unknown.lists.map((l) => [l.state, l.compared]), [['compared', '2026-03-04'], ['not yet', null]]);
+  assert.equal(parseBaselines(doc(ITEM('A01', 'covered. Risk 1'), '', '## Gaps', '- Open. Items: A01. Follow-up: no risk yet')).state, 'not compared');
   // Of two with another name that both replace it, the one that is compared took its place.
   const both = parseBaselines(whole(OLD, LIST('B list', 'version 1', 'Replaces: A list, edition 2021.', 'Not compared yet.'), LIST('C list', 'version 1', 'Replaces: A list, edition 2021.', DAY, ITEM('C1', 'partly'))));
   assert.deepEqual([both.lists[0].closed, both.lists[0].newer], ['replaced', 2]);

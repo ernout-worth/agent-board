@@ -59,7 +59,7 @@ export function baselinesFact(b) {
   const against = compared.length ? `against ${many(compared.length, 'baseline')}` : 'against the baselines';
   const organisation = b.gaps.filter((g) => g.organisation).length;
   const said = [
-    dates.length ? `${against}, ${dates.length > 1 ? 'the oldest ' : ''}compared on ${esc(day(dates[0]))}.` : `${against}; the file does not say when it was compared.`,
+    dates.length ? `${against}, ${dates.length > 1 ? 'the oldest ' : ''}compared on ${esc(day(dates[0]))}.` : b.used.some(isUnclear) ? `${against}.` : `${against}; the file does not say when it was compared.`,
     dates.length && undated ? `${undated} without a date.` : '',
     organisation ? `${many(organisation, 'gap')} ${organisation === 1 ? 'is' : 'are'} for the organisation.` : '',
     !b.gaps.length && count('partly') ? `${count('partly')} partly.` : '',
@@ -156,7 +156,7 @@ export function baselinesHtml(d, b, ui) {
     return block(head, `${problems}<div class="empty-state"><strong>This project uses no baseline.</strong><p>That does not mean all is fine. Tell the lead when that changes.</p></div>${list}${b.gaps.length ? gapsHtml(d, b) : ''}${before}`);
   }
   // A baseline without items says so itself.
-  const none = model.state !== 'compared' && b.items.length ? '<p class="not-read"><strong>Not compared yet.</strong> The file has no date, or no item in it was looked at. That does not mean all is fine.</p>' : '';
+  const none = model.state !== 'compared' && b.items.length ? `<p class="not-read"><strong>${b.used.some(isUnclear) ? 'Not known if it was compared.</strong> No outcome in it could be read.' : 'Not compared yet.</strong> The file has no date, or no item in it was looked at.'} That does not mean all is fine.</p>` : '';
   return block(head, `<p class="source-line">Where ${esc(d.name)} stands next to the lists of what a product like this should have in order. One square is one item of the list. The security specialist compares and the board only shows it: no seal and no score.</p>
     ${problems}${none}${outcomesHtml(ui)}${list}${b.items.length || b.gaps.length ? gapsHtml(d, b) : ''}${before}`);
 }

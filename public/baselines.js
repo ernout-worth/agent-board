@@ -64,8 +64,10 @@ function references(text, codes = new Set()) {
 /** The risks a reason names, in any way of writing more than one. */
 const riskNumbers = (text) => [...text.matchAll(/\brisks?\s+#?\d+(?:\s*(?:[,;&]|\band\b)\s*(?:risks?\s+)?#?\d+)*/gi)].flatMap((m) => m[0].match(/\d+/g).map(Number));
 
-const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)';
-const DATE_LIKE = new RegExp(`^\\d{1,4}[-/.]\\d|^\\d{1,2}\\s+${MONTH}`, 'i');
+/** A date as someone may write it, whole: "24/7" and "3 marketing sites" are none. A month with a word behind it is none either: "3 may have it". */
+const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b(?!\\s+[a-z])';
+const DATE = `(?:\\d{1,4}([-/.])\\d{1,2}\\1\\d{1,4}\\b|\\d{1,2}\\s+${MONTH})`;
+const DATE_LIKE = new RegExp(`^${DATE}`, 'i');
 const TERM_LIKE = /^every\s+\d+\s+month/i;
 
 /**
@@ -118,7 +120,7 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const fullName = (l) => (l.edition ? `${l.name}, ${l.label} ${l.edition}` : l.name);
 
 /** An end or a term that was meant and not read, in the text of a place. The date of a source can be in it, next to an end or a term. */
-const endInPlace = (where, ended) => new RegExp(`\\bcheck again\\b|\\b(?:until|checked)\\W+(?:on\\s+)?(?:\\d|${MONTH})`, 'i').test(where) || (!ended && /\b\d{4}-\d{2}-\d{2}\b/.test(where));
+const endInPlace = (where, ended) => new RegExp(`\\bcheck again\\b|\\b(?:until|checked)\\W+(?:on\\s+)?(?:${DATE}|\\d{4}\\b|${MONTH})`, 'i').test(where) || (!ended && /\b\d{4}-\d{2}-\d{2}\b/.test(where));
 
 /** The names a gap may put before a code: the name, and the name with its edition. */
 const calledBy = (l) => [l.name, ...(l.edition ? [`${l.name} ${l.edition}`, `${l.name} ${l.label} ${l.edition}`, fullName(l)] : [])];
@@ -169,7 +171,7 @@ function settle(lists, wrong) {
     l.older = null;
   }
   // Only one that is clearly compared takes the place of another: with a contradiction the old one keeps counting.
-  const takes = (l) => l.compared && !l.notYet && l.reason === null && l.items.some(isLooked);
+  const takes = (l) => l.compared && !l.notYet && l.reason === null;
   for (const l of lists.filter(takes)) {
     for (let x = l.older; x; x = x.older) x.closed = 'replaced';
   }
@@ -369,15 +371,6 @@ export function parseBaselines(text, { risks = null } = {}) {
     entry.list.items.push(item);
   }
 
-  for (const l of model.lists) {
-    const looked = l.items.some(isLooked);
-    l.state = looked ? 'compared' : l.reason !== null && !l.items.length ? 'not used' : 'not yet';
-    // A date of its own that can't be read is not that of the file.
-    l.compared = looked ? (l.own ? l.own.date : model.compared) : null;
-    l.by = looked ? (l.own ? l.own.by : (model.by ?? null)) : null;
-    for (const x of l.items) x.checked = x.outcome === 'not looked at' ? null : x.checked === undefined ? l.compared : x.checked;
-    for (const g of l.groups) if (!written.some((e) => e.list === l && e.group === g.name)) wrong(g.line, `The group "${g.name}" has no items.`);
-  }
   for (const entry of written.filter((e) => e.gap)) {
     const m = GAP.exec(entry.text);
     if (!m || !m[1]) {
@@ -411,6 +404,16 @@ export function parseBaselines(text, { risks = null } = {}) {
     if (!['covered', 'does not apply', 'not looked at', ELSEWHERE].includes(item.outcome)) continue;
     wrong(item.line, `${item.code} is "${item.outcome}", but a line under "## Gaps" names it. It is a gap or partly.`);
     item.outcome = null;
+  }
+  // Only now, because an outcome can turn out to be not known.
+  for (const l of model.lists) {
+    const looked = l.items.some(isLooked);
+    l.state = looked ? 'compared' : l.reason !== null && !l.items.length ? 'not used' : 'not yet';
+    // A date of its own that can't be read is not that of the file.
+    l.compared = looked ? (l.own ? l.own.date : model.compared) : null;
+    l.by = looked ? (l.own ? l.own.by : (model.by ?? null)) : null;
+    for (const x of l.items) x.checked = x.outcome === 'not looked at' ? null : x.checked === undefined ? l.compared : x.checked;
+    for (const g of l.groups) if (!written.some((e) => e.list === l && e.group === g.name)) wrong(g.line, `The group "${g.name}" has no items.`);
   }
   settle(model.lists, wrong);
   // What does not count any more stays as it was, also when a risk it names is gone.

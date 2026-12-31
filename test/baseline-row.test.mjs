@@ -311,6 +311,11 @@ test('a line of a baseline that was not understood: it never says that nothing i
 test('an item without a readable outcome is no proof that nobody compared the baseline', () => {
   const text = file(DAY, list('One', 'version 1.0', item('A1', 'covered. Risk 1')), list('Two', 'version 1.0', item('B1', 'whatever')));
   assert.match(words(row(draw(text), 1)), /Not known if it was compared/);
+  // A gap names the only item, and it says covered: the day in the file is not that of a comparison the board can read.
+  const named = file(DAY, list('One', 'version 1.0', item('A1', 'covered. Risk 1')), gaps('- Open. Items: A1. Follow-up: no risk yet'));
+  assert.match(words(box(named)), /1 gap against the baselines\. One could not be read\./);
+  assert.match(words(draw(named)), /Not known if it was compared\. No outcome in it could be read\./);
+  assert.doesNotMatch(words(draw(named)), /Not compared yet|Compared on/);
   const newer = file(DAY, list('One', 'version 1.0', item('A1', 'covered. Risk 1')), list('One', 'version 2.0', 'Replaces: version 1.0.', item('A1', 'whatever')));
   assert.match(words(row(draw(newer))), /Newer: version 2.0, could not be read/);
   assert.match(words(box(newer)), /One, version 2.0 could not be read, so One, version 1.0 still counts\./);
