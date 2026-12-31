@@ -24,7 +24,7 @@
 .baselines .b-card > summary::before, .baselines .g > summary::before, .baselines .sub > summary::before, .baselines .past > summary::before { content: ''; flex: none; border: solid var(--soft); border-width: 0 2px 2px 0; width: .5rem; height: .5rem; margin-top: .5rem; transform: rotate(-45deg); }
 .baselines .b-card[open] > summary::before, .baselines .g[open] > summary::before, .baselines .sub[open] > summary::before, .baselines .past[open] > summary::before { transform: rotate(45deg); }
 .baselines .b-card > summary { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: .5rem .7rem; padding: .85rem 1.1rem .9rem; border-radius: 10px; align-items: start; }
-.baselines .b-main { display: grid; gap: .5rem; min-width: 0; }
+.baselines .b-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-width: 0; }
 .baselines .b-name { display: flex; flex-wrap: wrap; gap: 0 .6rem; align-items: baseline; }
 .baselines .b-name strong { font-size: 1.12rem; }
 .baselines .b-foot { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; font-size: .87rem; color: var(--soft); }
@@ -41,7 +41,7 @@
 .baselines .q.else { border: 1.5px solid var(--edge); background: linear-gradient(135deg, transparent 42%, var(--edge) 42% 58%, transparent 58%); }
 .baselines .q.na { background: linear-gradient(var(--edge), var(--edge)) center / 8px 2px no-repeat; }
 .baselines .cnt { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-size: .93rem; }
-.baselines .cnt > span { display: inline-flex; gap: .35rem; align-items: center; white-space: nowrap; }
+.baselines .cnt > span { display: inline-flex; gap: .35rem; align-items: center; }
 .baselines .cnt > span > span { display: inline-flex; }
 .baselines .cnt > .open { font-weight: 600; }
 
@@ -56,7 +56,7 @@
 .baselines .gs { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
 .baselines .g { border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
 .baselines .g > summary { display: grid; grid-template-columns: 1rem 9rem minmax(0, 1fr); gap: .3rem .6rem; padding: .6rem .8rem; border-radius: 8px; align-items: start; }
-.baselines .g > summary .stand { display: grid; gap: .3rem; min-width: 0; }
+.baselines .g > summary .stand { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; min-width: 0; }
 .baselines .g > summary .sq { padding-top: .28rem; }
 .baselines .g > summary .cnt { font-size: .87rem; }
 .baselines .g-in { margin: 0 .8rem .7rem; }
