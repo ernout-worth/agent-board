@@ -67,7 +67,7 @@ Leest alles, voegt het samen en doet zonder klik niets op GitHub, behalve wat je
 - text: [README, What the board reads](../README.md)
 
 ## Pagina van het bord
-Toont het werk in zeven tabs (Home, Context, Board, Input, Designs, Prototype, Tests & releases) met hun schermen, een tweede rij voor een tab met meer dan een scherm, en stuurt de klikken van de gebruiker naar de server. Designs toont de ontwerpen per onderwerp: een lijst van alle ontwerpen en één ontwerp open met zijn schermen bij elkaar, zijn brief, de tickets en wat het vervangt.
+Toont het werk in acht tabs (Home, Context, Board, Input, Designs, Prototype, Tests & releases, Team) met hun schermen, een tweede rij voor een tab met meer dan een scherm, en stuurt de klikken van de gebruiker naar de server. Designs toont de ontwerpen per onderwerp: een lijst van alle ontwerpen en één ontwerp open met zijn schermen bij elkaar, zijn brief, de tickets en wat het vervangt.
 - place: middle
 - steps: 3
 - technical: public/

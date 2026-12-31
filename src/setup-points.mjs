@@ -160,6 +160,8 @@ export const NEVER_ASKED = {
     code: 'given by the board',
     dir: 'chosen when the project is added',
     id: 'given by the board',
+    keys: 'read from the issue titles by post-test-ticket',
+    mayMention: 'added by you when the check on a ticket refuses a word',
     name: 'given when the project starts',
     repo: 'made when the project starts',
   },

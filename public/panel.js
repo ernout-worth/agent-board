@@ -4,14 +4,15 @@ import { closesTo, designPanelHtml, fit, screenClick, screenKey } from './design
 import { fileClick, fileHtml, zoomTo } from './file-panel.js';
 import { foldKey, startsOpen } from './folds.js';
 import { focusRow, forgetMerged, saysMerged } from './merged.js';
-import { keepPlace, placeOf, putBack } from './place.js';
+import { focusedId, keepPlace, placeOf, putBack } from './place.js';
 import { applyDraft, letGo, ticketClick, ticketHtml, want } from './ticket.js';
 import { $, href, render, route, state } from './shared.js';
 
 let panelHtml = '';
 let panelItem = null;
-/** What the panel was opened on: closing it goes back to that row. */
+/** What the panel was opened on: closing it goes back to that row. `openedBy` is the id of the link, for a screen where two rows open the same. */
 let openedOn = null;
+let openedBy = '';
 /** The screen under the panel, as it was when the panel opened. */
 let under = null;
 export function renderPanel(d, r) {
@@ -29,7 +30,7 @@ export function renderPanel(d, r) {
     panelHtml = '';
     if (panel.open) {
       panel.close();
-      focusRow(href({ project: r.project, view: r.view, item: openedOn }));
+      focusRow(href({ project: r.project, view: r.view, item: openedOn }), openedBy);
     }
     return;
   }
@@ -56,6 +57,7 @@ export function renderPanel(d, r) {
   if (card && (!panel.open || openedOn !== r.item)) forgetMerged();
   if (!panel.open) {
     under = { project: r.project, view: r.view, place: placeOf($('view')) };
+    openedBy = focusedId($('view'));
     panel.showModal();
     openedOn = r.item;
   }

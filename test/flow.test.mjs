@@ -70,13 +70,17 @@ test('the words name only the documents and roles the project has', () => {
   assert.match(flowHtml(project({ docs: docs.slice(0, 1) })), />Specs and ADRs: what every agent reads first\.</);
 });
 
-test('Input says what it holds: for a public project only the tester’s sure bugs', () => {
+test('Input says what it holds: for a public project only points of the tester', () => {
   const own = flowHtml(full());
   assert.match(own, /<p>Ideas you type and reports from the app\. You accept them and put them in order\.<\/p>/);
-  const open = flowHtml({ ...full(), feedback: { items: [], local: true } });
-  assert.match(open, /<p>What the tester is sure is a bug\. You can drop one you don’t want\.<\/p>/);
+  const open = flowHtml({ ...full(), repo: null, feedback: { items: [], local: true } });
+  assert.match(open, /<p>What the tester is sure is a bug, and what you pick on Tests\. You can drop one you don’t want\.<\/p>/, 'without a repository there is no ticket to make');
+  const onGitHub = flowHtml({ ...full(), feedback: { items: [], local: true } });
+  assert.match(onGitHub, /You make a ticket of one, or drop it\./);
+  assert.match(onGitHub, /You approve the brief/, 'a brief can still come from the chat');
+  assert.ok(arrows(onGitHub).includes('Then, to Board: a ticket of a point'), arrows(onGitHub).join('\n'));
   assert.doesNotMatch(open, /Ideas you type|reports from the app/);
-  assert.ok(arrows(open).includes('And back to Input: sure bugs'), arrows(open).join('\n'));
+  assert.ok(arrows(open).includes('And back to Input: sure bugs, picked points'), arrows(open).join('\n'));
 });
 
 test('Home draws the picture as you left it', () => {

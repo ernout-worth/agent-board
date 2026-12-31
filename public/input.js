@@ -25,6 +25,12 @@ const tagOf = (x) => (x.point ? TEST_KINDS[x.type] : kindOf(x).tag);
 /** "From a test", with a link that opens the report on Tests. */
 const fromTest = (x, r, ui) => `<a id="input-from-${x.id}" href="${esc(ui.href({ project: r.project, view: 'tests' }))}" data-want-spot="report-${x.point.report}" data-open-fold="tests/${x.point.report}">From a test</a>`;
 const dropButton = (x, fb) => `<button type="button" class="quiet" id="input-drop-${x.id}" data-fb="drop" data-n="${x.id}"${fb.busy ? ' disabled' : ''}>Drop<span class="visually-hidden"> ${esc(x.name)}</span></button>`;
+/** What you can do with a point from a test: a ticket of it where there is a repository, or drop it. Nothing once the lead has it. */
+const pointButtons = (x, fb, repo) => {
+  if (x.point.asked) return `<span class="muted" id="input-asked-${x.id}" tabindex="-1">The lead is writing the ticket</span>`;
+  const ticket = repo ? `<button type="button" class="quiet" id="input-ticket-${x.id}" data-fb="point-ticket" data-n="${x.id}"${fb.busy ? ' disabled' : ''}>Make ticket<span class="visually-hidden"> of ${esc(x.name)}</span></button>` : '';
+  return `${ticket}${dropButton(x, fb)}`;
+};
 const dropForm = (x, fb) => fb.rejecting !== x.id ? '' : `<form class="fb-reject" data-drop-form="${x.id}">
       <label for="fb-reason">Why do you drop it? <span class="muted">(you may leave this empty)</span></label>
       <input id="fb-reason" name="reason" maxlength="${MAX_REASON}" value="${esc(fb.reason ?? '')}" autocomplete="off">
@@ -95,7 +101,7 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   const btn = (act, x, label) => `<button type="button" class="quiet" id="input-${act}-${x.number}" data-fb="${act}" data-n="${x.number}"${fb.busy ? ' disabled' : ''}>${label}</button>`;
   const ticketOf = (x) => x.ticket ? `<a id="input-card-${x.number}" href="${esc(ui.href({ project: r.project, view: 'board', item: x.ticket.id }))}">${esc(x.ticket.key ?? `#${x.number}`)}</a>${markHtml(TICKET_MARKS[x.ticket.column] ?? 'later', ticketColumns[x.ticket.column] ?? x.ticket.column)}` : '';
   const actions = (x) => {
-    if (x.point) return dropButton(x, fb);
+    if (x.point) return pointButtons(x, fb, d.repo);
     // A rejection that stopped halfway has its label but is still open: it can be rejected again, to finish it.
     if (unfinished(x)) return btn('reject', x, 'Reject it again');
     if (x.column === 'new') return `${btn('accept', x, 'Accept')}${btn('reject', x, 'Reject')}`;
@@ -152,7 +158,7 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   // With nothing at all there is one line, and no bar with four zeros.
   const bar = `<div class="bar">${f.items.length ? filters : '<div class="bar-left"></div>'}${add}</div>`;
   let list;
-  if (!f.items.length && f.local) list = `<p class="none-line" id="input-none" tabindex="-1">No point from a test is waiting. A bug the tester is sure of comes here by itself.</p>`;
+  if (!f.items.length && f.local) list = `<p class="none-line" id="input-none" tabindex="-1">No point from a test is waiting. A bug the tester is sure of comes here by itself, and other points when you send them from Tests.</p>`;
   else if (!f.items.length) list = `<p class="none-line">Nothing here yet. Write your first idea with “Add”. Reports from the app of ${esc(d.name)} come here by themselves.</p>`;
   else if (!shown.length) {
     const name = !part ? null : part.startsWith('m:') ? part.slice(2) : { whole: WHOLE, other: 'other parts', none: 'what has no part yet' }[part];
@@ -175,7 +181,7 @@ function pointHtml(d, r, x, ui) {
     <h1>${esc(x.name)}</h1>
     <p class="docs-meta"><span class="tags"><span class="tag">${tagOf(x)}</span></span> ${fromTest(x, r, ui)}</p>
     <p class="docs-meta">Epic: ${x.epic ? `<a href="${esc(x.epic.url)}" target="_blank" rel="noopener noreferrer">${esc(x.epic.name)} (#${x.epic.number})</a>` : 'No epic'}</p>
-    <div class="fb-actions">${dropButton(x, fb)}</div>${dropForm(x, fb)}
+    <div class="fb-actions">${pointButtons(x, fb, d.repo)}</div>${dropForm(x, fb)}
     <div class="md page">${text(p.plain)}${part('Steps', p.steps.length ? `<ol>${p.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '')}${part('Should have happened', text(p.expected))}${part('Happened', text(p.seen))}${part('Source', text(p.source))}${p.width ? `<p class="muted">${p.width} wide</p>` : ''}</div></div>`;
 }
 

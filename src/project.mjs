@@ -25,7 +25,7 @@ import { readAttempts, readMerges, readSensitive, readStuck, readSwitches, remem
 import { applyAutoFix } from './auto-fix.mjs';
 import { autoMergeBlocks, mainBlock } from './actions.mjs';
 import { applyOwnTickets, readOwnTickets } from './own-tickets.mjs';
-import { readTestPoints } from './test-points.mjs';
+import { readTestPoints, ticketsOfPoints } from './test-points.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
 import { readRuns } from './test-runs.mjs';
@@ -142,7 +142,7 @@ export async function applyRules(given) {
   // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
   const fixing = await autoFix(board.cards, { project, root, on: auto.fix.on && !old, fixes: local.fixes, attempts: invented?.attempts, ownTickets: invented?.ownTickets, blocked, failed, pause });
   // Which pull requests the lead advised to merge later (AB-206).
-  const circles = holdWaits(board.cards, local.waits);
+  const circles = holdWaits(board.cards, local.waits, board.closed);
   // Whether each may merge by itself, and why not (D76, D77).
   const merging = await readMerging(root, project.id, { ...(invented && { read: invented.merges }), sensitive: remembered });
   // Old data: what was known then of the checks on the main branch counts as not known (AB-249).
@@ -191,12 +191,6 @@ export async function readGitHub({ repo, account }) {
   return { issues, prs, isPrivate, main, ...files, external: await readExternal(externalRefs(issues, repo), account) };
 }
 
-/**
- * Which ticket was made for a point of a test report: [{ report, title, issue }]. Nothing makes such a ticket yet; AB-72
- * reads them here. Until then a sure bug is only counted (AB-165).
- */
-const testTickets = () => [];
-
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
 export async function readLocal(project, root, projects = [project]) {
   const data = join(root, 'data', project.id);
@@ -213,7 +207,7 @@ export async function readLocal(project, root, projects = [project]) {
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, links: testTickets(), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 /**
