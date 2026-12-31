@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changedSince, changedThatDay } from '../public/baselines-view.js';
+import { changedSince, changedThatDay } from '../public/baseline-row.js';
 import { securityHtml } from '../public/security-view.js';
 import { buildBoard } from '../src/board.mjs';
 import { readFiles } from '../src/project.mjs';
@@ -44,11 +44,13 @@ const draw = (d) => securityHtml(d, { project: 'shop', view: 'security' }, { fol
 /** The block alone, without the list of attacks and the row of counts. */
 const block = (d) => /<section class="baselines"[\s\S]*<\/section>/.exec(draw(d))?.[0] ?? '';
 const fact = (d) => /<li[^>]*><b>[^<]*<\/b><span>[^\n]*?security-baselines[^\n]*?<\/li>/.exec(draw(d))?.[0] ?? '';
+/** The counts in words of the first row in this markup, and of what stands after it. */
+const countsIn = (html) => [...html.matchAll(/<span(?: class="open")?><span aria-hidden="true"><i class="q \w+">\??<\/i><\/span>([^<]*)<\/span>/g)].map((m) => m[1]);
 const gapsOf = (html) => [...(/<ul class="gaps">([\s\S]*?)<\/ul>/.exec(html)?.[1] ?? '').matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1]);
 
-test('the gaps stand first, each with the items that ask for it and its risk, ticket or "No risk yet"', () => {
+test('the gaps stand under the baselines, each with the items that ask for it and its risk, ticket or "No risk yet"', () => {
   const html = block(data(comparison({ gaps: GAPS })));
-  assert.ok(html.indexOf('Where the gaps are') > 0 && html.indexOf('Where the gaps are') < html.indexOf('Per list'));
+  assert.ok(html.indexOf('class="b-list"') > 0 && html.indexOf('class="b-list"') < html.indexOf('Where the gaps are'));
   const [signIn, limits, warned, ...more] = gapsOf(html);
   assert.equal(more.length, 0);
   assert.match(signIn, /Staff sign in with a password only\./);
@@ -80,11 +82,12 @@ test('a ticket of a gap that was dropped or is not on the board is never shown a
 test('per list the counts per outcome are right, "Not looked at" is counted and shown, and a list that is not used says why', () => {
   const d = data(comparison({ gaps: GAPS }));
   const html = block(d);
-  assert.match(html, /<span class="tally">1 covered · 1 partly · 3 gaps · 1 does not apply · 2 not looked at<\/span>/);
+  assert.deepEqual(countsIn(html), ['3 gaps', '1 partly', '2 not looked at', '1 covered', '1 does not apply']);
   assert.equal([...html.matchAll(/<li><span class="tag later">Not looked at<\/span><span><a /g)].length, 2);
-  assert.match(html, /class="bl not-used"><strong><a[^>]*>Invented Model List<\/a><\/strong> <span class="tag later">Not used<\/span><span class="muted">the shop works with no model\./);
-  assert.match(fact(d), /<b>3 gaps, 2 not looked at<\/b><span>against the baselines, compared on 10 Mar 2026\./);
-  assert.match(html, /Compared on 10 Mar 2026 by the security specialist · <a href="https:\/\/github\.com\/example\/shop\/blob\/main\/docs\/security-baselines\.md"/);
+  assert.match(html, /<strong><a[^>]*>Invented Model List<\/a><\/strong> <span class="muted">edition 2026<\/span> <span class="tag later">Not used<\/span><\/p><p>the shop works with no model\./);
+  assert.match(fact(d), /<b>3 gaps, 2 not looked at<\/b><span>against 1 baseline, compared on 10 Mar 2026\./);
+  assert.match(html, /Compared on 10 Mar 2026<\/span>/);
+  assert.match(html, /By the security specialist · <a href="https:\/\/github\.com\/example\/shop\/blob\/main\/docs\/security-baselines\.md"/);
 });
 
 test('"changes since" counts only tickets marked sensitive that were merged after the date, and is left out when there are none', () => {
@@ -99,7 +102,7 @@ test('"changes since" counts only tickets marked sensitive that were merged afte
   ];
   assert.deepEqual(changedSince(cards, '2026-03-10').map((c) => c.number), [1, 5]);
   const html = block(data(comparison({ gaps: GAPS }), { cards }));
-  assert.match(html, /2 changes since[\s\S]*>S-1<\/a> and <a[^>]*>S-5<\/a> are marked sensitive and were merged after 10 Mar 2026\. The comparison does not cover them\./);
+  assert.match(html, /2 sensitive changes since[\s\S]*>S-1<\/a> and <a[^>]*>S-5<\/a> are marked sensitive and were merged after 10 Mar 2026\. The comparison does not cover them\./);
   assert.doesNotMatch(block(data(comparison({ gaps: GAPS }), { cards: [cards[2], cards[5]] })), /class="since"/);
 });
 
@@ -114,10 +117,10 @@ test('a sensitive change merged on the day of the comparison is named apart: it 
   ];
   assert.deepEqual(changedThatDay(cards, '2026-03-10').map((c) => c.number), [1]);
   const html = block(data(comparison({ gaps: GAPS }), { cards }));
-  assert.match(html, /1 change that day<\/span><span><a[^>]*>S-1<\/a> is marked sensitive and was merged on 10 Mar 2026, the day of the comparison itself\. It may or may not be in the comparison\./);
-  assert.match(html, /1 change since[\s\S]*>S-3<\/a>/);
+  assert.match(html, /1 sensitive change that day<\/span><span><a[^>]*>S-1<\/a> is marked sensitive and was merged on 10 Mar 2026, the day of the comparison itself\. It may or may not be in the comparison\./);
+  assert.match(html, /1 sensitive change since[\s\S]*>S-3<\/a>/);
   // With nothing later, that day is still said.
-  assert.match(block(data(comparison({ gaps: GAPS }), { cards: [cards[0]] })), /change that day/);
+  assert.match(block(data(comparison({ gaps: GAPS }), { cards: [cards[0]] })), /sensitive change that day/);
 });
 
 test('the day of a merge is the day where the board runs, not the one of UTC', (t) => {
@@ -140,7 +143,7 @@ test('no file gives "Not compared yet" and no mark that says covered', () => {
   const d = data(null);
   assert.match(block(d), /Not compared yet\.[\s\S]*does not mean all is fine/);
   assert.doesNotMatch(block(d), /class="tag|✓|Covered/);
-  assert.match(fact(d), /<li class="unknown"><b>Not compared<\/b><span>Not compared with the baselines\./);
+  assert.match(fact(d), /<li class="unknown"><b>Not compared<\/b><span>Not compared with a baseline\./);
 });
 
 test('a project without the specialist, or with a public repository, gives no block and no line about it', () => {
@@ -169,7 +172,7 @@ test('lines the board does not understand are counted, with a link to the file, 
   const d = data(comparison({ gaps: [...GAPS, 'a gap without its list mark'], items: [item('A1', 'Access', 'covered'), item('A2', 'Settings', 'covered and gap'), '- nonsense', item('A3', 'Sign-in', 'gap'), item('A4', 'x', 'gap'), item('A8', 'y', 'gap')] }));
   const html = block(d);
   assert.match(html, /<strong>3 lines of the comparison could not be read\.<\/strong>[\s\S]*docs\/security-baselines\.md"[^>]*>Open the file/);
-  assert.match(html, /1 covered · 3 gaps · 1 not known/);
+  assert.deepEqual(countsIn(html), ['3 gaps', '1 not known', '1 covered']);
   assert.match(fact(d), /1 item without a readable outcome\. 3 lines of the comparison could not be read\./);
 });
 
@@ -186,7 +189,7 @@ test('a file that is too large, has no date or has nothing looked at is never sh
   // Gaps written down stay in sight, also without a date.
   const undated = data(comparison({ compared: '', gaps: GAPS }));
   assert.equal(gapsOf(block(undated)).length, 3);
-  assert.match(fact(undated), /3 gaps.*does not say that it was compared/);
+  assert.match(fact(undated), /3 gaps.*the file does not say when it was compared/);
 });
 
 test('names and links from the file are made safe: no HTML, and only an https address opens', () => {
@@ -229,10 +232,14 @@ test('the server sends the comparison to the page: the shop has one, the second 
   t.after(() => server.kill());
   const of = async (id) => (await fetch(`http://127.0.0.1:${port}/api/projects/${id}`)).json();
   const shop = block(await of('demo'));
-  assert.equal(gapsOf(shop).length, 3);
-  assert.match(shop, /1 change since/);
-  assert.match(shop, /4 covered · 3 partly · 2 gaps · 1 not looked at/);
-  for (const outcome of ['Covered', 'Partly covered', 'Gap', 'Does not apply', 'Not looked at']) assert.ok(shop.includes(`${outcome}</span><span><a `), outcome);
+  assert.equal(gapsOf(shop).length, 5);
+  assert.match(gapsOf(shop)[4], /For the organisation, not for the software/);
+  assert.match(shop, /1 sensitive change since/);
+  assert.deepEqual(countsIn(shop).slice(0, 4), ['2 gaps', '3 partly', '1 not looked at', '4 covered']);
+  assert.match(shop, /168 items/);
+  assert.match(shop, /Replaced editions <span class="count">1<[\s\S]*No longer used <span class="count">1</);
+  assert.match(shop, /Parcel Safety List[^\n]*?Not compared yet/);
+  for (const outcome of ['Covered', 'Partly covered', 'Gap', 'Does not apply', 'Not looked at', 'Arranged elsewhere']) assert.ok(shop.includes(`${outcome}</span><span><a `), outcome);
   assert.match(shop, /Not used/);
   assert.doesNotMatch(shop, /could not be read/);
   assert.match(block(await of('greenhouse')), /Not compared yet/);

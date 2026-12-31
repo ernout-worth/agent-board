@@ -88,15 +88,21 @@ test('a lead as heavy as the hard coder starts that role directly', () => {
   assert.match(even.prompt, /You are the coder/);
 });
 
-test('muted roles skip the reasoning, others do not', () => {
+test('no start text of any role speaks of muting or of showing reasoning', async () => {
   const { cards } = board({ issues: [issue(1, 'A-1 · One')] });
-  const coder = (over, mute) => start({ role: 'coder', target: { card: cards[0] }, settings: { ...invented, mute }, ...over }).prompt;
-  assert.doesNotMatch(coder({}, []), /muted/);
-  assert.doesNotMatch(coder({}, ['security']), /muted/);
-  for (const text of [coder({}, ['coder']), coder({}, ['all']), coder({ mute: true }, [])]) assert.match(text, /You are muted/);
-  // Also for a role whose brief comes after the click.
-  assert.match(start({ role: 'coder', hard: true, mute: true, settings: invented, target: { card: cards[0] } }).then.message, /You are muted/);
-  assert.match(settingsProblems({ ...invented, mute: ['codr'] })[0], /mute/);
+  const on = { ...project, roles: ['security'] };
+  const card = cards[0];
+  const targets = { architect: { brief: brief('approved') }, designer: { card }, coder: { card }, reviewer: { card }, security: { threatModel: true }, tester: {}, scrum: {} };
+  assert.deepEqual(Object.keys(targets).sort(), Object.keys(settings.roles).filter((r) => r !== 'lead').sort());
+  // A settings file and a caller from before may still say who is muted: that changes nothing.
+  const old = { ...settings, mute: ['all'] };
+  for (const [role, target] of Object.entries(targets)) {
+    const r = start({ role, target, project: on, settings: old, mute: true, isPrivate: true, securityDoc: true, ready: role === 'reviewer', commit: 'a'.repeat(40), testNumber: 1 });
+    assert.doesNotMatch(`${r.prompt}\n${r.then?.message ?? ''}`, /muted|reasoning|rule 12/i, role);
+  }
+  assert.deepEqual(settingsProblems(old), []);
+  // Nor does the command know an option for it, in its code or in its usage.
+  assert.doesNotMatch(await read('team.mjs'), /--mute/);
 });
 
 test('a reviewer session is shown with the PR but is not the builder', () => {
@@ -324,9 +330,13 @@ test('the threat model is a job of the security specialist, with the role file, 
   assert.throws(() => go({ project }), /not on for Demo/);
 });
 
+const heading = (name) => `## [${name}](https://example.org/x), version 1`;
+const chosen = (...lines) => ({ there: true, text: ['# Security baselines', '', ...lines, ''].join('\n') });
+const PARCELS = chosen(heading('Parcel List'), 'Not compared yet.');
+
 test('the baselines are a job of the security specialist, with the role file, the template and the check', () => {
   const on = { ...project, roles: ['security'] };
-  const go = (over) => start({ role: 'security', project: on, settings: invented, target: { baselines: true }, securityDoc: true, ...over });
+  const go = (over) => start({ role: 'security', project: on, settings: invented, target: { baselines: true }, securityDoc: true, baselinesFile: PARCELS, ...over });
   const made = go({});
   assert.equal(made.title, 'Baselines: Demo');
   assert.deepEqual(roleOf(made), { role: 'security', job: 'baselines', about: { name: 'Demo' } });
@@ -335,6 +345,38 @@ test('the baselines are a job of the security specialist, with the role file, th
   assert.deepEqual(made.then.message.match(/The user said about commit.*$/gm), ['The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security-baselines.md)']);
   assert.throws(() => go({ securityDoc: false }), /no docs\/security\.md/);
   assert.throws(() => go({ project }), /not on for Demo/);
+});
+
+test('a comparison names only the baselines in use, and has a place for those to compare now', () => {
+  const on = { ...project, roles: ['security'] };
+  const go = (baselinesFile) => start({ role: 'security', project: on, settings: invented, target: { baselines: true }, securityDoc: true, baselinesFile });
+  const file = chosen(heading('Parcel List'), 'Not compared yet.', '', heading('Till List'), 'No longer used since: 2026-01-02.', 'Not compared yet.', '', heading('AI List'), 'Not compared: there is no AI model.');
+  const { message } = go(file).then;
+  assert.match(message, /The project chose these, in `docs\/security-baselines\.md` on its default branch: Parcel List, version 1\. Compare with no other\./);
+  assert.doesNotMatch(message, /Till List|AI List/);
+  assert.match(message, /The user wants these compared now: "<which of them>"\./);
+  // A file in the form of before the choice starts as it did.
+  const old = chosen('Compared: 2026-01-02, by the security specialist.', '', heading('Till List'), '- T1.1 [Locks](https://example.org/t): covered. D1');
+  assert.match(go(old).then.message, /branch: Till List, version 1\./);
+});
+
+test('a comparison is refused without a choice, each reason in its own words', () => {
+  const on = { ...project, roles: ['security'] };
+  const go = (baselinesFile) => () => start({ role: 'security', project: on, settings: invented, target: { baselines: true }, securityDoc: true, baselinesFile });
+  assert.throws(go({ there: false, text: null }), /Demo has no docs\/security-baselines\.md on its default branch yet\. Ask the user which baselines it uses.*"Baselines of a project"/);
+  assert.throws(go(chosen('None.')), /says that it uses no baseline.*Add it first/);
+  assert.throws(go(chosen(heading('Till List'), 'No longer used since: 2026-01-02.', 'Not compared yet.')), /No baseline in docs\/security-baselines\.md of Demo is in use/);
+  for (const unread of [null, { there: false, text: null, unread: 'GitHub could not be read' }, { there: true, text: null }]) {
+    assert.throws(go(unread), /could not be read[\s\S]*Nothing is started/);
+  }
+});
+
+test('the first job has the line for the chosen baselines, says that nothing is compared and names both files in the go', () => {
+  const on = { ...project, roles: ['security'] };
+  const { message } = start({ role: 'security', project: on, settings: invented, target: {} }).then;
+  assert.match(message, /The baselines the user chose: "<each with its edition and link, or None\.>"\. Put them in `docs\/security-baselines\.md` on the same branch.*"Not compared yet\.".*Nothing is compared now\. Check that file with `node team\.mjs baselines demo <its full path>`/);
+  assert.deepEqual(message.match(/\(for a pull request with [^)]*\)/g), ['(for a pull request with docs/security.md and docs/security-baselines.md)']);
+  assert.match(message, /No choice yet\? Then write no such file\. Is it there already\? Leave it as it is\./);
 });
 
 test('the architect puts Sensitive and Touches in every ticket, with or without a security specialist', () => {

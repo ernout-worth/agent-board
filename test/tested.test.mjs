@@ -278,13 +278,16 @@ test('the counts of the latest report, and what "Never tested" says', () => {
 
 /* ---------- asking GitHub ---------- */
 
-test('after each failure of the same pair the board waits longer, a later answer is still found, and another pair does not wait', async () => {
+/** What `gh` says of a commit GitHub does not have. */
+const absent = () => Object.assign(new Error('Invented.'), { stderr: 'gh: Not Found (HTTP 404)' });
+
+test('for a commit GitHub does not have the board waits longer each time, a later answer is still found, and another pair does not wait', async () => {
   let time = 0;
   let fail = true;
   const asked = [];
   const ask = compareStore(async (repo, from) => {
     asked.push(from);
-    if (fail && from === 'a') throw new Error('Invented.');
+    if (fail && from === 'a') throw absent();
     return { status: 'ahead', shas: [], total: 0 };
   }, { now: () => time })('o/r');
   const failed = async () => {
@@ -310,6 +313,58 @@ test('after each failure of the same pair the board waits longer, a later answer
   time += 1;
   await failed();
   assert.equal(ask('a', 'b').status, 'ahead');
+});
+
+test('after any other failure the board asks again after the short wait, so an answer is there soon after GitHub is back', async () => {
+  for (const away of [5, 12, 45]) {
+    let time = 0;
+    const ask = compareStore(async () => {
+      if (time < away * 60_000) throw Object.assign(new Error('Invented.'), { stderr: 'error connecting to api.github.com' });
+      return { status: 'ahead', shas: [], total: 0 };
+    }, { now: () => time })('o/r');
+    // A page looks every half minute.
+    while (!ask('a', 'b')) {
+      await sleep(0);
+      time += 30_000;
+      assert.ok(time <= (away + 2) * 60_000, `no answer two minutes after GitHub was back from ${away} minutes away`);
+    }
+  }
+});
+
+test('after a used up limit the board asks again when that limit ends, and a commit it has not stays on its long wait after another failure', async () => {
+  let time = 0;
+  let error = null;
+  let asked = 0;
+  const ask = compareStore(async () => {
+    asked++;
+    throw error;
+  }, { now: () => time })('o/r');
+  const look = async () => {
+    ask('a', 'b');
+    await sleep(0);
+  };
+  error = Object.assign(new Error('Invented.'), { limitUntil: 1_200_000 });
+  await look();
+  time = 1_199_999;
+  await look();
+  assert.equal(asked, 1, 'not before the limit ends');
+  time = 1_200_000;
+  error = absent();
+  await look();
+  assert.equal(asked, 2);
+  time += 60_000;
+  await look();
+  time += 600_000;
+  error = new Error('Invented.');
+  await look();
+  assert.equal(asked, 4);
+  time += 60_000;
+  error = absent();
+  await look();
+  assert.equal(asked, 5, 'the other failure waited a minute');
+  time += 3_600_000 - 1;
+  await look();
+  assert.equal(asked, 5, 'the third time GitHub said it has no such commit: an hour');
 });
 
 test('a page does not wait for a comparison, a failed one is asked again after a minute, and an answer is kept', async () => {

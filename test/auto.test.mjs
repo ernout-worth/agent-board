@@ -12,7 +12,8 @@ import { promisify } from 'node:util';
 import { boardViewHtml } from '../public/board-view.js';
 import { overviewHtml } from '../public/overview.js';
 import { sinceText } from '../public/shared.js';
-import { BUILT, CHANGED_OUTSIDE, createSwitches, readSwitches } from '../src/auto.mjs';
+import { BUILT, CHANGED_OUTSIDE, createSwitches, readMerges, readSensitive, readSwitches, remember } from '../src/auto.mjs';
+import { ticketSays } from '../src/board.mjs';
 import { waitingPart } from '../src/overview.mjs';
 import { statusText } from '../src/team.mjs';
 import { startServer } from './free-port.mjs';
@@ -313,9 +314,9 @@ async function withBoard({ open = true }, fn) {
   await writeFile(join(copy, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', code: 'SH' }] }));
   const file = join(copy, 'src', 'auto.mjs');
   const source = await readFile(file, 'utf8');
-  const says = 'BUILT = Object.freeze({ fix: true, merge: true })';
+  const says = 'BUILT = Object.freeze({ fix: true, merge: true, mergeAll: false })';
   assert.ok(source.includes(says));
-  if (!open) await writeFile(file, source.replace(says, 'BUILT = Object.freeze({ fix: false, merge: false })'));
+  if (!open) await writeFile(file, source.replace(says, 'BUILT = Object.freeze({ fix: false, merge: false, mergeAll: false })'));
   // Its own home folder, so no chat of this computer is read.
   const env = { ...process.env, HOME: join(copy, 'home'), LOCALAPPDATA: join(copy, 'home'), APPDATA: join(copy, 'home'), AGENT_BOARD_RECORD_MS: '3600000' };
   const running = [];
@@ -359,7 +360,7 @@ test('each route sets its own switch, leaves the other as it was, and writes the
 }));
 
 test('a real project can turn auto-merge on with a click, and it is off until then, also after an update of the board', () => withBoard({}, async ({ copy, start }) => {
-  assert.deepEqual(BUILT, { fix: true, merge: true });
+  assert.deepEqual(BUILT, { fix: true, merge: true, mergeAll: false });
   // As a board from before auto-merge left it: the user had auto-fix on, and auto-merge could not go on.
   const since = '2029-01-01T08:00:00.000Z';
   await mkdir(join(fileOf(copy), '..'), { recursive: true });
@@ -389,6 +390,21 @@ test('a POST that is not from the board’s own page, or does not say true or fa
   }
   await assert.rejects(stat(fileOf(copy)), { code: 'ENOENT' });
   assert.deepEqual(onOff((await board.read()).auto), [false, false]);
+}));
+
+test('the route takes one of the three positions, and on a real project refuses the widest (AB-258)', () => withBoard({}, async ({ copy, start }) => {
+  const board = await start();
+  const [status, text] = await board.post('auto-merge', { position: 'all' });
+  assert.deepEqual([status, /almost all tickets is coming later/.test(text)], [409, true]);
+  for (const position of ['wide', 'All', true, 1, null, ['all']]) assert.equal((await board.post('auto-merge', { position }))[0], 409, JSON.stringify(position));
+  for (const headers of [{ origin: 'http://example.test' }, { 'content-type': 'text/plain' }]) assert.equal((await board.post('auto-merge', { position: 'ordinary' }, { headers }))[0], 403);
+  await assert.rejects(stat(fileOf(copy)), { code: 'ENOENT' });
+  // A position on the route of auto-fix is not looked at.
+  assert.equal((await board.post('auto-fix', { position: 'ordinary' }))[0], 409);
+  assert.deepEqual(await board.post('auto-merge', { position: 'ordinary' }), [200, JSON.stringify({ message: 'Auto-merge is on for ordinary tickets.' })]);
+  const { auto } = await board.read();
+  assert.deepEqual([auto.merge.on, auto.merge.all, auto.merge.allBuilt], [true, undefined, undefined]);
+  assert.deepEqual(await board.post('auto-merge', { position: 'off' }), [200, JSON.stringify({ message: 'Auto-merge is off.' })]);
 }));
 
 test('while a switch is not built the route refuses to turn it on', () => withBoard({ open: false }, async ({ copy, start }) => {
@@ -478,7 +494,7 @@ test('`status` shows the switches and sets none: no command of team.mjs names th
   const run = (...args) => promisify(execFile)(process.execPath, ['team.mjs', ...args], { cwd: copy, env }).then((r) => r.stdout + r.stderr, (e) => e.stdout + e.stderr);
   assert.match(await run('status', 'shop'), /\nAuto-fix: off\nAuto-merge: off\n/);
   await put(copy, BOTH_ON);
-  assert.match(await run('status', 'shop'), /\nAuto-fix: on since 1 Jan 2030 \d\d:00\nAuto-merge: on since 1 Jan 2030 \d\d:00\n/);
+  assert.match(await run('status', 'shop'), /\nAuto-fix: on since 1 Jan 2030 \d\d:00\nAuto-merge: ordinary tickets, on since 1 Jan 2030 \d\d:00\n/);
   // It only reads: the file is as it was.
   assert.deepEqual(await saved(copy), BOTH_ON);
   const usage = await run();
@@ -501,30 +517,59 @@ test('the time since a switch is on: the clock today, the day before that', () =
   assert.equal(sinceText(new Date(2029, 11, 31, 8, 5).toISOString(), NOW), '31 Dec 2029 08:05');
 });
 
-test('the head of "Your review" has two buttons with the state in words and aria-pressed', () => {
-  const html = boardOf(view(at(2, 9), null));
-  assert.match(headOf(html, 'review'), /<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="true">Auto-fix: on since 09:05<\/button>/);
-  assert.match(headOf(html, 'review'), /<button type="button" class="quiet" id="auto-merge" data-auto="merge" aria-pressed="false">Auto-merge: off<\/button>/);
-  assert.doesNotMatch(headOf(html, 'ready'), /data-auto/);
-  assert.doesNotMatch(html, /Coming later|role="alert"|data-auto-yes/);
+test('the head of "Your review" has the button of auto-fix and the three of auto-merge', () => {
+  const head = headOf(boardOf(view(at(2, 9), null)), 'review');
+  assert.match(head, /<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="true">Auto-fix: on since 09:05<\/button>/);
+  assert.match(head, /data-merge="off" aria-pressed="true">Off<\/button>/);
+  assert.match(head, /<span class="muted auto-line">Every ticket waits for you\.<\/span>/);
+  assert.match(headOf(boardOf(view(null, at(2, 9))), 'review'), /data-merge="ordinary" aria-pressed="true">Ordinary tickets[^]*Since 09:05\. Sensitive and large tickets wait for you\./);
+  assert.doesNotMatch(headOf(boardOf(view(null, null)), 'ready'), /data-auto|data-merge/);
+  assert.doesNotMatch(boardOf(view(at(2, 9), null)), /role="alert"|data-auto-yes|data-merge-yes/);
 });
 
 test('a switch that is not built is disabled and says "Coming later"', () => {
   const html = boardOf(view(null, null, { built: false }));
-  for (const which of ['fix', 'merge']) {
-    assert.match(html, new RegExp(`data-auto="${which}" aria-pressed="false" disabled aria-describedby="auto-${which}-later">Auto-${which}: off</button><span class="muted later-word" id="auto-${which}-later">Coming later</span>`));
-  }
+  assert.match(html, /data-auto="fix" aria-pressed="false" disabled aria-describedby="auto-fix-later">Auto-fix: off<\/button><span class="muted later-word" id="auto-fix-later">Coming later<\/span>/);
+  for (const position of ['ordinary', 'all']) assert.match(html, new RegExp(`data-merge="${position}" aria-pressed="false" disabled`));
   // Also when something asked for it: there is nothing to say OK to.
-  assert.doesNotMatch(boardOf(view(null, null, { built: false }), { asking: 'fix' }), /data-auto-yes/);
+  for (const asking of ['fix', 'ordinary', 'all']) assert.doesNotMatch(boardOf(view(null, null, { built: false }), { asking }), /data-auto-yes|data-merge-yes/);
+  // The widest is not built on a real board, so nothing asks for it either.
+  assert.match(boardOf(view(null, null)), /data-merge="all" aria-pressed="false" disabled aria-describedby="auto-merge-all-later"/);
+  assert.doesNotMatch(boardOf(view(null, null), { asking: 'all' }), /data-merge-yes/);
 });
 
 test('turning on asks its own question per switch', () => {
   const fix = boardOf(view(null, null), { asking: 'fix' });
   assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request, and change the text of the pull request where the repair made it untrue or the report asks it\. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first\. Merging doesn’t change\./);
   assert.match(fix, /data-auto-yes="fix">OK<\/button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix">Cancel/);
-  assert.match(fix, /data-auto="merge"/);
-  assert.match(boardOf(view(null, null), { asking: 'merge' }), /<strong>Turn on auto-merge for Shop &lt;b&gt;\?<\/strong> The board then merges a reviewed pull request by itself, one at a time, when its checks and those of the main branch pass and nothing important or open is in its reports\. This also goes for the pull requests that wait for you now\. A sensitive or large ticket stays yours to merge\. Don’t turn it on for a project where merging also rolls out\./);
-  assert.match(boardOf(view(null, null), { asking: 'merge', busy: 'merge' }), /data-auto-yes="merge" disabled>Turning on…/);
+  assert.match(boardOf(view(null, null), { asking: 'ordinary' }), /Let the board merge ordinary tickets in Shop &lt;b&gt;\?[^]*data-merge-yes="ordinary">Turn on</);
+  assert.match(boardOf(view(null, null), { asking: 'ordinary', busy: 'merge' }), /data-merge-yes="ordinary" disabled>/);
+});
+
+/* A card in "Your review" for the question: `goes` says on which positions it would merge. */
+const waiting = (n, goes) => ({ id: `t${n}`, key: `S-${n}`, name: `T ${n}`, number: n, column: 'review', place: 100 - n, pr: { number: 100 - n, url: `u${n}`, checks: [] }, autoMerge: { on: false, blocks: [], goes }, waitsOn: [], parts: null, together: [] });
+
+test('the question names the tickets that go then, in the order the board merges them', () => {
+  const cards = [waiting(1, { ordinary: true, all: true }), waiting(2, { ordinary: false, all: true }), waiting(3, { ordinary: false, all: false })];
+  const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
+  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'all' }, now: NOW });
+  const words = html.split('<div class="switch-says">')[1].split('</div></div>').join(' ').replace(/<[^>]*>/g, '');
+  assert.match(words, /2 are ready now, and the board merges them one by one: S-2 and S-1\. With only ordinary tickets that is S-1\./);
+  assert.match(html, /This project has no security specialist/);
+});
+
+test('the question counts pull requests: tickets built together are one', () => {
+  const cards = [waiting(1, { ordinary: true, all: true }), { ...waiting(2, { ordinary: true, all: true }), pr: waiting(1).pr, place: waiting(1).place }];
+  const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
+  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'ordinary' }, now: NOW });
+  assert.match(html.replace(/<[^>]*>/g, ''), /1 is ready now and goes at the next look: S-1 with S-2\./);
+});
+
+test('the question names the pull requests in the order they would merge in', () => {
+  const cards = [{ ...waiting(1, { ordinary: true, all: true }), place: 2 }, { ...waiting(2, { ordinary: true, all: true }), place: 1 }];
+  const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
+  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'ordinary' }, now: NOW });
+  assert.match(html.replace(/<[^>]*>/g, ''), /S-2[^.]*S-1/);
 });
 
 test('the notice and a click that failed are said at the switches, as text', () => {
@@ -537,15 +582,155 @@ test('Overview marks only a switch that is on, also for a project where nothing 
   const part = (id, auto) => waitingPart({ id, name: id, briefs: [], cards: [], chats: [], choices: [], columns: [], epics: [], problems: [], auto });
   const quiet = overviewHtml({ projects: [part('a', view(at(2, 9), null)), part('b', view(null, null)), part('c', view(null, at(2, 9)))] });
   const words = quiet.replace(/<span class="signs">.*?<\/span>/g, '');
-  assert.match(words, />a<\/a> <span class="tag">Auto-fix on<\/span><\/li><li><a [^>]+>b<\/a><\/li><li><a [^>]+>c<\/a> <span class="tag">Auto-merge on<\/span><\/li>/);
+  assert.match(words, />a<\/a> <span class="tag">Auto-fix on<\/span><\/li><li><a [^>]+>b<\/a><\/li><li><a [^>]+>c<\/a> <span class="tag">Auto-merge: ordinary tickets<\/span><\/li>/);
   assert.equal(quiet.match(/Auto-/g).length, 2);
-  const waiting = overviewHtml({ projects: [{ ...part('a', view(at(2, 9), at(2, 9))), specQuestions: 1 }] });
-  assert.match(waiting.replace(/<span class="signs">.*?<\/span>/g, ''), /<h2><a [^>]+>a<\/a> <span class="tag">Auto-fix on<\/span> <span class="tag">Auto-merge on<\/span> <span class="muted">1 waiting/);
-  assert.doesNotMatch(waiting, /data-auto|<button[^>]*>Auto/);
+  const widest = view(at(2, 9), at(2, 9));
+  widest.merge.all = true;
+  const busy = overviewHtml({ projects: [{ ...part('a', widest), specQuestions: 1 }] });
+  assert.match(busy.replace(/<span class="signs">.*?<\/span>/g, ''), /<h2><a [^>]+>a<\/a> <span class="tag">Auto-fix on<\/span> <span class="tag">Auto-merge: almost all tickets<\/span> <span class="muted">1 waiting/);
+  assert.doesNotMatch(busy, /data-auto|data-merge|<button[^>]*>Auto/);
+  assert.match(statusText({ name: 'Shop', cards: [], columns: [], auto: widest, now: NOW }), /\nAuto-merge: almost all tickets, on since 09:05/);
 });
 
 test('`status` says both switches in its first lines, on and off', () => {
   const lines = statusText({ name: 'Shop', cards: [], columns: [{ id: 'ready', title: 'Ready' }], auto: view(at(2, 9), null), now: NOW }).split('\n');
   assert.deepEqual(lines.slice(0, 4), ['# Shop', 'Ready 0', 'Auto-fix: on since 09:05', 'Auto-merge: off']);
   assert.ok(statusText({ name: 'Shop', cards: [], columns: [], auto: view(null, null, { notice: CHANGED_OUTSIDE }), now: NOW }).includes(`Auto-merge: off\n${CHANGED_OUTSIDE}`));
+});
+
+/* ---------- the three positions of auto-merge (AB-258) ---------- */
+const WIDE = { fix: true, merge: true, mergeAll: true };
+const onAll = (all, on = true) => ({ fix: { on: false, changedAt: null }, merge: { on, changedAt: AT, all } });
+
+test('a file from before is on ordinary tickets, and the widest counts only when it is exactly true and auto-merge is on', () => inFolder(async (root) => {
+  const cases = { old: BOTH_ON, yes: onAll(true), word: onAll('true'), one: onAll(1), off: onAll(true, false) };
+  for (const [id, value] of Object.entries(cases)) {
+    await put(root, value, id);
+    const { merge } = await createSwitches({ root, built: WIDE, atStart: [id] }).look(id);
+    assert.deepEqual([merge.on, merge.all === true], { old: [true, false], yes: [true, true], word: [true, false], one: [true, false], off: [false, false] }[id], id);
+  }
+}));
+
+test('all three positions survive a restart, and auto-fix changes nothing in them', () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: WIDE, now: clock() });
+  const said = { ordinary: 'Auto-merge is on for ordinary tickets.', all: 'Auto-merge is on for almost all tickets.', off: 'Auto-merge is off.' };
+  for (const position of ['ordinary', 'all', 'off', 'all', 'ordinary']) {
+    assert.equal(await switches.setPosition('shop', position), said[position]);
+    const before = (await saved(root, 'shop')).merge;
+    await switches.set('shop', 'fix', true);
+    await switches.set('shop', 'fix', false);
+    assert.deepEqual((await saved(root, 'shop')).merge, before, position);
+    const { merge } = await createSwitches({ root, built: WIDE, atStart: ['shop'] }).look('shop');
+    assert.deepEqual([merge.on, merge.all === true], [position !== 'off', position === 'all'], position);
+    // An older board reads `on` alone.
+    assert.equal(before.on, position !== 'off');
+  }
+}));
+
+test('since when says when the position changed, and the same position again keeps it', () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: WIDE, now: clock() });
+  const since = async () => (await switches.look('shop')).merge.since;
+  await switches.setPosition('shop', 'ordinary');
+  const first = await since();
+  await switches.setPosition('shop', 'ordinary');
+  assert.equal(await since(), first);
+  await switches.setPosition('shop', 'all');
+  const wide = await since();
+  assert.notEqual(wide, first);
+  // The click of before, which only knows "on", takes the widest away.
+  await switches.set('shop', 'merge', true);
+  const { merge } = await switches.look('shop');
+  assert.equal(merge.all, undefined);
+  assert.notEqual(merge.since, wide);
+}));
+
+test('the widest position is not built on a real board, and another value than the three is refused', () => inFolder(async (root) => {
+  const switches = createSwitches({ root });
+  await assert.rejects(switches.setPosition('shop', 'all'), /almost all tickets is coming later/);
+  for (const value of ['wide', 'All', true, undefined, null, ['all']]) await assert.rejects(switches.setPosition('shop', value), /Say "off", "ordinary" or "all"/, String(value));
+  const view = await switches.look('shop');
+  assert.deepEqual(view.merge, { on: false, since: null, built: true });
+  await switches.setPosition('shop', 'ordinary');
+  assert.equal((await switches.look('shop')).merge.on, true);
+  // A file with the widest position that this board would never have saved came from outside.
+  await put(root, onAll(true), 'other');
+  const other = await createSwitches({ root, atStart: ['other'] }).look('other');
+  assert.deepEqual([other.merge.on, other.notice], [false, CHANGED_OUTSIDE]);
+  // Next to "off" it counts for nothing, so it turns nothing off either.
+  await put(root, { fix: { on: true, changedAt: AT }, merge: { on: false, changedAt: AT, all: true } }, 'stale');
+  const stale = await createSwitches({ root, atStart: ['stale'] }).look('stale');
+  assert.deepEqual([stale.fix.on, stale.notice], [true, null]);
+}));
+
+test('a click on a narrower position that comes first stops the merge', () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: WIDE });
+  const merge = (position) => switches.whileOn('shop', 'merge', async () => 'merged', position);
+  await switches.setPosition('shop', 'all');
+  assert.deepEqual(await merge('all'), { value: 'merged' });
+  await switches.setPosition('shop', 'ordinary');
+  assert.deepEqual(await merge('all'), { held: true });
+  // What is not known is taken as the widest, which holds most.
+  assert.deepEqual(await merge('wide'), { held: true });
+  assert.deepEqual(await merge('ordinary'), { value: 'merged' });
+  // No position at all holds too.
+  assert.deepEqual(await merge(), { held: true });
+  assert.deepEqual(await switches.whileOn('shop', 'fix', async () => 1), { held: true });
+  await switches.setPosition('shop', 'off');
+  assert.deepEqual(await merge('ordinary'), { held: true });
+}));
+
+test('a narrower position counts at once when it cannot be saved, a wider one only once it is', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: WIDE });
+  await switches.setPosition('shop', 'all');
+  await chmod(dirOf(root), 0o500);
+  try {
+    await assert.rejects(switches.setPosition('shop', 'ordinary'), /on for ordinary tickets now, but that could not be saved/);
+    assert.equal((await switches.look('shop')).merge.all, undefined);
+    await assert.rejects(switches.setPosition('shop', 'all'), /stays as it was: it could not be saved/);
+    assert.equal((await switches.look('shop')).merge.all, undefined);
+  } finally {
+    await chmod(dirOf(root), 0o700);
+  }
+}));
+
+test('the memory keeps for good that a reason once named the rules for merging', () => {
+  const said = (body) => [[7, ticketSays({ body })]];
+  const first = remember({}, said('**Sensitive:** yes, it changes the **rules for merging**.'));
+  assert.equal(first[7].rules, true);
+  const later = remember(first, said('**Sensitive:** no'));
+  assert.equal(later[7].rules, true);
+  assert.equal(remember(later, said('**Sensitive:** yes, sign-in'))[7].rules, true);
+  // A large ticket is not remembered as sensitive on top of that.
+  assert.deepEqual(remember({}, said('**Large:** yes, the rules for merging and 20 files'))[7], { large: 'the rules for merging and 20 files', rules: true });
+  assert.equal(remember({}, [[7, { ...ticketSays({ body: '' }), rules: true }]])[7].rules, true);
+  assert.equal(remember({}, said('**Sensitive:** yes, sign-in'))[7].rules, undefined);
+  // Words that came later count as much as words that are gone.
+  assert.equal(remember(remember({}, said('**Sensitive:** yes, sign-in')), said('**Sensitive:** yes, the rules for merging'))[7].rules, true);
+  // Written down before AB-258: the reason has the words and there is no flag yet.
+  for (const field of ['sensitive', 'large']) {
+    const older = { 7: { [field]: 'the rules for merging' } };
+    for (const body of ['**Sensitive:** yes, sign-in\n**Large:** yes, 20 files', '**Sensitive:** no', '']) assert.equal(remember(older, said(body))[7].rules, true, `${field}: ${body}`);
+    assert.equal(remember(older, [])[7].rules, true);
+  }
+});
+
+test('a try to merge with tickets that are no list of tickets is a file the board cannot read', () => inFolder(async (root) => {
+  await mkdir(dirOf(root), { recursive: true });
+  const sha = (n) => String(n).repeat(40);
+  const kinds = { 1: undefined, 2: [{ number: 1 }], 3: {}, 4: 'x', 5: [null] };
+  for (const [pr, tickets] of Object.entries(kinds)) await writeFile(join(dirOf(root), `${pr}-${sha(pr)}.json`), JSON.stringify({ pr: Number(pr), headSha: sha(pr), at: AT, result: 'merged', tickets }));
+  const { merges, broken } = await readMerges(root, 'shop');
+  assert.deepEqual([Object.keys(merges), [...broken].sort()], [['1', '2'], [3, 4, 5]]);
+}));
+
+test('a memory with the rules for merging can be read again', () => inFolder(async (root) => {
+  await mkdir(dirOf(root), { recursive: true });
+  const saved = { 7: { rules: true }, 8: { sensitive: '', rules: true } };
+  await writeFile(join(dirOf(root), 'sensitive.json'), JSON.stringify(saved));
+  assert.deepEqual(await readSensitive(root, 'shop'), { saved, unread: null });
+}));
+
+test('"Sensitive: no" that names the rules for merging is remembered for those words only, not as sensitive', () => {
+  const body = '**Sensitive:** no, it does not touch the rules for merging';
+  assert.deepEqual(remember({}, [[7, { ...ticketSays({ body }), rules: true }]]), { 7: { rules: true } });
 });

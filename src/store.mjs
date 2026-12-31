@@ -61,7 +61,7 @@ export async function saveNext(dir, n, value) {
  * Every folder in data/<project>/ whose JSON files the board reads here when it answers for a project; `*` is a folder of
  * any name. A new folder goes in this list: test/unread-files.test.mjs walks it and puts a broken file in each.
  */
-export const DATA_FOLDERS = ['answers/*', 'auto-merge', 'choice-answers/*', 'choices', 'fixes', 'ideas', 'own-tickets', 'plans/*', 'requests', 'review-answers/*', 'reviews', 'reviews/found', 'test-points', 'tests', 'waits'];
+export const DATA_FOLDERS = ['answers/*', 'auto-merge', 'choice-answers/*', 'choices', 'fixes', 'ideas', 'own-tickets', 'plans/*', 'prototype/asks', 'requests', 'review-answers/*', 'reviews', 'reviews/found', 'test-points', 'tests', 'waits'];
 
 const NUMBERED = /^\d+\.json$/;
 const cannot = (e) => `can’t be opened (${e.code})`;
@@ -113,13 +113,22 @@ export async function readJsonFile(file, { check = () => null, line = (name, why
  * The JSON files of a folder as [{ name, value }]. `match` picks the names. What can't be read is left out and named in
  * `unread`, one line each (`check` and `line` as in `readJsonFile`). A folder that is not there holds nothing.
  */
-export async function readJsonDir(dir, { match = NUMBERED, check, line, unread = [], strict, folderLine } = {}) {
+export async function readJsonDir(dir, { match = NUMBERED, check, line, unread = [], strict, folderLine, together = 1 } = {}) {
   const names = (await entriesOf(dir, { unread, strict, folderLine })).map((e) => e.name).filter((n) => match.test(n)).sort();
   const found = [];
-  // One after another: opening a large folder at once runs out of file handles, and then a whole file reads as broken.
-  for (const name of names) {
-    const value = await readJsonFile(join(dir, name), { check, line, unread });
-    if (value != null) found.push({ name, value });
+  // One after another, or a few `together` for who is in a hurry: opening a large folder at once runs out of file handles,
+  // and then a whole file reads as broken. The lines stay in the order of the files.
+  for (let i = 0; i < names.length; i += together) {
+    const read = await Promise.all(
+      names.slice(i, i + together).map(async (name) => {
+        const lines = [];
+        return { name, value: await readJsonFile(join(dir, name), { check, line, unread: lines }), lines };
+      }),
+    );
+    for (const { name, value, lines } of read) {
+      unread.push(...lines);
+      if (value != null) found.push({ name, value });
+    }
   }
   return found;
 }

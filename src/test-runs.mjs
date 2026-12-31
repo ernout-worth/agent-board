@@ -5,7 +5,7 @@
 // data/test-runs-lock/ makes sure that two programs never take a place at the same moment.
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, stat, statfs, unlink } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, statfs, unlink } from 'node:fs/promises';
 import { availableParallelism, constants, getPriority, loadavg, setPriority, uptime } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -75,14 +75,18 @@ export async function readRuns(root, id, deps) {
   const unread = [];
   const found = await readJsonDir(runsDir(root, id), {
     match: RECORD,
+    // A day of runs can be some hundreds of files, and the page reads them all.
+    together: 32,
     check: (v) => (isRecord(v) ? null : 'is no test run'),
     line: (name, why) => `The board can’t read data/${id}/test-runs/${name} (it ${why}).`,
     unread,
   });
   const runs = [];
-  for (const { name, value } of found) {
+  // Asked together: each live run asks the system about its program.
+  const states = await Promise.all(found.map(({ value }) => stateOf(value, deps)));
+  for (const [i, { name, value }] of found.entries()) {
     let record = value;
-    let state = await stateOf(record, deps);
+    let state = states[i];
     if (state === 'cut' && record.state !== 'cut') {
       // It may have written its end and gone between the reading and the asking: its own word counts.
       record = await readJsonFile(join(runsDir(root, id), name), { check: (v) => (isRecord(v) ? null : 'no'), unread: [] });
@@ -111,26 +115,59 @@ function queueText(runs) {
   const per = new Map();
   for (const r of runs) if (r.state === 'waits') per.set(r.project, (per.get(r.project) ?? 0) + 1);
   if (!per.size) return '';
+  const order = expectedOrder(runs);
   const next = [['Next', false], ['Next light run', true]].flatMap(([label, light]) => {
-    const r = nextOf(runs.filter((r) => Boolean(r.light) === light), light);
+    const r = order.find((r) => Boolean(r.light) === light);
     return r ? [`${label}: ${r.ticket} of ${r.project}.`] : [];
   });
   return [`Waiting on this computer, per project: ${[...per].map(([id, n]) => `${id} ${n}`).join(', ')}.`, ...next].join(' ');
 }
 
-/** Runs of every project on this computer, also one that is not on the board any more: the queue is the computer's. */
-async function everyRun(root, deps) {
-  const all = [];
-  for (const id of await readFolders(join(root, 'data'))) {
-    // A folder that can't be read holds no run that can be counted; it never stops anyone's tests.
-    const { runs } = await readRuns(root, id, deps).catch((e) => {
-      if (!e.code) throw e;
-      return { runs: [] };
-    });
-    all.push(...runs);
-  }
-  return all.sort((a, b) => a.askedAt.localeCompare(b.askedAt) || a.name.localeCompare(b.name));
+/**
+ * Runs of every project on this computer, also one that is not on the board any more: the queue is the computer's. `unread`
+ * holds a line for each file or folder that can't be read, and `by` those lines per project.
+ */
+export async function readQueue(root, deps) {
+  const unread = [];
+  // A folder that can't be read holds no run that can be counted: it gives a line, and never stops anyone's tests.
+  const ids = await readFolders(join(root, 'data'), { unread });
+  const found = await Promise.all(ids.map((id) => readRuns(root, id, deps)));
+  const runs = found.flatMap((f) => f.runs).sort((a, b) => a.askedAt.localeCompare(b.askedAt) || a.name.localeCompare(b.name));
+  unread.push(...found.flatMap((f) => f.unread));
+  return { runs, unread, by: new Map(ids.map((id, i) => [id, found[i].unread])) };
 }
+
+/** How long the page takes the system's word for when a program started: asking it costs a program of its own each time. */
+const BORN_KEPT = 30_000;
+const bornSeen = new Map(); // pid -> { at, born }
+export function bornSoon(pid, ask = bornOf, now = Date.now()) {
+  const hit = bornSeen.get(pid);
+  if (hit && now - hit.at < BORN_KEPT) return hit.born;
+  const born = ask(pid);
+  bornSeen.set(pid, { at: now, born });
+  // No answer is not kept.
+  born.then((value) => value === null && bornSeen.delete(pid));
+  return born;
+}
+
+const reading = new Map(); // root -> the reading of the queue that goes on
+
+/**
+ * The queue for the page: what `readQueue` gives, with what `queueOnPage` needs besides. Who asks while a reading goes on
+ * gets that one, so the projects of one round share it. `projects` are those of the board, for their names.
+ */
+export async function pageQueue(root, projects, deps = {}) {
+  let found = reading.get(root);
+  if (!found) {
+    const settings = readFile(join(root, 'team', 'settings.json'), 'utf8').then(JSON.parse).catch(() => null);
+    found = Promise.all([readQueue(root, { bornAt: bornSoon, ...deps }), settings]).then(([queue, s]) => ({ ...queue, max: testRunsOf(s).runs, busy: load() }));
+    reading.set(root, found);
+    found.finally(() => reading.delete(root)).catch(() => {});
+  }
+  return { ...(await found), names: Object.fromEntries(projects.map((p) => [p.id, p.name])) };
+}
+
+const everyRun = async (root, deps) => (await readQueue(root, deps)).runs;
 
 /** Removes runs that are over for a day, and writes down as cut off what is. Only while holding the lock. */
 async function tidy(root, runs, now) {
@@ -205,6 +242,65 @@ function nextOf(runs, light) {
   return waits.filter((r) => r.same).reduce((a, b) => (last(b) < last(a) ? b : a));
 }
 
+/** The waiting runs of one kind in the order `nextOf` would choose them, each taken as begun before the next is chosen. */
+function laneOrder(runs, light) {
+  let left = runs.filter((r) => Boolean(r.light) === light);
+  const order = [];
+  for (let next = nextOf(left, light); next; next = nextOf(left, light)) {
+    order.push(next);
+    // A time later than any real one, so this project counts as the one that began last.
+    const since = `9999-${String(order.length).padStart(6, '0')}`;
+    left = left.map((r) => (r === next ? { ...r, state: 'goes', since } : r));
+  }
+  return order;
+}
+
+/**
+ * The runs that wait on this computer, in the order in which they are expected to begin. `runs` are those of the whole
+ * computer, in the order they were asked for. Heavy and light runs have a turn of their own, each in the order `nextOf`
+ * would choose; of the two that are up next the one asked first stands first. A new run or a busy computer can change it.
+ */
+export function expectedOrder(runs) {
+  const [heavy, light] = [false, true].map((kind) => laneOrder(runs, kind));
+  const order = [];
+  while (heavy.length && light.length) order.push((light[0].askedAt < heavy[0].askedAt ? light : heavy).shift());
+  return [...order, ...heavy, ...light];
+}
+
+/** Whether a run waits for no other reason than that the computer is busy, though a place of its kind is free. */
+function heldByLoad({ runs, max, busy, processors, now }) {
+  if (busy === null || busy === undefined) return false;
+  return [false, true].some((light) => {
+    const next = nextOf(runs.filter((r) => Boolean(r.light) === light), light);
+    if (!next || runs.filter((r) => Boolean(r.light) === light && r.state === 'goes').length >= (light ? 1 : max)) return false;
+    return !mayBegin({ runs, me: { ...next, light }, max, busy, processors, now });
+  });
+}
+
+/**
+ * The queue as the tab Team shows it: how many runs go on and wait, per project, and each run, those going on first and then
+ * those waiting in the expected order. Of a run only its ticket, project, kind and time go to the page. `runs` and `unread`
+ * are what `readQueue` gave, `names` the name of each project by its id; `max`, `busy` and `processors` as `mayBegin` takes them.
+ */
+export function queueOnPage({ runs, unread = [], names = {}, max = 1, busy = null, processors = cores() }, { project, cards = [], now = Date.now() } = {}) {
+  const going = runs.filter((r) => r.state === 'goes').sort((a, b) => String(a.since).localeCompare(String(b.since)));
+  const waiting = expectedOrder(runs);
+  const nameOf = (id) => (Object.hasOwn(names, id) ? names[id] : id);
+  const per = new Map();
+  for (const r of [...going, ...waiting]) {
+    const of = per.get(r.project) ?? { project: nameOf(r.project), going: 0, waiting: 0 };
+    of[r.state === 'goes' ? 'going' : 'waiting'] += 1;
+    per.set(r.project, of);
+  }
+  // Only a run of this project has a ticket the page can open.
+  const cardOf = (r) => (r.project === project ? cards.find((c) => c.key?.toLowerCase() === r.ticket.toLowerCase() || String(c.number) === r.ticket.replace(/^#/, '')) : null);
+  const row = (r) => {
+    const card = cardOf(r);
+    return { ticket: r.ticket, ...(card && { id: card.id }), project: nameOf(r.project), since: Date.parse(r.state === 'goes' ? r.since : r.askedAt) || 0, goes: r.state === 'goes', light: Boolean(r.light) };
+  };
+  return { going: going.length, waiting: waiting.length, per: [...per.values()], list: [...going, ...waiting].map(row), busy: heldByLoad({ runs, max, busy, processors, now }), unread: unread.length > 0 };
+}
+
 /** Whether a run may begin: `runs` are those of the whole computer, `me` waits among them. */
 export function mayBegin({ runs, me, max, busy, processors, now = Date.now() }) {
   const same = runs.filter((r) => Boolean(r.light) === me.light);
@@ -251,7 +347,8 @@ export async function takeTurn({ root, project, ticket, command, cwd, light = fa
   const self = { pid: process.pid, born: await bornAt(process.pid) };
   // Which command in which folder, without writing either down.
   const same = createHash('sha256').update(JSON.stringify([cwd, command])).digest('hex').slice(0, 16);
-  const record = { ticket, ...(await folderOf(cwd)), light, same, state: 'waits', askedAt: new Date().toISOString(), ...self };
+  // The session is what the tab Team shows the run at (AB-303): only its id.
+  const record = { ticket, ...(session && { session }), ...(await folderOf(cwd)), light, same, state: 'waits', askedAt: new Date().toISOString(), ...self };
   const file = join(runsDir(root, project.id), `${id}.json`);
   let written = true;
   /** Writing down is for the board; it never stops the run. */

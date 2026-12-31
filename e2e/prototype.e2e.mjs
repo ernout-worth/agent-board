@@ -33,3 +33,30 @@ for (const [width, size] of [['wide', { width: 1280, height: 900 }], ['narrow', 
     await expect(page.locator('.pt-total .num')).toHaveText(percent);
   });
 }
+
+// AB-121: the card changes on its own while you are in it. What runs is made up here: nothing is started.
+test('the keyboard stays in "Open the prototype" when the link comes and goes', async ({ page }) => {
+  let running = null;
+  await page.route('**/api/projects/demo', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.prototypeView.running = running;
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto('/#/demo/prototype');
+  const card = page.locator('#pt-start');
+  const link = card.locator('#pt-open');
+  const readAgain = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+  await card.getByRole('button', { name: 'Copy' }).focus();
+  running = 4411;
+  await readAgain();
+  await expect(link).toBeVisible();
+  await expect(card).toBeFocused();
+
+  await link.focus();
+  running = null;
+  await readAgain();
+  await expect(link).toHaveCount(0);
+  await expect(card).toBeFocused();
+});
