@@ -61,6 +61,12 @@ test('the numbers of a plan are the sum of what each ticket shows', () => {
   assert.equal(mails.waiting.longest.ms, Math.max(...mails.rows.map((r) => r.waited.ms)));
   assert.equal(mails.waiting.parties.you, sum((r) => (r.waited.party === 'you' ? r.waited.ms : 0)));
   assert.deepEqual([mails.finished, mails.done, mails.total, mails.mergedAt], [true, 3, 3, Date.parse(day(5))]);
+  assert.deepEqual([mails.epic, mails.from, mails.outcomes, mails.rows.map((r) => r.id)], [10, Date.parse(day(1)), null, ['1', '2', '3']]);
+  const noted = of(planNumbers(project({ plans: [plan('mails', { outcomes: [{ outcome: 'broad' }] })] })), 'mails');
+  assert.deepEqual(noted.outcomes, { here: 0, broad: 1, learn: 0 });
+  // A reviewer who stands by for a ticket counts for the plan of that ticket.
+  const waits = kept('w', 'reviewer', 'standBy', { ticket: 2 }, [[day(2, 3), 40_000]]);
+  assert.equal(of(planNumbers(project({ tokens: { counted: { sessions: [waits] }, sessions: [], found: true } })), 'mails').rows[1].tokens.fresh, 40_000);
 });
 
 test('a plan under way counts what there is, finished plans stand first', () => {

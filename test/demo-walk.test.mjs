@@ -352,6 +352,8 @@ test('the project with many finished tickets shows the last 14 days, and Home ha
   assert.match(pages.lantern.plans, /<h2 id="plan-name" tabindex="-1">Order mails<\/h2>.*What the architect learned.*Built twice.*The 8 tickets/s);
   assert.match(pages.lantern.plans, /id="pp-pick-delivery-choices".*5 of 6 done/s);
   assert.match(pages.lantern.plans, /id="pp-pick-shop-on-a-phone"/);
+  // The server hands the times and the tokens to the numbers of the plans.
+  assert.match(pages.lantern.plans, /Most on you: \d+ days of the.*Only here: 1.*[0-9.]+ M new\./s);
   assert.match(pages.lantern.team, /16 of 21 tickets waited more than a day\. .{0,60}Before: 6 of 19\./);
   assert.match(pages.demo.team, /Merge conflicts<\/span> <span class="tm-says">None seen\./);
   for (const page of [pages.demo, pages.lantern]) assert.doesNotMatch(page.home, /home\/reviews|class="stats"/);

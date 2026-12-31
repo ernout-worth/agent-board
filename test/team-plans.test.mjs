@@ -98,3 +98,23 @@ test('a look-back in another language shows its first four parts, and one with f
   assert.doesNotMatch(three, /Read the whole look-back/);
   assert.match(three, /Drie\./);
 });
+
+test('waiting on another ticket, on nobody, a ticket without a review and the link of a bug', () => {
+  const rows = [row('1', 1, { waited: { party: 'ticket', ms: 7_200_000, for: [2, 'example/other#4'] } }), row('2', 2, { waited: { party: null, ms: 0 } })];
+  const bugs = { reports: 1, list: [{ title: 'On a card', card: '2' }, { title: 'Only an <issue>', url: 'https://github.com/example/shop/issues/9' }, { title: 'Bad link', url: 'javascript:alert(1)' }] };
+  const html = page(project([numbers({ rows, bugs, rounds: { rounds: 0, tickets: 0, of: 1, unreviewed: 1, atLeast: false, most: null } })]));
+  const text = words(html);
+  assert.match(text, /SH-2 and example\/other#4, 2 hours/);
+  assert.match(html, /<td data-label="Waited longest on">none<\/td>/);
+  assert.match(text, /1 ticket had no review and is not counted\./);
+  assert.match(html, /<a id="plan-bug0-2" href="#\/shop\/plans\/2\?plan=mails">SH-2<\/a> On a card/);
+  assert.match(html, /<a href="https:\/\/github.com\/example\/shop\/issues\/9"[^>]*>Only an &lt;issue&gt;<\/a>/);
+  assert.doesNotMatch(html, /href="javascript:/);
+  assert.match(words(page(project([numbers({ rounds: { rounds: 0, of: 0 } })]))), /Not measured: the board knows no review of these tickets\./);
+});
+
+test('a heading inside a block of code is no part, and a later title ends the part before it', () => {
+  const [open] = page(project([numbers()], '## In short\nFine.\n\n```\n## Left over\n```\nStill short.\n\n# Appendix\nNot in short.')).split('<summary>Read the whole look-back</summary>');
+  assert.match(open, /Still short\./);
+  assert.doesNotMatch(open, /Not in short/);
+});
