@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readMerging } from '../src/project.mjs';
 import { readNotes } from '../src/pause.mjs';
-import { commandOf, expectedOrder, locked, mayBegin, MIN_FREE, PAUSED_EXIT, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
+import { commandOf, expectedOrder, locked, mayBegin, MIN_FREE, PAUSED_EXIT, queueOnPage, readQueue, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -684,4 +684,60 @@ test('a run keeps the id of the session that asked it, and nothing else of it', 
   await q.starts('second');
   await q.end('second');
   await Promise.all([first.done, second.done]);
+});
+
+test('the queue for the page counts per project, lists those going on first and links only tickets of this project', () => {
+  const at = (n) => `2026-05-04T10:${String(n).padStart(2, '0')}:00.000Z`;
+  const one = (name, project, ticket, state, n, more = {}) => ({ name, project, ticket, state, light: false, same: name, askedAt: at(n), ...(state === 'goes' && { since: at(n + 1) }), commit: 'abc1234', child: { pid: 4242 }, pid: 4243, born: 'then', session: 'local_x', folder: '/secret', ...more });
+  const runs = [one('a', 'a', 'A-1', 'goes', 1), one('b', 'b', 'B-1', 'waits', 2), one('c', 'a', '#7', 'waits', 3, { light: true }), one('d', 'a', 'A-9', 'cut', 4), one('e', 'a', 'A-8', 'ended', 4)];
+  const cards = [{ id: 11, key: 'A-1', number: 1 }, { id: 17, key: null, number: 7 }, { id: 99, key: 'B-1', number: 9 }];
+  const page = queueOnPage({ runs, names: { a: 'Alpha' }, max: 2, busy: 0, processors: 4 }, { project: 'a', cards });
+  assert.deepEqual([page.going, page.waiting, page.per], [1, 2, [{ project: 'Alpha', going: 1, waiting: 1 }, { project: 'b', going: 0, waiting: 1 }]]);
+  assert.deepEqual(page.list, [
+    { ticket: 'A-1', id: 11, project: 'Alpha', since: Date.parse(at(2)), goes: true, light: false },
+    { ticket: 'B-1', project: 'b', since: Date.parse(at(2)), goes: false, light: false },
+    { ticket: '#7', id: 17, project: 'Alpha', since: Date.parse(at(3)), goes: false, light: true },
+  ]);
+  assert.doesNotMatch(JSON.stringify(page), /abc1234|4242|4243|secret|local_x|then/);
+  assert.equal(page.list[1].ticket, expectedOrder(runs)[0].ticket);
+  assert.deepEqual([page.busy, page.unread], [false, false]);
+  assert.equal(queueOnPage({ runs, unread: ['x'] }, { project: 'a' }).unread, true);
+  assert.deepEqual(queueOnPage({ runs: [] }, { project: 'a' }), { going: 0, waiting: 0, per: [], list: [], busy: false, unread: false });
+});
+
+test('the page says the computer is busy only when a place is free and the load holds a run back', () => {
+  const run = (name, state, light = false) => ({ name, project: 'p', ticket: name, state, light, same: name, askedAt: new Date().toISOString(), ...(state === 'goes' && { since: new Date().toISOString() }) });
+  const held = (runs, more) => queueOnPage({ runs, max: 2, busy: 9, processors: 4, ...more }, { project: 'p' }).busy;
+  assert.equal(held([run('a', 'goes'), run('b', 'waits')]), true);
+  assert.equal(held([run('a', 'goes'), run('b', 'waits')], { busy: 1 }), false);
+  assert.equal(held([run('a', 'goes'), run('b', 'waits')], { max: 1 }), false, 'no place is free');
+  assert.equal(held([run('a', 'goes'), run('b', 'waits')], { busy: null }), false, 'the load is not known');
+  assert.equal(held([run('b', 'waits')]), false, 'it begins at once');
+  assert.equal(held([run('a', 'goes'), run('l', 'waits', true)]), true);
+  assert.equal(held([run('a', 'goes'), run('l', 'goes', true), run('m', 'waits', true)]), false);
+});
+
+test('the queue of the computer holds every project, and says what could not be read', async (t) => {
+  const root = await temp(t);
+  for (const id of ['a', 'b']) await mkdir(join(root, 'data', id, 'test-runs'), { recursive: true });
+  const record = { ticket: 'A-1', state: 'ended', askedAt: '2026-05-04T10:00:00.000Z' };
+  await writeFile(join(root, 'data', 'a', 'test-runs', 'one.json'), JSON.stringify(record));
+  await writeFile(join(root, 'data', 'b', 'test-runs', 'two.json'), 'not json');
+  const found = await readQueue(root);
+  assert.deepEqual(found.runs.map((r) => [r.project, r.ticket]), [['a', 'A-1']]);
+  assert.equal(found.unread.length, 1);
+});
+
+test('status and the page give the same first run, also when it is not the one asked first', async (t) => {
+  const root = await temp(t);
+  const at = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
+  const put = async (project, name, more) => {
+    await mkdir(join(root, 'data', project, 'test-runs'), { recursive: true });
+    await writeFile(join(root, 'data', project, 'test-runs', `${name}.json`), JSON.stringify({ ticket: name, same: name, pid: process.pid, askedAt: at(20), state: 'waits', ...more }));
+  };
+  await put('a', 'A-0', { state: 'ended', askedAt: at(40), since: at(30), endedAt: at(25) });
+  await put('a', 'A-1', { askedAt: at(20) });
+  await put('b', 'B-1', { askedAt: at(10) });
+  assert.match(await runsText(root, 'a'), /Next: B-1 of b\./);
+  assert.equal(queueOnPage(await readQueue(root), { project: 'a' }).list[0].ticket, 'B-1');
 });

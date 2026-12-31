@@ -119,19 +119,27 @@ function queueText(runs) {
   return [`Waiting on this computer, per project: ${[...per].map(([id, n]) => `${id} ${n}`).join(', ')}.`, ...next].join(' ');
 }
 
-/** Runs of every project on this computer, also one that is not on the board any more: the queue is the computer's. */
-async function everyRun(root, deps) {
-  const all = [];
+/**
+ * Runs of every project on this computer, also one that is not on the board any more: the queue is the computer's. `unread`
+ * holds a line for each file or folder that can't be read.
+ */
+export async function readQueue(root, deps) {
+  const runs = [];
+  const unread = [];
   for (const id of await readFolders(join(root, 'data'))) {
     // A folder that can't be read holds no run that can be counted; it never stops anyone's tests.
-    const { runs } = await readRuns(root, id, deps).catch((e) => {
+    const found = await readRuns(root, id, deps).catch((e) => {
       if (!e.code) throw e;
-      return { runs: [] };
+      return { runs: [], unread: [`The board can’t read data/${id}/test-runs (${e.code}).`] };
     });
-    all.push(...runs);
+    runs.push(...found.runs);
+    unread.push(...found.unread);
   }
-  return all.sort((a, b) => a.askedAt.localeCompare(b.askedAt) || a.name.localeCompare(b.name));
+  runs.sort((a, b) => a.askedAt.localeCompare(b.askedAt) || a.name.localeCompare(b.name));
+  return { runs, unread };
 }
+
+const everyRun = async (root, deps) => (await readQueue(root, deps)).runs;
 
 /** Removes runs that are over for a day, and writes down as cut off what is. Only while holding the lock. */
 async function tidy(root, runs, now) {
@@ -229,6 +237,40 @@ export function expectedOrder(runs) {
   const order = [];
   while (heavy.length && light.length) order.push((light[0].askedAt < heavy[0].askedAt ? light : heavy).shift());
   return [...order, ...heavy, ...light];
+}
+
+/** Whether a run waits for no other reason than that the computer is busy, though a place of its kind is free. */
+function heldByLoad({ runs, max, busy, processors, now }) {
+  if (busy === null || busy === undefined) return false;
+  return [false, true].some((light) => {
+    const next = nextOf(runs.filter((r) => Boolean(r.light) === light), light);
+    if (!next || runs.filter((r) => Boolean(r.light) === light && r.state === 'goes').length >= (light ? 1 : max)) return false;
+    return !mayBegin({ runs, me: { ...next, light }, max, busy, processors, now });
+  });
+}
+
+/**
+ * The queue as the tab Team shows it: how many runs go on and wait, per project, and each run, those going on first and then
+ * those waiting in the expected order. Of a run only its ticket, project, kind and time go to the page. `runs` and `unread`
+ * are what `readQueue` gave, `names` the name of each project by its id; `max`, `busy` and `processors` as `mayBegin` takes them.
+ */
+export function queueOnPage({ runs, unread = [], names = {}, max = 1, busy = null, processors = cores() }, { project, cards = [], now = Date.now() } = {}) {
+  const going = runs.filter((r) => r.state === 'goes').sort((a, b) => String(a.since).localeCompare(String(b.since)));
+  const waiting = expectedOrder(runs);
+  const nameOf = (id) => (Object.hasOwn(names, id) ? names[id] : id);
+  const per = new Map();
+  for (const r of [...going, ...waiting]) {
+    const of = per.get(r.project) ?? { project: nameOf(r.project), going: 0, waiting: 0 };
+    of[r.state === 'goes' ? 'going' : 'waiting'] += 1;
+    per.set(r.project, of);
+  }
+  // Only a run of this project has a ticket the page can open.
+  const cardOf = (r) => (r.project === project ? cards.find((c) => c.key?.toLowerCase() === r.ticket.toLowerCase() || String(c.number) === r.ticket.replace(/^#/, '')) : null);
+  const row = (r) => {
+    const card = cardOf(r);
+    return { ticket: r.ticket, ...(card && { id: card.id }), project: nameOf(r.project), since: Date.parse(r.state === 'goes' ? r.since : r.askedAt) || 0, goes: r.state === 'goes', light: Boolean(r.light) };
+  };
+  return { going: going.length, waiting: waiting.length, per: [...per.values()], list: [...going, ...waiting].map(row), busy: heldByLoad({ runs, max, busy, processors, now }), unread: unread.length > 0 };
 }
 
 /** Whether a run may begin: `runs` are those of the whole computer, `me` waits among them. */

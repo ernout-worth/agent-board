@@ -324,7 +324,7 @@ The button **Pause**, at the right end of the row with Home and Board on every t
 - **The switches for auto-fix and auto-merge, and what auto-fix asked:** `data/<project>/auto-merge/` (`switch.json` and `fix-<pull request>-<n>.json`), and what auto-merge tried (`<pull request>-<commit>.json` and `sensitive.json`). See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Attempts of auto-fix that failed:** `data/<project>/auto-fix-stuck.json`, per pull request why the last try made no request (`unread` or `failed`). The board writes it itself.
 - **Pause and play:** `data/<project>/auto-merge/pause.json`, the notes of the agents that wait in `data/<project>/waiting-for-play/`, and the Play the lead has taken in `data/<project>/play-taken.json`. See [Pause and play](#pause-and-play).
-- **Test runs:** one file per run in `data/<project>/test-runs/`, and the lock of the queue in `data/test-runs-lock/`. See [Test runs take turns](#test-runs-take-turns).
+- **Test runs:** one file per run in `data/<project>/test-runs/`, and the lock of the queue in `data/test-runs-lock/`. See [Test runs take turns](#test-runs-take-turns). For the tab [Team](#who-works-on-what) the board reads these files of every project on this computer: how many runs go on and wait, in which order they are expected to begin, and at which session a run belongs. Of a run only its ticket, project, kind (light or not) and time are shown, never its command, folder or output.
 - **Minor findings with their own ticket:** `data/<project>/own-tickets/`. See [Auto-fix and auto-merge](#auto-fix-and-auto-merge).
 - **Requests to change a decision** (an ADR, a design rule or a decision in the specs): `data/<project>/requests/<n>.json`.
 

@@ -1,5 +1,6 @@
 // Which agents work on a project: their role, their state and their work, for the tab Team. Pure. It goes by the title of a
 // session, by times and by what the board knows already; of what is said in a session it gets nothing and gives nothing.
+import { queueOnPage } from './test-runs.mjs';
 import { isFor, keysAtStart, roleOf } from './session-titles.mjs';
 
 const MINUTE = 60_000;
@@ -157,6 +158,7 @@ export function agentsOf({ sessions = [], found = true, cards = [], briefs = [],
 export const teamOfPage = ({ project, local, cards, designs, now }) => ({
   ...agentsOf({ sessions: local.teamSessions, found: local.found, cards, briefs: local.briefs, designs, requests: local.requests, testRuns: local.testRuns, code: project.code, now }),
   ...(local.unreadAt && { unread: true }),
+  ...(local.testQueue && { tests: queueOnPage(local.testQueue, { project: project.id, cards, now }) }),
 });
 
 /** How many are at work, or nothing when the sessions could not be read: the number after "at work" everywhere on the page. */

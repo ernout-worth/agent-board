@@ -85,17 +85,38 @@ function nobodyHtml(project, last) {
 
 const UNREAD = 'The board could not read everything just now, so an agent, its role or its work can be missing here.';
 
-function nowHtml(d) {
+function nowHtml(d, folds) {
   const team = d.team;
   if (!team?.found) return `<p>${markHtml('later', 'Not known')} The board found no sessions of Claude on this computer, so it can’t say who is working.</p>`;
   const unread = d.problems?.length || team.unread ? `<p class="notice">${UNREAD}</p>` : '';
-  if (!team.agents.length) return `${unread}${nobodyHtml(d.id, team.last)}`;
-  return `<p>${countsHtml(team.agents)}</p>${unread}<ul class="tm-agents">${team.agents.map((a) => agentHtml(d.id, a)).join('')}</ul>`;
+  const tests = testsHtml(d.id, team.tests, folds['team/tests']);
+  if (!team.agents.length) return `${unread}${nobodyHtml(d.id, team.last)}${tests}`;
+  return `<p>${countsHtml(team.agents)}</p>${unread}${tests}<ul class="tm-agents">${team.agents.map((a) => agentHtml(d.id, a)).join('')}</ul>`;
+}
+
+const runsOf = (going, waiting) => [going && `${going} going on`, waiting && `${waiting} waiting`].filter(Boolean).join(' and ');
+
+/** The line about the test runs of this computer and the fold with their order, or nothing when none waits or goes on. */
+function testsHtml(project, tests, open) {
+  if (!tests) return '';
+  const { going, waiting, per, list, busy, unread } = tests;
+  const lost = unread ? '<p class="notice">A test run could not be read, so there can be more.</p>' : '';
+  if (!going && !waiting) return unread ? '<p class="notice">Tests: a run could not be read, so the board can’t say what waits.</p>' : '';
+  const first = going ? `${many(going, 'run')} going on, ${waiting || 'none'} waiting` : `${many(waiting, 'run')} waiting`;
+  const each = per.length > 1 ? `: ${per.map((p) => `${esc(p.project)} ${runsOf(p.going, p.waiting)}`).join(', ')}` : '';
+  const why = busy ? ' <span class="muted">A run waits though a place is free: the computer is busy.</span>' : '';
+  const row = (r, i) => {
+    const ticket = r.id === undefined ? esc(r.ticket) : `<a id="team-run-${i}" href="${esc(urlOf(project, { kind: 'ticket', id: r.id }))}">${esc(r.ticket)}</a>`;
+    return `<li><span class="key">${ticket}</span> · ${esc(r.project)} · <span class="muted">${r.goes ? 'going on' : 'waiting'} ${forText(r.since)}</span>${r.light ? ' · light' : ''}</li>`;
+  };
+  return `<p class="tm-tests"><strong>Tests:</strong> ${first} on this computer${each}.${why}</p>${lost}
+    <details class="rest" data-fold-id="team/tests"${open ? ' open' : ''}><summary>The runs, in the expected order</summary>
+    <ol>${list.map(row).join('')}</ol><p class="muted">A new run or a busy computer can change the order. The board doesn’t know how long a run takes.</p></details>`;
 }
 
 const COUNTED = `<h3>Now</h3>
   <p>“At work” means that a turn of the session is running, or that it did something in the last 5 minutes. “Waits for you” means that its last turn ended with a question. The lead may answer it too. A reviewer who stands by “Waits for the coder” whenever it is not at work: there is nothing for you to do.</p>
-  <p>“Waits to test” means that a heavy test run of the session waits for its turn on this computer. While its run goes on it is “At work”, with “Testing”. A session that does something else meanwhile stays “At work”.</p>
+  <p>“Waits to test” means that a heavy test run of the session waits for its turn on this computer. While its run goes on it is “At work”, with “Testing”. A session that does something else meanwhile stays “At work”. The line about tests counts every project on this computer, also a run of an agent that is not listed.</p>
   <p>“Quiet” means none of these, while its work is not finished: it can be stopped, or waiting for something. The board can’t see which. The lead is always listed: a “Quiet” lead has nothing to do at this moment, or is waiting for its team. A reviewer or security specialist who is “Quiet” can still hold a merge: there the board waits longer, to be safe.</p>
   <p>On a pause the line under the tabs also names whoever is at work here. The command <code>status</code> goes by the older rule of the pause, so for a while it can name fewer.</p>
   <p>The role and the work come from the name and the branch of a session. If they don’t say it, the board does not guess. You see the name of a session, never what is said in it.</p>`;
@@ -103,6 +124,6 @@ const COUNTED = `<h3>Now</h3>
 /** The tab. `d` is the project; `d.team` is what `agentsOf` gave (src/agents.mjs), with `unread` when a session could not be read. */
 export function teamHtml(d, { folds = {} } = {}) {
   return `<div class="tm-page">${screenHeadHtml('team', d)}
-    <section class="tm-now" aria-labelledby="team-now"><h2 id="team-now" tabindex="-1">Now</h2>${nowHtml(d)}</section>
+    <section class="tm-now" aria-labelledby="team-now"><h2 id="team-now" tabindex="-1">Now</h2>${nowHtml(d, folds)}</section>
     <details class="rest" data-fold-id="team/counted"${folds['team/counted'] ? ' open' : ''}><summary>How this is counted</summary>${COUNTED}</details></div>`;
 }
