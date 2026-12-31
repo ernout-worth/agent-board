@@ -141,7 +141,7 @@ export const POINTS = [
       if (releases?.unread) return { unknown: releases.unread };
       const environments = environmentsOf(releases);
       const unsaid = environments.filter((env) => !env.kind).map((env) => env.name);
-      if (unsaid.length) return { there: true, note: `What kind is not said for: ${unsaid.join(', ')}. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under it in docs/releases.md.` };
+      if (unsaid.length) return { there: true, note: `What kind is not said for: ${unsaid.join(', ')}. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under each in docs/releases.md.` };
       if (environments.length) return { there: true };
       return saysNone(releases) ? { none: true } : {};
     },

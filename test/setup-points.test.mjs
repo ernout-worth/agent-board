@@ -52,7 +52,7 @@ test('what is there wins over the answer, and a role that is on while the answer
 test('the environments are there with and without their kind, and the note names those that do not say it', () => {
   const unsaid = at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `production`: y\n- `trial`: z\n  - kind: maybe') });
   assert.equal(unsaid.state, 'there');
-  assert.equal(unsaid.note, 'What kind is not said for: production, trial. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under it in docs/releases.md.');
+  assert.equal(unsaid.note, 'What kind is not said for: production, trial. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under each in docs/releases.md.');
   assert.deepEqual(at('environments', { releases: releases('- `shop`: x\n  - kind: production\n- `trial`: z\n  - kind: sandbox') }), { state: 'there' });
 });
 

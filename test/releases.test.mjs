@@ -45,6 +45,12 @@ test('a kind in a piece of code, under another heading or under another item is 
   assert.deepEqual(kinds(`${under()}\n- not an environment: \`x\`: y\n  - kind: production`)[0], null);
 });
 
+test('a kind that is commented out is not read, and one after a closed comment is', () => {
+  assert.deepEqual(kinds(under('<!--', 'was:', '- kind: sandbox', '-->')), [null]);
+  assert.deepEqual(kinds(under('<!-- old:', '- kind: test', '-->', '- kind: production')), ['production']);
+  assert.deepEqual(kinds(under('<!-- a note -->', '- kind: test')), ['test']);
+});
+
 test('without the line the kind is null, also for an environment that is called production', () => {
   assert.deepEqual(environmentsOf(doc('- `production`: the live shop\n  - path: `p`')), [{ name: 'production', what: 'the live shop', path: 'p', kind: null }]);
 });

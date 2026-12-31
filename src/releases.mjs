@@ -37,9 +37,13 @@ export function environmentsOf(text) {
   const out = [];
   let inside = false;
   let fence = false;
+  let comment = false;
   for (const line of String(text ?? '').split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
     if (fence) continue;
+    // A `kind` that is commented out says nothing.
+    const hidden = comment;
+    comment = line.lastIndexOf('<!--') > line.lastIndexOf('-->') || (comment && !line.includes('-->'));
     const heading = line.match(/^(#{1,6}) +(.+?) *#*\s*$/);
     if (heading) {
       inside = heading[1].length === 2 && /^environments$/i.test(heading[2]);
@@ -57,7 +61,7 @@ export function environmentsOf(text) {
     const last = out.at(-1);
     if (sub && last && last.path === null) last.path = unquote(sub[1]).replace(/^\/+/, '') || null;
     const kind = line.replace(/`/g, '').match(/^\s+[-*+] +kind *:(.*)$/i);
-    if (kind && last) last.kinds.add(kind[1].trim().toLowerCase());
+    if (kind && !hidden && last) last.kinds.add(kind[1].trim().toLowerCase());
     const at = line.match(/^\s+[-*+] +address *: *(.*?) *$/i);
     const address = at && addressIn(at[1]);
     if (address && last && !last.address) last.address = address;
