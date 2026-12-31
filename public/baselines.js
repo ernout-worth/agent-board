@@ -164,6 +164,7 @@ function settle(lists, wrong) {
     for (let x = l.older; x; x = x.older) x.closed = 'replaced';
   }
   for (const l of lists.filter((x) => x.dropped)) l.closed = 'dropped';
+  lists.forEach((l, i) => { if (l.older && (l.older.newer === null || l.compared)) l.older.newer = i; });
 
   const comesAfter = (newer, old) => newer.older === old || Boolean(newer.older && comesAfter(newer.older, old));
   lists.forEach((l, i) => {
@@ -183,9 +184,9 @@ function settle(lists, wrong) {
  * `state` is 'compared', 'none' when the file says that the project uses no baseline, or 'not compared' when there is no file, no date or no
  * item that was looked at: an empty comparison never looks like one that found nothing.
  *
- * A list is a baseline: { line, name, url, label, edition, groups, items, state, reason, compared, by, closed, dropped }. Its `state` is 'compared', 'not yet' or
+ * A list is a baseline: { line, name, url, label, edition, groups, items, state, reason, compared, by, closed, dropped, newer }. Its `state` is 'compared', 'not yet' or
  * 'not used' (with the reason), `compared` its own date or that of the file, and `closed` why it does not count any more: 'replaced',
- * 'dropped' or null. `groups` are [{ line, name }].
+ * 'dropped' or null. `newer` is the place in `lists` of the one that takes its place, or will once it is compared. `groups` are [{ line, name }].
  *
  * An item: { line, code, name, url, list, group, outcome, note, risks, tickets, files, decisions, where, until, checked, term, named }. `outcome` is null when it is not known.
  * `list` is the place of its baseline in `lists`, `where` and `until` of what is arranged elsewhere, `checked` the day it was last looked at, null
@@ -248,7 +249,7 @@ export function parseBaselines(text, { risks = null } = {}) {
       list = null;
       if (inGaps) return;
       const m = HEADING.exec(h2[1]);
-      list = { line: n, name: m ? m[1] : h2[1], url: m?.[2] ?? null, label: m?.[3].toLowerCase() ?? null, edition: m?.[4] ?? null, reason: null, groups: [], items: [], dropped: null, closed: null, notYet: false, own: null, replaces: null, older: null, said: new Set() };
+      list = { line: n, name: m ? m[1] : h2[1], url: m?.[2] ?? null, label: m?.[3].toLowerCase() ?? null, edition: m?.[4] ?? null, reason: null, groups: [], items: [], dropped: null, closed: null, notYet: false, own: null, replaces: null, older: null, newer: null, said: new Set() };
       if (!m) wrong(n, 'A list starts with "## [<name>](<link>), edition <year>" or "version <number>".');
       model.lists.push(list);
       return;

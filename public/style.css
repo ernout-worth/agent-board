@@ -24,6 +24,7 @@
   --green-bg: #d8eee3;
   --green-mark: #35805c;
   --red: #9c2b23;
+  --red-mark: #b03a30;
   --red-bg: #fbe0dc;
   --blue-bg: #d3e5f4;
   --blue-ink: #17242f;
@@ -59,6 +60,7 @@
     --green-bg: #b3dcc6;
     --green-mark: #8fd3b1;
     --red: #7a1c15;
+    --red-mark: #f4a79e;
     --red-bg: #f6c9c3;
     --blue-bg: #b5d3ea;
     --blue-mark: #b5d3ea;
@@ -257,6 +259,7 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .tag.open { background: var(--red-bg); color: var(--red); }
 .tag.later { background: transparent; border: 1px dashed var(--edge); }
 .tag.turn { background: transparent; border: 1px solid var(--edge); }
+.tag.elsewhere { background: transparent; border: 1px solid var(--edge); }
 .verdict-yes { background: var(--green-bg); color: var(--green); font-weight: 600; }
 .verdict-no { background: var(--red-bg); color: var(--red); font-weight: 600; }
 .state-prereview, .state-building, .tag.making { background: var(--blue-bg); color: var(--blue-ink); }
@@ -1092,33 +1095,6 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 @media (max-width: 760px) {
   .v-switch .seg { display: none; }
   .v-switch > .part-filter { display: flex; }
-}
-
-/* The comparison with the baselines, under the attacks (public/baselines-view.js). */
-.baselines { display: grid; gap: .6rem; min-width: 0; }
-.baselines header { display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: baseline; justify-content: space-between; }
-.baselines h3 { margin: .4rem 0 0; font-size: 1rem; }
-.baselines p { margin: 0; }
-.baselines .tag { justify-self: start; }
-.baselines .since { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; font-size: .95rem; }
-.results-key { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; font-size: .87rem; color: var(--soft); }
-.results-key li { display: flex; gap: .4rem; align-items: baseline; }
-.gaps { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
-.gaps > li { display: grid; grid-template-columns: 8rem minmax(0, 6fr) minmax(0, 5fr); gap: .3rem 1.1rem; align-items: baseline; background: var(--paper); border-radius: 10px; padding: .7rem 1rem; }
-.gaps .what, .gaps .goes { display: grid; gap: .15rem; }
-.gaps .from { font-size: .87rem; color: var(--soft); }
-.gaps .goes { font-size: .95rem; }
-.bls { display: grid; gap: .5rem; }
-.bl { background: var(--paper); border-radius: 10px; padding: .7rem 1rem; }
-.bl > summary { cursor: pointer; }
-.bl > summary .tally { display: block; font-size: .87rem; color: var(--soft); }
-.baselines .bl.not-used { background: none; border: 1px dashed var(--edge); display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: baseline; }
-.items { list-style: none; padding: 0; margin: .5rem 0 0; }
-.items li { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) minmax(0, 14rem); gap: .7rem; align-items: baseline; padding: .3rem 0; border-top: 1px solid var(--line); font-size: .95rem; }
-.items .to { font-size: .87rem; color: var(--soft); text-align: right; }
-@media (max-width: 46rem) {
-  .gaps > li, .items li { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
-  .items .to { text-align: left; }
 }
 
 /* The screen Tests. */

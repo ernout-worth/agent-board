@@ -1,0 +1,89 @@
+/* The block "Compared with the baselines" on Security (public/baselines-view.js, public/baseline-row.js).
+   It follows its own width and not that of the window. */
+.baselines { container: baselines / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; min-width: 0; }
+.baselines header { display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: baseline; justify-content: space-between; }
+.baselines h3 { margin: .6rem 0 0; font-size: 1rem; }
+.baselines h3 .muted { font-weight: 400; font-size: .9rem; }
+.baselines p { margin: 0; }
+.baselines .tag { justify-self: start; }
+.baselines .since { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; font-size: .95rem; }
+
+.words > summary { width: fit-content; font-size: .9rem; color: var(--link); }
+.results-key { list-style: none; padding: .5rem 0 0; margin: 0; display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; font-size: .87rem; color: var(--soft); }
+.results-key li { display: flex; gap: .4rem; align-items: baseline; }
+.results-key .tag { flex: none; }
+.results-key li > span:first-child { display: inline-flex; align-self: center; }
+
+.b-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+.b-card { background: var(--paper); border-radius: 10px; min-width: 0; }
+.b-old, .past .b-empty { background: none; border: 1px solid var(--line); }
+.b-empty { border: 1px dashed var(--edge); border-radius: 10px; padding: .8rem 1.1rem; display: grid; gap: .2rem; font-size: .95rem; }
+.b-card > summary, .g > summary, .sub > summary, .past > summary { list-style: none; cursor: pointer; }
+.b-card > summary::-webkit-details-marker, .g > summary::-webkit-details-marker, .sub > summary::-webkit-details-marker, .past > summary::-webkit-details-marker { display: none; }
+.b-card > summary::before, .g > summary::before, .sub > summary::before, .past > summary::before { content: ''; flex: none; border: solid var(--soft); border-width: 0 2px 2px 0; width: .5rem; height: .5rem; margin-top: .5rem; transform: rotate(-45deg); }
+.b-card[open] > summary::before, .g[open] > summary::before, .sub[open] > summary::before, .past[open] > summary::before { transform: rotate(45deg); }
+.b-card > summary { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: .5rem .7rem; padding: .85rem 1.1rem .9rem; border-radius: 10px; align-items: start; }
+.b-main { display: grid; gap: .5rem; min-width: 0; }
+.b-name { display: flex; flex-wrap: wrap; gap: 0 .6rem; align-items: baseline; }
+.b-name strong { font-size: 1.12rem; }
+.b-foot { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; font-size: .87rem; color: var(--soft); }
+.b-foot .tag { color: var(--ink); }
+
+/* One square is one item, the same size in every baseline, and every outcome has a shape of its own next to its colour. */
+.sq { display: flex; flex-wrap: wrap; gap: 3px; }
+.q { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 2px; }
+.q.gap { background: linear-gradient(45deg, transparent 43%, var(--paper) 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, var(--paper) 43% 57%, transparent 57%), var(--red-mark); }
+.q.partly { border: 1.5px solid var(--ink); background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); }
+.q.nl { border: 1.5px dashed var(--ink); }
+.q.unk { border: 1.5px dotted var(--ink); font: 700 8px/9px system-ui, sans-serif; text-align: center; }
+.q.cov { background: var(--green-mark); }
+.q.else { border: 1.5px solid var(--edge); background: linear-gradient(135deg, transparent 42%, var(--edge) 42% 58%, transparent 58%); }
+.q.na { background: linear-gradient(var(--edge), var(--edge)) center / 8px 2px no-repeat; }
+.cnt { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; font-size: .93rem; }
+.cnt > span { display: inline-flex; gap: .35rem; align-items: center; white-space: nowrap; }
+.cnt > span > span { display: inline-flex; }
+.cnt > .open { font-weight: 600; }
+
+.b-in { border-top: 1px solid var(--line); margin: 0 1.1rem; padding: .8rem 0 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; font-size: .95rem; }
+.b-in > h3 { margin: 0; }
+.r { list-style: none; padding: 0; margin: 0; }
+.r > li { display: grid; grid-template-columns: 10rem minmax(0, 6fr) minmax(0, 4fr) 10.5rem; gap: .1rem .9rem; align-items: baseline; padding: .38rem 0; border-top: 1px solid var(--line); line-height: 1.4; }
+.r .code { font-variant-numeric: tabular-nums; }
+.r .on, .r .at { font-size: .87rem; color: var(--soft); }
+.r .on { display: grid; gap: .1rem; }
+.r .at { text-align: right; }
+.gs { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.g { border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.g > summary { display: grid; grid-template-columns: 1rem 9rem minmax(0, 1fr); gap: .3rem .6rem; padding: .6rem .8rem; border-radius: 8px; align-items: start; }
+.g > summary .stand { display: grid; gap: .3rem; min-width: 0; }
+.g > summary .sq { padding-top: .28rem; }
+.g > summary .cnt { font-size: .87rem; }
+.g-in { margin: 0 .8rem .7rem; }
+.sub { border-top: 1px solid var(--line); min-width: 0; }
+.sub > summary { display: flex; flex-wrap: wrap; gap: .2rem .55rem; align-items: baseline; padding: .45rem 0; }
+.sub > summary::before { margin: 0 .15rem 0 0; align-self: center; }
+.sub > summary strong { max-width: calc(100% - 1.8rem); }
+.sub .sub, .sub > .r { margin-left: 1.3rem; }
+.past > summary { display: flex; gap: .6rem; align-items: baseline; width: fit-content; }
+.past > summary::before { margin: 0; align-self: center; }
+.past > summary h3 { margin: 0; }
+.past > .b-list { padding-top: .5rem; }
+
+.gaps { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.gaps > li { display: grid; grid-template-columns: 8rem minmax(0, 6fr) minmax(0, 5fr); gap: .3rem 1.1rem; align-items: baseline; background: var(--paper); border-radius: 10px; padding: .7rem 1rem; }
+.gaps .what, .gaps .goes { display: grid; gap: .15rem; }
+.gaps .from { font-size: .87rem; color: var(--soft); }
+.gaps .goes { font-size: .95rem; }
+
+@container baselines (max-width: 46rem) {
+  .b-card > summary { padding: .8rem; gap: .5rem; }
+  .b-in { margin: 0 .8rem; }
+  .cnt { gap: .1rem .9rem; }
+  .r > li, .gaps > li { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+  .r > li { padding: .5rem 0; }
+  .r .at { text-align: left; }
+  .g > summary { grid-template-columns: 1rem minmax(0, 1fr); }
+  .g > summary .stand { grid-column: 2; }
+  .g > summary .sq { padding-top: 0; }
+  .sub .sub, .sub > .r { margin-left: .5rem; }
+}

@@ -543,3 +543,14 @@ test('the role and the lead say what the job is', async () => {
   assert.match(await read('team/roles/security.md'), /## The baselines\n[\s\S]+not a seal and not a score[\s\S]+becomes a risk in the threat model, on the same branch[\s\S]+send nothing of the project[\s\S]+No text of OWASP[\s\S]+only when the user merges/);
   assert.match(await read('team/roles/lead.md'), /node team\.mjs start security <project> baselines/);
 });
+
+test('the role says how both kinds of items are decided and what may be copied, and the lead where a source goes', async () => {
+  const role = /\n## The baselines\n([\s\S]*?)\n## /.exec(await read('team/roles/security.md'))[1];
+  const [organisation, application] = /\*\*No, only of process or organisation,\*\*([\s\S]*?)\*\*Yes, also,\*\*([\s\S]*?)\*\*In doubt\*\* it is the second kind/.exec(role).slice(1);
+  assert.match(organisation, /`arranged elsewhere` when a source[\s\S]*`gap` with `Follow-up: the organisation\.`[\s\S]*`not looked at` when there is no source/);
+  assert.match(application, /whatever the source says[\s\S]*`covered` only with proof there: a file and its test, a decision or a risk[\s\S]*`partly`[\s\S]*`gap` without proof\. An open ticket is no proof/);
+  assert.match(role, /A certificate is no proof[\s\S]*Never write that a project "meets" a baseline[\s\S]*has an end date, or a term[\s\S]*one list in your report[\s\S]*`data\/<project>\/sources\/`[\s\S]*hold no text of it/);
+  assert.match(role, /A paid standard[^\n]*a name in your own words[^\n]*also not the title[^\n]*read its licence first/);
+  const lead = /\n## The baselines\n([\s\S]*?)\n## /.exec(await read('team/roles/lead.md'))[1];
+  assert.match(lead, /you put it in `data\/<project>\/sources\/` on this computer\. Never put it, or text of it, in a repository[\s\S]*as one list/);
+});
