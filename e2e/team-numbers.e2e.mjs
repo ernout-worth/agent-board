@@ -60,3 +60,21 @@ test('Home has no block "Reviews"', async ({ page }) => {
   await expect(page.locator('#view summary').first()).toBeVisible();
   await expect(page.locator('#view summary').filter({ hasText: /^Reviews/ })).toHaveCount(0);
 });
+
+test('the bugs found after merging open with the keyboard, and each link goes to its place (AB-131)', async ({ page }) => {
+  await page.goto('/#/lantern/team');
+  const row = page.locator('[data-fold-id="team/bugs"]');
+  await expect(row).toContainText('3 found after merging. Before: 1.');
+  await press(page, row.locator('summary'));
+  await expect(row.locator('li')).toHaveCount(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await press(page, row.getByRole('link', { name: 'The receipt mail shows the old address' }));
+  await expect(page).toHaveURL(/#\/lantern\/feedback\/42$/);
+  await expect(page.locator('#view, #panel').filter({ hasText: 'The receipt mail shows the old address' }).first()).toBeVisible();
+  await page.goto('/#/lantern/team');
+  await press(page, page.locator('[data-fold-id="team/bugs"]').getByRole('link', { name: 'Sorting by price puts sold-out products first' }));
+  await expect(page).toHaveURL(/#\/lantern\/tests/);
+  // The newest report stands open at the top of Tests.
+  await expect(page.locator('#report-1')).toBeInViewport();
+  await expect(page.locator('#view')).toContainText('Sorting by price puts sold-out products first');
+});

@@ -16,6 +16,18 @@ const BEFORE = [
 const ROUNDS = { last: { 0: 3, 3: 1, 4: 1 }, before: { 0: 2, 1: 2, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1 } };
 const NAMES = ['Mail when the delivery day changes', 'Show the delivery cost before checkout', 'Mail texts the shop can change', 'Remember the address of last time', 'Sort the catalogue by price', 'Search finds a word in the plural', 'Cancel an order yourself', 'Show the order number in My orders', 'Filter the catalogue by colour', 'Mail with the order, as a receipt'];
 
+/** One invented test report with a bug the tester was sure of (AB-131). `commit` is the one that was tested. */
+export function demoTeamTests({ commit, now = Date.now() }) {
+  return {
+    problems: [],
+    reports: [{
+      n: 1, brief: null, asked: 'Sort the catalogue by price.', createdAt: new Date(now - 3 * 86_400_000).toISOString(), commit, model: 'Sonnet', browser: 'Chrome',
+      summary: 'Sorting works, but sold-out products come first.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 88, failed: 0 }], checked: ['A customer sorts the catalogue by price.'],
+      findings: [{ kind: 'bug', sure: true, status: 'open', title: 'Sorting by price puts sold-out products first', plain: 'The first products on the list cannot be bought.', why: 'A customer sees nothing to buy.', source: 'The steps to click through.', steps: ['Open the catalogue.', 'Sort by price.'], expected: 'What can be bought comes first.', seen: 'Sold-out products come first.', width: 1280 }],
+    }],
+  };
+}
+
 /** `repo`, `issue` and `pull` are the demo's own. `now` in milliseconds. Gives { issues, prs, reports, security, byPr }. */
 export function demoTeamData({ repo, issue, pull, now = Date.now() }) {
   const issues = [];
@@ -56,6 +68,11 @@ export function demoTeamData({ repo, issue, pull, now = Date.now() }) {
   const started = 'LS-41 · See what a gift card still holds';
   issues.push({ ...issue(41, started, { createdAt: noon(8), labels: ['build'] }), url: `https://github.com/${repo}/issues/41` });
   prs.push(pull(241, started, { isDraft: true, closes: [41], branch: 'feature/ls-41', url: `https://github.com/${repo}/pull/241`, createdAt: noon(5), updatedAt: noon(4) }));
+  // The bugs found after merging (AB-131): one of the app and one typed on Input now, one of the app before.
+  const bug = (n, name, labels, back, body) => issues.push({ ...issue(n, name, { labels, body, createdAt: noon(back) }), url: `https://github.com/${repo}/issues/${n}` });
+  bug(42, 'The receipt mail shows the old address', ['feedback', 'kind:bug', 'env:web'], 5, 'Reported by user u-1001.');
+  bug(43, 'The cart forgets the gift wrapping', ['idea', 'kind:bug'], 2, 'Typed on Input.');
+  bug(44, 'The menu stays open on a phone', ['feedback', 'kind:bug', 'env:web'], 20, 'Reported by user u-1002.');
   return { issues, prs, reports, security, byPr };
 }
 

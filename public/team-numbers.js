@@ -1,6 +1,7 @@
 // "The last 14 days" on Team (AB-127): repair rounds and findings, each next to the 14 days before. Text in, text out; the
 // numbers come from src/team-numbers.mjs, the names from the cards. A number is never coloured or marked: it is no score.
 // What the board does not know it says, and it never shows 0 in its place (docs/design/not-known.md).
+import { BUGS_COUNTED, bugsRowHtml } from './bugs-row.js';
 import { KIND_KEYS, kindLabel } from './kinds.js';
 import { esc } from './markdown.js';
 import { plural } from './report-view.js';
@@ -96,8 +97,12 @@ function wrongHtml(d, numbers, folds) {
   const kinds = kindsHtml(numbers);
   const shared = findings.last.shared || findings.before.shared ? `<p class="muted">${SHARED}</p>` : '';
   const findingsBody = tickets || kinds ? `<p class="muted">Many findings can also mean the reviewer looked well. A review without findings is fine too.</p>${shared}${tickets}${kinds}` : '';
+  // A bug is found on any day, also in 14 days in which nothing was finished (AB-131).
+  const bugs = numbers.bugs ? bugsRowHtml(d, numbers.bugs, { folds }) : '';
+  if (!n) return bugs && `<h3>What goes wrong</h3>${bugs}`;
   return `<h3>What goes wrong</h3><p class="muted">Of the ${n === 1 ? 'one finished ticket' : `${n} finished tickets`}. Open a row for the tickets behind it.</p>
     ${rowHtml('rounds', 'Repair rounds', rounds ? roundsSays(rounds) : 'The board can’t read the kept review rounds, so it can’t tell.', roundsBody, folds)}
+    ${bugs}
     ${rowHtml('findings', 'Findings in reviews', findingsSays(findings), findingsBody, folds)}`;
 }
 
@@ -114,7 +119,7 @@ function bodyHtml(d, folds, now) {
   const of = (name) => `${datesText(periods[name])}, ${finished[name] ? plural(finished[name], 'finished ticket') : 'no finished ticket'}`;
   const head = `<p>${of('last')} <span class="muted">· next to ${of('before')}</span></p>`;
   const waits = waitingHtml(d, numbers.waiting, ticketLink, { folds });
-  return `${unread}${head}${finished.last ? '' : '<p>No ticket was finished in these 14 days.</p>'}${waits}${finished.last ? wrongHtml(d, numbers, folds) : ''}${tokensHtml(d, numbers.tokens, ticketLink)}`;
+  return `${unread}${head}${finished.last ? '' : '<p>No ticket was finished in these 14 days.</p>'}${waits}${wrongHtml(d, numbers, folds)}${tokensHtml(d, numbers.tokens, ticketLink)}`;
 }
 
 /** What the words of this part mean, for "How this is counted". */
@@ -123,7 +128,8 @@ export const NUMBERS_COUNTED = `<h3>The last 14 days</h3>
   <p>A finished ticket is on Done with a merged pull request and was not dropped. It belongs to the day of the merge. A pull request without a ticket is no ticket.</p>
   <p>A finding is a point in the report of a review or of a security review of a merged pull request of the ticket: open, fixed or a question. A ticket without a report is not counted as one without findings, and one with a report the board can’t read is not counted either.</p>
   <p>A pull request of more than one ticket counts its findings once in the total, and for each of its tickets, so the tickets can add up to more than the total. A kind comes back from two tickets and two pull requests on.</p>
-  <p>A repair round is one time the ticket went back to the coder after a review, counted on its merged pull requests only: rounds of a pull request that was closed without a merge don’t count. A ticket the board knows no review of is not counted. “At least” means the board can’t see every round.</p>`;
+  <p>A repair round is one time the ticket went back to the coder after a review, counted on its merged pull requests only: rounds of a pull request that was closed without a merge don’t count. A ticket the board knows no review of is not counted. “At least” means the board can’t see every round.</p>
+  ${BUGS_COUNTED}`;
 
 /** The part. `d` is the project; `d.numbers` is what `teamNumbers` gave (null while GitHub was never read), `d.asOf` when what GitHub gave was read, while it is older than this start or GitHub can’t be read, `d.reading` while the first new reading runs. */
 export function numbersHtml(d, { folds = {}, now = Date.now() } = {}) {
