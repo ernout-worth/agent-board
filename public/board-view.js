@@ -370,7 +370,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const shown = lanes.flatMap((l) => l.cards).filter((c) => !only || c.column === only.id);
   const count = (cards, c) => cards.filter((x) => x.column === c.id).length;
   // "Your review" stays wide enough for its two switches, also when it is empty.
-  const widths = d.columns.map((c) => `minmax(${c.id === 'review' && d.auto ? '12rem' : '0'},${count(counted, c) ? 1 : 0.6}fr)`).join(' ');
+  const widths = d.columns.map((c) => `minmax(${c.id === 'review' && d.auto ? '13rem' : '0'},${count(counted, c) ? 1 : 0.6}fr)`).join(' ');
   const columns = only ? [only] : d.columns;
   // Compact is how the board opens. A column chosen with its heading shows as cards.
   const compact = !folds['board/cards'];

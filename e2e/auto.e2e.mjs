@@ -169,7 +169,7 @@ test('all column heads have one height, with the switches off and on, "Your revi
       expect(two, `${state} at ${width}`).toHaveLength(2);
       expect(two[0].top, `${state} at ${width}: side by side`).toBe(two[1].top);
       expect(Math.max(...two.map((s) => s.out)), `${state} at ${width}: inside "Your review"`).toBeLessThanOrEqual(1);
-      expect(two[0].column, `${state} at ${width}: "Your review" is at least 12rem`).toBeGreaterThanOrEqual(179);
+      expect(two[0].column, `${state} at ${width}: "Your review" is at least 13rem`).toBeGreaterThanOrEqual(194);
       await fits(page);
     }
   };
@@ -205,6 +205,13 @@ test('all column heads have one height, with the switches off and on, "Your revi
   await expect(page.locator('#auto-merge')).toHaveText('Almost all');
   await page.locator('#auto-merge').click();
   await check('almost all, open');
+  // A font wider than the column allows for, as on another computer: the second goes under the first, never outside.
+  await page.addStyleTag({ content: '.sw { letter-spacing: .2em; }' });
+  await page.setViewportSize({ width: 1024, height: 800 });
+  const two = await switches();
+  expect(two[1].top).toBeGreaterThan(two[0].top);
+  expect(Math.max(...two.map((s) => s.out))).toBeLessThanOrEqual(1);
+  await fits(page);
   await set(page, id, 'fix', { on: false });
   await set(page, id, 'merge', { position: 'off' });
 });
@@ -262,7 +269,7 @@ test('on a real board the widest position says that it comes later, and the pane
     const response = await route.fetch();
     const d = await response.json();
     const since = '2020-12-10T10:00:00Z';
-    d.auto = { ...d.auto, fix: { ...d.auto.fix, on: true, since }, merge: { ...d.auto.merge, on: true, since, allBuilt: false } };
+    d.auto = { ...d.auto, fix: { ...d.auto.fix, on: true, since }, merge: { ...d.auto.merge, on: true, since, all: false, allBuilt: false } };
     await route.fulfill({ response, json: d });
   });
   await page.goto(`/#/${id}/board`);

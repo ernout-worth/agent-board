@@ -575,11 +575,11 @@ test('the switches stand under "Your review" in place of its hint, whatever is f
     assert.match(html, /<div class="col-head head-review">.*?<p class="visually-hidden">Yours<\/p><div class="sws" role="group" aria-label="What the board does by itself">/, JSON.stringify(filter));
     assert.equal(html.split('data-switch=').length, 3);
     // "Your review" keeps room for the two, also when it is empty.
-    assert.match(html, /--cols:minmax\(0,[\d.]+fr\) minmax\(12rem,[\d.]+fr\)/);
+    assert.match(html, /--cols:minmax\(0,[\d.]+fr\) minmax\(13rem,[\d.]+fr\)/);
     assert.doesNotMatch(html, /sw-panel|data-merge|role="alert"/);
     const without = boardViewHtml({ ...d, auto: undefined }, { project: 'shop', view: 'board' }, { ...filter, now: NOW });
     assert.match(without, /<p class="hint">Yours<\/p>/);
-    assert.doesNotMatch(without, /class="sw|data-switch|12rem/);
+    assert.doesNotMatch(without, /class="sw|data-switch|13rem/);
   }
 });
 
