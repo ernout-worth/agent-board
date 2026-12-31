@@ -48,17 +48,18 @@ test('a session in one long step is at work by the time of its transcript, which
     long: { ...open, cwd: '/work/shop/.claude/worktrees/x-1', originCwd: SHOP },
     stuck: { ...open },
     lost: { ...open },
+    moved: { ...open },
     odd: { ...open, cliSessionId: '../../secret' },
     young: { turnOpenAt: Date.now() - 5 * MINUTE },
     archived: { ...open, isArchived: true },
-  }, { '-work-shop--claude-worktrees-x-1/cli-long.jsonl': 20, '-work-shop/cli-stuck.jsonl': 90, '-work-shop/cli-archived.jsonl': 1, '../secret.jsonl': 1 });
+  }, { '-work-shop--claude-worktrees-x-1/cli-long.jsonl': 20, '-work-shop/cli-stuck.jsonl': 90, '-work-shop/cli-archived.jsonl': 1, '../secret.jsonl': 1, '-somewhere-else/cli-moved.jsonl': 1 });
   const working = async () => agentsOf({ sessions: await of() }).agents.filter((a) => a.state === 'work').map((a) => a.id.replace('local_', '')).sort();
-  assert.deepEqual(await working(), ['long', 'young']);
+  assert.deepEqual(await working(), ['long', 'moved', 'young']);
   const sessions = byId(await of());
   assert.deepEqual(['lost', 'odd', 'archived'].map((id) => sessions[id].writtenAt), [null, null, null]);
   // Its session file is the same, only the transcript went on.
   await write('-work-shop/cli-stuck.jsonl', 1);
-  assert.deepEqual(await working(), ['long', 'stuck', 'young']);
+  assert.deepEqual(await working(), ['long', 'moved', 'stuck', 'young']);
 });
 
 test('how the last turn ended counts only when the summary is about the last answer', async (t) => {

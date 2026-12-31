@@ -427,8 +427,10 @@ async function writtenAtOf({ transcript, cwd, originCwd }) {
   if (!transcript) return null;
   // Claude Code keeps it in a folder with the name of the folder the session works in. Not documented either.
   const projects = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects');
-  const times = await Promise.all([...new Set([cwd, originCwd])].filter(Boolean).map((d) => stat(join(projects, d.replace(/[^a-zA-Z0-9]/g, '-'), `${transcript}.jsonl`)).then((f) => f.mtimeMs, () => 0)));
-  return Math.max(0, ...times) || null;
+  const newestIn = async (folders) => Math.max(0, ...(await Promise.all(folders.map((f) => stat(join(projects, f, `${transcript}.jsonl`)).then((s) => s.mtimeMs, () => 0)))));
+  const own = [...new Set([cwd, originCwd])].filter(Boolean).map((d) => d.replace(/[^a-zA-Z0-9]/g, '-'));
+  // A session that went on in another folder keeps the transcript where it began: then every folder is asked for it.
+  return (await newestIn(own)) || (await newestIn(await readdir(projects).catch(() => []))) || null;
 }
 
 /** Every session on this computer, and when the newest file that could not be read was changed (0 when all were). */
