@@ -969,10 +969,13 @@ export function findCard(cards, ref) {
 }
 
 /** Why `start` takes nobody to what `ref` names, when that is from someone else (src/writers.mjs), or null. */
-export function otherRefusal(others, ref) {
+export function otherRefusal(others, ref, onInput = []) {
   const pr = /^pr[-#\s]?(\d+)$/i.exec(ref);
   const n = /^#?(\d+)$/.exec(ref);
-  const found = others.find((o) => (pr ? o.kind === 'pr' && o.number === Number(pr[1]) : n ? o.number === Number(n[1]) : splitTitle(o.title).key?.toLowerCase() === ref.toLowerCase()));
+  const named = (o) => (pr ? o.kind === 'pr' && o.number === Number(pr[1]) : n ? o.number === Number(n[1]) : splitTitle(o.title).key?.toLowerCase() === ref.toLowerCase());
+  const report = onInput.find(named);
+  if (report) return `#${report.number} is a report that waits on Input, so nobody starts on it. Does the user want it? They make a ticket of it on Input.`;
+  const found = others.find(named);
   return found ? `#${found.number} is from someone else, so nobody starts on it. Does the user want it? Write a ticket of your own.` : null;
 }
 

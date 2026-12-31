@@ -374,12 +374,12 @@ async function main() {
     // The coder can take the tickets of a bundle, one after the other. One reviewer stands by for all of them.
     const together = (role === 'coder' || ready) && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
       const found = findCard(board.cards, r);
-      if (!found) throw new Error(otherRefusal(board.others ?? [], r) ?? `Nothing called "${r}" in ${project.name}.`);
+      if (!found) throw new Error(otherRefusal(board.others ?? [], r, board.onInput) ?? `Nothing called "${r}" in ${project.name}.`);
       return found;
     }) : null;
     const card = ref && !brief && !forRequest && !contextJob && !lookbackJob && !securityJob ? findCard(board.cards, ref) : null;
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
-    if (ref && !brief && !card && !mapJob && !contextJob && !lookbackJob && !forRequest && !securityJob) throw new Error(otherRefusal(board.others ?? [], ref) ?? `Nothing called "${ref}" in ${project.name}.`);
+    if (ref && !brief && !card && !mapJob && !contextJob && !lookbackJob && !forRequest && !securityJob) throw new Error(otherRefusal(board.others ?? [], ref, board.onInput) ?? `Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
     const testing = role === 'tester' && project.repo;
     const reviewer = role === 'coder' ? reviewerFor(together ?? (card ? [card] : []), (await readSessions(dirOf(project, here))).sessions) : null;

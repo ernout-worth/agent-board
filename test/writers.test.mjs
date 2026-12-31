@@ -1,12 +1,13 @@
 // Whose work the team builds and the board merges (AB-332). GitHub is the stand-in; every account and project is invented.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdir } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { removeTempDir } from './temp-dir.mjs';
 import './no-github.mjs';
 import { buildBoard } from '../src/board.mjs';
+import { storiesDir } from '../src/prototype.mjs';
 import { freshTickets } from '../src/prototype-asks.mjs';
 import { statusText, otherRefusal } from '../src/team.mjs';
 import { accountOf, accounts, issueWriter, prWriter, split, writersOf } from '../src/writers.mjs';
@@ -18,6 +19,7 @@ const PROJECT = { id: 'p', name: 'Invented', repo: 'o/r', writers: ['Listed-Frie
 const WRITERS = writersOf(PROJECT, { viewer: 'The-Owner', isPrivate: false });
 const PRIVATE = { ...WRITERS, isPrivate: true };
 const STRANGER = { __typename: 'User', login: 'a-visitor' };
+const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
 
 test('yours is what the own account or a listed one opened, whatever the capitals', () => {
   for (const author of ['The-Owner', 'the-owner', 'listed-friend', 'Updater[bot]']) assert.equal(issueWriter({ author, labels: [] }, WRITERS), 'yours', author);
@@ -166,6 +168,11 @@ const theirs = () => {
   const start = ready(5);
   return { ...start, prs: start.prs.map((p) => ({ ...p, author: STRANGER, closingIssuesReferences: closing(1) })) };
 };
+// Your own pull request, from a repository of someone else.
+const forked = () => {
+  const start = ready(5);
+  return { ...start, prs: start.prs.map((p) => ({ ...p, isCrossRepository: true, headRepositoryOwner: STRANGER })) };
+};
 const toFix = { 'reviews/5.json': report(5, { wouldMerge: false, findings: [finding('important', 'now')] }) };
 const requests = (b) => readdir(join(b.data, 'fixes')).then((all) => all.filter((f) => f.endsWith('.json')), () => []);
 
@@ -176,8 +183,8 @@ test('with both switches on, the board sends nothing back for a pull request of 
   const merged = await running(t, { start: ready(5), auto: { merge: true, fix: true } });
   await rounds(merged, 3);
   assert.equal((await merged.merges()).length, 1);
-  for (const files of [{}, toFix]) {
-    const b = await running(t, { start: theirs(), auto: { merge: true, fix: true }, files });
+  for (const [start, files] of [[theirs, {}], [theirs, toFix], [forked, {}], [forked, toFix]]) {
+    const b = await running(t, { start: start(), auto: { merge: true, fix: true }, files });
     await rounds(b, 3);
     assert.deepEqual(await b.merges(), []);
     assert.deepEqual(await requests(b), []);
@@ -190,7 +197,6 @@ test('the board says when the list in config.json is not a list of names', async
   const b = await board(t, {
     start: { issues: [anyIssue(1), anyIssue(2, { author: STRANGER })] },
     prepare: async (dir) => {
-      const { writeFile } = await import('node:fs/promises');
       await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'Invented', code: 'P1AB', repo: 'o/r', writers: 'a-visitor' }] }));
     },
   });
@@ -249,4 +255,80 @@ test('add-idea and sort-idea know the epics and ideas of your own only', async (
   assert.match(refused.stderr, /#2 is not an open epic/);
   const sorted = team('sort-idea', 'p', '3', '1');
   assert.equal(sorted.status, 0, sorted.stderr);
+});
+
+test('a report of the app stands on Input and not with the work from someone else, and start says where it waits', async (t) => {
+  const labels = { nodes: [{ name: 'feedback' }] };
+  const issues = [anyIssue(1), anyIssue(3, { author: STRANGER, title: 'Words of an app', labels }), anyIssue(4, { author: STRANGER })];
+  const b = await board(t, { start: { isPrivate: true, issues, prs: [] } });
+  const data = await b.get();
+  assert.deepEqual(data.others.map((o) => o.number), [4]);
+  assert.deepEqual(data.feedback.items.map((i) => i.number), [3]);
+  const team = (...args) => spawnSync(process.execPath, ['team.mjs', ...args], { cwd: b.dir, encoding: 'utf8', env: b.env });
+  assert.match(team('status', 'p').stdout, /From someone else \(1\): #4\./);
+  const run = team('start', 'coder', 'p', '#3');
+  assert.match(run.stderr, /#3 is a report that waits on Input, so nobody starts on it\./);
+  assert.doesNotMatch(run.stdout + run.stderr, /Words of an app/);
+  // A public repository has no reports on Input: there it stays with the rest.
+  await b.fake.set({ isPrivate: false });
+  const open = team('status', 'p');
+  assert.match(open.stdout, /From someone else \(2\): #3, #4\./);
+});
+
+test('after "My review is done", watch gives the lead the accounts whose words count', async (t) => {
+  const b = await board(t, {
+    start: { issues: [anyIssue(1)], prs: [pull(5, { closingIssuesReferences: closing(1) })] },
+    prepare: async (dir) => {
+      await mkdir(join(dir, 'data', 'p', 'fixes'), { recursive: true });
+      await writeFile(join(dir, 'data', 'p', 'fixes', '5.json'), JSON.stringify({ pr: 5, kind: 'reviewed', status: 'new', headSha: '5'.repeat(40), requestedAt: new Date().toISOString() }));
+    },
+  });
+  const run = spawnSync(process.execPath, ['team.mjs', 'watch', 'p'], { cwd: b.dir, encoding: 'utf8', env: b.env, timeout: 60_000 });
+  assert.match(run.stdout, /Only what these accounts wrote counts as the user's: invented\./, run.stderr);
+});
+
+// Everything another account can add to what these places read.
+const mineOnly = () => ({ issues: [anyIssue(1, { createdAt: daysAgo(100), updatedAt: daysAgo(100) })], prs: [] });
+const withOthers = () => {
+  const labels = (...names) => ({ nodes: names.map((name) => ({ name })) });
+  const old = { createdAt: daysAgo(100), updatedAt: daysAgo(100) };
+  const closed = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: daysAgo(9), author: STRANGER, ...old };
+  const mine = mineOnly();
+  return {
+    issues: [...mine.issues, anyIssue(5, { author: STRANGER, ...old }), anyIssue(6, { author: STRANGER, labels: labels('idea'), ...old }), anyIssue(7, { ...closed, labels: labels('epic'), body: '## Tickets\n- [x] #9', subIssues: { nodes: [{ number: 9, repository: { nameWithOwner: 'o/r' } }] } }), anyIssue(9, closed)],
+    prs: [pull(8, { author: STRANGER, state: 'MERGED', createdAt: daysAgo(100), updatedAt: daysAgo(9), mergedAt: daysAgo(9) })],
+  };
+};
+
+test('a number, a story, a request, an idea and the setup are the same with work from someone else', async (t) => {
+  const seen = [];
+  for (const start of [mineOnly(), withOthers()]) {
+    let dir;
+    const b = await board(t, {
+      start: { isPrivate: true, ...start },
+      prepare: async (made) => {
+        dir = made;
+        await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'Invented', code: 'P1AB', repo: 'o/r', dir, prototype: 'prototype' }] }));
+        const stories = JSON.parse(await readFile(join(dir, 'team', 'templates', 'prototype-stories.json'), 'utf8'));
+        stories.epics[0].stories[0].product.tickets = [1, 5];
+        const put = async (path, value) => {
+          await mkdir(dirname(join(dir, 'data', 'p', path)), { recursive: true });
+          await writeFile(join(dir, 'data', 'p', path), JSON.stringify(value));
+        };
+        await mkdir(storiesDir(dir, 'p'), { recursive: true });
+        await writeFile(join(storiesDir(dir, 'p'), '1.json'), JSON.stringify(stories));
+        await put('requests/1.json', { n: 1, kind: 'change', tab: 'specs', path: 'docs/map.md', title: 'Invented', text: 'Invented', at: daysAgo(20), status: 'pr', pr: 8 });
+        // A time file that was begun for the pull request, and a week in which the board did not look.
+        await put('numbers/tickets/pr-8.json', { turns: [{ column: 'progress', at: daysAgo(20) }], conflicts: [] });
+        await put('numbers/looked.json', { began: daysAgo(40), stretches: [{ from: daysAgo(40), until: daysAgo(12) }, { from: daysAgo(5), until: daysAgo(0) }] });
+      },
+    });
+    const data = await b.get();
+    const setup = spawnSync(process.execPath, ['team.mjs', 'setup', 'p'], { cwd: b.dir, encoding: 'utf8', env: b.env });
+    assert.equal(setup.status, 0, setup.stderr);
+    const times = JSON.parse(await readFile(join(dir, 'data', 'p', 'numbers', 'tickets', 'pr-8.json'), 'utf8'));
+    const story = data.prototypeView.epics[0].stories[0];
+    seen.push({ ideas: data.feedback.items.map((i) => i.number), story: [story.state, story.tickets.map((x) => x.number), story.missing], requests: data.requests.map((r) => [r.state, r.pr]), conflicts: [data.numbers.conflicts.last.why, data.numbers.conflicts.before.why?.kind], times: times.turns.map((x) => x.column), setup: setup.stdout });
+  }
+  assert.deepEqual(seen[1], seen[0]);
 });

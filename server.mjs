@@ -352,7 +352,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
   notices.push(...fromTests.problems);
   // The page gets each brief with its epic; what was found is for `status`.
-  const { forgotten: _, closed: __, accounts: ___, writersProblem: ____, ...shown } = board;
+  const { forgotten: _, closed: __, accounts: ___, writersProblem: ____, onInput: _____, ...shown } = board;
   return {
     id: project.id,
     name: project.name,

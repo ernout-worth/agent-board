@@ -374,7 +374,7 @@ export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = n
   const about = mapWithModules(mapText);
   // What is not the user's is left out before there is a card, so nothing below has to remember it: no card, no epic,
   // no key and no ticket of a pull request. Only whether such an issue is closed is still looked at (`stateOf`).
-  const { issues, prs, others } = split(everyIssue, everyPr, writers);
+  const { issues, prs, others, onInput } = split(everyIssue, everyPr, writers);
   // Where the reviewer and the security specialist of a pull request are, and whether their report came out of their own folder. Only there when there is something to say.
   const reviewOf = (pr) => ({
     // 'done': that session is finished with an earlier round, so there is nothing to show, and nobody is on the new one.
@@ -648,7 +648,7 @@ export function buildBoard({ repo, issues: everyIssue, prs: everyPr, writers = n
   const forgotten = forgottenEpics(cards, briefs, plans);
   const placed = new Set(forgotten.filter((f) => f.epic).map((f) => `brief-${f.slug}`));
 
-  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays, closed: everyIssue.filter((i) => i.state === 'CLOSED').map((i) => i.number), others, accounts: writers ? accounts(writers) : [], ...(writers?.problem && { writersProblem: writers.problem }) };
+  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays, closed: everyIssue.filter((i) => i.state === 'CLOSED').map((i) => i.number), others, onInput, accounts: writers ? accounts(writers) : [], ...(writers?.problem && { writersProblem: writers.problem }) };
 }
 
 /**

@@ -52,18 +52,22 @@ export function prWriter(pr, writers) {
 }
 
 /**
- * The issues and pull requests that are the user's, and `others`: one row for each open one that is not. Without
+ * The issues and pull requests that are the user's, and `others`: one row for each open one that is not. A report of the
+ * app that Input shows is in `onInput` instead: it has its place there, also when another account wrote it. Without
  * `writers` nobody asked whose they are, and all of them stay.
  */
 export function split(issues, prs, writers) {
   const others = [];
-  if (!writers) return { issues, prs, others };
+  const onInput = [];
+  if (!writers) return { issues, prs, others, onInput };
   const keep = (kind, writer) => (item) => {
     const said = writer(item, writers);
     if (said === 'yours') return true;
-    if (item.state === 'OPEN') others.push({ number: item.number, kind, title: item.title, account: item.author ?? null, unknown: said === 'unknown', createdAt: item.createdAt, url: item.url });
+    // Input shows the reports of a private repository only, so in any other the report stays with the rest.
+    const list = kind === 'issue' && writers.isPrivate && isFeedback(item) ? onInput : others;
+    if (item.state === 'OPEN') list.push({ number: item.number, kind, title: item.title, account: item.author ?? null, unknown: said === 'unknown', createdAt: item.createdAt, url: item.url });
     return false;
   };
   const yours = { issues: issues.filter(keep('issue', issueWriter)), prs: prs.filter(keep('pr', prWriter)) };
-  return { ...yours, others: others.sort((a, b) => a.number - b.number) };
+  return { ...yours, onInput, others: others.sort((a, b) => a.number - b.number) };
 }
