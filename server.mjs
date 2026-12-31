@@ -36,6 +36,7 @@ import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { atWorkOf, overviewOf, usable } from './src/overview.mjs';
 import { planBundles } from './src/bundles.mjs';
+import { prototypeView, readPrototype } from './src/prototype.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
@@ -234,6 +235,13 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   if (!local.found) problems.push('No Claude desktop sessions were found on this computer, so tickets show no agent.');
   const { issues = [], prs = [], isPrivate = false, external = {}, readme = null, map = null, docs = [], baselines = null, releases = null } = gh.data ?? {};
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
+  // The tab Prototype (AB-112). Without any reading of GitHub nothing is said about what is built; an older reading
+  // counts, with the time it was made.
+  const prototype = project.prototype ? prototypeView(demo ? demo.prototype(project.id) : await readPrototype(here, project), {
+    issues,
+    unread: Boolean(project.repo && !gh.data),
+    asOf: project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null,
+  }) : null;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
   // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
@@ -292,6 +300,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // The lead can add a project or connect a repository too, so the page hears about it here.
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
+    ...(prototype && { prototype: project.prototype, prototypeView: prototype }),
     docs: marks ? docs.map((t) => ({ ...t, docs: t.docs.map((x) => (marks.docs[x.path] ? { ...x, changed: marks.docs[x.path] } : x)) })) : docs,
     ...(marks && { changes: { since: marks.since, decisions: marks.decisions } }),
     baselines,
