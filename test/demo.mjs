@@ -164,13 +164,55 @@ const SECURITY = [
   '',
 ].join('\n');
 
-// An invented comparison of the demo shop with the baselines: every outcome, three gaps and one list that is not used.
+// A long baseline that does not exist: 168 invented items in four groups, with every outcome. In each group its subjects, what every
+// subject asks, and the outcome of each item by its letter in LONG_OUTCOMES.
+const LONG_GROUPS = [
+  ['Agreements', ['suppliers', 'the payment service', 'the delivery service', 'returned parcels', 'gift cards', 'old orders', 'the phone line', 'the newsletter', 'photos of products', 'discount codes', 'the shop calendar', 'borrowed laptops', 'lost keys', 'visitors', 'new shops', 'closing a shop', 'temporary staff', 'the cleaning service', 'spare parts', 'printed labels', 'complaints', 'reviews by customers', 'the yearly count', 'insurance', 'the emergency plan', 'the lawyer', 'translations', 'the paper archive'],
+    [(x) => `Written agreements about ${x}`, (x) => `Someone who answers for ${x}`, (x) => `A yearly look at ${x}`],
+    'gceeecwepceecneepcenecwepcdeecneepceecwepcneecepneecdeepceecwenpceeencepneeecpceenwd'],
+  ['People', ['a first day', 'a last day', 'the till', 'strange letters', 'passwords', 'the phone', 'a break-in', 'a broken parcel'],
+    [(x) => `A short lesson about ${x}`, (x) => `A card on the wall about ${x}`], 'eeepeeneecneeeee'],
+  ['Shops and warehouse', ['the front door', 'the back door', 'the safe', 'the windows', 'the stock room', 'the alarm', 'the cameras', 'the lights', 'the loading dock', 'the bins', 'the meter cupboard'],
+    [(x) => `A lock or a watch on ${x}`, (x) => `A monthly walk past ${x}`], 'eedeeneedeeneedeeneede'],
+  ['The webshop', ['signing in', 'the shop admin', 'paying', 'the basket', 'customer addresses', 'orders', 'gift cards', 'the search box', 'e-mails to customers', 'the stock numbers', 'copies of the data', 'the log', 'updates', 'the test shop', 'secret keys', 'photos', 'prices', 'returns', 'the delivery calendar', 'the app of the courier', 'reports', 'the settings', 'old accounts'],
+    [(x) => `Only the right people reach ${x}`, (x) => `A warning when something is wrong with ${x}`], 'pgcncpcncpcncdcpcnpcncgcnpcncpcncecdcncpccnpcn'],
+];
+const LONG_NAME = 'Shop Security Baseline';
+const LONG_OUTCOMES = {
+  g: () => 'gap', p: () => 'partly', n: () => 'not looked at', d: () => 'does not apply. The shop has none.',
+  c: (i) => `covered. ${['Risk 2', '`src/orders.mjs`, `test/orders.test.mjs`', 'ADR-0005', 'Risk 3, `src/basket.mjs`'][i % 4]}${i % 9 ? '' : '. Check again: every 6 months, people come and go.'}`,
+  e: (i) => `arranged elsewhere. ${['Handbook of the shop owners. Until: 2027-03-01.', 'Handbook of the shop owners. Until: 2027-03-01.', 'Contract with the hosting party. Until: 2027-07-01.', 'Agreement with the landlord. Checked: 2026-11-30. Check again: every 12 months, it has no end date.'][i % 4]}`,
+  w: () => 'covered. `src/admin.mjs`. Checked: 2026-11-30.',
+};
+const longBaseline = () => [
+  `## [${LONG_NAME}](https://example.org/shop-security-baseline), version 1.0`,
+  'Compared: 2026-08-28, by the security specialist.',
+  ...LONG_GROUPS.flatMap(([group, subjects, asks, outcomes], g) => ['', `### ${group}`, ...subjects.flatMap((x, i) => asks.map((ask, j) => {
+    const n = i * asks.length + j;
+    const code = `${g + 5}.${String(i + 1).padStart(2, '0')}.${String(j + 1).padStart(2, '0')}`;
+    return `- ${code} [${ask(x)}](https://example.org/shop-security-baseline/${code}): ${LONG_OUTCOMES[outcomes[n]](n)}`;
+  }))]),
+  '',
+];
+
+// The edition before, that a newer one took the place of.
+const OLDER_TOP_10 = [
+  ['Broken Access Control', 'covered. Risk 2'], ['Cryptographic Failures', 'covered. Risk 3'], ['Injection', 'covered. Risk 6'], ['Insecure Design', 'partly. Risk 1'],
+  ['Security Misconfiguration', 'gap'], ['Vulnerable and Outdated Components', 'not looked at'], ['Identification and Authentication Failures', 'gap. Risk 4'],
+  ['Software and Data Integrity Failures', 'covered. ADR-0005'], ['Security Logging and Monitoring Failures', 'partly'], ['Server-Side Request Forgery (SSRF)', 'does not apply. The shop fetches no address that a visitor gives.'],
+].map(([name, said], i) => {
+  const code = `A${String(i + 1).padStart(2, '0')}`;
+  return `- ${code} [${name}](https://owasp.org/Top10/${code}_2021-${name.replace(/[()]/g, '').replace(/[ -]/g, '_')}/): ${said}`;
+});
+
+// An invented comparison of the demo shop with its baselines: every outcome and every state a baseline can have.
 const BASELINES = [
   '# Security baselines of the demo shop',
   '',
   'Compared: 2026-12-12, by the security specialist.',
   '',
   '## [OWASP Top 10](https://top10.owasp.org/2025/), edition 2025',
+  'Replaces: edition 2021.',
   '- A01 [Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/): covered. Risk 2',
   '- A02 [Security Misconfiguration](https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/): partly. ADR-0006',
   '- A03 [Software Supply Chain Failures](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/): not looked at',
@@ -216,10 +258,27 @@ const BASELINES = [
   '- V16 [Security Logging and Error Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md): gap',
   '- V17 [WebRTC](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x26-V17-WebRTC.md): does not apply. The shop has no calls.',
   '',
+  ...longBaseline(),
+  '## [Parcel Safety List](https://example.org/parcel-safety), version 1.1',
+  'Not compared yet.',
+  '',
+  '## [OWASP Top 10](https://owasp.org/Top10/), edition 2021',
+  'Compared: 2026-10-03, by the security specialist.',
+  ...OLDER_TOP_10,
+  '',
+  '## [Till Checklist](https://example.org/till-checklist), version 2',
+  'No longer used since: 2026-11-02.',
+  'Compared: 2026-05-04, by the security specialist.',
+  '- T1.1 [The till locks by itself](https://example.org/till-checklist/T1.1): covered. Risk 2',
+  '- T1.2 [Every cashier has a code](https://example.org/till-checklist/T1.2): gap',
+  '- T2.1 [The till has no internet](https://example.org/till-checklist/T2.1): partly',
+  '',
   '## Gaps',
-  '- Shop staff log in with a password only. Items: A07, API2, V6. Follow-up: Risk 4',
+  `- Shop staff log in with a password only. Items: OWASP Top 10 2025 A07, API2, V6. Follow-up: Risk 4`,
   '- Nothing limits how often someone can try to sign in. Items: API4. Follow-up: ticket #2',
-  '- Nobody is warned when signing in or paying fails many times in a row. Items: A09, V16. Follow-up: no risk yet',
+  `- Nobody is warned when signing in or paying fails many times in a row. Items: OWASP Top 10 2025 A09, V16, ${LONG_NAME} 8.01.02. Follow-up: no risk yet`,
+  '- There is no agreement on how fast a supplier must report a leak. Items: 5.01.01. Follow-up: the organisation.',
+  '- Anyone in the office can open the log. Items: 8.12.01. Follow-up: no risk yet',
   '',
 ].join('\n');
 
