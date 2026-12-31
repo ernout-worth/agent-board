@@ -114,8 +114,7 @@ test('where the reports can’t tell, the count says “at least”', () => {
 });
 
 test('readRounds opens only the copies of the pull requests asked for', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'rounds-only-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await folder(t);
   const dir = join(root, 'data', 'p', 'reviews', 'rounds');
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, '5-aaa.json'), '{"headSha":"aaa","findings":[]}');
