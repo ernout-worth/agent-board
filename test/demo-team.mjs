@@ -76,6 +76,12 @@ export function demoTeamData({ repo, issue, pull, now = Date.now() }) {
   return { issues, prs, reports, security, byPr };
 }
 
+/** A board that looked all the time, for longer than the two periods. */
+export function demoLooked(now = Date.now()) {
+  const at = (days) => new Date(now - days * 86_400_000).toISOString();
+  return { began: at(40), stretches: [{ from: at(40), until: at(0) }] };
+}
+
 /**
  * When the tickets of the same project changed column, as `readTurns` (src/recorder.mjs) gives it (AB-130). A few were there
  * before the board kept times, every fourth waited on the ticket before it, and one that is open still waits for you.
@@ -100,7 +106,12 @@ export function demoTurns(cards, now = Date.now()) {
       ];
     }
   }
-  return { turns, began: new Date(now - 40 * 24 * HOUR).toISOString() };
+  // Merge conflicts (AB-128): in the last 14 days two tickets with two and seven with one, before that two with one.
+  const conflicts = {};
+  for (const [count, numbers] of [[2, [2, 5]], [1, [1, 3, 7, 9, 11, 13, 15, 25, 30]]]) {
+    for (const card of cards.filter((c) => numbers.includes(c.number))) conflicts[card.id] = Array.from({ length: count }, () => ({ pr: card.pr?.number ?? null }));
+  }
+  return { turns, began: new Date(now - 40 * 24 * HOUR).toISOString(), conflicts, looked: demoLooked(now) };
 }
 
 /** The tokens of the same project, as `tokenNumbers` (src/team-numbers.mjs) wants them: { counted, sessions }. */

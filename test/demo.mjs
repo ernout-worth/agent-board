@@ -14,7 +14,7 @@ import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, tit
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
-import { demoTeamData, demoTeamTests, demoTokens, demoTurns } from './demo-team.mjs';
+import { demoLooked, demoTeamData, demoTeamTests, demoTokens, demoTurns } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -906,7 +906,7 @@ export function demoProject() {
     // Only there the tokens are counted (AB-129).
     tokens: (id) => (id === lantern.project.id ? demoTokens() : { counted: { sessions: [], unreadable: [], counting: false, at: Date.now() }, sessions: [] }),
     // And only there the board wrote down when its tickets changed column (AB-130).
-    turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null }),
+    turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null, ...(id === SHOP.id && { looked: demoLooked() }) }),
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
     fixes: {
