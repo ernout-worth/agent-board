@@ -47,10 +47,14 @@ test('code that changed on disk ends `watch` with a line, and unchanged code doe
   const w = await world(t, { fix: false });
   const quiet = await w.watch({ AGENT_BOARD_CODE_MS: '100' }, 4000);
   assert.doesNotMatch(quiet.err, /code of the board changed/);
-  const running = w.watch({ AGENT_BOARD_CODE_MS: '100' });
-  await new Promise((r) => setTimeout(r, 3000));
-  await appendFile(join(w.dir, 'team.mjs'), '\n// invented change\n');
-  const ended = await running;
+  let ended;
+  const running = w.watch({ AGENT_BOARD_CODE_MS: '100' }).then((r) => (ended = r));
+  // Changed again and again: nobody knows when a busy computer has `watch` started.
+  while (!ended) {
+    await new Promise((r) => setTimeout(r, 1000));
+    await appendFile(join(w.dir, 'team.mjs'), '\n// invented change\n');
+  }
+  await running;
   assert.deepEqual([ended.code, ended.out], [0, '']);
   assert.match(ended.err, /^watch: the code of the board changed on disk.*start it again\.$/m);
 });
@@ -63,10 +67,24 @@ test('a look that never ends is named with its reader, and `watch` ends', shell,
   assert.match(ended.err, /^watch: the look at the fix requests of Invented has not ended .*start it again\.$/m);
 });
 
+test('what the other readers find still comes through when one never ends', shell, async (t) => {
+  const w = await world(t);
+  await w.gh('exec sleep 8');
+  for (const folder of ['choices', 'choice-answers/1']) await mkdir(join(w.dir, 'data', 'p', ...folder.split('/')), { recursive: true });
+  await writeFile(join(w.dir, 'data', 'p', 'choices', '1.json'), JSON.stringify({ n: 1, status: 'open', item: 'Invented?', q: 'Invented?', options: [{ text: 'Yes', advised: true }, { text: 'No' }] }));
+  await writeFile(join(w.dir, 'data', 'p', 'choice-answers', '1', '1.json'), JSON.stringify({ n: 1, question: 'Invented?', status: 'new', choice: 'Yes' }));
+  const ended = await w.watch({ AGENT_BOARD_LOOK_MS: '2000' });
+  assert.equal(JSON.parse(ended.out || '[]')[0]?.kind, 'choice', ended.err);
+  assert.equal(ended.code, 1);
+  assert.match(ended.err, /has not ended .*start it again\./);
+});
+
 test('a request that waits for GitHub is named once, and handed out when GitHub answers', async (t) => {
   const w = await world(t);
   await w.fake.set({ failing: 'graphql' });
   const running = w.watch();
+  while (!(await w.fake.calls()).length) await new Promise((r) => setTimeout(r, 200));
+  // Some looks more while GitHub is down.
   await new Promise((r) => setTimeout(r, 5000));
   await w.fake.set({ failing: null });
   const ended = await running;
@@ -76,7 +94,7 @@ test('a request that waits for GitHub is named once, and handed out when GitHub 
 
 test('a `gh` that never gives the token of the account is ended, also when it ignores a polite signal', shell, async (t) => {
   const w = await world(t, { account: 'invented' });
-  await w.gh('trap "" TERM; [ "$1" = auth ] && exec sleep 8; exit 1');
-  const ended = await w.watch({ AGENT_BOARD_GH_MS: '500' }, 5000);
+  await w.gh('trap "" TERM; [ "$1" = auth ] && exec sleep 20; exit 1');
+  const ended = await w.watch({ AGENT_BOARD_GH_MS: '500' }, 12_000);
   assert.match(ended.err, /GitHub can't be read for Invented \(.*`gh` did not give the token of invented in time\.\)/);
 });

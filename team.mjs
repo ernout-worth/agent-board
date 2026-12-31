@@ -603,6 +603,7 @@ async function main() {
     // A look that never ends would keep every request to itself, and so would code from before a merge (AB-305).
     const within = timeLimit();
     const changed = await codeWatch(here);
+    let stuck = null; // the line of a look that did not end
     const look = async () => {
       const read = [];
       for (const project of watched) {
@@ -612,7 +613,8 @@ async function main() {
         let what;
         for (const reader of readers) {
           if (typeof reader === 'string') what = reader;
-          else theirs.push(...(await within(`${what} of ${project.name}`, () => tried(project, reader))));
+          // One that does not end is left out, so what the others find still comes through before `watch` ends.
+          else theirs.push(...(await within(`${what} of ${project.name}`, () => tried(project, reader)).catch((e) => { if (!(e instanceof StuckLook)) throw e; stuck = e.message; return []; })));
         }
         tell(project);
         read.push({ project, theirs });
@@ -625,14 +627,15 @@ async function main() {
       return found;
     };
     try {
-      const { found, line } = await watchUntil({ look, changed, pause: () => new Promise((r) => setTimeout(r, 2000)) });
-      if (line) return console.error(line);
-      return console.log(JSON.stringify(found, null, 2));
+      const { found, line } = await watchUntil({ look, changed: async () => stuck ?? (await changed()), pause: () => new Promise((r) => setTimeout(r, 2000)) });
+      if (found) console.log(JSON.stringify(found, null, 2));
+      if (!stuck) return void (line && console.error(line));
     } catch (e) {
       if (!(e instanceof StuckLook)) throw e;
-      // What never ends keeps the program alive, so it is ended here.
-      process.stderr.write(`${e.message}\n`, () => process.exit(1));
+      stuck = e.message;
     }
+    // What never ends keeps the program alive, so it is ended here, when all is written.
+    process.stderr.write(`${stuck}\n`, () => process.stdout.write('', () => process.exit(1)));
   } else if (command === 'new') {
     const project = await startProject({ name: rest.join(' ') }, projects, here);
     await saveProjects(join(here, 'config.json'), put(project));

@@ -21,7 +21,12 @@ export function refusedReader({ root, projects, read = createMemory().read, now 
     const { reviewSessions } = await sessions(dirOf(project, root), projects.map((p) => dirOf(p, root)));
     const numbers = await unheard({ root, id: project.id, sessions: reviewSessions, now: now() });
     if (!numbers.some((n) => !closed.get(project.id)?.has(n))) return [];
-    const gh = await read(project);
+    // A reading that fails leaves the brake off: the waits after a failure are those of `watch`, and an empty answer in
+    // between would count as GitHub being back.
+    const gh = await read(project).catch((e) => {
+      looked.delete(project.id);
+      throw e;
+    });
     closed.set(project.id, new Set(gh.prs.filter((p) => p.state !== 'OPEN').map((p) => p.number)));
     const { cards } = await build({ project, root, gh, local: await readLocal(project, root, projects) });
     return refusedReports({ root, id: project.id, cards, now: now() });

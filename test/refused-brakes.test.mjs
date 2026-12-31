@@ -9,7 +9,7 @@ import { removeTempDir } from './temp-dir.mjs';
 
 const project = { id: 'p', name: 'Invented', repo: 'o/r', dir: 'code' };
 
-async function world(t, state) {
+async function world(t, state, fail = () => {}) {
   const root = await mkdtemp(join(tmpdir(), 'refused-brakes-'));
   t.after(() => removeTempDir(root));
   const w = { time: 0, sessions: 0, asked: 0 };
@@ -17,9 +17,10 @@ async function world(t, state) {
     root, projects: [project], now: () => w.time,
     sessions: async () => (w.sessions++, { reviewSessions: [] }),
     unheard: async () => [5],
-    read: async () => (w.asked++, { prs: [{ number: 5, state }] }),
+    read: async () => (w.asked++, fail(), { prs: [{ number: 5, state }] }),
     build: async () => ({ cards: [] }),
   });
+  w.look = look;
   /** As `watch` does: a look every 2 seconds. */
   w.run = async (ms) => {
     for (const end = w.time + ms; w.time < end; w.time += 2000) await look(project);
@@ -31,6 +32,13 @@ test('the sessions are read and GitHub is asked once in half a minute, not every
   const w = await world(t, 'OPEN');
   await w.run(4 * LOOK_EVERY);
   assert.deepEqual([w.sessions, w.asked], [4, 4]);
+});
+
+test('after a reading that failed the next call asks again, so an empty answer never looks like GitHub being back', async (t) => {
+  const w = await world(t, 'OPEN', () => { throw new Error('invented outage'); });
+  await assert.rejects(w.look(project), /invented outage/);
+  w.time += 2000;
+  await assert.rejects(w.look(project), /invented outage/);
 });
 
 test('a pull request that is closed is not asked about again', async (t) => {
