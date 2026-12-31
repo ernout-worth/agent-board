@@ -236,9 +236,9 @@ Only a project with a private repository has ideas. A public one has none, and t
 - `node team.mjs status` lists the ideas that wait under "Ideas to sort", for a lead without `watch`.
 
 ## Points from a test
-A bug the tester is sure of stands on Input by itself. The user's click on **Make ticket** there is their go for one issue with that point in the project's own repository, also when it is public. It is not a go for anything more.
+A bug the tester is sure of stands on Input by itself. Other points of a report (a bug the tester is not sure of, an improvement, a question) arrive there when the user ticks them on Tests and clicks **Send to Input**. The user's click on **Make ticket** on Input is their go for one issue with that point in the project's own repository, also when it is public. It is not a go for anything more.
 - `watch` wakes you with `"kind": "test-ticket"`; without `watch`, `node team.mjs status` lists them under "Tickets to write from a test".
-- Write one ticket from `team/templates/ticket.md` with what `point` and the report say: its steps go under "## Click through", and the first line is `# <KEY> · <name>` with the next free key. No screenshot, no path on this computer, no other project, no name of a person. Do "The check on a public text" first: the command does not recognise names of people.
+- Write one ticket from `team/templates/ticket.md` with what `point` and the report say: its steps go under "## Click through" (an improvement or a question can come without steps: then say there how to get to where it shows), and the first line is `# <KEY> · <name>` with the next free key. No screenshot, no path on this computer, no other project, no name of a person. Do "The check on a public text" first: the command does not recognise names of people.
 - Save it outside every repository and run `after` with that file. It refuses with one line for each reason: change the text and run it again. A word that is also the name of another project is only the user's to allow (`mayMention` of the project in `config.json`): ask, and never set it yourself.
 - Posted: the point leaves Input and Tests says "Ticket #<n>". From there it goes as a ticket made from an idea.
 
