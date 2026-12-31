@@ -37,8 +37,11 @@ export function prsOfPeriods(cards, now = Date.now()) {
 /** The most first; with the same number the ticket that was merged last. */
 const most = (list, key) => [...list].sort((a, b) => b[key] - a[key] || b.mergedAt - a.mergedAt).map(({ mergedAt, ...row }) => row);
 
+/** Does the board know a review of this pull request? */
+export const reviewedBy = (reports, security, byPr) => (pr) => Boolean(reports[pr] || security[pr] || byPr[pr]?.reports?.length || byPr[pr]?.security?.length);
+
 /** `of` are the tickets the board knows a review or a round of; `unreviewed` the others, which say nothing about rounds. */
-function roundsIn(tickets, byPr, reviewed, unreadable) {
+export function roundsIn(tickets, byPr, reviewed, unreadable) {
   const all = tickets.map((t) => {
     const found = t.prs.map((pr) => roundsOf(pr, byPr));
     // A report that can't be read may hold a round that nothing else shows.
@@ -59,7 +62,7 @@ function roundsIn(tickets, byPr, reviewed, unreadable) {
  * and `unread` the others. A pull request of several tickets gives its findings to each of them, and counts once in
  * `points`; `shared` says that happened. `kinds` has per kind { points, tickets, prs }.
  */
-function findingsIn(tickets, reports, security, unreadable) {
+export function findingsIn(tickets, reports, security, unreadable) {
   const counted = new Set(); // pull requests whose findings are in the total
   const kinds = new Map();
   const rows = [];
@@ -110,7 +113,7 @@ function findingsIn(tickets, reports, security, unreadable) {
  */
 export function teamNumbers({ cards, reports = {}, security = {}, byPr = {}, unreadable = [], roundsUnread = false, now = Date.now() }) {
   const broken = new Set(unreadable.map(Number));
-  const reviewed = (pr) => Boolean(reports[pr] || security[pr] || byPr[pr]?.reports?.length || byPr[pr]?.security?.length);
+  const reviewed = reviewedBy(reports, security, byPr);
   const periods = periodsAt(now);
   const all = finishedTickets(cards);
   const inPeriod = (name) => all.filter((t) => periodOf(t.mergedAt, periods) === name);
@@ -216,7 +219,7 @@ export function waitingPeriods({ cards, turns = {}, began = null, counted, now =
 const OFF = 24 * 3_600_000;
 
 /** Why the conflicts of this period can't be counted, or null. */
-function notMeasured(period, looked, prs, now) {
+export function notMeasured(period, looked, prs, now) {
   if (looked === null) return { kind: 'unread' };
   if (!looked) return { kind: 'never' };
   const began = Date.parse(looked.began);

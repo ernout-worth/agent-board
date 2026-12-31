@@ -14,7 +14,7 @@ import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, tit
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
-import { demoLooked, demoTeamData, demoTeamTests, demoTokens, demoTurns } from './demo-team.mjs';
+import { demoLooked, demoPlans, demoTeamData, demoTeamTests, demoTokens, demoTurns } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -759,7 +759,7 @@ function lanternProject() {
     },
     local: () => {
       const { reports, security } = data();
-      return { ...nothingLocal(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
+      return { ...nothingLocal(), ...demoPlans(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
     },
     rounds: () => data().byPr,
   };
@@ -1192,7 +1192,7 @@ export function demoProject() {
         { pr: 429, report: 'review', title: 'Nothing tests the new message', outcome: 'learn', note: 'An agreement: break the code once on purpose and see the test fail.', ticket: null },
         { pr: 429, report: 'security', title: 'The sign-in link stays valid after it is used', outcome: 'broad', note: 'Every link in an e-mail works once.', ticket: 'lookback-one-time-links' },
       ],
-      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.' }, { slug: 'newsletter', body: '# Plan: Newsletter\n\nTwo tickets: the sign-up form and the letter.', tickets: 2, keys: ['DEMO-192', 'DEMO-193'], security: null, lookback: null, outcomes: [] }],
+      lookback: '# Look-back: Returns\n\n## In short\nDemo look-back. The reviews of this plan found one point that only mattered here, two that matter everywhere and one the team learned from.\n\n## What comes back\n- Tests that would not fail: twice.\n\n## Proposals\n- Wide ticket: one e-mail check for every page.\n- Agreement: break the code once on purpose.', lookbackAt: null }, { slug: 'newsletter', body: '# Plan: Newsletter\n\nTwo tickets: the sign-up form and the letter.', tickets: 2, keys: ['DEMO-192', 'DEMO-193'], security: null, lookback: null, lookbackAt: null, outcomes: [] }],
     // Where the reviewers are, and which reports the board took from their folders: as src/found-reports.mjs finds them.
     atReview: () => ({
       430: { review: { state: 'working', since: now - 4 * 60e3 } },

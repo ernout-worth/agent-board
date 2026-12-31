@@ -289,7 +289,11 @@ test('after "My review is done", watch gives the lead the accounts whose words c
 });
 
 // Everything another account can add to what these places read.
-const mineOnly = () => ({ issues: [anyIssue(1, { createdAt: daysAgo(100), updatedAt: daysAgo(100) })], prs: [] });
+const mineOnly = () => {
+  const old = { createdAt: daysAgo(100), updatedAt: daysAgo(100) };
+  const epic = { labels: { nodes: [{ name: 'epic' }] }, body: '## Tickets\n- [ ] #1', subIssues: { nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } };
+  return { issues: [anyIssue(1, old), anyIssue(2, { ...epic, ...old })], prs: [pull(4, { createdAt: daysAgo(30), updatedAt: daysAgo(30), closingIssuesReferences: closing(1) })] };
+};
 const withOthers = () => {
   const labels = (...names) => ({ nodes: names.map((name) => ({ name })) });
   const old = { createdAt: daysAgo(100), updatedAt: daysAgo(100) };
@@ -297,7 +301,7 @@ const withOthers = () => {
   const mine = mineOnly();
   return {
     issues: [...mine.issues, anyIssue(5, { author: STRANGER, ...old }), anyIssue(6, { author: STRANGER, labels: labels('idea'), ...old }), anyIssue(7, { ...closed, labels: labels('epic'), body: '## Tickets\n- [x] #9', subIssues: { nodes: [{ number: 9, repository: { nameWithOwner: 'o/r' } }] } }), anyIssue(9, closed)],
-    prs: [pull(8, { author: STRANGER, state: 'MERGED', createdAt: daysAgo(100), updatedAt: daysAgo(9), mergedAt: daysAgo(9) })],
+    prs: [...mine.prs, pull(8, { author: STRANGER, state: 'MERGED', createdAt: daysAgo(100), updatedAt: daysAgo(9), mergedAt: daysAgo(9) })],
   };
 };
 
@@ -316,6 +320,10 @@ test('a number, a story, a request, an idea and the setup are the same with work
           await mkdir(dirname(join(dir, 'data', 'p', path)), { recursive: true });
           await writeFile(join(dir, 'data', 'p', path), JSON.stringify(value));
         };
+        await mkdir(join(dir, 'data', 'p', 'briefs'), { recursive: true });
+        await writeFile(join(dir, 'data', 'p', 'briefs', 'invented.md'), '# Invented\n\nStatus: approved\nEpic: #2\n');
+        await mkdir(join(dir, 'data', 'p', 'plans', 'invented'), { recursive: true });
+        await writeFile(join(dir, 'data', 'p', 'plans', 'invented', 'plan.md'), '# Plan\n');
         await mkdir(storiesDir(dir, 'p'), { recursive: true });
         await writeFile(join(storiesDir(dir, 'p'), '1.json'), JSON.stringify(stories));
         await put('requests/1.json', { n: 1, kind: 'change', tab: 'specs', path: 'docs/map.md', title: 'Invented', text: 'Invented', at: daysAgo(20), status: 'pr', pr: 8 });
@@ -329,7 +337,8 @@ test('a number, a story, a request, an idea and the setup are the same with work
     assert.equal(setup.status, 0, setup.stderr);
     const times = JSON.parse(await readFile(join(dir, 'data', 'p', 'numbers', 'tickets', 'pr-8.json'), 'utf8'));
     const story = data.prototypeView.epics[0].stories[0];
-    seen.push({ ideas: data.feedback.items.map((i) => i.number), story: [story.state, story.tickets.map((x) => x.number), story.missing], requests: data.requests.map((r) => [r.state, r.pr]), conflicts: [data.numbers.conflicts.last.why, data.numbers.conflicts.before.why?.kind], times: times.turns.map((x) => x.column), setup: setup.stdout });
+    seen.push({ plans: data.numbers.plans.map((p) => [p.slug, p.conflicts.why?.kind ?? null]), ideas: data.feedback.items.map((i) => i.number), story: [story.state, story.tickets.map((x) => x.number), story.missing], requests: data.requests.map((r) => [r.state, r.pr]), conflicts: [data.numbers.conflicts.last.why, data.numbers.conflicts.before.why?.kind], times: times.turns.map((x) => x.column), setup: setup.stdout });
   }
+  assert.deepEqual(seen[0].plans, [['invented', null]]);
   assert.deepEqual(seen[1], seen[0]);
 });

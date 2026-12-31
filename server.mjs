@@ -34,6 +34,7 @@ import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
 import { compareAll } from './src/compare.mjs';
+import { planNumbers, planTickets } from './src/plan-numbers.mjs';
 import { conflictPeriods, prsForTokens, teamNumbers, ticketsForWaiting, tokenNumbers, waitingPeriods } from './src/team-numbers.mjs';
 import { readCounted } from './src/tokens.mjs';
 import { readRounds } from './src/rounds.mjs';
@@ -318,20 +319,23 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // "The last 14 days" on Team (AB-127). Counted on every reading, so also after midnight. Without any reading of GitHub
   // nothing is known; an older one counts, with the time it was made.
   const rounds = demo ? { byPr: demo.rounds(project.id), notices: [] }
-    : await readRounds(here, project.id, local, prsForTokens(board.cards)).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
+    : await readRounds(here, project.id, local, new Set([...prsForTokens(board.cards), ...planTickets(board.cards, briefs, local.plans).prs])).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
   notices.push(...rounds.notices);
   const unreadableReports = [...Object.keys(local.unreadReports ?? {}), ...(local.unreadableSecurity ?? [])];
   const numbers = project.repo && !gh.data ? null : teamNumbers({ cards: board.cards, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports });
+  // What the numbers of each plan (AB-134) are counted from, once the tokens and the times are read.
+  let ofPlans = null;
   // Where the tokens went (AB-129). Without any reading of GitHub nobody knows the tickets, so it goes along with the numbers.
   if (numbers) {
     const tokens = demo ? demo.tokens(project.id) : { sessions: local.teamSessions, found: local.found, unread: Boolean(local.unreadAt), counted: await readCounted(here, project.id).catch((e) => void notices.push(`The board can’t read the tokens it counted: ${e.message}`)) };
     numbers.tokens = tokenNumbers({ ...tokens, cards: board.cards, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, code: project.code });
     // What work waits on (AB-130), with the times the recorder wrote down.
     const { finished, open } = ticketsForWaiting(board.cards);
-    const times = demo ? demo.turns(project.id, board.cards) : await readTurns(here, project.id, [...finished, ...open].map((t) => t.id));
+    const times = demo ? demo.turns(project.id, board.cards) : await readTurns(here, project.id, [...new Set([...[...finished, ...open].map((t) => t.id), ...planTickets(board.cards, briefs, local.plans).ids])]);
     numbers.waiting = waitingPeriods({ cards: board.cards, ...times, counted: tokens.counted });
     // And which of the finished tickets had a merge conflict (AB-128).
     numbers.conflicts = conflictPeriods({ cards: board.cards, ...times, prs: yours.prs });
+    ofPlans = { tokens, times };
   }
   const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
   // Who works on what (AB-123). Every "at work" on the page counts by this.
@@ -346,6 +350,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The bugs that were found after merging (AB-131). A tester that is off may still have left reports, and they count.
   if (numbers) numbers.bugs = bugsFound({ issues: onInput, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: demo ? roleOn(project, 'tester') : await readSettings(here).then((s) => roleOn(project, 'tester', s), () => roleOn(project, 'tester')), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
+  if (numbers) numbers.plans = planNumbers({ ...ofPlans, cards: board.cards, briefs, plans: local.plans, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, prs: yours.prs, tests: tested.tests.reports, testsUnread: Boolean(tested.tests.unread), saved: local.testPoints, code: project.code });
   // What is clearly better or worse than before (AB-132), from the numbers the rows show.
   if (numbers) numbers.compare = compareAll(numbers);
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).

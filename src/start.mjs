@@ -1,5 +1,5 @@
 // Starting a project from nothing: its first brief, and the steps until there are tickets.
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { addFile, checkFile } from './files.mjs';
 import { readBrief } from '../public/brief.js';
@@ -72,7 +72,7 @@ export async function renameProject(project, name, projects, root) {
   return { ...project, name: clean };
 }
 
-/** data/<project>/plans/<brief>/plan.md -> [{ slug, body, tickets, keys, security, lookback, outcomes, outcomesProblems, outcomesUpdatedAt }]. `keys` are those of its tickets, from their headings. */
+/** data/<project>/plans/<brief>/plan.md -> [{ slug, body, tickets, keys, security, lookback, lookbackAt, outcomes, outcomesProblems, outcomesUpdatedAt }]. `keys` are those of its tickets, from their headings. */
 export async function readPlans(root, id) {
   const dir = join(root, 'data', id, 'plans');
   const out = [];
@@ -86,8 +86,10 @@ export async function readPlans(root, id) {
     const tickets = files.length;
     const security = await readFile(join(dir, slug, 'security.md'), 'utf8').catch(() => null);
     const lookback = await readFile(join(dir, slug, 'lookback.md'), 'utf8').catch(() => null);
+    // When it was written says which look-back session wrote it (AB-134).
+    const lookbackAt = lookback === null ? null : await stat(join(dir, slug, 'lookback.md')).then((s) => s.mtime.toISOString(), () => null);
     const { outcomes, problems: outcomesProblems, updatedAt: outcomesUpdatedAt } = await readOutcomeFile(join(dir, slug), slug);
-    out.push({ slug, body: text, tickets, keys, security, lookback, outcomes, outcomesProblems, outcomesUpdatedAt });
+    out.push({ slug, body: text, tickets, keys, security, lookback, lookbackAt, outcomes, outcomesProblems, outcomesUpdatedAt });
   }
   return out;
 }
