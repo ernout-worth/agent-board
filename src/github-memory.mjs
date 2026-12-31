@@ -7,6 +7,7 @@ import { externalRefs, rememberChecks } from './board.mjs';
 import { readChanged, readCompare, readExternal, readMark, readReleaseReports, readRepo } from './github.mjs';
 import { readFiles, readGitHub } from './project.mjs';
 import { afterAsking, askAgain, reportCompares, reportingEnvironments } from './release-reports.mjs';
+import { pairKey } from './releases.mjs';
 import { readJsonFile, saveJson } from './store.mjs';
 
 export const FULL_EVERY = 24 * 60 * 60_000;
@@ -82,12 +83,18 @@ export function createMemory({ root = null, now = Date.now } = {}) {
     // Without the document, when it could not be read, what was known waits for the next time.
     if (!environments.length) return releases ? null : (before ?? null);
     let known = before;
-    if (askAgain({ known, environments, now: now(), refresh })) {
+    const asking = askAgain({ known, environments, now: now(), refresh });
+    if (asking) {
       known = afterAsking(known, environments.map((e) => e.name), await readReleaseReports(repo, account, environments), now());
     }
-    // A compare never changes and is asked once. One that fails leaves the release without tickets.
+    // A compare never changes and is asked once. One that fails leaves the release without tickets, and is tried again
+    // only when the releases are asked again.
     const compares = {};
-    for (const [name, from, to] of reportCompares(known, environments, prs)) compares[name] = await readCompare(repo, from, to, account).catch(() => null);
+    for (const [name, from, to] of reportCompares(known, environments, prs)) {
+      const pair = pairKey(from, to);
+      const had = before?.compares?.[name];
+      compares[name] = had?.pair === pair && (had.result || !asking) ? had : { pair, result: await readCompare(repo, from, to, account).catch(() => null) };
+    }
     return { ...known, compares };
   }
 

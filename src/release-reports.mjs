@@ -85,14 +85,16 @@ export function releaseOf(deployment, { takes = TAKES, at }) {
   let first = moments.length - 1;
   while (first > 0 && moments[first - 1].meaning === state) first--;
   const words = moments.flatMap((m) => m.words);
-  const began = words.find((w) => meaningOf(w.state) === 'going')?.createdAt ?? null;
+  // With the list full there may be older statuses: then the oldest "going on" read is not known to be the first one.
+  const cut = (deployment.statuses?.nodes?.length ?? 0) >= STATUSES;
+  const began = cut && meaningOf(words[0].state) === 'going' ? null : (words.find((w) => meaningOf(w.state) === 'going')?.createdAt ?? null);
   const lastWord = last?.at ?? deployment.createdAt;
   const took = state === 'done' && began ? Math.round((Date.parse(moments[first].at) - Date.parse(began)) / 60_000) : null;
   return {
     id: deployment.databaseId,
     commit: deployment.commitOid,
     state,
-    since: moments[first]?.at ?? deployment.createdAt,
+    since: (cut && first === 0 ? null : moments[first]?.at) ?? deployment.createdAt,
     lastWord,
     spoke: Boolean(last),
     began,
@@ -211,16 +213,18 @@ function said(rows, env, known, prs) {
 /**
  * The releases for the page with what the project reported: an environment that reports gets `report` (with `along`, the
  * tickets that went along, or null without an earlier release) and `said` on the builds. `rel` is what `withTickets` gave,
- * `known` what was kept with its `compares`. An environment that does not report stays as it is.
+ * `known` what was kept with its `compares`. `unread`: why the last reading of GitHub failed as a whole, when it did, so
+ * the card says that what it shows is old. An environment that does not report stays as it is.
  */
-export function withReports(rel, known, { cards, epics, prs }) {
-  if (!rel?.environments || !known) return rel;
+export function withReports(rel, kept, { cards, epics, prs, unread = null }) {
+  if (!rel?.environments || !kept) return rel;
+  const known = unread ? { ...kept, error: kept.error ?? unread } : kept;
   return {
     ...rel,
     environments: rel.environments.map((env) => {
       const report = environmentReport(env, known, prs);
       if (!report) return env;
-      const along = report.compare ? ticketsAlong(env, known.compares?.[env.name] ?? null, { cards, epics, prs }) : null;
+      const along = report.compare ? ticketsAlong(env, known.compares?.[env.name]?.result ?? null, { cards, epics, prs }) : null;
       return { ...env, rows: said(env.rows, env, known, prs), report: { ...report, along } };
     }),
   };

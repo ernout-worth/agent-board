@@ -303,7 +303,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // The same when only the releases document could not be read.
   const builds = releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withAddresses(withTickets(releases, { cards: board.cards, epics: board.epics, prs }), project.addresses);
   // How far a release is, where the project reports it (AB-312).
-  const reported = withReports(builds, gh.data?.releaseReports, { cards: board.cards, epics: board.epics, prs });
+  const reported = withReports(builds, gh.data?.releaseReports, { cards: board.cards, epics: board.epics, prs, unread: gh.stale ?? gh.error });
   // And what of it was tested, through the commit (AB-165).
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).

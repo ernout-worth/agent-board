@@ -151,6 +151,6 @@ export function demoReleasesData({ repo, hours, issue, pull }) {
     return { databaseId, createdAt: hours(begun), commitOid: at(number), description: null, environment: 'speeltuin', statuses: { nodes: words.toReversed() }, latestStatus: words[1] };
   };
   const known = afterAsking(null, ['speeltuin'], { environments: { speeltuin: [deployment(1, 55, 29.6, 29.5), deployment(2, 61, 0.95, 0.9)] } }, Date.now());
-  const compares = Object.fromEntries(reportCompares(known, reportingEnvironments(rel.environments), prs).map(([name, from, to]) => [name, compare(from, to)]));
+  const compares = Object.fromEntries(reportCompares(known, reportingEnvironments(rel.environments), prs).map(([name, from, to]) => [name, { pair: pairKey(from, to), result: compare(from, to) }]));
   return { releases: attachCompares(rel, got), reports: { ...known, compares }, issues, prs, compare, tested: { walked, third: b3 } };
 }

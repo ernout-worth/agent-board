@@ -1,5 +1,5 @@
 // The tab Releases: what was merged under the path of each environment, which tickets went with it, and the document about releases.
-// It says when something was merged, never that it runs: the board does not see that.
+// It says when something was merged, and never itself that it runs: that stands there only as what the project reports.
 import { esc, markdown } from './markdown.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, partTagsHtml } from './parts.js';
 import { buildWordHtml } from './release-block.js';

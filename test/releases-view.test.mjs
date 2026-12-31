@@ -237,3 +237,17 @@ test('a new state of a release has a line of its own to say, the same state none
   assert.equal(at('going', true).get('sandbox').text, 'sandbox: No word from the project any more.');
   assert.notEqual(at('done').get('sandbox').key, at('done', false, 2).get('sandbox').key);
 });
+
+test('the page of the board carries what the project reported, also after GitHub stopped answering (AB-312)', async (t) => {
+  const releases = '# Releases\n\n## Environments\n- `sandbox`: x\n  - kind: sandbox\n  - path: `a/`\n  - reports: deployments\n';
+  const word = { state: 'SUCCESS', description: null, createdAt: '2026-01-05T11:00:00Z', logUrl: null };
+  const deployed = { databaseId: 1, createdAt: '2026-01-05T11:00:00Z', commitOid: sha('c'), description: null, environment: 'sandbox', statuses: { nodes: [word] }, latestStatus: word };
+  const b = await board(t, { start: { releases, deployments: [deployed] } });
+  const report = async (query) => (await b.get(query)).releases.environments[0].report;
+  const first = await report();
+  assert.deepEqual([first.release.state, first.error], ['done', null]);
+  await b.fake.set({ down: true });
+  const after = await report('?refresh');
+  assert.equal(after.release.state, 'done');
+  assert.ok(after.error, 'the card says that what it shows is old');
+});

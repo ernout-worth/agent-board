@@ -20,8 +20,9 @@ const releaseSaid = new Map();
 function sayReleases(d) {
   const lines = releaseLines(d.releases?.environments);
   const before = releaseSaid.get(d.id);
-  releaseSaid.set(d.id, lines);
-  if (!before) return;
+  // Merged over what was known: a reading without releases does not make every state new again.
+  releaseSaid.set(d.id, new Map([...(before ?? []), ...lines]));
+  if (!before?.size) return;
   const news = [...lines].filter(([name, line]) => before.get(name)?.key !== line.key).map(([, line]) => line.text);
   if (news.length) $('said').textContent = news.join(' ');
 }

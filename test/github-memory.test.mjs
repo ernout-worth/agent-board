@@ -407,3 +407,21 @@ test('an error of the board’s own code is not taken for GitHub that could not 
   const broken = { get name() { throw new TypeError('a mistake of ours'); } };
   await assert.rejects(readReleaseReports('o/r', null, [broken]), TypeError);
 });
+
+test('a compare that fails is tried again with the question about the releases, not at every reading', async (t) => {
+  let time = Date.parse(later(60));
+  const released = (id, commit, at) => ({ ...deployed('sandbox', id, 'SUCCESS', at), commitOid: commit.repeat(40) });
+  const fake = await github(t, { releases: environments(), deployments: [released(1, 'c', later(0)), released(2, 'd', later(1))], failing: 'compare/' });
+  const memory = createMemory({ now: () => time });
+  const compares = async (options) => {
+    time += 1000;
+    await memory.read(project('compares'), options);
+    return (await fake.calls()).filter((c) => c.a.join(' ').includes('compare/')).length;
+  };
+  assert.equal(await compares(), 1);
+  assert.equal(await compares(), 1);
+  assert.equal(await compares({ refresh: true }), 2);
+  await fake.set({ failing: '' });
+  assert.equal(await compares({ refresh: true }), 3);
+  assert.equal(await compares({ refresh: true }), 3, 'once it answered, it is kept');
+});

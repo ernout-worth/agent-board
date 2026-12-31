@@ -277,7 +277,7 @@ const reported = (deployments, compares, prs = [merged(7, sha('b')), merged(9, s
 const done = (id, at, commit) => deployment(id, at, commit, [status('SUCCESS', at)]);
 
 test('the tickets that went along are those of the commits between the two releases, and the merge of a build counts as its build', () => {
-  const [env, production] = reported([done(1, time(3, 7), sha('1')), done(2, time(5, 7), sha('2'))], { sandbox: { status: 'ahead', total: 1, shas: [sha('b')] } });
+  const [env, production] = reported([done(1, time(3, 7), sha('1')), done(2, time(5, 7), sha('2'))], { sandbox: { result: { status: 'ahead', total: 1, shas: [sha('b')] } } });
   assert.deepEqual(env.report.compare, [sha('1'), sha('b')], 'without a Built from on the first, its own commit');
   assert.deepEqual(env.report.along.withoutLines.flatMap((g) => g.tickets.map((t) => t.number)), [70], 'the build itself is no ticket');
   assert.equal(env.report.commit, sha('b'));
@@ -288,18 +288,38 @@ test('the tickets that went along are those of the commits between the two relea
 test('back to an older commit, a compare that failed and no earlier release are said', () => {
   const both = [done(1, time(3, 7), sha('2')), done(2, time(5, 7), sha('1'))];
   const block = (env) => releaseBlockHtml(env.report, { now: ms(5, 8), ticketLink });
-  assert.match(block(reported(both, { sandbox: { status: 'behind', total: 0, shas: [] } })[0]), /It went back to an earlier commit than the last release that was done, so no new ticket goes with it\./);
-  assert.match(block(reported(both, { sandbox: null })[0]), /GitHub could not say which tickets went along\./);
+  assert.match(block(reported(both, { sandbox: { result: { status: 'behind', total: 0, shas: [] } } })[0]), /It went back to an earlier commit than the last release that was done, so no new ticket goes with it\./);
+  assert.match(block(reported(both, { sandbox: { result: null } })[0]), /GitHub could not say which tickets went along\./);
   assert.match(block(reported([done(2, time(5, 7), sha('1'))], {})[0]), /Which tickets went along is not known/);
 });
 
 test('a build gets the word only of a release of exactly that build, a build in steps on its newest row', () => {
   const [env] = reported([done(1, time(3, 7), sha('1')), deployment(2, time(5, 7), sha('2'), [status('FAILURE', time(5, 7))])], {});
   assert.deepEqual(env.rows.map((r) => r.said?.state), ['failed', undefined, 'done']);
+  // Released twice: the newest release has the word.
+  assert.deepEqual(reported([done(1, time(3, 7), sha('2')), deployment(2, time(5, 7), sha('2'), [status('FAILURE', time(5, 7))])], {})[0].rows.map((r) => r.said?.state), ['failed', undefined, undefined]);
   // Released from the commit the build was made from: the row of the build, never the change.
   assert.deepEqual(reported([done(1, time(5, 7), sha('b'))], {})[0].rows.map((r) => r.said?.state), ['done', undefined, undefined]);
   const steps = [{ kind: 'build', commit: sha('2'), built: sha('b'), prs: [] }, { kind: 'build', commit: sha('3'), built: sha('b'), prs: [] }];
   const known = { ...afterAsking(null, ['sandbox'], { environments: { sandbox: [done(1, time(5, 7), sha('b'))] } }, ms(5, 8)) };
   const out = withReports({ environments: [{ ...sandbox, rows: steps }] }, known, { cards, epics: [], prs: [] });
   assert.deepEqual(out.environments[0].rows.map((r) => Boolean(r.said)), [true, false]);
+});
+
+test('with more statuses than are read, when it began is not known', () => {
+  const going = Array.from({ length: 9 }, (_, i) => status('IN_PROGRESS', time(5, 7, 20 - i)));
+  const full = releaseOf(deployment(1, time(5, 7), NEW, [status('SUCCESS', time(5, 7, 21)), ...going]), { at: ms(5, 8) });
+  assert.deepEqual([full.began, full.tookMinutes], [null, null]);
+  const still = releaseOf(deployment(1, time(5, 7), NEW, [status('IN_PROGRESS', time(5, 7, 21)), ...going]), { at: ms(5, 7, 22) });
+  assert.equal(still.since, time(5, 7), 'since the release was made, not since the oldest word that was read');
+  // Ten that start before it went on: the first "going on" is there.
+  const known = releaseOf(deployment(1, time(5, 7), NEW, [status('SUCCESS', time(5, 7, 21)), ...going.slice(0, 8), status('PENDING', time(5, 7, 1))]), { at: ms(5, 8) });
+  assert.equal(known.began, time(5, 7, 13));
+});
+
+test('when GitHub could not be read at all, the card says that what stands there is old', () => {
+  const known = afterAsking(null, ['sandbox'], { environments: { sandbox: [done(1, time(5, 7), sha('1'))] } }, ms(5, 8));
+  const of = (unread) => releaseBlockHtml(withReports({ environments: [{ ...sandbox, rows: [] }] }, known, { cards, epics: [], prs: [], unread }).environments[0].report, { now: ms(5, 9), ticketLink });
+  assert.match(of('No network.'), /GitHub could not say how the release is now\. What stands here was read today at 08:00\./);
+  assert.doesNotMatch(of(null), /could not/);
 });

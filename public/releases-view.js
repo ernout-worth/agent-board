@@ -1,5 +1,5 @@
 // The card of one environment on Releases: the latest build that was merged, what is merged and in no build yet, and what you can click through.
-// Text in, text out. It says when something was merged, never that it runs: the board does not see that. An address is only a link you click.
+// Text in, text out. It says when something was merged, and never itself that it runs: that stands there only as what the project reports. An address is only a link you click.
 import { esc, safeUrl } from './markdown.js';
 import { markHtml } from './marks.js';
 import { href } from './shared.js';
