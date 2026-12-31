@@ -22,7 +22,7 @@ const shop = { id: 'shop', name: 'Shop', repo: 'example/shop', prototype: 'proto
  * A board with a project that has a prototype and one that has none, on a GitHub that answers with `issues` and `prs`,
  * or not at all. `saved` is what an earlier run of the board kept, `gh` takes the place of the stand-in.
  */
-async function board(t, { issues = [], prs = [], broken = false, saved = null, gh = null, before = null } = {}) {
+async function board(t, { issues = [], prs = [], broken = false, saved = null, gh = null, before = null, args = undefined } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'prototype-server-'));
   t.after(() => removeTempDir(root));
   for (const part of ['server.mjs', 'src', 'public', 'team', 'package.json', 'test']) await cp(join(here, part), join(root, part), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
@@ -41,7 +41,7 @@ async function board(t, { issues = [], prs = [], broken = false, saved = null, g
   if (broken) await fail();
   if (gh) await standIn(gh);
   const more = before ? await before(root, fake.bin) : {};
-  const { server, port } = await startServer({ cwd: root, env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root, AGENT_BOARD_SESSIONS: join(root, 'no-sessions'), ...more } });
+  const { server, port } = await startServer({ args, cwd: root, env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root, AGENT_BOARD_SESSIONS: join(root, 'no-sessions'), ...more } });
   t.after(() => server.kill());
   const read = async (id) => (await fetch(`http://127.0.0.1:${port}/api/projects/${id}`)).json();
   return Object.assign(read, { fail });
@@ -118,4 +118,12 @@ test('the page gets what changed in Git since the stories, asked once and only f
   assert.ok(asked > 0);
   await read('shop');
   assert.equal(await calls(), asked);
+});
+
+test('the demo brings its own change and starts no Git for it (AB-117)', { skip: process.platform === 'win32' && 'the stand-in for git is a shell script' }, async (t) => {
+  let root;
+  const read = await board(t, { args: ['server.mjs', '--demo'], before: (dir, bin) => inGit((root = dir), bin) });
+  const { change } = (await read('demo')).prototypeView;
+  assert.deepEqual([change.compared, change.branch], [true, 'main']);
+  assert.equal(await readFile(join(root, 'git-calls'), 'utf8').then((x) => x.split('\n').filter((line) => /status|diff-tree|--show-prefix/.test(line)).length, () => 0), 0);
 });

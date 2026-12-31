@@ -162,7 +162,7 @@ const commitHtml = (commit) => `<code>${esc(commit.slice(0, 7))}</code>`;
 const cannot = (head, more) => `<div class="pt-cant"><p><strong>${head}</strong> ${more}</p></div>`;
 
 /** The notice that the prototype changed, or why the board can't know. Grey: nothing waits for the user (AB-117). */
-function changeHtml(view) {
+function changeHtml(view, folds) {
   const c = view.change;
   if (!c) return '';
   if (!c.compared) {
@@ -181,7 +181,7 @@ function changeHtml(view) {
   const on = ({ commit, at }) => `commit ${commitHtml(commit)} of ${day(at) === day(new Date().toISOString()) ? 'today' : esc(day(at))}`;
   const rows = c.files.map((f) => `<li><code>${esc(f.path)}</code>: ${esc([both(f.stories), f.shared ? 'shared' : ''].filter(Boolean).join(', ') || 'new')}</li>`).join('');
   const more = c.more ? `<p class="muted">And ${c.more} more.</p>` : '';
-  const compared = `<details><summary>What the board compared</summary><p class="muted">The prototype on this computer, ${c.branch ? `branch <code>${esc(c.branch)}</code>` : 'no branch'}, ${on(c.to)}, with ${on(c.from)}.</p><ul>${rows}</ul>${more}</details>`;
+  const compared = `<details data-fold-id="prototype/compared"${folds['prototype/compared'] ? ' open' : ''}><summary>What the board compared</summary><p class="muted">The prototype on this computer, ${c.branch ? `branch <code>${esc(c.branch)}</code>` : 'no branch'}, ${on(c.to)}, with ${on(c.from)}.</p><ul>${rows}</ul>${more}</details>`;
   return `<section class="pt-note" aria-label="The prototype changed"><h2>The prototype changed since these stories were written</h2>${said ? `<p>${esc(said)}</p>` : ''}<p class="muted">The lead can have the stories updated.</p>${compared}</section>${dirty}`;
 }
 
@@ -243,5 +243,5 @@ export function prototypeHtml(d, r, { folds = {}, part = '', show = 'all' } = {}
   }
   const broken = view.note ? notice('The newest version of the stories can’t be read.', `${esc(view.note)} Tell the lead; the architect repairs it.`) : '';
   const unread = view.unread ? notice('The board could not read GitHub.', 'So it doesn’t know which stories are built, and gives no number. You can read the stories.') : '';
-  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${changeHtml(view)}${mainHtml(d, view, { folds, part, show })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
+  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${changeHtml(view, folds)}${mainHtml(d, view, { folds, part, show })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
 }

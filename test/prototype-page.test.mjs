@@ -270,7 +270,7 @@ const homeOf = (change) => prototypeLineHtml(project(view({ change })));
 
 test('a change stands above the number, with the stories it touches and what the board compared', () => {
   const html = withChange(two);
-  assert.match(html, /<section class="pt-note" aria-label="The prototype changed"><h2>The prototype changed since these stories were written<\/h2><p>Two stories may no longer say what it does: P1 and P4\. One new file belongs to no story yet\.<\/p><p class="muted">The lead can have the stories updated\.<\/p><details><summary>What the board compared<\/summary>/);
+  assert.match(html, /<section class="pt-note" aria-label="The prototype changed"><h2>The prototype changed since these stories were written<\/h2><p>Two stories may no longer say what it does: P1 and P4\. One new file belongs to no story yet\.<\/p><p class="muted">The lead can have the stories updated\.<\/p><details data-fold-id="prototype\/compared"><summary>What the board compared<\/summary>/);
   assert.ok(html.indexOf('pt-note') < html.indexOf('pt-total"><div class="pt-far"'));
   assert.match(html, /<p class="muted">The prototype on this computer, branch <code>main<\/code>, commit <code>9e27b40<\/code> of today, with commit <code>4c81d0e<\/code> of 21 Dec 2026\.<\/p>/);
   assert.match(html, /<ul><li><code>prototype\/a\.html<\/code>: P1 and P4<\/li><li><code>prototype\/new\.html<\/code>: new<\/li><\/ul><\/details>/);
@@ -342,4 +342,11 @@ test('the demo has a prototype in which two stories are touched and one file is 
   const found = demoProject().prototype('demo');
   const shown = prototypeView(found, {});
   assert.deepEqual([shown.change.stories, shown.change.added], [['P2', 'P6'], 1]);
+});
+
+test('what the board compared stays open when it was open, and a branch name is only text', () => {
+  assert.match(withChange(two), /<details data-fold-id="prototype\/compared"><summary>What the board compared/);
+  assert.match(draw(view({ change: two }), {}, { folds: { 'prototype/compared': true } }), /<details data-fold-id="prototype\/compared" open><summary>What the board compared/);
+  const html = withChange({ ...two, branch: '<b>x' });
+  assert.ok(html.includes('branch <code>&lt;b&gt;x</code>') && !html.includes('<b>x'));
 });

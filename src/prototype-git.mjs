@@ -41,7 +41,8 @@ const git = async (dir, args, settings = []) => (await run('git', [...SAFE, ...a
 /**
  * What is not committed in `folder`, as `git status` says it. This is the one call that reads the files themselves, and
  * for that Git runs the filters of the settings: each is set to nothing here. A submodule is not entered, as Git would
- * start itself there with the submodule's own settings.
+ * start itself there with the submodule's own settings: `dirty` looks only at which commit it stands on and at whether
+ * it was added, which needs no Git in there.
  */
 async function uncommitted(dir, folder) {
   const names = await git(dir, ['config', '--null', '--name-only', '--get-regexp', '^filter\\.']).catch((e) => {
@@ -50,7 +51,7 @@ async function uncommitted(dir, folder) {
   });
   const drivers = new Set(names.split('\0').filter(Boolean).map((name) => name.slice(0, name.lastIndexOf('.'))));
   const off = [...drivers].flatMap((driver) => [[`${driver}.clean`, ''], [`${driver}.smudge`, ''], [`${driver}.process`, ''], [`${driver}.required`, 'false']]);
-  const out = await git(dir, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=normal', '--ignore-submodules=all', '--', folder], off);
+  const out = await git(dir, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=normal', '--ignore-submodules=dirty', '--', folder], off);
   return out !== '';
 }
 

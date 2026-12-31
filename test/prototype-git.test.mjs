@@ -209,7 +209,8 @@ test('a signature is not checked, so no program for it is started', unix, async 
   const { script, started } = await trap(t);
   const gpg = await script('gpg', `case "$*" in *--verify*) exit 0;; esac\ncat > /dev/null\nprintf -- '-----BEGIN PGP SIGNATURE-----\\n\\nx\\n-----END PGP SIGNATURE-----\\n'\necho '[GNUPG:] SIG_CREATED ' >&2`);
   git(p.dir, 'config', 'gpg.program', gpg);
-  git(p.dir, 'commit', '--quiet', '--allow-empty', '-S', '-m', 'signed');
+  await write(p.dir, 'proto/list.js', 'signed\n');
+  git(p.dir, 'commit', '--quiet', '-S', '-am', 'signed');
   git(p.dir, 'config', 'log.showSignature', 'true');
   const before = (await started()).length;
   const commit = git(p.dir, 'rev-parse', 'HEAD');
@@ -373,4 +374,29 @@ test('a Git error after the first questions is "does not know", never "not chang
   await writeFile(join(p.dir, '.git', 'index'), 'not an index');
   const found = await compare(p);
   assert.deepEqual([found.compared, found.why, found.changed], [false, 'git', undefined]);
+});
+
+test('a Git project added inside the folder and not committed yet is not entered, and counts as not committed', unix, async (t) => {
+  const p = await project(t);
+  const { script, started } = await trap(t);
+  const inner = join(p.dir, 'proto/inner');
+  await write(inner, 'part.js');
+  git(inner, 'init', '--quiet');
+  await write(inner, '.gitattributes', '*.js filter=theirs\n');
+  commitAll(inner);
+  git(p.dir, 'add', 'proto/inner');
+  git(inner, 'config', 'filter.theirs.clean', await script('inner'));
+  git(inner, 'config', 'core.fsmonitor', await script('inner-fsmonitor', 'exit 1'));
+  // The same size and another time: Git would have to run the filter to know whether it changed.
+  await write(inner, 'part.js', 'PART.JS\n');
+  await utimes(join(inner, 'part.js'), new Date(0), new Date(0));
+  const found = await compare(p);
+  assert.deepEqual([found.compared, found.changed, found.dirty], [true, [], true]);
+  assert.equal((await lastCommitOf(p.dir, 'proto')).dirty, true);
+  assert.deepEqual(await started(), []);
+});
+
+test('a comparison that fails in an unexpected way is "does not know", and no page fails on it', async () => {
+  const look = comparedAtMost(60, { compare: async () => { throw new Error('invented'); } });
+  assert.deepEqual(await look({ id: 'shop', dir: '/invented/shop', prototype: 'proto' }, 'a'), { compared: false, why: 'git' });
 });
