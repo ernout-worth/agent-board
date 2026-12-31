@@ -155,5 +155,8 @@ test('the server hands the page the bugs: of the app only for a private reposito
     assert.deepEqual([bugs.app, bugs.unreadDropped], [isPrivate ? 'yes' : 'public', true]);
     assert.deepEqual(bugs.last.list.map((x) => x.from).sort(), isPrivate ? ['app', 'tester'] : ['tester']);
     assert.equal(JSON.stringify(bugs).includes('A report of the app'), isPrivate);
+    // A settings file that can’t be read takes nothing with it.
+    await writeFile(join(b.dir, 'team', 'settings.json'), '{"half');
+    assert.equal((await b.get('?refresh')).numbers.bugs.tester, true);
   }
 });

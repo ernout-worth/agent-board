@@ -30,7 +30,9 @@ function nowText(bugs) {
   if (list.length) return `${atLeast ? 'At least ' : ''}${list.length} found after merging.${bugs.unreadReports ? ' A test report can’t be read, so there may be more.' : ''}`;
   if (bugs.unreadReports) return 'None seen, but a test report can’t be read, so there may be some.';
   if (atLeast) return 'None seen, but the board can’t tell yet.';
-  return looked(bugs, bugs.last) ? 'None reported.' : 'Nobody looked: no test report is of these days, and nobody reports bugs from the app.';
+  if (looked(bugs, bugs.last)) return 'None reported.';
+  // Of a public repository the board doesn't know whether anyone reports from the app.
+  return `Nobody looked: no test report is of these days${bugs.app === 'public' ? '.' : ', and nobody reports bugs from the app.'}`;
 }
 
 function beforeText(bugs) {

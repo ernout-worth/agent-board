@@ -335,7 +335,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // And what of it was tested, through the commit (AB-165).
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The bugs that were found after merging (AB-131). A tester that is off may still have left reports, and they count.
-  if (numbers) numbers.bugs = bugsFound({ issues, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: roleOn(project, 'tester', demo ? undefined : await readSettings(here)), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
+  if (numbers) numbers.bugs = bugsFound({ issues, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: demo ? roleOn(project, 'tester') : await readSettings(here).then((s) => roleOn(project, 'tester', s), () => roleOn(project, 'tester')), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
   notices.push(...fromTests.problems);

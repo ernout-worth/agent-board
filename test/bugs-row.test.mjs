@@ -42,6 +42,7 @@ test('nothing tested is not "none found", and a public repository, an unread Git
   assert.match(words(row(nobody)), /Nobody looked: .* Before: nobody looked\./);
   assert.match(words(row({ ...nobody, you: true })), /None reported\. Before: none reported\./);
   assert.match(words(row({ app: 'public' })), /Reports from the app are not counted/);
+  assert.match(words(row({ ...nobody, app: 'public' })), /Nobody looked: no test report is of these days\. Before: nobody looked\./);
   assert.match(words(row({ state: 'not-measured', app: 'public', tester: false })), /Not measured: this project has no tester\. Reports from the app are not counted/);
   assert.match(words(row({ state: 'unknown', app: 'unknown' })), /Not known\. GitHub has not been read yet\./);
   assert.match(words(row({ app: 'unknown', last: period({ atLeast: true }) })), /None seen, but the board can’t tell yet\..*Reports from the app are not known yet\./);
