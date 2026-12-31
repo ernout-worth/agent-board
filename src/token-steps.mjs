@@ -47,11 +47,12 @@ export function firstReport(card, byPr = {}) {
     const { reports = [], security = [], fixes = [], request = null, broken = false } = byPr[pr] ?? {};
     const asked = [...fixes, request].filter(asksRepair);
     const all = [...reports, ...security];
-    const times = [...all.map((r) => time(r?.createdAt)), ...asked.map((f) => time(f.requestedAt))].filter((t) => t !== null);
+    const found = [...all.map((r) => time(r?.createdAt)), ...asked.map((f) => time(f.requestedAt))];
+    const times = found.filter((t) => t !== null);
     if (times.length) at = Math.min(at ?? Infinity, ...times);
     // The oldest one that is left names something that is solved already, so there was one before it.
     const later = [reports[0], security[0]].some((r) => list(r?.findings).some((f) => f?.status === 'resolved'));
-    if (broken || later || asksRepair(request) || fixes.some((f) => f?.late) || (asked.length && !all.length) || (all.length && !times.length)) sure = false;
+    if (broken || later || asksRepair(request) || fixes.some((f) => f?.late) || (asked.length && !all.length) || found.includes(null)) sure = false;
   }
   return { at, sure };
 }
@@ -110,16 +111,16 @@ const middle = (numbers) => {
 };
 
 /**
- * The ticket that took far more than the others, or null. `rows` are the tickets of the last period, the most first, and
- * `doubt` the new tokens of that period that can be of another ticket than where they count.
+ * The ticket that took far more than the others, or null. `rows` are the tickets of the last period, the most first, also those
+ * of which nothing was counted and something is missing. `doubt` is how many new tokens of that period can be of another ticket
+ * than where they count.
  */
 function standsOut(rows, finished, cards, byPr, doubt) {
-  const known = rows.filter((r) => !r.unsure);
-  const [top] = known;
-  // One that took nothing here, or of which something is missing, would make the middle one too low.
-  const compare = known.filter((r) => finished.has(r.id) && !r.atLeast);
-  // With all that is in doubt the middle one can be that much higher, and not more.
-  if (!top || compare.length < ENOUGH || top.fresh < TIMES * (middle(compare.map((r) => r.fresh)) + doubt)) return null;
+  const top = rows.find((r) => !r.unsure);
+  const compare = rows.filter((r) => finished.has(r.id));
+  if (!top || compare.filter((r) => !r.unsure && !r.atLeast).length < ENOUGH) return null;
+  // One of which something is missing can have been the largest. What is in doubt can lift the middle one by that much, and not more.
+  if (top.fresh < TIMES * (middle(compare.map((r) => (r.atLeast ? Infinity : r.fresh))) + doubt)) return null;
   const found = prsOf(cards.find((c) => c.id === top.id)).map((pr) => roundsOf(pr, byPr));
   return {
     id: top.id,
@@ -151,6 +152,7 @@ export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods,
   const total = cells();
   const tickets = new Map(); // card id -> { all, repair }
   const several = cell();
+  let unplaced = 0; // new tokens of coders in the last period that are building or repair, and nobody can say which
 
   for (const s of sessions) {
     const tens = Object.entries(s.tens ?? {}).map(([at, [fresh, memory]]) => ({ at: Date.parse(at), fresh, memory }));
@@ -191,6 +193,7 @@ export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods,
               c[work.doubt].add(s.id);
             }
           }
+          if (name === 'last' && step === 'other' && work.role === 'coder') unplaced += lost ? Infinity : work.doubt ? 0 : fresh;
           if (ticket && step === 'repair') ticket.repair += fresh;
           if (!sure && step === 'build' && fresh + memory > 0) for (const c of [rows.build[name], rows.repair[name]]) c.split.add(s.id);
         }
@@ -211,7 +214,7 @@ export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods,
   });
   // What is in doubt can be of any step or ticket, also what stands under "other".
   const doubt = total.last.doubt + rows.other.last.doubt;
-  const most = all.filter((r) => r.fresh > 0).sort((a, b) => b.fresh - a.fresh);
+  const ranked = all.filter((r) => r.fresh > 0 || r.atLeast).sort((a, b) => b.fresh - a.fresh);
   return {
     counting,
     steps,
@@ -221,7 +224,7 @@ export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods,
     }),
     lead: both(rows.lead),
     other: both(rows.other),
-    most: first.last.fresh > second.last.fresh ? { step: first.step, sure: steps.every((r) => r === first || (!r.last.atLeast && first.last.fresh - first.last.doubt > r.last.fresh - r.last.doubt + doubt)) } : null,
-    tickets: { list: most.slice(0, MOST), several: said(several), atLeast: all.some((r) => r.atLeast), standsOut: standsOut(most, new Set(finished), cards, byPr, doubt) },
+    most: first.last.fresh > second.last.fresh ? { step: first.step, sure: steps.every((r) => r === first || (!r.last.atLeast && first.last.fresh - first.last.doubt > r.last.fresh - r.last.doubt + doubt + unplaced)) } : null,
+    tickets: { list: ranked.filter((r) => r.fresh > 0).slice(0, MOST), several: said(several), atLeast: all.some((r) => r.atLeast), standsOut: standsOut(ranked, new Set(finished), cards, byPr, doubt) },
   };
 }

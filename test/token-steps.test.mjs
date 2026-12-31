@@ -83,6 +83,9 @@ test('the first report is the oldest thing that is left, of any pull request of 
   };
   for (const [name, [rounds, at]] of Object.entries(lost)) assert.deepEqual(first({ 101: rounds }), { at: day(at), sure: false }, name);
   assert.deepEqual(first({ 101: { reports: [report(5, { createdAt: 'yesterday' })] } }), { at: null, sure: false });
+  // One of them has no time that can be read: it can be the first.
+  assert.deepEqual(first({ 101: { reports: [report(5, { createdAt: 'yesterday' }), report(6)] } }), { at: day(6), sure: false });
+  assert.equal(first({ 101: { reports: [report(6)], security: [report(5, { createdAt: undefined })] } }).sure, false);
   // A later report that solves something says nothing about before.
   assert.equal(first({ 101: { reports: [report(5), report(6, { findings: [{ title: 'x', status: 'resolved' }] })] } }).sure, true);
 });
@@ -333,6 +336,16 @@ test('the step that takes the most is sure only when what is in doubt can not ch
   // What is in doubt at the second one counts there already, and not twice.
   const some = inTurn([['architect', 'plan', { mark: 'x' }, 15]], [[14, 30], [16, 50]]);
   assert.deepEqual(count([coder(['LS-1'], [[15, 100]]), some], { cards }).most, { step: 'build', sure: true });
+  // Between two first reports, or on a ticket that is not on the board: that is building or repair, and nobody can say which.
+  const between = { cards: [card(1), card(2)], byPr: { 101: reviewed(16), 102: reviewed(18) } };
+  const review = session('reviewer', 'review', { pr: 1 }, [[15, 50]]);
+  assert.deepEqual(count([coder(['LS-1', 'LS-2'], [[15, 40], [17, 10]]), review], between).most, { step: 'review', sure: false });
+  assert.deepEqual(count([coder(['LS-1', 'LS-2'], [[15, 40], [17, 9]]), review], between).most, { step: 'review', sure: true });
+  assert.equal(count([coder(['LS-404'], [[15, 50]]), review]).most.sure, false);
+  assert.equal(count([coder(['LS-404'], [], { gone: true }), review]).most.sure, false, 'nobody knows how much that was');
+  assert.equal(count([session('tester', 'test', { mark: 'x' }, [[15, 1000]]), coder(['LS-404'], [[2, 1000]]), review]).most.sure, true, 'a test is no step, and the period before does not count');
+  const early = inTurn([['coder', 'ticket', { keys: ['LS-404'] }, 15]], [[14, 49]]);
+  assert.equal(count([early, review]).most.sure, true, 'in doubt already, so not twice');
   // In doubt under "other": that can be planning too.
   const other = inTurn([['tester', 'test', { mark: 'x' }, 15]], [[14, 30]]);
   assert.deepEqual([count([coder(['LS-1'], [[15, 100]]), other, plan(69)], { cards }).most.sure, count([coder(['LS-1'], [[15, 100]]), other, plan(70)], { cards }).most.sure], [true, false]);
@@ -351,6 +364,24 @@ test('a ticket in doubt does not stand out and is not compared with, and what is
   // 60 of 100 is repair, and 20 more building would leave it at exactly half.
   const most = (repair) => count([...five, early(6, 20), coder(['LS-7'], [[15, 100 - repair], [18, repair]])], { cards, byPr: { 107: reviewed(17) }, finished: cards.map((c) => c.id) }).tickets.standsOut.mostRepair;
   assert.deepEqual([most(60), most(61)], [false, true]);
+});
+
+test('finished tickets that are not certain still say how high the middle one is', () => {
+  const cards = Array.from({ length: 12 }, (_, i) => card(i + 1));
+  const out = (sessions) => count(sessions, { cards, finished: cards.map((c) => c.id) }).tickets.standsOut?.id;
+  const five = [1, 2, 3, 4, 5].map((n) => coder([`LS-${n}`], [[15, 10]]));
+  const six = (make) => [6, 7, 8, 9, 10, 11].map(make);
+  const big = coder(['LS-12'], [[15, 50]]);
+  assert.equal(out([...five, big]), 'c12');
+  // As much as the others, only not certain: then nothing stands out.
+  assert.equal(out([...five, ...six((n) => coder([`LS-${n}`], [[15, 100]], { broken: 1 }))]), undefined);
+  assert.equal(out([...five, big, ...six((n) => inTurn([[...ticket(n), 15]], [[14, 1], [16, 99]]))]), undefined);
+  // In doubt and small: that lifts nothing.
+  assert.equal(out([...five, big, ...six((n) => inTurn([[...ticket(n), 15]], [[14, 1], [16, 4]]))]), 'c12');
+  // Of these nothing was counted: each can have been the most.
+  assert.equal(out([...five, big, ...six((n) => coder([`LS-${n}`], [], { gone: true }))]), undefined);
+  // One that is missing something can not lift the middle one that far.
+  assert.equal(out([...five, big, coder(['LS-6'], [], { gone: true })]), 'c12');
 });
 
 test('the first days: a file from before the board kept the times counts whole and is in doubt', () => {
