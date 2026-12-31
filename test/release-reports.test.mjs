@@ -333,3 +333,44 @@ test('the word on a build says "no word" and "not known" as the card does, and p
   const [env] = withReports({ environments: [{ ...sandbox, rows: [] }] }, { ...known, compares }, { cards, epics: [], prs: [{ ...merged(5, sha('2')), closes: [] }] }).environments;
   assert.match(releaseBlockHtml(env.report, { now: ms(5, 8), ticketLink }), /1 pull request without a ticket went along\./);
 });
+
+test('ten words that are all INACTIVE are "not known", as nine are', () => {
+  const inactive = (n) => Array.from({ length: n }, (_, i) => status('INACTIVE', time(5, 7, i)));
+  for (const n of [9, 10]) {
+    const release = releaseOf(deployment(1, time(5, 7), NEW, inactive(n), { latestStatus: inactive(n)[0] }), { at: ms(5, 8) });
+    assert.deepEqual([release.state, release.began, release.since], ['unknown', null, time(5, 7)], String(n));
+  }
+});
+
+test('of two releases made in the same second the one with the higher id counts, in either order', () => {
+  const failed = deployment(2, time(5, 7), NEW, [status('FAILURE', time(5, 7, 1))]);
+  const succeeded = deployment(1, time(5, 7), OLD, [status('SUCCESS', time(5, 7, 1))]);
+  for (const list of [[succeeded, failed], [failed, succeeded]]) {
+    assert.equal(currentRelease(list), failed);
+    assert.equal(doneBefore(list, failed), succeeded);
+  }
+});
+
+test('quiet counts from the last word, not from when it began', () => {
+  const still = deployment(1, time(5, 7), NEW, [status('IN_PROGRESS', time(5, 7, 1)), status('IN_PROGRESS', time(5, 7, 25))]);
+  assert.equal(releaseOf(still, { takes: 30, at: ms(5, 7, 40) }).quiet, false);
+  assert.equal(releaseOf(still, { takes: 30, at: ms(5, 7, 56) }).quiet, true);
+});
+
+test('the time of the environment itself decides how often GitHub is asked', () => {
+  const going = deployment(1, time(5, 7), NEW, [status('IN_PROGRESS', time(5, 7))]);
+  for (const [takes, readAt, asked] of [[60, ms(5, 7, 59), true], [60, ms(5, 8, 1), false], [5, ms(5, 7, 4), true], [5, ms(5, 7, 6), false]]) {
+    const known = afterAsking(null, ['sandbox'], { environments: { sandbox: [going] } }, readAt);
+    assert.equal(askAgain({ known, environments: [{ ...sandbox, takes }], now: readAt + 1000 }), asked, `${takes} minutes, read ${new Date(readAt).toISOString()}`);
+  }
+});
+
+test('more than was read, pull requests without a ticket, no word at all, less than a minute and the year are said', () => {
+  const known = afterAsking(null, ['sandbox'], { environments: { sandbox: [done(1, time(3, 7), sha('1')), done(2, time(5, 7), sha('2'))] } }, ms(5, 8));
+  const compares = { sandbox: { result: { status: 'ahead', total: 2000, shas: [sha('b'), sha('c')] } } };
+  const [env] = withReports({ environments: [{ ...sandbox, rows: [] }] }, { ...known, compares }, { cards, epics: [], prs: [merged(7, sha('b')), { ...merged(8, sha('c')), closes: [] }] }).environments;
+  assert.match(releaseBlockHtml(env.report, { now: ms(5, 8), ticketLink }), /1 ticket went along, and 1 pull request without a ticket\. The first 1000 commits were read; there are more\./);
+  assert.match(shown([], { now: ms(5, 9) }), /No word since 07:00 The project made this release at 07:00 and said nothing after that, 2 hours ago\./);
+  assert.match(shown([status('IN_PROGRESS', time(5, 7)), status('SUCCESS', new Date(2026, 2, 5, 7, 0, 20).toISOString())]), /took less than a minute/);
+  assert.equal(timeWords(new Date(2025, 11, 30, 7, 6).toISOString(), ms(5, 8)), '30 Dec 2025 07:06');
+});

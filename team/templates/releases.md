@@ -22,7 +22,7 @@
 ## How it reports
 <!-- Only with `reports: deployments`. In a public repository a deployment and its description are public: no secret, no address, no name of a machine. -->
 For each release: make the deployment on GitHub first, before the project's own checks, then say `in_progress`, and at the end `success` or `failure`, also when the script breaks off. Two ways:
-- A job of GitHub Actions with `environment: <name>` does all of it by itself.
+- A job of GitHub Actions with `environment: <name>` does all of it by itself. Each job that names the environment makes a deployment of its own, and the board shows the newest one: let only one job per release name it, the one whose end says whether the release worked. Other jobs (a check before it, a test after it) leave `environment` out or use a script.
 - A script does it with `gh api`. Make the deployment with `"auto_merge": false` (by default GitHub merges the main branch into the commit). GitHub refuses a deployment while a check on the commit fails or runs; `"required_contexts": []` leaves that to the project's own checks.
 
   ```bash

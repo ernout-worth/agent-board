@@ -2,6 +2,7 @@
 // with an invented project.
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createMemory, FULL_EVERY, REFRESH_GAP } from '../src/github-memory.mjs';
@@ -424,4 +425,40 @@ test('a compare that fails is tried again with the question about the releases, 
   await fake.set({ failing: '' });
   assert.equal(await compares({ refresh: true }), 3);
   assert.equal(await compares({ refresh: true }), 3, 'once it answered, it is kept');
+});
+
+test('after a restart what was known is still there: kept when the question fails, and a done release is not asked again at once', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'releases-'));
+  t.after(() => removeTempDir(root));
+  let time = Date.parse(later(60));
+  const fake = await github(t, { releases: environments(), deployments: [deployed('sandbox', 1, 'SUCCESS', later(0))] });
+  const restarted = () => createMemory({ root, now: () => time });
+  const first = await restarted().read(project('restart'));
+  time += 1000;
+  await restarted().read(project('restart'));
+  assert.equal((await questions(fake)).length, 1, 'done: once in ten minutes, also after a restart');
+  await fake.set({ failing: 'deployments(' });
+  time += 10 * 60_000;
+  const failed = await restarted().read(project('restart'));
+  assert.equal((await questions(fake)).length, 2);
+  assert.deepEqual(failed.releaseReports.environments, first.releaseReports.environments);
+  assert.ok(failed.releaseReports.error);
+});
+
+test('what was known stays when the releases document could not be read', async (t) => {
+  const fake = await github(t, { releases: environments(), deployments: [deployed('sandbox', 1, 'SUCCESS', later(0))] });
+  const memory = createMemory();
+  const first = await memory.read(project('document'));
+  await fake.set({ failing: 'releases:object', head: 'b'.repeat(40) });
+  const next = await memory.read(project('document'));
+  assert.ok(next.releasesUnread);
+  assert.deepEqual(next.releaseReports.environments, first.releaseReports.environments);
+});
+
+test('a mistake of the board while it reads the answer is not taken for GitHub that could not be read', async (t) => {
+  await github(t, {});
+  let asked = 0;
+  // Fine for the question, broken where the answer is read.
+  const broken = { get name() { if (asked++) throw new TypeError('a mistake of ours'); return 'sandbox'; } };
+  await assert.rejects(readReleaseReports('o/r', null, [broken]), TypeError);
 });

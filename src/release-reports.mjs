@@ -87,7 +87,7 @@ export function releaseOf(deployment, { takes = TAKES, at }) {
   const words = moments.flatMap((m) => m.words);
   // With the list full there may be older statuses: then the oldest "going on" read is not known to be the first one.
   const cut = (deployment.statuses?.nodes?.length ?? 0) >= STATUSES;
-  const began = cut && meaningOf(words[0].state) === 'going' ? null : (words.find((w) => meaningOf(w.state) === 'going')?.createdAt ?? null);
+  const began = cut && meaningOf(words[0]?.state) === 'going' ? null : (words.find((w) => meaningOf(w.state) === 'going')?.createdAt ?? null);
   const lastWord = last?.at ?? deployment.createdAt;
   const took = state === 'done' && began ? Math.round((Date.parse(moments[first].at) - Date.parse(began)) / 60_000) : null;
   return {
@@ -105,8 +105,8 @@ export function releaseOf(deployment, { takes = TAKES, at }) {
   };
 }
 
-/** Newest first, by the time each was made. */
-const newestFirst = (deployments) => [...(deployments ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+/** Newest first, by the time each was made. GitHub gives whole seconds: then the higher id is the newer one. */
+const newestFirst = (deployments) => [...(deployments ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.databaseId - a.databaseId);
 
 /** The release that counts, the one the card shows: the newest, or null when the project made none. */
 export const currentRelease = (deployments) => newestFirst(deployments)[0] ?? null;

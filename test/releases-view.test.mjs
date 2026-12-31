@@ -8,6 +8,7 @@ import { partsOfDoc, releasesHtml, stepsIn, ticketHtml } from '../public/release
 import { releaseLines } from '../public/release-block.js';
 import { envCardsHtml } from '../public/releases-view.js';
 import { board } from './board-on-fake.mjs';
+import { issue, pull } from './fake-gh.mjs';
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 
@@ -242,10 +243,14 @@ test('the page of the board carries what the project reported, also after GitHub
   const releases = '# Releases\n\n## Environments\n- `sandbox`: x\n  - kind: sandbox\n  - path: `a/`\n  - reports: deployments\n';
   const word = { state: 'SUCCESS', description: null, createdAt: '2026-01-05T11:00:00Z', logUrl: null };
   const deployed = { databaseId: 1, createdAt: '2026-01-05T11:00:00Z', commitOid: sha('c'), description: null, environment: 'sandbox', statuses: { nodes: [word] }, latestStatus: word };
-  const b = await board(t, { start: { releases, deployments: [deployed] } });
+  const earlier = { ...deployed, databaseId: 0, createdAt: '2026-01-04T11:00:00Z', commitOid: sha('a'), statuses: { nodes: [{ ...word, createdAt: '2026-01-04T11:00:00Z' }] }, latestStatus: { ...word, createdAt: '2026-01-04T11:00:00Z' } };
+  // The merge between the two releases, and the ticket it closes.
+  const merge = pull(5, { state: 'MERGED', mergedAt: '2026-01-05T10:00:00Z', mergeCommit: { oid: sha('c') }, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } });
+  const b = await board(t, { start: { releases, deployments: [earlier, deployed], issues: [issue(1)], prs: [merge], compare: { status: 'ahead', total: 1, shas: [sha('c')] } } });
   const report = async (query) => (await b.get(query)).releases.environments[0].report;
   const first = await report();
   assert.deepEqual([first.release.state, first.error], ['done', null]);
+  assert.deepEqual([...first.along.withLines, ...first.along.withoutLines].flatMap((g) => g.tickets.map((x) => x.number)), [1]);
   await b.fake.set({ down: true });
   const after = await report('?refresh');
   assert.equal(after.release.state, 'done');

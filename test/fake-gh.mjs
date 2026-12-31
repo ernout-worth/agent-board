@@ -56,7 +56,7 @@ export async function fakeGitHub(start = {}) {
   const bin = await mkdtemp(join(tmpdir(), 'fake-github-'));
   const state = join(bin, 'state.json');
   const log = join(bin, 'calls.log');
-  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', refuse: '', later: false, slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, security: null, testing: null, docsDay: null, adr: null, deployments: [], ...start };
+  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', refuse: '', later: false, slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, security: null, testing: null, docsDay: null, adr: null, deployments: [], compare: null, ...start };
   const write = () => writeFile(state, JSON.stringify(now));
   await write();
   await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
@@ -206,7 +206,7 @@ export async function answer(stateFile, logFile) {
   if (s.thenMain && line.includes('/pulls/')) Object.assign(s, { main: s.thenMain, thenMain: null }), save();
   if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
   if (a[0] === 'api' && a.includes('.merge_base_commit.sha')) return out(`${'c'.repeat(40)}\n`);
-  if (a[0] === 'api' && a[1]?.includes('/compare/')) return out({ status: 'ahead', total: 0, shas: [] });
+  if (a[0] === 'api' && a[1]?.includes('/compare/')) return out(s.compare ?? { status: 'ahead', total: 0, shas: [] });
   if (a[0] === 'label') return out('ok');
   // What `gh` says when it can't make the issue; an empty text is a failure without a word.
   if (a[0] === 'issue' && a[1] === 'create' && s.issueSays != null) return s.issueSays ? fail(s.issueSays) : void (process.exitCode = 1);
