@@ -109,8 +109,9 @@ Started with `node team.mjs start architect <project> lookback`: a plan is finis
 - `learn` becomes a proposal for `docs/conventions.md` (see "Zo doen we het hier"). A check instead, when the point is certain to be seen mechanically and came back despite an agreement, or touches a non-negotiable. A check is a ticket, and once it exists the agreement goes out.
 - Is the plan finished? Write `lookback.md` next to `plan.md` (format `team/templates/lookback.md`). Work that was built twice goes in it with a proposal.
 - A point from the security report: the same. Does the project have a security specialist? Then the draft gets `**Sensitive:** yes, <reason>`.
+- A finished plan also means: check the parts of the map that the plan touched, and correct only what is no longer true, where it stands ("The map"); check it with `node team.mjs map <project> <file>` in the board's folder. Never the whole map again without a reason. It is a pull request with only the map, with the go from your brief; without it, stage and stop. Nothing untrue: no pull request, and say so.
 - What is about one project stays with that project: in `data/<project>/` or in its own repository. Outcomes and look-backs never go in a repository. In a public repository a ticket or an agreement names no other project, quotes nothing from a report, and describes the work, not how to use a weak spot.
-- You fix nothing and write no code. Run `node team.mjs check-lookback <project> <plan>` for every plan until it finds nothing.
+- You fix nothing and write no code; the map of a finished plan is what you may correct. Run `node team.mjs check-lookback <project> <plan>` for every plan until it finds nothing.
 - **Report:** the outcomes per plan, the proposals (tickets and agreements) with your advice, and what you did not look at.
 
 ## A request from the board

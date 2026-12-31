@@ -53,7 +53,7 @@ node team.mjs status <project>
 node team.mjs next <project> "<what you do next>"   every role asks this before each step (team/pause.md)
 node team.mjs play-taken <project> [time of the Play]   the lead sent every agent on after Play
 node team.mjs turn [--light] <project> <ticket> -- <command>   runs a test command when it is its turn (team/pause.md)
-node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
+node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard]
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
 node team.mjs start coder <project> <ticket> <ticket> [...]   one coder builds a bundle
@@ -129,7 +129,7 @@ async function turn(words) {
 
 async function main() {
   if (process.argv[2] === 'turn') return turn(process.argv.slice(3));
-  const args = process.argv.slice(2).filter((a) => !['--hard', '--mute'].includes(a));
+  const args = process.argv.slice(2).filter((a) => a !== '--hard');
   // --lead <model> <effort>: what the session that starts the role runs on.
   const at = args.indexOf('--lead');
   const [, model, effort] = at < 0 ? [] : args.splice(at, 3);
@@ -348,7 +348,7 @@ async function main() {
     // The stories of a prototype come from this computer only, so nothing is asked of GitHub.
     if (role === 'architect' && ref?.toLowerCase() === 'prototype-stories') {
       const job = project.prototype ? await storiesJob(here, project) : {};
-      console.log(JSON.stringify(startInstructions({ role, project, target: { storiesJob: job }, settings, boardDir: here.replaceAll('\\', '/'), hard: process.argv.includes('--hard'), lead, mute: process.argv.includes('--mute'), handoffs: await readHandoffs(here, project.id) }), null, 2));
+      console.log(JSON.stringify(startInstructions({ role, project, target: { storiesJob: job }, settings, boardDir: here.replaceAll('\\', '/'), hard: process.argv.includes('--hard'), lead, handoffs: await readHandoffs(here, project.id) }), null, 2));
       return;
     }
     const forRequest = ref?.toLowerCase() === 'request';
@@ -379,7 +379,7 @@ async function main() {
     const reviewer = role === 'coder' ? reviewerFor(together ?? (card ? [card] : []), (await readSessions(dirOf(project, here))).sessions) : null;
     const testNumber = testing ? (await readTests(join(here, 'data', project.id, 'tests'))).next : null;
     const commit = testing ? await readHead(project.repo, project.account) : null;
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate, ready, reviewer }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate, ready, reviewer }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
