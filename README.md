@@ -1,6 +1,6 @@
 # Agent board
 
-Agent board is for building and maintaining larger software well with a team of agents, efficiently, and with as little chance of mistakes and risks as possible.
+The agent board is for building and maintaining larger software well with a team of agents, efficiently, and with as little chance of mistakes and risks as possible.
 
 A local board that shows what the agents are working on, per project, and the team that does the work. On GitHub the board only changes something when you click.
 
@@ -19,6 +19,8 @@ This version is based on [the original Agent board](https://github.com/eelvelt/a
 | The work itself | On your computer: `data/` | The team, and you approve it | A brief, a plan, a report |
 
 One exception: the addresses of a public project are a fact that stays on your computer, in `config.json`.
+
+A lesson from a review is for one project or for every project. What is for every project is offered to the board as a ticket, and only placed after your yes.
 
 ## Set it up with Claude
 

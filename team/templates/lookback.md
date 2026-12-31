@@ -15,7 +15,7 @@ Updated: <date>, by the architect
 
 ## Proposals
 <Wide tickets, agreements and checks. They go past the user before anything is made.>
-- <Wide ticket | agreement | check>: <one line, and why it is worth it.>
+- <Wide ticket | agreement | check>, <for every project | only here> (<why, in a few words>): <one line, and why it is worth it.>
 
 ## Left over
 <Small points nobody ever chose. For each one a piece of advice: leave it, or bundle it in one ticket.>

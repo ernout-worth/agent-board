@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import './no-github.mjs';
+import { agreementsOf } from '../src/agreements.mjs';
 import { buildBoard, parseBrief } from '../src/board.mjs';
 import { parseMap } from '../public/map.js';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -700,4 +701,41 @@ test('"the architect can start" only for an approved brief with no plan and no a
   assert.match(said({ architects: [{ ...quiet, lastActivityAt: 0 }] }), /an architect is there$/m);
   assert.match(said({ architects: [{ ...quiet, title: 'Plan: Other' }] }), /the architect can start$/m);
   assert.doesNotMatch(said({}, { who: null, line: 'x', unknown: true }), /can start/);
+});
+
+// The way of working is for every project: no file in team/ may name Agent board as one, its repository or its owner.
+// The name of the tool, "the agent board", is fine. team/my-rules.md is the user's own and is never read.
+async function namesThisProject(files, readText) {
+  const found = [];
+  for (const file of files.filter((f) => f !== 'team/my-rules.md')) {
+    (await readText(file)).split('\n').forEach((line, i) => {
+      if (/(?<!\bthe )\bagent[ -]board\b|\bernout/i.test(line)) found.push(`${file}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  return found;
+}
+
+test('a file in team/ that names Agent board as a project is named with its line', async () => {
+  const files = { 'team/roles/invented.md': 'The agent board shows it.\nNever that port, for Agent board.\nAsk in example/agent-board.\nAsk ernout-worth.' };
+  const read = async (file) => {
+    assert.notEqual(file, 'team/my-rules.md');
+    return files[file];
+  };
+  assert.deepEqual(await namesThisProject(['team/my-rules.md', 'team/roles/invented.md'], read), [
+    'team/roles/invented.md:2: Never that port, for Agent board.',
+    'team/roles/invented.md:3: Ask in example/agent-board.',
+    'team/roles/invented.md:4: Ask ernout-worth.',
+  ]);
+});
+
+test('no tracked file in team/ names this project', async () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const { stdout } = await promisify(execFile)('git', ['ls-files', '-z', 'team'], { cwd: root });
+  const files = stdout.split('\0').filter(Boolean);
+  assert.ok(files.includes('team/rules.md'));
+  assert.deepEqual(await namesThisProject(files, read), []);
+});
+
+test('docs/conventions.md of this repository says the language it works in', async () => {
+  assert.equal(agreementsOf(await read('docs/conventions.md')).language, 'English');
 });
