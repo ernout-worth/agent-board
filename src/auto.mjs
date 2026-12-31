@@ -390,7 +390,7 @@ export function remember(saved, said) {
   for (const [n, t] of now) {
     if (t.sensitive === 'yes') tickets[n] = { ...tickets[n], sensitive: t.sensitiveWhy };
     if (t.large) tickets[n] = { ...tickets[n], large: t.largeWhy };
-    if (t.rules || (t.sensitive !== 'no' && namesMergingRules(t.sensitiveWhy)) || (t.large && namesMergingRules(t.largeWhy))) tickets[n] = { sensitive: '', ...tickets[n], rules: true };
+    if (t.rules || (t.sensitive !== 'no' && namesMergingRules(t.sensitiveWhy)) || (t.large && namesMergingRules(t.largeWhy))) tickets[n] = { ...(tickets[n] ?? { sensitive: '' }), rules: true };
   }
   return tickets;
 }

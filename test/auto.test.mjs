@@ -651,7 +651,8 @@ test('the memory keeps for good that a reason once named the rules for merging',
   const later = remember(first, said('**Sensitive:** no'));
   assert.equal(later[7].rules, true);
   assert.equal(remember(later, said('**Sensitive:** yes, sign-in'))[7].rules, true);
-  assert.equal(remember({}, said('**Large:** yes, the rules for merging and 20 files'))[7].rules, true);
+  // A large ticket is not remembered as sensitive on top of that.
+  assert.deepEqual(remember({}, said('**Large:** yes, the rules for merging and 20 files'))[7], { large: 'the rules for merging and 20 files', rules: true });
   assert.equal(remember({}, [[7, { ...ticketSays({ body: '' }), rules: true }]])[7].rules, true);
   assert.equal(remember({}, said('**Sensitive:** yes, sign-in'))[7].rules, undefined);
   assert.equal(remember({}, said('**Sensitive:** no, it leaves the rules for merging alone'))[7], undefined);
