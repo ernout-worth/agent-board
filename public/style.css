@@ -297,6 +297,7 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .card.slim .name { font-size: .93rem; }
 .card.slim .key { color: var(--link); }
 .slim-foot { font-size: .8rem; color: var(--soft); }
+.card .merge-order { font-size: .8rem; }
 .lane > details { min-width: 0; max-width: 100%; }
 /* What a closed epic still names. */
 .keep { list-style: none; flex: 0 0 100%; min-width: 0; margin: 0; padding: 0 .5rem .6rem 1.5rem; display: grid; gap: .3rem; font-size: .9rem; }
