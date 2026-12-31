@@ -229,7 +229,7 @@ test('every test through the screens takes `test` from e2e/test.mjs, which ends 
   for (const name of (await readdir(dir)).filter((n) => n.endsWith('.mjs') && n !== 'test.mjs')) {
     const text = await readFile(new URL(name, dir), 'utf8');
     // `test` straight from Playwright, under its own name or another, or all of Playwright at once.
-    if (/import\s*(\{[^}]*\btest\b[^}]*\}|\*[^;]*)\s*from\s*'@playwright\/test'/.test(text)) own.push(name);
+    if (/^import\b[^;'"]*(\btest\b|\*)[^;'"]*\bfrom\s*['"]@playwright\/test['"]/m.test(text)) own.push(name);
   }
   assert.deepEqual(own, []);
 });
