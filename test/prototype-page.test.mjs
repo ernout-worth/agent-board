@@ -56,6 +56,20 @@ test('how you open it: a command is shown in full and copied as it is shown, a s
   assert.doesNotMatch(html, /localhost|link to open it/);
 });
 
+test('when something runs on the port there is a link with what it does not say, and how you start it is folded', () => {
+  const html = draw(view({ running: 4400 }));
+  assert.match(html, /<h2>Open the prototype<\/h2><p><a class="button" id="pt-open" href="http:\/\/localhost:4400" target="_blank" rel="noopener noreferrer">Open localhost:4400 <span aria-hidden="true">↗<\/span><\/a><\/p><p class="muted small">Something runs on that port\. The board can’t see whether it is this prototype\.<\/p><details data-fold-id="prototype\/start"><summary>How you start it<\/summary><p class="small">You start it yourself\./);
+  assert.match(html, /cd prototype &amp;&amp; npm install[^]*Sign in\.<\/span><\/li><\/ol><\/details><\/section>/);
+  assert.doesNotMatch(html, /a link to open it stands here/);
+  assert.match(draw(view({ running: 4400 }), {}, { folds: { 'prototype/start': true } }), /<details data-fold-id="prototype\/start" open>/);
+});
+
+test('without it there is no link, only how you start it, and nothing says that it is off', () => {
+  const html = draw(view());
+  assert.match(html, /<h2>Open the prototype<\/h2><p class="small">You start it yourself\.[^]*<\/ol><p class="muted small">Once it runs, a link to open it stands here\.<\/p><\/section>/);
+  assert.doesNotMatch(html, /localhost|<summary>How you start it|not running|is off/);
+});
+
 test('an epic says how far it is, and with few stories it starts open', () => {
   const html = draw(view());
   assert.match(html, /<details data-fold-id="prototype\/epic:Orders" open><summary><h2>Orders<\/h2> <span class="muted">About Orders\.<\/span><\/summary><\/details>/);

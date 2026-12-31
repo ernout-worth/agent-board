@@ -37,7 +37,8 @@ import { reviewStats } from './src/review-stats.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
 import { planBundles } from './src/bundles.mjs';
-import { prototypeView, readPrototype } from './src/prototype.mjs';
+import { portsOf, prototypeView, readPrototype } from './src/prototype.mjs';
+import { createLooker } from './src/prototype-running.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
@@ -1160,7 +1161,8 @@ const server = createServer(async (req, res) => {
     const api = /^\/api\/projects\/([\w-]+)$/.exec(path);
     if (api) {
       const project = projects.find((p) => p.id === api[1]);
-      return project ? send(res, 200, await projectData(project, url.searchParams.has('refresh')), await versionHeaders()) : send(res, 404, 'Unknown project');
+      // Only here, where its own page reads a project: whether something runs on the port of its prototype (AB-121).
+      return project ? send(res, 200, await withRunning(await projectData(project, url.searchParams.has('refresh'))), await versionHeaders()) : send(res, 404, 'Unknown project');
     }
     const file = /^\/api\/projects\/([\w-]+)\/files\/([^/]+)\/([^/]+)$/.exec(path);
     if (file) {
@@ -1204,6 +1206,9 @@ const server = createServer(async (req, res) => {
     if (!res.headersSent) send(res, 500, 'The board hit an error. See the window it runs in.');
   }
 });
+
+// Never the board's own port, also when it runs on another one than the settings say.
+const withRunning = createLooker({ ownPorts: () => [server.address().port, ...portsOf(config.port)] });
 
 server.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. The board may already be running: http://localhost:${port}` : e);
