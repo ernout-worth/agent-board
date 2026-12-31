@@ -160,7 +160,7 @@ test('every worker gets the port the demo said it has', async (t) => {
 test('a test is never tried again, and only on GitHub a failed one keeps its trace and a screenshot', async (t) => {
   const here = await configWith(t, {});
   const there = await configWith(t, { CI: 'true' });
-  assert.deepEqual([there.use.trace, there.use.screenshot], ['retain-on-failure', 'only-on-failure']);
+  assert.deepEqual([there.use.trace, there.use.screenshot], [{ mode: 'retain-on-failure', snapshots: false }, 'only-on-failure']);
   assert.deepEqual([here.use.trace, here.use.screenshot], [undefined, undefined]);
   for (const each of [here, there]) assert.deepEqual([each.retries, each.use.retries, ...each.projects.map((p) => p.retries)], [undefined, undefined, undefined, undefined]);
 });
