@@ -16,7 +16,7 @@ import { statusText } from '../src/team.mjs';
 import { joinTested } from '../src/tested.mjs';
 import { testsOfPage } from '../src/test-reports.mjs';
 import { askRecord, dropRecord, markPoints, testPoints, ticketsOfPoints, withPoints } from '../src/test-points.mjs';
-import { KEYS_UNKNOWN, postTestTicket, testTicketRequests, testTicketRows, waitingTestTickets, withKeys } from '../src/test-ticket.mjs';
+import { KEYS_UNKNOWN, postTestTicket, testTicketInstructions, testTicketRequests, testTicketRows, waitingTestTickets, withKeys } from '../src/test-ticket.mjs';
 import { board, sleep } from './board-on-fake.mjs';
 import { issue as fakeIssue, pull } from './fake-gh.mjs';
 import { runWatch } from './ports.mjs';
@@ -72,7 +72,7 @@ test('Tests shows "Ticket #7" with its link, and Home says how a bug gets to Boa
   assert.match(one, /<span class="tag">Ticket #7<\/span>[\s\S]*<a href="https:\/\/github\.com\/o\/r\/issues\/7" target="_blank" rel="noopener noreferrer">Open ticket #7 on GitHub<\/a>/);
   assert.doesNotMatch(one, /On Input/);
   const home = (repo) => flowHtml({ id: 'shop', repo, feedback: { items: [], local: true } });
-  assert.match(home('o/r'), /You make a ticket of one, or drop it\.[\s\S]*a ticket of a bug[\s\S]*You click “Make ticket”/);
+  assert.match(home('o/r'), /You make a ticket of one, or drop it\.[\s\S]*a ticket of a point[\s\S]*You click “Make ticket”/);
   assert.doesNotMatch(home(null), /Make ticket/);
   assert.match(screenHeadHtml('feedbackLocal', { name: 'Shop', repo: 'o/r' }), /nothing goes there until you click “Make ticket”\./);
   assert.doesNotMatch(screenHeadHtml('feedbackLocal', { name: 'Shop', repo: null }), /Make ticket/);
@@ -339,4 +339,9 @@ test('a build names the open ticket of a sure bug from the saved number, and cou
     got = await tested();
   }
   assert.deepEqual([got.report.n, got.bugs.map((x) => x.number), got.found], [2, [7], 0]);
+});
+
+test('the message to the lead asks for steps, and says what to write for a point without them', () => {
+  const { message } = testTicketInstructions({ project: SHOP, n: 1, record: { kind: 'improvement', title: 'A larger button', report: 1 }, finding: undefined, boardDir: '/board', started: false });
+  assert.match(message, /under "## Click through" the steps of the point, or, when it has none \(an improvement or a question can come without\), how to get to where it shows\./);
 });

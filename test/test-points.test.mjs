@@ -10,7 +10,7 @@ import { inputHtml } from '../public/input.js';
 import { tabsOf } from '../public/tabs.js';
 import { buildFeedback } from '../src/feedback.mjs';
 import { testsOfPage } from '../src/test-reports.mjs';
-import { dropRecord, markPoints, MAX_REASON, readTestPoints, testPoints, withPoints } from '../src/test-points.mjs';
+import { askRecord, dropRecord, markPoints, MAX_REASON, pickRecords, readTestPoints, testPoints, withPoints } from '../src/test-points.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue } from './demo.mjs';
 import { issue as fakeIssue } from './fake-gh.mjs';
@@ -388,4 +388,203 @@ test('on the board a point stands under the epic of its brief, and a report it c
   const point = answer.feedback.items.find((x) => x.name === 'The cart forgets');
   assert.equal(point.epic?.number, 12, JSON.stringify(answer.feedback.items));
   assert.ok(answer.notices.includes('The findings of test report 2 can’t be read, so none of its bugs is on Input.'), answer.notices.join('\n'));
+});
+
+/** Reports newest first, as the page has them: the latest one holds what can still be picked. */
+const latestReports = () => pageReports(
+  { n: 2, createdAt: '2026-05-04T12:00:00Z', findings: [finding('A larger button', { kind: 'improvement' }), finding('Should the cart keep longer?', { kind: 'question', sure: undefined }), finding('The total jumps', { sure: false }), finding('The voucher is not taken off'), finding('Solved since', { kind: 'improvement', status: 'resolved' })] },
+  { n: 1, createdAt: '2026-05-03T12:00:00Z', findings: [finding('A wider field', { kind: 'improvement' })] },
+);
+const pick = (more) => pickRecords({ reports: latestReports(), saved: [], report: 2, titles: ['A larger button'], now: new Date('2026-05-05T12:00:00Z'), ...more });
+const picked = (title, more = {}) => ({ report: 2, title, kind: 'improvement', status: 'picked', at: '2026-05-05T12:00:00.000Z', ...more });
+
+test('a click on "Send to Input" gives one file for each ticked point, with its own kind', () => {
+  const records = pick({ titles: [' A larger button', 'The total jumps', 'Should the cart keep longer?', 'A larger button'] });
+  assert.deepEqual(records, [picked('A larger button'), picked('The total jumps', { kind: 'bug' }), picked('Should the cart keep longer?', { kind: 'question' })]);
+});
+
+test('"Send to Input" is refused whole for an older report, an empty list and a point that can’t be picked', () => {
+  const not = /This point can’t be sent to Input\./;
+  assert.throws(() => pick({ report: 1, titles: ['A wider field'] }), /This is not the latest test report any more\./);
+  for (const titles of [[], undefined, 'A larger button', [''], [5]]) assert.throws(() => pick({ titles }), /Tick a point first\./, JSON.stringify(titles));
+  for (const title of ['No such point', 'A wider field', 'Solved since']) assert.throws(() => pick({ titles: ['A larger button', title] }), not, title);
+  assert.throws(() => pick({ titles: ['The voucher is not taken off'] }), /This point is on Input already\./);
+  assert.throws(() => pick({ saved: [picked('A larger button')] }), /This point is on Input already\./);
+  const gone = { dropped: /dropped already/, posted: /has a ticket already/, asked: /The lead is writing/ };
+  for (const [status, why] of Object.entries(gone)) assert.throws(() => pick({ saved: [picked('A larger button'), picked('A larger button', { status })] }), why, status);
+});
+
+test('a picked point stands on Input with its own kind, and after Drop no more', () => {
+  const saved = pick({ titles: ['A larger button'] });
+  const input = withPoints(null, testPoints({ reports: latestReports(), saved }).points, true);
+  const row = rowOf(page(input), 'A larger button');
+  assert.match(row, /<span class="tag">Improvement<\/span>[\s\S]*From a test[\s\S]*data-fb="drop"/);
+  const dropped = dropRecord({ reports: latestReports(), saved, report: 2, title: 'A larger button' });
+  assert.deepEqual(testPoints({ reports: latestReports(), saved: [...saved, dropped] }).points.map((p) => p.title), ['The voucher is not taken off']);
+});
+
+test('a picked point gets a ticket as a sure bug does, and keeps its kind', () => {
+  const saved = pick({ titles: ['A larger button'] });
+  const asked = askRecord({ reports: latestReports(), saved, report: 2, title: 'A larger button' });
+  assert.deepEqual([asked.kind, asked.status], ['improvement', 'asked']);
+  assert.equal(testPoints({ reports: latestReports(), saved: [...saved, asked] }).points.find((p) => p.title === 'A larger button').asked, true);
+  const posted = { ...asked, status: 'posted', issue: 7 };
+  assert.ok(!testPoints({ reports: latestReports(), saved: [...saved, posted] }).points.some((p) => p.title === 'A larger button'));
+  const marked = markPoints({ reports: latestReports() }, testPoints({ reports: latestReports(), saved: [...saved, posted] }));
+  assert.equal(marked.reports[0].findings[0].ticket.number, 7);
+});
+
+test('a picked point of an older report stays, a solved one leaves, and one that is gone gets a line', () => {
+  const older = [picked('A wider field', { report: 1 })];
+  assert.ok(testPoints({ reports: latestReports(), saved: older }).points.some((p) => p.title === 'A wider field'));
+  const solved = testPoints({ reports: latestReports(), saved: [picked('Solved since')] });
+  assert.deepEqual([solved.points.length, solved.problems], [1, []]);
+  const lost = testPoints({ reports: latestReports(), saved: [picked('Renamed'), picked('Older', { report: 9 })] });
+  assert.deepEqual(lost.problems, ['The point “Renamed” you sent to Input is not in test report 2 any more, so it is not on Input.', 'The point “Older” you sent to Input is not in test report 9 any more, so it is not on Input.']);
+});
+
+test('Tests has a tick only for a point of the latest report that can still be picked, and says why the button is off', async () => {
+  const element = () => ({ addEventListener() {}, classList: { toggle() {} }, querySelector: () => null, querySelectorAll: () => [] });
+  globalThis.document ??= { getElementById: element };
+  globalThis.location ??= { hash: '' };
+  const { testsHtml } = await import('../public/tests.js');
+  const reports = latestReports();
+  const saved = [picked('Should the cart keep longer?', { kind: 'question' })];
+  const tests = markPoints({ reports }, testPoints({ reports, saved }));
+  const html = (pick) => testsHtml({ id: 'shop', name: 'Shop', tests }, { ago: () => 'then', folds: {}, pick: { picked: new Set(), ...pick } });
+  const ticks = [...html().matchAll(/data-test-pick="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(ticks, ['The total jumps', 'A larger button'], 'no sure bug, solved point, picked point or point of an older report');
+  assert.match(html(), /<button type="button" id="tests-send" disabled aria-describedby="tests-send-why">Send to Input<\/button> <span class="muted" id="tests-send-why">Tick a point first\.<\/span>/);
+  assert.match(html({ picked: new Set(['A larger button']) }), /<button type="button" id="tests-send">Send to Input<\/button>/);
+  assert.match(html({ picked: new Set(['A larger button']) }), /data-test-pick="A larger button"[^>]* checked/);
+  const sending = html({ picked: new Set(['A larger button']), busy: true });
+  assert.match(sending, /id="tests-send" disabled[\s\S]*Sending…/);
+  const of = sending.split('<li').find((s) => s.includes('Should the cart keep longer?'));
+  assert.match(of, /On Input[\s\S]*Open it on Input/);
+});
+
+test('the title on the button of Drop stays plain text', () => {
+  const tricky = pageReports({ n: 1, createdAt: '2026-05-03T12:00:00Z', findings: [finding('<img src=x onerror=alert(1)> "quoted"')] });
+  const html = page(withPoints(null, testPoints({ reports: tricky }).points, true));
+  assert.match(html, /Drop<span class="visually-hidden"> &lt;img src=x onerror=alert\(1\)&gt; &quot;quoted&quot;<\/span>/);
+  assert.doesNotMatch(html, /<img/);
+});
+
+/** The board with a public repository and a report with two points to pick. */
+const pickBoard = (t) => board(t, {
+  start: { isPrivate: false },
+  prepare: async (dir) => {
+    await mkdir(join(dir, 'data', 'p', 'tests'), { recursive: true });
+    await writeFile(join(dir, 'data', 'p', 'tests', '1.json'), JSON.stringify({ createdAt: '2026-05-03T12:00:00Z', findings: [finding('A larger button', { kind: 'improvement' }), finding('The total jumps', { sure: false }), finding('The cart forgets')] }));
+  },
+});
+
+test('the click on "Send to Input" writes one file per point, and nothing is asked of or sent to GitHub', async (t) => {
+  const b = await pickBoard(t);
+  await b.get();
+  const calls = (await b.fake.calls()).length;
+  const titles = ['A larger button', 'The total jumps'];
+  const answer = await b.post('tests/1/ideas', { titles });
+  assert.equal(answer.status, 200, answer.text);
+  assert.match(answer.text, /Sent to Input: 2 points\./);
+  assert.equal((await b.fake.calls()).length, calls, 'the click asks GitHub nothing');
+  const dir = join(b.dir, 'data', 'p', 'test-points');
+  assert.deepEqual((await readdir(dir)).sort(), ['1.json', '2.json']);
+  assert.equal(JSON.parse(await readFile(join(dir, '2.json'), 'utf8')).status, 'picked');
+  const after = await b.get();
+  assert.deepEqual(after.feedback.items.map((x) => [x.name, x.type]).sort(), [['A larger button', 'improvement'], ['The cart forgets', 'bug'], ['The total jumps', 'bug']]);
+  const again = await b.post('tests/1/ideas', { titles });
+  assert.deepEqual([again.status, again.text], [409, 'This point is on Input already. Read the page again.']);
+});
+
+test('the route of "Send to Input" refuses another host name and another page', async (t) => {
+  const b = await pickBoard(t);
+  const url = `${b.base}/api/projects/p/tests/1/ideas`;
+  const body = JSON.stringify({ titles: ['A larger button'] });
+  assert.equal((await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://example.test' }, body })).status, 403);
+  assert.equal((await fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain', origin: b.base }, body })).status, 403);
+  const elsewhere = await new Promise((resolve, reject) => request(url, { method: 'POST', headers: { host: 'example.test', origin: b.base, 'content-type': 'application/json' } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end(body));
+  assert.equal(elsewhere, 403);
+  await assert.rejects(readdir(join(b.dir, 'data', 'p', 'test-points')), /ENOENT/);
+});
+
+test('two clicks on a point at the same moment save it once', async (t) => {
+  const b = await pickBoard(t);
+  await b.get();
+  const answers = await Promise.all([1, 2].map(() => b.post('tests/1/drop', { title: 'The cart forgets' })));
+  assert.deepEqual(answers.map((a) => a.status).sort(), [200, 409], answers.map((a) => a.text).join(' '));
+  assert.match(answers.find((a) => a.status === 409).text, /Your other point is still being saved\./);
+  assert.deepEqual(await readdir(join(b.dir, 'data', 'p', 'test-points')), ['1.json']);
+});
+
+/** Just enough of the page to tick a point on Tests and send it. */
+async function testsPage(t, reports) {
+  await inputPage(withPoints(null, [], true)); // the same page as that of the other tab, with its elements
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  const view = elements.get('view');
+  const { hooks, state } = await import('../public/shared.js');
+  const { drawTests } = await import('../public/tests-tab.js');
+  const data = (list) => ({ id: 'shop', name: 'Shop', tests: { reports: list } });
+  state.data = data(reports);
+  let drawn = '';
+  Object.assign(hooks, { render: () => { drawn = drawTests(state.data); }, load: async () => {} });
+  hooks.render();
+  const was = globalThis.fetch;
+  t.after(() => { globalThis.fetch = was; });
+  const fire = (type, target) => Promise.all(view.on[type].map((f) => f({ target: { id: '', dataset: {}, closest: () => null, ...target }, preventDefault() {} })));
+  return {
+    drawn: () => drawn,
+    tick: (title, checked = true) => fire('change', { dataset: { testPick: title }, checked }),
+    send: () => fire('click', { closest: (s) => (s === '#tests-send' ? {} : null) }),
+    /** What the next read of the board brings. */
+    reads: (list) => { hooks.load = async () => { state.data = data(list); hooks.render(); }; },
+  };
+}
+
+test('"Send to Input" sends the report and the ticked titles, and says how many went', async (t) => {
+  const p = await testsPage(t, latestReports());
+  const sent = [];
+  globalThis.fetch = async (url, options) => (sent.push([url, JSON.parse(options.body)]), { ok: true, json: async () => ({ message: 'Sent to Input: 1 point.' }) });
+  await p.tick('A larger button');
+  await p.tick('The total jumps');
+  await p.tick('The total jumps', false);
+  await p.send();
+  assert.deepEqual(sent, [['/api/projects/shop/tests/2/ideas', { titles: ['A larger button'] }]]);
+  assert.match(p.drawn(), /id="tests-sent" tabindex="-1">Sent to Input: 1 point\./);
+  assert.doesNotMatch(p.drawn(), / checked/);
+});
+
+test('a refusal is still said when a newer report came in meanwhile', async (t) => {
+  const older = latestReports();
+  const newer = pageReports({ n: 3, createdAt: '2026-05-06T12:00:00Z', findings: [finding('Another one', { kind: 'improvement' })] }, { n: 2, createdAt: '2026-05-04T12:00:00Z', findings: [] });
+  const p = await testsPage(t, older);
+  await p.tick('A larger button');
+  p.reads(newer);
+  globalThis.fetch = async () => ({ ok: false, text: async () => 'This is not the latest test report any more. Read the page again.' });
+  await p.send();
+  assert.match(p.drawn(), /data-test-pick="Another one"/);
+  assert.match(p.drawn(), /role="alert">This is not the latest test report any more\./);
+});
+
+test('of two points with one title, the one that is not solved is picked', () => {
+  const reports = pageReports({ n: 2, createdAt: '2026-05-04T12:00:00Z', findings: [finding('Same', { kind: 'improvement', status: 'resolved' }), finding('Same', { kind: 'question', sure: undefined })] });
+  const saved = pickRecords({ reports, saved: [], report: 2, titles: ['Same'] });
+  assert.equal(saved[0].kind, 'question');
+  assert.deepEqual(testPoints({ reports, saved }).points.map((p) => [p.title, p.kind]), [['Same', 'question']]);
+});
+
+test('"Send to Input" takes as much text as the other buttons', async (t) => {
+  const many = Array.from({ length: 80 }, (_, i) => finding(`Invented point ${i} ${'long '.repeat(30)}`.trim(), { kind: 'improvement' }));
+  const b = await board(t, {
+    start: { isPrivate: false },
+    prepare: async (dir) => {
+      await mkdir(join(dir, 'data', 'p', 'tests'), { recursive: true });
+      await writeFile(join(dir, 'data', 'p', 'tests', '1.json'), JSON.stringify({ createdAt: '2026-05-03T12:00:00Z', findings: many }));
+    },
+  });
+  await b.get();
+  const titles = many.map((f) => f.title);
+  assert.ok(JSON.stringify({ titles }).length > 12_000);
+  const answer = await b.post('tests/1/ideas', { titles });
+  assert.equal(answer.status, 200, answer.text);
 });
