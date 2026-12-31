@@ -79,7 +79,7 @@ export function specsHtml(d, r, item, ui) {
   }${withdrawn}`;
   // A form you opened, or a request that is on its way, is not folded out of sight.
   const busy = /<form |id="req-said-/.test(why);
-  const decisions = `<details class="rest m-why" data-fold-id="specs/why"${ui.folds?.['specs/why'] ?? busy ? ' open' : ''}><summary><h2>Why it is built this way <span class="count">${decided.length}</span></h2>${changed.length ? `<span class="why-changed">${markHtml('later', `${changed.length} changed`)}</span>` : ''}</summary>${why}</details>`;
+  const decisions = `<details class="rest m-why" data-fold-id="specs/why"${ui.folds?.['specs/why'] ?? busy ? ' open' : ''}><summary><h2>Why it is built this way <span class="count">${decided.length}</span></h2>${changed.length ? `<span class="changed-count">${markHtml('later', `${changed.length} changed`)}</span>` : ''}</summary>${why}</details>`;
 
   const gaps = wanted(map.questions).filter((q) => q.ref === 'gap');
   const questions = wanted(map.questions).filter((q) => q.ref !== 'gap');
