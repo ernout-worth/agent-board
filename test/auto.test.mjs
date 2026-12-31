@@ -440,6 +440,22 @@ test('a restart keeps the switches, and a change to the file while the board run
   assert.deepEqual([file.fix.on, file.merge.on], [false, false]);
 }));
 
+test('a project taken off the list by hand and put back starts with both off', () => withBoard({}, async ({ copy, start }) => {
+  let board = await start();
+  await board.post('auto-merge', { on: true });
+  await board.stop();
+  const left = await readFile(fileOf(copy), 'utf8');
+  await listOf(copy, 'other');
+  board = await start();
+  // The board takes the record away right after its start.
+  for (let n = 0; n < 100 && (await ownRecord(copy).holds('shop', RECORD, left)); n++) await new Promise((resolve) => setTimeout(resolve, 50));
+  await board.stop();
+  await listOf(copy, 'shop');
+  board = await start();
+  const { auto } = await board.read();
+  assert.deepEqual([onOff(auto), auto.notice], [[false, false], CANT_TELL]);
+}));
+
 test('the board reads the file at the start, so a change before the first page counts as one from outside', () => withBoard({}, async ({ copy, start }) => {
   await put(copy, '{}');
   const board = await start();

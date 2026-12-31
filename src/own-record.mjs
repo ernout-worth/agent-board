@@ -1,8 +1,8 @@
 // The board's own record of what a file held when the board itself saved it (AB-330). It stands in the user's own folder,
-// outside the folder of the board, one file per copy of the board, per project and per kind of record. It holds a
+// outside the folder of the board: a folder per copy of the board, in it one per kind of record, in that a file per project. It holds a
 // fingerprint and the time, and no name and no path. Only the server writes it: no command does.
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, realpath, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { saveJson } from './store.mjs';
@@ -13,13 +13,15 @@ export const recordDir = (env = process.env) => env[RECORD_ENV] || join(homedir(
 
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 
+const fileName = (id, kind) => `${hash(`${id}\0${kind}`)}.json`;
+
 /** The records of the copy of the board in `root`. `id` is a project, `kind` what is recorded, `text` what a file holds. */
 export function ownRecord(root, dir = recordDir()) {
   const at = async (id, kind) => {
     // The real path: the same folder by another road is the same copy.
     const copy = await realpath(root);
-    const folder = join(dir, hash(copy));
-    return { folder, file: join(folder, `${hash(`${id}\0${kind}`)}.json`), print: (text) => hash([copy, id, kind, text].join('\0')) };
+    const folder = join(dir, hash(copy), kind);
+    return { folder, file: join(folder, fileName(id, kind)), print: (text) => hash([copy, id, kind, text].join('\0')) };
   };
   return {
     async keep(id, kind, text) {
@@ -29,6 +31,16 @@ export function ownRecord(root, dir = recordDir()) {
     },
     async forget(id, kind) {
       await rm((await at(id, kind)).file, { force: true });
+    },
+    /** Takes away the records of this kind of every project that is not in `ids`. */
+    async keepOnly(ids, kind) {
+      const { folder } = await at('', kind);
+      const stay = new Set(ids.map((id) => fileName(id, kind)));
+      const names = await readdir(folder).catch((e) => {
+        if (e.code === 'ENOENT') return [];
+        throw e;
+      });
+      await Promise.all(names.filter((name) => /^[0-9a-f]{64}\.json$/.test(name) && !stay.has(name)).map((name) => rm(join(folder, name), { force: true })));
     },
     /** Whether the board saved exactly this last. Anything it can't read is no. */
     async holds(id, kind, text) {

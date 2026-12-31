@@ -2,7 +2,8 @@
 // Everything here is invented and stands in temporary folders: no test reads or writes in the user's own folder.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join, relative } from 'node:path';
 import { after, test } from 'node:test';
@@ -125,6 +126,11 @@ test('with the record missing, broken, of another copy or not to be read, both a
       const theirs = await recordOf(other);
       await cp(theirs, file);
     },
+    'of another project of this copy': async (file) => {
+      // The same switches, saved for another project.
+      await ownRecord(root).keep('other', RECORD, await readFile(fileOf(root), 'utf8'));
+      await cp(join(file, '..', `${createHash('sha256').update(`other\0${RECORD}`).digest('hex')}.json`), file);
+    },
     'the board moved to another folder': async () => {},
   };
   for (const [what, spoil] of Object.entries(ways)) {
@@ -154,7 +160,9 @@ test('the record holds a fingerprint and a time, and no name and no path', () =>
   await bothOn(root);
   const [file, ...more] = await records();
   assert.deepEqual(more, []);
-  assert.match(relative(recordDir(), file).replaceAll('\\', '/'), /^[0-9a-f]{64}\/[0-9a-f]{64}\.json$/);
+  assert.match(relative(recordDir(), file).replaceAll('\\', '/'), /^[0-9a-f]{64}\/switches\/[0-9a-f]{64}\.json$/);
+  // Only you can open the folders.
+  if (process.platform !== 'win32') for (const folder of [recordDir(), join(file, '..', '..'), join(file, '..')]) assert.equal((await stat(folder)).mode & 0o777, 0o700);
   const value = JSON.parse(await readFile(file, 'utf8'));
   assert.deepEqual(Object.keys(value), ['fingerprint', 'at']);
   assert.match(value.fingerprint, /^[0-9a-f]{64}$/);
@@ -169,6 +177,64 @@ test('a project that was removed and added again starts with both off, also afte
   // Nor does the file from before turn them on again.
   await writeFile(fileOf(root), older);
   assert.deepEqual(await restarted(root), OFF_AND_ASKS);
+  // Removed while the sentence is shown: it goes too.
+  await start(root).leave('shop');
+  assert.deepEqual(await restarted(root), { on: [false, false], all: false, notice: null });
+}));
+
+test('a start that shows both off leaves no "on" for a later start', () => inFolder(async (root) => {
+  const bad = {
+    gone: () => rm(fileOf(root)),
+    broken: () => writeFile(fileOf(root), '{ half'),
+    'both off': () => writeFile(fileOf(root), JSON.stringify({ fix: { on: false, changedAt: AT }, merge: { on: false, changedAt: AT } })),
+    ...(!readOnly.skip && { 'not to be read': () => chmod(fileOf(root), 0o000) }),
+  };
+  for (const [what, spoil] of Object.entries(bad)) {
+    await removeTempDir(join(root, 'data'));
+    await bothOn(root);
+    const older = await readFile(fileOf(root), 'utf8');
+    await spoil();
+    assert.deepEqual(onOff(await start(root).look('shop')), [false, false], what);
+    await chmod(fileOf(root), 0o600).catch(() => {});
+    await writeFile(fileOf(root), older);
+    assert.deepEqual(await restarted(root), OFF_AND_ASKS, what);
+  }
+}));
+
+test('a record that could not be taken away at the start is taken away at a later look', readOnly, () => inFolder(async (root) => {
+  await bothOn(root);
+  const file = await recordOf(root);
+  await rm(fileOf(root));
+  const switches = start(root);
+  await chmod(join(file, '..'), 0o500);
+  try {
+    await switches.look('shop');
+    await readFile(file);
+  } finally {
+    await chmod(join(file, '..'), 0o700);
+  }
+  await switches.look('shop');
+  await assert.rejects(readFile(file), { code: 'ENOENT' });
+  // And a click after that is kept like any other.
+  await switches.set('shop', 'fix', true);
+  await switches.look('shop');
+  assert.deepEqual((await restarted(root)).on, [true, false]);
+}));
+
+test('a project that is not on the list at a start loses its record, and no other does', () => inFolder(async (root) => {
+  await bothOn(root);
+  const record = ownRecord(root);
+  await record.keep('other', RECORD, 'theirs');
+  await record.keep('shop', 'another-kind', 'kept');
+  await record.keep('other', 'another-kind', 'kept too');
+  await createSwitches({ root, built: WIDE, atStart: ['other'] }).forgetOthers(['other']);
+  assert.equal(await record.holds('other', RECORD, 'theirs'), true);
+  assert.equal(await record.holds('shop', 'another-kind', 'kept'), true);
+  assert.equal(await record.holds('other', 'another-kind', 'kept too'), true);
+  // Back on the list: the file is still there and says on.
+  assert.deepEqual(await restarted(root), OFF_AND_ASKS);
+  await createSwitches({ root, demo: true }).forgetOthers([]);
+  assert.equal(await record.holds('other', RECORD, 'theirs'), true);
 }));
 
 /* ---------- saving that fails halfway: off is what remains ---------- */

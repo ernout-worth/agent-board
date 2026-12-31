@@ -147,6 +147,13 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     entry.seen = { text: demo ? null : textOf(state) };
     await record?.keep(id, RECORD, textOf(state));
     entry.unsaved = false;
+    entry.stale = false;
+  }
+
+  /** Takes away the record of an "on" that no longer stands. What fails is tried again at a later look. */
+  async function forgetStale(id, entry) {
+    entry.stale = true;
+    await record.forget(id, RECORD).then(() => { entry.stale = false; }, tolerate);
   }
 
   async function turnOff(id, entry, says = CHANGED_OUTSIDE) {
@@ -183,11 +190,15 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       entry = { state: first.state, seen: file, notice: first.notice ?? null };
       projects.set(id, entry);
       if (first.off) await turnOff(id, entry, first.off);
+      // Both off without a save, as with a file that is gone or broken: the record goes, so an earlier file that comes back
+      // doesn't count.
+      else if (record && !anyOn(first.state)) await forgetStale(id, entry);
       return { entry, changed: Boolean(first.off) };
     }
     const changed = !demo && (!entry.seen || entry.seen.text !== file.text || entry.seen.unread !== file.unread);
     if (changed) await turnOff(id, entry, entry.seen ? CHANGED_OUTSIDE : entry.again);
     else if (entry.unsaved) await saveOff(id, entry);
+    else if (entry.stale) await forgetStale(id, entry);
     return { entry, changed };
   }
 
@@ -244,6 +255,12 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       const still = which !== 'merge' || position === 'ordinary' || (position === 'all' && open.mergeAll && entry.state.merge.all);
       return open[which] && entry.state[which].on && still ? { value: await work() } : { held: true };
     }),
+    /**
+     * At the start: `ids` are the projects on the list. The record of any other goes, so one that was taken off the list by
+     * hand starts with both off when it comes back.
+     */
+    forgetOthers: async (ids) => record?.keepOnly(ids, RECORD),
+
     /** The project is no longer on the board. One that comes back under this id starts with both off. */
     leave: (id) => inLine(id, async () => {
       const { entry } = await check(id);
