@@ -353,3 +353,24 @@ test('a slow Git is not asked twice at a time, and does not hold up who has an a
   open.at(-1)('of b');
   assert.equal(await other, 'of b');
 });
+
+test('every call keeps Git off the network and from writing, also where a second guard would hold', unix, async (t) => {
+  const p = await project(t);
+  const { dir, script } = await trap(t);
+  const seen = join(dir, 'env');
+  await script('git', `env > '${seen}'\nexit 1`);
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}${delimiter}${path}`;
+  t.after(() => (process.env.PATH = path));
+  await compare(p);
+  const env = (await readFile(seen, 'utf8')).split('\n');
+  for (const line of ['LC_ALL=C', 'GIT_OPTIONAL_LOCKS=0', 'GIT_NO_LAZY_FETCH=1', 'GIT_ALLOW_PROTOCOL=', 'GIT_TERMINAL_PROMPT=0', 'GIT_NO_REPLACE_OBJECTS=1', 'GIT_TRACE2=0', 'GIT_TRACE2_EVENT=0', 'GIT_TRACE2_PERF=0']) assert.ok(env.includes(line), line);
+});
+
+test('a Git error after the first questions is "does not know", never "not changed"', async (t) => {
+  const p = await project(t);
+  // Only `git status` reads the index: what is on the commits can still be compared.
+  await writeFile(join(p.dir, '.git', 'index'), 'not an index');
+  const found = await compare(p);
+  assert.deepEqual([found.compared, found.why, found.changed], [false, 'git', undefined]);
+});
