@@ -4,8 +4,8 @@
 import { buildFeedback } from './feedback.mjs';
 import { periodOf, periodsAt } from './periods.mjs';
 
-/** What the user did with a point of a test report that says they picked it: it became, or becomes, a ticket. */
-const PICKED = ['asked', 'posted'];
+/** What the user did with a point of a test report that says they picked it: sent it to Input, asked for a ticket, or got one. */
+const PICKED = ['picked', 'asked', 'posted'];
 
 /** The reports from the app that are bugs and were not rejected. None unless GitHub said the repository is private. */
 function appBugs(issues, isPrivate, cards) {

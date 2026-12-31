@@ -41,6 +41,16 @@ test('a bug of the tester counts when the tester was sure or you picked it, not 
   assert.deepEqual(got.last.list[3], { from: 'tester', at: Date.parse('2026-05-20T10:00:00Z'), title: 'Ticketed', number: 9, url: 'https://github.com/o/r/issues/9', card: '9', report: 1 });
 });
 
+test('a point you sent to Input counts, unless you dropped it after that or it is no bug', () => {
+  const unsure = (title) => finding(title, { sure: false });
+  const got = found({
+    tests: tests(report(1, '2026-05-20T10:00:00Z', unsure('Sent'), unsure('Sent, then dropped'), finding('Sent improvement', { kind: 'improvement' }), finding('Sent question', { kind: 'question' }))),
+    // One saved file for each point, so what was done last is what stands in it.
+    saved: [{ report: 1, title: 'Sent', status: 'picked' }, { report: 1, title: 'Sent, then dropped', status: 'dropped' }, { report: 1, title: 'Sent improvement', status: 'picked' }, { report: 1, title: 'Sent question', status: 'picked' }],
+  });
+  assert.deepEqual(titles(got.last), ['Sent']);
+});
+
 test('the same finding in two reports counts once, on the first day, and dropping it anywhere drops it', () => {
   const two = tests(report(2, '2026-05-20T10:00:00Z', finding('Again'), finding('Later sure'), finding('Gone')), report(1, '2026-05-02T10:00:00Z', finding('Again'), finding('Later sure', { sure: false }), finding('Gone')));
   const got = found({ tests: two, saved: [{ report: 2, title: 'Gone', status: 'dropped' }] });
