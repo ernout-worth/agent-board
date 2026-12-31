@@ -333,6 +333,9 @@ summary { cursor: pointer; }
 .finding summary { font-weight: 600; }
 .finding > :not(summary), .checked > :not(summary) { margin-top: .5rem; }
 .finding h4 { font-size: .87rem; color: var(--soft); font-weight: 600; }
+/* A point of the latest report that can be ticked: the box in front of it (AB-70). */
+.finds > li.pickable { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem; align-items: start; }
+.pickable > input { width: 1.1rem; height: 1.1rem; margin: .8rem 0 0; }
 .sev-important .sev, .sev.sev-important { background: var(--red-bg); color: var(--red); }
 .comment { display: flex; gap: .75rem; justify-content: space-between; align-items: start; background: var(--ground); border-radius: 6px; padding: .6rem .75rem; }
 pre { margin: 0; overflow-x: auto; background: var(--ground); border-radius: 6px; padding: .6rem .75rem; }

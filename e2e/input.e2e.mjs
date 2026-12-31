@@ -118,3 +118,38 @@ test('"Add to the list" that fails after you went on says so there, and its link
   await expect(page.locator('#add-text')).toBeFocused();
   await expect(line).toHaveCount(0);
 });
+
+// The demo is one for both widths, so each takes a point of its own and drops it at the end.
+test('with the keyboard only: tick a point on Tests, send it to Input, and drop it there', async ({ page }) => {
+  const title = test.info().project.name === 'wide' ? 'The day picker could name the weekday' : 'The gift text stood twice in a mail';
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await page.goto('/#/demo/tests');
+  const send = page.getByRole('button', { name: 'Send to Input' });
+  await expect(send).toBeDisabled();
+  await expect(page.locator('#tests-send-why')).toHaveText('Tick a point first.');
+  const tick = page.getByRole('checkbox', { name: `Send to Input: ${title}` });
+  await tick.focus();
+  await page.keyboard.press('Space');
+  await expect(tick).toBeChecked();
+  await expect(tick).toBeFocused();
+  await send.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#tests-sent')).toContainText('Sent to Input: 1 point.');
+  await expect(page.locator('#tests-sent')).toBeFocused();
+  await expect(tick).toHaveCount(0);
+  const finding = page.locator('.finds > li').filter({ hasText: title }).first();
+  await expect(finding.locator('summary')).toContainText('On Input');
+  expect(await sideways()).toBe(0);
+  await finding.locator('summary').press('Enter');
+  await finding.getByRole('link', { name: 'Open it on Input' }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to Input' }).press('Enter');
+  const row = page.locator('.in-row').filter({ hasText: title });
+  await expect(row).toContainText('From a test');
+  expect(await sideways()).toBe(0);
+  // Drop takes the row away, and the keyboard goes to a row next to it. Which one depends on what the other width does.
+  await row.getByRole('button', { name: `Drop ${title}` }).press('Enter');
+  await page.getByRole('button', { name: 'Drop it' }).press('Enter');
+  await expect(row).toHaveCount(0);
+  await expect(page.locator('.in-unrated .in-name:focus')).toHaveCount(1);
+});

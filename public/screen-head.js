@@ -22,7 +22,7 @@ const HEADS = {
   // Input of a project whose repository is not known to be private: only what is on this computer.
   feedbackLocal: {
     title: 'Input',
-    text: (name, d) => `What the tester is sure is a bug. No report or idea from GitHub is shown here, because the repository is not known to be private. ${d.repo ? 'Of a bug, nothing goes there until you click “Make ticket”.' : 'Nothing goes there.'}`,
+    text: (name, d) => `What the tester is sure is a bug, and the points you sent from Tests. No report or idea from GitHub is shown here, because the repository is not known to be private. ${d.repo ? 'Of a point, nothing goes there until you click “Make ticket”.' : 'Nothing goes there.'}`,
     source: 'Source: the tester’s reports on this computer.',
   },
   adr: {

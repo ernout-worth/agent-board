@@ -158,7 +158,7 @@ export function inputHtml(d, r, f, item, ticketColumns, ui) {
   // With nothing at all there is one line, and no bar with four zeros.
   const bar = `<div class="bar">${f.items.length ? filters : '<div class="bar-left"></div>'}${add}</div>`;
   let list;
-  if (!f.items.length && f.local) list = `<p class="none-line" id="input-none" tabindex="-1">No point from a test is waiting. A bug the tester is sure of comes here by itself.</p>`;
+  if (!f.items.length && f.local) list = `<p class="none-line" id="input-none" tabindex="-1">No point from a test is waiting. A bug the tester is sure of comes here by itself, and other points when you send them from Tests.</p>`;
   else if (!f.items.length) list = `<p class="none-line">Nothing here yet. Write your first idea with “Add”. Reports from the app of ${esc(d.name)} come here by themselves.</p>`;
   else if (!shown.length) {
     const name = !part ? null : part.startsWith('m:') ? part.slice(2) : { whole: WHOLE, other: 'other parts', none: 'what has no part yet' }[part];
