@@ -152,6 +152,8 @@ The lead advises the moment, the user decides.
 ## Watching the board
 The user can tick findings on the board and choose "Fix selected", or review the PR on GitHub and choose "My review is done", or answer an open question of a brief in draft, or answer a question from a review report, or approve a brief that has nothing open, or add an idea, feedback or a bug on the screen Input, or answer a choice of yours, or ask on the ADR or Design system tab to change a document. To hear about it, run `node team.mjs watch <project>` as a background command, in the board's folder. Start it without asking as soon as a brief of the project is in draft with a question for the user, or as soon as you put a choice on the board: they may answer on the board at any time. The same goes for a project with a private repository: an idea can come at any moment. Otherwise offer it once, after the first coder has started, and do it only when the user says yes. It costs nothing while it waits, and it ends when there is a request, which wakes you.
 
+`watch` can also end without a request, with a line that ends in "start it again": the code of the board changed on disk, or a look did not end. Start it again in the background, and do nothing else.
+
 Then, per request:
 1. With a `brief` (an answer to an open question): update the brief as in "The brief is live": the decision under the heading where it belongs, the question out of "Open questions", and the story if it changes. Save it, run `after`, start `watch` again and say in one line what it means. It is the answer to that one question: not a go for anything else, and not an approval of the brief.
 1b. With `"kind": "approve"` (the user approved the brief on the board): that is the user's yes to the brief as it stood at the click. Check that nothing is left under "Open questions" (questions under "For the architect" may stay), set `Status: approved`, start the architect, run `after`, start `watch` again and say in one line what you started. Did you change the brief after the click? Then it is not their yes to the new text: ask in the chat first, and still run `after`.
@@ -172,7 +174,7 @@ Then, per request:
 4. Start `watch` again in the background.
 5. Tell the user in one line what you sent or found.
 
-`watch` goes on when GitHub can't be read: it says so once on stderr, and answers, approvals and requests on this computer still wake you. Fix requests and ideas need GitHub, so they wait. Tell the user in one line, and look at `node team.mjs status` when GitHub is back.
+`watch` goes on when GitHub can't be read: it says so once on stderr, and answers, approvals and requests on this computer still wake you. Fix requests and ideas need GitHub, so they wait, and `watch` names each in a line of its own; it hands them out by itself. Tell the user once, in one line, that GitHub can't be read and which request waits, and look at `node team.mjs status` when GitHub is back.
 
 ### On pause
 The user can put a project on pause on the board, with the button **Pause** next to its name; **Play** lets it go on. `status` and `open` then start with "On pause since …", and `start` and `watch` keep to it: `start` refuses every role, and `watch` hands out nothing of that project. While it is on pause:

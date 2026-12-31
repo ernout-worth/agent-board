@@ -49,3 +49,17 @@ test('the number at work is the same on Team and on Overview, and where nobody w
   await expect(page.locator('.tm-now')).toContainText('No agent is working. The last one was the architect, 3 h ago: Brief Library');
   await expect(page.locator('.tm-agents')).toHaveCount(0);
 });
+
+test('the line about tests opens into the expected order, wide and narrow, and an agent says what it does with its run', async ({ page }) => {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/#/demo/team');
+    await expect(page.locator('.tm-tests')).toContainText('1 run going on, 2 waiting on this computer: Demo 1 going on and 1 waiting, Greenhouse 1 waiting.');
+    const fold = page.locator('[data-fold-id="team/tests"]');
+    if (!(await fold.evaluate((d) => d.open))) await press(page, fold.locator('summary'));
+    await expect(fold.locator('li')).toHaveText([/DEMO-5 · Demo · going on/, /GH-2 · Greenhouse · waiting/, /DEMO-18 · Demo · waiting/]);
+    await expect(page.locator('.tm-agent').filter({ hasText: 'Testing for' })).toContainText('At work');
+    await expect(page.locator('.tm-agent').filter({ hasText: 'In the queue for' })).toContainText('Waits to test');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+});
