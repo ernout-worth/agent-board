@@ -1,7 +1,7 @@
 // Epic: Pauze en play
 // The sign after the name of each project says how it stands, and Pause and Play have a button of their own (AB-221).
 // Each width has a demo of its own: a click here pauses a project, and the other tests must not see that.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import { startDemo } from '../test/ports.mjs';
 
 let server;

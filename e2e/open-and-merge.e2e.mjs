@@ -1,6 +1,6 @@
 // A ticket opens on top of Home and closes after a merge; then the next one opens (AB-98). The demo merges in memory only.
 // Both widths share one demo and run at the same time, so they merge from opposite ends of the list.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 /** The page ends above the sentence, so no button, link or text is under it, and a tap on it reaches only itself. */
 async function expectClear(page) {

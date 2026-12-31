@@ -1,5 +1,5 @@
 // A row of "How far each epic is" goes to its epic on Stories, wide and 390 wide (playwright.config.mjs). The demo stands still.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 // Three epics, long enough that the middle one is far down and can still reach the top of the screen. All invented.
 const filled = async (page) => {

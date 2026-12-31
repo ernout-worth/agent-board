@@ -1,7 +1,7 @@
 // Epic: Rustige schermen, één stijl
 // The "Click through" lines of AB-140 to AB-147 and AB-189, wide and 390 wide (playwright.config.mjs). The demo stands
 // still, but other tests merge and answer in it: nothing here counts on a number or on a ticket that still waits.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 let errors;
 test.beforeEach(({ page }) => {
@@ -106,8 +106,6 @@ test('a glide that is skipped is no error', async ({ page }) => {
   await expect(column(page, 'Ready').first()).toBeVisible();
   await page.locator('#refresh').click();
   await expect.poll(() => page.evaluate(() => window.skipped)).toBeGreaterThan(0);
-  // A read of the page's own may still be under way.
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('an old address of one ADR opens that document, under Context', async ({ page }) => {

@@ -30,6 +30,7 @@ Op 1280 en op 390 breed.
 - Unit tests: `npm test`. Ze hebben alleen Node nodig.
 - Een test krijgt zijn poort van de computer en start zijn server met `startServer` uit `test/free-port.mjs`, nooit op een zelf gekozen nummer.
 - End-to-end tests: eerst `npm ci`, daarna `npm run e2e`. Deze tests hebben de pakketten uit `package-lock.json` nodig en Google Chrome zoals het op deze computer staat, en starten zelf een demo op een vrije poort (of op `AGENT_BOARD_E2E_PORT`), dus twee runs kunnen tegelijk. Zie de README.
+- Een browsertest neemt `test` uit `e2e/test.mjs`, niet uit Playwright. Die sluit na de test de eigen antwoorden van de test (`page.route`) af, zodat een vraag die nog openstond geen test laat falen.
 
 Full run: `npm test` en `npm run e2e` op GitHub, bij elke pull request en elke push naar `main`. Dat is de keuze van de gebruiker voor dit project; een groene controle op precies die commit telt. `npm run untested` draai je hier, met de hand.
 

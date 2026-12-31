@@ -1,6 +1,6 @@
 // Specs, on the demo project: what the two files per epic (specs-in-een-tekening, een-onderdeel-in-beeld) don't walk
 // through: smaller things that went wrong before, and what a redraw, Escape and Back leave in place.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 // The switch is buttons when there is room and a list when there is none.
 const control = (page, view) => page.viewportSize().width > 760 ? page.locator(`#view-${view}`) : page.locator('#specs-view');
