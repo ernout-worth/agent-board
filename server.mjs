@@ -264,6 +264,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Whose work each one is (src/writers.mjs): what is not the user's goes into no number, list or record below.
   const writers = writersOf(project, { viewer: gh.data?.viewer, isPrivate });
   const yours = split(issues, prs, writers);
+  // What Input holds: a report of the app counts there whoever wrote it, also in the number of bugs on Team.
+  const onInput = issues.filter((i) => isFeedback(i) || yours.issues.includes(i));
   // The demo invents where its reviewers are. Otherwise the reports that are ready are taken over, only when GitHub just said what the newest commits are.
   const board = demo
     ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, writers, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security'), memory: remembered.tickets })
@@ -342,7 +344,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // And what of it was tested, through the commit (AB-165).
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The bugs that were found after merging (AB-131). A tester that is off may still have left reports, and they count.
-  if (numbers) numbers.bugs = bugsFound({ issues: yours.issues, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: demo ? roleOn(project, 'tester') : await readSettings(here).then((s) => roleOn(project, 'tester', s), () => roleOn(project, 'tester')), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
+  if (numbers) numbers.bugs = bugsFound({ issues: onInput, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: demo ? roleOn(project, 'tester') : await readSettings(here).then((s) => roleOn(project, 'tester', s), () => roleOn(project, 'tester')), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
   notices.push(...fromTests.problems);
@@ -367,7 +369,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
     releases: tested.releases,
-    feedback: withPoints(buildFeedback({ issues: issues.filter((i) => isFeedback(i) || yours.issues.includes(i)), isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
+    feedback: withPoints(buildFeedback({ issues: onInput, isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
     map: shownMap,
     mapUnread,
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.

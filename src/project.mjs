@@ -215,10 +215,11 @@ export async function readFiles({ repo, account }) {
   return { readme, map, mapUnread, docs, baselines, docsUnread, conventions: asked?.conventions ?? null, testingDoc: asked?.testingDoc ?? null, testing: asked?.testing ?? null, docsCommit: asked?.docsCommit ?? null, releases, releasesUnread, complete };
 }
 
-export async function readGitHub({ repo, account }) {
+export async function readGitHub(project) {
+  const { repo, account } = project;
   if (!repo) return { issues: [], prs: [], isPrivate: false, external: {}, readme: null, map: null, docs: [], baselines: null, releases: null };
   const [{ issues, prs, isPrivate, viewer, main }, { complete, ...files }] = await Promise.all([readRepo(repo, account), readFiles({ repo, account })]);
-  return { issues, prs, isPrivate, viewer, main, ...files, external: await readExternal(externalRefs(issues, repo), account) };
+  return { issues, prs, isPrivate, viewer, main, ...files, external: await readExternal(externalRefs(split(issues, [], writersOf(project, { viewer, isPrivate })).issues, repo), account) };
 }
 
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */

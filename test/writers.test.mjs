@@ -2,15 +2,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { removeTempDir } from './temp-dir.mjs';
 import './no-github.mjs';
 import { buildBoard } from '../src/board.mjs';
+import { freshTickets } from '../src/prototype-asks.mjs';
 import { statusText, otherRefusal } from '../src/team.mjs';
 import { accountOf, accounts, issueWriter, prWriter, split, writersOf } from '../src/writers.mjs';
 import { closing, finding, ready, report, running, rounds, SHA } from './auto-merge-board.mjs';
 import { board } from './board-on-fake.mjs';
-import { checks, issue as anyIssue, pull } from './fake-gh.mjs';
+import { checks, fakeGitHub, issue as anyIssue, pull } from './fake-gh.mjs';
 
 const PROJECT = { id: 'p', name: 'Invented', repo: 'o/r', writers: ['Listed-Friend', 'updater[bot]'] };
 const WRITERS = writersOf(PROJECT, { viewer: 'The-Owner', isPrivate: false });
@@ -195,4 +197,39 @@ test('the board says when the list in config.json is not a list of names', async
   assert.ok(data.notices.some((n) => /"writers" of Invented/.test(n)));
   const team = spawnSync(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, encoding: 'utf8', env: b.env });
   assert.match(team.stdout, /Problem: The list "writers" of Invented/);
+});
+
+test('an app report on Input counts in the bugs of Team, whoever wrote it', async (t) => {
+  const report = anyIssue(3, { author: STRANGER, title: 'Invented fault', createdAt: new Date(Date.now() - 3_600_000).toISOString(), labels: { nodes: [{ name: 'feedback' }, { name: 'kind:bug' }] } });
+  const b = await board(t, { start: { isPrivate: true, issues: [anyIssue(1), report], prs: [] } });
+  const data = await b.get();
+  assert.deepEqual(data.feedback.items.map((i) => i.number), [3]);
+  assert.equal(data.numbers.bugs.app, 'yes');
+  assert.deepEqual([...data.numbers.bugs.last.list, ...data.numbers.bugs.before.list].map((x) => x.number), [3]);
+});
+
+test('the board asks GitHub nothing about a repository that only work from someone else names', async (t) => {
+  const b = await board(t, {
+    start: { issues: [anyIssue(1, { body: 'Depends on: o/own#4' }), anyIssue(2, { author: STRANGER, body: 'Depends on: o/elsewhere#9' })], prs: [] },
+  });
+  await b.get();
+  const asked = JSON.stringify(await b.fake.calls());
+  assert.match(asked, /own/);
+  assert.doesNotMatch(asked, /elsewhere/);
+  // The same for a reading of the commands, which keeps nothing.
+  const status = spawnSync(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, encoding: 'utf8', env: b.env });
+  assert.equal(status.status, 0, status.stderr);
+  assert.doesNotMatch(JSON.stringify(await b.fake.calls()), /elsewhere/);
+});
+
+test('prototype-build counts the tickets that the page counts, not the work of someone else', async (t) => {
+  const fake = await fakeGitHub({ issues: [anyIssue(1), anyIssue(2, { author: STRANGER })], prs: [] });
+  const path = process.env.PATH;
+  process.env.PATH = `${fake.bin}${delimiter}${path}`;
+  t.after(async () => {
+    process.env.PATH = path;
+    await removeTempDir(fake.bin);
+  });
+  const { issues } = await freshTickets({ id: 'p', name: 'Invented', repo: 'o/r' });
+  assert.deepEqual(issues.map((i) => i.number), [1]);
 });
