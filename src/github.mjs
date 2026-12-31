@@ -187,6 +187,8 @@ export function ideaArgs({ repo, isPrivate, text, kind, part, modules, stars }) 
  * `args` are `{ label, issue }` from `ideaArgs` or `requestArgs`, which refuse a repository that is not private themselves.
  */
 async function makeIssue(account, args) {
+  // Until the issue itself is asked for, and after a clear no, it is certain that there is none.
+  let asked = false;
   try {
     for (const label of [args.label, args.kind, args.stars].filter(Boolean)) {
       await gh(label, account).catch((e) => {
@@ -194,12 +196,19 @@ async function makeIssue(account, args) {
         if (!/already exists/i.test(e.stderr || e.message)) throw e;
       });
     }
+    asked = true;
     const url = (await gh(args.issue, account)).trim().split('\n').pop();
     return { number: Number(/\/issues\/(\d+)$/.exec(url)?.[1]) || null, title: args.issue[args.issue.indexOf('--title') + 1], url };
   } catch (e) {
-    throw new Error(`GitHub did not take it: ${lastLine(e)}`);
+    throw Object.assign(new Error(`GitHub did not take it: ${lastLine(e)}`), { notMade: !asked || saidNo(e) });
   }
 }
+
+/** Did `gh` or GitHub clearly say no? A timeout, a lost connection or an error of GitHub's own leaves it unknown. */
+const saidNo = (e) => {
+  const said = `${e.stderr ?? ''} ${e.message}`;
+  return Boolean(e.limitUntil) || e.code === 'ENOENT' || (/HTTP 4\d\d|GraphQL: |rate limit|gh auth login|Bad credentials|could not add label/i.test(said) && !/something went wrong/i.test(said));
+};
 
 /** Writes one idea to GitHub as the project's account, and gives { number, title, url }. */
 export const addIdea = async ({ repo, account }, { isPrivate, ...added }) => makeIssue(account, ideaArgs({ ...added, repo, isPrivate }));

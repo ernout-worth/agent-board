@@ -313,7 +313,13 @@ test('"Make ticket" sends the report and the title, and no line says the point w
   const was = globalThis.fetch;
   t.after(() => { globalThis.fetch = was; });
   globalThis.fetch = async (url, options) => (sent.push([url, JSON.parse(options.body)]), { ok: true, json: async () => ({ message: 'The lead is writing the ticket.' }) });
+  const view = elements.get('view');
+  const none = view.querySelector;
+  t.after(() => { view.querySelector = none; });
+  let focused = false;
+  view.querySelector = (s) => (s === `#input-asked-${first.id}` ? { focus: () => { focused = true; } } : null);
   await p.fire('click', { closest: (s) => (s === '[data-fb]' ? { dataset: { fb: 'point-ticket', n: first.id } } : null) });
+  assert.ok(focused, 'the keyboard stays on the row');
   assert.deepEqual(sent, [['/api/projects/shop/tests/2/ticket', { title: 'The voucher is not taken off' }]]);
   assert.doesNotMatch(p.draw(), /Dropped “/);
 });

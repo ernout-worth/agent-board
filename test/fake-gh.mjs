@@ -165,10 +165,10 @@ export async function answer(stateFile, logFile) {
   const a = process.argv.slice(2);
   // A name of its own for each call: two that save at the same moment would take each other's file away.
   const save = () => (writeFileSync(`${stateFile}.${process.pid}.tmp`, JSON.stringify(s)), renameSync(`${stateFile}.${process.pid}.tmp`, stateFile));
-  const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, counts, at: Date.now() })}\n`);
+  const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, counts, at: Date.now(), as: process.env.GH_TOKEN })}\n`);
   const out = (value) => process.stdout.write(typeof value === 'string' ? value : JSON.stringify(value));
   const fail = (why, code = 1) => (console.error(why), (process.exitCode = code));
-  if (a[0] === 'auth') return out('invented\n');
+  if (a[0] === 'auth') return out(a.includes('--user') ? `invented-${a[a.indexOf('--user') + 1]}\n` : 'invented\n');
   const line = a.join(' ');
   if (line === 'api rate_limit') {
     note(false);

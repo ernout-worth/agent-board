@@ -39,13 +39,17 @@ const unmarked = (text) => text.replace(/<!--[\s\S]*?-->/g, (was) => was.replace
 const lineOf = (text, at) => text.slice(0, at).split('\n').length;
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** A name as it can be written: any capitals, its words apart, together or joined by a sign, also over two lines. */
+/** What may stand between two words of a name: any space and the usual joiners, and a few signs of any other kind. */
+const BETWEEN = String.raw`[\s._+-]*(?:[^\p{L}\p{N}\s._+-]{1,3}[\s._+-]*){0,3}`;
+
+/** A name as it can be written: any capitals, its words apart, together or joined by signs, also over two lines. */
 function nameRe(name) {
   const words = plain(name).replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  if (!words.length) return null;
-  const body = words.map(escape).join('[\\s._+-]*');
-  // Two words or more are a name also inside a longer word; one word must stand on its own.
-  return new RegExp(words.length > 1 ? body : `(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, 'giu');
+  // Without a letter or digit there are no words: then the name itself.
+  if (!words.length) return plain(name).trim() ? new RegExp(escape(plain(name).trim()), 'giu') : null;
+  const body = words.map(escape).join(BETWEEN);
+  // Two words or more are a name also inside a longer word; one word, or a few letters as in "R&D", must stand on its own.
+  return new RegExp(words.length > 1 && words.join('').length > 3 ? body : `(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, 'giu');
 }
 
 const ranges = (re, text) => (re ? [...text.matchAll(re)].map((m) => [m.index, m.index + m[0].length]) : []);
@@ -111,6 +115,10 @@ const PATHS = [
   /\/users\/[^/\s]+\/(?:desktop|documents|downloads|library)(?![\p{L}\p{N}])/iu,
   /\/home\/[^/\s]+\//,
   /\/Volumes\//,
+  // Temporary folders, and the name of such a folder that holds the user name. "/api/private/" is an address of an app.
+  /(?<![\p{L}\p{N}.])\/(?:private|tmp)\//u,
+  /\/var\/folders\//,
+  /(?<![\p{L}\p{N}])-Users-[^\s/-]+-/u,
   /\bfile:/i,
   /\$\{?HOME\b|%(?:USERPROFILE|HOMEPATH|APPDATA|LOCALAPPDATA)%/i,
 ];

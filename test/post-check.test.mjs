@@ -154,3 +154,25 @@ test('without a list of projects that can be read, the text is refused', () => {
   assert.equal(refused(ticket(), { id: 'not-on-the-board' }).length, 1);
   assert.deepEqual(refused('  '), ['There is no text.']);
 });
+
+test('the name of another project is found with a sign of any kind in it, written exactly, and so is its id', () => {
+  const names = ['Salt & Pepper', 'Jo\'s Garden', 'Jo’s Garden', 'R&D', 'Harbour: Desk', 'Harbour/Desk', 'Harbour, Desk', 'Harbour (new)', '[Invented] Quay', 'C#Tool', 'Quay — Two', '***', '&&'];
+  for (const name of names) {
+    const other = { id: 'other-one', name, code: 'H7QP' };
+    const refused = checkTicketText(ticket(`Like in ${name} today.`), OWN, [OWN, other]).refused;
+    assert.ok(refused.some((line) => line.includes('its name')), `${name}: ${refused}`);
+  }
+  const salt = { id: 'salt-pepper', name: 'Other', code: 'H7QP' };
+  assert.match(checkTicketText(ticket('Ask Salt & Pepper.'), OWN, [OWN, salt]).refused.join(), /its id/);
+  const short = { id: 'other-one', name: 'R&D', code: 'H7QP' };
+  assert.deepEqual(checkTicketText(ticket('A standard word, in order.'), OWN, [OWN, short]).refused, []);
+});
+
+test('a path in a temporary folder, or the name of such a folder with a user name, does not pass', () => {
+  for (const path of ['/private/tmp/x/shot', '/private/var/x', 'see /tmp/x', '`/var/folders/ab/x`', '-Users-jo-work-x', '/x/-Users-jo-work-x/scratchpad']) {
+    assert.match(checkTicketText(ticket(`Look in ${path} now.`), OWN, [OWN]).refused.join(), /a path on this computer/, path);
+  }
+  for (const fine of ['the address /api/private/list', 'a Power-Users-guide-page', 'the page /app/tmp/']) {
+    assert.deepEqual(checkTicketText(ticket(`Look at ${fine} now.`), OWN, [OWN]).refused, [], fine);
+  }
+});

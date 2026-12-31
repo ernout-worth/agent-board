@@ -1,7 +1,7 @@
 // From a point of a test to a ticket (AB-72). Every project, ticket and report here is invented.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,12 +10,13 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { flowHtml } from '../public/flow.js';
 import { inputHtml } from '../public/input.js';
+import { screenHeadHtml } from '../public/screen-head.js';
 import { testTicketArgs } from '../src/github.mjs';
 import { statusText } from '../src/team.mjs';
 import { joinTested } from '../src/tested.mjs';
 import { testsOfPage } from '../src/test-reports.mjs';
 import { askRecord, dropRecord, markPoints, testPoints, ticketsOfPoints, withPoints } from '../src/test-points.mjs';
-import { KEYS_UNKNOWN, postTestTicket, waitingTestTickets, withKeys } from '../src/test-ticket.mjs';
+import { KEYS_UNKNOWN, postTestTicket, testTicketRequests, testTicketRows, waitingTestTickets, withKeys } from '../src/test-ticket.mjs';
 import { board, sleep } from './board-on-fake.mjs';
 import { issue as fakeIssue, pull } from './fake-gh.mjs';
 import { runWatch } from './ports.mjs';
@@ -73,6 +74,8 @@ test('Tests shows "Ticket #7" with its link, and Home says how a bug gets to Boa
   const home = (repo) => flowHtml({ id: 'shop', repo, feedback: { items: [], local: true } });
   assert.match(home('o/r'), /You make a ticket of one, or drop it\.[\s\S]*a ticket of a bug[\s\S]*You click “Make ticket”/);
   assert.doesNotMatch(home(null), /Make ticket/);
+  assert.match(screenHeadHtml('feedbackLocal', { name: 'Shop', repo: 'o/r' }), /nothing goes there until you click “Make ticket”\./);
+  assert.doesNotMatch(screenHeadHtml('feedbackLocal', { name: 'Shop', repo: null }), /Make ticket/);
 });
 
 test('a title with a space around it still finds its ticket', () => {
@@ -170,12 +173,86 @@ test('a key of another project is known from the reading the board keeps, or ask
 test('a point that waits is named in `status`, and files that wait are read in order', async (t) => {
   const s = await setup(t);
   await writeFile(join(s.dir, '2.json'), JSON.stringify(posted({ title: 'Other' })));
-  assert.deepEqual((await waitingTestTickets(s.root, 'shop')).waiting, [{ n: 1, record: asked() }]);
+  assert.deepEqual((await waitingTestTickets(s.root, 'shop')).waiting, [{ n: 1, record: asked(), started: false }]);
   const text = statusText({ name: 'Shop', cards: [], columns: [], testTickets: ['"The cart forgets": node team.mjs post-test-ticket shop 1 <ticketfile>'] });
   assert.match(text, /## Tickets to write from a test\n- "The cart forgets": node team\.mjs post-test-ticket shop 1 <ticketfile>/);
 });
 
+test('two runs at once make one issue', async (t) => {
+  const s = await setup(t);
+  let made = 0;
+  const post = async () => (made++, await sleep(100), { number: 7, title: 'LS-4', url: 'https://github.com/o/r/issues/7' });
+  const done = await Promise.allSettled([s.call({ post }), s.call({ post })]);
+  assert.deepEqual([made, done.map((d) => d.status).sort()], [1, ['fulfilled', 'rejected']]);
+  assert.match(done.find((d) => d.status === 'rejected').reason.message, /Look on GitHub first\.|No point with that number/);
+  assert.equal((await s.saved()).status, 'posted');
+  assert.deepEqual(await readdir(s.dir), ['1.json']);
+});
+
+test('a run that finds the point posted by another one in the meantime posts nothing and leaves no mark', async (t) => {
+  const s = await setup(t);
+  // Between the first reading of the point and the mark, the other run finishes.
+  const last = async () => (await writeFile(join(s.dir, '1.json'), JSON.stringify(posted())), { data: { issues: [] } });
+  await assert.rejects(s.call({ last }), (e) => /No point with that number waits/.test(e.message) && !/Look on GitHub/.test(e.message));
+  assert.equal(s.sent.length, 0);
+  assert.deepEqual(await readdir(s.dir), ['1.json']);
+});
+
+test('when it is not known whether the issue was made, nothing posts it again until a person has looked', async (t) => {
+  const s = await setup(t);
+  const lost = async () => { throw new Error('GitHub did not take it: gh: HTTP 502'); };
+  await assert.rejects(s.call({ post: lost }), /HTTP 502\nPosting this point was started[\s\S]*Look on GitHub first/);
+  await assert.rejects(s.call(), /Look on GitHub first[\s\S]*delete data\/shop\/test-points\/1\.posting/);
+  assert.equal(s.sent.length, 0);
+  assert.match((await testTicketRows(s.root, SHOP))[0], /^"The cart forgets": Posting this point was started/);
+  assert.match((await testTicketRequests(s.root, SHOP, [], '/board'))[0].message, /^"The cart forgets": Posting this point was started/);
+  await rm(join(s.dir, '1.posting'));
+  assert.equal((await s.call()).number, 7);
+});
+
+test('a clear no of GitHub leaves the point free, and a mark that can’t be saved posts nothing', async (t) => {
+  const s = await setup(t);
+  await assert.rejects(s.call({ post: async () => { throw Object.assign(new Error('GitHub did not take it: HTTP 403'), { notMade: true }); } }), (e) => e.message === 'GitHub did not take it: HTTP 403');
+  assert.deepEqual(await readdir(s.dir), ['1.json']);
+  await mkdir(join(s.dir, '1.posting'));
+  await assert.rejects(s.call(), /Look on GitHub first/);
+  assert.equal(s.sent.length, 0);
+});
+
+test('a save that fails after the issue was made says not to post it again, and nothing does', async (t) => {
+  const s = await setup(t);
+  const post = async () => {
+    await rm(join(s.dir, '1.json'));
+    await mkdir(join(s.dir, '1.json'));
+    return { number: 7, title: 'LS-4', url: 'https://github.com/o/r/issues/7' };
+  };
+  await assert.rejects(s.call({ post }), /The issue is made: https:\/\/github\.com\/o\/r\/issues\/7\. Don’t post it again\./);
+  assert.ok((await readdir(s.dir)).includes('1.posting'));
+});
+
+test('GitHub’s answer says whether an issue can have been made', async (t) => {
+  const b = await onBoard(t);
+  await writeFile(join(b.dir, 'ticket.md'), good);
+  await b.get();
+  assert.equal((await b.post('tests/1/ticket', { title: 'The cart forgets' })).status, 200);
+  const post = () => run(process.execPath, ['team.mjs', 'post-test-ticket', 'p', '1', 'ticket.md'], { cwd: b.dir, env: b.env, timeout: 30_000 });
+  const mark = join(b.dir, 'data', 'p', 'test-points', '1.posting');
+  await b.fake.set({ failing: 'label create' });
+  await assert.rejects(post(), (e) => /GitHub did not take it/.test(e.stderr) && !/Look on GitHub/.test(e.stderr));
+  await assert.rejects(readFile(mark), /ENOENT/);
+  await b.fake.set({ failing: 'issue create' });
+  await assert.rejects(post(), /Look on GitHub first/);
+  await readFile(mark);
+});
+
+test('"Make ticket" is refused for a project without a repository', async (t) => {
+  const b = await onBoard(t, { prepare: (dir) => writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'Invented', code: 'P1AB' }] })) });
+  const answer = await b.post('tests/1/ticket', { title: 'The cart forgets' });
+  assert.deepEqual([answer.status, answer.text], [409, 'This project has no repository on GitHub.']);
+});
+
 const onBoard = (t, more = {}) => board(t, {
+  account: more.account,
   start: { isPrivate: false, ...more.start },
   prepare: async (dir) => {
     await mkdir(join(dir, 'data', 'p', 'tests'), { recursive: true });
@@ -185,7 +262,7 @@ const onBoard = (t, more = {}) => board(t, {
 });
 
 test('the click asks GitHub nothing and wakes `watch`; `post-test-ticket` writes the issue and the point leaves Input', async (t) => {
-  const b = await onBoard(t);
+  const b = await onBoard(t, { account: 'blue-fox' });
   await b.get();
   const calls = (await b.fake.calls()).length;
   const answer = await b.post('tests/1/ticket', { title: 'The cart forgets' });
@@ -193,6 +270,7 @@ test('the click asks GitHub nothing and wakes `watch`; `post-test-ticket` writes
   assert.equal((await b.fake.calls()).length, calls);
   assert.equal((await b.post('tests/1/ticket', { title: 'The cart forgets' })).status, 409);
   const team = (...args) => run(process.execPath, ['team.mjs', ...args], { cwd: b.dir, env: b.env, timeout: 30_000 });
+  assert.match((await team('status', 'p')).stdout, /## Tickets to write from a test\n- "The cart forgets": node team\.mjs post-test-ticket p 1 <ticketfile>/);
   const [request] = JSON.parse((await runWatch(['p'], { cwd: b.dir, env: b.env, timeout: 30_000 })).stdout);
   assert.deepEqual([request.kind, request.project, request.n, request.after], ['test-ticket', 'p', 1, 'node team.mjs post-test-ticket p 1 <ticketfile>']);
   assert.deepEqual(request.point, { kind: 'bug', title: 'The cart forgets', plain: 'The cart forgets.', steps: ['Open the shop', 'Open the cart'], expected: 'It works.', actual: 'It does not.', source: 'The brief.', width: 390 });
@@ -201,6 +279,7 @@ test('the click asks GitHub nothing and wakes `watch`; `post-test-ticket` writes
   assert.match((await team('post-test-ticket', 'p', '1', 'ticket.md')).stdout, /Posted "LS-4 · The cart keeps its things": /);
   const made = (await b.fake.calls()).filter((c) => c.a[0] === 'issue' || c.a[0] === 'label').map((c) => c.a.slice(0, 5));
   assert.deepEqual(made, [['label', 'create', 'bug', '--repo', 'o/r'], ['issue', 'create', '--repo', 'o/r', '--title']]);
+  assert.equal((await b.fake.calls()).find((c) => c.a[0] === 'issue' && c.a[1] === 'create').as, 'invented-blue-fox', 'the project’s own account writes');
   const after = await b.get();
   assert.deepEqual(after.feedback.items, []);
   assert.equal(after.tests.reports[0].findings[0].ticket.number, 7);
