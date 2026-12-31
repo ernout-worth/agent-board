@@ -124,13 +124,18 @@ test('a wider choice asks first, a narrower one works at once, and the keyboard 
   await expect(off).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('all column heads are equally high, with auto-merge off and on, and at 1440 the switches take one row', async ({ page }, info) => {
+test('the column heads are only as high as their names and hints, with auto-merge off and on', async ({ page }, info) => {
   test.skip(info.project.name !== 'wide', 'columns stand next to each other only in a wide window');
   const id = 'planner';
   const merge = (position) => page.evaluate(async ([project, to]) => {
     await fetch(`/api/projects/${project}/auto-merge`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: to }) });
   }, [id, position]);
-  const heights = () => page.locator('.col-head').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().height)));
+  // The heads are cells of one row and always as high as each other. So: how much higher is each than the name and hint
+  // of the fullest one? Something more in one head leaves that much empty space under all the others.
+  const spare = () => page.locator('.col-head').evaluateAll((all) => {
+    const text = Math.max(...all.map((e) => e.querySelector('.hint').getBoundingClientRect().bottom - e.getBoundingClientRect().top));
+    return all.map((e) => Math.round(e.getBoundingClientRect().height - text));
+  });
   await page.goto(`/#/${id}/board`);
   for (const position of ['off', 'ordinary']) {
     await merge(position);
@@ -138,14 +143,20 @@ test('all column heads are equally high, with auto-merge off and on, and at 1440
     await expect(page.locator(`#auto-merge-${position}`)).toHaveAttribute('aria-pressed', 'true');
     for (const width of [1440, 1280]) {
       await page.setViewportSize({ width, height: 800 });
-      const all = await heights();
+      const all = await spare();
       expect(all.length).toBeGreaterThan(3);
-      expect(Math.max(...all) - Math.min(...all), `${position} at ${width}: ${all}`).toBeLessThanOrEqual(1);
+      expect(Math.max(...all), `${position} at ${width}: ${all}`).toBeLessThanOrEqual(1);
       await fits(page);
     }
-    await page.setViewportSize({ width: 1440, height: 800 });
-    const tops = await page.locator('#auto-fix, .switches .three > *').evaluateAll((all) => all.map((e) => { const box = e.getBoundingClientRect(); return Math.round(box.y + box.height / 2); }));
-    expect(Math.max(...tops) - Math.min(...tops), `${position}: ${tops}`).toBeLessThanOrEqual(2);
   }
   await merge('off');
+});
+
+test('at 1440 the switches and their sentence take one row', async ({ page }, info) => {
+  test.skip(info.project.name !== 'wide', 'on a phone they stand below each other');
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto('/#/planner/board');
+  await expect(page.locator('.auto-line')).toBeVisible();
+  const middles = await page.locator('#auto-fix, .switches .three > *').evaluateAll((all) => all.map((e) => { const box = e.getBoundingClientRect(); return Math.round(box.y + box.height / 2); }));
+  expect(Math.max(...middles) - Math.min(...middles), `${middles}`).toBeLessThanOrEqual(2);
 });
