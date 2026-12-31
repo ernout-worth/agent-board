@@ -452,7 +452,7 @@ test('a card that waits for you is named while the choice or the part hides it',
   const screen = (more) => docsHtml({ repo: 'o/r', map: { text: map }, changes: { since: '2026-01-01T00:00:00Z', decisions: {} } }, { project: 'p', view: 'adr' }, tab, undefined, '', { href: () => '#', ic: () => '', requests, ...more });
   assert.doesNotMatch(screen({}), /This filter hides/);
   assert.match(plain(screen({ recent: true })), /This filter hides 1 card that waits for you: “Alpha”\. Show all/);
-  assert.match(screen({ recent: true }), /<button type="button" class="quiet" data-docs-changed="">Show all/);
+  assert.match(screen({ recent: true }), /<p class="hides">(?:(?!<\/p>)[\s\S])*data-docs-changed="">Show all/);
   // The part hides it the same way, and then the button takes the part off.
-  assert.match(screen({ part: 'm:Cart' }), /This filter hides[\s\S]*?<button type="button" class="quiet" data-part-show="">Show all/);
+  assert.match(screen({ part: 'm:Cart' }), /<p class="hides">(?:(?!<\/p>)[\s\S])*class="quiet" data-part-show="">Show all/);
 });
