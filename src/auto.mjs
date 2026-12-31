@@ -7,6 +7,7 @@
 // joins later, and one that leaves the board has both off.
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { namesMergingRules } from './actions.mjs';
 import { writeFix } from './fixes.mjs';
 import { Refused } from './requests.mjs';
 import { createJson, readJsonDir, readJsonFile, saveJson } from './store.mjs';
@@ -14,10 +15,15 @@ import { createJson, readJsonDir, readJsonFile, saveJson } from './store.mjs';
 const NAMES = { fix: 'Auto-fix', merge: 'Auto-merge' };
 const KEYS = Object.keys(NAMES);
 
-/** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. */
-export const BUILT = Object.freeze({ fix: true, merge: true });
-// Nothing is real in the demo, so there both can be tried.
-const ALL = Object.freeze({ fix: true, merge: true });
+/** Whether the work behind a switch exists. Until it does, nobody can turn it on: a later release would start it by itself. `mergeAll` is the widest position of auto-merge (AB-258), which AB-259 opens. */
+export const BUILT = Object.freeze({ fix: true, merge: true, mergeAll: false });
+// Nothing is real in the demo, so there everything can be tried.
+const ALL = Object.freeze({ fix: true, merge: true, mergeAll: true });
+
+/** The positions of auto-merge (AB-258), from narrow to wide: what the file holds is `merge.on`, and `merge.all` for the widest. */
+const POSITIONS = ['off', 'ordinary', 'all'];
+const SAYS = { off: 'Auto-merge is off.', ordinary: 'Auto-merge is on for ordinary tickets.', all: 'Auto-merge is on for almost all tickets.' };
+const rankOf = ({ on, all }) => (on ? (all ? 2 : 1) : 0);
 
 const TURN_ON = ' Turn them on here if you want them.';
 export const CHANGED_OUTSIDE = `Auto-fix and auto-merge were turned off: their file was changed outside the board.${TURN_ON}`;
@@ -51,8 +57,9 @@ function parse(text) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { state: off(), broken: true };
   const state = off();
   for (const key of KEYS) {
-    const { on, changedAt } = Object(value[key]);
-    if (typeof changedAt === 'string' && !Number.isNaN(Date.parse(changedAt))) state[key] = { on: on === true, changedAt };
+    const { on, changedAt, all } = Object(value[key]);
+    // The widest position counts only when it is exactly true and auto-merge is on.
+    if (typeof changedAt === 'string' && !Number.isNaN(Date.parse(changedAt))) state[key] = { on: on === true, changedAt, ...(key === 'merge' && on === true && all === true && { all: true }) };
   }
   return { state, broken: false };
 }
@@ -61,7 +68,9 @@ function parse(text) {
 const viewOf = (state, built, notice) => ({
   ...Object.fromEntries(KEYS.map((key) => {
     const on = built[key] && state[key].on;
-    return [key, { on, since: on ? state[key].changedAt : null, built: built[key] }];
+    // `all`: auto-merge stands on the widest position. `allBuilt`: that position can be chosen.
+    const widest = key === 'merge' && built.mergeAll;
+    return [key, { on, since: on ? state[key].changedAt : null, built: built[key], ...(widest && on && state[key].all && { all: true }), ...(widest && { allBuilt: true }) }];
   })),
   // Only asks for a click while there is a switch to click.
   notice: KEYS.some((key) => built[key]) ? notice : notice?.replace(TURN_ON, '') ?? null,
@@ -139,7 +148,7 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
       entry = { state, seen: file, notice: file.unread || broken ? cantRead(id) : null };
       projects.set(id, entry);
       // The board saves a switch on only for a project it has, and only when it is built: any other "on" came from outside.
-      if (KEYS.some((key) => state[key].on && !(believed.has(id) && open[key]))) {
+      if (fromOutside(id, state)) {
         await turnOff(id, entry);
         return { entry, changed: true };
       }
@@ -151,16 +160,53 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     return { entry, changed };
   }
 
+  /** Whether the file says on for something this board would not have saved. */
+  const fromOutside = (id, state) => KEYS.some((key) => state[key].on && !(believed.has(id) && open[key])) || Boolean(state.merge.all && !open.mergeAll);
+
+  /**
+   * One click: puts `which` to `to` ({ on, all }). Narrower counts at once, also when it can't be saved, and is saved at a
+   * later look. Wider only counts once it is saved. `says` is the sentence for the page.
+   */
+  async function change(id, which, to, says) {
+    const name = NAMES[which];
+    const { entry, changed } = await check(id);
+    if (to.on && !open[which]) throw new Refused(`${name} is coming later: the board can’t do this yet.`);
+    if (to.all && !open.mergeAll) throw new Refused('Auto-merge for almost all tickets is coming later: the board can’t do this yet.');
+    const was = entry.state[which];
+    const same = was.on === to.on && Boolean(was.all) === Boolean(to.all);
+    const next = { ...entry.state, [which]: { on: to.on, changedAt: same && was.changedAt ? was.changedAt : now().toISOString(), ...(to.all && { all: true }) } };
+    const narrower = !to.on || rankOf(to) < rankOf(was);
+    try {
+      await save(id, entry, next);
+    } catch (e) {
+      if (!e.code) throw e;
+      if (narrower) {
+        entry.state = next;
+        entry.unsaved = true;
+      }
+      const stays = rankOf(was) ? `${name} stays as it was` : `${name} stays off`;
+      throw new Refused(narrower ? `${says.replace(/\.$/, '')} now, but that could not be saved (${e.code}). It may be as before after a restart.` : `${stays}: it could not be saved (${e.code}).`);
+    }
+    entry.state = next;
+    // A click that found the file changed leaves that sentence: the user has not read it yet.
+    if (!changed) entry.notice = null;
+    return says;
+  }
+
   return {
     look: (id) => inLine(id, async () => {
       const { entry } = await check(id);
       // `unread`: the file could not be read, so off is not what the user chose, and the page shows no sign for it.
       return { ...viewOf(entry.state, open, entry.notice), ...(entry.notice === cantRead(id) && { unread: true }) };
     }),
-    /** Runs `work` only while this switch is on, in the project's line: a click on the switch comes before all of it or after it. */
-    whileOn: (id, which, work) => inLine(id, async () => {
+    /**
+     * Runs `work` only while this switch is on, in the project's line: a click on the switch comes before all of it or after it.
+     * `position` is the position of auto-merge the ticket was judged with: a narrower one since then holds it, and so does none.
+     */
+    whileOn: (id, which, work, position) => inLine(id, async () => {
       const { entry } = await check(id);
-      return open[which] && entry.state[which].on ? { value: await work() } : { held: true };
+      const still = which !== 'merge' || position === 'ordinary' || (position === 'all' && open.mergeAll && entry.state.merge.all);
+      return open[which] && entry.state[which].on && still ? { value: await work() } : { held: true };
     }),
     /** The project is no longer on the board. One that comes back under this id starts with both off. */
     leave: (id) => inLine(id, async () => {
@@ -176,26 +222,13 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     set: (id, which, on) => inLine(id, async () => {
       if (!KEYS.includes(which)) throw new Refused('There is no such switch.');
       if (typeof on !== 'boolean') throw new Refused('Say "on": true or "on": false.');
-      const name = NAMES[which];
-      const { entry, changed } = await check(id);
-      if (on && !open[which]) throw new Refused(`${name} is coming later: the board can’t do this yet.`);
-      const was = entry.state[which];
-      const next = { ...entry.state, [which]: { on, changedAt: was.on === on && was.changedAt ? was.changedAt : now().toISOString() } };
-      try {
-        await save(id, entry, next);
-      } catch (e) {
-        if (!e.code) throw e;
-        // Off counts at once, also when it can't be saved, and is saved at a later look. On only counts once it is.
-        if (!on) {
-          entry.state = next;
-          entry.unsaved = true;
-        }
-        throw new Refused(on ? `${name} stays off: it could not be saved (${e.code}).` : `${name} is off now, but that could not be saved (${e.code}). It may be on again after a restart.`);
-      }
-      entry.state = next;
-      // A click that found the file changed leaves that sentence: the user has not read it yet.
-      if (!changed) entry.notice = null;
-      return `${name} is ${on ? 'on' : 'off'}.`;
+      // "On" without a position is the narrow one.
+      return change(id, which, { on }, `${NAMES[which]} is ${on ? 'on' : 'off'}.`);
+    }),
+    /** A click on one of the three positions of auto-merge (AB-258). */
+    setPosition: (id, position) => inLine(id, async () => {
+      if (!POSITIONS.includes(position)) throw new Refused('Say "off", "ordinary" or "all".');
+      return change(id, 'merge', { on: position !== 'off', all: position === 'all' }, SAYS[position]);
     }),
   };
 }
@@ -297,7 +330,9 @@ export async function saveStuck(root, id, stuck) {
 const mergeName = /^(\d+)-([0-9a-f]{40})\.json$/;
 const mergeFile = (root, id, { pr, headSha }) => join(dirOf(root, id), `${Number(pr)}-${headSha}.json`);
 const RESULTS = ['merging', 'merged', 'refused', 'interrupted'];
-const isMerge = (m) => RESULTS.includes(m?.result) && !Number.isNaN(Date.parse(m.at));
+const isMerge = (m) => RESULTS.includes(m?.result) && !Number.isNaN(Date.parse(m.at))
+  // A file from before AB-258 has no tickets.
+  && (m.tickets === undefined || (Array.isArray(m.tickets) && m.tickets.every((t) => typeof t === 'object' && t !== null)));
 
 /**
  * What the board tried to merge by itself, by pull request, oldest first: { pr, headSha, ticket, at, result, doneAt, reason }.
@@ -333,10 +368,11 @@ export const endMerge = (root, id, merge) => saveJson(mergeFile(root, id, merge)
 
 /*
  * sensitive.json: per ticket whether it was ever sensitive or large, with the last reason it gave:
- * { "<number>": { sensitive?: "<reason>", large?: "<reason>" } }. It only grows. Before "Large" it was a list of numbers.
+ * { "<number>": { sensitive?: "<reason>", large?: "<reason>", rules?: true } }. It only grows. Before "Large" it was a list of
+ * numbers. `rules`: a reason once had the words "rules for merging" (AB-258); a later reason without them changes nothing.
  */
 const isNumbers = (v) => Array.isArray(v) && v.every((n) => Number.isInteger(n));
-const isEntry = ([n, t]) => /^\d+$/.test(n) && ['sensitive', 'large'].some((k) => k in Object(t)) && ['sensitive', 'large'].every((k) => !(k in t) || typeof t[k] === 'string');
+const isEntry = ([n, t]) => /^\d+$/.test(n) && ['sensitive', 'large', 'rules'].some((k) => k in Object(t)) && ['sensitive', 'large'].every((k) => !(k in t) || typeof t[k] === 'string') && (!('rules' in t) || t.rules === true);
 const isMemory = (v) => isNumbers(v) || (Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(isEntry));
 
 /**
@@ -353,9 +389,12 @@ export function remember(saved, said) {
       tickets[n] = t?.oldLine && t.sensitive === 'no' ? { large: t.largeWhy } : { sensitive: t?.sensitiveWhy ?? '' };
     }
   } else for (const [n, t] of Object.entries(saved)) tickets[n] = { ...t };
+  // A reason written down before is replaced below: the words in it are noted first.
+  for (const t of Object.values(tickets)) if (namesMergingRules(t.sensitive) || namesMergingRules(t.large)) t.rules = true;
   for (const [n, t] of now) {
     if (t.sensitive === 'yes') tickets[n] = { ...tickets[n], sensitive: t.sensitiveWhy };
     if (t.large) tickets[n] = { ...tickets[n], large: t.largeWhy };
+    if (t.rules || (t.sensitive !== 'no' && namesMergingRules(t.sensitiveWhy)) || (t.large && namesMergingRules(t.largeWhy))) tickets[n] = { ...tickets[n], rules: true };
   }
   return tickets;
 }

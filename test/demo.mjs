@@ -7,6 +7,7 @@ import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { ticketsOfPoints } from '../src/test-points.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
+import { PROTOTYPE_PORT } from './demo-prototype.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
@@ -421,7 +422,7 @@ const reworded = (status, createdAt) => ({
 });
 const rewordedPull = () => pull(REWORDED.pr, `DEMO-${REWORDED.n} · ${REWORDED.name}`, { closes: [REWORDED.n], branch: `feature/demo-${REWORDED.n}`, headSha: sha(REWORDED.sha), files: ['.github/pull_request_template.md'] });
 const autoIssues = () => [
-  ...[...AUTO, ...MERGE, REWORDED].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
+  ...[...AUTO, ...MERGE, REWORDED].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: t.sensitive ? `**Sensitive:** yes, ${t.sensitive}` : '**Sensitive:** no' })),
   issue(184, 'DEMO-184 · Number the pages of the packing slip', { body: '**Sensitive:** no' }),
 ];
 // Auto-merge (D76). With it on: 436 may merge by itself, 437 is held by its open question and 438 by the checks it changes. 439 changes
@@ -436,12 +437,18 @@ const MERGE = [
   { n: 187, pr: 438, name: 'Run the tests on every push', sha: '5', part: 'Shop', files: ['.github/workflows/test.yml'], findings: () => [] },
   // Its check still runs, so it is in Your review and not asked of you (AB-275): e2e/checks-first.e2e.mjs reads it.
   { n: 189, pr: 440, name: 'Send a receipt again', sha: '7', part: 'Shop', checks: () => [{ name: 'build', result: 'IN_PROGRESS', url: null, since: new Date(Date.now() - 8 * 60_000).toISOString() }], findings: () => [] },
+  // Sensitive and otherwise clean: "Almost all tickets" lets it go, "Ordinary tickets" holds it (AB-258).
+  { n: 197, pr: 442, name: 'Stay signed in for a week', sha: 'c', part: 'Shop', sensitive: 'it changes how a customer signs in', findings: () => [] },
   { n: 188, pr: 439, name: 'Draw the stock as a chart', sha: '6', part: 'Warehouse', files: ['src/stock-chart.ts', 'package.json', 'package-lock.json'], findings: () => [] },
 ];
 const mergeReports = () => Object.fromEntries(MERGE.map((t) => [t.pr, {
   pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.4), wouldMerge: true, part: t.part,
   about: [`Invented work of the demo: ${t.name.toLowerCase()}.`, `This belongs to the part ${t.part}.`], verdictLine: 'It does what the ticket asks.',
   summary: `Demo report of ${t.name.toLowerCase()}.`, conventions: 'Read docs/conventions.md: nothing in it applied to this change.', checked: ['The diff against the ticket'], findings: t.findings(),
+}]));
+/** The security specialist looked at the sensitive ones, and found nothing. */
+const mergeSecurity = () => Object.fromEntries(MERGE.filter((t) => t.sensitive).map((t) => [t.pr, {
+  pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.3), summary: `Demo security report of ${t.name.toLowerCase()}.`, checked: ['Who stays signed in'], findings: [],
 }]));
 /** As `node team.mjs own-ticket` saves it. */
 const demoOwnTickets = () => ({ 435: [{ pr: 435, headSha: sha('2'), ticket: 184, titles: ['The slip has no page number'], at: hours(0.2) }] });
@@ -518,11 +525,10 @@ const DEMO_STORIES = {
   model: 'invented',
   start: {
     steps: [
-      { text: 'Install what it needs. Once is enough.', command: 'npm install --prefix prototype' },
-      { text: 'Start it.', command: 'npm start --prefix prototype' },
-      { text: 'Sign in as “Ada, shopkeeper”, the invented name on the first screen.', command: null },
+      { text: 'Start it. It runs until you stop it with Ctrl+C.', command: 'node test/demo-prototype.mjs' },
+      { text: 'Look at the two invented things the shop sells.', command: null },
     ],
-    port: 4400,
+    port: PROTOTYPE_PORT,
     note: '',
   },
   epics: [
@@ -550,7 +556,7 @@ const DEMO_STORIES = {
   quiet: [],
   note: 'The mail to the customer: the prototype shows it, and doesn’t send it.',
 };
-const demoPrototype = () => ({ folder: 'prototype', dir: '~/demo-shop', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -694,11 +700,14 @@ export function demoProject() {
   const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
-  // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, and then one fails.
+  // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, then one
+  // fails, and after a minute it passes again, so the next ticket can be tried (AB-258).
   const main = () => {
     const last = Object.values(merges).flat().at(-1);
-    const result = !last ? 'SUCCESS' : Date.now() - Date.parse(last.doneAt) < 20_000 ? 'IN_PROGRESS' : 'FAILURE';
-    const at = last?.doneAt ?? hours(4);
+    const age = last ? Date.now() - Date.parse(last.doneAt) : Infinity;
+    const result = age < 20_000 ? 'IN_PROGRESS' : age < 60_000 ? 'FAILURE' : 'SUCCESS';
+    // Passing again, it is a run of now: the demo gives every merged pull request the time of this reading (`afterMerges`).
+    const at = !last ? hours(4) : age < 60_000 ? last.doneAt : new Date().toISOString();
     const usual = ['build', 'tests'].map((name) => ({ name, source: 'Demo/push' }));
     return { name: 'main', at, last: at, complete: true, came: true, usual, checks: usual.map((c) => ({ ...c, url: null, result: c.name === 'build' && last ? 'SUCCESS' : result })) };
   };
@@ -1060,6 +1069,7 @@ export function demoProject() {
       ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
       // These reviewers are done: their last turn has ended.
       session('security423', 'Security review of PR #423', { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } }),
+      ...MERGE.filter((t) => t.sensitive).map((t) => session(`security${t.pr}`, `Security review of PR #${t.pr}`, { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } })),
       ...[423, 434, ...MERGE.map((t) => t.pr)].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } })),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
       session('demo18', 'DEMO-18, DEMO-19 · Stock of products', { branch: 'feature/demo-18-demo-19-stock' }),
@@ -1085,6 +1095,7 @@ export function demoProject() {
     fromSpecialist: () => ({ 429: true }),
     security: () => ({
       ...olderReports().security,
+      ...mergeSecurity(),
       // The reviewer would merge this one; security still has an important point open.
       427: {
         pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. A receipt can be opened by someone else.',
