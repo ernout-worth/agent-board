@@ -228,6 +228,8 @@ With more than one project, **Overview** comes first in the bar at the top, and 
 
 Under **The last 14 days** on the tab **Team** you see in how many finished tickets the work had to go back to the coder, and how many findings the reviews had, each next to the 14 days before. Click a row for the tickets behind it, and for the findings per kind. No number is coloured: many findings can also mean the reviewer looked well.
 
+At the top, **What stands out** says in at most three sentences what goes better or worse than the 14 days before, and **Next to the 14 days before** says it in a word per subject; click a line to go to its tickets. It only says “clearly” when the difference is too big to be chance, which takes at least 10 finished tickets in both periods.
+
 Above them, **Merge conflicts** shows in how many finished tickets the board saw a merge conflict, and in which; it says “not measured”, with the reason, when the board was not looking and may have missed them.
 
 Between the repair rounds and the findings, **Bugs found** shows how many bugs were found after merging, by you, your users or the tester, next to the 14 days before; click it for each bug. The board does not say which change a bug came from.

@@ -90,10 +90,11 @@ test('repair rounds are counted per ticket with a round, and say "at least" wher
   const byPr = { 101: { fixes: [fix('a')] }, 102: { fixes: [fix('a'), fix('b')] }, 104: { fixes: [fix('a')] } };
   const reports = { 101: report(), 102: report(), 103: report(), 104: report() };
   const got = teamNumbers({ cards, now, byPr, reports });
-  assert.deepEqual(got.rounds.last, { tickets: 2, of: 3, unreviewed: 0, atLeast: false, list: [{ id: '2', rounds: 2, atLeast: false }, { id: '1', rounds: 1, atLeast: false }] });
+  assert.deepEqual(got.rounds.last, { tickets: 2, of: 3, unreviewed: 0, atLeast: false, unsure: 0, list: [{ id: '2', rounds: 2, atLeast: false }, { id: '1', rounds: 1, atLeast: false }] });
   assert.equal(got.rounds.before.tickets, 1);
   // A file of a round that can't be read: there may have been one.
-  assert.equal(teamNumbers({ cards, now, reports, byPr: { ...byPr, 103: { broken: true } } }).rounds.last.atLeast, true);
+  const unsure = teamNumbers({ cards, now, reports, byPr: { ...byPr, 103: { broken: true } } }).rounds.last;
+  assert.deepEqual([unsure.atLeast, unsure.unsure], [true, 1]);
   const late = teamNumbers({ cards, now, byPr: { 101: { fixes: [{ ...fix('a'), late: true }] } } });
   assert.deepEqual(late.rounds.last.list, [{ id: '1', rounds: 1, atLeast: true }]);
 });
