@@ -8,10 +8,10 @@ import { test } from 'node:test';
 import './no-github.mjs';
 import { mayMerge } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
-import { itemsOf, placeCards, readOrders, saveOrders } from '../src/merge-order.mjs';
+import { itemsOf, placeCards, readOrders, saveOrders, withOrder } from '../src/merge-order.mjs';
 import { setAutoMerge } from '../src/project.mjs';
 import { statusText } from '../src/team.mjs';
-import { advicePairs, holdWaits, waitFor } from '../src/waits.mjs';
+import { advicePairs, dependsPairs, holdWaits, waitFor } from '../src/waits.mjs';
 import { issue, pull, session } from './demo.mjs';
 import { ready, running, rounds, until, issue as ghIssue, SHA } from './auto-merge-board.mjs';
 import { sleep } from './board-on-fake.mjs';
@@ -139,6 +139,33 @@ test('wait refuses a circle with the orders, and an order never releases an advi
   assert.equal(of(board, 2).orderHold, "The lead's order puts AB-1 first.");
 });
 
+test('an order against an open Depends on is refused, and one written later is held with the way out', () => {
+  const depends = (n) => ({ body: `**Depends on:** #${n}\n**Sensitive:** no` });
+  const dependent = (more) => buildBoard({
+    repo: 'example/demo', issues: [ticket(1), ticket(2, depends(1)), ticket(3, depends(4)), ...more], sessions: [], reports: {}, securityRole: false,
+    prs: [1, 2, 3].map((n) => pull(50 + n, `AB-${n} · Thing ${n}`, { closes: [n], headSha: HEAD })),
+  });
+  const tried = (board, prs, orders = []) => () => withOrder({ orders, items: itemsOf(board.cards), waits: dependsPairs(board.cards), prs, reason: 'r' });
+  // Ticket 3 depends on 4, which has no pull request and itself depends on 2.
+  const board = dependent([ticket(4, depends(2))]);
+  assert.throws(tried(board, [52, 51]), { message: /AB-1 before AB-2 before AB-1, .*Depends on/ });
+  assert.throws(tried(board, [53, 52]), { message: /AB-2 before AB-3 before AB-2,/ });
+  assert.throws(tried(board, [53, 51], [order([51, 52])]), /go round/);
+  assert.throws(tried(board, [53, 51]), /AB-1 before AB-2 before AB-3 before AB-1,/);
+  assert.equal(tried(board, [51, 53])().orders.length, 1);
+  // A dependency that is closed refuses nothing.
+  const closed = dependent([ticket(4, { ...depends(2), state: 'CLOSED' })]);
+  assert.equal(tried(closed, [53, 52])().orders.length, 1);
+  // Also one that was closed while its pull request is still open.
+  const early = buildBoard({
+    repo: 'example/demo', issues: [ticket(1, { state: 'CLOSED' }), ticket(2, depends(1))], sessions: [], reports: {}, securityRole: false,
+    prs: [1, 2].map((n) => pull(50 + n, `AB-${n} · Thing ${n}`, { closes: [n], headSha: HEAD })),
+  });
+  assert.equal(tried(early, [52, 51])().orders.length, 1);
+  placeCards(board.cards, { orders: [order([52, 51])] });
+  assert.equal(of(board, 1).orderHold, "The lead's order puts AB-2 first, but that goes round with a Depends on: ask the lead to take the order out.");
+});
+
 test('no order ever lets something merge that was held without it', () => {
   const numbers = [1, 2, 3];
   const sequences = [[51, 52], [52, 51], [53, 51], [51, 53], [52, 53], [53, 52], [51, 52, 53], [53, 52, 51], [52, 51, 53], [59, 51], [51, 59, 52]];
@@ -229,11 +256,12 @@ test('an order that is written while a merge is being looked at holds it: the or
 });
 
 test('node team.mjs order writes the order down, says what stands in none any more, and takes it away', async (t) => {
-  const b = await running(t, { start: three(), auto: {} });
+  const start = { ...three(), issues: [titled(1), titled(2), titled(3, { body: '**Depends on:** #2\n**Sensitive:** no' })] };
+  const b = await running(t, { start, auto: {} });
   const run = (...args) => new Promise((done) => execFile(process.execPath, [join(b.dir, 'team.mjs'), ...args], { cwd: b.dir, env: b.env, timeout: 30_000 }, (error, stdout, stderr) => done({ code: error?.code ?? 0, stdout: stdout.trim(), stderr })));
   const saved = () => readFile(join(b.data, 'merge-order.json'), 'utf8').then((text) => JSON.parse(text).orders.map((o) => o.prs), () => null);
   for (const [args, message] of [
-    [['5', '9', 'r'], /PR #9 is not an open pull request/], [['5', '5', 'r'], /stands in the order twice/], [['5', 'r'], /at least two/],
+    [['7', '6', 'r'], /T-2 before T-3 before T-2, .*Depends on/], [['5', '9', 'r'], /PR #9 is not an open pull request/], [['5', '5', 'r'], /stands in the order twice/], [['5', 'r'], /at least two/],
     [['5', 'six', 'r'], /Use: node team\.mjs order/], [['5', '6'], /Use: node team\.mjs order/], [['off'], /Use: node team\.mjs order/], [['5', '6', 'off'], /Use: node team\.mjs order/],
   ]) {
     const refused = await run('order', 'p', ...args);

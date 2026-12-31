@@ -30,7 +30,7 @@ import { dirOf, mapFile, readMerging, readProject, readSetup } from './src/proje
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { createJson } from './src/store.mjs';
 import { runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
-import { advicePairs, readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
+import { advicePairs, dependsPairs, readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
 import { itemsOf, readOrders, saveOrders, withOrder, withoutPr } from './src/merge-order.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
@@ -671,7 +671,7 @@ async function main() {
       return console.log(`PR #${numbers[0]} is out of its order.${left(taken.loose)}`);
     }
     const { waits } = await readWaits(here, project.id);
-    const made = withOrder({ orders, broken, items, waits: advicePairs(cards, waits), prs: numbers.map(Number), reason: words.at(-1) });
+    const made = withOrder({ orders, broken, items, waits: [...advicePairs(cards, waits), ...dependsPairs(cards)], prs: numbers.map(Number), reason: words.at(-1) });
     await saveOrders(here, project.id, made.orders);
     const replaced = made.replaced.map((order) => ` This takes the place of the order ${order.prs.map((pr) => `#${pr}`).join(', ')}: ${order.reason}`).join('');
     console.log(`On the board, the order is ${numbers.map(Number).map(named).join(', then ')}.${replaced}${left(made.loose)}`);

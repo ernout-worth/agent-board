@@ -131,9 +131,9 @@ test('an order is refused with a sentence, and nothing is handed back to write',
 test('an order that would go round with the advice to wait, or with another order, is refused', () => {
   const items = [1, 2, 3].map((pr) => item(pr));
   const tried = (orders, waits, prs) => () => withOrder({ orders, waits, items, prs, reason: 'Same file', now });
-  assert.throws(tried([], after(1, 2), [1, 2]), { message: 'This would go round: AB-2 before AB-1 before AB-2, by the advice to wait and the orders together.' });
+  assert.throws(tried([], after(1, 2), [1, 2]), { message: 'This would go round: AB-2 before AB-1 before AB-2, by the orders, the advice to wait and Depends on together.' });
   // Through advice to wait and on to the next step of the new order.
-  assert.throws(tried([], after(1, 3), [1, 2, 3]), { message: 'This would go round: AB-2 before AB-3 before AB-1 before AB-2, by the advice to wait and the orders together.' });
+  assert.throws(tried([], after(1, 3), [1, 2, 3]), { message: 'This would go round: AB-2 before AB-3 before AB-1 before AB-2, by the orders, the advice to wait and Depends on together.' });
   // Another order is in the circle only by way of the advice.
   const items4 = [1, 2, 3, 4].map((pr) => item(pr));
   const round = { ...after(3, 2), ...after(1, 4) };

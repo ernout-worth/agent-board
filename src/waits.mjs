@@ -126,6 +126,15 @@ export function advicePairs(cards, waits = {}) {
   });
 }
 
+/** The open `Depends on` between open pull requests as pairs { pr, on }, also through tickets without one (AB-278). */
+export function dependsPairs(cards) {
+  return cards.filter((c) => openPrOf(c) && c.number).flatMap((card) => {
+    const found = new Set(nextOf(cards, {}, `#${card.number}`));
+    for (const node of found) if (typeof node === 'string') for (const next of nextOf(cards, {}, node)) found.add(next);
+    return [...found].filter((node) => typeof node === 'number').map((on) => ({ pr: openPrOf(card), on }));
+  });
+}
+
 /**
  * What the card says it waits for, or nothing when that holds no more. A ticket without a card, as one that was split up into an epic,
  * is not known to be done: the advice holds, without `id`, until `closed` has its number.
