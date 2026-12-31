@@ -547,6 +547,9 @@ test('the question, its answer and the board’s word for it: nothing but the an
   await team(dir, gh, 'role', 'shop', 'security', 'off');
   await team(dir, gh, 'role', 'shop', 'security', 'on');
   assert.deepEqual((await files(dir)).filter((f) => f.includes('requests')), []);
+  // A file that is there and too large to read is not "no file".
+  await gh.set({ baselines: 'x'.repeat(200_001) });
+  assert.match(await team(dir, gh, 'setup', 'shop'), /Security baselines \(baselines\): Not known\n.*\n {2}docs\/security-baselines\.md is too large/);
   // Without the file the yes is agreed, not there.
   await gh.set({});
   await answer(dir, 'shop', 'baselines', 'repository', 'yes');
