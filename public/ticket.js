@@ -540,7 +540,7 @@ async function afterMerge(card, project) {
   const r = route();
   // Meanwhile the user may have closed the panel or opened something else: that stays as it is.
   const open = r.project === project && r.item === card.id;
-  if (open) history.replaceState(null, '', href({ project, view: r.view }));
+  if (open) history.replaceState(null, '', href({ project, view: r.view, query: r.query }));
   render();
   if (open && r.view === 'home') focusNextRow(place, url);
 }

@@ -154,7 +154,8 @@ export function homeHtml(d, r) {
   const parts = main && readBrief(main.body);
   const starting = Boolean(d.steps);
   const folds = foldsOf(d);
-  const fold = (id, title, html, open = false) => `<details class="doc" data-fold-id="home/${esc(id)}"${(folds[`home/${id}`] ?? open) ? ' open' : ''}><summary>${title}</summary>${html}</details>`;
+  // The line of a fold is a place a link can ask for, like "Open the plan" on Team.
+  const fold = (id, title, html, open = false) => `<details class="doc" data-fold-id="home/${esc(id)}"${(folds[`home/${id}`] ?? open) ? ' open' : ''}><summary id="${esc(`home-${id}`)}">${title}</summary>${html}</details>`;
   const briefs = d.briefs.filter((b) => !(starting && b === main));
   const planBrief = (p) => d.briefs.find((b) => b.slug === p.slug);
   const draftsFirst = [...briefs].sort((a, b) => (a.status === 'approved') - (b.status === 'approved'));
