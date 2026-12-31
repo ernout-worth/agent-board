@@ -146,9 +146,10 @@ test('the demo shows the shop with every answer, one project with nothing and on
   t.after(() => server.kill());
   const get = async (id) => (await fetch(`http://127.0.0.1:${port}/api/projects/${id}`)).json();
   const shop = states(await get('demo'));
-  assert.deepEqual(shop, { security: 'there', tester: 'not-needed', language: 'not-set-up', designs: 'there', prototype: 'agreed', modules: 'later', environments: 'there' });
+  assert.deepEqual(shop, { security: 'there', tester: 'not-needed', language: 'not-set-up', designs: 'there', prototype: 'there', modules: 'agreed', environments: 'there' });
   const planner = await get('planner');
   assert.equal(planner.setup.count.there, 0);
+  assert.equal(states(planner).modules, 'later');
   assert.equal(states(planner).environments, 'not-yet');
   assert.equal(states(await get('library')).environments, 'not-yet');
   assert.equal(states(await get('orchard')).language, 'unknown');

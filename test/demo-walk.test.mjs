@@ -123,6 +123,8 @@ const PARTS = {
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
   changes: ['demo', (d, p) => has(p.adr, 'New 6 days ago', 'Changed 3 days ago', 'data-docs-changed="1"') && has(p.specs, 'Changed 3 days ago')],
+  prototype: ['demo', (d, p) => has(p.tabs, '>Prototype</a>')],
+  prototypeView: ['demo', (d, p) => has(p.prototype, '2 of 12 stories built', 'Put a product in the cart', 'data-copy="npm start --prefix prototype"')],
   releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="env"', 'class="hist-rows"')],
   tests: ['demo', (d, p) => has(p.tests, 'What the tester saw', 'A holiday on a Monday can still be picked', 'How Demo is tested')],
   setup: ['demo', (d, p) => has(p.home, 'data-fold-id="home/setup"', `Set up: ${d.setup.count.there} of ${d.setup.count.of}`, 'Not set up: Language')],

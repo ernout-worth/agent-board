@@ -28,10 +28,10 @@ test('every row of "How far each epic is", open and finished, asks for the headi
   for (const [id, own] of [['epic-90', a], ['epic-91', b], ['epic-92', c]]) assert.match(under(d, id), new RegExp(`>${own.key}<`));
 });
 
-test('a project without epics: "All tickets" asks for the place "All stories"', () => {
+test('a project without epics: "All tickets" asks for the place "All tickets"', () => {
   const d = project({ cards: [card(1, 'ready')] });
   assert.deepEqual(asked(d), [['All tickets', 'epic-none']]);
-  assert.match(under(d, 'epic-none'), />All stories<\/h2>/);
+  assert.match(under(d, 'epic-none'), />All tickets<\/h2>/);
 });
 
 test('what is in no epic has a place of its own too', () => {
@@ -48,7 +48,7 @@ test('the filter Part narrows Stories the same way, counts what it shows and say
   const html = storiesHtml(d, r, 'm:Cart');
   assert.match(html, />SH-1</);
   assert.doesNotMatch(html, />SH-2<|Paying/);
-  assert.match(html, /1 of 1 stories done/);
+  assert.match(html, /1 of 1 tickets done/);
   assert.match(html, /<select id="part-filter">/);
   assert.match(html, /class="tag part">Cart</);
   assert.match(html, /This filter hides 1 ticket that waits for you:<\/strong> SH-2\./);
@@ -56,7 +56,7 @@ test('the filter Part narrows Stories the same way, counts what it shows and say
   const brief = { id: 'brief-x', number: null, key: null, name: 'Returns', column: 'brief' };
   const also = storiesHtml({ ...d, cards: [...d.cards, brief], briefs: [{ slug: 'x', status: 'draft', body: '## Why\n\nx' }] }, r, 'm:Cart');
   assert.match(also, /This filter hides 1 ticket that waits/);
-  assert.match(storiesHtml(d, r, ''), />SH-2<[^]*1 of 2 stories done|1 of 2 stories done[^]*>SH-2</);
+  assert.match(storiesHtml(d, r, ''), />SH-2<[^]*1 of 2 tickets done|1 of 2 tickets done[^]*>SH-2</);
   assert.doesNotMatch(storiesHtml({ ...d, map: undefined }, r, 'm:Cart'), /part-filter|tag part/);
 });
 
@@ -69,7 +69,7 @@ test('the epic a link asked for keeps its heading when the part leaves it no sto
   assert.doesNotMatch(draw(), /id="epic-90"/);
   globalThis.location = { hash: '#/shop/stories' };
   Object.assign(spot, { id: 'epic-90', address: '#/shop/stories' });
-  assert.match(draw(), /<h2 id="epic-90" tabindex="-1">Ordering<\/h2><p>No stories in this part\./);
+  assert.match(draw(), /<h2 id="epic-90" tabindex="-1">Ordering<\/h2><p>No tickets in this part\./);
   // Reached: the spot is gone, and a redraw keeps the heading for as long as the address is this one.
   spot.id = null;
   assert.match(draw(), /id="epic-90"/);
@@ -77,7 +77,7 @@ test('the epic a link asked for keeps its heading when the part leaves it no sto
   assert.doesNotMatch(draw(), /id="epic-90"/);
   globalThis.location.hash = '#/shop/stories';
   Object.assign(spot, { id: 'epic-none', address: '#/shop/stories' });
-  assert.match(draw(), /id="epic-none"[^>]*>Not in an epic<\/h2><p>No stories in this part\./);
+  assert.match(draw(), /id="epic-none"[^>]*>Not in an epic<\/h2><p>No tickets in this part\./);
   spot.id = null;
   delete globalThis.location;
 });

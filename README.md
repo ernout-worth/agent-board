@@ -61,7 +61,7 @@ Every agent leaves `data/<project>/handoffs/<ticket>.md` for the next one, in th
 
 ## Tabs
 
-The board has at most six tabs, each with its screens. A tab with more than one screen in the project has a second row under the first. A project only has the tabs and screens it has something for.
+The board has at most seven tabs, each with its screens. A tab with more than one screen in the project has a second row under the first. A project only has the tabs and screens it has something for.
 
 | Tab | Screens |
 |---|---|
@@ -70,6 +70,7 @@ The board has at most six tabs, each with its screens. A tab with more than one 
 | Board | Tickets, Stories |
 | Input | Input |
 | Designs | Designs |
+| Prototype | Prototype, only for a project with a [prototype](#prototype) |
 | Tests & releases | Tests, Releases. A project without `docs/releases.md` has only Tests, and the tab has that name and no second row |
 
 A tab is only a group of screens: every screen has its own address, `#/<project>/<screen>/<item>`, and old links keep working. The order is one table in `public/tabs.js`.
@@ -136,7 +137,7 @@ Security shows the file as a list of attacks, not as a document. `public/securit
 
 ## Input
 
-The screen Input is under the tab of the same name, which comes after Board; it keeps the address it had as Feedback (`#/<project>/feedback/…`). A project has it only when GitHub says the repository is private, also when there are no reports or ideas yet (then one line says how to add the first). A public repository never gets it, even with `feedback` or `idea` issues. It is **one list** of the reports from the project's app and of what you added yourself.
+The screen Input is under the tab of the same name, which comes after Board; it keeps the address it had as Feedback (`#/<project>/feedback/…`). A project has it only when GitHub says the repository is private, also when there are no reports or ideas yet (then one line says how to add the first). A public repository never shows its `feedback` or `idea` issues; with a test report it gets an Input that holds only points from a test (below). It is **one list** of the reports from the project's app and of what you added yourself.
 
 **Three kinds**, one tag on every row: **Bug** (the issue has `kind:bug`), **Feedback** (any other report from the app, or what you added as feedback, label `kind:feedback`) and **Idea** (what you added as an idea). A report is an issue with the label `feedback`; what you added has `idea` and not `feedback`. The app says the kind of its own reports and you choose it for what you add; the board never works it out from the text.
 
@@ -157,6 +158,8 @@ The screen Input is under the tab of the same name, which comes after Board; it 
 - A `status:` label that the repository does not have yet is created by the same click.
 - Both write as the project's `account`. Nothing else on the issue changes, and the board never touches the title.
 - **Make ticket** (on an accepted report) makes the report a ticket on Board: the same issue, in the same private repository, no second one. The issue gets the label `status:ticket` and loses `status:accepted`, and its title gets `FB-<number> · ` in front when it has no key yet. The server checks again on fresh GitHub data that the repository is private and the report is open and in Accepted. On Board the ticket is a card like any other, in Ready until work starts, with the key `FB-<number>`; if someone takes the key out of the title, the card keeps it, so `node team.mjs` finds it by `FB-<number>` or by the number. The report shows its ticket and the column of it, and moves to Done when the issue is closed as completed, which the PR does when it says `Closes #<number>`.
+
+**Points from a test.** Every bug the tester is sure of stands in the list by itself, among the rows without stars, unless the report calls it `resolved`. The board reads it from the report; nothing is written and nothing goes to GitHub. Its row says **Bug** and **From a test** (a link to the report on Tests), has the epic of the report's brief when that epic is open, and has no stars and no **Make ticket**. A click opens what the tester wrote: `plain`, the steps, what should have happened, what happened, the source and the width (the screenshot is on Tests). **Drop** takes a point away, with a reason of at most 300 characters that you may leave empty. It saves `data/<project>/test-points/<n>.json` with the report, the title, `status: "dropped"`, the reason and the time (`POST /api/projects/<id>/tests/<report>/drop`, with the title; the server checks the point against the reports as they are at the click). On Tests a sure bug says **On Input**, with a link to it, or **Dropped** with the reason; a solved one says **Resolved**. Where the repository is not known to be private, or the project has none, Input is there only with a test report, and holds only these points: no **Add**, no reports, no ideas.
 
 ## Where a ticket stands
 
@@ -507,7 +510,7 @@ A bug is `sure` only when something does not work, or the layout is broken. The 
 
 ## Prototype
 
-A project can start with a prototype: an app you start, or loose screens. The board will show what it can do, as short stories. A project has one prototype, a folder inside its own folder:
+A project can start with a prototype: an app you start, or loose screens. The board shows what it can do, as short stories. A project has one prototype, a folder inside its own folder:
 
 ```powershell
 node team.mjs prototype web-shop prototype        # this folder holds the prototype
@@ -525,6 +528,10 @@ The stories are in `data/<project>/prototype/stories/<n>.json`. Every version is
 - `epics` each have a `name`, one sentence `about` and `stories`.
 - A story has an `id` (`P1`, `P2`, without a dash, never used again), a `title` (at most 100 characters), one to eight lines `does` (at most 200 characters, no backtick), `where` you find it in the prototype, its `files` from the root of the repository, the `part` of `docs/map.md` or `null`, what the real `product` has (`state` `none`, `part` or `all`, `tickets`, `where` it was seen, `note`) and `gone` when the prototype no longer has it.
 - `shared` are files many stories use, `quiet` files whose change means nothing for a story. A folder there ends in `/`. Neither lists the whole folder of the prototype, and a file under `quiet` belongs to no story and not to `shared`. `note` says what could not be seen.
+
+The tab **Prototype** shows these stories per epic, with how many are built, in words, as a percentage and as a bar. A story opens to what the prototype does, where you find it, its files, what the product has of it and the tickets. The buttons All, Not brought over, On the board and Built, and the filter Part, narrow the list. Next to the stories stand the steps to start the prototype; **Copy** only copies a line, the board starts and stops nothing. With more than 60 stories every epic starts closed.
+
+How far a story is, the board takes from the tickets that name it on a line that starts with `**Prototype:**` in the issue, such as `**Prototype:** P12, P13` (text between backticks on that line does not count). One of them open: **On the board**. All done: **Built**. A ticket closed as not planned does not count. No ticket names it: the architect's `product` counts, so an open ticket there is On the board, `all` is Built and the rest is Not brought over. A pull request says nothing about a story. When the board has nothing from GitHub it gives no number.
 
 `check-prototype` says one line per mistake. Besides the form: every id of an earlier version is still there (with `gone` if need be) and a new one is higher; every path is in the folder of the prototype and there on that commit; every file of the prototype on that commit belongs to a story, `shared` or `quiet`; `all` has a ticket or a `where`, `part` has a `note`, the tickets exist and the `part` is on the map. What it could not look at (GitHub or the map can't be read, Git gives an error, the folder is not in Git), it says.
 

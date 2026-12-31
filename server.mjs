@@ -11,7 +11,7 @@
 // switches as off when their file was changed outside the board.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerRequest, approveRequest, fixInstructions, fixRequest, mayMerge, mergeBlocks, reviewedSignal, squashMessage, starArgs } from './src/actions.mjs';
@@ -36,6 +36,7 @@ import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
 import { atWorkOf, overviewOf, usable } from './src/overview.mjs';
 import { planBundles } from './src/bundles.mjs';
+import { prototypeView, readPrototype } from './src/prototype.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
@@ -48,7 +49,9 @@ import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, read
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
-import { testShot, testsOfPage } from './src/test-reports.mjs';
+import { saveNext } from './src/store.mjs';
+import { dropRecord, markPoints, readTestPoints, testPoints, withPoints } from './src/test-points.mjs';
+import { readTests, testShot, testsOfPage } from './src/test-reports.mjs';
 import { compareStore, joinTested } from './src/tested.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects, setRole, turnRole } from './src/setup.mjs';
 import { removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
@@ -216,7 +219,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? demo.other(project.id).local() : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), links: demo.links(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -264,6 +267,14 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Before any click or request of this round can write over a request that was sent (D95).
   if (!demo) notices.push(...(await noteSent(here, project.id, local.fixes)));
   for (const [number, what] of fixing.send) send.set(number, what);
+  // The tab Prototype (AB-112). Without any reading of GitHub nothing is said about what is built; an older reading
+  // counts, with the time it was made.
+  const prototype = project.prototype ? prototypeView(demo ? demo.prototype(project.id) : await readPrototype(here, project), {
+    issues,
+    stillWork: board.cards.filter((c) => c.closedOpenPr).map((c) => c.number),
+    unread: Boolean(project.repo && !gh.data),
+    asOf: project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null,
+  }) : null;
   // Which tickets a plan builds together, and a line of a plan the board does not understand (AB-202).
   notices.push(...planBundles(board.cards, local.plans));
   notices.push(...circles.map((circle) => circle.notice));
@@ -288,6 +299,9 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const builds = releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withAddresses(withTickets(releases, { cards: board.cards, epics: board.epics, prs }), project.addresses);
   // And what of it was tested, through the commit (AB-165).
   const tested = joinTested({ releases: builds, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links });
+  // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
+  const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
+  notices.push(...fromTests.problems);
   // The page gets each brief with its epic; what was found is for `status`.
   const { forgotten: _, ...shown } = board;
   return {
@@ -301,13 +315,15 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // The lead can add a project or connect a repository too, so the page hears about it here.
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
+    prototype: project.prototype ?? null,
+    prototypeView: prototype,
     docs: marks ? docs.map((t) => ({ ...t, docs: t.docs.map((x) => (marks.docs[x.path] ? { ...x, changed: marks.docs[x.path] } : x)) })) : docs,
     ...(marks && { changes: { since: marks.since, decisions: marks.decisions } }),
     baselines,
     setup: setUp,
-    tests: tested.tests,
+    tests: markPoints(tested.tests, fromTests),
     releases: tested.releases,
-    feedback: buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }),
+    feedback: withPoints(buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
     map: shownMap,
     mapUnread,
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
@@ -662,6 +678,34 @@ async function act(project, number, action, body) {
   }
   if (!demo) await showWritten(project, (repo, account) => readPull(repo, account, number));
   return { message: 'Merged.' };
+}
+
+const dropping = new Set();
+
+/** "Drop" on a point from a test: saved on this computer, nothing is asked of or sent to GitHub. The point is checked on the reports as they are now. */
+async function dropPoint(project, report, body) {
+  const invented = demo && (project.id === demo.project.id ? demo : demo.other(project.id));
+  const dir = join(here, 'data', project.id, 'test-points');
+  if (dropping.has(project.id)) throw new Refused('Your other point is still being dropped. Try again in a moment.');
+  dropping.add(project.id);
+  try {
+    const tests = invented ? (project.id === demo.project.id ? demo.tests() : invented.local().tests) : await readTests(join(here, 'data', project.id, 'tests'));
+    const saved = invented ? demo.testPoints(project.id) : (await readTestPoints(dir)).saved;
+    let record;
+    try {
+      record = dropRecord({ reports: testsOfPage({ project, tests }).reports, saved, report, title: body.title, reason: body.reason });
+    } catch (e) {
+      throw new Refused(e.message);
+    }
+    if (invented) demo.dropPoint(project.id, record);
+    else {
+      await mkdir(dir, { recursive: true });
+      await saveNext(dir, 1, record);
+    }
+    return { message: invented ? 'Dropped. The demo keeps nothing: after a restart it is back.' : 'Dropped. Tests says so.' };
+  } finally {
+    dropping.delete(project.id);
+  }
 }
 
 const deciding = new Set();
@@ -1038,15 +1082,18 @@ const server = createServer(async (req, res) => {
       const switcher = sw && projects.find((p) => p.id === sw[1]);
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
+      const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/drop$/.exec(path);
+      const dropper = tp && projects.find((p) => p.id === tp[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !stopper && !arranger) return send(res, 404, 'Not found');
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !stopper && !arranger && !dropper) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
         if (switcher) return send(res, 200, { message: await switches.set(switcher.id, sw[2], (await readBody(req)).on) });
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
+        if (dropper) return send(res, 200, await dropPoint(dropper, Number(tp[2]), await readBody(req)));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
