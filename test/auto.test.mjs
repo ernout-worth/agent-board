@@ -12,7 +12,8 @@ import { promisify } from 'node:util';
 import { boardViewHtml } from '../public/board-view.js';
 import { overviewHtml } from '../public/overview.js';
 import { sinceText } from '../public/shared.js';
-import { BUILT, CHANGED_OUTSIDE, createSwitches, readSwitches } from '../src/auto.mjs';
+import { BUILT, CHANGED_OUTSIDE, createSwitches, readSensitive, readSwitches, remember } from '../src/auto.mjs';
+import { ticketSays } from '../src/board.mjs';
 import { waitingPart } from '../src/overview.mjs';
 import { statusText } from '../src/team.mjs';
 import { startServer } from './free-port.mjs';
@@ -313,9 +314,9 @@ async function withBoard({ open = true }, fn) {
   await writeFile(join(copy, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'shop', name: 'Shop', code: 'SH' }] }));
   const file = join(copy, 'src', 'auto.mjs');
   const source = await readFile(file, 'utf8');
-  const says = 'BUILT = Object.freeze({ fix: true, merge: true })';
+  const says = 'BUILT = Object.freeze({ fix: true, merge: true, mergeAll: false })';
   assert.ok(source.includes(says));
-  if (!open) await writeFile(file, source.replace(says, 'BUILT = Object.freeze({ fix: false, merge: false })'));
+  if (!open) await writeFile(file, source.replace(says, 'BUILT = Object.freeze({ fix: false, merge: false, mergeAll: false })'));
   // Its own home folder, so no chat of this computer is read.
   const env = { ...process.env, HOME: join(copy, 'home'), LOCALAPPDATA: join(copy, 'home'), APPDATA: join(copy, 'home'), AGENT_BOARD_RECORD_MS: '3600000' };
   const running = [];
@@ -359,7 +360,7 @@ test('each route sets its own switch, leaves the other as it was, and writes the
 }));
 
 test('a real project can turn auto-merge on with a click, and it is off until then, also after an update of the board', () => withBoard({}, async ({ copy, start }) => {
-  assert.deepEqual(BUILT, { fix: true, merge: true });
+  assert.deepEqual(BUILT, { fix: true, merge: true, mergeAll: false });
   // As a board from before auto-merge left it: the user had auto-fix on, and auto-merge could not go on.
   const since = '2029-01-01T08:00:00.000Z';
   await mkdir(join(fileOf(copy), '..'), { recursive: true });
@@ -549,3 +550,111 @@ test('`status` says both switches in its first lines, on and off', () => {
   assert.deepEqual(lines.slice(0, 4), ['# Shop', 'Ready 0', 'Auto-fix: on since 09:05', 'Auto-merge: off']);
   assert.ok(statusText({ name: 'Shop', cards: [], columns: [], auto: view(null, null, { notice: CHANGED_OUTSIDE }), now: NOW }).includes(`Auto-merge: off\n${CHANGED_OUTSIDE}`));
 });
+
+/* ---------- the three positions of auto-merge (AB-258) ---------- */
+const WIDE = { fix: true, merge: true, mergeAll: true };
+const onAll = (all, on = true) => ({ fix: { on: false, changedAt: null }, merge: { on, changedAt: AT, all } });
+
+test('a file from before is on ordinary tickets, and the widest counts only when it is exactly true and auto-merge is on', () => inFolder(async (root) => {
+  const cases = { old: BOTH_ON, yes: onAll(true), word: onAll('true'), one: onAll(1), off: onAll(true, false) };
+  for (const [id, value] of Object.entries(cases)) {
+    await put(root, value, id);
+    const { merge } = await createSwitches({ root, built: WIDE, atStart: [id] }).look(id);
+    assert.deepEqual([merge.on, merge.all === true], { old: [true, false], yes: [true, true], word: [true, false], one: [true, false], off: [false, false] }[id], id);
+  }
+}));
+
+test('all three positions survive a restart, and auto-fix changes nothing in them', () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: WIDE, now: clock() });
+  const said = { ordinary: 'Auto-merge is on for ordinary tickets.', all: 'Auto-merge is on for almost all tickets.', off: 'Auto-merge is off.' };
+  for (const position of ['ordinary', 'all', 'off', 'all', 'ordinary']) {
+    assert.equal(await switches.setPosition('shop', position), said[position]);
+    const before = (await saved(root, 'shop')).merge;
+    await switches.set('shop', 'fix', true);
+    await switches.set('shop', 'fix', false);
+    assert.deepEqual((await saved(root, 'shop')).merge, before, position);
+    const { merge } = await createSwitches({ root, built: WIDE, atStart: ['shop'] }).look('shop');
+    assert.deepEqual([merge.on, merge.all === true], [position !== 'off', position === 'all'], position);
+    // An older board reads `on` alone.
+    assert.equal(before.on, position !== 'off');
+  }
+}));
+
+test('since when says when the position changed, and the same position again keeps it', () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: WIDE, now: clock() });
+  const since = async () => (await switches.look('shop')).merge.since;
+  await switches.setPosition('shop', 'ordinary');
+  const first = await since();
+  await switches.setPosition('shop', 'ordinary');
+  assert.equal(await since(), first);
+  await switches.setPosition('shop', 'all');
+  const wide = await since();
+  assert.notEqual(wide, first);
+  // The click of before, which only knows "on", takes the widest away.
+  await switches.set('shop', 'merge', true);
+  const { merge } = await switches.look('shop');
+  assert.equal(merge.all, undefined);
+  assert.notEqual(merge.since, wide);
+}));
+
+test('the widest position is not built on a real board, and another value than the three is refused', () => inFolder(async (root) => {
+  const switches = createSwitches({ root });
+  await assert.rejects(switches.setPosition('shop', 'all'), /almost all tickets is coming later/);
+  for (const value of ['wide', 'All', true, undefined, null, ['all']]) await assert.rejects(switches.setPosition('shop', value), /Say "off", "ordinary" or "all"/, String(value));
+  const view = await switches.look('shop');
+  assert.deepEqual(view.merge, { on: false, since: null, built: true });
+  await switches.setPosition('shop', 'ordinary');
+  assert.equal((await switches.look('shop')).merge.on, true);
+  // A file with the widest position that this board would never have saved came from outside.
+  await put(root, onAll(true), 'other');
+  const other = await createSwitches({ root, atStart: ['other'] }).look('other');
+  assert.deepEqual([other.merge.on, other.notice], [false, CHANGED_OUTSIDE]);
+}));
+
+test('a click on a narrower position that comes first stops the merge', () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: WIDE });
+  const merge = (position) => switches.whileOn('shop', 'merge', async () => 'merged', position);
+  await switches.setPosition('shop', 'all');
+  assert.deepEqual(await merge('all'), { value: 'merged' });
+  await switches.setPosition('shop', 'ordinary');
+  assert.deepEqual(await merge('all'), { held: true });
+  // What is not known is taken as the widest, which holds most.
+  assert.deepEqual(await merge('wide'), { held: true });
+  assert.deepEqual(await merge('ordinary'), { value: 'merged' });
+  assert.deepEqual(await merge(), { value: 'merged' });
+  await switches.setPosition('shop', 'off');
+  assert.deepEqual(await merge('ordinary'), { held: true });
+}));
+
+test('a narrower position counts at once when it cannot be saved, a wider one only once it is', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => inFolder(async (root) => {
+  const switches = createSwitches({ root, built: WIDE });
+  await switches.setPosition('shop', 'all');
+  await chmod(dirOf(root), 0o500);
+  try {
+    await assert.rejects(switches.setPosition('shop', 'ordinary'), /on for ordinary tickets now, but that could not be saved/);
+    assert.equal((await switches.look('shop')).merge.all, undefined);
+    await assert.rejects(switches.setPosition('shop', 'all'), /stays as it was: it could not be saved/);
+    assert.equal((await switches.look('shop')).merge.all, undefined);
+  } finally {
+    await chmod(dirOf(root), 0o700);
+  }
+}));
+
+test('the memory keeps for good that a reason once named the rules for merging', () => {
+  const said = (body) => [[7, ticketSays({ body })]];
+  const first = remember({}, said('**Sensitive:** yes, it changes the **rules for merging**.'));
+  assert.equal(first[7].rules, true);
+  const later = remember(first, said('**Sensitive:** no'));
+  assert.equal(later[7].rules, true);
+  assert.equal(remember(later, said('**Sensitive:** yes, sign-in'))[7].rules, true);
+  assert.equal(remember({}, said('**Large:** yes, the rules for merging and 20 files'))[7].rules, true);
+  assert.equal(remember({}, [[7, { ...ticketSays({ body: '' }), rules: true }]])[7].rules, true);
+  assert.equal(remember({}, said('**Sensitive:** yes, sign-in'))[7].rules, undefined);
+  assert.equal(remember({}, said('**Sensitive:** no, it leaves the rules for merging alone'))[7], undefined);
+});
+
+test('a memory with the rules for merging can be read again', () => inFolder(async (root) => {
+  await mkdir(dirOf(root), { recursive: true });
+  await writeFile(join(dirOf(root), 'sensitive.json'), JSON.stringify({ 7: { sensitive: '', rules: true } }));
+  assert.deepEqual(await readSensitive(root, 'shop'), { saved: { 7: { sensitive: '', rules: true } }, unread: null });
+}));

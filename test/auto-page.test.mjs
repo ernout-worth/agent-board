@@ -244,3 +244,78 @@ test('the second click of a double click that lands on "OK" turns nothing on, an
   await click('autoYes', 'merge', 0);
   assert.equal(page.sent.length, 1);
 });
+
+/* ---------- the three positions of auto-merge (AB-258): the markup, which the board shows from part 2 ---------- */
+const { autoChoiceHtml, mergeQuestionHtml, positionOf } = await import('../public/auto-choice.js');
+const { sinceText } = await import('../public/shared.js');
+const words = (html) => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+const NOW = Date.parse('2030-01-01T14:00:00Z');
+const AT = '2030-01-01T09:12:00Z';
+const pressed = (html) => [...html.matchAll(/data-merge="(\w+)" aria-pressed="true"/g)].map((m) => m[1]);
+
+test('the head shows three buttons, the one that holds filled, and one line that says what it means', () => {
+  const cases = [
+    [{ on: false, built: true, allBuilt: true }, 'off', 'Every ticket waits for you.'],
+    [{ on: true, since: AT, built: true, allBuilt: true }, 'ordinary', `Since ${sinceText(AT, NOW)}. Sensitive and large tickets wait for you.`],
+    [{ on: true, since: AT, built: true, allBuilt: true, all: true }, 'all', `Since ${sinceText(AT, NOW)}. Sensitive and large tickets go too.`],
+    [{ on: false, built: true, allBuilt: true, all: true }, 'off', 'Every ticket waits for you.'],
+    [{ on: true, since: AT, built: true, all: 'true' }, 'ordinary', `Since ${sinceText(AT, NOW)}. Sensitive and large tickets wait for you.`],
+  ];
+  for (const [merge, at, line] of cases) {
+    const html = autoChoiceHtml(merge, { now: NOW });
+    assert.equal(positionOf(merge), at);
+    assert.deepEqual(pressed(html), [at]);
+    assert.ok(words(html).includes(line), line);
+    assert.match(words(html), /^Auto-mergeOffOrdinary ticketsAlmost all tickets/);
+    assert.match(html, /class="seg" role="group" aria-label="Auto-merge"/);
+  }
+});
+
+test('the widest position says that it is coming where it is not built, and a click on its way holds the buttons', () => {
+  const real = autoChoiceHtml({ on: false, built: true });
+  assert.match(real, /data-merge="all" aria-pressed="false" disabled aria-describedby="auto-merge-all-later"/);
+  assert.match(real, /id="auto-merge-all-later">Almost all tickets: coming later/);
+  assert.doesNotMatch(real, /data-merge="ordinary" aria-pressed="false" disabled/);
+  assert.doesNotMatch(autoChoiceHtml({ on: false, built: true, allBuilt: true }), /disabled|coming later/);
+  assert.match(autoChoiceHtml({ on: false, built: false }), /data-merge="ordinary" aria-pressed="false" disabled/);
+  assert.equal(autoChoiceHtml({ on: false, built: true, allBuilt: true }, { busy: true }).match(/ disabled/g).length, 3);
+  assert.match(autoChoiceHtml({ on: false, built: true, allBuilt: true }, { asking: 'all' }), /data-merge="all" aria-pressed="false" aria-expanded="true" aria-controls="auto-merge-ask"/);
+});
+
+const ready = (...keys) => keys.map((key) => ({ key, href: `#/shop/board/${key}` }));
+const ask = (from, to, over = {}) => mergeQuestionHtml({ from, to, name: 'Shop', specialist: true, ...over });
+
+test('each wider step asks its own question, with three columns and the keys that are ready', () => {
+  const small = ask('off', 'ordinary', { ready: ready('A-1') });
+  const wider = ask('ordinary', 'all', { ready: ready('A-2', 'A-3') });
+  const both = ask('off', 'all', { ready: ready('A-1', 'A-2', 'A-3'), ordinary: ready('A-1') });
+  for (const html of [small, wider, both]) {
+    assert.match(words(html), /What you let go.*What stays as it is.*What still waits for you/);
+    assert.match(words(html), /A change that rolls out to an environment\./);
+    assert.match(words(html), /Where a security review is needed, it found nothing important\./);
+    assert.match(html, /id="auto-merge-ask" tabindex="-1" role="group" aria-labelledby="auto-merge-ask-title"/);
+    assert.match(html, /data-merge-no>Cancel/);
+    // Nothing of production yet (AB-259).
+    assert.doesNotMatch(words(html), /goes to production/);
+  }
+  assert.match(words(small), /merge ordinary tickets in Shop\?.*Sensitive and large tickets\./);
+  assert.match(words(small), /1 is ready now and goes at the next look: A-1\./);
+  assert.match(words(wider), /merge almost all tickets in Shop\?.*2 are ready now, and the board merges them one by one: A-2 and A-3\./);
+  assert.doesNotMatch(words(wider), /Sensitive and large tickets\.A change/);
+  assert.match(words(both), /Auto-merge is off now\..*3 are ready now, and the board merges them one by one: A-1, A-2 and A-3\. With only ordinary tickets that is A-1\./);
+  assert.match(words(ask('off', 'all', { ready: ready('A-2') })), /With only ordinary tickets none is\./);
+  assert.match(words(ask('ordinary', 'all')), /None is ready now\./);
+  assert.match(both, /<a href="#\/shop\/board\/A-2">A-2<\/a>/);
+});
+
+test('from off to almost all the filled button is the smaller step, and without a specialist the question says so', () => {
+  const buttons = (html) => [...html.matchAll(/<button type="button"( class="quiet")?[^>]*data-merge-yes="(\w+)"[^>]*>([^<]*)</g)].map((m) => [m[2], !m[1], m[3]]);
+  assert.deepEqual(buttons(ask('off', 'ordinary')), [['ordinary', true, 'Turn on']]);
+  assert.deepEqual(buttons(ask('ordinary', 'all')), [['all', true, 'Turn on']]);
+  assert.deepEqual(buttons(ask('off', 'all')), [['ordinary', true, 'Start with ordinary tickets'], ['all', false, 'Turn on for almost all']]);
+  for (const specialist of [false, undefined]) assert.match(words(ask('off', 'all', { specialist })), /This project has no security specialist, so nobody looks at security apart\./);
+  // A narrower position asks nothing.
+  for (const [from, to] of [['all', 'ordinary'], ['ordinary', 'off'], ['all', 'off'], ['off', 'off']]) assert.equal(ask(from, to), '');
+  assert.equal(ask('off', 'all', { busy: true }).match(/ disabled/g).length, 3);
+  assert.doesNotMatch(mergeQuestionHtml({ from: 'off', to: 'ordinary', name: '<b>', ready: ready('<i>') }), /<b>|<i>/);
+});

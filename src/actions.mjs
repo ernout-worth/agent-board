@@ -67,6 +67,24 @@ export function mainBlock(main, now = Date.now()) {
   return main.usual.length && !main.came ? unread : null;
 }
 
+/**
+ * What the board writes down with a try to merge, before it merges (AB-258), for a later look back: the position, every ticket of the
+ * pull request and whether there was a security report. `cards` are all cards, `memory` is that of sensitive.json.
+ */
+export function mergeRecord(card, { cards = [card], position, memory = {} }) {
+  const { pr } = card;
+  const same = cards.filter((c) => c.number != null && (c.pr?.number === pr.number || c.otherPrs?.some((p) => p.number === pr.number)));
+  const numbers = [...new Set([...same.map((c) => c.number), ...(pr.closes ?? [])])];
+  const tickets = numbers.map((number) => {
+    const c = same.find((x) => x.number === number);
+    const before = memory[number] ?? {};
+    const sensitive = Boolean(c?.sensitive) || before.sensitive != null;
+    const large = Boolean(c?.large) || before.large != null;
+    return { number, key: c?.key ?? null, name: c?.name ?? null, sensitive, large, sensitiveWhy: sensitive ? c?.sensitiveWhy ?? before.sensitive ?? '' : null, largeWhy: large ? c?.largeWhy ?? before.large ?? '' : null };
+  });
+  return { position: position === 'all' ? 'all' : 'ordinary', tickets, securityReport: Boolean(card.securityReport) };
+}
+
 /** What came of the merge that the board tried by itself. */
 function triedText({ at, result, reason }) {
   const time = new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -85,6 +103,22 @@ const openOf = (report, severity) => (Array.isArray(report?.findings) ? report.f
 const plainPath = (path) => String(path).replace(/^(?:\.?\/)+|\/+$/g, '').replace(/^\.$/, '');
 const isUnder = (path, folder) => folder === '' || path === folder || path.startsWith(`${folder}/`);
 
+/** Whether a reason has the words that keep a ticket for the user (AB-258), however they are written down. */
+export const namesMergingRules = (why) => /rules\s+for\s+merging/i.test(String(why ?? '').replace(/[*_`]/g, ''));
+
+/** A line "Sensitive" or "Large" of a ticket with those words, unless it says no. */
+const bodyNamesMergingRules = (body) => String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r\n|\r|\n/).some((line) => {
+  const plain = line.replace(/<\/?\w+>|[*_`>]/g, '').trim();
+  const said = /^(?:[-+#]+ +|\d+[.)] +|\[.\] +)*(?:sensitive|large)\s*:\s*(.*)$/i.exec(plain);
+  return Boolean(said) && !/^no *(?:[.,;(]|$)/i.test(said[1]) && namesMergingRules(said[1]);
+});
+
+/**
+ * The files of the board itself that decide about merging (AB-258). A change to one waits for the user, in the board's own
+ * project. Files that nearly every ticket changes are not on it: there the ticket says it.
+ */
+const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-reports.mjs', 'team/rules.md'];
+
 /**
  * Why the board doesn't merge this pull request by itself: [{ id, text }]. Empty means it may (D76). Pure: everything it goes by is given.
  * `text` is the sentence on the board, `id` a fixed name. In doubt there is always a reason. The button goes by `mergeBlocks` alone.
@@ -93,9 +127,14 @@ const isUnder = (path, folder) => folder === '' || path === folder || path.start
  * `round`: the advice to wait goes round, so it names no one to wait for. `unread`: the board could not read something it needs. `sensitiveSeen` and `largeSeen` are the numbers of the tickets
  * that were ever sensitive or large, `tried` is what the board tried on this commit (src/auto.mjs), and `again` why its last look could not go on: that one alone
  * does not keep it from trying again (`mayMerge`). `main` is what `mainBlock` gave.
+ * `position` is that of auto-merge (AB-258): 'ordinary' or 'all', and only exactly 'all' lets sensitive and large tickets go. Without
+ * it the board decides as before AB-258. With it the rules for merging are looked at too: `rulesSeen` are the tickets whose reason
+ * ever named them, `own` says the project is the board's own folder, and `specialist` that it has a security specialist. What of
+ * these is not given counts as the answer that holds.
  */
-export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], largeSeen = [], tried = null, again = null, main = null, now = Date.now() } = {}) {
+export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], largeSeen = [], tried = null, again = null, main = null, now = Date.now(), position, rulesSeen, own, specialist } = {}) {
   const { pr, report, securityReport } = card;
+  const wide = position === 'all';
   const why = buttonBlocks(pr, report, card.fix, card.checksWait);
   if (pr.state !== 'OPEN') return why;
   const add = (id, text) => why.push({ id, text });
@@ -144,8 +183,12 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   const tickets = same.filter((c) => c.number != null);
   const numbers = new Set([...tickets.map((c) => c.number), ...(pr.closes ?? [])]);
   if (!tickets.length) add('no-ticket', "This pull request has no ticket, so the board can't tell whether it is sensitive.");
-  if ([card, ...same].some((c) => c.sensitive || c.prSensitive) || sensitiveSeen.some((n) => numbers.has(n))) add('sensitive', 'The ticket is marked sensitive.');
-  if ([card, ...same].some((c) => c.large || c.prLarge) || largeSeen.some((n) => numbers.has(n))) add('large', 'The ticket is large.');
+  const sensitive = [card, ...same].some((c) => c.sensitive || c.prSensitive) || sensitiveSeen.some((n) => numbers.has(n));
+  if (sensitive && !wide) add('sensitive', 'The ticket is marked sensitive.');
+  if (!wide && ([card, ...same].some((c) => c.large || c.prLarge) || largeSeen.some((n) => numbers.has(n)))) add('large', 'The ticket is large.');
+  // On the widest position nobody looks at a sensitive ticket but the reviewer and the specialist: the specialist's report has to be
+  // there, also when the ticket's line is gone, or when it was another ticket of this pull request.
+  if (wide && specialist !== false && (sensitive || [card, ...same].some((c) => c.securityReview)) && !securityReport && !why.some((b) => b.id === 'security-report')) add('security-report', 'Waits for the security report.');
   const doubts = card.ticketDoubts ?? [];
   if (doubts.includes('unsaid')) add('sensitive-unsaid', "The ticket doesn't clearly say whether it is sensitive.");
   if (doubts.includes('title')) add('title', "Its title and the tickets it closes don't agree.");
@@ -168,6 +211,14 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   const files = (pr.files ?? []).map(plainPath);
   for (const env of environments) if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
   if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
+  if (position !== undefined) {
+    const named = [card, ...same].some((c) => bodyNamesMergingRules(c.body) || namesMergingRules(c.sensitiveWhy) || namesMergingRules(c.largeWhy)) || (rulesSeen ?? []).some((n) => numbers.has(n));
+    const owners = files.some((f) => f.split('/').at(-1).toLowerCase() === 'codeowners');
+    const boards = own !== false && files.some((f) => MERGING_FILES.includes(f.toLowerCase()));
+    if (named || owners || boards) add('rules', 'It changes the rules for merging. That always waits for you.');
+    // Without the list of what was remembered an earlier reason is not known.
+    if (wide && !Array.isArray(rulesSeen)) add('unread', "The board can't read everything it needs to decide this.");
+  }
   if (pr.filesComplete !== true || pr.filesMoved) add('files', "The board can't see all files of this pull request.");
   if (main) add(main.id, main.text);
   if (tried) add('tried', triedText(tried));
@@ -501,6 +552,10 @@ export function mergedInstructions({ project, merge, records = [] }) {
   const own = [...new Set(records.map((r) => `#${r.ticket}`))];
   const waited = own.length ? ` ${own.length === 1 ? `Ticket ${own[0]}` : `Tickets ${own.slice(0, -1).join(', ')} and ${own.at(-1)}`} waited on this one and can start now.` : '';
   const reason = String(merge.reason ?? 'GitHub gave no reason').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+  // So the user hears it in the chat (AB-258). A file from before has no tickets: it was an ordinary one.
+  const flagged = (merge.tickets ?? []).filter((t) => t.sensitive || t.large).map((t) => `${t.key ?? `#${t.number}`} was ${[t.sensitive && 'sensitive', t.large && 'large'].filter(Boolean).join(' and ')}`);
+  const position = { ordinary: 'Ordinary tickets', all: 'Almost all tickets' }[merge.position];
+  const also = flagged.length ? ` ${flagged.join(', ')}${position ? `, and auto-merge was on “${position}”` : ''}: tell the user that in the chat.` : '';
   return {
     kind: 'auto-merged',
     project: project.id,
@@ -509,7 +564,7 @@ export function mergedInstructions({ project, merge, records = [] }) {
     commit: headSha,
     time,
     message: result === 'merged'
-      ? `The board merged PR #${pr}${ticket ? ` (${ticket})` : ''} by itself at ${time}, at commit ${headSha}. Do what you do after a merge: step 8 in lead.md. Its open minor findings stay with the ticket for the look-back.${waited}`
+      ? `The board merged PR #${pr}${ticket ? ` (${ticket})` : ''} by itself at ${time}, at commit ${headSha}. Do what you do after a merge: step 8 in lead.md. Its open minor findings stay with the ticket for the look-back.${also}${waited}`
       : `The board tried to merge PR #${pr} and did not: ${reason}. Tell the user in one line. This is not a go to merge.`,
     // With the commit: an attempt on a later commit that ends meanwhile is not marked as seen with this one.
     after: `node team.mjs merged-seen ${project.id} ${pr} ${headSha}`,
