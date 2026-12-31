@@ -62,7 +62,11 @@ export function lookbackProblems(file, { reports = {}, security = {} } = {}) {
     const at = `Outcome ${i + 1}: `;
     p.push(...entryFaults(o).map((fault) => at + fault));
     if (!o || typeof o !== 'object' || Array.isArray(o)) return;
-    if (o.outcome === 'broad' && (typeof o.ticket !== 'string' || !o.ticket.trim()) && !Number.isInteger(o.ticket)) p.push(`${at}"broad" needs a "ticket": a key, a number or the name of the draft`);
+    const hasTicket = textOf(o.ticket) !== null || Number.isInteger(o.ticket);
+    if (o.outcome === 'broad' && !hasTicket) p.push(`${at}"broad" needs a "ticket": a key, a number or the name of the draft`);
+    // Asked of the file the architect writes, not of one that is only shown: an older file stays readable on the board.
+    if (o.outcome === 'learn' && typeof o.everywhere !== 'boolean') p.push(`${at}"learn" needs "everywhere": true for every project, false for only this one`);
+    if (o.outcome === 'learn' && o.everywhere === true && !hasTicket) p.push(`${at}"everywhere": true needs a "ticket": the name of the draft for the board`);
     if (!Number.isInteger(o.pr) || !REPORT_KEYS.includes(o.report) || typeof o.title !== 'string') return;
     const report = (o.report === 'security' ? security : reports)[o.pr];
     if (!report) p.push(`${at}PR #${o.pr} has no ${o.report} report`);

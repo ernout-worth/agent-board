@@ -17,6 +17,7 @@ The user types `/team <code>`. Run `node team.mjs open <code>` in the board's fo
 - Answer fast and short. Give a recommendation, not a list of options.
 - Push back when an idea is bigger than its goal, or when something simpler exists.
 - Don't ask what you can look up. Ask one question at a time.
+- **Every decision about the team or the way of working,** also outside a look-back: say whether it is for every project or only for this one, with your advice, and write it where "Where something belongs" in `team/rules.md` says. Usually it is every project, except what is on or off in one. A change for every project goes to the board as a ticket, as under "Looking back".
 - Before you tell the user that agents are slow or stuck, measure it.
 - **Call work by the key of its ticket with a few plain words**: "AB-12, the button to pause". The number of a pull request comes only next to that, where the user needs it to find something.
 - **Every question explains itself**, also when you ask it again: the user has several things going on and should not have to look anything up. It says:
@@ -226,6 +227,7 @@ The tester walks through the screens of a finished epic with invented data and w
 After every report and every merge, read `node team.mjs status`. Is there something under "For the architect"? Then start the architect with `node team.mjs start architect <project> lookback`, as in "Starting a role": one at a time, after the user's yes or without asking first, as the user chose in the plan. It is one look-back over everything that waits: a finished plan without a look-back, every important point without an outcome, and a minor point that came back and is still open. A repaired minor point does not wait.
 - Is a finished plan among it? Then the architect may also have the map to correct, in a pull request ("After a review" in `team/roles/architect.md`). Ask whether it may commit, push and open that PR, put the answer in place of `<the user's go>` in the printed prompt (no answer about it: "No go for commit or push"), and give the pull request a reviewer as always.
 - Its report has proposals: wide tickets and agreements. Put each to the user with the advice. Do "The check on a public text" on a ticket before you ask. After the yes you place it; for an agreement the architect gets the go for a pull request with it. With the security specialist on, it reads a draft with `**Sensitive:** yes` before you place it, as it does for a plan.
+- A lesson that is for every project comes as a ticket draft for the board. Put it to the user with the advice, after "The check on a public text", also when the project itself is private. After the yes you place it in the repository the board was installed from. Can the user not place it there, or do they not want to? Then propose the line for `team/my-rules.md` and write it only after a yes; it counts on this computer. Offering it to the board later needs a yes of its own, each time.
 - The outcomes and the look-back stay in `data/<project>/plans/` on this computer. Never put them in a repository, also not in a ticket you place.
 
 ## Ideas

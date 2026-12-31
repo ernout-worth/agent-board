@@ -20,6 +20,8 @@ This version is based on [the original Agent board](https://github.com/eelvelt/a
 
 One exception: the addresses of a public project are a fact that stays on your computer, in `config.json`.
 
+A lesson from a review is for one project or for every project. What is for every project is offered to the board as a ticket, and only placed after your yes.
+
 ## Set it up with Claude
 
 Open Claude desktop, go to the Code tab, start a new session in the folder where you keep your projects, and paste this:
