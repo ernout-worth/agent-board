@@ -13,6 +13,7 @@ import { testsOfPage } from '../src/test-reports.mjs';
 import { dropRecord, markPoints, MAX_REASON, readTestPoints, testPoints, withPoints } from '../src/test-points.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue } from './demo.mjs';
+import { issue as fakeIssue } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const finding = (title, more = {}) => ({
@@ -327,4 +328,21 @@ test('Drop opens its form, Cancel closes it, and "Drop it" sends the report, the
   await submit();
   assert.match(p.draw(), /Dropped “The voucher is not taken off”\. Tests says so\./);
   assert.doesNotMatch(p.draw(), /data-drop-form/);
+});
+
+test('on the board a point stands under the epic of its brief, and a report it can’t read gets a line', async (t) => {
+  const b = await board(t, {
+    start: { issues: [fakeIssue(12, { title: 'Carts', labels: { nodes: [{ name: 'epic' }] } })] },
+    prepare: async (dir) => {
+      const data = join(dir, 'data', 'p');
+      for (const folder of ['tests', 'briefs']) await mkdir(join(data, folder), { recursive: true });
+      await writeFile(join(data, 'briefs', 'carts.md'), '# Carts\nStatus: approved\nEpic: #12\n');
+      await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ createdAt: '2026-05-03T12:00:00Z', brief: 'carts', findings: [finding('The cart forgets')] }));
+      await writeFile(join(data, 'tests', '2.json'), JSON.stringify({ createdAt: '2026-05-04T12:00:00Z', findings: 'none' }));
+    },
+  });
+  const answer = await b.get();
+  const point = answer.feedback.items.find((x) => x.name === 'The cart forgets');
+  assert.equal(point.epic?.number, 12, JSON.stringify(answer.feedback.items));
+  assert.ok(answer.notices.includes('The findings of test report 2 can’t be read, so none of its bugs is on Input.'), answer.notices.join('\n'));
 });
