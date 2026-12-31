@@ -1,8 +1,9 @@
 // The block "By itself" on the card (AB-313): every picture of sketch 2 and the four cards of sketch 1.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { goneText, releaseSwitchHtml, switchState, timeHint } from '../public/release-switch.js';
+import { goneText, releaseSwitchClick, releaseSwitchHtml, switchState, timeHint } from '../public/release-switch.js';
 import { envCardsHtml } from '../public/releases-view.js';
+import { state } from '../public/shared.js';
 
 const now = new Date(2026, 4, 4, 14, 0).getTime();
 const env = (auto = {}, name = 'test') => ({ name, rows: [], auto: { show: 'switch', on: false, at: '07:00', since: null, built: true, why: null, says: null, failed: null, waits: 0, ...auto } });
@@ -82,4 +83,25 @@ test('the block stands above everything on the card, and a gone environment has 
   assert.ok(h.indexOf('By itself') < h.indexOf('Latest build'));
   assert.ok(h.includes(goneText('old &lt;one&gt;')));
   assert.equal(switchState('another').asking, null);
+});
+
+test('a click on a switch that is off asks first, a double click on "Turn on" answers nothing, and off asks nothing', async (t) => {
+  const sent = [];
+  const before = [globalThis.location, globalThis.document, globalThis.fetch];
+  t.after(() => [globalThis.location, globalThis.document, globalThis.fetch] = before);
+  globalThis.location = { hash: '#/p/releases' };
+  globalThis.document = { getElementById: () => null };
+  globalThis.fetch = async (url, options) => (sent.push([url, JSON.parse(options.body)]), { ok: true, json: async () => ({ message: 'Done.' }) });
+  const one = env();
+  Object.assign(state, { projects: [{ id: 'p' }], data: { id: 'p', releases: { environments: [one] } } });
+  const click = (rs, detail = 1) => releaseSwitchClick({ detail, target: { closest: () => ({ dataset: { rs, env: 'test' } }) } });
+  await click('switch');
+  assert.deepEqual([sent.length, switchState('p').asking], [0, 'test']);
+  await click('yes', 2);
+  assert.equal(sent.length, 0);
+  await click('yes');
+  assert.deepEqual(sent, [['/api/projects/p/release-switch', { environment: 'test', on: true, at: '07:00' }]]);
+  one.auto.on = true;
+  await click('switch');
+  assert.deepEqual(sent[1][1], { environment: 'test', on: false });
 });

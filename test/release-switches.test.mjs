@@ -102,6 +102,8 @@ test('off counts at once also when it can’t be saved, and on counts only once 
   t.after(() => chmod(folder, 0o700).catch(() => {}));
   await assert.rejects(b.set('p', { environment: 'test', on: false }, usual), /is off now, but that could not be saved/);
   assert.equal(await onOf(b), false);
+  // The file still says on. The record of it is gone, so a board that starts now does not believe it.
+  assert.equal(await onOf(board()), false, 'after a restart before it could be saved');
   await assert.rejects(turnOn(b, 'sandbox'), /The switch did not move/);
   assert.equal(await onOf(b, 'sandbox'), false);
   await chmod(folder, 0o700);
@@ -179,7 +181,7 @@ test('on the days the clock changes there is exactly one moment, in another time
     const all = (from, days) => { const out = []; let now = new Date(from); const end = +now + days * 864e5; while (now < end) { now = nextMoment('02:30', now); out.push(now.toLocaleString('sv')); } return out; };
     const second = nextMoment('02:30', new Date('2026-11-01T06:45:00Z')).toLocaleString('sv');
     console.log(JSON.stringify([all('2026-03-07T12:00:00', 1.5), all('2026-10-31T12:00:00', 1.5), second]));`;
-  const [spring, autumn, second] = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TZ: 'America/New_York' }, encoding: 'utf8' }));
+  const [spring, autumn, second] = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, TZ: 'America/New_York' }, encoding: 'utf8', timeout: 20_000 }));
   assert.deepEqual(spring, ['2026-03-08 03:30:00', '2026-03-09 02:30:00']);
   assert.deepEqual(autumn, ['2026-11-01 02:30:00', '2026-11-02 02:30:00']);
   // 01:45 for the second time is before 02:30, which comes once.
