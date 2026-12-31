@@ -106,8 +106,8 @@ const isUnder = (path, folder) => folder === '' || path === folder || path.start
 /** Whether a reason has the words that keep a ticket for the user (AB-258), however they are written down. */
 export const namesMergingRules = (why) => /rules\s+for\s+merging/i.test(String(why ?? '').replace(/[*_`]/g, ''));
 
-/** A line "Sensitive" or "Large" of a ticket with those words, unless it says no. */
-const bodyNamesMergingRules = (body) => String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r\n|\r|\n/).some((line) => {
+/** Whether a line "Sensitive" or "Large" of a ticket has those words, unless it says no. All lines count, not only the first reason. */
+export const bodyNamesMergingRules = (body) => String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r\n|\r|\n/).some((line) => {
   const plain = line.replace(/<\/?\w+>|[*_`>]/g, '').trim();
   const said = /^(?:[-+#]+ +|\d+[.)] +|\[.\] +)*(?:sensitive|large)\s*:\s*(.*)$/i.exec(plain);
   return Boolean(said) && !/^no *(?:[.,;(]|$)/i.test(said[1]) && namesMergingRules(said[1]);
