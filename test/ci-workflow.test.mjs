@@ -41,7 +41,9 @@ test('the tests through the screens are a job of their own, with a time limit an
   assert.match(all.e2e, /^    name: Screens$/m);
   assert.match(all.e2e, /^    timeout-minutes: ([1-9]|1\d|20)$/m);
   assert.match(all.e2e, /- run: google-chrome --version\n/);
-  assert.match(all.e2e, /if: github\.event_name != 'schedule'/);
+  // The only conditions: none skips the tests on a pull request or a push, and only the upload waits for a failure.
+  assert.deepEqual(all.e2e.split('\n').filter((l) => /\bif:/.test(l)), ["    if: github.event_name != 'schedule'", '        if: failure()']);
+  assert.match(all.e2e, /upload-artifact@[0-9a-f]{40}[^\n]*\n        if: failure\(\)\n/);
   assert.doesNotMatch(all.e2e, /continue-on-error|--retries|\|\| true/);
   assert.match(all.e2e, /name: screens-that-failed-\$\{\{ github\.run_attempt \}\}\n/);
 });

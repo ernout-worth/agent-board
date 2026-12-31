@@ -157,11 +157,12 @@ test('every worker gets the port the demo said it has', async (t) => {
   assert.equal((await configWith(t, { AGENT_BOARD_E2E_PORT: '5001' })).use.baseURL, 'http://127.0.0.1:5001');
 });
 
-test('a test is never tried again, and only on GitHub a failed one keeps its trace and a screenshot', async (t) => {
+test('a test is never tried again, and only on GitHub one left alone is refused and a failed one keeps its trace and a screenshot', async (t) => {
   const here = await configWith(t, {});
   const there = await configWith(t, { CI: 'true' });
   assert.deepEqual([there.use.trace, there.use.screenshot], [{ mode: 'retain-on-failure', snapshots: false }, 'only-on-failure']);
   assert.deepEqual([here.use.trace, here.use.screenshot], [undefined, undefined]);
+  assert.deepEqual([there.forbidOnly, here.forbidOnly], [true, false]);
   for (const each of [here, there]) assert.deepEqual([each.retries, each.use.retries, ...each.projects.map((p) => p.retries)], [undefined, undefined, undefined, undefined]);
 });
 
