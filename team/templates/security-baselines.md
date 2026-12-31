@@ -26,7 +26,8 @@ An item
 - An outcome is one of: covered, partly, gap, does not apply (with the reason), not looked at, arranged elsewhere (with the place).
 - After it only what it hangs on: "Risk <number>" of docs/security.md, a decision, a ticket, a file of the project between backticks,
   or nothing. Something covered has proof: a file with its test, a decision or a risk.
-- "arranged elsewhere. <where>. Until: <YYYY-MM-DD>." The same place is written the same every time.
+- "arranged elsewhere. <where>. Until: <YYYY-MM-DD>." The same place is written the same every time. Has the source no end
+  date? Then "Check again:" in its place.
 - Last, only when it applies: "Checked: <YYYY-MM-DD>." when it was checked on another day than the baseline, and
   "Check again: every <n> months, <reason>." when it gets old by itself.
 

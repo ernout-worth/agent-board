@@ -454,6 +454,7 @@ export function parseBaselines(text, { risks = null } = {}) {
       if (item.outcome === 'gap' && !item.named && !l.closed) wrong(item.line, `${item.code} is a gap, but no line under "## Gaps" names it.`);
       // No mistake: a file of before this could have them.
       if (item.outcome === 'covered' && !l.closed && !(item.risks.length || item.decisions || item.files.length)) model.remarks.push({ line: item.line, text: `${item.code} is covered with ${item.tickets.length ? 'only a ticket' : 'no proof'}. Proof is a file with its test, a decision or a risk.` });
+      if (item.outcome === ELSEWHERE && !l.closed && !item.until && !item.term) model.remarks.push({ line: item.line, text: `${item.code} is arranged elsewhere without an end date or a term, so it never comes back by itself. Write "Until: <YYYY-MM-DD>." or "Check again: every <n> months, <reason>."` });
     }
   }
   const undated = model.lists.filter((l) => l.state === 'compared' && !l.compared && !l.own);

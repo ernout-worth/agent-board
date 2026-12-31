@@ -492,7 +492,7 @@ test('168 items in four groups: the counts of the groups together are those of t
 
 test('the command says per baseline the date, the counts and whether it counts, and then what to look at', () => {
   const model = parseBaselines(whole(
-    LIST('A list', 'edition 2025', 'Replaces: edition 2021.', DAY, ITEM('A05', 'gap'), ITEM('A06', 'covered'), ITEM('A07', 'arranged elsewhere. The bank'), ITEM('A08', 'gap')), OLD,
+    LIST('A list', 'edition 2025', 'Replaces: edition 2021.', DAY, ITEM('A05', 'gap'), ITEM('A06', 'covered'), ITEM('A07', 'arranged elsewhere. The bank. Until: 2027-01-01.'), ITEM('A08', 'gap')), OLD,
     LIST('Gone', 'version 1', 'No longer used since: 2026-05-05.', DAY, ITEM('C1', 'partly')), LIST('Two', 'version 1', 'Not compared yet.'), LIST('Three', 'version 1', 'Not compared: no till.'),
     GAPS('- Open. Items: A list 2025 A05. Follow-up: no risk yet', '- Policy. Items: A08. Follow-up: the organisation', '- Old. Items: A list 2021 A05. Follow-up: no risk yet')));
   assert.deepEqual(model.problems, []);
@@ -676,4 +676,13 @@ test('one that stands before two that replace each other, and a branch, end as w
   assert.equal(circle.problems.filter((p) => /replace each other/.test(p.text)).length, 2);
   const branch = parseBaselines(whole(one(1), one(2, 1), one(3, 1), one(4, 2)));
   assert.deepEqual(said(branch).map((x) => x.replace(/^\d+: /, '')), ['"A list" is there twice. Write "Replaces: edition 2." under the heading of edition 3.', '"A list" is there twice. Write "Replaces: edition 3." under the heading of edition 4.']);
+});
+
+test('what is arranged elsewhere without an end date or a term is named as a remark, and the file stays right', () => {
+  const at = (...lines) => parseBaselines(whole(LIST('One', 'version 1', ...lines, DAY, ITEM('A1', 'arranged elsewhere. The bank.'), ITEM('A2', 'arranged elsewhere. The bank. Until: 2027-01-01.'), ITEM('A3', 'arranged elsewhere. The bank. Check again: every 12 months, it has no end.'), ITEM('A4', 'partly'))));
+  const model = at();
+  assert.deepEqual([model.problems, model.remarks.map((r) => r.line), model.lists[0].items[0].outcome], [[], [4], 'arranged elsewhere']);
+  assert.match(model.remarks[0].text, /^A1 is arranged elsewhere without an end date or a term/);
+  assert.match(baselineLines(model).join('\n'), /is right\.\n[^]*To look at, no mistakes:\n- Line 4: A1 is arranged elsewhere/);
+  assert.deepEqual(at('No longer used since: 2026-05-05.').remarks, [], 'one that does not count any more stays as it was');
 });
