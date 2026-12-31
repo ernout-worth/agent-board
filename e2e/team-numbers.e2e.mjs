@@ -113,3 +113,17 @@ test('a line of "Next to the 14 days before" goes to its block and opens it, and
   await page.goto('/#/demo/team');
   await expect(page.locator('.tm-stands li').first()).toContainText('Too few to compare');
 });
+
+test('the line of Home goes to its block on Team with the keyboard, and the small project has none (AB-133)', async ({ page }) => {
+  await page.goto('/#/lantern/home');
+  await expect(page.locator('.tm-worse')).toContainText('Work waits longer than before and more tickets had a merge conflict.');
+  await expect(page.locator('#view')).toContainText('Which agents are working right now stands on');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await press(page, page.locator('#home-worse'));
+  await expect(page).toHaveURL(/#\/lantern\/team$/);
+  await expect(page.locator('#team-waiting')).toBeFocused();
+  await expect(page.locator('#team-waiting')).toBeInViewport();
+  await page.goto('/#/demo/home');
+  await expect(page.locator('h1')).toBeVisible();
+  await expect(page.locator('.tm-worse')).toHaveCount(0);
+});

@@ -12,3 +12,5 @@
 @media (prefers-color-scheme: dark) {
   .tm-stands { --worse: #ffc4bd; --better: #a6e5c4; }
 }
+/* The one line of Home (AB-133). Not amber: nothing here waits for a click. */
+.tm-worse { background: var(--paper); border-radius: 10px; padding: .6rem .9rem; }
