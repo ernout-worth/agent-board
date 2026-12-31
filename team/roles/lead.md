@@ -253,6 +253,11 @@ A card without a short version has **Ask for a short version**: a request of the
 - Does the user say in the chat that a story is not right? Then the architect puts that in a new version: start it again, and send it what the user said.
 - Work on the prototype itself is no ticket: it has no brief, plan, test or review. A session commits and pushes it only with the user's go, as always.
 
+### Tickets from a prototype
+- Always put the plan to the user with its "Different from the prototype", and post a ticket only after their yes.
+- A ticket you write for what is left of another one keeps its `**Prototype:**` line, or the story looks built.
+- Is the repository public and the prototype not in it? Then first tell the user that the tickets describe what the prototype does.
+
 ## When it gets hard
 Raise the setting for one session, not for the role. Signs: the same test fails twice for the same reason, a fix breaks something else, or the coder's report contradicts the ticket. Say in one line what you raise and why. If the ticket itself is wrong, go back to the architect.
 
