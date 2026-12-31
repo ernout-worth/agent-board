@@ -114,7 +114,8 @@ async function checked(report, pr, { security, partsOf, now }) {
     if (!security) parts = report?.headSha === pr.headSha ? await partsOf(report) : await partsOf();
   } catch (e) {
     if (!e.partsUnread) throw e;
-    return no(e.message, 'board');
+    // The error of GitHub in it differs from one try to the next, and it stays one reason.
+    return { ...no(e.message, 'board'), about: 'parts-unread' };
   }
   return wrong(report, pr, { security, parts, now });
 }
@@ -156,7 +157,7 @@ async function look({ root, id, s, pr, builders, partsOf, now }) {
   // While it works there is nothing wrong to show, and its file is not looked at: it may still change.
   if (atWork(s, now)) return current ? {} : { work: { state: 'working', since: s.createdAt } };
   // Without a `why` there is no report to speak of. With one, the session goes along, and when its file last changed.
-  const say = (bad, at) => ({ work: { state: 'stopped', why: bad?.why ?? null, ...(bad && { kind: bad.kind, ...(bad.mistakes && { mistakes: bad.mistakes }), session: s.id, ...(at !== undefined && { at }), stoppedAt: s.lastActivityAt }) } });
+  const say = (bad, at) => ({ work: { state: 'stopped', why: bad?.why ?? null, ...(bad && { kind: bad.kind, ...(bad.mistakes && { mistakes: bad.mistakes }), ...(bad.about && { about: bad.about }), session: s.id, ...(at !== undefined && { at }), stoppedAt: s.lastActivityAt }) } });
 
   const refused = refusal(s, pr.branch, builders);
   // Read also when refused, to tell whether anything is left behind. Nothing of a refused session is taken.

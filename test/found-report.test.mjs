@@ -738,3 +738,18 @@ test('only a stopped reviewer with a report the board does not have is worth a l
   assert.deepEqual(await left(), [], 'at work');
 });
 
+
+test('a report the board has is not checked once more, and one it does not take says which reason it is', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  await w.put('r', report({ part: 'Gifts' }));
+  await w.read({ partsOf: () => ['Shop', 'Gifts'] });
+  const partsOf = (card, got) => {
+    if (got) throw Object.assign(new Error('could not be read: invented'), { partsUnread: true });
+    return ['Shop'];
+  };
+  assert.equal((await w.read({ partsOf })).card.reviewerWork, undefined);
+  await w.put('r', report({ part: 'Gifts', summary: 'Changed.' }));
+  const { card } = await w.read({ partsOf });
+  assert.deepEqual([card.reviewerWork.why, card.reviewerWork.about], ['could not be read: invented', 'parts-unread']);
+});

@@ -199,3 +199,12 @@ test('several mistakes are named each on its own line, at most five', async (t) 
   assert.equal(seven.reason, '"mistake 1"\n"mistake 2"\n"mistake 3"\n"mistake 4"\n"mistake 5"\nand 2 more: `check-report` names them all');
 });
 
+
+test('another error of GitHub is not another reason', async (t) => {
+  const { look } = await world(t);
+  const unread = (why) => [card({ reviewerWork: work({ kind: 'board', about: 'parts-unread', why }) })];
+  await look(20 * WAIT, unread('the map could not be read: HTTP 502'));
+  const [first] = await look(21 * WAIT, unread('the map could not be read: HTTP 503'));
+  assert.equal(first.reason, '"the map could not be read: HTTP 503"');
+  assert.equal((await look(22 * WAIT, unread('the map could not be read: HTTP 500')))[0].after, first.after);
+});

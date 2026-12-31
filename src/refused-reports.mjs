@@ -37,7 +37,7 @@ export function quoted(why) {
 }
 
 /** The name of one refusal of one report: short and safe to type in a command. */
-const markOf = ({ session, at, why, mistakes }) => createHash('sha256').update(JSON.stringify([session, at ?? null, why, mistakes ?? null])).digest('hex').slice(0, 16);
+const markOf = ({ session, at, why, about, mistakes }) => createHash('sha256').update(JSON.stringify([session, at ?? null, about ?? why, mistakes ?? null])).digest('hex').slice(0, 16);
 
 /** What is wrong: the reason as a quote, or with several mistakes each of them on a line of its own, so one round is enough. */
 function reasonOf({ why, mistakes = [] }) {

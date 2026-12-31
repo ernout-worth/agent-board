@@ -86,3 +86,27 @@ test('the questions to GitHub are plain reads of a branch and a commit', async (
   for (const wrong of [{ repo: 'o/r/x' }, { head: 'main' }, { base: '' }, { base: 'a..b' }]) assert.throws(() => mergeBaseArgs({ repo: 'o/r', base: 'main', head, ...wrong }), /Not a branch and a commit/);
   await assert.rejects(readMapAt('o/r', 'main', null), /Not a commit/);
 });
+
+test('two readings at once ask one time, and a used up limit is not asked until it starts again', async () => {
+  let time = 0;
+  let asked = 0;
+  const read = addedPartsReader({
+    now: () => time,
+    base: async () => {
+      asked++;
+      if (asked > 1) throw Object.assign(new Error('invented limit'), { limitUntil: 10 * ASK_AGAIN });
+      return 'b'.repeat(40);
+    },
+    map: async () => map('Shop'),
+  });
+  assert.deepEqual(await Promise.all([read(project, pr()), read(project, pr())]), [[], []]);
+  assert.equal(asked, 1);
+  const other = pr({ headSha: 'd'.repeat(40) });
+  await assert.rejects(read(project, other), /invented limit/);
+  time = 10 * ASK_AGAIN - 1;
+  await assert.rejects(read(project, other), /invented limit/);
+  assert.equal(asked, 2);
+  time++;
+  await assert.rejects(read(project, other), /invented limit/);
+  assert.equal(asked, 3);
+});
