@@ -84,7 +84,8 @@ export function demoLooked(now = Date.now()) {
 
 /**
  * When the tickets of the same project changed column, as `readTurns` (src/recorder.mjs) gives it (AB-130). A few were there
- * before the board kept times, every fourth waited on the ticket before it, and one that is open still waits for you.
+ * before the board kept times, every fourth waited on the ticket before it, and one that is open still waits for you. 16 of the 21 tickets of the last 14 days
+ * waited more than a day, and 6 of the 19 before (AB-132).
  */
 export function demoTurns(cards, now = Date.now()) {
   const HOUR = 3_600_000;
@@ -94,10 +95,13 @@ export function demoTurns(cards, now = Date.now()) {
     const n = card.number;
     if (card.column !== 'done') {
       turns[card.id] = [line(now, 130, 'ready', 'coder'), line(now, 120, 'building', 'coder'), line(now, 96, 'building', 'you')];
-    } else if (n !== 20 && n < 37) {
+    } else {
       const end = Date.parse(card.pr.mergedAt);
       // One waited days on the ticket before it, so the longest waits are not all for you.
-      const [ready, building, prereview, review] = [n === 12 ? 100 : 2 + ((n * 7) % 30), 6 + (n % 9), 1 + (n % 5), 3 + ((n * 13) % 60)];
+      const long = n <= 21 ? ![4, 9, 14, 17, 21].includes(n) : [22, 25, 28, 31, 34, 37].includes(n);
+      const [ready, building, prereview, review] = long
+        ? [n === 12 ? 100 : 2 + ((n * 7) % 30), 6 + (n % 9), 1 + (n % 5), 30 + ((n * 13) % 40)]
+        : [2 + (n % 3), 6, 1 + (n % 3), 3 + ((n * 13) % 8)];
       turns[card.id] = [
         line(end, ready + building + prereview + review, 'ready', n % 4 ? 'coder' : null, n % 4 ? {} : { for: [n - 1] }),
         line(end, building + prereview + review, 'building', 'coder'),
@@ -106,9 +110,9 @@ export function demoTurns(cards, now = Date.now()) {
       ];
     }
   }
-  // Merge conflicts (AB-128): in the last 14 days two tickets with two and seven with one, before that two with one.
+  // Merge conflicts (AB-128): in the last 14 days two tickets with two and eight with one, before that two with one.
   const conflicts = {};
-  for (const [count, numbers] of [[2, [2, 5]], [1, [1, 3, 7, 9, 11, 13, 15, 25, 30]]]) {
+  for (const [count, numbers] of [[2, [2, 5]], [1, [1, 3, 7, 9, 11, 13, 15, 17, 25, 30]]]) {
     for (const card of cards.filter((c) => numbers.includes(c.number))) conflicts[card.id] = Array.from({ length: count }, () => ({ pr: card.pr?.number ?? null }));
   }
   return { turns, began: new Date(now - 40 * 24 * HOUR).toISOString(), conflicts, looked: demoLooked(now) };

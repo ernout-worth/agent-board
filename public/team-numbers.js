@@ -6,6 +6,7 @@ import { KIND_KEYS, kindLabel } from './kinds.js';
 import { esc } from './markdown.js';
 import { plural } from './report-view.js';
 import { href, sinceText } from './shared.js';
+import { STANDS_COUNTED, standsOutHtml } from './stands-out.js';
 import { tokensHtml } from './team-tokens.js';
 import { waitingHtml } from './waiting-time.js';
 
@@ -142,17 +143,21 @@ function bodyHtml(d, folds, now) {
     : `<p class="notice">GitHub can’t be read right now. ${until} The board tries again by itself.</p>`;
   const numbers = d.numbers;
   if (!numbers) return '<p>Not known. GitHub has not been read yet, so there are no numbers.</p>';
-  if (!numbers.any) return `${unread}<p><strong>Nothing to show yet</strong></p><p>The numbers start with the first merged ticket.</p>`;
+  if (!numbers.any) return `${unread}<p><strong>Nothing to show yet</strong></p><p>The numbers start with the first merged ticket. From 10 finished tickets in two periods of 14 days, the board also says what goes better or worse.</p>`;
   const { periods, finished } = numbers;
   const of = (name) => `${datesText(periods[name])}, ${finished[name] ? plural(finished[name], 'finished ticket') : 'no finished ticket'}`;
   const head = `<p>${of('last')} <span class="muted">· next to ${of('before')}</span></p>`;
   const waits = waitingHtml(d, numbers.waiting, ticketLink, { folds });
-  return `${unread}${head}${finished.last ? '' : '<p>No ticket was finished in these 14 days.</p>'}${waits}${wrongHtml(d, numbers, folds)}${tokensHtml(d, numbers.tokens, ticketLink)}`;
+  // Only to a block that is there, a line of the list links.
+  const rows = finished.last > 0;
+  const stands = standsOutHtml(d, numbers, { waiting: waits !== '', conflicts: rows && Boolean(numbers.conflicts), rounds: rows, findings: rows, bugs: Boolean(numbers.bugs) });
+  return `${unread}${head}${finished.last ? '' : '<p>No ticket was finished in these 14 days.</p>'}${stands}${waits}${wrongHtml(d, numbers, folds)}${tokensHtml(d, numbers.tokens, ticketLink)}`;
 }
 
 /** What the words of this part mean, for "How this is counted". */
 export const NUMBERS_COUNTED = `<h3>The last 14 days</h3>
   <p>Today and the 13 days before it, next to the 14 days before those, in whole days of this computer.</p>
+  ${STANDS_COUNTED}
   <p>A finished ticket is on Done with a merged pull request and was not dropped. It belongs to the day of the merge. A pull request without a ticket is no ticket.</p>
   <p>The board counts a merge conflict when it sees one. One that came and went while the board was not looking is missing, so the text says “at least”. It is not measured for 14 days that began before the board kept conflicts, or in which it was not looking for a day or longer while a pull request was opened or merged.</p>
   <p>A finding is a point in the report of a review or of a security review of a merged pull request of the ticket: open, fixed or a question. A ticket without a report is not counted as one without findings, and one with a report the board can’t read is not counted either.</p>

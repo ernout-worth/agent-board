@@ -82,10 +82,10 @@ test('the bugs found after merging open with the keyboard, and each link goes to
 test('the merge conflicts open with the keyboard, and a ticket opens on top of Team and brings you back (AB-128)', async ({ page }) => {
   await page.goto('/#/lantern/team');
   const row = page.locator('[data-fold-id="team/conflicts"]');
-  await expect(row).toContainText('At least 9 tickets had one. Before: at least 2 of 19.');
+  await expect(row).toContainText('At least 10 tickets had one. Before: at least 2 of 19.');
   await press(page, row.locator('summary'));
   await expect(row.locator('.tm-tickets li').first()).toContainText('2 conflicts');
-  await expect(row).toContainText('And 4 tickets with 1 conflict:');
+  await expect(row).toContainText('And 5 tickets with 1 conflict:');
   const link = row.locator('.tm-tickets a').first();
   await press(page, link);
   await expect(page).toHaveURL(/#\/lantern\/team\/[\w-]+$/);
@@ -94,4 +94,22 @@ test('the merge conflicts open with the keyboard, and a ticket opens on top of T
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await page.goto('/#/demo/team');
   await expect(page.locator('#team-conflicts')).toContainText('None seen.');
+});
+
+test('a line of "Next to the 14 days before" goes to its block and opens it, and the marks have their words (AB-132)', async ({ page }) => {
+  await page.goto('/#/lantern/team');
+  const list = page.locator('.tm-stands');
+  await expect(list).toContainText('Work waits longer than before');
+  await expect(list.locator('li').nth(0)).toContainText('▲ Clearly longer');
+  await expect(list.locator('li').nth(2)).toContainText('▼ Clearly fewer');
+  await press(page, list.locator('#team-to-conflicts'));
+  await expect(page.locator('[data-fold-id="team/conflicts"]')).toHaveAttribute('open', '');
+  await expect(page.locator('#team-conflicts')).toBeFocused();
+  await expect(page.locator('#team-conflicts')).toBeInViewport();
+  await press(page, list.locator('#team-to-waiting'));
+  await expect(page.locator('#team-waiting')).toBeFocused();
+  await expect(page).toHaveURL(/#\/lantern\/team$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.goto('/#/demo/team');
+  await expect(page.locator('.tm-stands li').first()).toContainText('Too few to compare');
 });
