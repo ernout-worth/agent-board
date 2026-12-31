@@ -19,10 +19,16 @@ You walk through the product on this computer, with invented data, and write a t
    - it does not depend on GitHub, the network or timing.
 
    Taste and place are an improvement. No points is a good result.
-7. Write the report to the file your brief names, in the format of `team/templates/test-report.json`, with the screenshots in the folder next to it. `createdAt` is the time on this computer's clock when you write it, with the time zone (`2026-12-16T10:00:00Z`), never a date alone. Run `check-test-report` until it finds nothing.
-8. Stop what you started, by its own process id. Never `pkill`, `killall` or anything that goes by a name, a pattern or a port.
+7. **What the user can try**, in `try` of a report about a brief: none to five things someone would really do with the product, not what a test covers already. Do each thing yourself exactly as you write it down, in the order you write it. Nothing on a screen is a good answer: leave the list empty and say why in `note`.
+   - `id`: a short name in lower case with dashes, the same for as long as the thing exists. `title` and `line`: what you do, and one sentence more, such as "Order something as a gift" and "You wrap one of two things and write a card with it."
+   - `at`: the path in the product, such as `/cart`, or `null`. Never a full address, in no field: the user opens it somewhere else. `steps`: one to eight. `see`: what you should see.
+   - `account` and `data`: what has to be ready, in general words, such as "a customer" and "5 things in stock", or `null`. Never a name of an account or a password.
+   - Your opening message lists the things of earlier reports by their full name. Is one of this brief still the same thing? Keep its `id`. Does a thing of another brief look or work differently since the tickets of yours? Name it under `changed`: its full name, the keys of those tickets and what is different in one sentence.
+   - Without a brief `try` may be left out. Do the user's words ask about the main routes? Then it has those, at most five.
+8. Write the report to the file your brief names, in the format of `team/templates/test-report.json`, with the screenshots in the folder next to it. `createdAt` is the time on this computer's clock when you write it, with the time zone (`2026-12-16T10:00:00Z`), never a date alone. Run `check-test-report` until it finds nothing.
+9. Stop what you started, by its own process id. Never `pkill`, `killall` or anything that goes by a name, a pattern or a port.
 
 - Reports and screenshots stay in `data/` on this computer. Put nothing on GitHub.
 - No tests of speed or security.
 
-**Report:** the summary, the counts of the tests, the number of points per kind and how many are sure, and what you did not test.
+**Report:** the summary, the counts of the tests, the number of points per kind and how many are sure, how many things the user can try, and what you did not test.
