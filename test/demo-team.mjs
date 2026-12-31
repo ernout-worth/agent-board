@@ -52,7 +52,38 @@ export function demoTeamData({ repo, issue, pull, now = Date.now() }) {
   };
   add('last', 21, LAST, 0);
   add('before', 19, BEFORE, 14);
+  // One ticket is started and not finished (AB-130).
+  const started = 'LS-41 · See what a gift card still holds';
+  issues.push({ ...issue(41, started, { createdAt: noon(8), labels: ['build'] }), url: `https://github.com/${repo}/issues/41` });
+  prs.push(pull(241, started, { isDraft: true, closes: [41], branch: 'feature/ls-41', url: `https://github.com/${repo}/pull/241`, createdAt: noon(5), updatedAt: noon(4) }));
   return { issues, prs, reports, security, byPr };
+}
+
+/**
+ * When the tickets of the same project changed column, as `readTurns` (src/recorder.mjs) gives it (AB-130). A few were there
+ * before the board kept times, every fourth waited on the ticket before it, and one that is open still waits for you.
+ */
+export function demoTurns(cards, now = Date.now()) {
+  const HOUR = 3_600_000;
+  const turns = {};
+  const line = (end, hoursBefore, column, turn, more) => ({ at: new Date(end - hoursBefore * HOUR).toISOString(), column, turn, ...more });
+  for (const card of cards) {
+    const n = card.number;
+    if (card.column !== 'done') {
+      turns[card.id] = [line(now, 130, 'ready', 'coder'), line(now, 120, 'building', 'coder'), line(now, 96, 'building', 'you')];
+    } else if (n !== 20 && n < 37) {
+      const end = Date.parse(card.pr.mergedAt);
+      // One waited days on the ticket before it, so the longest waits are not all for you.
+      const [ready, building, prereview, review] = [n === 12 ? 100 : 2 + ((n * 7) % 30), 6 + (n % 9), 1 + (n % 5), 3 + ((n * 13) % 60)];
+      turns[card.id] = [
+        line(end, ready + building + prereview + review, 'ready', n % 4 ? 'coder' : null, n % 4 ? {} : { for: [n - 1] }),
+        line(end, building + prereview + review, 'building', 'coder'),
+        line(end, prereview + review, 'prereview', 'reviewer'),
+        line(end, review, 'review', 'you'),
+      ];
+    }
+  }
+  return { turns, began: new Date(now - 40 * 24 * HOUR).toISOString() };
 }
 
 /** The tokens of the same project, as `tokenNumbers` (src/team-numbers.mjs) wants them: { counted, sessions }. */
