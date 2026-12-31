@@ -1,0 +1,17 @@
+/* The tab Prototype: the strip under the stories, the question in its place and what is said after the yes. The strip
+   stays at the foot of the window while the list goes on. */
+.pt-go, .pt-ask, .pt-said { background: var(--paper); border-radius: 12px; }
+.pt-go { position: sticky; bottom: .5rem; z-index: 2; border: 1px solid var(--edge); padding: .65rem 1.05rem; display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; }
+.pt-go > p { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.pt-ask { display: grid; gap: .6rem; padding: .9rem 1.1rem 1rem; }
+.pt-ask h2 { font-size: 1.15rem; }
+.pt-ask h3 { font-size: .93rem; }
+.pt-ask ul { padding-left: 1.15rem; display: grid; gap: .1rem; }
+.pt-ask h3, .pt-ask li { overflow-wrap: anywhere; }
+.pt-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.5rem; }
+.pt-ask .actions { margin-top: .2rem; }
+.pt-said { box-shadow: inset 5px 0 0 var(--edge); padding: .75rem 1.1rem .8rem 1.3rem; display: grid; gap: .2rem; justify-items: start; }
+@media (max-width: 60rem) {
+  .pt-two { grid-template-columns: minmax(0, 1fr); }
+  .pt-go button, .pt-ask .actions button { width: 100%; white-space: normal; }
+}
