@@ -167,6 +167,8 @@ test('a version that can’t be read is not known, also when an older one can be
   assert.equal(unknown(one(null, { A01: 'partly' }, { head: ['Compared: in May'] })).state, 'unknown');
   assert.equal(unknown(one('2026-05-01', {}, { lines: ['- not an item'] })).state, 'unknown');
   assert.equal(unknown(fileOf({ date: '2026-05-01', items: { A01: 'gap' } }, { date: '2026-05-01', items: { A01: 'gap' } })).state, 'unknown');
+  // A heading that is not understood may be this baseline.
+  assert.equal(unknown(one('2026-05-01', { A01: 'partly' }).replace('edition 2025', 'editon 2025')).state, 'unknown');
   // One in which this baseline is not there, or not compared yet, has no comparison to give.
   assert.equal(unknown(fileOf({ name: 'OWASP ASVS', date: '2026-05-01', items: { V1: 'gap' } })).since, '2026-03-01');
   assert.equal(unknown(one(null, {}, { head: ['Not compared yet.'] })).since, '2026-03-01');
@@ -177,6 +179,14 @@ test('a comparison before the one before that can’t be counted ends the list a
   assert.deepEqual(trendOf([...texts, { why: 'An older version is not text.' }]).before, [{ date: '2026-05-04', why: 'An older version is not text.' }]);
   assert.deepEqual(trendOf([...texts, { reading: true }]).before, [{ date: '2026-05-04', reading: true }]);
   assert.deepEqual(trendOf(texts, { more: true }).before, [{ date: '2026-05-04', why: LOOKS_BACK }]);
+});
+
+test('there is no first comparison while there is more, or when a version can’t be read', () => {
+  const texts = [one('2026-08-28', { A01: 'covered' }), one('2026-05-04', { A01: 'gap' })];
+  for (const got of [trendOf(texts, { more: true }), trendOf([...texts, { why: 'An older version is not text.' }]), trendOf([...texts, { reading: true }])]) {
+    assert.equal(got.before.some((b) => b.first), false);
+  }
+  assert.equal(trendOf(texts).before[0].first, true);
 });
 
 test('no comparison before in what was read while there is more', () => {

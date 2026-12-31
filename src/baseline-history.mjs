@@ -65,7 +65,11 @@ function comparisonBefore(older, from, of, more) {
     if (version.reading) return { reading: true };
     if (version.why) return { why: version.why };
     const found = version.lists.filter((l) => l.name === of.name && l.edition === of.edition);
-    if (!found.length) continue;
+    if (!found.length) {
+      // A heading that was not understood has no edition and keeps the whole line as its name: it may be this baseline.
+      if (version.lists.some((l) => l.edition === null && l.name.includes(of.name))) return { why: 'An older version has lines that can’t be read.' };
+      continue;
+    }
     if (found.length > 1) return { why: 'An older version has this baseline twice.' };
     const [list] = found;
     if (list.state !== 'compared') {
