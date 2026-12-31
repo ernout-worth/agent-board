@@ -142,3 +142,18 @@ test('the bugs are those of a test report about the brief of the plan', () => {
   assert.equal(of(planNumbers(project({ tests: [{ n: 1, brief: 'mails', at: day(9) }] })), 'mails').bugs.unread, true);
   assert.equal(of(planNumbers(project({ tests, testsUnread: true })), 'mails').bugs.unread, true);
 });
+
+test('a pull request closed without a merge does not count, the open one of an unfinished ticket does', () => {
+  const closed = { number: 190, state: 'CLOSED', createdAt: day(1), mergedAt: null };
+  const open = { number: 191, state: 'OPEN', createdAt: day(1), mergedAt: null };
+  const mine = [card(1, 10, { otherPrs: [closed] }), card(2, 10, { column: 'building', pr: open })];
+  const [mails] = planNumbers({ cards: mine, briefs, plans: [plan('mails')], reports: { 101: report(101, 1), 190: report(190, 5), 191: report(191, 2) }, now: NOW });
+  assert.equal(mails.findings.points, 3);
+});
+
+test('when all of a plan’s sessions are gone, its tokens are not measured and never 0', () => {
+  const gone = { ...kept('g', 'coder', 'ticket', { keys: ['SH-1'] }, [[day(1, 1), 0]]), gone: true, tens: {} };
+  const mails = of(planNumbers(project({ tokens: { counted: { sessions: [gone] }, sessions: [], found: true } })), 'mails');
+  assert.deepEqual(mails.tokens, { why: 'gone' });
+  assert.deepEqual([mails.rows[0].tokens.fresh, mails.rows[0].tokens.measured], [0, false]);
+});
