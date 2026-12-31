@@ -160,6 +160,7 @@ Then, per request:
 1. With a `brief` (an answer to an open question): update the brief as in "The brief is live": the decision under the heading where it belongs, the question out of "Open questions", and the story if it changes. Save it, run `after`, start `watch` again and say in one line what it means. It is the answer to that one question: not a go for anything else, and not an approval of the brief.
 1b. With `"kind": "approve"` (the user approved the brief on the board): that is the user's yes to the brief as it stood at the click. Check that nothing is left under "Open questions" (questions under "For the architect" may stay), set `Status: approved`, start the architect, run `after`, start `watch` again and say in one line what you started. Did you change the brief after the click? Then it is not their yes to the new text: ask in the chat first, and still run `after`.
 1c. With `"kind": "idea"`: see "Ideas" below.
+1c2. With `"kind": "test-ticket"`: see "Points from a test" below.
 1d. With `"kind": "request"` (the user asked to change, withdraw or delete an ADR or design rule, to change or withdraw a decision in the specs, answered an open question in the specs, or asked for a ticket for a measure on Security): see "A request from the board" below.
 1e. With `"kind": "review-answer"` (the user answered a question from a review report, and the answer asks nothing of the pull request, or is work for later): `message` names the pull request, the question, the answer, and what it asks. It is never a go to merge, push or change the pull request.
    - **Asks nothing:** say it to the user in one line. Nothing goes to the coder.
@@ -217,7 +218,7 @@ The tester walks through the screens of a finished epic with invented data and w
 - Start it without asking when `node team.mjs status <project>` names a plan under "For the tester" (the approved brief says that it then tests), with `node team.mjs start tester <project> <brief>`, as in "Starting a role". Plans that were finished before the tester existed are not listed there.
 - Start it too when the user asks: for a plan, older ones too, `node team.mjs start tester <project> <brief>`; otherwise without a brief, `node team.mjs start tester <project>`, and put the user's words in place of `<the user's words>`.
 - One tester at a time per project.
-- After its report, say in one line how many points there are and how many sure bugs stand on Ideas, and that the rest can be picked on the Tests tab.
+- After its report, say in one line how many points there are and how many sure bugs stand on Input, and that the rest can be picked on the Tests tab.
 - A tester never starts from the board.
 
 ## Looking back
@@ -233,6 +234,13 @@ Only a project with a private repository has ideas. A public one has none, and t
 - Too big for one ticket? Only when the user says so, write a brief for it.
 - The user gives stars on Input (labels `stars:1` to `stars:3` on the issue). When you pick what to offer the user next, read the list from the top: more stars come first. Never set or change a star yourself.
 - `node team.mjs status` lists the ideas that wait under "Ideas to sort", for a lead without `watch`.
+
+## Points from a test
+A bug the tester is sure of stands on Input by itself. The user's click on **Make ticket** there is their go for one issue with that point in the project's own repository, also when it is public. It is not a go for anything more.
+- `watch` wakes you with `"kind": "test-ticket"`; without `watch`, `node team.mjs status` lists them under "Tickets to write from a test".
+- Write one ticket from `team/templates/ticket.md` with what `point` and the report say: its steps go under "## Click through", and the first line is `# <KEY> · <name>` with the next free key. No screenshot, no path on this computer, no other project, no name of a person. Do "The check on a public text" first: the command does not recognise names of people.
+- Save it outside every repository and run `after` with that file. It refuses with one line for each reason: change the text and run it again. A word that is also the name of another project is only the user's to allow (`mayMention` of the project in `config.json`): ask, and never set it yourself.
+- Posted: the point leaves Input and Tests says "Ticket #<n>". From there it goes as a ticket made from an idea.
 
 ## A request from the board
 A card without a short version has **Ask for a short version**: a request of the kind `short`, for the architect (ADR) or the designer (design rule), with no words of the user. On the ADR and Design system tabs the user can open a document and ask for **Change** (with what should be different), **Withdraw** (an ADR) or **Delete** (a design rule), each with their words. On the Specs tab each decision under "Why it is built this way" has **Change** and **Withdraw** too, and each open question under "Still open" has its options as buttons (and a field for an own answer): that is an **answer**. The board changes nothing itself: it saves `data/<project>/requests/<n>.json`, and `watch` wakes you with `"kind": "request"`. The `message` names the tab, the file with a link, what they asked and their words. In a private repository the board also made an issue (label `board-request`); the `message` then names it.

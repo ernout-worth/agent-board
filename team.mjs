@@ -2,7 +2,7 @@
 // connect and prototype, the list of projects in config.json.
 import { mkdir, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
@@ -15,8 +15,9 @@ import { brokenFixes, readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
-import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
-import { patient } from './src/github-memory.mjs';
+import { addIdea, addTestTicket, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
+import { createMemory, patient } from './src/github-memory.mjs';
+import { postTestTicket, testTicketRequests, testTicketRows } from './src/test-ticket.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readAllSessions, readBriefs, readReports, readSessions, sessionStates } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
@@ -89,7 +90,8 @@ node team.mjs request-taken <project> <request number>   the lead took a request
 node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
 node team.mjs answer-ticket <project> <request number> <ticket | none>   the answer goes along with that ticket, which is still to be started; none takes it off
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
-node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)`;
+node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)
+node team.mjs post-test-ticket <project> <n> <ticketfile>   writes the ticket of a point from a test to GitHub, also a public repository, after the check on its text`;
 
 // A linked copy of the board has a data/ of its own: `next` would say "go on" wrongly, and `turn` would have a queue of its own.
 async function ownFolder(usage) {
@@ -161,7 +163,7 @@ async function main() {
   const status = async (project, board, { mistakes = true, setup = true, pauseSaid = false } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), testTickets: await testTicketRows(here, project), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -482,6 +484,7 @@ async function main() {
         }
         return found;
       }),
+      async (project) => testTicketRequests(here, project, lines, here.replaceAll('\\', '/')),
       // Read for their lines only: the readers that ask GitHub wait after an error of GitHub, and would name these late.
       // `readBriefs` takes a folder it can't open for an empty one, and then an answer or approval waits without a word.
       async (project) => {
@@ -649,6 +652,11 @@ async function main() {
     const { isPrivate, issues } = await readRepo(project.repo, project.account);
     const made = await addIdea(project, { isPrivate, text: rest.slice(1).join(' ') });
     console.log([`Added idea #${made.number} "${made.title}": ${made.url}`, 'Open epics:', ...(openEpics(issues).map((e) => `- #${e.number} ${e.name}`)), `Now: node team.mjs sort-idea ${project.id} ${made.number} <epic number or none>`].join('\n'));
+  } else if (command === 'post-test-ticket') {
+    const project = projectOf(rest[0]);
+    if (!/^[1-9]\d*$/.test(rest[1] ?? '') || !rest[2]) throw new Error('Use: node team.mjs post-test-ticket <project> <number of the point> <ticketfile>');
+    const made = await postTestTicket({ root: here, project, projects, n: rest[1], file: resolve(rest[2]), last: createMemory({ root: here }).last, read: readRepo, post: addTestTicket });
+    console.log(`Posted "${made.title}": ${made.url}`);
   } else if (command === 'sort-idea') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
