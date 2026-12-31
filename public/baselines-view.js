@@ -1,7 +1,8 @@
 // The block "Compared with the baselines" on Security: docs/security-baselines.md as the board read it, every baseline on a
 // row of its own (public/baseline-row.js) and then the gaps. The board only shows what the specialist compared: no score, and
 // never a word that all is fine. Text in, text out.
-import { baselineHtml, day, editionOf, foldOf, isUnclear, listed, many, markOf, out, outcomesHtml, plain, riskLink, ticketLink } from './baseline-row.js';
+import { baselineHtml, baselineId, day, editionOf, foldOf, isUnclear, listed, many, markOf, out, outcomesHtml, plain, riskLink, ticketLink } from './baseline-row.js';
+import { trendFoldHtml, trendSideHtml } from './baselines-trend.js';
 import { parseBaselines } from './baselines.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
@@ -25,7 +26,9 @@ export function baselinesOf(d, risks) {
   const lines = new Set(model?.problems.map((p) => p.line));
   // Who compared stands once above them when it is the same for all.
   const writers = new Set(model?.lists.filter((l) => l.state === 'compared').map((l) => l.by));
-  return { doc, model, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks };
+  // Only those of the text that is shown: the places in the file would not be the same in another one.
+  const trends = doc?.trends && doc.trends.version === doc.version ? doc.trends.lists : [];
+  return { doc, model, trends, used, items, gaps, by: writers.size === 1 ? [...writers][0] : null, unreadLines: lines.size, risks: risks ?? [], unnumbered: !risks };
 }
 
 /** What is not compared yet, in a sentence for each newer edition and one for the rest. */
@@ -143,7 +146,8 @@ export function baselinesHtml(d, b, ui) {
   if (!model) return block('', `<p class="not-read" role="status">The comparison could not be read: docs/security-baselines.md is too large, or is not text, to show here. ${file}</p>`);
   const problems = b.unreadLines ? `<div class="not-read" role="status"><p><strong>${many(b.unreadLines, 'line')} of the comparison could not be read.</strong> What could be read is shown below, and the counts are of that only. ${out(doc.url, 'Open the file')}</p>
     <details${foldOf('security:baseline-problems', ui)}><summary>Which lines</summary><ul>${model.problems.map((p) => `<li>Line ${p.line}: ${esc(p.text)}</li>`).join('')}</ul></details></div>` : '';
-  const rows = (of) => model.lists.map((l, i) => (of(l) ? baselineHtml(d, b, l, i, ui) : '')).join('');
+  const trendOf = (i) => ({ side: trendSideHtml(b.trends[i]), fold: trendFoldHtml(b.trends[i], baselineId(i), ui) });
+  const rows = (of) => model.lists.map((l, i) => (of(l) ? baselineHtml(d, b, l, i, ui, trendOf(i)) : '')).join('');
   const past = (why, title) => {
     const n = model.lists.filter((l) => l.closed === why).length;
     return n ? `<details class="past"${foldOf(`security:baseline-${why}`, ui)}><summary><h3>${title} <span class="count">${n}</span></h3></summary><div class="b-list">${rows((l) => l.closed === why)}</div></details>` : '';
