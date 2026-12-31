@@ -16,7 +16,7 @@ import { summaryOf as baselinesAt, trendsOf } from '../src/baseline-history.mjs'
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
-import { demoTeamData } from './demo-team.mjs';
+import { demoTeamData, demoTokens } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -935,6 +935,8 @@ export function demoProject() {
     other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
     // The review rounds the board keeps on disk; only the project with many finished tickets has some.
     rounds: (id) => (id === lantern.project.id ? lantern.rounds() : {}),
+    // Only there the tokens are counted (AB-129).
+    tokens: (id) => (id === lantern.project.id ? demoTokens() : { counted: { sessions: [], unreadable: [], counting: false, at: Date.now() }, sessions: [] }),
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
     fixes: {
@@ -1055,6 +1057,7 @@ export function demoProject() {
       docs: docsOf(applied()),
       baselines: shopBaselines(),
       releases: shop().releases,
+      releaseReports: shop().reports,
       testingDoc: true,
       testing: { path: 'docs/testing.md', url: `https://github.com/${REPO}/blob/main/docs/testing.md`, text: TESTING_DOC },
       isPrivate: true,

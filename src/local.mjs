@@ -421,6 +421,7 @@ export async function teamSessionsOf(all, projectDir, dirs = [projectDir]) {
     title: s.title,
     link: s.link,
     isArchived: s.isArchived,
+    createdAt: s.createdAt,
     lastActivityAt: s.lastActivityAt,
     chat: !s.spawnedBy,
     startedSessions: starters.has(s.id),

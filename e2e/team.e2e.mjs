@@ -1,5 +1,5 @@
 // The tab Team (AB-123) in the demo: who works on what, with the keyboard only, wide and 390 wide.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const press = async (page, locator) => {
   await locator.focus();

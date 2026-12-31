@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -57,7 +57,7 @@ test('an outcomes file that is not a list is a notice, not a crash', () => withP
 test('check-lookback names every fault on its own line, and a right file gives none', () => {
   const finding = (title) => ({ severity: 'minor', kind: 'bug', title, status: 'open' });
   const reports = { reports: { 5: { findings: [finding('Invented point'), finding('Second point')] } }, security: { 5: { findings: [finding('Secure point')] } } };
-  const good = { outcomes: [entry(), entry({ title: 'Second point', outcome: 'broad', ticket: 'X-1' }), entry({ report: 'security', title: 'Secure point', outcome: 'learn' })] };
+  const good = { outcomes: [entry(), entry({ title: 'Second point', outcome: 'broad', ticket: 'X-1' }), entry({ report: 'security', title: 'Secure point', outcome: 'learn', everywhere: false })] };
   assert.deepEqual(lookbackProblems(good, reports), []);
   assert.deepEqual(lookbackProblems({ outcomes: [] }, reports), []);
   const one = (o) => lookbackProblems({ outcomes: [o] }, reports);
@@ -73,6 +73,37 @@ test('check-lookback names every fault on its own line, and a right file gives n
   assert.match(twice[0], /in the list twice/);
   assert.match(lookbackProblems([], reports)[0], /not a JSON object/);
   assert.match(lookbackProblems({}, reports)[0], /"outcomes" must be a list/);
+});
+
+test('a lesson says whether it is for every project, and one that is names its draft', () => {
+  const reports = { reports: { 5: { findings: [{ title: 'Invented point' }] } } };
+  const one = (over) => lookbackProblems({ outcomes: [entry(over)] }, reports);
+  const lesson = (over = {}) => one({ outcome: 'learn', ...over });
+  assert.deepEqual(lesson({ everywhere: false }), []);
+  assert.deepEqual(lesson({ everywhere: true, ticket: 'lookback-name' }), []);
+  for (const missing of [lesson(), lesson({ everywhere: 'true', ticket: 'lookback-name' })]) {
+    assert.equal(missing.length, 1);
+    assert.match(missing[0], /^Outcome 1: "learn" needs "everywhere": true .*false/);
+  }
+  const noDraft = lesson({ everywhere: true, ticket: ' ' });
+  assert.equal(noDraft.length, 1);
+  assert.match(noDraft[0], /^Outcome 1: "everywhere": true needs a "ticket"/);
+  assert.deepEqual(one({ outcome: 'here' }), []);
+  assert.deepEqual(one({ outcome: 'broad', ticket: 'X-1' }), []);
+});
+
+test('an outcomes file from before the field is shown as before, with no notice', () => withPlans({ old: { 'outcomes.json': plan('old', [entry({ outcome: 'learn' })]) } }, async (root) => {
+  const [p] = await readPlans(root, 'p');
+  assert.deepEqual(p.outcomesProblems, []);
+  assert.deepEqual(p.outcomes, [entry({ outcome: 'learn' })]);
+}));
+
+test('the template has a lesson of each kind and passes the check', async () => {
+  const file = JSON.parse(await readFile(new URL('../team/templates/outcomes.json', import.meta.url), 'utf8'));
+  const found = { reports: {}, security: {} };
+  for (const o of file.outcomes) ((o.report === 'security' ? found.security : found.reports)[o.pr] ??= { findings: [] }).findings.push({ title: o.title });
+  assert.deepEqual(lookbackProblems(file, found), []);
+  assert.deepEqual(file.outcomes.filter((o) => o.outcome === 'learn').map((o) => o.everywhere), [false, true]);
 });
 
 const finding = (over = {}) => ({ severity: 'minor', kind: 'bug', title: 'Invented point', plain: 'Plain words.', why: 'Why.', comment: 'Fix it.', status: 'open', ...over });

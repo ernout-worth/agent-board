@@ -1,5 +1,5 @@
 // The screen Security in the demo: what only a browser shows, the clicks and where the keyboard stays.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 /** The next look at the data gets another name for the project, so the page is drawn again. */
 async function drawAgain(page) {

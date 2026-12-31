@@ -1,8 +1,9 @@
 // The card of one environment on Releases: the latest build that was merged, what is merged and in no build yet, and what you can click through.
-// Text in, text out. It says when something was merged, never that it runs: the board does not see that. An address is only a link you click.
+// Text in, text out. It says when something was merged, and never itself that it runs: that stands there only as what the project reports. An address is only a link you click.
 import { esc, safeUrl } from './markdown.js';
 import { markHtml } from './marks.js';
 import { href } from './shared.js';
+import { releaseBlockHtml, saysPutHtml } from './release-block.js';
 import { testedHtml } from './tested-view.js';
 
 /** How many tickets that are in no build stand by name before the rest is one line. */
@@ -25,11 +26,11 @@ export const ticketLink = (d, t) => `<a href="${esc(href({ project: d.id, view: 
 export const wentBackTo = (env, row) =>
   env.rows.slice(env.rows.indexOf(row) + 1).find((r) => r.kind === 'build' && r.status !== 'behind' && r.counts?.lines && (r.built.startsWith(row.built) || row.built.startsWith(r.built)));
 
-function openHtml(env) {
+function openHtml(env, now) {
   if (!env.address) return '';
   if (!safeUrl(env.address) || /\s/.test(env.address)) return `<p class="muted">Address: <code>${esc(env.address)}</code>. It is not one web address that starts with https:// or http://, so it is no link.</p>`;
   const shown = env.address.replace(/^https:\/\//i, '').replace(/\/$/, '');
-  return `<p class="env-address">${out(env.address, `Open <span class="addr">${esc(shown)}</span> <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new window)</span>`, 'env-open')} <span class="muted">Which build is there, the board does not know.</span></p>`;
+  return `<p class="env-address">${out(env.address, `Open <span class="addr">${esc(shown)}</span> <span aria-hidden="true">↗</span><span class="visually-hidden"> (opens in a new window)</span>`, 'env-open')} <span class="muted">${saysPutHtml(env.report, now) ?? 'Which build is there, the board does not know.'}</span></p>`;
 }
 
 const cell = (title, html, n = null) => `<div class="env-cell"><h3>${title}${n === null ? '' : ` <span class="count">${n}</span>`}</h3>${html}</div>`;
@@ -114,6 +115,7 @@ function clickCell(env, row) {
 
 /** `unread`: the builds and merged changes could not be read, so nothing is said about what is under the path. */
 function cardHtml(d, env, { branch, unread, folds, ui }) {
+  const now = ui.now ?? Date.now();
   const what = [env.what && esc(env.what), env.path && `path <code>${esc(env.path)}</code>`].filter(Boolean).join(' · ');
   const newest = env.rows.find((r) => r.kind === 'build');
   let cells;
@@ -122,7 +124,10 @@ function cardHtml(d, env, { branch, unread, folds, ui }) {
   else if (!env.rows.length) cells = cell('Latest build', `<p class="big">No build yet</p><p>Nothing has been merged under <code>${esc(env.path)}</code> on <code>${esc(branch)}</code> yet.</p>`);
   else if (!newest) cells = cell('Latest build', `<p class="big">${env.more ? 'No build seen' : 'No build yet'}</p><p><button type="button" class="link-like" data-rel-env="${esc(env.name)}">${count(env.rows.length, 'change')} merged</button> under <code>${esc(env.path)}</code>, none of them a build.${env.more ? ' Older commits were not read.' : ''}</p>`);
   else cells = `${latestCell(d, env, newest, folds, ui)}${pendingCell(d, env, folds)}${clickCell(env, newest)}`;
-  return `<section class="env"><header><h2><code>${esc(env.name)}</code></h2>${what ? `<span class="muted">${what}</span>` : ''}${openHtml(env)}</header>${cells}</section>`;
+  // How far a release is, where the project reports it, above what was merged.
+  const fold = `releases/${env.name}/release`;
+  const release = releaseBlockHtml(env.report, { now, ticketLink: (t) => ticketLink(d, t), fold: { id: fold, open: Boolean(folds[fold]) } });
+  return `<section class="env"><header><h2><code>${esc(env.name)}</code></h2>${what ? `<span class="muted">${what}</span>` : ''}${openHtml(env, now)}</header>${release}${cells}</section>`;
 }
 
 /** The cards of all environments, next to each other when there is room. */

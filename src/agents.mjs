@@ -31,8 +31,8 @@ const cardItem = ({ id, key, name }) => ({ kind: 'ticket', id, key: key ?? null,
 /** The one that fits, or null: with two that fit the board does not choose. */
 const onlyOne = (found) => (found.length === 1 ? found[0] : null);
 
-/** The lead: a chat the user started, with no title of the team, that started sessions here or is called "Team <code>". */
-const isLead = (s, said, code) => Boolean(s.chat && !said.job && (s.startedSessions || (code && s.title.trim().toLowerCase() === `team ${code}`.toLowerCase())));
+/** The lead: a chat the user started, with no title of the team, that started sessions here or is called "Team <code>". `said` is what `roleOf` gives. */
+export const isLead = (s, said, code) => Boolean(s.chat && !said.job && (s.startedSessions || (code && s.title.trim().toLowerCase() === `team ${code}`.toLowerCase())));
 
 function cardsOf(s, said, cards) {
   if (said.about?.pr) return cards.filter((c) => c.pr?.number === said.about.pr);

@@ -5,6 +5,7 @@ import { latestChecks, splitTitle } from './board.mjs';
 import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
 import { PIECE_FOLDER } from '../public/map.js';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
+import { deploymentsOf, releaseReportsQuery } from './release-reports.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { checkTicketText } from './post-check.mjs';
 import { privateOnly } from './private-only.mjs';
@@ -525,6 +526,22 @@ export async function readReleases(repo, account) {
   }
   // `incomplete`: a compare failed, so this is asked again although nothing changed.
   return { ...attachCompares(rel, got), ...(incomplete && { incomplete }) };
+}
+
+/**
+ * What the project reported of its releases to these environments, as `afterAsking` wants it: { environments }, or
+ * { error } when GitHub could not be asked, so the rest of the reading goes on (AB-312). One question for all of them.
+ */
+export async function readReleaseReports(repo, account, environments) {
+  const [owner, name] = repo.split('/');
+  const query = releaseReportsQuery(environments);
+  let repository;
+  try {
+    ({ repository } = await graphql(query, { owner, name }, account));
+  } catch (e) {
+    return { error: e.message };
+  }
+  return { environments: deploymentsOf(repository, environments) };
 }
 
 /** The full messages of a PR's commits, oldest first. */

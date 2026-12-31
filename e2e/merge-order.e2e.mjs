@@ -1,5 +1,5 @@
 // The order of merging of the lead on Home and in "Your review" (AB-278), wide and 390 wide. The demo has DEMO-13 before DEMO-12.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const REASON = 'Both change the receipt, and the smaller one goes first.';
 

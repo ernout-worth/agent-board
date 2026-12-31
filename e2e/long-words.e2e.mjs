@@ -1,6 +1,6 @@
 // A long word never pushes the page sideways: on every screen of the demo at 390 wide, a word that fits nowhere is
 // put in every piece of text, and nothing may stick out. The one rule for it is in public/style.css.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import { tabsOf } from '../public/tabs.js';
 import { VIEWS } from '../public/specs-views.js';
 import { sideways } from './specs-help.mjs';

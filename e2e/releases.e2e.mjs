@@ -1,5 +1,5 @@
 // Releases through the screens: the two cards, the steps of a build, the environment of the rows and the filter Part.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const history = (page) => page.locator('section.history');
 
@@ -9,11 +9,13 @@ test('both cards are in view at 1280 wide, and "Show the steps" opens that build
   await page.goto('/#/demo/releases');
   const cards = page.locator('section.env');
   await expect(cards).toHaveCount(3);
-  // Side by side, each with its latest build and whether that was tested. The rest of a card can be below a low screen.
-  for (const card of await cards.all()) {
-    await expect(card.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
-    await expect(card.getByText('Was it tested?')).toBeInViewport({ ratio: 1 });
-  }
+  // Side by side. The first project reports its releases: there the first screen holds what it says, and whether the
+  // latest build was tested comes below it. The other cards hold that question. The rest can be below a low screen.
+  for (const card of await cards.all()) await expect(card.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+  await expect(cards.first().getByText('The last release')).toBeInViewport({ ratio: 1 });
+  await expect(cards.first().getByText('The project says: done').first()).toBeInViewport({ ratio: 1 });
+  await expect(cards.first().getByText('Was it tested?')).toBeVisible();
+  for (const card of [cards.nth(1), cards.nth(2)]) await expect(card.getByText('Was it tested?')).toBeInViewport({ ratio: 1 });
   await expect(cards.first().getByRole('link', { name: 'Open speeltuin.example.com (opens in a new window)' })).toHaveAttribute('href', 'https://speeltuin.example.com');
   await expect(cards.nth(1).getByRole('link', { name: /^Open/ })).toHaveCount(0);
 
