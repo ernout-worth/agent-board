@@ -856,6 +856,8 @@ dialog .brief section { padding-top: 1.1rem; }
 .rule .rule-changed, .m-cards .rule-changed { margin: 0; }
 .docs-changed { justify-self: start; }
 .docs-cards > .hides, .m-why > .hides { margin: 0; }
+.m-why > .docs-changed { margin: .2rem 0 .5rem; }
+.m-why > .part-on, .m-why > .hides { margin-bottom: .75rem; }
 /* How many decisions changed, while the fold is closed: open, the cards say it. */
 .m-why > summary .why-changed { margin-left: .5rem; }
 .m-why[open] > summary .why-changed { display: none; }
