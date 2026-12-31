@@ -17,7 +17,7 @@ const row = (page, point) => page.locator(`#setup-${point}`);
 const button = (page, point, word) => row(page, point).getByRole('button', { name: new RegExp(`^${word} ?:`) });
 
 /** The shop as it starts: what is set up, what is not, and what you said is not needed. */
-const AT_START = 'Set up: 4 of 6 Not set up: Language';
+const AT_START = 'Set up: 5 of 7 Not set up: Language';
 
 async function openShop(page) {
   await page.goto(`${base}/#/demo/home`);
@@ -36,7 +36,7 @@ test('the line at the foot of Home is closed, says how much is set up and opens 
   await page.keyboard.press('Enter');
   await expect(fold(page)).toHaveAttribute('open');
   // Each point says where it stands and what it gives.
-  const stands = [['security', 'On'], ['language', 'Not set up'], ['designs', 'Set up'], ['prototype', 'Set up'], ['modules', 'Agreed, not there yet'], ['environments', 'Set up']];
+  const stands = [['security', 'On'], ['baselines', 'Set up'], ['language', 'Not set up'], ['designs', 'Set up'], ['prototype', 'Set up'], ['modules', 'Agreed, not there yet'], ['environments', 'Set up']];
   await expect(rows(page)).toHaveCount(stands.length);
   for (const [point, words] of stands) {
     await expect(row(page, point).locator('.tag')).toHaveText(new RegExp(`${words}$`));
@@ -66,7 +66,7 @@ test('"Not needed" moves a point to the small fold, "Put back" brings it back, a
   await expect(inOff).toBeVisible();
   await expect(inRows).toHaveCount(0);
   await expect(row(page, 'language')).toBeFocused();
-  await expect(summary(page)).toHaveText('Set up: 4 of 5');
+  await expect(summary(page)).toHaveText('Set up: 5 of 6');
   await expect(off(page).locator(':scope > summary')).toHaveText('Not needed: 2');
   await expect(page.locator('#said')).toHaveText('Language: not needed.');
 
@@ -134,11 +134,11 @@ test('what is set up, or not, changes nothing in "Waiting for you" or in the num
     await expect(summary(page)).toHaveText(then);
     expect(await waiting(), `after ${word} on ${point}`).toEqual(before);
   };
-  await sameAfter('language', 'Not needed', 'Set up: 4 of 5');
+  await sameAfter('language', 'Not needed', 'Set up: 5 of 6');
   await sameAfter('language', 'Put back', AT_START);
   // "Not needed" above left the small fold open, where the tester stands.
   await expect(off(page)).toHaveAttribute('open');
-  await sameAfter('tester', 'Turn on', 'Set up: 5 of 7 Not set up: Language');
+  await sameAfter('tester', 'Turn on', 'Set up: 6 of 8 Not set up: Language');
   await sameAfter('tester', 'Turn off', AT_START);
   // With the security specialist off, a sensitive pull request no longer waits for that review and is yours: the same again once it is back on.
   await button(page, 'security', 'Turn off').click();
@@ -148,7 +148,7 @@ test('what is set up, or not, changes nothing in "Waiting for you" or in the num
 
 test('a project with little set up names what is missing, and one that can’t be read says "Not known now"', async ({ page }) => {
   await page.goto(`${base}/#/greenhouse/home`);
-  await expect(summary(page)).toHaveText('Set up: 3 of 6 Not set up: Language, Prototype, Modules');
+  await expect(summary(page)).toHaveText('Set up: 3 of 7 Not set up: Security baselines, Language, Prototype, Modules');
   await summary(page).click();
   for (const point of ['language', 'prototype', 'modules']) await expect(row(page, point).locator('.tag')).toHaveText('Not set up');
   // Nothing here waits for you, in the list or at the top of Home.

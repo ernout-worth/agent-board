@@ -22,7 +22,7 @@ const pr = { number: 5, url: 'https://example.test/pull/5', headSha: '5'.repeat(
 const card = { id: '1', number: 1, key: 'A-1', name: 'One', url: 'https://example.test/1', pr, reportCurrent: true, dependsOn: [] };
 const brief = { slug: 'x', name: 'X', status: 'approved', path: '/board/data/p/briefs/x.md', body: '' };
 const WORK = {
-  baselines: { target: { baselines: true }, securityDoc: true },
+  baselines: { target: { baselines: true }, securityDoc: true, baselinesFile: { there: true, text: '# Security baselines\n\n## [Parcel List](https://example.org/x), version 1\nNot compared yet.\n' } },
   'threat-model': { target: { threatModel: true }, securityDoc: true },
   first: { target: {} },
   plan: { target: { brief }, plan: {}, securityDoc: true },
