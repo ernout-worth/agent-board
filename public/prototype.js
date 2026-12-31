@@ -3,9 +3,8 @@
 import { esc } from './markdown.js';
 import { markHtml, partTagHtml } from './marks.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, WHOLE } from './parts.js';
-import { when } from './releases-view.js';
 import { screenHeadHtml } from './screen-head.js';
-import { href, refTo, sayHtml } from './shared.js';
+import { ago, href, refTo, sayHtml } from './shared.js';
 
 /** Which stories are asked for, per project, as long as the page is: 'all', 'todo', 'board' or 'built'. */
 export const storyShown = new Map();
@@ -31,6 +30,44 @@ const barHtml = (list) => `<span class="pt-bar" aria-hidden="true">${['built', '
   const n = inState(list, s);
   return n ? `<i class="${STATES[s].bar}" style="flex:${n}"></i>` : '';
 }).join('')}</span>`;
+
+/**
+ * How far the product is with the prototype, for the tab and for Home: one count, so the two can never differ.
+ * `{ why }` when the board does not know it, `{ none: [words, more] }` when there is no story to count, else the number.
+ * A share is rounded down, so 100% means that all of it is built.
+ */
+export function farOf(view) {
+  const unwritten = { none: ['No stories yet', 'The architect still has to write them'] };
+  if (!view.epics) return view.note ? { why: view.note } : unwritten;
+  // A broken file of stories is named before GitHub: that one you can have repaired.
+  if (view.unread) return { why: view.note ?? 'The board could not read GitHub' };
+  if (!view.total) return view.gone.length ? { none: ['No story is in the prototype any more', 'So there is nothing to count'] } : unwritten;
+  const share = Math.floor((view.built * 100) / view.total);
+  return {
+    percent: view.built && !share ? 'Less than 1%' : `${share}%`,
+    count: `${view.built} of ${view.total} stories built`,
+    older: view.asOf ? `As it was ${ago(view.asOf)}, when the board last read GitHub` : null,
+  };
+}
+
+/**
+ * The line of the prototype on Home, or '' for a project without one. It stands by itself, so it goes along wherever
+ * it is put. `above` draws the rule under it that sets it apart from what follows.
+ */
+export function prototypeLineHtml(d, { above = false } = {}) {
+  const view = d.prototypeView;
+  if (!view) return '';
+  const far = farOf(view);
+  const under = (text) => `<span class="muted">${esc(text)}</span>`;
+  let body;
+  if (far.why) body = `<span>How far it is, is not known</span>${under(far.why)}`;
+  else if (far.none) body = `<span>${far.none[0]}</span>${under(far.none[1])}`;
+  else {
+    body = `${barHtml(view.epics.flatMap((e) => e.stories))}<span>${far.percent}, ${far.count}</span>${view.note ? under('The newest version of the stories can’t be read') : ''}${far.older ? under(far.older) : ''}`;
+  }
+  const rule = above ? ';padding-bottom:1rem;border-bottom:1px solid var(--line)' : '';
+  return `<a class="pt-total" style="color:inherit;text-decoration:none${rule}" href="${esc(href({ project: d.id, view: 'prototype' }))}"><strong>Prototype</strong>${body}</a>`;
+}
 
 const HOW = `<section class="pt-how" aria-label="How working with a prototype goes"><div><h2>In the prototype</h2><p>You try things fast: no pull requests, no tests, no rules.</p></div><div class="to"><b aria-hidden="true">→</b><span>Happy with it?<br> Bring it over</span></div><div><h2>In your product</h2><p>It is built again by the rules of the project: a plan you approve, tickets, tests and a review.</p></div></section>`;
 
@@ -90,7 +127,9 @@ function mainHtml(d, view, { folds, part, show }) {
   const asked = !view.unread && Object.hasOwn(STATES, show) ? show : 'all';
   const all = view.epics.flatMap((e) => e.stories);
 
-  const total = view.unread ? '' : `<section class="pt-total"><div class="pt-far"><span class="num">${view.total ? Math.floor((view.built * 100) / view.total) : 0}%</span><strong>${view.built} of ${view.total} stories built</strong><span class="muted">${inState(all, 'board')} on the board, ${inState(all, 'todo')} not brought over</span>${jump}</div>${barHtml(all)}${view.asOf ? `<p class="muted">As GitHub was read ${esc(when(new Date(view.asOf).toISOString()))}.</p>` : ''}</section>`;
+  const far = farOf(view);
+  const number = far.percent ? `<span class="num">${far.percent}</span><strong>${far.count}</strong>` : `<strong>${far.none?.[0]}</strong>`;
+  const total = view.unread ? '' : `<section class="pt-total"><div class="pt-far">${number}<span class="muted">${inState(all, 'board')} on the board, ${inState(all, 'todo')} not brought over</span>${jump}</div>${barHtml(all)}${far.older ? `<p class="muted">${far.older}.</p>` : ''}</section>`;
 
   const inPart = all.filter(ofPart);
   const buttons = view.unread ? '' : `<div class="seg" role="group" aria-label="Which stories">${SHOWS.map(([id, name]) => `<button type="button" id="story-show-${id}" data-story-show="${id}" aria-pressed="${id === asked}">${name} <span class="count">${id === 'all' ? inPart.length : inState(inPart, id)}</span></button>`).join('')}</div>`;
@@ -111,11 +150,29 @@ function mainHtml(d, view, { folds, part, show }) {
   return `${total}<div class="pt-tools">${select}${buttons}</div>${epics}${none}${rest}`;
 }
 
-function openHtml(view) {
-  const { start, dir } = view;
+/** How you open it. With `running`, the port something runs on, the link stands first and how you start it is folded. */
+function openHtml(view, folds) {
+  const { start, dir, running } = view;
   const paste = dir && start.steps.some((s) => s.command) ? ` Paste each line in a terminal, in the folder <code>${esc(dir)}</code>.` : '';
   const steps = start.steps.map((s) => `<li><span>${esc(s.text)}</span>${s.command ? sayHtml(s.command) : ''}</li>`).join('');
-  return `<section class="pt-card" id="pt-start" tabindex="-1"><h2>Open the prototype</h2><p class="small">You start it yourself.${paste}</p><ol class="pt-steps">${steps}</ol>${start.note ? `<p class="muted small">${esc(start.note)}</p>` : ''}</section>`;
+  const how = `<p class="small">You start it yourself.${paste}</p><ol class="pt-steps">${steps}</ol>${start.note ? `<p class="muted small">${esc(start.note)}</p>` : ''}`;
+  const id = 'prototype/start';
+  const inside = running
+    ? `<p><a class="button" id="pt-open" href="http://localhost:${esc(running)}" target="_blank" rel="noopener noreferrer">Open localhost:${esc(running)} <span aria-hidden="true">↗</span></a></p><p class="muted small">Something runs on that port. The board can’t see whether it is this prototype.</p><details data-fold-id="${id}"${folds[id] ? ' open' : ''}><summary>How you start it</summary>${how}</details>`
+    : `${how}${start.port ? '<p class="muted small">Once it runs, a link to open it stands here.</p>' : ''}`;
+  return `<section class="pt-card" id="pt-start" tabindex="-1"><h2>Open the prototype</h2>${inside}</section>`;
+}
+
+/**
+ * Call it before the page is drawn again, and what it gives back after: a keyboard that was in "Open the prototype" stays
+ * there, on the card itself when its control is gone or folded away by then. `find` gives the element with an id.
+ */
+export function keepStart(find) {
+  const had = find('pt-start')?.contains?.(document.activeElement);
+  return () => {
+    const card = had ? find('pt-start') : null;
+    if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
+  };
 }
 
 function aboutHtml(view) {
@@ -138,5 +195,5 @@ export function prototypeHtml(d, r, { folds = {}, part = '', show = 'all' } = {}
   }
   const broken = view.note ? notice('The newest version of the stories can’t be read.', `${esc(view.note)} Tell the lead; the architect repairs it.`) : '';
   const unread = view.unread ? notice('The board could not read GitHub.', 'So it doesn’t know which stories are built, and gives no number. You can read the stories.') : '';
-  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${mainHtml(d, view, { folds, part, show })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view) : ''}${aboutHtml(view)}</aside></div>`);
+  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${mainHtml(d, view, { folds, part, show })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
 }

@@ -1,11 +1,12 @@
 // What the tab Board shows: which cards, and how. Only text in, text out: no page needed, so a test can read the markup.
 // What is chosen (and every click) is in board.js.
+import { autoChoiceHtml, mergeQuestionHtml, positionOf, widens } from './auto-choice.js';
 import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf, switchText } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
 import { ownTicketLineHtml } from './own-tickets.js';
-import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, checksWaitText, flagWordsHtml, keysText, laterOf, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, unsaidMarkHtml, verdictHtml, waitingOf, waitsLater } from './decision.js';
+import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, checksWaitText, flagWordsHtml, inSequence, keysText, laterOf, mergeOrderText, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, unsaidMarkHtml, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 import { partFilterOf, partTagsHtml } from './parts.js';
 
@@ -47,6 +48,12 @@ function ownBit(card, r) {
 /** The other tickets of the card's bundle: those built in one pull request with it, or else those a plan names with it. */
 const matesOf = (card) => (card.together?.length ? card.together : card.plannedWith ?? []);
 
+/** Why it stands where it does: the order of the lead (AB-278). */
+const orderBit = (card) => {
+  const text = card.column === 'done' ? '' : mergeOrderText(card);
+  return text ? `<span class="muted holds-up merge-order">${esc(text)}</span>` : '';
+};
+
 /** `group` are the cards that stand with this one; `shared` says their pull request is told under the group. */
 function cardHtml(card, r, { group = [card], shared = false } = {}) {
   const agent = card.sessions[0];
@@ -70,7 +77,7 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}${flagWordsHtml(card)}</span>
       <span class="name">${esc(card.name)}</span>
-      ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}
+      ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}${shared ? '' : orderBit(card)}
       ${tags ? `<span class="tags">${tags}</span>` : ''}
       <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
     </a>${own}</li>`;
@@ -94,7 +101,9 @@ const lineKey = (card) => `<span class="key">${esc(refOf(card))}${flagWordsHtml(
 
 /** One ticket, one line. A brief says who has the turn, also when that is not you. */
 function lineHtml(card, r, needs) {
-  const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}${unsaidMarkHtml(card)}${byBoardTag(card)}`;
+  // A line says it only of a sensitive or large one: those are the ones to look back at (AB-258).
+  const marked = card.sensitive || card.large || card.mergedRecord?.sensitive || card.mergedRecord?.large;
+  const marks = `${card.brief && card.turn?.who !== 'you' ? briefTurnHtml(card) : ''}${keptMarks(card, needs)}${unsaidMarkHtml(card)}${marked ? byBoardTag(card) : ''}`;
   const name = `<a href="${esc(href({ ...r, item: card.id }))}" title="${esc(card.name)}">${lineKey(card)} ${esc(card.name)}</a>`;
   // The tags stand after the name, and are the first to go when there is no room for both (style.css).
   const parts = partTagsHtml(card.parts);
@@ -105,7 +114,7 @@ function lineHtml(card, r, needs) {
 function slimCardHtml(card, r, { shared = false } = {}) {
   const marks = shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${checksWaitHtml(card)}${openConflictTag(card)}${failTag(card)}`;
   const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
-  return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
+  return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}${shared ? '' : orderBit(card)}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
 }
 
 /** What a closed epic still names in its heading. */
@@ -132,7 +141,7 @@ function groupHtml(group, r, draw = cardHtml) {
   const built = Boolean(first.together?.length);
   const shared = built && Boolean(first.pr);
   const id = `bundle-${esc(first.id)}`;
-  const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${autoBits(first)}${checksBits(first)}${reportBits(first)}` : '';
+  const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${autoBits(first)}${checksBits(first)}${reportBits(first)}${orderBit(first)}` : '';
   return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
     <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => draw(c, r, { group, shared })).join('')}</ul>${
       foot ? `<a class="bundle-foot tags${waitsLater(first) ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
@@ -199,6 +208,8 @@ function lanesOf(d) {
 
 function cellHtml(c, cards, r, folds, laneId, now, { short, needs }) {
   const draw = short ? slimCardHtml : cardHtml;
+  // "Your review" stands in the one sequence of the pull requests (AB-278); the other columns by number.
+  if (c.id === 'review') cards = [...cards].sort(inSequence);
   const list = short && c.id !== 'review'
     ? (some) => `<ul class="lines">${groupsOf(some).flat().map((x) => lineHtml(x, r, needs)).join('')}</ul>`
     : (some) => `<ul class="cards">${groupsOf(some).map((g) => (g.length > 1 ? groupHtml(g, r, draw) : draw(g[0], r))).join('')}</ul>`;
@@ -255,40 +266,50 @@ function noneSaysHtml(n) {
   return `<p class="none-line">${text}</p>`;
 }
 
-/* What the board asks before a switch goes on. */
+/* What the board asks before auto-fix goes on. Auto-merge has its own questions (auto-choice.js). */
 const SWITCH_ASKS = {
-  fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first. Merging doesn’t change.'],
-  merge: ['auto-merge', 'The board then merges a reviewed pull request by itself, one at a time, when its checks and those of the main branch pass and nothing important or open is in its reports. This also goes for the pull requests that wait for you now. A sensitive or large ticket stays yours to merge. Don’t turn it on for a project where merging also rolls out.'],
+  fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request, and change the text of the pull request where the repair made it untrue or the report asks it. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first. Merging doesn’t change.'],
 };
 
-/* The switch whose question is open: only one that is built and still off has one. */
-const asked = (d, asking) => (d.auto?.[asking]?.built && !d.auto[asking].on ? asking : null);
+/* The question that is open: 'fix', or the position of auto-merge that was asked for. Only for one that is built and wider. */
+const asked = (d, asking) => {
+  if (asking === 'fix') return d.auto?.fix.built && !d.auto.fix.on ? asking : null;
+  const merge = d.auto?.merge;
+  return merge && widens(positionOf(merge), asking) && merge.built && (asking !== 'all' || merge.allBuilt) ? asking : null;
+};
 
-/** The two switches in the head of "Your review". `ui` is what the clicks chose: which one asks and which one is busy. */
+/** The button of auto-fix and the three of auto-merge in the head of "Your review". `ui` is what the clicks chose: which one asks and which one is busy. */
 function switchesHtml(d, { asking = null, busy = null } = {}, now) {
   if (!d.auto) return '';
-  const one = (which) => {
-    const s = d.auto[which];
-    const id = `auto-${which}`;
-    const off = busy ? ' disabled' : '';
-    const open = asked(d, asking) === which ? ' aria-expanded="true" aria-controls="auto-ask"' : '';
-    return `<button type="button" class="quiet" id="${id}" data-auto="${which}" aria-pressed="${s.on}"${open}${s.built ? off : ` disabled aria-describedby="${id}-later"`}>${esc(switchText(which, s, now))}</button>${s.built ? '' : `<span class="muted later-word" id="${id}-later">Coming later</span>`}`;
+  const s = d.auto.fix;
+  const open = asked(d, asking) === 'fix' ? ' aria-expanded="true" aria-controls="auto-ask"' : '';
+  const fix = `<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="${s.on}"${open}${s.built ? (busy ? ' disabled' : '') : ' disabled aria-describedby="auto-fix-later"'}>${esc(switchText('fix', s, now))}</button>${s.built ? '' : '<span class="muted later-word" id="auto-fix-later">Coming later</span>'}`;
+  const which = asked(d, asking);
+  return `<div class="switches" role="group" aria-label="What the board does by itself">${fix}${autoChoiceHtml(d.auto.merge, { now, asking: which === 'fix' ? null : which, busy: Boolean(busy) })}</div>`;
+}
+
+/** The question before auto-merge goes wider, with the tickets that would go then. */
+function mergeAskHtml(d, r, to, busy) {
+  // One entry per pull request: tickets built together are one merge. In the order they would merge in (AB-278).
+  const going = (position) => {
+    const pulls = new Map();
+    for (const c of d.cards.filter((c) => c.column === 'review' && c.autoMerge?.goes?.[position]).sort(inSequence)) pulls.set(c.pr.number, [...(pulls.get(c.pr.number) ?? []), c]);
+    return [...pulls.values()].map((cards) => ({ key: cards.map(refOf).join(' with '), href: href({ ...r, item: cards[0].id }) }));
   };
-  return `<div class="switches" role="group" aria-label="What the board does by itself">${one('fix')}${one('merge')}</div>`;
+  return mergeQuestionHtml({ from: positionOf(d.auto.merge), to, name: d.name, ready: going(to), ordinary: going('ordinary'), specialist: d.securityRole, busy: Boolean(busy) });
 }
 
 /** What the switches ask and say, in a panel of its own under the column heads: it has the width of the board there. */
-function switchSaysHtml(d, { asking = null, busy = null, error = null } = {}) {
+function switchSaysHtml(d, r, { asking = null, busy = null, error = null } = {}) {
   if (!d.auto) return '';
   const off = busy ? ' disabled' : '';
   const which = asked(d, asking);
   let question = '';
-  if (which) {
-    const [name, then] = SWITCH_ASKS[which];
-    const id = `auto-${which}`;
+  if (which === 'fix') {
+    const [name, then] = SWITCH_ASKS.fix;
     // The keyboard goes to the question and not to "OK": Enter twice must turn nothing on.
-    question = `<div class="confirm" id="auto-ask" tabindex="-1" role="group" aria-labelledby="auto-ask-text"><p id="auto-ask-text"><strong>Turn on ${name} for ${esc(d.name)}?</strong> ${esc(then)}</p><p class="actions"><button type="button" id="${id}-yes" data-auto-yes="${which}"${off}>${busy === which ? 'Turning on…' : 'OK'}</button><button type="button" class="quiet" id="${id}-no" data-auto-no="${which}"${off}>Cancel</button></p></div>`;
-  }
+    question = `<div class="confirm" id="auto-ask" tabindex="-1" role="group" aria-labelledby="auto-ask-text"><p id="auto-ask-text"><strong>Turn on ${name} for ${esc(d.name)}?</strong> ${esc(then)}</p><p class="actions"><button type="button" id="auto-fix-yes" data-auto-yes="fix"${off}>${busy === 'fix' ? 'Turning on…' : 'OK'}</button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix"${off}>Cancel</button></p></div>`;
+  } else if (which) question = mergeAskHtml(d, r, which, busy);
   // A sentence about a change from outside is put away by saying "off" again to a switch that is off: that changes nothing.
   const still = ['fix', 'merge'].find((w) => !d.auto[w].on);
   const ok = d.auto.notice && still ? `<button type="button" class="quiet" id="auto-ok" data-auto-ok="${still}"${off}>OK</button>` : '';
@@ -367,5 +388,5 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const hidden = needs.filter((c) => !shown.includes(c));
   return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
     ${noneSaysHtml(d.noneSays)}${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
-    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchSaysHtml(d, auto)}${rows.join('')}${nothing}</div>`;
+    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchSaysHtml(d, r, auto)}${rows.join('')}${nothing}</div>`;
 }

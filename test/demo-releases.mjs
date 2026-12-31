@@ -1,10 +1,10 @@
-// The invented releases of the demo shop: a document with two invented environments, an invented history of the default branch, and the tickets and pull requests in it.
+// The invented releases of the demo shop: a document with three invented environments, an invented history of the default branch, and the tickets and pull requests in it.
 // One build holds more than a hundred pull requests, to see that it stays readable. Every name, path and commit here is made up.
 import { createHash } from 'node:crypto';
 import { attachCompares, comparesNeeded, pairKey, releasesOf } from '../src/releases.mjs';
 import { titleOf } from '../src/docs.mjs';
 
-export const RELEASES = '# Releases of the demo shop\n\n## Environments\n- `speeltuin`: where we try things out\n  - path: `omgevingen/speeltuin/`\n  - address: https://speeltuin.example.com\n- `proefdraai`: the dress rehearsal\n  - path: `omgevingen/proefdraai/`\n\n## When we roll out\nAfter the user says so, on a working day.\n\n## Who rolls out\nThe lead, with the user.\n\n## How GitHub sees it\nA merge under the path of an environment is a change. A pull request that puts a new build in the folder says `Built from: <commit>`.\n\n## When it fails\nSay so in the chat; the user decides.\n';
+export const RELEASES = '# Releases of the demo shop\n\n## Environments\n- `speeltuin`: where we try things out\n  - path: `omgevingen/speeltuin/`\n  - kind: sandbox\n  - address: https://speeltuin.example.com\n- `proefdraai`: the dress rehearsal\n  - path: `omgevingen/proefdraai/`\n- `winkel`: what the customers order from\n  - path: `omgevingen/winkel/`\n  - kind: production\n\n## When we roll out\nAfter the user says so, on a working day.\n\n## Who rolls out\nThe lead, with the user.\n\n## How GitHub sees it\nA merge under the path of an environment is a change. A pull request that puts a new build in the folder says `Built from: <commit>`.\n\n## When it fails\nSay so in the chat; the user decides.\n';
 export const NONE = '# Releases of the greenhouse\n\n## Environments\nNone.\n\n## When we roll out\nNothing is rolled out.\n';
 export const releaseDoc = (text, repo) => ({ path: 'docs/releases.md', url: `https://github.com/${repo}/blob/main/docs/releases.md`, title: titleOf(text, 'releases.md'), text, branch: 'main' });
 
@@ -127,6 +127,7 @@ export function demoReleasesData({ repo, hours, issue, pull }) {
         oid: history.at(-1).sha,
         e0: { pageInfo: { hasNextPage: false }, nodes: [61, 59, 60, 58, 55].map((x) => node(at(x))).concat(node(typo, 'Fix a typo in the settings')) },
         e1: { pageInfo: { hasNextPage: false }, nodes: [66, 65, 54, 86, 40].map((x) => node(at(x))) },
+        e2: { pageInfo: { hasNextPage: false }, nodes: [54, 86].map((x) => node(at(x))) },
       },
     },
   });

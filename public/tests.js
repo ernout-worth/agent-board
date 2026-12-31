@@ -26,22 +26,37 @@ function kindHtml(f) {
   return markHtml('open', f.sure ? `${name}, sure` : `${name}, not sure`);
 }
 
-function findingHtml(f, id, folds, project) {
+/** A point of the latest report that can still be ticked: not solved and nowhere yet. A sure bug is on Input by itself. */
+export const pickable = (f) => Boolean(f.title?.trim()) && Object.hasOwn(TEST_KINDS, f.kind) && !f.resolved && !f.input && f.dropped === undefined && !f.ticket;
+
+/** "Send to Input" under the points of the latest report, off with the reason next to it, and what the last click did. */
+function sendHtml(found, pick) {
+  const open = (found ?? []).filter(pickable);
+  const said = `${pick.notice ? `<p class="notice" id="tests-sent" tabindex="-1">${esc(pick.notice)}</p>` : ''}${pick.error ? `<p class="notice" role="alert">${esc(pick.error)}</p>` : ''}`;
+  if (!open.length) return said;
+  const ticked = open.some((f) => pick.picked.has(f.title.trim()));
+  const why = pick.busy ? 'Sending…' : ticked ? '' : 'Tick a point first.';
+  return `<p class="actions send-points"><button type="button" id="tests-send"${why ? ' disabled aria-describedby="tests-send-why"' : ''}>Send to Input</button> <span class="muted" id="tests-send-why">${why}</span></p>${said}`;
+}
+
+function findingHtml(f, id, folds, project, pick) {
   const part = (title, html) => (html ? `<h4>${title}</h4>${html}` : '');
   const text = (x) => (x ? `<p>${esc(x)}</p>` : '');
   // In the line that is always in view; a `summary` holds no paragraph.
   const line = (x, more = '') => (x ? `<span class="line${more}">${esc(x)}</span>` : '');
   // A sure bug stands on Input until it is solved or you drop it.
   const gone = f.dropped !== undefined;
-  const onInput = f.kind === 'bug' && f.sure && !f.resolved && !gone && !f.ticket && f.title;
+  const onInput = !gone && !f.ticket && f.title && (f.input || (f.kind === 'bug' && f.sure && !f.resolved));
+  const name = f.title?.trim();
+  const tick = pick && pickable(f) && `<input type="checkbox" id="pick-test-${id.replaceAll('/', '-')}" data-test-pick="${esc(name)}" aria-label="Send to Input: ${esc(name)}"${pick.picked.has(name) ? ' checked' : ''}${pick.busy ? ' disabled' : ''}>`;
   const link = f.input && `<p><a href="${esc(href({ project, view: 'feedback', item: f.input }))}">Open it on Input</a></p>`;
-  return `<li><details class="finding" ${fold(folds, id)}>
+  return `<li${tick ? ` class="pickable">${tick}` : '>'}<details class="finding" ${fold(folds, id)}>
     <summary id="${esc(id.replaceAll('/', '-'))}">${kindHtml(f)}${onInput ? ' <span class="tag">On Input</span>' : ''}${gone ? ' <span class="tag">Dropped</span>' : ''}${f.ticket ? ` <span class="tag">Ticket #${f.ticket.number}</span>` : ''} <span>${esc(f.title ?? 'A point without a title')}</span>${f.resolved ? ' <span class="tag">Resolved</span>' : ''}${line(f.plain)}${line(f.why, ' muted')}${line(f.dropped && `Dropped: ${f.dropped}`, ' muted')}</summary>
     ${link || ''}${f.ticket?.url ? `<p><a href="${esc(f.ticket.url)}" target="_blank" rel="noopener noreferrer">Open ticket #${f.ticket.number} on GitHub</a></p>` : ''}
     ${part('Steps', f.steps.length ? `<ol>${f.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '')}
     ${part('Should have happened', text(f.expected))}${part('Happened', text(f.seen))}${part('Source', text(f.source))}
     ${f.width ? `<p class="muted">${f.width} wide</p>` : ''}
-    ${part('Proof', `${f.error ? `<pre><code>${esc(f.error)}</code></pre>` : ''}${text(f.test)}${f.shot ? `<p><img class="shot" src="${esc(f.shot)}" alt="Screenshot: ${esc(f.title ?? 'of this point')}" loading="lazy"></p>` : ''}`.trim())}
+    ${part('Proof', `${f.error ? `<pre><code>${esc(f.error)}</code></pre>` : ''}${text(f.test)}${f.shot ? `<p><img class="shot" src="${esc(f.shot)}" alt="Screenshot: ${esc(f.title ?? 'of this point')}" loading="lazy"></p>` : ''}${f.shotUnshown ? '<p class="muted">There is a screenshot of a kind the board doesn’t show.</p>' : ''}`.trim())}
   </details></li>`;
 }
 
@@ -84,13 +99,13 @@ function reportHtml(d, r, folds, head = null) {
   const found = r.findings && [...r.findings].sort((a, b) => rank(a) - rank(b));
   const runs = r.runs?.map((x) => `<li><code>${esc(x.command ?? 'a command')}</code> ${x.passed ?? '?'} passed, ${x.failed ? `<strong>${x.failed} failed</strong>` : `${x.failed ?? '?'} failed`}</li>`).join('');
   const ran = !r.runs ? UNREADABLE : runs ? `<ul class="plain runs">${runs}</ul>` : '<p class="muted">No command was run.</p>';
-  const failed = !found ? UNREADABLE : found.length ? `<ul class="plain finds">${found.map((f, i) => findingHtml(f, `tests/${r.n}/${i}`, folds, d.id)).join('')}</ul>` : '<p class="muted">No points.</p>';
+  const failed = !found ? UNREADABLE : found.length ? `<ul class="plain finds">${found.map((f, i) => findingHtml(f, `tests/${r.n}/${i}`, folds, d.id, head?.pick)).join('')}</ul>` : '<p class="muted">No points.</p>';
   const worked = !r.checked ? UNREADABLE : r.checked.length ? `<ul>${r.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="muted">Nothing is listed.</p>';
   const amount = (all) => (all ? ` <span class="count">${all.length}</span>` : '');
   return `<p class="muted">${facts}</p>${subject ? `<p>${subject}</p>` : ''}${r.summary ? `<p>${esc(r.summary)}</p>` : ''}
     ${ran}${head ? `${inBuildHtml(d, r, head)}${countsHtml(r)}` : ''}
     <h3>What didn’t${amount(found)}</h3>
-    ${failed}
+    ${failed}${head?.pick ? sendHtml(found, head.pick) : ''}
     <h3>What worked${amount(r.checked)}</h3>
     ${head ? yourSteps(d, r) : ''}${worked}
     <h3>Not tested</h3><p>${esc(r.note ?? 'The report does not say.')}</p>`;

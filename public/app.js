@@ -13,10 +13,10 @@ import { barCount, overviewHtml } from './overview.js';
 import { pauseButtonHtml, pauseLineHtml, signHtml } from './pause.js';
 import { renderPanel } from './panel.js';
 import { keepPlace } from './place.js';
-import { prototypeHtml, storyShown } from './prototype.js';
+import { keepStart, prototypeHtml, storyShown } from './prototype.js';
 import { storiesHtml } from './stories.js';
+import { drawTests } from './tests-tab.js';
 import { teamHtml } from './team-tab.js';
-import { testsHtml } from './tests.js';
 import './setup.js';
 import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, noteWrites, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
 import { tabRows } from './tabs.js';
@@ -43,7 +43,7 @@ function renderSync() {
 }
 
 let viewHtml = '';
-const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: (d) => testsHtml(d, { ago, folds: foldsOf(d) }), board: boardHtml, stories: storiesHtml, designs: designsHtml, prototype: (d, r) => prototypeHtml(d, r, { folds: foldsOf(d), part: partChosen(d.id), show: storyShown.get(d.id) }), team: (d) => teamHtml(d, { folds: foldsOf(d) }) })[r.view]?.(d, r) ?? drawDocs(d, r);
+const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: drawTests, board: boardHtml, stories: storiesHtml, designs: designsHtml, prototype: (d, r) => prototypeHtml(d, r, { folds: foldsOf(d), part: partChosen(d.id), show: storyShown.get(d.id) }), team: (d) => teamHtml(d, { folds: foldsOf(d) }) })[r.view]?.(d, r) ?? drawDocs(d, r);
 
 /** Scrolls the row, never the page, until the whole link is in view: a redraw while you read further down leaves you there. */
 function keepInView(row, link) {
@@ -133,11 +133,13 @@ function render() {
   if (html !== viewHtml) {
     viewHtml = html;
     const design = keepDesign();
+    const start = keepStart($);
     const back = keepPlace($('view'));
     $('view').innerHTML = html;
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
     back({ moved: navigating });
     design();
+    start();
     fit.disconnect();
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }

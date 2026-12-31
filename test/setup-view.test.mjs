@@ -94,7 +94,7 @@ test('the line is closed at first, below the briefs and plans and right above ho
     const html = homeHtml(d, { project: 'shop', view: 'home' });
     const at = html.indexOf('<details class="doc setup" data-fold-id="home/setup"><summary>');
     assert.ok(at > 0, 'closed: no "open" on the fold');
-    for (const fold of d === running ? ['home/brief-returns', 'home/plan-returns', 'home/reviews'] : []) {
+    for (const fold of d === running ? ['home/brief-returns', 'home/plan-returns'] : []) {
       const found = html.indexOf(`data-fold-id="${fold}"`);
       assert.ok(found > 0 && found < at, fold);
     }

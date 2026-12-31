@@ -53,24 +53,28 @@ const unfinished = (cards, number) => cards.find((c) => c.number === number && c
  * What an advice waits for, as nodes of one graph: a pull request is its number, a ticket without an open one is "#<number>". An
  * advised pull request waits for what its advice names; such a ticket waits for what it depends on, as it can't be built before that.
  */
-function nextOf(cards, waits, node) {
+function nextOf(cards, waits, node, orders = []) {
   const nodeOf = (card) => (card ? [openPrOf(card) ?? `#${card.number}`] : []);
   if (typeof node === 'string') return (unfinished(cards, Number(node.slice(1)))?.waitsOn ?? []).flatMap((d) => (d.number ? nodeOf(unfinished(cards, d.number)) : []));
+  // An order of the lead (AB-278) makes a pull request wait for the open one before it. Only `waitFor` gives the orders: an
+  // order never counts where advice is taken away for going round.
+  // A merged one in between is walked through.
+  const before = orders.flatMap(({ prs }) => (prs.indexOf(node) > 0 ? [prs[prs.indexOf(node) - 1]] : []));
   const wait = waits[node];
-  if (!wait || !openCardsOf(cards, node).length) return [];
-  if (wait.on) return openCardsOf(cards, wait.on).length ? [wait.on] : [];
-  return wait.issue ? nodeOf(unfinished(cards, wait.issue)) : [];
+  if (!wait || !openCardsOf(cards, node).length) return before;
+  if (wait.on) return openCardsOf(cards, wait.on).length ? [...before, wait.on] : before;
+  return wait.issue ? [...before, ...nodeOf(unfinished(cards, wait.issue))] : before;
 }
 
 /** Everything that `node` waits for, also through others. */
-function reachOf(cards, waits, node) {
+function reachOf(cards, waits, node, orders) {
   const found = new Set();
-  const todo = [...nextOf(cards, waits, node)];
+  const todo = [...nextOf(cards, waits, node, orders)];
   while (todo.length) {
     const at = todo.pop();
     if (found.has(at)) continue;
     found.add(at);
-    todo.push(...nextOf(cards, waits, at));
+    todo.push(...nextOf(cards, waits, at, orders));
   }
   return found;
 }
@@ -109,6 +113,29 @@ function goesRound(cards, { prs, tickets }) {
 }
 
 /**
+ * The advice as pairs { pr, on } of two open pull requests, also when a ticket without one stands between them. Advice that
+ * goes round counts for none. The order of merging places pull requests by these (AB-278).
+ */
+export function advicePairs(cards, waits = {}) {
+  const round = new Set(circlesOf(cards, waits).flatMap((c) => c.prs));
+  return Object.keys(waits).map(Number).filter((pr) => !round.has(pr)).flatMap((pr) => {
+    const found = new Set(nextOf(cards, waits, pr));
+    // A set also visits what is added while it is walked, and only a ticket is walked through.
+    for (const node of found) if (typeof node === 'string') for (const next of nextOf(cards, waits, node)) found.add(next);
+    return [...found].filter((node) => typeof node === 'number').map((on) => ({ pr, on }));
+  });
+}
+
+/** The open `Depends on` between open pull requests as pairs { pr, on }, also through tickets without one (AB-278). */
+export function dependsPairs(cards) {
+  return cards.filter((c) => openPrOf(c) && c.number).flatMap((card) => {
+    const found = new Set(nextOf(cards, {}, `#${card.number}`));
+    for (const node of found) if (typeof node === 'string') for (const next of nextOf(cards, {}, node)) found.add(next);
+    return [...found].filter((node) => typeof node === 'number').map((on) => ({ pr: openPrOf(card), on }));
+  });
+}
+
+/**
  * What the card says it waits for, or nothing when that holds no more. A ticket without a card, as one that was split up into an epic,
  * is not known to be done: the advice holds, without `id`, until `closed` has its number.
  */
@@ -140,7 +167,7 @@ export function holdWaits(cards, waits = {}, closed = []) {
 }
 
 /** The advice as it is saved, or an error that says why it can't be. `target` is the card of the ticket to wait for, with `step` none. */
-export function waitFor({ cards, waits, pr, target, step = false, reason = '', now = new Date() }) {
+export function waitFor({ cards, waits, pr, target, step = false, reason = '', orders = [], now = new Date() }) {
   const why = reason.trim();
   if (!why || /[\r\n]/.test(why) || why.length > REASON_MAX) throw new Error(`Give the reason in one line of at most ${REASON_MAX} characters.`);
   if (!openCardsOf(cards, pr).length) throw new Error(`PR #${pr} is not an open pull request on the board.`);
@@ -154,5 +181,6 @@ export function waitFor({ cards, waits, pr, target, step = false, reason = '', n
   if (on === pr) throw new Error(`PR #${pr} is the pull request of ${name} itself.`);
   const wait = { pr, ...(on ? { on } : { issue: target.number }), ticket: refOf(target), ...said };
   if (circlesOf(cards, { ...waits, [pr]: wait }).some((c) => c.prs.includes(pr))) throw new Error(`${on ? `${name} (PR #${on})` : name} already waits for PR #${pr}, so the two would wait for each other.`);
+  if (reachOf(cards, { ...waits, [pr]: wait }, pr, orders).has(pr)) throw new Error(`By the orders of the lead and the advice to wait, PR #${pr} has to go before ${on ? `${name} (PR #${on})` : name}, so it can’t wait for it. Change the order first: node team.mjs order.`);
   return wait;
 }

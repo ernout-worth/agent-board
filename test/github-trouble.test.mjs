@@ -170,7 +170,9 @@ test('watch goes on when GitHub cannot be read: it says so once, and still passe
     const [one, ...more] = JSON.parse(out);
     assert.equal(more.length, 0);
     assert.match(one.message, /How long\?/);
-    assert.equal(err.match(/GitHub can't be read/g).length, 1);
+    // The error is said once, and so is the idea that waits because of it (AB-305).
+    assert.equal(err.match(/GitHub can't be read for/g).length, 1, err);
+    assert.equal(err.match(/idea 7 waits since/g)?.length, 1, err);
   } finally {
     watch?.kill();
     await removeTempDir(dir);

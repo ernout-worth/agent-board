@@ -1,4 +1,5 @@
 // The tab Board: what is chosen, and the clicks. What it shows is in board-view.js.
+import { positionOf, widens } from './auto-choice.js';
 import { $, foldsOf, keeps, load, loadOverview, render, route, spot, state } from './shared.js';
 import { boardViewHtml } from './board-view.js';
 
@@ -60,15 +61,15 @@ function choose({ boardShow, boardColumn, boardTotal, boardLane, boardAll, board
   return true;
 }
 
-/** A click that sets a switch. Turning on came past its question; turning off asks nothing. */
-async function turn(which, on) {
+/** A click that sets a switch: `body` is { on }, or { position } for auto-merge. Wider came past its question. `focus` gets the keyboard back. */
+async function turn(which, body, focus = `auto-${which}`) {
   const { project } = chosen;
   Object.assign(switching, { busy: which, error: null });
   render();
   let said = '';
   let failed = null;
   try {
-    const res = await fetch(`/api/projects/${project}/auto-${which}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
+    const res = await fetch(`/api/projects/${project}/auto-${which}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) throw new Error(await res.text());
     said = (await res.json()).message;
   } catch (e) {
@@ -81,31 +82,45 @@ async function turn(which, on) {
   Object.assign(switching, { asking: null, busy: null, error: failed });
   render();
   $('said').textContent = said;
-  $(`auto-${which}`)?.focus();
+  $(focus)?.focus();
 }
 
-$('view').addEventListener('click', (e) => {
-  const button = e.target.closest('[data-auto], [data-auto-yes], [data-auto-no], [data-auto-ok]');
-  if (!button || switching.busy) return;
-  const { auto, autoYes, autoNo, autoOk } = button.dataset;
-  // The focus on the question can move the page, so that "OK" comes under the pointer: a double click answers nothing.
-  if (autoYes) return e.detail > 1 ? undefined : turn(autoYes, true);
-  if (autoOk) return turn(autoOk, false);
-  if (auto && state.data.auto[auto].on) return turn(auto, false);
-  Object.assign(switching, { asking: auto ?? null, error: null });
+/** Opens or closes a question. `focus` gets the keyboard. */
+function ask(asking, focus) {
+  Object.assign(switching, { asking, error: null });
   render();
-  $(auto ? 'auto-ask' : `auto-${autoNo}`)?.focus();
+  $(focus)?.focus();
+}
+const choosePosition = (position) => turn('merge', { position }, `auto-merge-${position}`);
+
+$('view').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-auto], [data-auto-yes], [data-auto-no], [data-auto-ok], [data-merge], [data-merge-yes], [data-merge-no]');
+  if (!button || switching.busy) return;
+  const { auto, autoYes, autoNo, autoOk, merge, mergeYes, mergeNo } = button.dataset;
+  // The focus on the question can move the page, so that "OK" comes under the pointer: a double click answers nothing.
+  if ((autoYes || mergeYes) && e.detail > 1) return;
+  if (autoYes) return turn(autoYes, { on: true });
+  if (mergeYes) return choosePosition(mergeYes);
+  if (autoOk) return turn(autoOk, { on: false }, autoOk === 'merge' ? 'auto-merge-off' : `auto-${autoOk}`);
+  if (mergeNo !== undefined) return ask(null, `auto-merge-${switching.asking}`);
+  if (merge) {
+    const at = positionOf(state.data.auto.merge);
+    // Narrower works at once, wider asks first. The position that holds closes a question.
+    if (merge === at) return ask(null, `auto-merge-${merge}`);
+    return widens(at, merge) ? ask(merge, 'auto-merge-ask') : choosePosition(merge);
+  }
+  if (auto && state.data.auto[auto].on) return turn(auto, { on: false });
+  ask(auto ?? null, auto ? 'auto-ask' : `auto-${autoNo}`);
 });
 
 // Escape in the Board is "Cancel" while a question is open. It is used up, so it clears no filter too.
 $('view').addEventListener('keydown', (e) => {
   const which = switching.asking;
+  if (e.key !== 'Escape' || !which || switching.busy) return;
   // A switch that was turned on from outside has no question any more.
-  if (e.key !== 'Escape' || !which || switching.busy || state.data.auto[which].on) return;
+  if (which === 'fix' ? state.data.auto.fix.on : !widens(positionOf(state.data.auto.merge), which)) return;
   e.preventDefault();
-  switching.asking = null;
-  render();
-  $(`auto-${which}`)?.focus();
+  ask(null, which === 'fix' ? 'auto-fix' : `auto-merge-${which}`);
 });
 
 // A lane folded while a filter is on stays folded at the next redraw. "toggle" doesn't bubble, so it is caught on the way down.

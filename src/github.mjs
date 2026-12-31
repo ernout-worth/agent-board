@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
 import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
+import { PIECE_FOLDER } from '../public/map.js';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { checkTicketText } from './post-check.mjs';
@@ -42,7 +43,7 @@ function limitError(until) {
 /** When the used up limit starts again. Asking this costs nothing of it. */
 async function resetTime(env) {
   try {
-    const { stdout } = await run('gh', ['api', 'rate_limit'], { env, timeout: 20_000, windowsHide: true });
+    const { stdout } = await run('gh', ['api', 'rate_limit'], { env, timeout: 20_000, ...HARD });
     const spent = Object.values(JSON.parse(stdout).resources).filter((r) => r.remaining === 0);
     // None is at zero: GitHub's limit on many questions in a short time, which passes in about a minute.
     return spent.length ? Math.max(...spent.map((r) => r.reset * 1000)) : Date.now() + 60_000;
@@ -53,6 +54,8 @@ async function resetTime(env) {
 
 /** How long one call may take. A shorter time is only for the tests. */
 const GH_MS = Number(process.env.AGENT_BOARD_GH_MS) || 60_000;
+/** A `gh` that runs out of time is killed outright: one that ignores a polite signal would be waited for (AB-305). */
+const HARD = { killSignal: 'SIGKILL', windowsHide: true };
 
 /** Uses the project's own account, whichever one is active in the GitHub CLI. */
 const tokens = new Map();
@@ -60,8 +63,11 @@ async function gh(args, account) {
   const env = { ...process.env };
   if (account) {
     if (!tokens.has(account)) {
-      const { stdout } = await run('gh', ['auth', 'token', '--user', account], { windowsHide: true }).catch(() => {
-        throw new Error(`The GitHub CLI is not signed in as ${account}. Run: gh auth login`);
+      const { stdout } = await run('gh', ['auth', 'token', '--user', account], { timeout: GH_MS, ...HARD }).catch((e) => {
+        if (!e.killed) throw new Error(`The GitHub CLI is not signed in as ${account}. Run: gh auth login`);
+        // With `stderr` it counts as trouble with GitHub, like any other call of `gh` that fails.
+        const why = `\`gh\` did not give the token of ${account} in time.`;
+        throw Object.assign(new Error(why), { stderr: why });
       });
       tokens.set(account, stdout.trim());
     }
@@ -71,7 +77,7 @@ async function gh(args, account) {
   const until = limitUntil(account);
   if (until) throw limitError(until);
   try {
-    return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: GH_MS, windowsHide: true })).stdout;
+    return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: GH_MS, ...HARD })).stdout;
   } catch (e) {
     // Only what gh itself says: an answer on stdout holds the words of issues.
     if (!/API rate limit|secondary rate limit|rate limit (already )?exceeded/i.test(e.stderr ?? '')) throw e;
@@ -84,7 +90,7 @@ async function gh(args, account) {
 /** The accounts the GitHub CLI is signed in with: [{ login, active }]. */
 export async function readAccounts() {
   try {
-    const { stdout } = await run('gh', ['auth', 'status', '--json', 'hosts'], { windowsHide: true, timeout: 20_000 });
+    const { stdout } = await run('gh', ['auth', 'status', '--json', 'hosts'], { timeout: 20_000, ...HARD });
     return (JSON.parse(stdout).hosts['github.com'] ?? []).filter((a) => a.state === 'success').map(({ login, active }) => ({ login, active }));
   } catch {
     return [];
@@ -365,6 +371,40 @@ export async function readMapFile(repo, account) {
     if (e.limitUntil) throw e;
     throw new Error(`Couldn’t read docs/map.md on GitHub: ${lastLine(e)}`);
   }
+}
+
+/**
+ * The gh arguments that ask where `head` left the branch `base`: a plain read of a compare, so never a change. A test
+ * looks at them.
+ */
+export function mergeBaseArgs({ repo, base, head }) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/i.test(head) || !base || base.includes('..')) throw new Error('Not a branch and a commit to compare.');
+  return ['api', `repos/${repo}/compare/${base.split('/').map(encodeURIComponent).join('/')}...${head}?per_page=1`, '--jq', '.merge_base_commit.sha'];
+}
+
+/** The commit where the branch of a pull request left its base (the merge base). */
+export async function readMergeBase(repo, base, head, account) {
+  const sha = (await gh(mergeBaseArgs({ repo, base, head }), account).catch((e) => {
+    throw e.limitUntil ? e : new Error(`Couldn’t ask GitHub where the branch left ${base}: ${lastLine(e)}`);
+  })).trim();
+  if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error(`GitHub did not say where the branch left ${base}.`);
+  return sha;
+}
+
+/** The whole map at one commit, as text: docs/map.md with the pieces in docs/map/, or null when there is no docs/map.md. */
+export async function readMapAt(repo, commit, account) {
+  if (!/^[0-9a-f]{40}$/i.test(commit)) throw new Error('Not a commit.');
+  let text;
+  try {
+    text = Buffer.from(await gh(['api', `repos/${repo}/contents/docs/map.md?ref=${commit}`, '--jq', '.content'], account), 'base64').toString('utf8');
+  } catch (e) {
+    if (/HTTP 404/.test(e.stderr ?? '')) return null;
+    if (e.limitUntil) throw e;
+    throw new Error(`Couldn’t read docs/map.md on GitHub: ${lastLine(e)}`);
+  }
+  const [owner, name] = repo.split('/');
+  const { repository } = await graphql(`query($owner:String!,$name:String!,$folder:String!){repository(owner:$owner,name:$name){${FOLDER_QUERY.replace(`"HEAD:${PIECE_FOLDER}"`, '$folder')}}}`, { owner, name, folder: `${commit}:${PIECE_FOLDER}` }, account);
+  return withPieces({ text }, piecesOf(repository.mapFolder)).text;
 }
 
 /** docs/security.md on the default branch, as text, or null when there is none. Any other failure is thrown. */

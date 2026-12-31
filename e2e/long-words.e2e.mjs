@@ -178,5 +178,5 @@ test('the steps of a new project and the table of findings keep their words whol
   for (const project of ['library', 'planner']) {
     for (const width of [390, 320]) expect(await cutAt(`${project}/home`, '.phase', width), `the steps of ${project} at ${width}`).toEqual([]);
   }
-  for (const width of [360, 320]) expect(await cutAt('demo/home', 'table.kinds', width), `the findings at ${width}`).toEqual([]);
+  for (const width of [360, 320]) expect(await cutAt('lantern/team', 'table.kinds', width), `the findings at ${width}`).toEqual([]);
 });

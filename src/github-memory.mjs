@@ -14,7 +14,7 @@ export const REFRESH_GAP = 60_000;
 /** GitHub's own times are compared, with room for what it lists a moment late. */
 const OVERLAP = 5 * 60_000;
 /** The form of the saved reading. Change it when what `read` gives changes: a file in another form is ignored. */
-export const FORM = 5;
+export const FORM = 6;
 /** The least time between two saves of one project. */
 export const SAVE_GAP = 60_000;
 

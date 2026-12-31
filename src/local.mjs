@@ -279,7 +279,8 @@ export function chatsByProject(all, dirs) {
   const ownerOf = ownersOf(seen, dirs);
   const result = new Map(dirs.map((d) => [d, []]));
   for (const s of seen.values()) {
-    if (s.spawnedBy || !s.waitsFor) continue;
+    // A reviewer who stands by waits for the coder, never for you, also when you started it yourself.
+    if (s.spawnedBy || !s.waitsFor || roleOf(s).job === 'standBy') continue;
     const owner = ownerOf(s);
     if (owner) result.get(owner).push({ id: s.id, title: s.title, link: s.link, lastActivityAt: s.lastActivityAt, line: s.waitsFor });
   }

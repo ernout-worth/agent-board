@@ -26,6 +26,9 @@ const numberOf = (id) => Number(id.slice(1));
 /** The ports no prototype can have: the board's and the demo's, which is one higher. */
 export const portsOf = (boardPort = 4317) => [Number(boardPort), Number(boardPort) + 1];
 
+/** Whether a prototype can run on `port`: a whole number from 1024 to 65535 that is none of `ports`, the board's. */
+export const isPrototypePort = (port, ports) => Number.isInteger(port) && port >= 1024 && port <= 65535 && !ports.includes(port);
+
 /** Why this is not a path from the root of the repository, or null. `folders` also allows a folder, ending in "/". */
 function pathProblem(path, folders) {
   if (!filled(path)) return 'must be a path';
@@ -91,7 +94,7 @@ function readForm(data, { name, ports }) {
       else if (HIDDEN.test(c)) wrong(at, '"command" must be one line without hidden characters');
       else if (c.length > 200) wrong(at, `"command" is ${c.length} characters; use at most 200`);
     });
-    check(start, 'port', where, (x) => x === null || (Number.isInteger(x) && x >= 1024 && x <= 65535), 'a whole number from 1024 to 65535, or null');
+    check(start, 'port', where, (x) => x === null || isPrototypePort(x, []), 'a whole number from 1024 to 65535, or null');
     if (ports.includes(start.port)) wrong(where, `"port" ${start.port} is the board's or the demo's. A prototype runs on another one`);
     text(start, 'note', where);
   }
@@ -218,6 +221,9 @@ async function goodVersion(dir, n, ports) {
   const data = await readJson(join(dir, `${n}.json`)).catch(() => null);
   return data && !readForm(data, { name: `${n}.json`, ports }).problems.length ? data : null;
 }
+
+/** Version `v` as `readStories` would take it: its form is right. Null when it is not, or is not there. */
+export const readVersion = async (root, id, v) => goodVersion(storiesDir(root, id), v, portsOf(await boardPortOf(root)));
 
 /**
  * The newest version whose form is right: { n, stories, note }. `note` is a sentence when that is not the newest

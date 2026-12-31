@@ -10,8 +10,12 @@ export default {
   testMatch: '*.e2e.mjs',
   globalSetup: './e2e/chrome.mjs',
   reporter: 'list',
+  // On GitHub a `test.only` that was left in fails the run: else that one test runs alone and the check is green.
+  forbidOnly: !!process.env.CI,
   // The Chrome that is already on this computer, headless and with a profile of its own.
-  use: { baseURL: url, channel: 'chrome', launchOptions: { args: LOCAL_ONLY } },
+  // On GitHub (CI is set there) a failed test keeps its trace and a screenshot, which the job saves. No snapshots in the
+  // trace: for those Playwright puts a script in every frame, and the designs' sandboxed frames report that as an error.
+  use: { baseURL: url, channel: 'chrome', launchOptions: { args: LOCAL_ONLY }, ...(process.env.CI ? { trace: { mode: 'retain-on-failure', snapshots: false }, screenshot: 'only-on-failure' } : {}) },
   projects: [
     { name: 'wide', use: { viewport: { width: 1280, height: 800 } } },
     { name: 'narrow', use: { viewport: { width: 390, height: 844 } } },

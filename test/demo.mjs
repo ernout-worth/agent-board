@@ -7,12 +7,14 @@ import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { ticketsOfPoints } from '../src/test-points.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
+import { PROTOTYPE_PORT } from './demo-prototype.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
+import { demoTeamData } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -163,13 +165,55 @@ const SECURITY = [
   '',
 ].join('\n');
 
-// An invented comparison of the demo shop with the baselines: every outcome, three gaps and one list that is not used.
+// A long baseline that does not exist: 168 invented items in four groups, with every outcome. In each group its subjects, what every
+// subject asks, and the outcome of each item by its letter in LONG_OUTCOMES.
+const LONG_GROUPS = [
+  ['Agreements', ['suppliers', 'the payment service', 'the delivery service', 'returned parcels', 'gift cards', 'old orders', 'the phone line', 'the newsletter', 'photos of products', 'discount codes', 'the shop calendar', 'borrowed laptops', 'lost keys', 'visitors', 'new shops', 'closing a shop', 'temporary staff', 'the cleaning service', 'spare parts', 'printed labels', 'complaints', 'reviews by customers', 'the yearly count', 'insurance', 'the emergency plan', 'the lawyer', 'translations', 'the paper archive'],
+    [(x) => `Written agreements about ${x}`, (x) => `Someone who answers for ${x}`, (x) => `A yearly look at ${x}`],
+    'gceeecwepceecneepcenecwepcdeecneepceecwepcneecepneecdeepceecwenpceeencepneeecpceenwd'],
+  ['People', ['a first day', 'a last day', 'the till', 'strange letters', 'passwords', 'the phone', 'a break-in', 'a broken parcel'],
+    [(x) => `A short lesson about ${x}`, (x) => `A card on the wall about ${x}`], 'eeepeeneecneeeee'],
+  ['Shops and warehouse', ['the front door', 'the back door', 'the safe', 'the windows', 'the stock room', 'the alarm', 'the cameras', 'the lights', 'the loading dock', 'the bins', 'the meter cupboard'],
+    [(x) => `A lock or a watch on ${x}`, (x) => `A monthly walk past ${x}`], 'eedeeneedeeneedeeneede'],
+  ['The webshop', ['signing in', 'the shop admin', 'paying', 'the basket', 'customer addresses', 'orders', 'gift cards', 'the search box', 'e-mails to customers', 'the stock numbers', 'copies of the data', 'the log', 'updates', 'the test shop', 'secret keys', 'photos', 'prices', 'returns', 'the delivery calendar', 'the app of the courier', 'reports', 'the settings', 'old accounts'],
+    [(x) => `Only the right people reach ${x}`, (x) => `A warning when something is wrong with ${x}`], 'pgcncpcncpcncdcpcnpcncgcnpcncpcncecdcncpccnpcn'],
+];
+const LONG_NAME = 'Shop Security Baseline';
+const LONG_OUTCOMES = {
+  g: () => 'gap', p: () => 'partly', n: () => 'not looked at', d: () => 'does not apply. The shop has none.',
+  c: (i) => `covered. ${['Risk 2', '`src/orders.mjs`, `test/orders.test.mjs`', 'ADR-0005', 'Risk 3, `src/basket.mjs`'][i % 4]}${i % 9 ? '' : '. Check again: every 6 months, people come and go.'}`,
+  e: (i) => `arranged elsewhere. ${['Handbook of the shop owners. Until: 2027-03-01.', 'Handbook of the shop owners. Until: 2027-03-01.', 'Contract with the hosting party. Until: 2027-07-01.', 'Agreement with the landlord. Checked: 2026-11-30. Check again: every 12 months, it has no end date.'][i % 4]}`,
+  w: () => 'covered. `src/admin.mjs`. Checked: 2026-11-30.',
+};
+const longBaseline = () => [
+  `## [${LONG_NAME}](https://example.org/shop-security-baseline), version 1.0`,
+  'Compared: 2026-08-28, by the security specialist.',
+  ...LONG_GROUPS.flatMap(([group, subjects, asks, outcomes], g) => ['', `### ${group}`, ...subjects.flatMap((x, i) => asks.map((ask, j) => {
+    const n = i * asks.length + j;
+    const code = `${g + 5}.${String(i + 1).padStart(2, '0')}.${String(j + 1).padStart(2, '0')}`;
+    return `- ${code} [${ask(x)}](https://example.org/shop-security-baseline/${code}): ${LONG_OUTCOMES[outcomes[n]](n)}`;
+  }))]),
+  '',
+];
+
+// The edition before, that a newer one took the place of.
+const OLDER_TOP_10 = [
+  ['Broken Access Control', 'covered. Risk 2'], ['Cryptographic Failures', 'covered. Risk 3'], ['Injection', 'covered. Risk 6'], ['Insecure Design', 'partly. Risk 1'],
+  ['Security Misconfiguration', 'gap'], ['Vulnerable and Outdated Components', 'not looked at'], ['Identification and Authentication Failures', 'gap. Risk 4'],
+  ['Software and Data Integrity Failures', 'covered. ADR-0005'], ['Security Logging and Monitoring Failures', 'partly'], ['Server-Side Request Forgery (SSRF)', 'does not apply. The shop fetches no address that a visitor gives.'],
+].map(([name, said], i) => {
+  const code = `A${String(i + 1).padStart(2, '0')}`;
+  return `- ${code} [${name}](https://owasp.org/Top10/${code}_2021-${name.replace(/[()]/g, '').replace(/[ -]/g, '_')}/): ${said}`;
+});
+
+// An invented comparison of the demo shop with its baselines: every outcome and every state a baseline can have.
 const BASELINES = [
   '# Security baselines of the demo shop',
   '',
   'Compared: 2026-12-12, by the security specialist.',
   '',
   '## [OWASP Top 10](https://top10.owasp.org/2025/), edition 2025',
+  'Replaces: edition 2021.',
   '- A01 [Broken Access Control](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/): covered. Risk 2',
   '- A02 [Security Misconfiguration](https://top10.owasp.org/2025/A02_2025-Security_Misconfiguration/): partly. ADR-0006',
   '- A03 [Software Supply Chain Failures](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/): not looked at',
@@ -215,10 +259,27 @@ const BASELINES = [
   '- V16 [Security Logging and Error Handling](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x25-V16-Security-Logging-and-Error-Handling.md): gap',
   '- V17 [WebRTC](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x26-V17-WebRTC.md): does not apply. The shop has no calls.',
   '',
+  ...longBaseline(),
+  '## [Parcel Safety List](https://example.org/parcel-safety), version 1.1',
+  'Not compared yet.',
+  '',
+  '## [OWASP Top 10](https://owasp.org/Top10/), edition 2021',
+  'Compared: 2026-10-03, by the security specialist.',
+  ...OLDER_TOP_10,
+  '',
+  '## [Till Checklist](https://example.org/till-checklist), version 2',
+  'No longer used since: 2026-11-02.',
+  'Compared: 2026-05-04, by the security specialist.',
+  '- T1.1 [The till locks by itself](https://example.org/till-checklist/T1.1): covered. Risk 2',
+  '- T1.2 [Every cashier has a code](https://example.org/till-checklist/T1.2): gap',
+  '- T2.1 [The till has no internet](https://example.org/till-checklist/T2.1): partly',
+  '',
   '## Gaps',
-  '- Shop staff log in with a password only. Items: A07, API2, V6. Follow-up: Risk 4',
+  `- Shop staff log in with a password only. Items: OWASP Top 10 2025 A07, API2, V6. Follow-up: Risk 4`,
   '- Nothing limits how often someone can try to sign in. Items: API4. Follow-up: ticket #2',
-  '- Nobody is warned when signing in or paying fails many times in a row. Items: A09, V16. Follow-up: no risk yet',
+  `- Nobody is warned when signing in or paying fails many times in a row. Items: OWASP Top 10 2025 A09, V16, ${LONG_NAME} 8.01.02. Follow-up: no risk yet`,
+  '- There is no agreement on how fast a supplier must report a leak. Items: 5.01.01. Follow-up: the organisation.',
+  '- Anyone in the office can open the log. Items: 8.12.01. Follow-up: no risk yet',
   '',
 ].join('\n');
 
@@ -421,7 +482,7 @@ const reworded = (status, createdAt) => ({
 });
 const rewordedPull = () => pull(REWORDED.pr, `DEMO-${REWORDED.n} · ${REWORDED.name}`, { closes: [REWORDED.n], branch: `feature/demo-${REWORDED.n}`, headSha: sha(REWORDED.sha), files: ['.github/pull_request_template.md'] });
 const autoIssues = () => [
-  ...[...AUTO, ...MERGE, REWORDED].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: '**Sensitive:** no' })),
+  ...[...AUTO, ...MERGE, REWORDED].map((t) => issue(t.n, `DEMO-${t.n} · ${t.name}`, { body: t.sensitive ? `**Sensitive:** yes, ${t.sensitive}` : '**Sensitive:** no' })),
   issue(184, 'DEMO-184 · Number the pages of the packing slip', { body: '**Sensitive:** no' }),
 ];
 // Auto-merge (D76). With it on: 436 may merge by itself, 437 is held by its open question and 438 by the checks it changes. 439 changes
@@ -436,12 +497,18 @@ const MERGE = [
   { n: 187, pr: 438, name: 'Run the tests on every push', sha: '5', part: 'Shop', files: ['.github/workflows/test.yml'], findings: () => [] },
   // Its check still runs, so it is in Your review and not asked of you (AB-275): e2e/checks-first.e2e.mjs reads it.
   { n: 189, pr: 440, name: 'Send a receipt again', sha: '7', part: 'Shop', checks: () => [{ name: 'build', result: 'IN_PROGRESS', url: null, since: new Date(Date.now() - 8 * 60_000).toISOString() }], findings: () => [] },
+  // Sensitive and otherwise clean: "Almost all tickets" lets it go, "Ordinary tickets" holds it (AB-258).
+  { n: 197, pr: 442, name: 'Stay signed in for a week', sha: 'c', part: 'Shop', sensitive: 'it changes how a customer signs in', findings: () => [] },
   { n: 188, pr: 439, name: 'Draw the stock as a chart', sha: '6', part: 'Warehouse', files: ['src/stock-chart.ts', 'package.json', 'package-lock.json'], findings: () => [] },
 ];
 const mergeReports = () => Object.fromEntries(MERGE.map((t) => [t.pr, {
   pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.4), wouldMerge: true, part: t.part,
   about: [`Invented work of the demo: ${t.name.toLowerCase()}.`, `This belongs to the part ${t.part}.`], verdictLine: 'It does what the ticket asks.',
   summary: `Demo report of ${t.name.toLowerCase()}.`, conventions: 'Read docs/conventions.md: nothing in it applied to this change.', checked: ['The diff against the ticket'], findings: t.findings(),
+}]));
+/** The security specialist looked at the sensitive ones, and found nothing. */
+const mergeSecurity = () => Object.fromEntries(MERGE.filter((t) => t.sensitive).map((t) => [t.pr, {
+  pr: t.pr, headSha: sha(t.sha), model: 'claude-opus-5-5', createdAt: hours(0.3), summary: `Demo security report of ${t.name.toLowerCase()}.`, checked: ['Who stays signed in'], findings: [],
 }]));
 /** As `node team.mjs own-ticket` saves it. */
 const demoOwnTickets = () => ({ 435: [{ pr: 435, headSha: sha('2'), ticket: 184, titles: ['The slip has no page number'], at: hours(0.2) }] });
@@ -518,11 +585,10 @@ const DEMO_STORIES = {
   model: 'invented',
   start: {
     steps: [
-      { text: 'Install what it needs. Once is enough.', command: 'npm install --prefix prototype' },
-      { text: 'Start it.', command: 'npm start --prefix prototype' },
-      { text: 'Sign in as “Ada, shopkeeper”, the invented name on the first screen.', command: null },
+      { text: 'Start it. It runs until you stop it with Ctrl+C.', command: 'node test/demo-prototype.mjs' },
+      { text: 'Look at the two invented things the shop sells.', command: null },
     ],
-    port: 4400,
+    port: PROTOTYPE_PORT,
     note: '',
   },
   epics: [
@@ -550,7 +616,7 @@ const DEMO_STORIES = {
   quiet: [],
   note: 'The mail to the customer: the prototype shows it, and doesn’t send it.',
 };
-const demoPrototype = () => ({ folder: 'prototype', dir: '~/demo-shop', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -609,7 +675,7 @@ const libraryTests = () => ({
       kind: 'bug', sure: true, status: 'open', title: 'A returned book stays lent', plain: 'After a book is brought back, the list still says it is away.', why: 'Nobody can borrow it again.',
       source: 'The brief: a book that is back can be borrowed.', steps: ['Start the library with the invented data.', 'Lend a book and take it back.', 'Open the list of books.'],
       expected: 'The book is free.', seen: 'It still says lent.', seenTwice: true, width: 1280, evidence: { test: 'a returned book is free: failed' },
-    }],
+    }, { kind: 'improvement', status: 'open', title: 'The list of books has no order', plain: 'The books stand in the order they were added.', why: 'A neighbour has to read the whole list.' }],
   }],
 });
 
@@ -669,6 +735,24 @@ function plannerProject() {
   };
 }
 
+/** A sixth invented project with many finished tickets, for "The last 14 days" on Team (AB-127). */
+function lanternProject() {
+  const repo = 'example/lantern';
+  const data = () => demoTeamData({ repo, issue, pull });
+  return {
+    project: { id: 'lantern', name: 'Lantern Shop', code: 'L4NT', repo, dir: '.', designs: null, roles: [] },
+    github: () => {
+      const { issues, prs } = data();
+      return { readme: null, map: null, docs: [], isPrivate: true, external: {}, releases: null, issues, prs };
+    },
+    local: () => {
+      const { reports, security } = data();
+      return { ...nothingLocal(), reports, security };
+    },
+    rounds: () => data().byPr,
+  };
+}
+
 /** At the start one point has its ticket and one is with the lead (AB-72). */
 const demoPoints = () => [
   { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
@@ -683,6 +767,7 @@ export function demoProject() {
   const broken = brokenProject();
   const library = libraryProject();
   const planner = plannerProject();
+  const lantern = lanternProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -694,11 +779,14 @@ export function demoProject() {
   const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
-  // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, and then one fails.
+  // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, then one
+  // fails, and after a minute it passes again, so the next ticket can be tried (AB-258).
   const main = () => {
     const last = Object.values(merges).flat().at(-1);
-    const result = !last ? 'SUCCESS' : Date.now() - Date.parse(last.doneAt) < 20_000 ? 'IN_PROGRESS' : 'FAILURE';
-    const at = last?.doneAt ?? hours(4);
+    const age = last ? Date.now() - Date.parse(last.doneAt) : Infinity;
+    const result = age < 20_000 ? 'IN_PROGRESS' : age < 60_000 ? 'FAILURE' : 'SUCCESS';
+    // Passing again, it is a run of now: the demo gives every merged pull request the time of this reading (`afterMerges`).
+    const at = !last ? hours(4) : age < 60_000 ? last.doneAt : new Date().toISOString();
     const usual = ['build', 'tests'].map((name) => ({ name, source: 'Demo/push' }));
     return { name: 'main', at, last: at, complete: true, came: true, usual, checks: usual.map((c) => ({ ...c, url: null, result: c.name === 'build' && last ? 'SUCCESS' : result })) };
   };
@@ -781,13 +869,25 @@ export function demoProject() {
     if (id === library.project.id) return [old('plan-library', sessionTitle('plan', 'Library'), 3)];
     return id === planner.project.id ? [old('map-planner', sessionTitle('map', 'Week Planner'), 26)] : [];
   };
+  const demoQueue = (paused) => {
+    const at = (n) => new Date(Date.now() - n * 60e3).toISOString();
+    const run = (name, project, ticket, session, over) => ({ name: `${name}.json`, project, ticket, session, light: false, same: name, ...over });
+    const runs = [
+      run('one', SHOP.id, 'DEMO-5', 'local_demo5', { state: 'goes', askedAt: at(9), since: at(6) }),
+      run('two', quiet.project.id, 'GH-2', 'local_seeds', { state: 'waits', askedAt: at(5) }),
+      run('three', SHOP.id, 'DEMO-18', 'local_demo18', { state: 'waits', askedAt: at(4) }),
+    ];
+    return { runs: runs.filter((r) => r.project !== paused), unread: [], names: { [SHOP.id]: SHOP.name, [quiet.project.id]: quiet.project.name }, max: 1, busy: 0, processors: 8 };
+  };
   const demo = {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
-    other: (id) => [quiet, broken, library, planner].find((p) => p.project.id === id),
+    other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
+    // The review rounds the board keeps on disk; only the project with many finished tickets has some.
+    rounds: (id) => (id === lantern.project.id ? lantern.rounds() : {}),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
     fixes: {
       422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
       [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },
@@ -798,7 +898,12 @@ export function demoProject() {
     switchedOn: { [quiet.project.id]: 'fix' },
     // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
     // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
-    teamSessions: (id, pause) => demoTeam(id, pause),
+    // With them the queue of the heavy test runs (AB-303): one that goes on and two that wait, over two projects. A
+    // project on pause has none.
+    teamOf: (id, pause) => {
+      const testQueue = demoQueue(pause?.paused ? id : null);
+      return { teamSessions: demoTeam(id, pause), testRuns: testQueue.runs.filter((r) => r.project === id), testQueue };
+    },
     // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
     // and Greenhouse; at the other projects nobody is at work. After Play (AB-267) the line is on its way for 20 seconds,
     // then says the lead is busy where agents work, until 40 seconds, then what to paste. The demo plays the lead 70 seconds
@@ -842,6 +947,8 @@ export function demoProject() {
     },
     // Three pull requests the lead advises to merge later, as `node team.mjs wait` writes it: after another one, after a step
     // of the user and after a ticket that has no pull request yet.
+    // An order of merging, as `node team.mjs order` writes it (AB-278): DEMO-13 goes before DEMO-12.
+    mergeOrder: () => ({ orders: [{ prs: [427, 426], reason: 'Both change the receipt, and the smaller one goes first.', at: new Date(started).toISOString() }], broken: false }),
     waits: () => ({
       424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() },
       445: { pr: 445, step: true, reason: 'First build the new version of the app.', at: new Date(started - 24 * 3600e3).toISOString() },
@@ -1043,6 +1150,7 @@ export function demoProject() {
       ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
       // These reviewers are done: their last turn has ended.
       session('security423', 'Security review of PR #423', { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } }),
+      ...MERGE.filter((t) => t.sensitive).map((t) => session(`security${t.pr}`, `Security review of PR #${t.pr}`, { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } })),
       ...[423, 434, ...MERGE.map((t) => t.pr)].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high', work: { turnEdgeAt: now - 240e3, userAt: now - 3600e3 } })),
       session('demo5', 'DEMO-5: Search in orders', { branch: 'feature/demo-5-search' }),
       session('demo18', 'DEMO-18, DEMO-19 · Stock of products', { branch: 'feature/demo-18-demo-19-stock' }),
@@ -1068,6 +1176,7 @@ export function demoProject() {
     fromSpecialist: () => ({ 429: true }),
     security: () => ({
       ...olderReports().security,
+      ...mergeSecurity(),
       // The reviewer would merge this one; security still has an important point open.
       427: {
         pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), summary: 'Demo security report. A receipt can be opened by someone else.',

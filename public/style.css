@@ -24,6 +24,7 @@
   --green-bg: #d8eee3;
   --green-mark: #35805c;
   --red: #9c2b23;
+  --red-mark: #b03a30;
   --red-bg: #fbe0dc;
   --blue-bg: #d3e5f4;
   --blue-ink: #17242f;
@@ -59,6 +60,7 @@
     --green-bg: #b3dcc6;
     --green-mark: #8fd3b1;
     --red: #7a1c15;
+    --red-mark: #f4a79e;
     --red-bg: #f6c9c3;
     --blue-bg: #b5d3ea;
     --blue-mark: #b5d3ea;
@@ -171,6 +173,25 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 /* A switch whose question is open shows it, and is not on yet. */
 .switches button[aria-expanded="true"] { border-color: var(--amber-line); box-shadow: inset 0 0 0 1px var(--amber-line); }
 .switches button[aria-expanded="true"]::after { content: ' ▾'; }
+/* Auto-merge: one choice of three, with its line under it (AB-258). */
+.switches .three { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: .2rem; margin-top: .25rem; }
+/* Side by side, with the names over two lines in a narrow column; a word only breaks where it fits nowhere, and "Off"
+   is kept whole. Where the column has no room for the whole words side by side, the three stand below each other. */
+.switches .seg button { min-width: 0; padding: .15rem .35rem; text-align: center; overflow-wrap: break-word; }
+.switches .seg button:first-child { flex-shrink: 0; }
+/* Only where the board has its columns: there the width of one is given, so it can be asked for. */
+@media (min-width: 60.01rem) { .switches .three { justify-self: stretch; container-type: inline-size; } }
+@container (max-width: 11.3rem) {
+  .switches .seg { flex-direction: column; }
+  .switches .seg button:first-child { border-radius: 6px 6px 0 0; }
+  .switches .seg button:last-child { border-radius: 0 0 6px 6px; }
+  .switches .seg button + button { border-left: 0; border-top: 1px solid var(--line); }
+}
+.switches .auto-line { font-size: .82rem; }
+.ask-title { font-weight: 600; }
+.ask-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .75rem 1.5rem; margin: .75rem 0; }
+.ask-cols h4 { margin: 0 0 .3rem; }
+.ask-cols ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .25rem; align-content: start; }
 /* The question, and what the switches say, over the width of the board. The heads scroll away then, so they don't cover it. */
 .switch-says { display: grid; justify-items: start; gap: .5rem; margin-top: .75rem; }
 .switch-says .confirm { justify-self: stretch; }
@@ -257,6 +278,7 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .tag.open { background: var(--red-bg); color: var(--red); }
 .tag.later { background: transparent; border: 1px dashed var(--edge); }
 .tag.turn { background: transparent; border: 1px solid var(--edge); }
+.tag.elsewhere { background: transparent; border: 1px solid var(--edge); }
 .verdict-yes { background: var(--green-bg); color: var(--green); font-weight: 600; }
 .verdict-no { background: var(--red-bg); color: var(--red); font-weight: 600; }
 .state-prereview, .state-building, .tag.making { background: var(--blue-bg); color: var(--blue-ink); }
@@ -297,6 +319,7 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .card.slim .name { font-size: .93rem; }
 .card.slim .key { color: var(--link); }
 .slim-foot { font-size: .8rem; color: var(--soft); }
+.card .merge-order { font-size: .8rem; }
 .lane > details { min-width: 0; max-width: 100%; }
 /* What a closed epic still names. */
 .keep { list-style: none; flex: 0 0 100%; min-width: 0; margin: 0; padding: 0 .5rem .6rem 1.5rem; display: grid; gap: .3rem; font-size: .9rem; }
@@ -333,6 +356,9 @@ summary { cursor: pointer; }
 .finding summary { font-weight: 600; }
 .finding > :not(summary), .checked > :not(summary) { margin-top: .5rem; }
 .finding h4 { font-size: .87rem; color: var(--soft); font-weight: 600; }
+/* A point of the latest report that can be ticked: the box in front of it (AB-70). */
+.finds > li.pickable { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem; align-items: start; }
+.pickable > input { width: 1.1rem; height: 1.1rem; margin: .8rem 0 0; }
 .sev-important .sev, .sev.sev-important { background: var(--red-bg); color: var(--red); }
 .comment { display: flex; gap: .75rem; justify-content: space-between; align-items: start; background: var(--ground); border-radius: 6px; padding: .6rem .75rem; }
 pre { margin: 0; overflow-x: auto; background: var(--ground); border-radius: 6px; padding: .6rem .75rem; }
@@ -1088,33 +1114,6 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 @media (max-width: 760px) {
   .v-switch .seg { display: none; }
   .v-switch > .part-filter { display: flex; }
-}
-
-/* The comparison with the baselines, under the attacks (public/baselines-view.js). */
-.baselines { display: grid; gap: .6rem; min-width: 0; }
-.baselines header { display: flex; flex-wrap: wrap; gap: .2rem 1rem; align-items: baseline; justify-content: space-between; }
-.baselines h3 { margin: .4rem 0 0; font-size: 1rem; }
-.baselines p { margin: 0; }
-.baselines .tag { justify-self: start; }
-.baselines .since { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; font-size: .95rem; }
-.results-key { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; font-size: .87rem; color: var(--soft); }
-.results-key li { display: flex; gap: .4rem; align-items: baseline; }
-.gaps { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
-.gaps > li { display: grid; grid-template-columns: 8rem minmax(0, 6fr) minmax(0, 5fr); gap: .3rem 1.1rem; align-items: baseline; background: var(--paper); border-radius: 10px; padding: .7rem 1rem; }
-.gaps .what, .gaps .goes { display: grid; gap: .15rem; }
-.gaps .from { font-size: .87rem; color: var(--soft); }
-.gaps .goes { font-size: .95rem; }
-.bls { display: grid; gap: .5rem; }
-.bl { background: var(--paper); border-radius: 10px; padding: .7rem 1rem; }
-.bl > summary { cursor: pointer; }
-.bl > summary .tally { display: block; font-size: .87rem; color: var(--soft); }
-.baselines .bl.not-used { background: none; border: 1px dashed var(--edge); display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: baseline; }
-.items { list-style: none; padding: 0; margin: .5rem 0 0; }
-.items li { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) minmax(0, 14rem); gap: .7rem; align-items: baseline; padding: .3rem 0; border-top: 1px solid var(--line); font-size: .95rem; }
-.items .to { font-size: .87rem; color: var(--soft); text-align: right; }
-@media (max-width: 46rem) {
-  .gaps > li, .items li { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
-  .items .to { text-align: left; }
 }
 
 /* The screen Tests. */
