@@ -1,8 +1,12 @@
 // The bugs that were found after merging (AB-131). Every report, issue and finding here is invented.
 process.env.TZ = 'Europe/Amsterdam';
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { bugsFound } from '../src/bugs.mjs';
+import { board } from './board-on-fake.mjs';
+import { issue as fakeIssue } from './fake-gh.mjs';
 
 const now = new Date('2026-05-28T15:30').getTime();
 const issue = (number, labels = ['feedback', 'kind:bug'], more = {}) => ({ number, title: `FB-${number} · Report ${number}`, url: `https://example.test/${number}`, state: 'OPEN', stateReason: null, labels, body: '', createdAt: '2026-05-20T10:00:00Z', ...more });
@@ -133,4 +137,23 @@ test('nothing tested, a report that can’t be read and a dropped file that can�
   assert.deepEqual([unread.state, unread.unreadReports, unread.last.atLeast, unread.before.atLeast], ['counted', true, true, true]);
   assert.equal(found({ tests: tests({ n: 1, at: '2026-05-20T10:00:00Z', findings: null }) }).unreadReports, true);
   assert.equal(found({ tester: true, savedUnread: true }).unreadDropped, true);
+});
+
+test('the server hands the page the bugs: of the app only for a private repository, and of the tester, with a saved click it can’t read said', async (t) => {
+  const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const app = fakeIssue(7, { title: 'A report of the app', createdAt: at, labels: { nodes: [{ name: 'feedback' }, { name: 'kind:bug' }] } });
+  const prepare = async (dir) => {
+    const data = join(dir, 'data', 'p');
+    await mkdir(join(data, 'tests'), { recursive: true });
+    await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ createdAt: at, commit: 'a'.repeat(40), findings: [{ kind: 'bug', sure: true, status: 'open', title: 'Found by walking through', plain: 'Invented.', why: 'Invented.' }] }));
+    await mkdir(join(data, 'test-points'), { recursive: true });
+    await writeFile(join(data, 'test-points', '1.json'), '{"half');
+  };
+  for (const isPrivate of [true, false]) {
+    const b = await board(t, { start: { isPrivate, issues: [app] }, prepare });
+    const { bugs } = (await b.get('?refresh')).numbers;
+    assert.deepEqual([bugs.app, bugs.unreadDropped], [isPrivate ? 'yes' : 'public', true]);
+    assert.deepEqual(bugs.last.list.map((x) => x.from).sort(), isPrivate ? ['app', 'tester'] : ['tester']);
+    assert.equal(JSON.stringify(bugs).includes('A report of the app'), isPrivate);
+  }
 });

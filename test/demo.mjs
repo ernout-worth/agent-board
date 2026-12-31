@@ -14,7 +14,7 @@ import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, tit
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
-import { demoTeamData, demoTokens, demoTurns } from './demo-team.mjs';
+import { demoTeamData, demoTeamTests, demoTokens, demoTurns } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -756,7 +756,7 @@ function lanternProject() {
     },
     local: () => {
       const { reports, security } = data();
-      return { ...nothingLocal(), reports, security };
+      return { ...nothingLocal(), reports, security, tests: demoTeamTests({ commit: sha('e') }) };
     },
     rounds: () => data().byPr,
   };
