@@ -142,7 +142,7 @@ export async function applyRules(given) {
   // Before anything that goes by the column: a card that goes back to the coder is in Building at once (D90).
   const fixing = await autoFix(board.cards, { project, root, on: auto.fix.on && !old, fixes: local.fixes, attempts: invented?.attempts, ownTickets: invented?.ownTickets, blocked, failed, pause });
   // Which pull requests the lead advised to merge later (AB-206).
-  const circles = holdWaits(board.cards, local.waits);
+  const circles = holdWaits(board.cards, local.waits, board.closed);
   // Whether each may merge by itself, and why not (D76, D77).
   const merging = await readMerging(root, project.id, { ...(invented && { read: invented.merges }), sensitive: remembered });
   // Old data: what was known then of the checks on the main branch counts as not known (AB-249).

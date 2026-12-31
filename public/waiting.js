@@ -1,5 +1,5 @@
 // The rows of "Waiting for you", for Home and for the overview. Text in, text out: the project is the one the rows belong to.
-import { advisedMarkHtml, laterText, rowNameHtml, waitingBriefHtml, waitingChatHtml, waitingChoiceHtml, waitingReviewHtml } from './decision.js';
+import { advisedWhyText, advisedMarkHtml, laterText, rowNameHtml, waitingBriefHtml, waitingChatHtml, waitingChoiceHtml, waitingReviewHtml } from './decision.js';
 import { esc } from './markdown.js';
 import { ago, href, inlineMd, openFindings } from './shared.js';
 
@@ -45,7 +45,7 @@ export function laterHtml(rows, others, { fold = '', project = '', open = false 
 }
 
 /** Such a pull request as a short row on Board. `url` opens the ticket. */
-export const laterRowHtml = (c, url) => `<li><a href="${esc(url)}">${rowNameHtml(c)}</a><span>${advisedMarkHtml(c)}</span><span class="muted">${esc(c.advisedWait.reason)}</span></li>`;
+export const laterRowHtml = (c, url) => `<li><a href="${esc(url)}">${rowNameHtml(c)}</a><span>${advisedMarkHtml(c)}</span><span class="muted">${esc(advisedWhyText(c))}</span></li>`;
 
 /**
  * The list of what waits (`waitingOf(d)`), `max` rows of it. A choice of the lead and the row of the specs are never cut off: `max` counts the other rows.
