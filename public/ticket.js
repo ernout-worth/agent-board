@@ -2,7 +2,7 @@
 import { aboutHtml } from './about.js';
 import { answerParams, answerSaving, briefHtml, justAnswered } from './brief-view.js';
 import { epicLineHtml } from './board-view.js';
-import { MERGED_HERE, attemptText, advisedMarkHtml, advisedSinceText, approveButton, bundleOf, checksWaitText, conflictPickHtml, conflictUnknownHtml, explainHtml, flagWordsHtml, goesAlongText, justMerged, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, sentence, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
+import { MERGED_HERE, attemptText, advisedMarkHtml, advisedSinceText, approveButton, bundleOf, checksWaitText, conflictPickHtml, conflictUnknownHtml, explainHtml, flagWordsHtml, goesAlongText, justMerged, mergeOrderText, minorFoldHtml, openMarksHtml, openNoteHtml, reasonHtml, reviewQuestions, securityOlderHtml, securityPicksHtml, securityWaitOf, sentence, staysOpenText, ticketsText, tickedText, verdictHtml, verdictLineHtml, verdictOf, waitsLater, waitsLineHtml } from './decision.js';
 import { markHtml, starsHtml } from './marks.js';
 import { esc, markdown } from './markdown.js';
 import { focusNextRow, rowPlace, sayMerged } from './merged.js';
@@ -432,6 +432,7 @@ export function ticketHtml(current, d, r) {
       ${review ? '' : `<p>${issueHtml(card)}</p>`}
     </header>
     ${card.advisedWait ? `<p class="advised">${esc(sentence(card.advisedWait.reason))} ${card.advisedWait.id ? `<a href="${esc(href({ ...r, item: card.advisedWait.id }))}">Open ${esc(card.advisedWait.ref)}</a>. ` : ''}You can still merge or choose what to fix.${advisedSince(card)}</p>` : ''}
+    ${card.column !== 'done' && mergeOrderText(card) ? `<p class="merge-order">${esc(mergeOrderText(card))}</p>` : ''}
     ${checksWaitText(card) ? `<p class="checks-wait">${esc(checksWaitText(card))}</p>` : ''}
     ${autoLineHtml(card)}${ownLineHtml(card)}
     ${others ? `<p class="together">Together with ${others}. ${pr ? 'One pull request for all of them: what you choose here holds for every one.' : 'They are built in one pull request.'}</p>` : ''}`;

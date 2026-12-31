@@ -30,8 +30,8 @@ async function folder(t) {
 
 test('the reports are read whole, newest first, and a broken one gives one line', async (t) => {
   const dir = await folder(t);
-  await writeFile(join(dir, '1.json'), JSON.stringify(report({ createdAt: '2027-03-09T10:00:00Z', summary: 'Newest.' })));
-  await writeFile(join(dir, '2.json'), JSON.stringify(report({ createdAt: '2027-03-01T10:00:00Z', summary: 'Oldest.' })));
+  await writeFile(join(dir, '1.json'), JSON.stringify(report({ createdAt: '2026-03-09T10:00:00Z', summary: 'Newest.' })));
+  await writeFile(join(dir, '2.json'), JSON.stringify(report({ createdAt: '2026-03-01T10:00:00Z', summary: 'Oldest.' })));
   await writeFile(join(dir, '3.json'), '{ broken');
   const found = await readTests(dir);
   assert.deepEqual(found.reports.map((r) => [r.n, r.summary]), [[1, 'Newest.'], [2, 'Oldest.']]);
@@ -84,6 +84,12 @@ test('a field in the wrong form is left out, and nothing of a report is markup',
   // Not "no points" or "nothing": the board does not know.
   assert.equal(out.match(/in a form the board can’t read/g).length, 3);
   assert.doesNotMatch(out, /No points|Nothing is listed|No command was run/);
+});
+
+test('a point with a screenshot the board does not show says so, and one with a picture does not', () => {
+  const at = (screenshot) => html(page([{ ...report({ findings: [finding('bug', 'B', { sure: false, evidence: { screenshot } })] }), n: 1 }]));
+  assert.match(at('shots/a.gif'), /<h4>Proof<\/h4><p class="muted">There is a screenshot of a kind the board doesn’t show\.<\/p>/);
+  assert.doesNotMatch(at('shots/a.png'), /kind the board/);
 });
 
 test('every text of a report stays text', () => {

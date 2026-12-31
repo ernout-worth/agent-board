@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import './no-github.mjs';
 import { KIND_KEYS, TEST_KINDS } from '../public/kinds.js';
-import { testReportProblems } from '../src/test-reports.mjs';
+import { readTests, testReportProblems, testsOfPage } from '../src/test-reports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
@@ -67,6 +67,31 @@ test('the commit is the full commit, the date is a date', () => {
   for (const commit of ['0123456', 'g'.repeat(40), 'a'.repeat(41)]) one((r) => { r.commit = commit; }, /"commit" must be a full commit/);
   for (const at of ['yesterday', '2026-03-05', '2026-03-05T10:00:00', 20260305]) one((r) => { r.createdAt = at; }, /"createdAt" must be a date and time with a time zone/);
   one((r) => { r.createdAt = new Date(Date.now() + 3_600_000).toISOString(); }, /"createdAt" is in the future/);
+});
+
+test('a report with a wrong date or one in the future is named as not readable, and a good older one stays the latest', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'test-report-dates-'));
+  t.after(() => removeTempDir(dir));
+  const dates = ['2026-03-05T10:00:00Z', 'yesterday', '2026-03-06', new Date(Date.now() + 3_600_000).toISOString(), new Date(Date.now() + 60_000).toISOString()];
+  for (const [i, createdAt] of dates.entries()) await writeFile(join(dir, `${i + 1}.json`), JSON.stringify({ ...template, createdAt }));
+  const { reports, problems: said, next } = await readTests(dir);
+  // A clock that is a little ahead is let be.
+  assert.deepEqual(reports.map((r) => r.n), [5, 1]);
+  assert.equal(next, 6);
+  assert.deepEqual(said.toSorted(), [
+    'Test report 2.json is not readable: it has a "createdAt" that is not a date and time with a time zone',
+    'Test report 3.json is not readable: it has a "createdAt" that is not a date and time with a time zone',
+    'Test report 4.json is not readable: it has a "createdAt" in the future',
+  ]);
+});
+
+test('a screenshot of a kind the board does not show is refused, and a report that has one says so at the point', async () => {
+  await writeFile(join(folder, 'cart.gif'), 'gif');
+  one((r, f) => { f[1].evidence = { screenshot: 'cart.gif' }; }, /Finding 2: a screenshot must be a \.png, \.jpg, \.jpeg or \.webp picture/);
+  const shown = (screenshot) => testsOfPage({ project: { id: 'p' }, tests: { reports: [{ ...template, n: 3, findings: [{ ...template.findings[1], evidence: { screenshot } }] }], problems: [] } }).reports[0].findings[0];
+  assert.deepEqual([shown('cart.gif').shot, shown('cart.gif').shotUnshown], [null, true]);
+  assert.deepEqual([Boolean(shown('cart-390.png').shot), shown('cart-390.png').shotUnshown], [true, false]);
+  assert.equal(shown(undefined).shotUnshown, false);
 });
 
 test('a report is about a brief or about what the user asked, not both and not neither', () => {
