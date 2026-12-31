@@ -79,6 +79,7 @@ node team.mjs merged-seen <project> <PR number> [commit]   the lead handled what
 node team.mjs fix-sent <project> <PR number>
 node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
 node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
+node team.mjs wait <project> <PR number> step "<what has to happen first>"   the same, for a step of the user, until "off"
 node team.mjs wait <project> <PR number> off
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>
@@ -627,15 +628,21 @@ async function main() {
     const [id, number, ref, reason] = rest;
     const project = projectOf(id);
     const pr = Number(number);
-    if (!/^[1-9]\d*$/.test(number ?? '') || !ref) throw new Error('Use: node team.mjs wait <project> <PR number> <ticket> "<reason>", or wait <project> <PR number> off');
+    if (!/^[1-9]\d*$/.test(number ?? '') || !ref) throw new Error('Use: node team.mjs wait <project> <PR number> <ticket> "<reason>", wait <project> <PR number> step "<what has to happen first>", or wait <project> <PR number> off');
     if (ref === 'off') return console.log((await removeWait(here, project.id, pr)) ? `The board asks for PR #${pr} as usual again.` : `There is no advice to wait for PR #${pr}.`);
     if (rest.length > 4) throw new Error('Put the reason between quotes.');
     const { cards } = await readProject(project, here);
-    const target = findCard(cards, ref);
-    if (!target) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
-    const wait = waitFor({ cards, waits: (await readWaits(here, project.id)).waits, pr, target, reason });
+    const step = ref === 'step';
+    const target = step ? null : findCard(cards, ref);
+    if (!step && !target) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    const { waits } = await readWaits(here, project.id);
+    const wait = waitFor({ cards, waits, pr, target, step, reason });
     await writeWait(here, project.id, wait);
-    console.log(`On the board, PR #${pr} is advised to wait for ${wait.ticket}. It ends by itself when PR #${wait.on} is merged or closed.`);
+    const ends = wait.step ? `Take it away when that is done: node team.mjs wait ${project.id} ${pr} off` : `It ends by itself when ${wait.on ? `PR #${wait.on} is merged` : `${wait.ticket} is done`} or closed.`;
+    // One advice per pull request: what was there is gone, so it is said.
+    const had = waits[pr];
+    const replaced = had ? ` This takes the place of the advice to wait for ${had.step ? 'a step of yours' : had.ticket}: ${had.reason}` : '';
+    console.log(`On the board, PR #${pr} is advised to wait for ${wait.step ? 'a step of yours' : wait.ticket}. ${ends}${replaced}`);
   } else if (command === 'add-idea') {
     const project = projectOf(rest[0]);
     if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);
