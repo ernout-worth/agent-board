@@ -39,7 +39,7 @@ import { checkStories, storiesJob } from './src/prototype.mjs';
 import { partsFor } from './src/added-parts.mjs';
 import { reportTold } from './src/refused-reports.mjs';
 import { refusedReader } from './src/refused-watch.mjs';
-import { codeWatch, StuckLook, timeLimit, waitingReader, watchUntil } from './src/watch-guard.mjs';
+import { codeWatch, endOutright, guardedLooks, waitingReader, watchUntil } from './src/watch-guard.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
@@ -601,41 +601,42 @@ async function main() {
       told.set(project.id, new Set(lines));
     };
     // A look that never ends would keep every request to itself, and so would code from before a merge (AB-305).
-    const within = timeLimit();
-    const changed = await codeWatch(here);
-    let stuck = null; // the line of a look that did not end
+    const looks = guardedLooks();
     const look = async () => {
       const read = [];
       for (const project of watched) {
-        if (await within(`the pause of ${project.name}`, () => held(project))) continue;
+        // A pause that can't be read counts as a pause: nothing of the project is handed out.
+        const paused = () => looks.run(`the pause of ${project.name}`, () => held(project), true);
+        if (await paused()) continue;
         lines = [];
         const theirs = [];
         let what;
         for (const reader of readers) {
           if (typeof reader === 'string') what = reader;
-          // One that does not end is left out, so what the others find still comes through before `watch` ends.
-          else theirs.push(...(await within(`${what} of ${project.name}`, () => tried(project, reader)).catch((e) => { if (!(e instanceof StuckLook)) throw e; stuck = e.message; return []; })));
+          else theirs.push(...(await looks.run(`${what} of ${project.name}`, () => tried(project, reader), [])));
         }
         tell(project);
-        read.push({ project, theirs });
+        read.push({ project, theirs, paused });
       }
       // Looked at once more when all are read: a click on Pause while GitHub was being read counts, also for one read earlier.
       const found = [];
-      for (const { project, theirs } of read) if (theirs.length && !(await within(`the pause of ${project.name}`, () => held(project)))) found.push(...theirs);
+      for (const { theirs, paused } of read) if (theirs.length && !(await paused())) found.push(...theirs);
       // Play goes first, together with what waited.
-      for (const { project } of read) found.unshift(...(await within(`Play of ${project.name}`, () => play(project))));
+      for (const { project } of read) found.unshift(...(await looks.run(`Play of ${project.name}`, () => play(project), [])));
       return found;
     };
     try {
-      const { found, line } = await watchUntil({ look, changed: async () => stuck ?? (await changed()), pause: () => new Promise((r) => setTimeout(r, 2000)) });
+      const code = 'the code of the board';
+      const changed = await looks.run(code, () => codeWatch(here), async () => null);
+      const ends = async () => looks.stuck() ?? (await looks.run(code, changed, null)) ?? looks.stuck();
+      const { found, line } = await watchUntil({ look, changed: ends, pause: () => new Promise((r) => setTimeout(r, 2000)) });
       if (found) console.log(JSON.stringify(found, null, 2));
-      if (!stuck) return void (line && console.error(line));
-    } catch (e) {
-      if (!(e instanceof StuckLook)) throw e;
-      stuck = e.message;
+      if (!looks.stuck()) return void (line && console.error(line));
+      process.stderr.write(`${looks.stuck()}\n`, () => process.stdout.write('', endOutright));
+    } finally {
+      // The lead is woken when the program ends, so nothing left unfinished may keep it running after its last word.
+      setTimeout(endOutright, 5000).unref();
     }
-    // What never ends keeps the program alive, so it is ended here, when all is written.
-    process.stderr.write(`${stuck}\n`, () => process.stdout.write('', () => process.exit(1)));
   } else if (command === 'new') {
     const project = await startProject({ name: rest.join(' ') }, projects, here);
     await saveProjects(join(here, 'config.json'), put(project));

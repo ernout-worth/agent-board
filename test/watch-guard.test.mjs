@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { WAITS } from '../src/github-memory.mjs';
 import { clock } from '../src/github.mjs';
 import { CODE, markOf } from '../src/version.mjs';
-import { codeWatch, StuckLook, timeLimit, waitingReader, watchUntil } from '../src/watch-guard.mjs';
+import { codeWatch, guardedLooks, StuckLook, timeLimit, waitingReader, watchUntil } from '../src/watch-guard.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const project = { id: 'p', name: 'Invented' };
@@ -17,6 +17,19 @@ test('a look that never ends is named, one that ends in time is not', async () =
   assert.deepEqual(await within('the quick reader of Invented', async () => [1]), [1]);
   await assert.rejects(within('the silent reader of Invented', () => new Promise(() => {})), (e) => e instanceof StuckLook && /^watch: the look at the silent reader of Invented has not ended .*start it again\.$/.test(e.message));
   await assert.rejects(within('a reader', async () => { throw new Error('invented bug'); }), /invented bug/);
+});
+
+test('after a look that did not end the others get little time, and the first one stays named', async () => {
+  const looks = guardedLooks({ limit: 300, after: 20 });
+  const never = () => new Promise(() => {});
+  const slow = () => new Promise((r) => setTimeout(r, 100, 'slow'));
+  assert.equal(await looks.run('a slow one', slow, 'left out'), 'slow');
+  assert.equal(looks.stuck(), null);
+  assert.equal(await looks.run('the first reader', never, 'left out'), 'left out');
+  assert.equal(await looks.run('the second reader', never, 'left out'), 'left out');
+  assert.equal(await looks.run('a slow one', slow, 'left out'), 'left out');
+  assert.equal(await looks.run('a quick one', async () => 'quick', 'left out'), 'quick');
+  assert.match(looks.stuck(), /the look at the first reader has not ended/);
 });
 
 test('changed code ends the looking with a line, unchanged code does not', async (t) => {

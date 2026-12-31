@@ -32,6 +32,35 @@ export function timeLimit({ limit = LONGEST_LOOK } = {}) {
 }
 
 /**
+ * The looks of one `watch`. `run(what, work, otherwise)` gives what `work` gives, or `otherwise` when it does not end,
+ * and `stuck()` the line of the first one that did not. After it, each gets only `after`: `watch` is ending, and what
+ * can still be found quickly goes along.
+ */
+export function guardedLooks({ limit = LONGEST_LOOK, after = Math.min(10_000, limit / 4) } = {}) {
+  const long = timeLimit({ limit });
+  const short = timeLimit({ limit: after });
+  let line = null;
+  return {
+    stuck: () => line,
+    async run(what, work, otherwise) {
+      try {
+        return await (line ? short : long)(what, work);
+      } catch (e) {
+        if (!(e instanceof StuckLook)) throw e;
+        line ??= e.message;
+        return otherwise;
+      }
+    },
+  };
+}
+
+/**
+ * Ends the program outright. A file that never answers is read by a thread that `process.exit` waits for, so only this
+ * ends it.
+ */
+export const endOutright = () => process.kill(process.pid, 'SIGKILL');
+
+/**
  * Takes the mark of the code now, team.mjs with it, and gives a look: the line to end with when the files on disk give
  * another mark, else null. The disk is read no more often than `every`. A file that can't be read says nothing.
  */
