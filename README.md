@@ -1,10 +1,24 @@
 # Agent board
 
+Agent board is for building and maintaining larger software well with a team of agents, efficiently, and with as little chance of mistakes and risks as possible.
+
 A local board that shows what the agents are working on, per project, and the team that does the work. On GitHub the board only changes something when you click.
 
 ![The board, with invented tickets](docs/board.png)
 
 This version is based on [the original Agent board](https://github.com/eelvelt/agent-board), with thanks to its maker.
+
+## What is where
+
+| What | Where it stands | Who changes it | Example |
+|---|---|---|---|
+| The way of working | In the board, in `team/` | A pull request to the board | What a reviewer looks at |
+| The facts of a project | In the code of that project | A pull request in that project | How the app starts for a test |
+| Switches and choices | On your computer: `data/`, `config.json`, `team/settings.json` | Only you, with a click or a yes | Auto-merge, or a role that costs more |
+| Your own rules | On your computer: `team/my-rules.md` | You | "Start a reviewer without asking" |
+| The work itself | On your computer: `data/` | The team, and you approve it | A brief, a plan, a report |
+
+One exception: the addresses of a public project are a fact that stays on your computer, in `config.json`.
 
 ## Set it up with Claude
 
@@ -356,7 +370,7 @@ For a project that was on the board already, the architect makes one proposal fo
 
 Every change to the code has a unit test that fails without it, and the reviewer checks that. A project with screens in a browser tests them with Playwright, unless it already has another tool that works or Playwright can't do it.
 
-- **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `jobs` gives a large job of a role a setting of its own. The security specialist has three: `first` (the first `docs/security.md`), `threat-model` and `baselines`, all on the strongest model, which costs more. The rest of its work stays on the setting of the role. To change that back, change the model there, or take the job (or all of `jobs`) out: it then runs on the setting of the role. When the model can't be used, the job goes on with that setting too, and the lead says so. `mute` lists the roles that don't write down their reasoning, or `all`. A change counts from the next session that starts.
+- **Models and effort** are in `team/settings.json`, per role. `hard` is the setting for difficult tickets. `jobs` gives a large job of a role a setting of its own. The security specialist has three: `first` (the first `docs/security.md`), `threat-model` and `baselines`, all on the strongest model, which costs more. The rest of its work stays on the setting of the role. To change that back, change the model there, or take the job (or all of `jobs`) out: it then runs on the setting of the role. When the model can't be used, the job goes on with that setting too, and the lead says so. A change counts from the next session that starts.
 - **Rules for everyone** are in `team/rules.md`: local by default, no AI as co-author, the repository's own rules first. Put your own in `team/my-rules.md`; they win.
 - **Formats** for briefs, tickets and reports are in `team/templates/`.
 - **Lines in every ticket.** `**Sensitive:** yes` means in every project that the board doesn't merge the ticket by itself; a security review follows only with a security specialist. `**Large:** yes` is for very many files: the board doesn't merge it by itself either, and it is built alone, but it asks for no security review. The old line `**Sensitive:** yes, touches many files` counts as large and not as sensitive. The board shows "Sensitive" and "Large" after the number of a ticket, and the open ticket gives the reason. `**Touches:**` names the files and folders the ticket changes or creates.

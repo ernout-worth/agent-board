@@ -200,11 +200,9 @@ For the architect, the reviewer and sometimes the designer, Claude asks you in t
 
 ## Watch an agent think
 
-Every agent, from coder to architect, has its own session under the lead's session in the list on the left. Open it to read along. The agent writes down how it understands the task, what it chooses and why.
+Every agent, from coder to architect, has its own session under the lead's session in the list on the left. Open it to read along.
 
-Do you want to see its thinking too? Open the menu in the title bar of that session and choose **Transcript view**, then the view with thinking. The agents try to set this themselves, but that only works while their session is open on your screen. You can choose a default for new sessions in the app's Settings.
-
-Too much text? Tell the lead who to mute: "Mute the coders", "Mute everyone" or "Mute this one". A muted agent stays in the list and still reports and asks questions. It only stops writing down its reasoning, which also costs less. "Unmute" turns it back on.
+Do you want to see its thinking too? Open the menu in the title bar of that session and choose **Transcript view**, then the view with thinking. The lead tries to set this for an agent it starts, but that only works while that session is open on your screen. You can choose a default for new sessions in the app's Settings.
 
 ## Decide
 
