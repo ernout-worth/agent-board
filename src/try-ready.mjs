@@ -1,12 +1,16 @@
 // What the user can try after an epic (AB-262): where they try it, and what the lead put ready there. What is ready is on
 // this computer only, in data/<project>/ready/<brief>.json. It names an account and where its password is kept, and it
-// has no field for a password. Nothing here prints what it was given: every message names a thing by its place in the list.
+// has no field for a password; one typed in a text field can't be recognised for sure. Nothing here prints what it was given: every message names a thing by its place in the list.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { thingName, triesOf } from './test-reports.mjs';
 import { readJsonDir, saveJson } from './store.mjs';
 
 export const HERE = 'this computer';
+/** A password typed in a text field can't be told apart for sure, so "keptIn" is kept short and the command says this. */
+export const KEPT_IN = '"keptIn" is the name of the place where the password is kept, never the password itself';
+export const KEPT_MAX = 120;
+export const NO_FILL = 'There is no command yet that fills this environment ("- fill:" in docs/testing.md): propose a ticket for it in this project.';
 const HEADING = 'Try it yourself';
 const PLACE_FIELDS = ['where', 'fill', 'start', 'address'];
 const BRIEF = /^[^\\/.][^\\/]*$/;
@@ -43,7 +47,8 @@ function onThisComputer(text) {
 
 /**
  * Where the user tries, from the text of docs/testing.md: null when it is not said, { wrong } with what is wrong with it,
- * or the place: { where: <environment>, fill: <command or button, or null> } or { where: 'this computer', start, address }.
+ * or the place: { where: <environment>, fill } or { where: 'this computer', start, address }. `fill` is the command or
+ * button; without one it is null and `note` says so, for the lead.
  */
 export function tryPlaceOf(text) {
   const lines = placeLines(text);
@@ -59,7 +64,7 @@ export function tryPlaceOf(text) {
   if (!where) return wrong('needs "- where:" with the name of an environment, or "this computer"');
   if (where.toLowerCase() !== HERE) {
     if (start || address) return wrong('names an environment and also how to start on this computer: keep one of the two');
-    return { where, fill: fill ?? null };
+    return fill ? { where, fill } : { where, fill: null, note: NO_FILL };
   }
   if (fill) return wrong('names this computer and also "- fill:", which is for an environment: keep one of the two');
   if (!start || !address) return wrong('needs "- start:" and "- address:" for this computer');
@@ -90,7 +95,8 @@ function thingOf(given, where, known, problems) {
   if (!known.has(given.id)) problems.push(`${where}"id" is not a thing in the newest report about this brief`);
   const texts = given.ready ? ['account', 'keptIn', 'data'] : ['waitsFor'];
   for (const k of texts) if (given[k] != null && !filled(given[k])) problems.push(`${where}"${k}" must be a text or null`);
-  if (given.ready && (given.account == null) !== (given.keptIn == null)) problems.push(`${where}an account needs "keptIn", where its password is kept, and "keptIn" needs an account`);
+  if (given.ready && typeof given.keptIn === 'string' && given.keptIn.length > KEPT_MAX) problems.push(`${where}"keptIn" is longer than ${KEPT_MAX} characters. ${KEPT_IN}`);
+  if (given.ready && (given.account == null) !== (given.keptIn == null)) problems.push(`${where}an account needs "keptIn" and "keptIn" needs an account. ${KEPT_IN}`);
   if (!given.ready && !filled(given.waitsFor)) problems.push(`${where}"waitsFor" is missing`);
   if (!given.ready && given.ticket != null && !(typeof given.ticket === 'string' && TICKET.test(given.ticket))) problems.push(`${where}"ticket" must be the key of a ticket, such as D2XY-12, or null`);
   if (problems.length > before) return null;

@@ -12,8 +12,6 @@ const PROOF = ['error', 'test', 'screenshot'];
 const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/;
 const CLOCK_SLACK = 5 * 60_000;
 const PICTURE = /\.(png|jpe?g|webp)$/i;
-// A report about a brief from before this moment has no list of things to try, and needs none.
-const TRY_SINCE = Date.parse('2026-12-31T00:00:00Z');
 const TRY_FIELDS = ['id', 'title', 'line', 'at', 'steps', 'see', 'account', 'data'];
 const CHANGED_FIELDS = ['name', 'tickets', 'what'];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -140,9 +138,8 @@ export const triesOf = (report) => (Array.isArray(report?.try) ? report.try.filt
 export const thingName = (brief, id) => `${brief ?? 'main'}/${id}`;
 
 /** What is wrong with `try`: what the user can try after this report. */
-function tryProblems(report) {
-  const { brief } = report;
-  if (report.try == null) return brief != null && !(Date.parse(report.createdAt) < TRY_SINCE) ? ['"try" is missing: a report about a brief has the list, empty if there is nothing on a screen ("note" says why)'] : [];
+function tryProblems(report, handingIn) {
+  if (report.try == null) return handingIn && report.brief != null ? ['"try" is missing: a report about a brief has the list, empty if there is nothing on a screen ("note" says why)'] : [];
   if (!Array.isArray(report.try)) return ['"try" must be a list'];
   const p = report.try.length > 5 ? [`"try" has ${report.try.length} things; give at most five`] : [];
   const ids = new Set();
@@ -183,8 +180,12 @@ function changedProblems(report, earlier) {
   return p;
 }
 
-/** What is wrong with a test report, one line per mistake. `boardPort` is the port of the real board, `folder` holds the report's screenshots, `earlier` the other reports. */
-export function testReportProblems(report, { boardPort = 4317, folder, earlier = [] }) {
+/**
+ * What is wrong with a test report, one line per mistake. `boardPort` is the port of the real board, `folder` holds the report's screenshots, `earlier` the other reports.
+ * `handingIn` is true when the tester hands the report in, and false for one that already lies there: that one may be from
+ * before the list `try`, so its absence is nothing wrong then.
+ */
+export function testReportProblems(report, { boardPort = 4317, folder, earlier = [], handingIn = true }) {
   if (!isObject(report)) return ['The report is not a JSON object'];
   const p = [];
   const text = (o, k, where = '') => {
@@ -206,7 +207,7 @@ export function testReportProblems(report, { boardPort = 4317, folder, earlier =
   if (report.brief != null && report.asked != null) p.push('The report has both "brief" and "asked": fill in one and set the other to null');
   if (report.brief == null && report.asked == null) p.push('The report needs "brief" or "asked": what was tested');
 
-  p.push(...tryProblems(report), ...changedProblems(report, earlier));
+  p.push(...tryProblems(report, handingIn), ...changedProblems(report, earlier));
 
   if (!Array.isArray(report.runs)) p.push('"runs" must be a list, empty if no command was run');
   else {
