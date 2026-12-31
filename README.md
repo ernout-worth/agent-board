@@ -1,6 +1,6 @@
 # Agent board
 
-Agent board is for building and maintaining larger software well with a team of agents, efficiently, and with as little chance of mistakes and risks as possible.
+The agent board is for building and maintaining larger software well with a team of agents, efficiently, and with as little chance of mistakes and risks as possible.
 
 A local board that shows what the agents are working on, per project, and the team that does the work. On GitHub the board only changes something when you click.
 
