@@ -88,7 +88,11 @@ function refusal(s, branch, builders) {
 
 /** Why the report is not right, as `no` gives it, or null: the same check as `check-report`. */
 function wrong(report, pr, { security, parts, now }) {
-  if (report && typeof report === 'object' && report.headSha !== pr.headSha) return no('it is about an older commit', 'older-commit');
+  if (report && typeof report === 'object' && report.headSha !== pr.headSha) {
+    // Only a full name of another commit is what is left between two rounds. Anything else the reviewer has to correct.
+    const other = typeof report.headSha === 'string' && COMMIT.test(report.headSha) && report.headSha.toLowerCase() !== pr.headSha.toLowerCase();
+    return other ? no('it is about an older commit', 'older-commit') : no('"headSha" is not the full commit of the pull request, as GitHub writes it');
+  }
   if (!security && parts === null) return no('the map could not be read, so it can’t be checked', 'board');
   let problems;
   try {

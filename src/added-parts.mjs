@@ -9,10 +9,11 @@ export const changesMap = (paths) => paths.some((p) => p === MAIN_FILE || (p.sta
 const namesOf = (text) => parseMap(text).parts.filter((p) => !p.outside).map((p) => p.name);
 
 /**
- * The names that `reviewed`, the text of the map at the reviewed commit, has and `main`, that of the main branch, has not.
- * Both are the whole map, with its pieces.
+ * The names that `reviewed`, the text of the map at the reviewed commit, has and `before` has not. `before` is the map
+ * the branch started from (the merge base): against the main branch as it is now, a part that main renamed or removed
+ * meanwhile would count as added. Both are the whole map, with its pieces.
  */
-export function addedParts(main, reviewed) {
-  const had = new Set(namesOf(main));
+export function addedParts(before, reviewed) {
+  const had = new Set(namesOf(before));
   return [...new Set(namesOf(reviewed))].filter((name) => !had.has(name));
 }

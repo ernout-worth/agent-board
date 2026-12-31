@@ -4,81 +4,110 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { quoted, refusedReports, WAIT } from '../src/refused-reports.mjs';
+import { quoted, refusedReports, reportTold, WAIT } from '../src/refused-reports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const HEAD = 'a'.repeat(40);
 const work = (more = {}) => ({ state: 'stopped', why: 'it is not complete: part must be one of the parts of the map', kind: 'report', session: 'local_r', at: 1000, ...more });
 const card = (more = {}) => ({ key: 'A-1', pr: { number: 5, state: 'OPEN', headSha: HEAD }, reviewerWork: work(), ...more });
 
-/** A board's folder of its own. `look` asks at `now` what is due for these cards. */
+/** A board's folder of its own. `look` asks at `now` what is due; `told` is the lead running `after` for each. */
 async function world(t) {
   const root = await mkdtemp(join(tmpdir(), 'refused-'));
   t.after(() => removeTempDir(root));
   const look = (now, cards = [card()], more = {}) => refusedReports({ root, id: 'p', cards, now, ...more });
-  return { root, look, file: join(root, 'data', 'p', 'refused-reports.json') };
+  const told = async (notices) => {
+    for (const { after } of notices) {
+      const [, key, mark] = /^node team\.mjs report-told p (\S+) (\S+)$/.exec(after);
+      await reportTold({ root, id: 'p', key, mark });
+    }
+    return notices;
+  };
+  /** A look after which the lead got what came. */
+  const hear = async (...args) => told(await look(...args));
+  return { root, look, hear, told, file: join(root, 'data', 'p', 'refused-reports.json') };
 }
 
-test('a report that is refused for two minutes gives one notice, not sooner and not twice', async (t) => {
-  const { look } = await world(t);
+test('a report that is refused for two minutes gives a notice, not sooner', async (t) => {
+  const { look, told } = await world(t);
   assert.deepEqual(await look(0), []);
   assert.deepEqual(await look(WAIT - 1), []);
-  const [notice, ...rest] = await look(WAIT);
+  const notices = await look(WAIT);
+  const [notice, ...rest] = notices;
   assert.deepEqual(rest, []);
   assert.deepEqual([notice.kind, notice.project, notice.pr, notice.tickets, notice.session], ['report-refused', 'p', 5, ['A-1'], 'local_r']);
   assert.equal(notice.reason, '"it is not complete: part must be one of the parts of the map"');
-  assert.match(notice.message, /report of the reviewer on PR #5 \(A-1\)\. Ask the session local_r of the reviewer to correct exactly this in its report, and nothing else in it\./);
+  assert.match(notice.message, /report of the reviewer on PR #5 \(A-1\)\. Ask the session local_r of the reviewer to correct exactly this in its report, and nothing else in it\. Where `check-report` lists more mistakes, those too\./);
   assert.ok(notice.message.endsWith(notice.reason));
+  await told(notices);
   assert.deepEqual(await look(WAIT + 1), []);
   assert.deepEqual(await look(10 * WAIT), []);
 });
 
-test('another reason, and a report that changed, come again after their own two minutes', async (t) => {
-  const { look } = await world(t);
+test('a notice the lead did not get comes again, until it says it has it', async (t) => {
+  const { root, look, told } = await world(t);
   await look(0);
-  assert.equal((await look(WAIT)).length, 1);
+  const first = await look(WAIT);
+  assert.equal(first.length, 1);
+  // Dropped by a pause, a stopped `watch` or a reader that threw: nothing was confirmed.
+  assert.deepEqual(await look(WAIT + 1), first);
+  assert.deepEqual(await look(10 * WAIT), first);
+  await told(first);
+  await told(first);
+  assert.deepEqual(await look(20 * WAIT), []);
+  for (const [key, mark] of [['../x', first[0].after.split(' ').at(-1)], ['5-review', 'constructor'], ['__proto__', '0'.repeat(16)]]) {
+    await assert.rejects(reportTold({ root, id: 'p', key, mark }), /Use what the notice gave/);
+  }
+});
+
+test('another reason, and a report that changed, come again after their own two minutes', async (t) => {
+  const { look, hear } = await world(t);
+  await look(0);
+  assert.equal((await hear(WAIT)).length, 1);
   for (const more of [{ why: 'its date is in the future' }, { at: 2000 }, { session: 'local_s' }]) {
     const cards = [card({ reviewerWork: work(more) })];
     const from = 10 * WAIT;
     assert.deepEqual(await look(from, cards), [], JSON.stringify(more));
-    assert.equal((await look(from + WAIT, cards)).length, 1, JSON.stringify(more));
+    assert.equal((await hear(from + WAIT, cards)).length, 1, JSON.stringify(more));
   }
-  // And the first one again was said already.
+  // And the first one again, the lead has already.
   await look(20 * WAIT);
   assert.deepEqual(await look(30 * WAIT), []);
 });
 
 test('the two minutes are those of one reason, and start again after anything else', async (t) => {
   const { look } = await world(t);
-  await look(0);
-  const other = [card({ reviewerWork: work({ at: 2000 }) })];
-  assert.deepEqual(await look(WAIT, other), []);
-  for (const gap of [{ state: 'working', since: 0 }, work({ kind: 'changing' }), undefined]) {
-    await look(2 * WAIT, other);
-    await look(3 * WAIT - 1, [card({ reviewerWork: gap })]);
-    assert.deepEqual(await look(10 * WAIT, other.map((c) => ({ ...c, reviewerWork: work({ at: 3000 }) }))), []);
-    assert.deepEqual(await look(10 * WAIT + 1, [card({ reviewerWork: gap })]), []);
-    assert.deepEqual(await look(20 * WAIT, other.map((c) => ({ ...c, reviewerWork: work({ at: 3000 }) }))), [], JSON.stringify(gap));
-    await look(20 * WAIT, [card({ reviewerWork: undefined, report: { headSha: HEAD } })]);
+  const at = (n) => [card({ reviewerWork: work({ at: n }) })];
+  await look(0, at(2000));
+  assert.deepEqual(await look(WAIT, at(3000)), []);
+  for (const [i, gap] of [{ state: 'working', since: 0 }, work({ kind: 'changing' }), undefined].entries()) {
+    const from = (10 + 10 * i) * WAIT;
+    await look(from, at(4000));
+    await look(from + 1, [card({ reviewerWork: gap })]);
+    assert.deepEqual(await look(from + WAIT, at(4000)), [], JSON.stringify(gap));
   }
 });
 
-test('a report that is taken after all ends it', async (t) => {
-  const { look, file } = await world(t);
+test('the reviewer at work again does not bring back what the lead has, and a report that was taken gives nothing', async (t) => {
+  const { look, hear } = await world(t);
   await look(0);
-  await look(WAIT);
-  await look(2 * WAIT, [card({ reviewerWork: undefined, report: { headSha: HEAD } })]);
-  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), {});
-  // The same refusal afterwards is a new one.
-  await look(3 * WAIT);
-  assert.equal((await look(4 * WAIT)).length, 1);
+  assert.equal((await hear(WAIT)).length, 1);
+  // The board has a report of the newest commit, so the card says nothing while the reviewer works.
+  for (let round = 1; round < 4; round++) {
+    await look(10 * round * WAIT, [card({ reviewerWork: undefined, report: { headSha: HEAD } })]);
+    await look(10 * round * WAIT + 1);
+    assert.deepEqual(await look(10 * round * WAIT + 1 + WAIT), []);
+  }
+  // Taken while the notice still waits: nothing lies refused.
+  const other = [card({ reviewerWork: work({ at: 5000 }) })];
+  await look(100 * WAIT, other);
+  assert.deepEqual(await look(200 * WAIT, [card({ reviewerWork: undefined, report: { headSha: HEAD } })]), []);
 });
 
-test('after a restart what was said stays said: it is in a file', async (t) => {
-  const { look, file } = await world(t);
+test('after a restart what the lead has stays so: it is in a file', async (t) => {
+  const { look, hear, file } = await world(t);
   await look(0);
-  assert.equal((await look(WAIT)).length, 1);
-  assert.match(await readFile(file, 'utf8'), /local_r/);
+  assert.equal((await hear(WAIT)).length, 1);
   // Every look reads the file anew, so this is what a new `watch` does.
   assert.deepEqual(await look(10 * WAIT), []);
   await writeFile(file, 'not json');
@@ -90,15 +119,15 @@ test('after a restart what was said stays said: it is in a file', async (t) => {
 });
 
 test('a report that lay refused for two minutes already comes at the first look, and once', async (t) => {
-  const { look } = await world(t);
+  const { look, hear } = await world(t);
   const lying = [card({ reviewerWork: work({ at: 1000, stoppedAt: 2000 }) })];
   // The later of the two counts: written, and the session stopped.
   assert.deepEqual(await look(2000 + WAIT - 1, lying), []);
-  assert.equal((await look(2000 + WAIT, lying)).length, 1);
+  assert.equal((await hear(2000 + WAIT, lying)).length, 1);
   assert.deepEqual(await look(2000 + 3 * WAIT, lying), []);
   const written = [card({ reviewerWork: work({ at: 9000, stoppedAt: 3000 }) })];
   assert.deepEqual(await look(9000 + WAIT - 1, written), []);
-  assert.equal((await look(9000 + WAIT, written)).length, 1);
+  assert.equal((await hear(9000 + WAIT, written)).length, 1);
 });
 
 test('what stands on the board’s side counts from when it was seen, and so does a report without its times', async (t) => {

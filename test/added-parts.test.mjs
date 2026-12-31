@@ -6,7 +6,7 @@ import { joinMap } from '../src/map-files.mjs';
 
 const map = (...names) => `# Parts\n\n${names.map((n) => `## ${n}\nDoes its work.\n- place: middle\n`).join('\n')}`;
 
-test('only what the reviewed map has and the main one has not is added', () => {
+test('only what the reviewed map has and the one the branch started from has not is added', () => {
   assert.deepEqual(addedParts(map('Shop'), map('Shop', 'Gifts', 'Vouchers')), ['Gifts', 'Vouchers']);
   assert.deepEqual(addedParts(map('Shop'), map('Shop')), []);
   // Gone or renamed adds nothing but the new name.

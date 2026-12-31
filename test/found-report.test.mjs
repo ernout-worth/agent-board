@@ -675,3 +675,15 @@ test('a session that can’t give a report is that kind of refusal, once it wrot
   assert.equal((await w.read()).card.reviewerWork.kind, 'earlier-file');
 });
 
+test('only the full name of another commit is silent: any other mistake in headSha is the reviewer’s to correct', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  const kindOf = async (headSha) => {
+    await w.put('r', report({ headSha }));
+    return (await w.read()).card.reviewerWork.kind;
+  };
+  assert.equal(await kindOf(OLD), 'older-commit');
+  assert.equal(await kindOf(OLD.toUpperCase()), 'older-commit');
+  for (const wrong of [HEAD.slice(0, 7), undefined, HEAD.toUpperCase(), `${HEAD} `, 'latest', [OLD]]) assert.equal(await kindOf(wrong), 'report', String(wrong));
+});
+
