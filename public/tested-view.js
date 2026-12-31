@@ -38,11 +38,11 @@ export function testedHtml(d, tested, { folds = {}, at = '' } = {}) {
   if (tested.state === 'unknown') return `<div class="tested">${head}<p class="muted">${tested.asking ? 'The board is still comparing the tested code with this build.' : 'The board could not tell whether a tested commit is in this build.'}</p></div>`;
   if (tested.state === 'later') return `<div class="tested">${head}</div>`;
   const { report, after, earlier, loose, more, total, bugs, found, noPoints, unread } = tested;
-  const count = total ? `${tested.tested} of the ${many(total, 'ticket')} in the tested code · ` : '';
+  const count = total && tested.tested != null ? `${tested.tested} of the ${many(total, 'ticket')} in the tested code · ` : '';
   const lines = [
     after.length ? listHtml(d, 'Merged after that test:', after, `tested/${at}/after`, folds, more ? 'And more: not all of it was read.' : '') : '',
     !earlier ? '' : after.length ? `<p>and ${earlier} more that came with earlier builds</p>` : `<p>${many(earlier, 'ticket')} that came with earlier builds ${earlier === 1 ? 'was' : 'were'} merged after that test.</p>`,
-    loose ? `<p>${many(loose, 'change')} without a ticket ${loose === 1 ? 'was' : 'were'} merged after that test.</p>` : '',
+    loose ? `<p>${more ? 'At least ' : ''}${many(loose, 'change')} without a ticket ${loose === 1 ? 'was' : 'were'} merged after that test.</p>` : '',
     more && !after.length ? '<p>More was merged after that test than the board read.</p>' : '',
     bugs.length ? listHtml(d, `${many(bugs.length, 'sure bug')} of that test, ticket still open:`, bugs, `tested/${at}/bugs`, folds) : '',
     // Without a ticket to name, the number stays: it says what the test found, also once that is repaired.
@@ -60,7 +60,9 @@ function buildLine(d, b, ui) {
   if (b.state === 'unknown') return `<li>${env} <span>${markHtml('later', 'Not known')} ${b.asking ? 'The board is still comparing.' : 'The board could not compare the tested code with the latest build.'}${open}</span></li>`;
   const merged = `merged ${esc(ui.ago(b.at))}`;
   const were = (n) => (n === 1 ? 'was' : 'were');
-  const later = b.after
+  const later = b.after === null
+    ? ' More was merged after this test than the board read.'
+    : b.after
     ? ` ${many(b.after, 'ticket')} in that build ${were(b.after)} merged after this test${b.earlier ? `, and ${b.earlier} more that came with earlier builds` : ''}.`
     : b.earlier ? ` ${many(b.earlier, 'ticket')} that came with earlier builds ${were(b.earlier)} merged after this test.` : '';
   return `<li>${env} <span>${b.state === 'in' ? markHtml('holds', 'In the latest build') : markHtml('later', 'Not in the latest build')} ${merged}.${later}${open}</span></li>`;
@@ -68,6 +70,7 @@ function buildLine(d, b, ui) {
 
 /** "In a build?" in the head of the latest report. */
 export function inBuildHtml(d, report, ui) {
+  if (d.tests.buildsUnread) return `<div class="in-build"><h3>In a build?</h3><p>${markHtml('later', 'Not known')} Releases could not be read, so the board does not know whether this code is in a build.</p></div>`;
   if (!report.builds?.length) return '';
   return `<div class="in-build"><h3>In a build?</h3><ul class="plain">${report.builds.map((b) => buildLine(d, b, ui)).join('')}</ul><p class="muted">${COMPARES}</p></div>`;
 }

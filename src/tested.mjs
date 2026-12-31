@@ -55,11 +55,15 @@ function sureBugs(report, links, ticketOf) {
   return { bugs, found };
 }
 
+/** The tickets that came with this build. A build that went back has none of its own: what it holds came with others. */
+const ownTickets = (row) => (row.status === 'behind' ? null : numbersOf(row));
+
 /**
  * Was a build tested: by the newest report whose commit is in it. `build` is { built, tickets } (`tickets`: their numbers,
  * null when the board does not know them; `cut`: not all of it was read), `reports` newest first as the page gets them.
  * Gives { state: 'holds' | 'partly' | 'later' | 'unknown' }, and with a report also `report`, `after`, `earlier`, `loose`, `more`,
  * `tested`, `total`, `bugs`, `found`, `noPoints` (they cannot be read) and `unread` (some report cannot). 'later': no report. 'unknown' with `asking`: the comparison is not there yet.
+ * `tested` and `earlier` are numbers only when everything they count was read.
  */
 export function testedOf(build, reports, { compare, at, ticketOf = () => null, links = [], unread = false }) {
   let unplaced = unread || reports.length > REPORTS;
@@ -82,10 +86,11 @@ export function testedOf(build, reports, { compare, at, ticketOf = () => null, l
     return {
       state: tickets.length || loose || more ? 'partly' : 'holds',
       report: { n: report.n, at: report.at },
-      ...split(tickets, build.tickets, build.cut),
+      // With commits after the test missing, nobody knows which tickets of the build are among them: all that were read are named.
+      ...split(tickets, more ? null : build.tickets, build.cut),
       loose,
       more,
-      tested: build.tickets && build.tickets.filter((n) => !later.has(n)).length,
+      tested: more || build.cut || !build.tickets ? null : build.tickets.filter((n) => !later.has(n)).length,
       total: build.tickets?.length ?? null,
       ...sureBugs(report, links, ticketOf),
       // What the board could not read may change what this says.
@@ -105,7 +110,9 @@ export function buildsOf(report, rel, { compare, at }) {
     const about = { env: env.name, built: build.built, commit: build.commit, at: build.at };
     if (!got) return { ...about, state: 'unknown', asking: got === undefined };
     if (!contains(got)) return { ...about, state: 'out' };
-    const { after, earlier } = split(at(got.shas).tickets, numbersOf(build), build.more);
+    // Cut off: any number would be too low.
+    if (got.total > got.shas.length) return { ...about, state: 'in', after: null, earlier: null };
+    const { after, earlier } = split(at(got.shas).tickets, ownTickets(build), build.more);
     return { ...about, state: 'in', after: after.length, earlier };
   });
 }
@@ -114,10 +121,13 @@ const numbersOf = (row) => (row.withLines ? [...row.withLines, ...row.withoutLin
 
 /**
  * The releases and the tests for the page, joined: every build row gets `tested`, every report `builds`. Without releases,
- * or without the document about them, nothing is said about a build.
+ * or without the document about them, nothing is said about a build. When the releases could not be read, Tests gets
+ * `buildsUnread`, so that it can say so.
  */
 export function joinTested({ releases, tests, compare, cards, prs, issues, links = [] }) {
-  if (!releases?.environments?.some((e) => e.path)) return { releases, tests };
+  if (!releases?.environments?.some((e) => e.path)) {
+    return { releases, tests: releases?.error && !releases.environments?.length ? { ...tests, buildsUnread: true } : tests };
+  }
   const at = ticketsAt({ cards, prs });
   // null: no ticket the board knows. Without a `card`: a closed one.
   const ticketOf = (number) => {
@@ -133,7 +143,7 @@ export function joinTested({ releases, tests, compare, cards, prs, issues, links
       ...releases,
       environments: releases.environments.map((env) => ({
         ...env,
-        rows: env.rows.map((row) => (row.kind === 'build' ? { ...row, tested: testedOf({ built: row.built, tickets: numbersOf(row), cut: row.more }, tests.reports, deps) } : row)),
+        rows: env.rows.map((row) => (row.kind === 'build' ? { ...row, tested: testedOf({ built: row.built, tickets: ownTickets(row), cut: row.more }, tests.reports, deps) } : row)),
       })),
     },
     tests: { ...tests, reports: tests.reports.map((r, i) => (i < REPORTS ? { ...r, builds: buildsOf(r, releases, deps) } : r)) },
@@ -142,11 +152,14 @@ export function joinTested({ releases, tests, compare, cards, prs, issues, links
 
 /**
  * The comparisons for a page, without making it wait: what is not known yet is asked in the background and is there at the
- * next look. An answer never changes and is kept in memory. A failed one is asked again after `retry`.
+ * next look. An answer never changes and is kept in memory. A failed one is asked again after `retry`,
+ * after the second failure ten times as long, and from the third on sixty times: a commit GitHub does not have would
+ * otherwise be asked for without end.
  * `read(repo, from, to, account)` asks GitHub. Gives `(repo, account) => (from, to)`.
  */
 export function compareStore(read, { retry = 60_000, keep = 2000, atOnce = 4, now = Date.now } = {}) {
-  const known = new Map(); // key -> { got } or { failed: when }
+  const known = new Map(); // key -> { got } or { failed: when, times }
+  const waits = [retry, 10 * retry, 60 * retry];
   const asking = new Set();
   const waiting = [];
   let running = 0;
@@ -155,7 +168,7 @@ export function compareStore(read, { retry = 60_000, keep = 2000, atOnce = 4, no
       const { key, ask } = waiting.shift();
       running++;
       ask()
-        .then((got) => ({ got }), () => ({ failed: now() }))
+        .then((got) => ({ got }), () => ({ failed: now(), times: (known.get(key)?.times ?? 0) + 1 }))
         .then((entry) => {
           if (known.size >= keep) known.delete(known.keys().next().value);
           known.set(key, entry);
@@ -169,7 +182,7 @@ export function compareStore(read, { retry = 60_000, keep = 2000, atOnce = 4, no
     const key = `${repo}|${from}|${to}`.toLowerCase();
     const found = known.get(key);
     if (found?.got) return found.got;
-    if (found && now() - found.failed < retry) return null;
+    if (found && now() - found.failed < waits[Math.min(found.times, waits.length) - 1]) return null;
     if (!asking.has(key)) {
       asking.add(key);
       waiting.push({ key, ask: async () => read(repo, from, to, account) });

@@ -78,6 +78,52 @@ test('a test older than the build before: the tickets of this build by name, wha
   }
 });
 
+const envOf = (rows, over = {}) => ({ name: 'sandbox', what: '', path: 'deploy/x', more: false, pending: null, rows, ...over });
+const buildRow = (letter, tickets, over = {}) => ({ kind: 'build', at: '2027-03-09T10:00:00Z', commit: sha(letter), built: build(letter).built, prs: [], status: 'ahead', more: false, counts: { prs: 1, tickets: tickets.length, lines: 0, commits: 0 }, withLines: [{ epic: null, tickets: tickets.map(card) }], withoutLines: [], lost: null, ...over });
+const cardsOf = (releases) => envCardsHtml({ id: 'p', tests: {} }, { branch: 'main', environments: releases.environments }, { ui: { ago: () => 'ago' } });
+
+test('an answer that was cut off, without the tickets of the build in it, gives no count on Releases and none on Tests', () => {
+  // GitHub gives the oldest commits after the test: c (ticket 3) is read, e (ticket 5, this build) is not.
+  const cut = () => ({ status: 'ahead', shas: [sha('b'), sha('c'), sha('d')], total: 1445 });
+  const joined = (row) => joinTested({ releases: { environments: [envOf([row])] }, tests: { reports: [report(1, 'a')], unread: false, repo: true, there: false }, compare: cut, cards, prs, issues: [] });
+  const got = joined(buildRow('e', [5]));
+  const tested = got.releases.environments[0].rows[0].tested;
+  assert.deepEqual([tested.state, tested.tested, tested.earlier, tested.after.map((t) => t.key)], ['partly', null, 0, ['LS-3']]);
+  const onCard = cardsOf(got.releases);
+  assert.match(onCard, /Partly in tested code[^]*LS-3[^]*And more: not all of it was read\.[^]*At least 2 changes without a ticket/);
+  assert.doesNotMatch(onCard, /in the tested code|that came with earlier builds/);
+  assert.deepEqual([got.tests.reports[0].builds[0].after, got.tests.reports[0].builds[0].earlier], [null, null]);
+  const onTests = testsHtml({ ...d, releases: {}, tests: got.tests }, ui);
+  assert.match(onTests, /More was merged after this test than the board read\./);
+  assert.doesNotMatch(onTests, /tickets? in that build|that came with earlier builds/);
+  // A build of which only a part was read has no count either.
+  const part = joinTested({ releases: { environments: [envOf([buildRow('e', [5], { more: true })])] }, tests: { reports: [report(1, 'e')] }, compare, cards, prs, issues: [] });
+  assert.equal(part.releases.environments[0].rows[0].tested.tested, null);
+});
+
+test('a build that went back names the tickets merged after the test', () => {
+  // As the board gives a build that went back: no tickets of its own.
+  const got = joinTested({ releases: { environments: [envOf([buildRow('e', [], { status: 'behind' })])] }, tests: { reports: [report(1, 'a')], unread: false, repo: true, there: false }, compare, cards, prs, issues: [] });
+  const tested = got.releases.environments[0].rows[0].tested;
+  assert.deepEqual([tested.after.map((t) => t.key), tested.earlier, tested.total], [['LS-3', 'LS-5'], 0, null]);
+  const onCard = cardsOf(got.releases);
+  assert.match(onCard, /Merged after that test:[^]*LS-3[^]*LS-5/);
+  assert.doesNotMatch(onCard, /that came with earlier builds|in the tested code/);
+  assert.match(testsHtml({ ...d, releases: {}, tests: got.tests }, ui), /2 tickets in that build were merged after this test\./);
+});
+
+test('Tests says it when Releases could not be read, and is silent in a project without the document', () => {
+  const shown = (releases) => {
+    const tests = { reports: [report(1, 'a')], unread: false, repo: true, there: false };
+    const got = joinTested({ releases, tests, compare, cards, prs, issues: [] });
+    return testsHtml({ ...d, releases: got.releases, tests: got.tests }, ui);
+  };
+  assert.match(shown({ doc: null, environments: [], error: 'Invented.' }), /In a build\?<\/h3><p>[^]*?Not known[^]*?Releases could not be read, so the board does not know/);
+  assert.doesNotMatch(shown(null), /In a build|Releases could not be read/);
+  // A document that names no folder was read: nothing to say.
+  assert.doesNotMatch(shown({ environments: [envOf([], { path: null })], error: null }), /In a build|could not be read/);
+});
+
 test('a sure bug of the test is named on the build while its ticket is open; a closed ticket names and counts nothing', () => {
   const found = [{ kind: 'bug', sure: true, title: 'Invented bug' }, { kind: 'bug', sure: false, title: 'Invented doubt' }, { kind: 'bug', sure: true, title: 'Invented old bug' }];
   // The link of another report comes first: a point is tied to its ticket by report and title together.
@@ -231,6 +277,40 @@ test('the counts of the latest report, and what "Never tested" says', () => {
 });
 
 /* ---------- asking GitHub ---------- */
+
+test('after each failure of the same pair the board waits longer, a later answer is still found, and another pair does not wait', async () => {
+  let time = 0;
+  let fail = true;
+  const asked = [];
+  const ask = compareStore(async (repo, from) => {
+    asked.push(from);
+    if (fail && from === 'a') throw new Error('Invented.');
+    return { status: 'ahead', shas: [], total: 0 };
+  }, { now: () => time })('o/r');
+  const failed = async () => {
+    ask('a', 'b');
+    await sleep(0);
+  };
+  await failed();
+  // A minute, ten minutes, an hour, and an hour again: asked at the end of each wait and not before.
+  for (const [i, wait] of [60_000, 600_000, 3_600_000].entries()) {
+    time += wait - 1;
+    await failed();
+    assert.equal(asked.length, i + 1, `not before the end of wait ${i + 1}`);
+    time += 1;
+    await failed();
+    assert.equal(asked.length, i + 2, `asked after wait ${i + 1}`);
+  }
+  ask('c', 'd');
+  assert.equal(asked.length, 5, 'another pair is asked at once');
+  fail = false;
+  time += 3_600_000 - 1;
+  assert.equal(ask('a', 'b'), null);
+  assert.equal(asked.length, 5, 'the fourth failure waits an hour too');
+  time += 1;
+  await failed();
+  assert.equal(ask('a', 'b').status, 'ahead');
+});
 
 test('a page does not wait for a comparison, a failed one is asked again after a minute, and an answer is kept', async () => {
   let time = 0;
