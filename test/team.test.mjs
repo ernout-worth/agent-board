@@ -88,15 +88,21 @@ test('a lead as heavy as the hard coder starts that role directly', () => {
   assert.match(even.prompt, /You are the coder/);
 });
 
-test('muted roles skip the reasoning, others do not', () => {
+test('no start text of any role speaks of muting or of showing reasoning', async () => {
   const { cards } = board({ issues: [issue(1, 'A-1 · One')] });
-  const coder = (over, mute) => start({ role: 'coder', target: { card: cards[0] }, settings: { ...invented, mute }, ...over }).prompt;
-  assert.doesNotMatch(coder({}, []), /muted/);
-  assert.doesNotMatch(coder({}, ['security']), /muted/);
-  for (const text of [coder({}, ['coder']), coder({}, ['all']), coder({ mute: true }, [])]) assert.match(text, /You are muted/);
-  // Also for a role whose brief comes after the click.
-  assert.match(start({ role: 'coder', hard: true, mute: true, settings: invented, target: { card: cards[0] } }).then.message, /You are muted/);
-  assert.match(settingsProblems({ ...invented, mute: ['codr'] })[0], /mute/);
+  const on = { ...project, roles: ['security'] };
+  const card = cards[0];
+  const targets = { architect: { brief: brief('approved') }, designer: { card }, coder: { card }, reviewer: { card }, security: { threatModel: true }, tester: {}, scrum: {} };
+  assert.deepEqual(Object.keys(targets).sort(), Object.keys(settings.roles).filter((r) => r !== 'lead').sort());
+  // A settings file and a caller from before may still say who is muted: that changes nothing.
+  const old = { ...settings, mute: ['all'] };
+  for (const [role, target] of Object.entries(targets)) {
+    const r = start({ role, target, project: on, settings: old, mute: true, isPrivate: true, securityDoc: true, ready: role === 'reviewer', commit: 'a'.repeat(40), testNumber: 1 });
+    assert.doesNotMatch(`${r.prompt}\n${r.then?.message ?? ''}`, /muted|reasoning|rule 12/i, role);
+  }
+  assert.deepEqual(settingsProblems(old), []);
+  // Nor does the command know an option for it, in its code or in its usage.
+  assert.doesNotMatch(await read('team.mjs'), /--mute/);
 });
 
 test('a reviewer session is shown with the PR but is not the builder', () => {

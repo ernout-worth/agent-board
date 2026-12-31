@@ -6,7 +6,7 @@ import { markHtml, partTagHtml } from '../public/marks.js';
 
 test('every kind gives its class, its words and its sign', () => {
   const sign = (s) => `<span aria-hidden="true">${s}</span> `;
-  const kinds = { you: ['waits'], holds: ['holds', '✓'], making: ['making'], open: ['open', '✕'], partly: ['partly', '◐'], later: ['later'], turn: ['turn'] };
+  const kinds = { you: ['waits'], holds: ['holds', '✓'], making: ['making'], open: ['open', '✕'], partly: ['partly', '◐'], later: ['later'], turn: ['turn'], elsewhere: ['elsewhere', '↗'], apart: ['apart', '–'] };
   for (const [kind, [cls, s]] of Object.entries(kinds)) {
     assert.equal(markHtml(kind, 'Some words'), `<span class="tag ${cls}">${s ? sign(s) : ''}Some words</span>`, kind);
   }
@@ -66,7 +66,7 @@ const contrast = (a, b) => {
 };
 
 test('the outline of a mark is at least 3 to 1 against every tinted tile, light and dark', () => {
-  for (const selector of ['.tag.later', '.tag.turn', '.tag.part']) assert.match(bodyOf(selector), /border: 1px \w+ var\(--edge\)/, selector);
+  for (const selector of ['.tag.later', '.tag.turn', '.tag.elsewhere', '.tag.part']) assert.match(bodyOf(selector), /border: 1px \w+ var\(--edge\)/, selector);
   // The first `:root` is the light one, the second the one in `prefers-color-scheme: dark`.
   const [light, over] = rules.filter((r) => r.selector === ':root').map((r) => varsOf(r.body));
   const dark = { ...light, ...over };
@@ -82,6 +82,30 @@ test('the outline of a mark is at least 3 to 1 against every tinted tile, light 
       const background = bodyOf(selector).match(/background: ([^;}]+)/)[1].trim();
       const ratio = contrast(solid(vars['--edge']), solid(background));
       assert.ok(ratio >= 3, `${selector} in ${mode}: ${ratio.toFixed(2)} to 1`);
+    }
+  }
+});
+
+test('a square of a baseline is at least 3 to 1 against its card and the ground, and the words on its mark 4.5 to 1, light and dark', () => {
+  const [light, over] = rules.filter((r) => r.selector === ':root').map((r) => varsOf(r.body));
+  const dark = { ...light, ...over };
+  assert.notEqual(dark['--red-mark'], light['--red-mark']);
+  const squares = readFileSync(new URL('../public/baselines.css', import.meta.url), 'utf8');
+  for (const [kind, token] of Object.entries({ gap: 'red-mark', partly: 'ink', nl: 'ink', unk: 'ink', cov: 'green-mark', else: 'edge', na: 'edge' })) {
+    assert.match(squares, new RegExp(`\\.q\\.${kind} \\{[^}]*var\\(--${token}\\)`), kind);
+    for (const [mode, vars] of Object.entries({ light, dark })) {
+      for (const under of ['--paper', '--ground']) {
+        const ratio = contrast(vars[`--${token}`], vars[under]);
+        assert.ok(ratio >= 3, `${kind} on ${under} in ${mode}: ${ratio.toFixed(2)} to 1`);
+      }
+    }
+  }
+  // "Does not apply" has the neutral tag of every mark without a colour, "Arranged elsewhere" only an outline.
+  assert.ok(!rules.some((r) => r.selector.includes('.tag.apart')));
+  for (const [mode, vars] of Object.entries({ light, dark })) {
+    for (const [text, under] of [['--red', '--red-bg'], ['--green', '--green-bg'], ['--ink', '--tag'], ['--ink', '--paper'], ['--ink', '--ground']]) {
+      const ratio = contrast(vars[text], vars[under]);
+      assert.ok(ratio >= 4.5, `${text} on ${under} in ${mode}: ${ratio.toFixed(2)} to 1`);
     }
   }
 });

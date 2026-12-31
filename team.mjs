@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
-import { parseBaselines } from './public/baselines.js';
+import { baselineLines, parseBaselines } from './public/baselines.js';
 import { specQuestionsOf } from './public/decision.js';
 import { mergedInstructions, seenName, unseenMerges, answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoiceFiles, readChoices, writeChoice } from './src/choices.mjs';
@@ -39,6 +39,7 @@ import { checkStories, storiesJob } from './src/prototype.mjs';
 import { partsFor } from './src/added-parts.mjs';
 import { reportTold } from './src/refused-reports.mjs';
 import { refusedReader } from './src/refused-watch.mjs';
+import { codeWatch, endOutright, guardedLooks, waitingReader, watchUntil } from './src/watch-guard.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
@@ -52,7 +53,7 @@ node team.mjs status <project>
 node team.mjs next <project> "<what you do next>"   every role asks this before each step (team/pause.md)
 node team.mjs play-taken <project> [time of the Play]   the lead sent every agent on after Play
 node team.mjs turn [--light] <project> <ticket> -- <command>   runs a test command when it is its turn (team/pause.md)
-node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard] [--mute]
+node team.mjs start <architect|designer|coder|reviewer|security|scrum> <project> [ticket, pr-<number> or brief] [--hard]
 node team.mjs start <architect|designer> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
 node team.mjs start coder <project> <ticket> <ticket> [...]   one coder builds a bundle
@@ -72,7 +73,7 @@ node team.mjs map <project> [file]         checks the map of the specs, with the
 node team.mjs short <project> <file>       writes the line "Short text checked" under "## In short" of an ADR or design rule
 node team.mjs security <project> [file]    checks the threat model in docs/security.md
 node team.mjs start security <project> threat-model
-node team.mjs baselines <project> [file]   checks the comparison with OWASP in docs/security-baselines.md
+node team.mjs baselines <project> [file]   checks the comparison with the baselines in docs/security-baselines.md
 node team.mjs start security <project> baselines
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs setup <project>              what the project has set up, and where each point stands
@@ -128,7 +129,7 @@ async function turn(words) {
 
 async function main() {
   if (process.argv[2] === 'turn') return turn(process.argv.slice(3));
-  const args = process.argv.slice(2).filter((a) => !['--hard', '--mute'].includes(a));
+  const args = process.argv.slice(2).filter((a) => a !== '--hard');
   // --lead <model> <effort>: what the session that starts the role runs on.
   const at = args.indexOf('--lead');
   const [, model, effort] = at < 0 ? [] : args.splice(at, 3);
@@ -293,12 +294,7 @@ async function main() {
       else model = parseBaselines(text, { risks: parseSecurity(doc).risks.map((r) => r.number) });
     }
     if (model.problems.length) throw new Error([`${path} is not right yet:`, ...model.problems.map((p) => `- Line ${p.line}: ${p.text}`), ...(unchecked ? [unchecked] : [])].join('\n'));
-    const items = model.lists.flatMap((l) => l.items);
-    const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-    const said = model.state === 'compared'
-      ? `: compared on ${model.compared}, ${count(model.lists.length, 'list')}, ${count(items.length, 'item')} (${items.filter((x) => x.outcome === 'not looked at').length} not looked at), ${count(model.gaps.length, 'gap')}.`
-      : ', but nothing is compared yet.';
-    console.log([`${path} is right${said}`, ...(unchecked ? [unchecked] : [])].join('\n'));
+    console.log([...baselineLines(model), ...(unchecked ? [unchecked] : [])].join('\n'));
   } else if (command === 'name') {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));
@@ -347,7 +343,7 @@ async function main() {
     // The stories of a prototype come from this computer only, so nothing is asked of GitHub.
     if (role === 'architect' && ref?.toLowerCase() === 'prototype-stories') {
       const job = project.prototype ? await storiesJob(here, project) : {};
-      console.log(JSON.stringify(startInstructions({ role, project, target: { storiesJob: job }, settings, boardDir: here.replaceAll('\\', '/'), hard: process.argv.includes('--hard'), lead, mute: process.argv.includes('--mute'), handoffs: await readHandoffs(here, project.id) }), null, 2));
+      console.log(JSON.stringify(startInstructions({ role, project, target: { storiesJob: job }, settings, boardDir: here.replaceAll('\\', '/'), hard: process.argv.includes('--hard'), lead, handoffs: await readHandoffs(here, project.id) }), null, 2));
       return;
     }
     const forRequest = ref?.toLowerCase() === 'request';
@@ -378,7 +374,7 @@ async function main() {
     const reviewer = role === 'coder' ? reviewerFor(together ?? (card ? [card] : []), (await readSessions(dirOf(project, here))).sessions) : null;
     const testNumber = testing ? (await readTests(join(here, 'data', project.id, 'tests'))).next : null;
     const commit = testing ? await readHead(project.repo, project.account) : null;
-    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, mute: process.argv.includes('--mute'), earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate, ready, reviewer }), null, 2));
+    console.log(JSON.stringify(startInstructions({ role, project, target: { card, brief, threatModel, baselines, ...(together ? { cards: together } : {}) }, parent: card?.epic ? board.briefs.find((b) => b.epic === card.epic) : null, settings, boardDir: here.replaceAll('\\', '/'), hard, lead, earlierReport: Boolean(card?.report), mapJob, contextJob, lookbackJob, waiting: board.architect, stats: board.reviewStats, briefs: board.briefs, request, securityDoc: board.securityDoc, plan: brief && board.plans.find((p) => p.slug === brief.slug), earlierSecurity, handoffs: await readHandoffs(here, project.id), reviewAnswers: card?.reviewAnswers ?? [], parts: role === 'reviewer' ? partNames(board, card) : [], cards: board.cards, commit, testNumber, boardPort: port, answers: role === 'coder' || role === 'reviewer' ? await readRequests(here, project.id) : [], map: board.map, mapUnread: board.mapUnread, isPrivate: request?.issue ? true : board.isPrivate, ready, reviewer }), null, 2));
   } else if (command === 'check-report') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);
@@ -451,7 +447,9 @@ async function main() {
     // Each kind of request has its own small reader. Another one can be added to the list.
     // What can't be opened or read of the project that is being looked at: its readers add a line here.
     let lines = [];
+    // A text names the reader after it, for the line about a look that never ends.
     const readers = [
+      'the fix requests',
       githubReader(async (project) => {
         const fresh = Object.values(await readFixes(here, project.id)).filter((f) => f.status === 'new');
         if (!fresh.length) return [];
@@ -468,7 +466,8 @@ async function main() {
           else await writeFix(here, project.id, { ...fix, status: 'outdated' });
         }
         return found;
-      }),
+      }, async (project) => Object.values(await readFixes(here, project.id)).filter((f) => f.status === 'new').map((f) => asked(`the fix for PR #${f.pr}`, f))),
+      'the answers',
       async (project) => {
         const waiting = Object.entries(await readAnswers(here, project.id, lines)).flatMap(([slug, list]) => list.filter((a) => a.status === 'new').map((answer) => ({ slug, answer })));
         if (!waiting.length) return [];
@@ -478,6 +477,7 @@ async function main() {
           return brief ? [answerInstructions({ project, brief, answer, boardDir: here.replaceAll('\\', '/') })] : [];
         });
       },
+      'the approvals',
       async (project) => {
         const waiting = Object.entries(await readApprovals(here, project.id, lines)).filter(([, a]) => a.status === 'new');
         if (!waiting.length) return [];
@@ -488,6 +488,7 @@ async function main() {
           return brief ? [approveInstructions({ project, brief, approval, boardDir: here.replaceAll('\\', '/') })] : [];
         });
       },
+      'the new ideas',
       githubReader(async (project) => {
         const fresh = Object.values(await readIdeaRequests(here, project.id)).filter((r) => r.status === 'new');
         if (!fresh.length || !project.repo) return [];
@@ -499,10 +500,13 @@ async function main() {
           else await markIdeaRequest(here, project.id, request.number, 'outdated');
         }
         return found;
-      }),
+      }, async (project) => Object.values(await readIdeaRequests(here, project.id)).filter((r) => r.status === 'new').map((r) => asked(`idea ${r.number}`, r))),
+      'the points from a test',
       async (project) => testTicketRequests(here, project, lines, here.replaceAll('\\', '/')),
       // A report of a reviewer that the board refuses (AB-300).
+      'the refused reports',
       githubReader(refusedReader({ root: here, projects })),
+      'the files of the project',
       // Read for their lines only: the readers that ask GitHub wait after an error of GitHub, and would name these late.
       // `readBriefs` takes a folder it can't open for an empty one, and then an answer or approval waits without a word.
       async (project) => {
@@ -514,6 +518,7 @@ async function main() {
         await readIdeaRequests(here, project.id, lines);
         return [];
       },
+      'the other requests',
       // An answer that asks a change is not here: it goes along with the fix request.
       async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id, lines)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readRequests(here, project.id, lines)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
@@ -525,17 +530,24 @@ async function main() {
       // Read by themselves for their lines: `boardMerges` stops at the first folder that can't be opened.
       async (project) => (lines.push(...(await readMerging(here, project.id)).notices), []),
       async (project) => (lines.push(...(await readOwnTickets(here, project.id)).notices), []),
+      'what the board merged',
       async (project) => (await boardMerges(project)).requests,
     ];
+    /** A request that waits for GitHub, as `waitingReader` takes it. */
+    function asked(name, request) {
+      return { key: `${name} ${request.requestedAt}`, name, since: Date.parse(request.requestedAt) || Date.now() };
+    }
     // A reader that needs GitHub: when GitHub can't be read, the others go on, it waits longer before it asks again, and
     // the error is said once until it reads again. A bug in the board's own code is not GitHub's fault: it stops here.
     // A file or folder of the project that stops it gets the same wait, or GitHub would be read again at every look. Its
     // line is added at every look, also while it waits, so it is said once.
-    function githubReader(read) {
-      const asks = patient(read, {
+    // With `waiting`, a request that lies on this computer is named while it waits, and a new one is tried at once (AB-305).
+    function githubReader(read, waiting) {
+      const trouble = {
         expected: isGitHubTrouble,
         failed: (project, e) => console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`),
-      });
+      };
+      const asks = waiting ? waitingReader(read, { ...trouble, waiting, say: (_, line) => console.error(line) }) : patient(read, trouble);
       const stopped = new Map(); // project id -> the line
       const waits = patient(async (project) => {
         stopped.delete(project.id);
@@ -583,23 +595,42 @@ async function main() {
       for (const line of new Set(lines)) if (!told.get(project.id)?.has(line)) console.error(`watch: ${project.name}: ${line}`);
       told.set(project.id, new Set(lines));
     };
-    for (;;) {
+    // A look that never ends would keep every request to itself, and so would code from before a merge (AB-305).
+    const looks = guardedLooks();
+    const look = async () => {
       const read = [];
       for (const project of watched) {
-        if (await held(project)) continue;
+        // A pause that can't be read counts as a pause: nothing of the project is handed out.
+        const paused = () => looks.run(`the pause of ${project.name}`, () => held(project), true);
+        if (await paused()) continue;
         lines = [];
         const theirs = [];
-        for (const reader of readers) theirs.push(...(await tried(project, reader)));
+        let what;
+        for (const reader of readers) {
+          if (typeof reader === 'string') what = reader;
+          else theirs.push(...(await looks.run(`${what} of ${project.name}`, () => tried(project, reader), [])));
+        }
         tell(project);
-        read.push({ project, theirs });
+        read.push({ project, theirs, paused });
       }
       // Looked at once more when all are read: a click on Pause while GitHub was being read counts, also for one read earlier.
       const found = [];
-      for (const { project, theirs } of read) if (theirs.length && !(await held(project))) found.push(...theirs);
+      for (const { theirs, paused } of read) if (theirs.length && !(await paused())) found.push(...theirs);
       // Play goes first, together with what waited.
-      for (const { project } of read) found.unshift(...(await play(project)));
-      if (found.length) return console.log(JSON.stringify(found, null, 2));
-      await new Promise((r) => setTimeout(r, 2000));
+      for (const { project } of read) found.unshift(...(await looks.run(`Play of ${project.name}`, () => play(project), [])));
+      return found;
+    };
+    try {
+      const code = 'the code of the board';
+      const changed = await looks.run(code, () => codeWatch(here), async () => null);
+      const ends = async () => looks.stuck() ?? (await looks.run(code, changed, null)) ?? looks.stuck();
+      const { found, line } = await watchUntil({ look, changed: ends, pause: () => new Promise((r) => setTimeout(r, 2000)) });
+      if (found) console.log(JSON.stringify(found, null, 2));
+      if (!looks.stuck()) return void (line && console.error(line));
+      process.stderr.write(`${looks.stuck()}\n`, () => process.stdout.write('', endOutright));
+    } finally {
+      // The lead is woken when the program ends, so nothing left unfinished may keep it running after its last word.
+      setTimeout(endOutright, 5000).unref();
     }
   } else if (command === 'new') {
     const project = await startProject({ name: rest.join(' ') }, projects, here);

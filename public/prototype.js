@@ -150,11 +150,29 @@ function mainHtml(d, view, { folds, part, show }) {
   return `${total}<div class="pt-tools">${select}${buttons}</div>${epics}${none}${rest}`;
 }
 
-function openHtml(view) {
-  const { start, dir } = view;
+/** How you open it. With `running`, the port something runs on, the link stands first and how you start it is folded. */
+function openHtml(view, folds) {
+  const { start, dir, running } = view;
   const paste = dir && start.steps.some((s) => s.command) ? ` Paste each line in a terminal, in the folder <code>${esc(dir)}</code>.` : '';
   const steps = start.steps.map((s) => `<li><span>${esc(s.text)}</span>${s.command ? sayHtml(s.command) : ''}</li>`).join('');
-  return `<section class="pt-card" id="pt-start" tabindex="-1"><h2>Open the prototype</h2><p class="small">You start it yourself.${paste}</p><ol class="pt-steps">${steps}</ol>${start.note ? `<p class="muted small">${esc(start.note)}</p>` : ''}</section>`;
+  const how = `<p class="small">You start it yourself.${paste}</p><ol class="pt-steps">${steps}</ol>${start.note ? `<p class="muted small">${esc(start.note)}</p>` : ''}`;
+  const id = 'prototype/start';
+  const inside = running
+    ? `<p><a class="button" id="pt-open" href="http://localhost:${esc(running)}" target="_blank" rel="noopener noreferrer">Open localhost:${esc(running)} <span aria-hidden="true">↗</span></a></p><p class="muted small">Something runs on that port. The board can’t see whether it is this prototype.</p><details data-fold-id="${id}"${folds[id] ? ' open' : ''}><summary>How you start it</summary>${how}</details>`
+    : `${how}${start.port ? '<p class="muted small">Once it runs, a link to open it stands here.</p>' : ''}`;
+  return `<section class="pt-card" id="pt-start" tabindex="-1"><h2>Open the prototype</h2>${inside}</section>`;
+}
+
+/**
+ * Call it before the page is drawn again, and what it gives back after: a keyboard that was in "Open the prototype" stays
+ * there, on the card itself when its control is gone or folded away by then. `find` gives the element with an id.
+ */
+export function keepStart(find) {
+  const had = find('pt-start')?.contains?.(document.activeElement);
+  return () => {
+    const card = had ? find('pt-start') : null;
+    if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
+  };
 }
 
 function aboutHtml(view) {
@@ -177,5 +195,5 @@ export function prototypeHtml(d, r, { folds = {}, part = '', show = 'all' } = {}
   }
   const broken = view.note ? notice('The newest version of the stories can’t be read.', `${esc(view.note)} Tell the lead; the architect repairs it.`) : '';
   const unread = view.unread ? notice('The board could not read GitHub.', 'So it doesn’t know which stories are built, and gives no number. You can read the stories.') : '';
-  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${mainHtml(d, view, { folds, part, show })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view) : ''}${aboutHtml(view)}</aside></div>`);
+  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${mainHtml(d, view, { folds, part, show })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
 }

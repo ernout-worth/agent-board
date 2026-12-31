@@ -40,11 +40,11 @@ test('Make ticket asks the lead, and the measure says so with its issue', async 
 
 test('the keyboard alone opens a list of the baselines and follows a gap to its attack, also when the filter hides it', async ({ page }) => {
   await page.goto('/#/demo/security');
-  await expect(page.locator('.facts')).toContainText('3 gaps');
+  await expect(page.locator('.facts')).toContainText('5 gaps, 29 not looked at');
   await page.locator('.facts [data-goto="security-baselines"]').press('Enter');
   await expect(page.locator('#security-baselines')).toBeFocused();
   const list = page.locator('[data-fold-id="security:baseline-0"]');
-  await list.locator('summary').press('Enter');
+  await list.locator('summary').first().press('Enter');
   await saved(page, 'security:baseline-0');
   await expect(list.getByRole('link', { name: 'A07 Authentication Failures' })).toHaveAttribute('target', '_blank');
   await drawAgain(page);
@@ -56,7 +56,36 @@ test('the keyboard alone opens a list of the baselines and follows a gap to its 
   // An attack that the filter leaves out is brought back.
   await page.locator('#show-risks-high').press('Enter');
   await expect(page.locator('#risk-2')).toHaveCount(0);
+  // What is covered is folded, with its risk behind it.
+  await list.locator('[data-fold-id="security:baseline-0:cov"] > summary').press('Enter');
   await list.getByRole('button', { name: 'Risk 2' }).press('Enter');
   await expect(page.locator('#risk-2')).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('the baseline of 168 items reads closed and open with the keyboard alone, and nothing falls off the page', async ({ page }) => {
+  const fits = () => page.evaluate(() => {
+    const block = document.querySelector('#security-baselines');
+    return document.documentElement.scrollWidth <= window.innerWidth && [...block.querySelectorAll('*')].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 1);
+  });
+  await page.goto('/#/demo/security');
+  const long = page.locator('[data-fold-id="security:baseline-4"]');
+  const line = long.locator('> summary');
+  await expect(line).toContainText('168 items');
+  await expect(line.locator('.sq .q')).toHaveCount(168);
+  await expect(line).toContainText(/3 gaps\s*20 partly\s*25 not looked at\s*46 covered\s*65 arranged elsewhere\s*9 do not apply/);
+  expect(await fits()).toBe(true);
+  await line.press('Enter');
+  const groups = long.locator('.g > summary');
+  await expect(groups).toHaveCount(4);
+  await groups.first().press('Enter');
+  const group = long.locator('.g').first();
+  await expect(group.locator('.r > li').first()).toContainText('Gap');
+  await group.locator('> .g-in > .sub > summary').filter({ hasText: 'Arranged elsewhere' }).press('Enter');
+  const place = group.locator('.sub .sub > summary').filter({ hasText: 'Contract with the hosting party' });
+  await expect(place).toContainText('until 1 Jul 2027');
+  await place.press('Enter');
+  await expect(group.locator('.sub .sub .r > li').filter({ visible: true }).first()).toContainText('Checked 28 Aug 2026');
+  expect(await fits()).toBe(true);
+  await expect(page.locator('.gaps > li').last()).toContainText('For the organisation, not for the software');
 });
