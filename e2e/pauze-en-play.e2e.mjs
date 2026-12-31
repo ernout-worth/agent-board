@@ -23,7 +23,7 @@ test('pause with the keyboard, the agents finish, it stands still, and after Pla
   await page.goto(`${base}/#/demo/board`);
   const line = page.locator('#paused');
   const held = page.locator('#view').getByText('On pause: the board sends this back after Play.');
-  await expect(page.locator('#auto-fix')).toHaveText('Auto-fix: off');
+  await expect(page.locator('#auto-fix')).toHaveAccessibleName('Auto-fix: off');
   await expect(line).toBeEmpty();
 
   await press(page, page.getByRole('button', { name: /^Pause/ }));
@@ -81,7 +81,7 @@ test('pause with the keyboard, the agents finish, it stands still, and after Pla
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^\/team /);
   // The tickets go back to the coder, and auto-fix is still on.
   await expect(held).toHaveCount(0);
-  await expect(page.locator('#auto-fix')).toHaveText(/^Auto-fix: on since /);
+  await expect(page.locator('#auto-fix')).toHaveAccessibleName('Auto-fix: on');
   await fits(page);
   await expect(line).toBeEmpty({ timeout: 45_000 });
 });

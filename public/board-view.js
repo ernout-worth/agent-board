@@ -1,7 +1,8 @@
 // What the tab Board shows: which cards, and how. Only text in, text out: no page needed, so a test can read the markup.
 // What is chosen (and every click) is in board.js.
-import { autoChoiceHtml, mergeQuestionHtml, positionOf, widens } from './auto-choice.js';
-import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf, switchText } from './shared.js';
+import { autoChoiceHtml, mergeQuestionHtml, NAMES, positionOf, widens } from './auto-choice.js';
+import { switchSignHtml } from './pause.js';
+import { ago, checksTag, conflictTag, href, modelName, openFindings, refOf, sinceText, SWITCH_NAMES } from './shared.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
@@ -271,21 +272,25 @@ const SWITCH_ASKS = {
   fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request, and change the text of the pull request where the repair made it untrue or the report asks it. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first. Merging doesn’t change.'],
 };
 
-/* The question that is open: 'fix', or the position of auto-merge that was asked for. Only for one that is built and wider. */
-const asked = (d, asking) => {
-  if (asking === 'fix') return d.auto?.fix.built && !d.auto.fix.on ? asking : null;
+/* The position of auto-merge that was asked for, while its question stands: only one that is built and wider. */
+export const askedMerge = (d, asking) => {
   const merge = d.auto?.merge;
   return merge && widens(positionOf(merge), asking) && merge.built && (asking !== 'all' || merge.allBuilt) ? asking : null;
 };
 
-/** The button of auto-fix and the three of auto-merge, on a line of their own above the column heads (AB-327). `ui` is what the clicks chose: which one asks and which one is busy. */
-function switchesHtml(d, { asking = null, busy = null } = {}, now) {
-  if (!d.auto) return '';
-  const s = d.auto.fix;
-  const open = asked(d, asking) === 'fix' ? ' aria-expanded="true" aria-controls="auto-ask"' : '';
-  const fix = `<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="${s.on}"${open}${s.built ? (busy ? ' disabled' : '') : ' disabled aria-describedby="auto-fix-later"'}>${esc(switchText('fix', s, now))}</button>${s.built ? '' : '<span class="muted later-word" id="auto-fix-later">Coming later</span>'}`;
-  const which = asked(d, asking);
-  return `<div class="switches" role="group" aria-label="What the board does by itself">${fix}${autoChoiceHtml(d.auto.merge, { now, asking: which === 'fix' ? null : which, busy: Boolean(busy) })}</div>`;
+/** The switch whose panel is open. That of auto-fix lapses when it was turned on or off elsewhere since it opened:
+    "Turn off" and "OK" must not change places under the pointer. */
+export const openSwitch = (d, { open = null, was } = {}) => (!d.auto || (open === 'fix' && was !== undefined && was !== d.auto.fix.on) ? null : open);
+
+const WORDS = { off: 'Off', ordinary: 'Ordinary', all: 'Almost all' };
+
+/** The two switches under the name of "Your review": a sign and one word each. A press only opens the panel. */
+function switchesHtml(d, ui) {
+  const open = openSwitch(d, ui);
+  const at = positionOf(d.auto.merge);
+  const button = (which, sign, word, state) => `<button type="button" class="sw" id="auto-${which}" data-switch="${which}" aria-expanded="${open === which}"${open === which ? ' aria-controls="switch-panel"' : ''} aria-label="${SWITCH_NAMES[which]}: ${state}">${sign}<span>${word}</span></button>`;
+  const fix = d.auto.fix.on;
+  return `<div class="sws" role="group" aria-label="What the board does by itself">${button('fix', switchSignHtml('fix', d.auto.fix), fix ? 'On' : 'Off', fix ? 'on' : 'off')}${button('merge', switchSignHtml('merge', { on: at !== 'off', all: at === 'all' }), WORDS[at], NAMES[at].toLowerCase())}</div>`;
 }
 
 /** The question before auto-merge goes wider, with the tickets that would go then. */
@@ -299,23 +304,45 @@ function mergeAskHtml(d, r, to, busy) {
   return mergeQuestionHtml({ from: positionOf(d.auto.merge), to, name: d.name, ready: going(to), ordinary: going('ordinary'), specialist: d.securityRole, busy: Boolean(busy) });
 }
 
-/** What the switches ask and say, in a panel of its own right under their line: it has the width of the board there. */
-function switchSaysHtml(d, r, { asking = null, busy = null, error = null } = {}) {
-  if (!d.auto) return '';
+const CLOSE = '<button type="button" class="quiet" id="switch-close" data-switch-close>Close</button>';
+
+/** What auto-fix says when its switch is pressed: the question, what it does while on, or that it comes later. */
+function fixPanelHtml(d, { busy }, now) {
+  const { on, since, built } = d.auto.fix;
   const off = busy ? ' disabled' : '';
-  const which = asked(d, asking);
-  let question = '';
-  if (which === 'fix') {
-    const [name, then] = SWITCH_ASKS.fix;
-    // The keyboard goes to the question and not to "OK": Enter twice must turn nothing on.
-    question = `<div class="confirm" id="auto-ask" tabindex="-1" role="group" aria-labelledby="auto-ask-text"><p id="auto-ask-text"><strong>Turn on ${name} for ${esc(d.name)}?</strong> ${esc(then)}</p><p class="actions"><button type="button" id="auto-fix-yes" data-auto-yes="fix"${off}>${busy === 'fix' ? 'Turning on…' : 'OK'}</button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix"${off}>Cancel</button></p></div>`;
-  } else if (which) question = mergeAskHtml(d, r, which, busy);
+  if (on) {
+    const when = since ? `Since ${esc(sinceText(since, now))}. ` : '';
+    return `<p class="ask-title">Auto-fix is on</p><p id="auto-fix-says">${when}The board sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. Merging doesn’t change.</p><p class="actions"><button type="button" class="quiet" id="auto-fix-off" data-auto-off="fix"${off}>Turn off</button>${CLOSE}</p>`;
+  }
+  if (!built) return `<p>Auto-fix is coming later.</p><p class="actions">${CLOSE}</p>`;
+  const [name, then] = SWITCH_ASKS.fix;
+  return `<div class="confirm" id="auto-ask" role="group" aria-labelledby="auto-ask-text"><p id="auto-ask-text"><strong>Turn on ${name} for ${esc(d.name)}?</strong> ${esc(then)}</p><p class="actions"><button type="button" id="auto-fix-yes" data-auto-yes="fix"${off}>${busy === 'fix' ? 'Turning on…' : 'OK'}</button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix"${off}>Cancel</button></p></div>`;
+}
+
+/** The panel right under the column heads, over the width of the board: that of the switch that was pressed, and what the
+    board has to say about the switches, which shows without a press. */
+function switchPanelHtml(d, r, ui = {}, now) {
+  if (!d.auto) return '';
+  const { asking = null, busy = null, error = null } = ui;
+  const open = openSwitch(d, ui);
+  let inside = '';
+  if (open === 'fix') inside = fixPanelHtml(d, { busy }, now);
+  else if (open === 'merge') {
+    const to = askedMerge(d, asking);
+    inside = `<div class="switches">${autoChoiceHtml(d.auto.merge, { now, asking: to, busy: Boolean(busy) })}${CLOSE}</div>${to ? mergeAskHtml(d, r, to, busy) : ''}`;
+  }
   // A sentence about a change from outside is put away by saying "off" again to a switch that is off: that changes nothing.
   const still = ['fix', 'merge'].find((w) => !d.auto[w].on);
-  const ok = d.auto.notice && still ? `<button type="button" class="quiet" id="auto-ok" data-auto-ok="${still}"${off}>OK</button>` : '';
+  const ok = d.auto.notice && still ? `<button type="button" class="quiet" id="auto-ok" data-auto-ok="${still}"${busy ? ' disabled' : ''}>OK</button>` : '';
   const said = (t) => (t ? `<p class="notice" role="alert">${esc(t)}</p>` : '');
-  const all = `${question}${said(d.auto.notice)}${ok}${said(error)}`;
-  return all && `<div class="switch-says">${all}</div>`;
+  const all = `${inside}${said(d.auto.notice)}${ok}${said(error)}`;
+  if (!all) return '';
+  // The keyboard goes to the panel and never to a button in it: Enter twice must change nothing.
+  // A screen reader reads what auto-fix asks or does with it: the panel has the keyboard, not the words in it.
+  const says = open === 'fix' && ['auto-ask-text', 'auto-fix-says'].find((id) => inside.includes(`id="${id}"`));
+  const group = open ? ` tabindex="-1" role="group" aria-label="${SWITCH_NAMES[open]}"${says ? ` aria-describedby="${says}"` : ''}` : '';
+  const framed = open === 'merge' || (open === 'fix' && (d.auto.fix.on || !d.auto.fix.built));
+  return `<div class="sw-panel${framed ? ' framed' : ''}" id="switch-panel"${group}>${all}</div>`;
 }
 
 /**
@@ -342,7 +369,8 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const lanes = all.map((l) => ({ ...l, cards: l.cards.filter(wanted) })).filter((l) => l.cards.some((c) => !only || c.column === only.id));
   const shown = lanes.flatMap((l) => l.cards).filter((c) => !only || c.column === only.id);
   const count = (cards, c) => cards.filter((x) => x.column === c.id).length;
-  const widths = d.columns.map((c) => `minmax(0,${count(counted, c) ? 1 : 0.6}fr)`).join(' ');
+  // "Your review" stays wide enough for its two switches, also when it is empty.
+  const widths = d.columns.map((c) => `minmax(${c.id === 'review' && d.auto ? '13rem' : '0'},${count(counted, c) ? 1 : 0.6}fr)`).join(' ');
   const columns = only ? [only] : d.columns;
   // Compact is how the board opens. A column chosen with its heading shows as cards.
   const compact = !folds['board/cards'];
@@ -352,7 +380,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
     .map((c) => {
       const listed = c.id === 'done' ? counted.filter((x) => x.column === c.id && now - doneAt(x) < DONE_LISTED_MS).length : count(counted, c);
       const hint = c.id === 'done' ? `${listed} from the last 2 days ${listed === 1 ? 'is' : 'are'} listed` : c.hint;
-      return `<div class="col-head head-${c.id}"><h2><button type="button" id="column-${c.id}" data-board-column="${c.id}" aria-pressed="${c === only}">${esc(c.title)} <span class="count">${listed}</span></button></h2><p class="hint">${esc(hint)}</p></div>`;
+      return `<div class="col-head head-${c.id}"><h2><button type="button" id="column-${c.id}" data-board-column="${c.id}" aria-pressed="${c === only}">${esc(c.title)} <span class="count">${listed}</span></button></h2>${c.id === 'review' && d.auto ? `<p class="visually-hidden">${esc(hint)}</p>${switchesHtml(d, auto)}` : `<p class="hint">${esc(hint)}</p>`}</div>`;
     })
     .join('');
   const rows = lanes.map((l) => {
@@ -388,6 +416,5 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const hidden = needs.filter((c) => !shown.includes(c));
   return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
     ${noneSaysHtml(d.noneSays)}${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
-    ${switchesHtml(d, auto, now)}${switchSaysHtml(d, r, auto)}
-    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
+    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchPanelHtml(d, r, auto, now)}${rows.join('')}${nothing}</div>`;
 }
