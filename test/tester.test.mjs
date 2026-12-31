@@ -86,18 +86,19 @@ test('the number is the first free one, and a report that can not be read is sai
   const dir = await mkdtemp(join(tmpdir(), 'tests-'));
   try {
     assert.deepEqual(await readTests(join(dir, 'none')), { next: 1, reports: [], problems: [] });
-    await writeFile(join(dir, '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2027-03-06T10:00:00Z' }));
+    await writeFile(join(dir, '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2026-03-06T10:00:00Z' }));
     await mkdir(join(dir, '2'));
     await writeFile(join(dir, '4.json'), '{ broken');
     const found = await readTests(dir);
     assert.equal(found.next, 3);
-    assert.deepEqual(found.reports, [{ n: 1, brief: 'gifts', createdAt: '2027-03-06T10:00:00Z' }]);
+    assert.deepEqual(found.reports, [{ n: 1, brief: 'gifts', createdAt: '2026-03-06T10:00:00Z' }]);
     assert.match(testerWaiting({ project: 'shop', tests: found })[0], /Cannot tell for sure.*4\.json/);
   } finally {
     await removeTempDir(dir);
   }
 });
 
+// A report that is read from disk is not from the future: these dates are past, the merge after the tester came.
 test('`status` and `start tester` from the command line', { skip: process.platform === 'win32' && 'the stand-in for gh is a script' }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'team-tester-'));
   const gh = await fakeGh({
@@ -107,7 +108,7 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
       { ...epic, body: '## Tickets\n- [ ] #1', labels: { nodes: [{ name: 'epic' }] }, subIssues: { nodes: [] } },
       { ...closed(1, 'S-1 · One', { body: '## Click through\n- Open the cart.' }), labels: { nodes: [] }, subIssues: { nodes: [] } },
     ],
-    prs: [{ ...ghPull(11), number: 11, title: 'S-1', url: 'u', state: 'MERGED', body: '', mergedAt: '2027-03-01T10:00:00Z', headRefName: 'b', headRefOid: 'a', closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'example/shop' } }] }, commits: { nodes: [] } }],
+    prs: [{ ...ghPull(11), number: 11, title: 'S-1', url: 'u', state: 'MERGED', body: '', mergedAt: '2026-12-29T10:00:00Z', headRefName: 'b', headRefOid: 'a', closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'example/shop' } }] }, commits: { nodes: [] } }],
   });
   try {
     for (const f of ['team.mjs', 'src', 'public', 'team']) await cp(new URL(`../${f}`, import.meta.url), join(dir, f), { recursive: true, filter: (from) => !from.endsWith('my-rules.md') });
@@ -116,7 +117,7 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
     for (const d of ['briefs', 'plans/gifts', 'tests', 'none']) await mkdir(join(data, d), { recursive: true });
     await writeFile(join(data, 'briefs', 'gifts.md'), '# Gift cards\n\nStatus: approved\nEpic: #9\n');
     await writeFile(join(data, 'plans', 'gifts', 'plan.md'), '# Plan\n');
-    await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2027-02-01T10:00:00Z' }));
+    await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ brief: 'gifts', createdAt: '2026-12-28T10:00:00Z' }));
     const env = { ...process.env, PATH: gh.path, AGENT_BOARD_SESSIONS: join(data, 'none') };
     const run = (...args) => new Promise((resolve, reject) => execFile(process.execPath, ['team.mjs', ...args], { cwd: dir, env, timeout: 30_000 }, (e, out, err) => (e ? reject(new Error(err)) : resolve(out))));
     assert.match(await run('status', 'shop'), /## For the tester\n- Plan Gift cards \(gifts\)/);
@@ -134,7 +135,7 @@ test('`status` and `start tester` from the command line', { skip: process.platfo
     assert.match(await run('role', 'shop', 'tester', 'on'), /The tester is on for Shop\./);
     assert.deepEqual(JSON.parse(await readFile(join(dir, 'config.json'), 'utf8')).projects, JSON.parse(before).projects);
     assert.match(await run('status', 'shop'), /## For the tester/);
-    await writeFile(join(data, 'tests', '2.json'), JSON.stringify({ brief: 'gifts', createdAt: '2027-03-06T10:00:00Z' }));
+    await writeFile(join(data, 'tests', '2.json'), JSON.stringify({ brief: 'gifts', createdAt: '2026-12-30T10:00:00Z' }));
     assert.doesNotMatch(await run('status', 'shop'), /For the tester/);
     const silent = await fakeGh({ isPrivate: false });
     env.PATH = silent.path;
