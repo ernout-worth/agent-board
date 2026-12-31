@@ -5,13 +5,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createPauses } from '../src/pause.mjs';
-import { askRelease, createReleaseAsks, tendRelease } from '../src/release-asks.mjs';
+import { RECORD_ENV } from '../src/own-record.mjs';
+import { askRelease, clickSwitch, createReleaseAsks, tendRelease } from '../src/release-asks.mjs';
 import { createReleaseSwitches } from '../src/release-switches.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const at = (day, h, m = 0) => new Date(2026, 4, day, h, m).getTime();
 const environments = [{ name: 'sandbox', kind: 'sandbox', reports: true }];
-const facts = { reports: true, takes: 30, deployments: [], readAt: at(3, 7), rows: [], news: true, checks: 'pass', commit: 'c'.repeat(40), tickets: [], pause: { paused: false, since: null, changedAt: null } };
+const playing = { paused: false, since: null, changedAt: null };
+const facts = { environments, reports: true, takes: 30, deployments: [], readAt: at(3, 7), rows: [], news: true, checks: 'pass', commit: 'c'.repeat(40), tickets: [] };
+
+// The board's own record stands in a temporary place too.
+const records = await mkdtemp(join(tmpdir(), 'release-asks-record-'));
+process.env[RECORD_ENV] = records;
+test.after(() => removeTempDir(records));
 
 async function board(t, { on = true } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'release-asks-'));
@@ -20,10 +27,14 @@ async function board(t, { on = true } = {}) {
   const pauses = createPauses({ root, demo: true, now: () => new Date(clock) });
   const switches = createReleaseSwitches({ root, demo: true, now: () => new Date(clock) });
   if (on) await switches.set('p', { environment: 'sandbox', on: true }, environments);
-  clock = at(3, 7);
-  const asks = createReleaseAsks({ root });
-  const ask = (by, now = at(3, 7), more = {}) => askRelease({ pauses, switches, asks, id: 'p', environment: 'sandbox', by, facts: { ...facts, ...more }, now });
-  return { root, file: join(root, 'data', 'p', 'auto-merge', 'release-asks.json'), pauses, switches, asks, ask };
+  clock = at(3, 6);
+  const asks = createReleaseAsks({ root, now: () => new Date(clock) });
+  // A board that was running before the moment, or one that starts at `start`.
+  const restart = (start) => createReleaseAsks({ root, now: () => new Date(start) });
+  const click = (request, now, of = asks) => clickSwitch({ switches, asks: of, id: 'p', request: { environment: 'sandbox', ...request }, environments, pause: playing, facts, now });
+  const set = (when) => { clock = when; };
+  const ask = (by, now = at(3, 7), more = {}, of = asks) => askRelease({ pauses, switches, asks: of, id: 'p', environment: 'sandbox', by, facts: { ...facts, ...more }, now });
+  return { root, file: join(root, 'data', 'p', 'auto-merge', 'release-asks.json'), pauses, switches, asks, ask, restart, click, set };
 }
 
 test('two clicks at once, and a click at the moment itself, give one ask', async (t) => {
@@ -51,7 +62,7 @@ test('a daily moment is written down once, also by a board that starts again', a
   const b = await board(t);
   const first = await b.ask('daily');
   assert.deepEqual([first.asked.by, first.asked.moment], ['daily', new Date(at(3, 7)).toISOString()]);
-  const again = createReleaseAsks({ root: b.root });
+  const again = b.restart(at(3, 7, 30));
   const second = await askRelease({ ...b, asks: again, id: 'p', environment: 'sandbox', by: 'daily', facts, now: at(3, 8) });
   assert.deepEqual(second, {});
   assert.equal(JSON.parse(await readFile(b.file, 'utf8')).next, 2);
@@ -98,7 +109,70 @@ test('not begun: your click asks anew with the next number; a switch that goes o
   await b.ask('you');
   assert.equal((await b.ask('you', at(3, 7, 9))).held, 'busy');
   assert.equal((await b.ask('you', at(3, 7, 10))).asked.n, 2);
-  const withdrawn = await tendRelease({ asks: b.asks, id: 'p', environment: 'sandbox', on: false, facts, now: at(3, 7, 11) });
+  const withdrawn = await tendRelease({ asks: b.asks, id: 'p', environment: 'sandbox', sw: { on: false }, pause: playing, facts, now: at(3, 7, 11) });
   assert.equal(withdrawn.value.withdrawn, new Date(at(3, 7, 11)).toISOString());
   assert.equal((await b.ask('you', at(3, 7, 12))).asked.n, 3);
+});
+
+const kept = async (b, asks = b.asks) => (await asks.look('p')).environments.sandbox;
+
+test('a click on the switch withdraws the open ask at once, also off and on again', async (t) => {
+  const b = await board(t);
+  await b.ask('you');
+  await b.click({ on: false }, at(3, 7, 1));
+  assert.equal((await kept(b)).ask.withdrawn, new Date(at(3, 7, 1)).toISOString());
+  const c = await board(t);
+  await c.ask('you');
+  await c.switches.set('p', { environment: 'sandbox', on: false }, environments);
+  c.set(at(3, 7, 2));
+  await c.switches.set('p', { environment: 'sandbox', on: true }, environments);
+  assert.equal((await c.ask('you', at(3, 7, 3))).asked.n, 2, 'the old ask no longer stands, also without a look in between');
+});
+
+test('the environment must still be one that may release, by the document as just read', async (t) => {
+  const b = await board(t);
+  const production = [{ name: 'sandbox', kind: 'production', reports: true }];
+  assert.deepEqual(await b.ask('you', at(3, 7), { environments: production }), { held: 'off' });
+  assert.equal((await b.switches.look('p')).environments.sandbox.on, false, 'and it is turned off');
+  const c = await board(t);
+  for (const more of [{ environments: null }, { unread: true }, { deployments: undefined }, { reports: false, rows: undefined }]) {
+    assert.deepEqual(await c.ask('you', at(3, 7), more), { held: 'news-unknown' }, Object.keys(more).join());
+  }
+});
+
+test('Play that was pressed after the facts were read still counts', async (t) => {
+  const b = await board(t);
+  b.set(at(3, 7, 1));
+  await b.pauses.set('p', true);
+  await b.pauses.set('p', false);
+  assert.deepEqual(await b.ask('daily', at(3, 7, 2)), {}, 'the moment was on pause');
+});
+
+test('after a start, a moment that had passed needs a file the board can stand behind', async (t) => {
+  const spoils = {
+    gone: (b) => rm(b.file),
+    changed: (b) => writeFile(b.file, '{"next": 1, "environments": {}}'),
+    'never there': null,
+  };
+  for (const [name, spoil] of Object.entries(spoils)) {
+    const b = await board(t);
+    if (spoil) {
+      await b.ask('daily');
+      await spoil(b);
+    }
+    const asks = b.restart(at(3, 9));
+    assert.deepEqual(await b.ask('daily', at(3, 9), {}, asks), { held: 'no-record' }, name);
+    assert.deepEqual([(await kept(b, asks)).moment.result, (await kept(b, asks)).moment.why], ['held', 'no-record'], name);
+    assert.equal((await b.ask('you', at(3, 9, 1), {}, asks)).asked.by, 'you', `${name}: your click still works`);
+    await tendRelease({ asks, id: 'p', environment: 'sandbox', sw: { on: false }, pause: playing, facts, now: at(3, 9, 2) });
+    assert.equal((await b.ask('daily', at(4, 7), {}, asks)).asked?.by, 'daily', `${name}: the next moment counts`);
+  }
+});
+
+test('turning the switch on writes the file, so a first moment that was missed still goes', async (t) => {
+  const b = await board(t, { on: false });
+  b.set(at(1, 9));
+  await b.click({ on: true }, at(1, 9));
+  const asks = b.restart(at(3, 9));
+  assert.equal((await b.ask('daily', at(3, 9), {}, asks)).asked.late, true);
 });

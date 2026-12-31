@@ -302,3 +302,9 @@ test('when only the record can’t be saved, the file goes back and the switch d
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), before);
   assert.equal(await onOf(b, 'sandbox'), false);
 });
+
+test('“while on” holds on a board that can’t release yet, whatever the file says', async (t) => {
+  const { board } = await place(t);
+  await turnOn(board());
+  assert.deepEqual(await board({ built: false }).whileOn('p', 'test', usual, () => 'ran'), { held: true });
+});

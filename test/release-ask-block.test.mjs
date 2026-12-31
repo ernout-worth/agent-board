@@ -70,7 +70,7 @@ test('each reason in the words of the sketches', () => {
   assert.doesNotMatch(now7({ hold: 'fails', checksUrl: 'javascript:alert(1)' }), /<a /);
   assert.match(says(held('tests-unknown')), /Tests not known Nothing went today at 07:00: GitHub could not say whether the tests pass\./);
   assert.match(says(held('news-unknown')), /Not known What is new could not be read from GitHub, so nothing went today at 07:00\./);
-  assert.match(says(held('running', 'waiting')), /Tests still running .* The board looks again until 09:00\./);
+  assert.match(text(releaseNowHtml('sandbox', view(held('running', 'waiting')), { now: Date.parse(at(3, 8)) })), /Tests still running .* The board looks again until 09:00\./);
   assert.match(says({ again: true }), /This one has not begun, so you can ask again\./);
   assert.match(says({ again: true, reports: false }), /Nothing more is asked by itself until this one is merged\. You can ask again\./);
   assert.match(says({ stands: 'failed' }), /Stands still No daily moment until you click “Release now” or a release is done\./);
@@ -83,4 +83,18 @@ test('a file of asks that can’t be read says so, and the button is grey', () =
   const html = now7({ notice: 'The board can’t read the file.' });
   assert.match(html, /role="alert">The board can’t read the file\./);
   assert.match(html, / disabled aria-describedby="rs-sandbox-why">Release now/);
+});
+
+test('a release after a withdrawn ask is shown, as one the board did not ask', () => {
+  const release = { id: 12, state: 'failed', since: at(3, 14), lastWord: at(3, 14), spoke: true, began: null, tookMinutes: null, quiet: false, description: null, logUrl: null };
+  const report = { release, readAt: now, error: null, takes: 30, takesNamed: true, along: null, commit: 'a'.repeat(40) };
+  assert.match(text(block(null, {}, { report })), /says: failed .* Not asked by the board/);
+  assert.equal(block(null, {}, { reports: false }), '');
+});
+
+test('the card says “looks again” only until that time, and names a moment the board has no record of', () => {
+  assert.doesNotMatch(now7(held('running', 'waiting')), /looks again/);
+  const skipped = { moment: { moment: at(3, 7), result: 'held', why: 'no-record' } };
+  assert.match(text(now7(skipped)), /The board has no record of the daily moment of today at 07:00, so it asked nothing then\./);
+  assert.doesNotMatch(releaseNowHtml('sandbox', view(skipped), { now: Date.parse(at(4, 8)) }), /no record/);
 });

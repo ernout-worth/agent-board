@@ -140,7 +140,7 @@ const cell = (title, html) => `<div class="env-cell release"><h3>${title}</h3>${
  */
 export function releaseBlockHtml(report, { now, ticketLink, fold = { id: 'releases/release', open: false }, ask = null }) {
   // `ask`, where the board asks releases (AB-314): { record, progress, reports }, of `standingOf`.
-  if (ask?.record && ask.progress.stage !== 'begun') return askHtml(ask, { now, ticketLink, fold });
+  if (ask?.record && ['asked', 'not-begun', 'merged', 'withdrawn'].includes(ask.progress.stage)) return askHtml(ask, { now, ticketLink, fold });
   if (!report) return '';
   const { release, readAt, error } = report;
   const notRead = error ? `<p class="notice">${readAt ? `GitHub could not say how the release is now. What stands here was read ${esc(timeWords(readAt, now))}.` : 'How the release went could not be read, so it is not known.'}</p>` : '';
@@ -184,7 +184,7 @@ function holdWords({ hold, at, next, reports, moment, checksUrl, stands, again }
   const today = moment && moment.result !== 'asked' && dayOf(now) === dayOf(moment.moment);
   const went = today && moment.result === 'held' && moment.why === hold ? `Nothing went today at ${clock(moment.moment)}` : null;
   const then = next ? ` Next try: ${momentWords(next, now)}.` : '';
-  const looks = today && moment.result === 'waiting' ? ` The board looks again until ${clock(moment.until)}.` : then;
+  const looks = today && moment.result === 'waiting' && now < Date.parse(moment.until) ? ` The board looks again until ${clock(moment.until)}.` : then;
   if (hold === 'paused') return `On pause: nothing is asked, also not at ${esc(at)}. It goes on at the first daily moment after Play.`;
   if (hold === 'busy') return `One release at a time. The button comes back when this one is ${reports ? 'done' : 'merged'}.`;
   if (hold === 'nothing') return `Nothing new since the last release${went ? `, so ${went[0].toLowerCase()}${went.slice(1)}` : ''}.${next ? ` Next: ${momentWords(next, now)}.` : ''}`;
@@ -216,6 +216,7 @@ export function releaseNowHtml(name, view, { now, busy = false }) {
   const why = view.notice ? `<p class="notice" id="${esc(id)}" role="alert">${esc(view.notice)}</p>` : words ? `<p id="${esc(id)}">${words}</p>` : '';
   const none = view.checks === 'none' ? '<p class="muted">GitHub runs no tests on the main branch. The project’s own checks decide.</p>' : '';
   const held = Boolean(view.notice || view.hold);
+  const skipped = view.moment?.why === 'no-record' && now - Date.parse(view.moment.moment) < 86_400_000 ? `<p class="muted">The board has no record of the daily moment of ${esc(timeWords(view.moment.moment, now))}, so it asked nothing then.</p>` : '';
   const attrs = `${held || busy ? ' disabled' : ''}${held && why ? ` aria-describedby="${esc(id)}"` : ''}`;
-  return `${why}${none}<p><button type="button" class="quiet" id="${esc(`rs-${name}-release`)}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
+  return `${why}${skipped}${none}<p><button type="button" class="quiet" id="${esc(`rs-${name}-release`)}" data-rs="release" data-env="${esc(name)}"${attrs}>Release now</button></p>`;
 }

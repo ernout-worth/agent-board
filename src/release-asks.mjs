@@ -1,11 +1,13 @@
 // The releases that were asked (AB-314), in data/<project>/auto-merge/release-asks.json: per environment the last ask and
 // what came of the last daily moment. Asking is writing it down, nothing more: nothing here merges or rolls out. Only the
 // server writes here, through this module. A file that can't be read, or that changed outside the board while it runs,
-// holds every ask.
+// holds every ask. A file that at the start is gone, or is not what the board saved last, is not believed about a daily
+// moment that had passed by then.
 import { lstat, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { lineUp } from './auto.mjs';
 import { dueMoment, holdOf, makeAsk, outcomeOf, progressOf, standingOf, tendedAsk } from './release-round.mjs';
+import { ownRecord } from './own-record.mjs';
 import { saveJson } from './store.mjs';
 
 const dirOf = (root, id) => join(root, 'data', id, 'auto-merge');
@@ -17,6 +19,9 @@ const isTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 const isAsk = (a) => isObject(a) && Number.isInteger(a.n) && isTime(a.at) && ['daily', 'you', 'lead'].includes(a.by);
 const isState = (v) => isObject(v) && Number.isInteger(v.next) && isObject(v.environments)
   && Object.values(v.environments).every((e) => isObject(e) && (e.ask === undefined || isAsk(e.ask)) && (e.moment === undefined || isTime(e.moment?.moment)));
+
+/** The kind of the board's own record of this file. */
+export const RECORD = 'release-asks';
 
 const empty = () => ({ next: 1, environments: {} });
 const textOf = (state) => JSON.stringify(state, null, 2);
@@ -44,9 +49,11 @@ function parse(text) {
 }
 
 /** The asks as the server keeps them, everything of one project one after the other. `demo` keeps them in memory. */
-export function createReleaseAsks({ root, demo = false }) {
-  const projects = new Map(); // id -> { state, seen }
+export function createReleaseAsks({ root, demo = false, now = () => new Date() }) {
+  const projects = new Map(); // id -> { state, seen, proven }
   const inLine = lineUp();
+  const record = demo ? null : ownRecord(root);
+  const started = now().getTime();
 
   async function check(id) {
     let entry = projects.get(id);
@@ -54,7 +61,9 @@ export function createReleaseAsks({ root, demo = false }) {
     if (!entry) {
       const { state, why } = file.why ? { why: file.why } : parse(file.text);
       if (!state) return { notice: `The board can’t read ${pathOf(id)} (it ${why}), so it asks no release.` };
-      entry = { state, seen: file.text };
+      // Nothing is kept in the demo, so there is nothing to prove.
+      const proven = demo || (file.text !== null && (await record.holds(id, RECORD, file.text)));
+      entry = { state, seen: file.text, proven };
       projects.set(id, entry);
     } else if (file.why || file.text !== entry.seen) {
       return { notice: `${pathOf(id)} was changed outside the board, so it asks no release until it starts again.` };
@@ -69,14 +78,16 @@ export function createReleaseAsks({ root, demo = false }) {
       return { environments: state?.environments ?? {}, notice };
     }),
     /**
-     * `work(one, n)` gets what is kept of one environment and the next number, and gives { one, value }: `one` is saved
-     * when it changed. Gives { value }, or { notice } when nothing can be written.
+     * `work(one, n, about)` gets what is kept of one environment and the next number, and gives { one, value }: `one` is
+     * saved when it changed. `about`: `has`, whether the environment is in the file, and `unprovenBefore`, the time before
+     * which the file says nothing about daily moments, or null. Gives { value }, or { notice } when nothing can be written.
      */
     change: (id, environment, work) => inLine(id, async () => {
       const entry = await check(id);
       if (entry.notice) return { notice: entry.notice };
-      const known = Object.hasOwn(entry.state.environments, environment) ? entry.state.environments[environment] : {};
-      const { one = known, value } = work(known, entry.state.next);
+      const has = Object.hasOwn(entry.state.environments, environment);
+      const known = has ? entry.state.environments[environment] : {};
+      const { one = known, value } = work(known, entry.state.next, { has, unprovenBefore: entry.proven ? null : started });
       if (one !== known) {
         const next = { next: entry.state.next + (one.ask?.n === entry.state.next ? 1 : 0), environments: { ...entry.state.environments, [environment]: one } };
         if (!demo) {
@@ -86,6 +97,10 @@ export function createReleaseAsks({ root, demo = false }) {
         // As saveJson writes it. Reading the file back could take over a change that came in between.
         entry.seen = textOf(next);
         entry.state = next;
+        // Without the record the next start believes less, never more.
+        await record?.keep(id, RECORD, entry.seen).catch((e) => {
+          if (!e.code) throw e;
+        });
       }
       return { value };
     }),
@@ -94,23 +109,32 @@ export function createReleaseAsks({ root, demo = false }) {
 
 /**
  * One try to ask a release, for the daily moment ('daily'), the button ('you') or the lead ('lead'). The pause, the
- * switch and the ask are looked at and saved in one go, so a click on either comes before or after all of it, and there is
- * never a second ask. `facts` were read just before: { reports, takes, deployments, readAt, rows, news, checks, commit,
- * tickets, pause }. Gives { asked: <ask> }, { held: <why> }, or for a daily moment that isn't due {}.
+ * switch, what the document allows and the ask are looked at and saved in one go, so a click comes before or after all of
+ * it, and there is never a second ask. `facts` were read just before: { environments, reports, takes, deployments,
+ * readAt, rows, news, checks, commit, tickets, unread }. `environments` are those of the releases document, or null when
+ * it could not be read; `unread`: GitHub could not be read just now. Gives { asked: <ask> }, { held: <why> }, or for a
+ * daily moment that isn't due {}.
  */
 export async function askRelease({ pauses, switches, asks, id, environment, by, facts, now = Date.now(), reason = null }) {
-  const paused = await pauses.whilePlaying(id, () => switches.whileOn(id, environment, (sw) => asks.change(id, environment, (one, n) => {
+  const paused = await pauses.whilePlaying(id, (pause) => switches.whileOn(id, environment, facts.environments ?? null, (sw) => asks.change(id, environment, (kept, n, about) => {
+    // An ask from before the switch went off and on again is withdrawn first.
+    const before = tendedAsk(kept.ask, { sw, pause, progress: progressOf(kept.ask, { ...facts, now }), now });
+    const one = before === kept.ask ? kept : { ...kept, ask: before };
     let due = null;
     if (by === 'daily') {
-      due = dueMoment({ at: sw.at, changedAt: sw.changedAt, pause: facts.pause, kept: one.moment, now });
-      if (!due) return { value: {} };
+      due = dueMoment({ at: sw.at, changedAt: sw.changedAt, pause, kept: one.moment, now });
+      if (!due) return { one, value: {} };
     }
-    const standing = standingOf({ ...facts, ask: one.ask, now });
-    const hold = holdOf({ ...facts, on: true, paused: false, standing }, by);
-    const moment = due && outcomeOf(due, hold, now);
+    // What was never read, or not just now, is not known: it holds.
+    const unread = facts.unread || !facts.environments || !(facts.reports ? facts.deployments : facts.rows);
+    const seen = { ...facts, news: unread ? null : facts.news };
+    const hold = holdOf({ ...seen, on: true, paused: false, standing: standingOf({ ...seen, ask: one.ask, now }) }, by);
+    let moment = due && outcomeOf(due, hold, now);
+    // The file can't say whether a moment from before the start was asked already.
+    if (moment && !due.reset && about.unprovenBefore !== null && Date.parse(due.moment) <= about.unprovenBefore) moment = { moment: due.moment, first: due.first, late: due.late, result: 'held', why: 'no-record' };
     const goes = moment ? moment.result === 'asked' : !hold;
     if (!goes) return { one: moment ? { ...one, moment } : one, value: { held: moment?.why ?? hold } };
-    const ask = makeAsk({ ...facts, n, by, now, reason, ...(due && { moment: due.moment, late: due.late }) });
+    const ask = makeAsk({ ...seen, n, by, now, reason, ...(due && { moment: due.moment, late: due.late }) });
     return { one: { ...one, ask, ...(moment && { moment }) }, value: { asked: ask } };
   })));
   if (paused.held) return { held: 'paused' };
@@ -119,9 +143,30 @@ export async function askRelease({ pauses, switches, asks, id, environment, by, 
   return on.value.notice ? { held: 'unread', notice: on.value.notice } : on.value.value;
 }
 
-/** After a look: withdraws an ask whose switch went off before it began, and adds up the time on pause. */
-export const tendRelease = ({ asks, id, environment, on, facts, now = Date.now() }) =>
-  asks.change(id, environment, (one) => {
-    const ask = tendedAsk(one.ask, { on, pause: facts.pause, progress: progressOf(one.ask, { ...facts, now }), now });
-    return { one: ask === one.ask ? one : { ...one, ask }, value: ask ?? null };
+/**
+ * After a look: withdraws an ask that the switch (`sw`, { on, since }, as `look` gives it) no longer stands behind, and
+ * adds up the time on pause. `create` puts the environment in the file when it is not there.
+ */
+export const tendRelease = ({ asks, id, environment, sw, pause, facts, create = false, now = Date.now() }) =>
+  asks.change(id, environment, (one, n, { has }) => {
+    const ask = tendedAsk(one.ask, { sw, pause, progress: progressOf(one.ask, { ...facts, now }), now });
+    if (ask !== one.ask) return { one: { ...one, ask }, value: ask };
+    return { one: create && !has ? {} : one, value: ask ?? null };
   });
+
+/**
+ * A click on the switch, as `set` of the switches takes it, and in the same go what it means for an open ask. Turning it
+ * on writes the file of asks, so a later start can tell that nothing was asked yet. Gives the sentence for the page.
+ */
+export async function clickSwitch({ switches, asks, id, request, environments, pause, facts, now = Date.now() }) {
+  const { environment } = Object(request);
+  try {
+    return await switches.set(id, request, environments);
+  } finally {
+    // Also after "off" that could not be saved: it counts.
+    if (typeof environment === 'string' && environment) {
+      const sw = (await switches.look(id)).environments[environment] ?? { on: false };
+      await tendRelease({ asks, id, environment, sw, pause, facts, create: sw.on, now });
+    }
+  }
+}

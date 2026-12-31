@@ -1,7 +1,7 @@
 // When a release may be asked (AB-314): what holds it, the daily moment, and how far an ask is. Pure functions: what
 // they read they get from outside, and nothing here asks, merges or writes anything. In doubt it holds.
 import { mainBlock } from './actions.mjs';
-import { newestFirst, releaseOf } from './release-reports.mjs';
+import { countedCommit, newestFirst, releaseOf } from './release-reports.mjs';
 import { builtFrom, TAKES } from './releases.mjs';
 
 /** Asked and no word of a beginning for this long: not begun. */
@@ -10,6 +10,8 @@ export const BEGIN_WAIT = 10 * 60_000;
 export const PATIENCE = 2 * 60 * 60_000;
 /** A first look this long after the moment: the board was not running at the time. */
 export const LATE = 5 * 60_000;
+/** A time this far ahead of the clock was written when the clock stood wrong. */
+const FAR_AHEAD = 24 * 60 * 60_000;
 /** The reasons that can pass by themselves, so a daily moment waits for them. */
 const PASSING = ['running', 'tests-unknown', 'news-unknown'];
 
@@ -24,16 +26,17 @@ const builds = (rows) => (rows ?? []).filter((r) => r.kind === 'build');
 
 /**
  * The commit that is out: of the last release that was done, or without reports that of the latest build. Null without
- * one, and then everything is new. Undefined when the deployments were never read, so it can't be told.
- * `deployments` as `deploymentsOf` gives them, `rows` those of the environment.
+ * one, and then everything is new. Undefined when what it goes by was never read or could not be (`unread`): that is
+ * another answer, and it holds. `deployments` as `deploymentsOf` gives them, `rows` those of the environment, `prs` all
+ * pull requests.
  */
-export function sinceCommit({ reports, deployments, rows, takes = TAKES, now }) {
-  if (!reports) return builds(rows)[0]?.built ?? null;
-  if (!deployments) return undefined;
+export function sinceCommit({ reports, deployments, rows, prs, unread = false, takes = TAKES, now }) {
+  if (unread) return undefined;
+  if (!reports) return rows ? (builds(rows)[0]?.built ?? null) : undefined;
+  if (!deployments || !prs) return undefined;
   const done = newestFirst(deployments).find((d) => releaseOf(d, { takes, at: now }).state === 'done');
-  if (!done) return null;
-  const all = builds(rows).find((r) => r.commit === done.commitOid);
-  return all?.built ?? done.commitOid;
+  // A release made from the merge of a build counts as what that build was `Built from:`.
+  return done ? countedCommit(done.commitOid, prs) : null;
 }
 
 /**
@@ -63,21 +66,20 @@ export function newsOf({ since, compare, rows = [], prs = [] }) {
  * reports a deployment that is newer than the one the ask names), 'merged' (a project without reports), 'asked' or
  * 'not-begun'. No clocks of the project are compared with those of this computer.
  */
-export function progressOf(ask, { reports, deployments, rows, now }) {
+export function progressOf(ask, { deployments, rows, now }) {
   if (!ask) return { stage: null };
-  if (ask.withdrawn) return { stage: 'withdrawn' };
-  if (reports) {
-    const newer = newestFirst(deployments).filter((d) => ask.after == null || d.databaseId > ask.after);
-    // The first one after the ask is the one that was asked for.
-    if (newer.length) return { stage: 'begun', release: newer.at(-1) };
-  } else {
-    const all = builds(rows);
-    const before = all.findIndex((r) => r.commit === ask.build);
-    const newer = before < 0 ? all : all.slice(0, before);
-    if (newer.length) return { stage: 'merged', row: newer.at(-1) };
-  }
+  // The ask says how it is followed: one made before the document said `reports` names no deployment.
+  const reported = ask.after !== undefined;
+  const newer = reported
+    ? newestFirst(deployments).filter((d) => ask.after === null || d.databaseId > ask.after)
+    : builds(rows).filter((r) => r.commit !== ask.build && (!ask.buildAt || Date.parse(r.at) > Date.parse(ask.buildAt)));
+  // A withdrawn ask says nothing any more once something came after it.
+  if (ask.withdrawn) return { stage: newer.length ? null : 'withdrawn' };
+  // The first one after the ask is the one that was asked for.
+  if (newer.length) return reported ? { stage: 'begun', release: newer.at(-1) } : { stage: 'merged', row: newer.at(-1) };
   const paused = (ask.pausedMs ?? 0) + (ask.pausedFrom ? now - Date.parse(ask.pausedFrom) : 0);
-  return { stage: now - Date.parse(ask.at) - paused >= BEGIN_WAIT ? 'not-begun' : 'asked' };
+  const waited = now - Date.parse(ask.at) - paused;
+  return { stage: waited >= BEGIN_WAIT || waited < -FAR_AHEAD ? 'not-begun' : 'asked' };
 }
 
 /**
@@ -87,7 +89,7 @@ export function progressOf(ask, { reports, deployments, rows, now }) {
  * the deployments were read: quiet is judged at that moment.
  */
 export function standingOf({ ask, reports, takes = TAKES, deployments, readAt, rows, now }) {
-  const progress = progressOf(ask, { reports, deployments, rows, now });
+  const progress = progressOf(ask, { deployments, rows, now });
   const newest = reports ? newestFirst(deployments)[0] : null;
   const release = newest ? releaseOf(newest, { takes, at: readAt ?? now }) : null;
   const going = Boolean(release && (release.state === 'going' || release.state === 'waiting') && !release.quiet);
@@ -126,17 +128,25 @@ export function lastMoment(at, now) {
 }
 
 /**
- * The daily moment that asks for a look now, or null. Only the last one counts, only once, and only when the switch was
- * on (`changedAt`, of the last change of the switch or its time) and the project played before it. `kept` is what
- * `outcomeOf` gave for the moment before. `expired`: it waited, and the time for that is over.
+ * The daily moment that asks for a look now, or null. Only the last one counts, never one at or before the one that is
+ * kept, and only when the switch was on (`changedAt`, of the last change of the switch or its time) and the project
+ * played before it. `kept` is what `outcomeOf` gave for the moment before. `expired`: it waited, and the time for that
+ * is over. `reset`: the kept moment lies more than a day ahead, so the clock once stood wrong: it is replaced by the last
+ * moment there was, without asking.
  */
 export function dueMoment({ at, changedAt, pause, kept, now }) {
   const moment = lastMoment(at, now);
-  if (!changedAt || moment <= Date.parse(changedAt)) return null;
-  if (!pause.paused && pause.changedAt && moment <= Date.parse(pause.changedAt)) return null;
+  const stamp = new Date(now).toISOString();
+  if (kept && Date.parse(kept.moment) - now > FAR_AHEAD) return { moment: moment.toISOString(), first: stamp, late: false, reset: true };
+  const after = (time, one) => Boolean(time) && Date.parse(time) >= Date.parse(one);
+  const played = pause.paused ? null : pause.changedAt;
+  // One that was waited for and is no longer looked at, after Play or a change of the switch, is over.
+  if (kept?.result === 'waiting' && (after(played, kept.moment) || after(changedAt, kept.moment))) return { ...kept, expired: true };
+  if (!changedAt || after(changedAt, moment) || after(played, moment)) return null;
   const same = kept?.moment === moment.toISOString();
+  if (kept && !same && moment <= Date.parse(kept.moment)) return null;
   if (same && kept.result !== 'waiting') return null;
-  const first = same ? kept.first : new Date(now).toISOString();
+  const first = same ? kept.first : stamp;
   const late = same ? kept.late : now - moment > LATE;
   // A computer that just woke up often has no network yet: then the two hours start at the first look.
   const until = new Date((late ? Date.parse(first) : moment.getTime()) + PATIENCE).toISOString();
@@ -145,8 +155,9 @@ export function dueMoment({ at, changedAt, pause, kept, now }) {
 
 /** What came of a look at a due moment, to keep: `result` is 'asked', 'waiting' (until `until`) or 'held' (with `why`). */
 export function outcomeOf(due, hold, now) {
-  const { moment, first, late, until, expired } = due;
+  const { moment, first, late, until, expired, reset } = due;
   const one = { moment, first, late };
+  if (reset) return { ...one, result: 'held', why: 'clock' };
   if (expired) return { ...one, result: 'held', why: due.why };
   if (!hold) return { ...one, result: 'asked' };
   return PASSING.includes(hold) && now < Date.parse(until) ? { ...one, result: 'waiting', why: hold, until } : { ...one, result: 'held', why: hold };
@@ -160,19 +171,23 @@ export function makeAsk({ n, by, now, commit = null, tickets = null, reports, de
     at: new Date(now).toISOString(),
     commit,
     tickets,
-    ...(reports ? { after: Math.max(0, ...(deployments ?? []).map((d) => d.databaseId)) || null } : { build: builds(rows)[0]?.commit ?? null }),
+    ...(reports
+      ? { after: Math.max(0, ...(deployments ?? []).map((d) => d.databaseId)) || null }
+      // The time is GitHub's own, so it is only compared with that of other builds.
+      : { build: builds(rows)[0]?.commit ?? null, buildAt: builds(rows)[0]?.at ?? null }),
     ...(moment && { moment, ...(late && { late }) }),
     ...(reason && { reason }),
   };
 }
 
 /**
- * The ask as it is after a look: the time on pause is added up, so it doesn't count for "not begun", and a switch that is
- * off withdraws an ask that did not begin. The same object when nothing changed.
+ * The ask as it is after a look: the time on pause is added up, so it doesn't count for "not begun". An ask that did not
+ * begin is withdrawn when the switch (`sw`, { on, since }) is off, or went off and on again after it. The same object
+ * when nothing changed.
  */
-export function tendedAsk(ask, { on, pause, progress, now }) {
+export function tendedAsk(ask, { sw, pause, progress, now }) {
   if (!ask || (progress.stage !== 'asked' && progress.stage !== 'not-begun')) return ask;
-  if (!on) return { ...ask, withdrawn: new Date(now).toISOString() };
+  if (!sw.on || Date.parse(ask.at) < Date.parse(sw.since)) return { ...ask, withdrawn: new Date(now).toISOString() };
   if (pause.paused && !ask.pausedFrom) return { ...ask, pausedFrom: new Date(Math.max(Date.parse(ask.at), Date.parse(pause.since ?? '') || now)).toISOString() };
   if (!pause.paused && ask.pausedFrom) {
     const { pausedFrom, ...rest } = ask;

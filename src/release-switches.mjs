@@ -220,13 +220,16 @@ export function createReleaseSwitches({ root, atStart = [], demo = false, built 
     }),
 
     /**
-     * Runs `work({ at, changedAt })` only while this switch is on, in the line of the project: a click on the switch comes
-     * before all of it or after it (AB-314). Gives { value } or { held: true }.
+     * Runs `work({ on, at, changedAt, since })` only while this switch is on, in the line of the project: a click on the
+     * switch comes before all of it or after it (AB-314). `environments` are those of the releases document as just read:
+     * one that may no longer have the switch is turned off first. With null the document could not be read, and the
+     * caller must hold. Gives { value } or { held: true }.
      */
-    whileOn: (id, name, work) => inLine(id, async () => {
+    whileOn: (id, name, environments, work) => inLine(id, async () => {
       const entry = await check(id);
+      if (environments) await follow(id, entry, environments);
       const one = Object.hasOwn(entry.state.environments, name) ? entry.state.environments[name] : null;
-      return open && one?.on ? { value: await work({ at: one.at, changedAt: one.changedAt }) } : { held: true };
+      return open && one?.on ? { value: await work({ on: true, at: one.at, changedAt: one.changedAt, since: one.since }) } : { held: true };
     }),
 
     /**

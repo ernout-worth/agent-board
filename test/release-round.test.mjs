@@ -82,18 +82,88 @@ test('something new: a ticket, or a commit that is no release', () => {
 
 test('new counts from the last release that was done, or without reports from the latest build', () => {
   const now = at(2, 12);
+  const since = (more) => sinceCommit({ reports: true, rows, prs, now, ...more });
   const deployments = [deployment(1, 'SUCCESS', iso(1, 7), sha('2')), deployment(2, 'FAILURE', iso(2, 7), sha('5'))];
-  assert.equal(sinceCommit({ reports: true, deployments, rows, now }), sha('1'), 'the failed one does not count, and a build gives what it was built from');
-  assert.equal(sinceCommit({ reports: true, deployments: [deployment(2, 'FAILURE', iso(2, 7))], rows, now }), null);
+  assert.equal(since({ deployments }), sha('1'), 'the failed one does not count, and a release from the merge of a build gives what it was built from');
+  assert.equal(since({ deployments: [deployment(2, 'FAILURE', iso(2, 7))] }), null);
   assert.equal(sinceCommit({ reports: false, rows, now }), sha('1'));
-  assert.equal(sinceCommit({ reports: false, rows: [], now }), null);
-  assert.equal(sinceCommit({ reports: true, deployments: undefined, rows, now }), undefined);
+  assert.equal(sinceCommit({ reports: false, rows: [], now }), null, 'read, and no build yet');
+  assert.equal(sinceCommit({ reports: false, rows: undefined, now }), undefined, 'never read');
+  assert.equal(sinceCommit({ reports: false, rows: [], unread: true, now }), undefined, 'empty after a reading that failed');
+  assert.equal(since({ deployments: undefined }), undefined);
+  assert.equal(since({ deployments, prs: undefined }), undefined);
+  assert.equal(since({ deployments, unread: true }), undefined);
   assert.equal(newsOf({ since: undefined, compare: null }), null, 'deployments that were never read: not “everything is new”');
   assert.equal(newsOf({ since: undefined, compare: compare([]) }), null);
 });
 
 const playing = { paused: false, since: null, changedAt: null };
 const due = (now, more = {}) => dueMoment({ at: '07:00', changedAt: iso(1, 9), pause: playing, kept: undefined, now, ...more });
+
+test('a build merged in two steps counts from what it was built from, whichever step was released', () => {
+  // `rowsOf` keeps only the second step, and the deployment names the first.
+  const steps = [...prs, { number: 3, mergeCommit: { oid: sha('6') }, body: `Built from: ${sha('1')}` }];
+  const out = sinceCommit({ reports: true, deployments: [deployment(1, 'SUCCESS', iso(1, 7), sha('2'))], rows: [build(sha('6'), sha('1'))], prs: steps, now: at(2, 12) });
+  assert.equal(out, sha('1'));
+});
+
+test('a moment at or before the kept one is never due, also when the clock is set back', () => {
+  const kept = outcomeOf(due(at(3, 7)), null, at(3, 7));
+  assert.equal(due(at(3, 6, 10), { kept }), null, 'yesterday’s moment again');
+  assert.equal(due(at(3, 7), { kept }), null);
+  assert.equal(due(at(2, 8), { kept }), null, 'a day back');
+  assert.equal(due(at(4, 7), { kept }).moment, iso(4, 7));
+});
+
+test('a kept moment more than a day ahead is replaced by the last one, without asking', () => {
+  const kept = { moment: new Date(2027, 4, 3, 7).toISOString(), result: 'asked' };
+  const reset = due(at(3, 12), { kept });
+  assert.deepEqual([reset.moment, reset.reset], [iso(3, 7), true]);
+  const replaced = outcomeOf(reset, null, at(3, 12));
+  assert.deepEqual([replaced.moment, replaced.result, replaced.why], [iso(3, 7), 'held', 'clock']);
+  assert.equal(due(at(3, 13), { kept: replaced }), null);
+  assert.equal(due(at(4, 7), { kept: replaced }).moment, iso(4, 7));
+});
+
+test('an ask stamped more than a day ahead can be asked again', () => {
+  const ask = asked({ at: new Date(2027, 4, 3, 7).toISOString() });
+  assert.equal(progressOf(ask, { deployments: [old], now: at(3, 7) }).stage, 'not-begun');
+});
+
+test('a wait that Play or the switch ends is settled', () => {
+  const kept = outcomeOf(due(at(3, 7)), 'running', at(3, 7));
+  const played = due(at(3, 14), { kept, pause: { paused: false, changedAt: iso(3, 7, 40) } });
+  assert.deepEqual([outcomeOf(played, null, at(3, 14)).result, outcomeOf(played, null, at(3, 14)).why], ['held', 'running']);
+  assert.equal(outcomeOf(due(at(3, 8), { kept, changedAt: iso(3, 7, 30) }), null, at(3, 8)).result, 'held');
+});
+
+test('quiet is judged at the time of the reading, not by the clock', () => {
+  const standing = standingOf({ reports: true, takes: 30, deployments: [deployment(1, 'IN_PROGRESS', iso(3, 7, 50))], readAt: at(3, 8), now: at(3, 10) });
+  assert.deepEqual([standing.going, standing.stands], [true, null]);
+});
+
+test('a withdrawn ask says nothing once something came after it', () => {
+  const ask = asked({ withdrawn: iso(3, 8) });
+  assert.equal(progressOf(ask, { deployments: [old], now: at(3, 9) }).stage, 'withdrawn');
+  assert.equal(progressOf(ask, { deployments: [deployment(6, 'FAILURE', iso(6, 7)), old], now: at(6, 9) }).stage, null);
+  const own = makeAsk({ n: 1, by: 'you', now: at(3, 7), reports: false, rows: [build(sha('2'), sha('1'))] });
+  assert.equal(progressOf({ ...own, withdrawn: iso(3, 8) }, { rows: [build(sha('5'), sha('4'), iso(4, 7)), build(sha('2'), sha('1'))], now: at(4, 9) }).stage, null);
+});
+
+test('without reports, a build that is gone from the rows does not make an older one the result', () => {
+  const ask = makeAsk({ n: 1, by: 'you', now: at(3, 7), reports: false, rows: [build(sha('2'), sha('1'), iso(2, 7))] });
+  const older = build(sha('8'), sha('7'), iso(1, 7));
+  // A second step of the same build takes the place of the row the ask names.
+  const step = progressOf(ask, { rows: [build(sha('6'), sha('1'), iso(3, 8)), older], now: at(3, 9) });
+  assert.deepEqual([step.stage, step.row.commit], ['merged', sha('6')]);
+  assert.equal(progressOf(ask, { rows: [older], now: at(3, 9) }).stage, 'not-begun');
+});
+
+test('an ask made before the document said reports is not begun by an old deployment', () => {
+  const rows = [build(sha('2'), sha('1'))];
+  const ask = makeAsk({ n: 1, by: 'you', now: at(3, 7), reports: false, rows });
+  assert.equal(standingOf({ ask, reports: true, deployments: [old], readAt: at(3, 7), rows, now: at(3, 7, 1) }).progress.stage, 'asked');
+});
 
 test('the daily moment: once, also after a restart, and only the last one', () => {
   const first = due(at(3, 7));
@@ -168,7 +238,7 @@ test('asked, then what the project reports: only a newer deployment than the one
 });
 
 test('a project without reports: merged at the first build after the ask', () => {
-  const of = (rows, now = at(3, 9)) => progressOf(asked(), { reports: false, rows, now });
+  const of = (rows, now = at(3, 9)) => progressOf(asked({ after: undefined }), { rows, now });
   const before = build(sha('2'), sha('1'));
   assert.equal(of([before]).stage, 'not-begun');
   assert.equal(of([before], at(3, 7, 1)).stage, 'asked');
@@ -178,7 +248,7 @@ test('a project without reports: merged at the first build after the ask', () =>
 });
 
 test('the ten minutes do not count the time on pause', () => {
-  const look = (ask, pause, now) => tendedAsk(ask, { on: true, pause, progress: { stage: 'asked' }, now });
+  const look = (ask, pause, now) => tendedAsk(ask, { sw: { on: true, since: iso(1, 9) }, pause, progress: { stage: 'asked' }, now });
   let ask = look(asked(), { paused: true, since: iso(3, 7, 2), changedAt: iso(3, 7, 2) }, at(3, 7, 3));
   assert.equal(ask.pausedFrom, iso(3, 7, 2));
   const state = (a, now) => progressOf(a, { reports: true, deployments: [old], rows: [], now }).stage;
@@ -190,11 +260,14 @@ test('the ten minutes do not count the time on pause', () => {
 });
 
 test('the switch goes off before it began: withdrawn; a release that began goes on', () => {
-  const facts = { on: false, pause: playing, now: at(3, 7, 1) };
+  const facts = { sw: { on: false }, pause: playing, now: at(3, 7, 1) };
   assert.equal(tendedAsk(asked(), { ...facts, progress: { stage: 'asked' } }).withdrawn, iso(3, 7, 1));
   assert.equal(tendedAsk(asked(), { ...facts, progress: { stage: 'not-begun' } }).withdrawn, iso(3, 7, 1));
   const begun = asked();
   assert.equal(tendedAsk(begun, { ...facts, progress: { stage: 'begun' } }), begun);
+  const again = { ...facts, sw: { on: true, since: iso(3, 7, 1) }, progress: { stage: 'asked' } };
+  assert.equal(tendedAsk(asked(), again).withdrawn, iso(3, 7, 1), 'off and on again since the ask');
+  assert.equal(tendedAsk(begun, { ...again, sw: { on: true, since: iso(3, 6) } }), begun);
 });
 
 test('where an environment stands: going, asked again, and what stands still', () => {
