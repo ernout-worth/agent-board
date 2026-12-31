@@ -1,5 +1,5 @@
 // The check on the text of a ticket before it goes to GitHub (AB-72). The repository can be public, so a text that names
-// another project of the board, holds a path on this computer, an image or an e-mail address does not go. Pure: the text,
+// another project of the board, holds a path on this computer, an image, an e-mail address, a secret or an @name does not go. Pure: the text,
 // the project and the projects of config.json are given. A line says what kind was found and never repeats the text.
 import { clickThrough } from './releases.mjs';
 
@@ -68,8 +68,8 @@ function termsOf(project) {
 /** What the keys of a project start with, in small letters: its code, and the prefixes in `keys` when it has them. */
 const prefixesOf = (project) => [project.code, ...(Array.isArray(project.keys) ? project.keys : [])].filter((k) => typeof k === 'string' && k).map((k) => k.toLowerCase());
 
-/** Where a key stands: a word of its own that is one of these prefixes, a dash and digits. */
-const keyRanges = (prefixes, text) => prefixes.flatMap((prefix) => ranges(new RegExp(`(?<![\\p{L}\\p{N}])${escape(prefix)}-\\d+`, 'giu'), text));
+/** Where a key stands: one of these prefixes, a dash or "_" and digits, with no letter or digit against it. */
+const keyRanges = (prefixes, text) => prefixes.flatMap((prefix) => ranges(new RegExp(`(?<![\\p{L}\\p{N}])${escape(prefix)}[-_]\\d+(?![\\p{L}\\p{N}])`, 'giu'), text));
 
 const KEY = 'key';
 
@@ -130,6 +130,51 @@ const DOT = String.raw`(?:\.\n?|\s*[[({]\s*dot\s*[\])}]\s*)`;
 // The address git uses for every repository is nobody's.
 const EMAIL = new RegExp(String.raw`(?!git@github\.com)(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+${AT}(?:[\p{L}\p{N}-]+${DOT})+\p{L}{2,}`, 'iu');
 
+/** The well-known forms of a token or a key. */
+const SECRETS = [
+  // GitHub, GitLab and npm.
+  /gh[pousr]_[a-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{20,}|npm_[a-z0-9]{30,}/i,
+  // Cloud services: Amazon, Google, Azure.
+  /(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[\w-]{30,}|ya29\.[\w-]{20,}|AccountKey=[A-Za-z0-9+/=]{30,}/,
+  // Slack, Stripe and the makers of language models.
+  /xox[abposr]-[a-z0-9-]{10,}|hooks\.slack\.com\/services\/\w+\/|(?<![a-z0-9])(?:sk|rk)(?:_live_|_test_|-ant-|-proj-|-)[\w-]{20,}/i,
+  // A signed token (JWT).
+  /eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}/,
+  /-----BEGIN[A-Z ]*PRIVATE KEY/,
+  /\bBearer\s+[a-z0-9._~+/=-]{20,}/i,
+  // A password in an address. "<password>" and "$PASSWORD" only stand for one.
+  /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:(?![<$*{])[^\s/@]+@/i,
+];
+
+/** The lines without the fenced blocks. A block in a list or a quote also ends where that list or quote does. */
+function withoutFences(lines) {
+  let open = null; // { fence, inside: what each further line starts with }
+  return lines.map((line) => {
+    if (open && (open.inside.test(line) || line === '')) {
+      const end = line.replace(/^[ \t>]*/, '').trimEnd();
+      if (end.startsWith(open.fence) && !end.replaceAll(open.fence[0], '')) open = null;
+      return '';
+    }
+    open = null;
+    const start = /^([ \t>]*)((?:[-*+]|\d+[.)])[ \t]+)?(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
+    if (!start) return line;
+    open = { fence: start[3], inside: start[2] ? /^\s/ : start[1].includes('>') ? /^[ \t]*>/ : /^/ };
+    return '';
+  });
+}
+
+/** The text without what GitHub shows as code; the lines keep their numbers. */
+function withoutCode(lines) {
+  const blank = (was) => was.replace(/[^\n]/g, '');
+  return withoutFences(lines).join('\n')
+    // A span between runs of backticks of the same length, not over an empty line.
+    .replace(/(?<![\\`])(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g, blank)
+    .replace(/<(code|pre)\b[^>]*>[\s\S]*?<\/\1>/gi, blank);
+}
+
+/** GitHub warns whoever has the login after an "@". In an e-mail address or a web address it is none. */
+const MENTION = /(?<![\p{L}\p{N}/])@[a-z0-9]/iu;
+
 /** Each reason to refuse gives its lines, or none. A further reason is one more entry. */
 export const REASONS = [
   ({ lines }) => (FIRST_LINE.test(lines[0]) ? [] : ['The first line is not “# <KEY> · <name>”.']),
@@ -138,6 +183,18 @@ export const REASONS = [
   ({ text }) => sayAt(text, first(text, ...PATHS), 'a path on this computer'),
   ({ text }) => sayAt(text, first(text, ...IMAGES), 'an image'),
   ({ text }) => sayAt(text, first(text, EMAIL), 'an e-mail address'),
+  ({ text }) => {
+    for (const seen of [text, unmarked(text)]) {
+      const at = first(seen, ...SECRETS);
+      if (at !== Infinity) return sayAt(seen, at, 'something that looks like a secret');
+    }
+    return [];
+  },
+  ({ lines }) => {
+    const seen = plain(withoutCode(lines));
+    const at = first(seen, MENTION);
+    return at === Infinity ? [] : [`It has an @name outside code (line ${lineOf(seen, at)}): GitHub warns whoever has that login. Leave out the “@” or put it in code.`];
+  },
 ];
 
 const isProject = (p) => Boolean(p) && typeof p.id === 'string' && p.id !== '' && [p.name, p.code, p.repo, p.dir].every((v) => v === undefined || v === null || typeof v === 'string');

@@ -52,12 +52,12 @@ test('the repository, code, folder and ticket keys of another project are found'
   each('the name of its repository', ['the quay-app way', 'Quay App']);
   each('its code', ['run /team H7QP', 'h7qp']);
   each('its folder', ['in D:\\work\\quay-app', 'D:/work/quay-app/src']);
-  each('a key of another project', ['like H7QP-4', 'HD-12', 'hd-12', 'the branch fix/hd-12-desk', 'feature_hd-12', '(HD-12)', 'HD–12', 'HD\\-12', 'H7**QP**-4']);
+  each('a key of another project', ['like H7QP-4', 'HD-12', 'hd-12', 'the branch fix/hd-12-desk', 'feature_hd-12', '_HD-12_', 'claude/hd-12-short-name', '[HD-12]', '(HD-12)', 'HD_12', 'h7qp_3', 'HD–12', 'HD\\-12', 'H7**QP**-4']);
 });
 
 test('a short key prefix inside an ordinary word is not a key, and a longer word is not the name', () => {
   // A key is a word of its own, a dash and digits.
-  passes(['Read it as ahd-8 or SHD-1 text.', 'xh7qp-3, HD 12, HD - 12, HD_12 and HD-twelve.', 'The harbour is closed.', 'Two planners and a preplanner.', 'Add H7QPX to the list.', 'Save it as UTF-8.']);
+  passes(['Read it as ahd-8 or SHD-1 text.', 'xh7qp-3, seeHD-12, HD-12b, HD 12, HD - 12 and HD-twelve.', 'The harbour is closed.', 'Two planners and a preplanner.', 'Add H7QPX to the list.', 'Save it as UTF-8.']);
   const utf = { id: 'utf', name: 'Unit Test Farm', code: 'U5TF', keys: ['UTF'] };
   assert.match(refused(ticket('Save it as UTF-8.'), OWN, [OWN, utf]).join(), /a key of another project \(line 6\)/);
   // A prefix this project uses itself never counts, also when another one uses it too.
@@ -96,7 +96,37 @@ test('an image is refused, as markdown, as HTML and as a link to a picture', () 
 
 test('an e-mail address is refused, also with a plus, over two lines or written out', () => {
   each('an e-mail address', ['jo@example.com', 'jo+test@mail.example.co.uk', 'jo@\nexample.com', 'jo\n@example.com', 'jo@example.\ncom', 'jo [at] example [dot] com', 'jo(at)example.com', 'jo&#64;example.com', 'jo%40example.com', 'mailto:jo@example.com', 'josé@exämple.com']);
-  passes(['Use @types/node and lodash@4.17.21.', 'Look at example.com.', 'Clone git@github.com:acme-co/lemon-shop.git first.', 'actions/checkout@v4']);
+  passes(['Use `@types/node` and lodash@4.17.21.', 'Look at example.com.', 'Clone git@github.com:acme-co/lemon-shop.git first.', 'actions/checkout@v4']);
+});
+
+// Put together here, so that no scanner takes this file for a leak.
+const made = (start, length, sign = 'a1B2') => start + sign.repeat(length).slice(0, length);
+
+test('something that looks like a secret is refused, and the line does not repeat it', () => {
+  const secrets = [
+    made('gh' + 'p_', 36), made('gh' + 's_', 36), made('github' + '_pat_', 40), made('gl' + 'pat-', 20), made('npm' + '_', 36),
+    made('AK' + 'IA', 16, 'A1B2'), made('AI' + 'za', 35), made('ya29' + '.', 30), made('Account' + 'Key=', 44),
+    made('xo' + 'xb-', 20), made('https://hooks.slack' + '.com/services/T0/', 8), made('sk' + '_live_', 24), made('sk' + '-ant-', 30), made('sk' + '-', 40),
+    `${made('ey' + 'J', 12)}.${made('ey' + 'J', 12)}.${made('', 20)}`,
+    '-----BEGIN ' + 'PRIVATE KEY-----', '-----BEGIN OPENSSH ' + 'PRIVATE KEY-----', `Authorization: Bear${'er'} ${made('', 30)}`,
+    'postgres://admin:' + 'hunter2@db.internal/shop', 'https://:' + 'tok3n@example.com/x',
+  ];
+  for (const secret of secrets) {
+    for (const line of [secret, `\`${secret}\``]) {
+      const got = refused(ticket(line));
+      assert.ok(got.includes('It has something that looks like a secret (line 6).'), `${line} gives ${JSON.stringify(got)}`);
+      assert.ok(!got.join().includes(secret.slice(-8)), line);
+    }
+  }
+  each('looks like a secret', [`${made('gh' + 'p_', 10)}**${made('', 26)}**`]);
+  passes(['Send `Authorization: Bearer <token>` or a Bearer header.', 'Set `postgres://user:<password>@localhost/db` or `https://u:$TOKEN@host`.', 'The risk-assessment-of-the-whole-year.', 'Open https://example.com:8080/a.']);
+});
+
+test('an @name outside code is refused with what to do, and passes inside code', () => {
+  assert.deepEqual(refused(ticket('Ask @somebody about it.')), ['It has an @name outside code (line 6): GitHub warns whoever has that login. Leave out the “@” or put it in code.']);
+  each('an @name outside code', ['@media rules', '(@some-one)', '**@somebody**', '_@somebody_', 'Use @types/node.', '@acme/reviewers', '&#64;somebody', '\\@somebody', 'one ` backtick, @somebody', '`a` @somebody `b`', '\\`@somebody\\`', '``a` @somebody', '`a`` @somebody', 'x\n\n`open\n\n@somebody`', '```js``` @somebody', 'x\n```\ncode\n```\n@somebody', '```\n@somebody\n```', 'x\n> ```\n@somebody']);
+  passes(['Use `@types/node` and `@scope/name`.', '``a ` @somebody``', '``a ``` @somebody``', 'A span `over\n@somebody lines`.', 'x\n```\n@somebody\n```', 'x\n````\n```\n@somebody\n```\n````', 'x\n~~~\n  @somebody\n\n~~~', 'x\n> ```\n> @somebody\n> ```', '<code>@somebody</code> and <pre>\n@somebody\n</pre>', 'See https://example.com/@somebody and npm.im/@scope/name.', 'An @ sign and @@ -1 +1 @@.']);
+  assert.match(refused(ticket('`a`\n@somebody'))[0], /\(line 7\)/);
 });
 
 test('the lines say on which line, and each kind has a line of its own', () => {
@@ -109,7 +139,7 @@ test('the lines say on which line, and each kind has a line of its own', () => {
     'It has an image (line 6).',
     'It has an e-mail address (line 6).',
   ]);
-  assert.equal(REASONS.length, 6);
+  assert.equal(REASONS.length, 8);
 });
 
 test('without a list of projects that can be read, the text is refused', () => {
