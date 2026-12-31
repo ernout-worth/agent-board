@@ -71,28 +71,34 @@ function workOf(s, said, { cards, briefs, designs, requests }) {
 function unfinished(s, said, cards) {
   const there = cardsOf(s, said, cards);
   if (said.job === 'ticket') return there.some((c) => c.column === 'building');
-  if (['review', 'securityReview', 'standBy'].includes(said.job)) return there.some((c) => c.column === 'prereview');
+  if (['review', 'securityReview'].includes(said.job)) return there.some((c) => c.column === 'prereview');
   return Boolean(said.job) && !FINISHED.includes(s.lastTurn);
 }
 
 const lastSign = (s) => Math.max(s.lastActivityAt || 0, s.writtenAt || 0);
 
-/** 'work', 'waits', 'quiet', or null: finished or archived, so not listed. `s` as in `agentsOf`. */
+/** 'work', 'waits', 'coder' (a reviewer who stands by), 'quiet', or null: finished or archived, so not listed. `s` as in `agentsOf`. */
 export function stateOf(s, cards = [], now = Date.now()) {
   if (s.isArchived) return null;
   // `lastActivityAt` stands still during a long turn, so an open turn goes by the time of the transcript, or of its start when that was not found.
   if (s.turnOpenAt && now - Math.max(s.writtenAt || 0, s.turnOpenAt) <= SILENT_AFTER) return 'work';
-  if (s.waiting) return 'waits';
-  if (!s.lastTurn && now - (s.lastActivityAt || 0) <= JUST_NOW) return 'work';
-  return unfinished(s, roleOf(s), cards) ? 'quiet' : null;
+  const said = roleOf(s);
+  // A reviewer who stands by waits for the coder, also when its turn ended with a question or a wait: never for you.
+  const standsBy = said.job === 'standBy';
+  if (s.waiting && !standsBy) return 'waits';
+  if (!s.waiting && !s.lastTurn && now - (s.lastActivityAt || 0) <= JUST_NOW) return 'work';
+  if (standsBy) return cardsOf(s, said, cards).some((c) => c.column === 'done') ? null : 'coder';
+  return unfinished(s, said, cards) ? 'quiet' : null;
 }
 
-const ORDER = ['waits', 'work', 'quiet'];
+const ORDER = ['waits', 'work', 'coder', 'quiet'];
 
 /**
  * The agents of one project: { found, agents, last }. An agent is { id, name, link, role, state, since, work }, `role` and `work` null
- * when they are not known. Who waits for the user comes first, then who is at work, then who is quiet, the newest first in each.
- * `last` is the session that was active last, only when nobody is listed. `found: false`: there were no sessions to look at.
+ * when they are not known. Who waits for the user comes first, then who is at work, then who waits for the coder, then who is
+ * quiet, the newest first in each.
+ * The lead comes first among those of its state, and is listed also with nothing to do: of the chats of the lead that would not be
+ * listed, the one active last stands there as quiet. `last` is the session that was active last, only when nobody is listed. `found: false`: there were no sessions to look at.
  *
  * `sessions` are those of the project, with { id, title, link, isArchived, lastActivityAt } and:
  * - `chat`: the user started it; `startedSessions`: it started sessions of this project;
@@ -102,6 +108,7 @@ const ORDER = ['waits', 'work', 'quiet'];
  */
 export function agentsOf({ sessions = [], found = true, cards = [], briefs = [], designs = [], requests = [], code = null, now = Date.now() }) {
   if (!found) return { found: false, agents: [], last: null };
+  const leads = (s) => isLead(s, roleOf(s), code);
   const read = (s) => {
     const said = roleOf(s);
     const lead = isLead(s, said, code);
@@ -109,12 +116,13 @@ export function agentsOf({ sessions = [], found = true, cards = [], briefs = [],
     // Only these go to the page.
     return { id: s.id, name: s.title, link: s.link, role, since: lastSign(s), work: lead ? { kind: 'several' } : workOf(s, said, { cards, briefs, designs, requests }) };
   };
+  const resting = sessions.filter((s) => !s.isArchived && leads(s) && !stateOf(s, cards, now)).sort((a, b) => lastSign(b) - lastSign(a))[0];
   const agents = sessions
     .flatMap((s) => {
-      const state = stateOf(s, cards, now);
+      const state = s === resting ? 'quiet' : stateOf(s, cards, now);
       return state ? [{ ...read(s), state }] : [];
     })
-    .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || b.since - a.since);
+    .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || (b.role === 'lead') - (a.role === 'lead') || b.since - a.since);
   const newest = agents.length ? null : [...sessions].sort((a, b) => lastSign(b) - lastSign(a))[0];
   return { found: true, agents, last: newest ? read(newest) : null };
 }

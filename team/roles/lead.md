@@ -209,7 +209,7 @@ With auto-fix on, the board makes a fix request by itself (the request says `"by
   - The user gave the go to place it by turning on auto-fix. It is only for such a small ticket.
   - Does the user still choose the finding in the pull request afterwards? Then close the small ticket.
 - **The coder's session is gone** (`to` is empty)? Start a new coder with the message, the ticket and its handoff, without asking.
-- **After the push,** the coder gives its reviewer the start sign, as in step 7, also above the number of rounds in `team/settings.json`. Start the security specialist where one belongs. Is a new session needed, and does the app refuse to start one on a turn the user didn't begin? Then send the text that `node team.mjs start` prints to the session of that role you already have, and say so in one line.
+- **After the push,** the coder gives its reviewer the start sign, as in step 7, also above the number of rounds in `team/settings.json`. Start the security specialist where one belongs. Is a new session needed, and does the app refuse to start one on a turn the user didn't begin? Then send the text that `node team.mjs start` prints to the session of that role you already have, give it the title `start` prints (the board finds sessions by their title), and say so in one line.
 - **The coder says a finding is wrong,** or needs an answer of the user, and there is no new commit? Put it on the board as a choice.
 - **A conflict.** With auto-fix on, don't ask the coder yourself to solve a conflict on a card with a report on its newest commit: the board does. Without such a report you still do ("After a merge", under step 8 of "From idea to merged"), and that is not an attempt of the board.
 
