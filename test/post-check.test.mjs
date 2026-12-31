@@ -57,7 +57,7 @@ test('the repository, code, folder and ticket keys of another project are found'
 
 test('a short key prefix inside an ordinary word is not a key, and a longer word is not the name', () => {
   // A key is a word of its own, a dash and digits.
-  passes(['Read it as ahd-8 or SHD-1 text.', 'xh7qp-3, seeHD-12, HD-12b, HD 12, HD - 12 and HD-twelve.', 'The harbour is closed.', 'Two planners and a preplanner.', 'Add H7QPX to the list.', 'Save it as UTF-8.']);
+  passes(['Read it as ahd-8 or SHD-1 text.', 'xh7qp-3, seeHD-12, HD-12b, HD 12, HD - 12, HD-twelve and an HD- or SD-screen.', 'The harbour is closed.', 'Two planners and a preplanner.', 'Add H7QPX to the list.', 'Save it as UTF-8.']);
   const utf = { id: 'utf', name: 'Unit Test Farm', code: 'U5TF', keys: ['UTF'] };
   assert.match(refused(ticket('Save it as UTF-8.'), OWN, [OWN, utf]).join(), /a key of another project \(line 6\)/);
   // A prefix this project uses itself never counts, also when another one uses it too.
