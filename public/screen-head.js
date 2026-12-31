@@ -17,7 +17,13 @@ const HEADS = {
   feedback: {
     title: 'Input',
     text: (name) => `Everything you and the users of ${name} want from it: ideas, feedback and bug reports, in one list. Your stars set the order, and the lead reads the list from the top.`,
-    source: 'Source: the issues with the label feedback or idea.',
+    source: 'Source: the issues with the label feedback or idea, and the tester’s reports on this computer.',
+  },
+  // Input of a project whose repository is not known to be private: only what is on this computer.
+  feedbackLocal: {
+    title: 'Input',
+    text: () => 'What the tester is sure is a bug. No report or idea from GitHub is shown here and nothing goes there, because the repository is not known to be private.',
+    source: 'Source: the tester’s reports on this computer.',
   },
   adr: {
     title: 'ADR',

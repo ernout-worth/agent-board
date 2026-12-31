@@ -294,7 +294,11 @@ const testReports = ({ walked, third }) => [
       },
     ],
   },
-  { n: 1, brief: 'returns', asked: null, createdAt: hours(29), commit: third, model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [] },
+  { n: 1, brief: 'returns', asked: null, createdAt: hours(29), commit: third, model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works, but the reason a customer types is not kept.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [{
+    kind: 'bug', sure: true, status: 'open', title: 'The reason for a return is lost', plain: 'What a customer types as the reason does not stand on the order afterwards.', why: 'The shop cannot see why something came back.',
+    source: 'The brief: the shop sees why an order was returned.', steps: ['Start the shop with the invented data.', 'Open an order and ask to return it.', 'Type a reason and send it.', 'Open the order again.'],
+    expected: 'The reason stands on the order.', seen: 'The order says only that it is returned.', width: 390, evidence: { error: 'The request leaves without the field "reason".' },
+  }] },
   // A branch that was tested and never merged: its code is in no build.
   { n: 3, brief: null, asked: 'Try the new search on its branch.', createdAt: hours(48), commit: sha('d'), model: 'Sonnet', browser: 'Chrome', summary: 'Searching works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 190, failed: 0 }], checked: ['A search finds a product by name.'], findings: [] },
 ];
@@ -589,6 +593,21 @@ function brokenProject() {
   };
 }
 
+/** What the tester saw of the library: its repository is not private, so Input holds only this. */
+const libraryTests = () => ({
+  next: 2,
+  problems: [],
+  reports: [{
+    n: 1, brief: null, asked: 'Lend a book and take it back.', createdAt: new Date(Date.now() - 4 * 3600e3).toISOString(), commit: 'e'.repeat(40), model: 'Sonnet', browser: 'Chrome',
+    summary: 'Lending a book works. A book that came back still counts as lent.', note: 'Printing was not tried.', runs: [{ command: 'npm test', passed: 41, failed: 0 }], checked: ['A neighbour can borrow a book.'],
+    findings: [{
+      kind: 'bug', sure: true, status: 'open', title: 'A returned book stays lent', plain: 'After a book is brought back, the list still says it is away.', why: 'Nobody can borrow it again.',
+      source: 'The brief: a book that is back can be borrowed.', steps: ['Start the library with the invented data.', 'Lend a book and take it back.', 'Open the list of books.'],
+      expected: 'The book is free.', seen: 'It still says lent.', seenTwice: true, width: 1280, evidence: { test: 'a returned book is free: failed' },
+    }],
+  }],
+});
+
 /**
  * A fourth invented project, new: it has no tickets yet, so its Home shows the steps. GitHub does not give its map.
  * One brief is approved and has a note; in the other the user answered the question and approved, and the lead has not handled that yet.
@@ -601,6 +620,7 @@ function libraryProject() {
     github: () => ({ readme: null, map: null, mapUnread: 'Couldn’t read docs/map.md on GitHub: gh: Forbidden (HTTP 403)', docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [] }),
     local: () => ({
       ...nothingLocal(),
+      tests: libraryTests(),
       briefs: [
         brief('library', 'Library', 'approved', '## Why\n\nNeighbours lend each other books.\n\n## What it is\n\n- A list of books to borrow.\n', [{ name: 'lending.txt', size: 40, updatedAt: hours(6) }]),
         brief('loans', 'Loans', 'draft', `## What it is\n\n- A loan lasts three weeks.\n\n## Open questions\n\n- ${WHO} Advies: anyone, when nobody waits.`),
@@ -645,6 +665,7 @@ function plannerProject() {
 }
 
 export function demoProject() {
+  const droppedPoints = new Map();
   const started = Date.now();
   const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
   const quiet = quietProject();
@@ -756,6 +777,9 @@ export function demoProject() {
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     // The other projects of the demo have no report.
     tests: () => ({ next: 4, reports: testReports(shop().tested).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), problems: [] }),
+    // The points from a test that were dropped, per project: in memory, gone after a restart.
+    testPoints: (id) => droppedPoints.get(id) ?? [],
+    dropPoint: (id, record) => droppedPoints.set(id, [...(droppedPoints.get(id) ?? []), record]),
     // Which ticket was made for a point, and what GitHub would say about two commits.
     links: () => [{ report: 2, title: 'A holiday on a Monday can still be picked', issue: 178 }],
     compare: (from, to) => shop().compare(from, to),

@@ -50,7 +50,8 @@ const FOLDERS = {
   'review-answers/*': { good: { 'review-answers/5/1.json': { n: 1, question: 'Which way?', status: 'new', headSha: SHA(5), at: later() } }, bad: 'review-answers/5/69.json' },
   reviews: { good: { 'reviews/5.json': report(5) }, bad: 'reviews/70.json' },
   'reviews/found': { bad: 'reviews/found/71.json' },
-  tests: { good: { 'tests/1.json': { createdAt: later(), brief: null } }, bad: 'tests/72.json' },
+  'test-points': { good: { 'test-points/1.json': { report: 1, title: 'Invented', status: 'dropped' } }, bad: 'test-points/74.json' },
+  tests: { good: { 'tests/1.json': { createdAt: later(), brief: null, findings: [] } }, bad: 'tests/72.json' },
   waits: { bad: 'waits/73.json' },
 };
 const nameOf = (path) => (path.startsWith('plans/') ? 'plan two' : path.split('/').at(-1));
