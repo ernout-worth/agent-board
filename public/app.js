@@ -13,7 +13,7 @@ import { barCount, overviewHtml } from './overview.js';
 import { pauseButtonHtml, pauseLineHtml, signHtml } from './pause.js';
 import { renderPanel } from './panel.js';
 import { keepPlace } from './place.js';
-import { prototypeHtml, storyShown } from './prototype.js';
+import { keepStart, prototypeHtml, storyShown } from './prototype.js';
 import { storiesHtml } from './stories.js';
 import { drawTests } from './tests-tab.js';
 import { teamHtml } from './team-tab.js';
@@ -133,11 +133,13 @@ function render() {
   if (html !== viewHtml) {
     viewHtml = html;
     const design = keepDesign();
+    const start = keepStart($);
     const back = keepPlace($('view'));
     $('view').innerHTML = html;
     for (const x of $('view').querySelectorAll('details')) x.defaultOpen = x.open;
     back({ moved: navigating });
     design();
+    start();
     fit.disconnect();
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }

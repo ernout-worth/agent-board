@@ -48,7 +48,7 @@ let said = '';
 before(async () => {
   copy = await mkdtemp(join(tmpdir(), 'agent-board-walk-'));
   const here = fileURLToPath(new URL('..', import.meta.url));
-  for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs'), join('team', 'settings.json')]) await cp(join(here, f), join(copy, f), { recursive: true });
+  for (const f of ['server.mjs', 'package.json', 'src', 'public', join('test', 'demo.mjs'), join('test', 'demo-releases.mjs'), join('test', 'demo-prototype.mjs'), join('team', 'settings.json')]) await cp(join(here, f), join(copy, f), { recursive: true });
   const started = await startServer({ shared: true, args: ['server.mjs', '--demo'], cwd: copy, env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_DEMO_CHATS: '2', AGENT_BOARD_DEMO_CHOICES: '', AGENT_BOARD_DEMO_PROJECTS: '' } });
   server = started.server;
   const { port } = started;
@@ -124,8 +124,8 @@ const PARTS = {
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
   changes: ['demo', (d, p) => has(p.adr, 'New 6 days ago', 'Changed 3 days ago', 'data-docs-changed="1"') && has(p.specs, 'Changed 3 days ago')],
   prototype: ['demo', (d, p) => has(p.tabs, '>Prototype</a>')],
-  prototypeView: ['demo', (d, p) => has(p.home, 'href="#/demo/prototype"><strong>Prototype</strong>', '2 of 12 stories built') && has(p.prototype, '2 of 12 stories built', 'Put a product in the cart', 'data-copy="npm start --prefix prototype"')],
-  team: ['demo', (d, p) => has(p.team, 'Role not known', 'Work not known', 'Several things at once', '4 agents at work</strong>, 2 wait for you, 5 are quiet')],
+  prototypeView: ['demo', (d, p) => has(p.home, 'href="#/demo/prototype"><strong>Prototype</strong>', '2 of 12 stories built') && has(p.prototype, '2 of 12 stories built', 'Put a product in the cart', 'data-copy="node test/demo-prototype.mjs"')],
+  team: ['demo', (d, p) => has(p.team, 'Role not known', 'Work not known', 'Several things at once', '4 agents at work</strong>, 1 waits to test, 2 wait for you, 4 are quiet', '1 run going on, 2 waiting on this computer')],
   releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="env"', 'class="hist-rows"')],
   tests: ['demo', (d, p) => has(p.tests, 'What the tester saw', 'A holiday on a Monday can still be picked', 'How Demo is tested')],
   setup: ['demo', (d, p) => has(p.home, 'data-fold-id="home/setup"', `Set up: ${d.setup.count.there} of ${d.setup.count.of}`, 'Not set up: Language')],
