@@ -173,8 +173,8 @@ select { font: inherit; color: inherit; background: var(--paper); border: 1px so
 .switches button[aria-expanded="true"]::after { content: ' ▾'; }
 /* Auto-merge: one choice of three, with its line under it (AB-258). */
 .switches .three { display: grid; justify-items: start; gap: .2rem; margin-top: .25rem; }
-.switches .seg { flex-wrap: wrap; }
-.switches .seg button { padding: .15rem .5rem; }
+/* Side by side also in a narrow column: the names wrap, the row does not. */
+.switches .seg button { padding: .15rem .35rem; text-align: center; overflow-wrap: normal; word-break: normal; }
 .switches .auto-line { font-size: .82rem; }
 .ask-title { font-weight: 600; }
 .ask-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .75rem 1.5rem; margin: .75rem 0; }

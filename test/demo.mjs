@@ -700,11 +700,14 @@ export function demoProject() {
   const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
-  // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, and then one fails.
+  // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, then one
+  // fails, and after a minute it passes again, so the next ticket can be tried (AB-258).
   const main = () => {
     const last = Object.values(merges).flat().at(-1);
-    const result = !last ? 'SUCCESS' : Date.now() - Date.parse(last.doneAt) < 20_000 ? 'IN_PROGRESS' : 'FAILURE';
-    const at = last?.doneAt ?? hours(4);
+    const age = last ? Date.now() - Date.parse(last.doneAt) : Infinity;
+    const result = age < 20_000 ? 'IN_PROGRESS' : age < 60_000 ? 'FAILURE' : 'SUCCESS';
+    // Passing again, it is a run of now: the demo gives every merged pull request the time of this reading (`afterMerges`).
+    const at = !last ? hours(4) : age < 60_000 ? last.doneAt : new Date().toISOString();
     const usual = ['build', 'tests'].map((name) => ({ name, source: 'Demo/push' }));
     return { name: 'main', at, last: at, complete: true, came: true, usual, checks: usual.map((c) => ({ ...c, url: null, result: c.name === 'build' && last ? 'SUCCESS' : result })) };
   };
