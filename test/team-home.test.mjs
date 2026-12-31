@@ -57,6 +57,10 @@ test('the count of agents at work is the one of Team, under "With the team" or b
   assert.match(onTeam({ team }), /2 agents at work, 1 waits for you/);
   assert.match(words(home({ team, ...block })), /With the team 1 .*This is the work, and whose turn it is\./);
   assert.match(home({ team }), /<a id="home-at-work" href="#\/shop\/team">Team<\/a>/);
+  // While the board can't see who is working, nothing says whose turn it is.
+  const blind = words(home({ team, ...block, sessionsUnread: true }));
+  assert.match(blind, /Which agents are working right now stands on/);
+  assert.doesNotMatch(blind, /whose turn it is\./);
 });
 
 test('with nobody at work, no sessions found or not all read, Home says that as Team does', () => {

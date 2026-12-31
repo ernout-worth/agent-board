@@ -135,7 +135,7 @@ export function teamHtml(d, { answered = [], answer = null } = {}) {
   return `<section class="t eight team"><h2>With the team <span class="count">${total}</span></h2>${blind}
     ${rows.length ? `<ul class="rows turns">${rows.join('')}</ul>` : ''}${toBoardHtml(d.id, hidden)}
     <p class="muted">Nothing here needs you. What does, stands under “Waiting for you”.</p>
-    <p class="muted">This is the work, and whose turn it is. ${atWorkHtml(d)}</p></section>`;
+    <p class="muted">${unread ? '' : 'This is the work, and whose turn it is. '}${atWorkHtml(d)}</p></section>`;
 }
 
 /** The tickets nobody has started and that wait on nothing, the one that holds up the most first. */

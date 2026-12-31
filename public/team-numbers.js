@@ -52,7 +52,7 @@ function ticketsHtml(d, fold, list, value, text, word) {
 /** One subject: its name and what it says, and behind a click what belongs to it. Without that it is a plain row. */
 function rowHtml(fold, name, says, body, folds) {
   const head = `<span class="tm-what">${name}</span> <span class="tm-says">${says}</span>`;
-  if (!body) return `<p class="tm-row" id="team-${fold}" tabindex="-1">${head}</p>`;
+  if (!body) return `<p class="tm-row" id="team-${fold}">${head}</p>`;
   const id = `team/${fold}`;
   return `<details class="tm-row" data-fold-id="${id}"${folds[id] ? ' open' : ''}><summary id="team-${fold}">${head}</summary>${body}</details>`;
 }
