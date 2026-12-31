@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { plansHtml } from '../public/team-plans.js';
+import { planLookbackHtml } from '../public/report-view.js';
 
 const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,:])/g, '$1').trim();
 const cards = [{ id: '1', number: 1, key: 'SH-1', name: 'Send a mail' }, { id: '2', number: 2, key: 'SH-2', name: 'Text <of> the mail' }];
@@ -144,4 +145,57 @@ test('shared pull requests, an unknown look-back session, gone and missing sessi
   assert.match(text, /repair can stand under Building\./);
   assert.match(words(page(project([numbers({ tokens: { why: 'missing', missing: 1 } })]))), /Not measured: the board has no numbers of 1 session of this project\./);
   assert.match(words(page(project([numbers({ findings: { of: 0 } })]))), /that it can read\. Only here: 3, Across the project: 1, Learned from: 0\./);
+});
+
+test('under a plan on Home one link goes to its numbers and look-back, and the text is gone there', () => {
+  const written = { slug: 'mails', lookback: '## In short\nThe mail went well.', outcomes: [{ outcome: 'here' }] };
+  const html = planLookbackHtml(written, project([numbers()]));
+  assert.equal(html, '<p><a id="home-numbers-mails" href="#/shop/plans?plan=mails" data-want-spot="plan-name">Numbers and look-back</a></p>');
+  // Also before the look-back is written.
+  assert.equal(planLookbackHtml({ slug: 'mails', lookback: null, outcomes: [] }, project([numbers()])), html);
+  // A plan that "Per plan" does not have, and a page without numbers, keep the look-back on Home.
+  for (const d of [project([numbers({ slug: 'other' })]), project([numbers()], LOOKBACK, { numbers: null })]) assert.match(planLookbackHtml(written, d), /<h3>Look-back<\/h3>.*Only here.*The mail went well/s);
+});
+
+test('"Open the plan" asks for the line of that plan on Home', () => {
+  assert.match(page(project([numbers()])), /data-want-spot="home-plan-mails" data-home-worse="home\/plan-mails">Open the plan</);
+});
+
+test('closing a ticket gives the address of the same plan, also after a reload and after a link in the panel', async (t) => {
+  const listeners = {};
+  const looked = [];
+  const before = { document: globalThis.document, location: globalThis.location, history: globalThis.history, ResizeObserver: globalThis.ResizeObserver };
+  t.after(() => Object.assign(globalThis, before));
+  const blank = () => ({ addEventListener() {}, contains: () => false, focus() {}, showModal() {}, querySelector: () => null, querySelectorAll: () => [], classList: { toggle() {} }, style: {}, hidden: true, textContent: '', innerHTML: '' });
+  const elements = new Map();
+  const pushed = [];
+  globalThis.document = { getElementById: (id) => elements.get(id) ?? elements.set(id, blank()).get(id), activeElement: null, documentElement: { scrollTop: 0 }, body: { scrollTop: 0 } };
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+  globalThis.history = { pushState: (_, __, address) => pushed.push(address) };
+  const panel = document.getElementById('panel');
+  Object.assign(panel, { open: false, addEventListener: (type, run) => (listeners[type] = run), showModal: () => (panel.open = true), close: () => (panel.open = false) });
+  const view = document.getElementById('view');
+  Object.assign(view, { ownerDocument: document, querySelector: (selector) => (looked.push(selector), null) });
+  const ticket = (n) => ({ id: String(n), number: n, key: `SH-${n}`, name: 'Send a mail', column: 'done', body: '', labels: [], dependsOn: [], unblocks: [], waitsOn: [], sessions: [], reviewers: [], securitySessions: [], otherPrs: [], reviewAnswers: [], outcomes: [], mergeBlocks: [] });
+  const { state, hooks, route } = await import('../public/shared.js');
+  const { renderPanel } = await import('../public/panel.js');
+  const draw = (hash) => {
+    globalThis.location = { hash };
+    renderPanel(state.data, route());
+  };
+  hooks.render = () => {};
+  state.projects = [{ id: 'shop' }];
+  state.data = { id: 'shop', numbers: { plans: [numbers()] }, docs: [], designs: [], columns: [{ id: 'done', title: 'Done' }], cards: [ticket(1), ticket(2)], briefs: [], problems: [] };
+  const escape = () => listeners.cancel({ preventDefault() {} });
+  // As after a reload: the panel opens on an address with the ticket and the plan.
+  draw('#/shop/plans/1?plan=mails');
+  escape();
+  assert.equal(pushed.at(-1), '#/shop/plans?plan=mails');
+  // A link in the panel to another ticket has no plan in its address: the one the panel was opened on still counts.
+  draw('#/shop/plans/2');
+  escape();
+  assert.equal(pushed.at(-1), '#/shop/plans?plan=mails');
+  // And the keyboard goes back to the ticket that was opened, in that plan.
+  draw('#/shop/plans?plan=mails');
+  assert.ok(looked.some((selector) => selector.startsWith('a[href="#/shop/plans/1?plan=mails"]')), looked.join(' '));
 });

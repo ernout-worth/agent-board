@@ -140,9 +140,31 @@ test('a plan is chosen with the keyboard, its ticket opens on top, and nothing s
   await expect(page.locator('#panel')).toBeVisible();
   await expect(page).toHaveURL(/#\/lantern\/plans\/50\?plan=shop-on-a-phone$/);
   await expect(page.locator('#plan-name')).toHaveText('Shop on a phone');
+  // Closing brings you back to the same plan, on the ticket you came from (AB-336).
   await page.keyboard.press('Escape');
   await expect(page.locator('#panel')).toBeHidden();
+  await expect(page).toHaveURL(/#\/lantern\/plans\?plan=shop-on-a-phone$/);
+  await expect(page.locator('#plan-row-50')).toBeFocused();
+  // Also after a reload with the ticket open.
+  await press(page, page.locator('#plan-row-50'));
+  await page.reload();
+  await expect(page.locator('#panel')).toBeVisible();
+  await press(page, page.locator('#panel [data-close]'));
+  await expect(page).toHaveURL(/#\/lantern\/plans\?plan=shop-on-a-phone$/);
+  await expect(page.locator('#plan-name')).toHaveText('Shop on a phone');
   await press(page, page.locator('#pp-pick-order-mails'));
   await expect(page.locator('.pp-learned')).toContainText('Built twice');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('Home links to a plan and its numbers, and "Open the plan" lands on that plan (AB-336)', async ({ page }) => {
+  await page.goto('/#/lantern/home');
+  await press(page, page.locator('#home-plan-order-mails'));
+  await press(page, page.locator('#home-numbers-order-mails'));
+  await expect(page).toHaveURL(/#\/lantern\/plans\?plan=order-mails$/);
+  await expect(page.locator('#plan-name')).toBeFocused();
+  await press(page, page.locator('#plan-open'));
+  await expect(page).toHaveURL(/#\/lantern\/home$/);
+  await expect(page.locator('#home-plan-order-mails')).toBeFocused();
+  await expect(page.locator('#home-plan-order-mails')).toBeInViewport();
 });
