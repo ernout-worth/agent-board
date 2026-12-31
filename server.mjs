@@ -296,7 +296,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   }
   const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
   // Who works on what (AB-123). Every "at work" on the page counts by this.
-  const team = teamOfPage({ project, local: demo ? { ...local, teamSessions: demo.teamSessions(project.id, shownPause) } : local, cards: board.cards, designs });
+  const team = teamOfPage({ project, local: demo ? { ...local, ...demo.teamOf(project.id, shownPause) } : local, cards: board.cards, designs });
   // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
   // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
   // The same when only the releases document could not be read.
