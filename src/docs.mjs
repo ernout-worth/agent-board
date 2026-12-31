@@ -33,6 +33,10 @@ export function conventionsText(found) {
   return found.text;
 }
 
+/** When the newest commit that touched docs/ was made, asked along with the documents: what changed since is dated by it (AB-154). */
+export const DOCS_COMMIT_QUERY = 'docsRef:defaultBranchRef{target{... on Commit{history(first:1,path:"docs"){nodes{committedDate}}}}}';
+export const docsCommitOf = (repository) => repository?.docsRef?.target?.history?.nodes?.[0]?.committedDate ?? null;
+
 /** The first `# ` heading, otherwise the file's name. */
 export const titleOf = (text, name) => text?.match(/^# +(.+?) *#*\s*$/m)?.[1].trim() || name;
 const STATUS_LINE = /^[ \t]*[*_]*Status[*_]*[ \t]*:[*_]*[ \t]*(.+)$/im;

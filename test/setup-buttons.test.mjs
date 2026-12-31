@@ -242,3 +242,46 @@ test('"Later" keeps the moment the project has come to, so it comes back after i
   await click(not, 'language', 'later');
   assert.equal(await moment(not), null);
 });
+
+const saved = (b, point) => json(join(b.dir, 'data', 'p', 'setup', `${point}.json`));
+
+test('a role turned on or off with the button counts as an answer at the moment the project has come to', async (t) => {
+  const b = await two(t);
+  await b.get();
+  await click(b, 'tester', 'off');
+  assert.equal((await saved(b, 'tester')).moment, 'repository');
+  await click(b, 'tester', 'on');
+  assert.equal((await saved(b, 'tester')).moment, 'repository');
+  // Without a repository, with an approved brief: the start of the project, which is what counts for later questions.
+  const early = await two(t, { over: { repo: undefined, rolesOff: ['tester'] } });
+  await mkdir(join(early.dir, 'data', 'p', 'briefs'), { recursive: true });
+  await writeFile(join(early.dir, 'data', 'p', 'briefs', 'p.md'), '# Invented\n\nStatus: approved\n\n## Why\nBecause\n');
+  await click(early, 'security', 'on');
+  assert.equal((await saved(early, 'security')).moment, 'start');
+});
+
+test('"Later" and "Not needed" on a role that was turned on elsewhere are refused, and nothing changes', async (t) => {
+  const b = await two(t, { over: { roles: ['security'] } });
+  await b.get();
+  for (const [point, name] of [['security', 'security specialist'], ['tester', 'tester']]) {
+    for (const does of ['later', 'no']) {
+      const r = await click(b, point, does);
+      assert.equal(r.status, 409, `${point} ${does}`);
+      assert.equal(r.text, `Nothing changed: the ${name} was turned on in the meantime. Choose “Turn off” if it is not needed.`);
+    }
+  }
+  assert.deepEqual(await answers(b), {});
+  assert.equal((await states(b)).security, 'there');
+  // A point that is no role is answered as before, also when it is there by now.
+  const drawn = await two(t, { over: { designs: 'designs' }, start: {} });
+  await mkdir(join(drawn.dir, 'designs'), { recursive: true });
+  await writeFile(join(drawn.dir, 'designs', 'home.html'), '<!doctype html><title>Home</title>');
+  await writeFile(join(drawn.dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'Invented', code: 'P1AB', repo: 'o/r', dir: drawn.dir, designs: 'designs' }] }));
+  assert.equal((await states(drawn)).designs, 'there');
+  assert.equal((await click(drawn, 'designs', 'later')).status, 200);
+  // "Put back" takes only an answer away, and a role that is agreed and not on yet can still be put aside.
+  assert.equal((await click(b, 'security', 'open')).status, 200);
+  const early = await two(t, { over: { repo: undefined } });
+  await click(early, 'security', 'on');
+  assert.equal((await click(early, 'security', 'no')).status, 200);
+});

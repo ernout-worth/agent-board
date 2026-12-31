@@ -40,6 +40,7 @@ import { withAddresses, withTickets } from './src/releases.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
+import { noteChanges } from './src/changes.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
@@ -238,6 +239,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
+  // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
+  const changes = demo ? { marks: demo.changes(project.id) } : project.repo ? await noteChanges(here, project.id, { fresh: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.docsUnread && !mapUnread), readAt: gh.readAt, docs, map: map?.text, commit: gh.data?.docsCommit }) : { marks: null };
+  if (changes.notice) notices.push(changes.notice);
+  const marks = changes.marks;
   // Which tickets were ever sensitive or large: the cards are built with it, so the word, the column, the security review and
   // auto-merge agree. A list from before is only taken over once GitHub has been read, and a kept
   // reading (AB-249) adds nothing: what it says may no longer be so.
@@ -296,7 +301,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // The lead can add a project or connect a repository too, so the page hears about it here.
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
-    docs,
+    docs: marks ? docs.map((t) => ({ ...t, docs: t.docs.map((x) => (marks.docs[x.path] ? { ...x, changed: marks.docs[x.path] } : x)) })) : docs,
+    ...(marks && { changes: { since: marks.since, decisions: marks.decisions } }),
     baselines,
     setup: setUp,
     tests: tested.tests,
@@ -828,13 +834,16 @@ async function answerSetup(project, id, body) {
   const does = typeof body.do === 'string' && Object.hasOwn(SETUP_DOES, body.do) ? body.do : null;
   if (!does) throw new Refused('Choose on, off, later, no or open.');
   const [role] = point.covers.roles;
-  if (does === 'on' || does === 'off') {
-    if (!role) throw new Refused(`${point.name} is not a role, so it can’t be turned on or off.`);
-    return turnFromPage(project, point, role, does);
-  }
+  const turns = does === 'on' || does === 'off';
+  if (turns && !role) throw new Refused(`${point.name} is not a role, so it can’t be turned on or off.`);
   // As `node team.mjs setup`: the answer keeps the moment the project has come to, so "later" comes back after it.
   const { setup } = await projectData(project, false);
+  if (turns) return turnFromPage(project, point, role, does, setup?.reached ?? null);
   if (!setup) throw new Refused('Nothing changed: the board could not read what is set up.');
+  // An old page: the role was turned on elsewhere in the meantime, and these two would leave it on.
+  if (role && does !== 'open' && setup.points.find((p) => p.id === id).state === 'there') {
+    throw new Refused(`Nothing changed: the ${point.name.toLowerCase()} was turned on in the meantime. Choose “Turn off” if it is not needed.`);
+  }
   if (demo) demo.answerSetup(project.id, id, SETUP_DOES[does]);
   else if (does === 'open') await removeSetupAnswer(here, project.id, id);
   else await saveSetupAnswer(here, project.id, id, SETUP_DOES[does], setup.reached);
@@ -842,12 +851,12 @@ async function answerSetup(project, id, body) {
 }
 
 /** The private check is made with what GitHub says now, never with what was read before. */
-async function turnFromPage(project, point, role, does) {
+async function turnFromPage(project, point, role, does, reached) {
   const settings = JSON.parse(await readFile(join(here, 'team', 'settings.json'), 'utf8'));
   const asks = does === 'on' && privateRole(role, settings);
   if (asks && !project.repo) {
     if (demo) demo.answerSetup(project.id, point.id, 'yes');
-    else await saveSetupAnswer(here, project.id, point.id, 'yes', null);
+    else await saveSetupAnswer(here, project.id, point.id, 'yes', reached);
     return { message: `${point.name} goes on once the repository of ${project.name} is there.` };
   }
   let isPrivate = false;
@@ -864,7 +873,7 @@ async function turnFromPage(project, point, role, does) {
     if (demo) {
       await setProjects(projects.map((p) => (p.id === project.id ? setRole(p, role, does, settings, isPrivate) : p)));
       demo.answerSetup(project.id, point.id, SETUP_DOES[does]);
-    } else await turnRole({ root: here, project, role, state: does, settings, isPrivate });
+    } else await turnRole({ root: here, project, role, state: does, settings, isPrivate, moment: reached });
   } catch (e) {
     // A refusal of `setRole` is a sentence for the user; what the disk refuses is not.
     if (e.code) throw e;

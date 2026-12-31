@@ -164,3 +164,25 @@ test('a project with little set up names what is missing, and one that can’t b
   }
   await expect(fold(page).locator('.tag.waits')).toHaveCount(0);
 });
+
+test('a click in "Set up" is said on its row while it is on its way, and after it the row is in view', async ({ page }) => {
+  await openShop(page);
+  let release;
+  await page.route('**/api/projects/demo/setup/language', async (route) => {
+    await new Promise((resolve) => (release = resolve));
+    await route.continue();
+  });
+  await button(page, 'language', 'Not needed').focus();
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'language')).toContainText('Your click is on its way…');
+  await expect(row(page, 'language')).toBeFocused();
+  await expect(row(page, 'language').locator('button:disabled')).toHaveCount(0);
+  // Scrolled away in the meantime: the row comes back into view where it went.
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(() => typeof release).toBe('function');
+  release();
+  await expect(off(page).locator('#setup-language')).toBeVisible();
+  await expect(row(page, 'language')).not.toContainText('on its way');
+  await expect(row(page, 'language')).toBeInViewport();
+  await expect(row(page, 'language')).toBeFocused();
+});

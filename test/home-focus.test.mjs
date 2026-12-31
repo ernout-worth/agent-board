@@ -254,3 +254,93 @@ test('the focus stays in "With the team" while the number behind its heading cha
   await redraw(drafts(1, 2));
   assert.equal(focused(), team().querySelector('h2'));
 });
+
+test('a click in "Set up" is said on its row while it is on its way, and the row is in view after it', async () => {
+  const point = (state) => ({ points: [{ id: 'language', name: 'Language', gives: 'Words.', moment: 'start', state, ...(state === 'not-needed' && { answer: 'no' }) }], count: { there: 0, of: 1, unknown: 0 } });
+  await start(project([1], { setup: point('not-set-up') }));
+  const real = globalThis.fetch;
+  let reply;
+  globalThis.fetch = (url, options) => (options?.method === 'POST' ? new Promise((resolve) => (reply = () => resolve({ ok: true, json: async () => ({ message: 'Language: later.' }) }))) : real(url, options));
+  const click = () => {
+    const later = view.querySelector('[data-setup-do]');
+    for (const listen of view.listeners.click) listen({ target: later, preventDefault() {} });
+  };
+  const row = () => view.querySelector('#setup-language');
+  const store = globalThis.localStorage;
+  const kept = new Map();
+  globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  try {
+    click();
+    assert.match(row().textContent, /Your click is on its way…/);
+    assert.equal(focused(), row());
+    assert.equal(element('said').textContent, 'Your click is on its way.');
+    // Also when the page had not yet heard that you opened the list: the click was in it, so it stays open.
+    assert.equal(JSON.parse(localStorage.getItem('lanes:demo'))['home/setup'], true);
+    answer = { ...project([1], { setup: point('later') }), name: 'Demo after' };
+    const up = (n) => n.id === 'setup-language';
+    const scrolled = await scrolledWith(up, async () => {
+      reply();
+      for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    });
+    assert.doesNotMatch(row().textContent, /on its way/);
+    assert.deepEqual(scrolled, ['setup-language']);
+    // A row under "Not needed" is in the small list: that one stays open too.
+    kept.clear();
+    await redraw(project([1], { setup: point('not-needed') }));
+    const back = view.querySelector('[data-setup-do]');
+    for (const listen of view.listeners.click) listen({ target: back, preventDefault() {} });
+    assert.equal(JSON.parse(kept.get('lanes:demo'))['home/setup-off'], true);
+    reply();
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    // A click that was refused before: its sentence does not stand next to the next one.
+    let refuse;
+    globalThis.fetch = (url, options) => (options?.method === 'POST' ? new Promise((resolve) => (refuse = () => resolve({ ok: false, text: async () => 'Not now.' }))) : real(url, options));
+    const again = () => {
+      for (const listen of view.listeners.click) listen({ target: view.querySelector('[data-setup-do]'), preventDefault() {} });
+    };
+    again();
+    refuse();
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    assert.match(row().textContent, /Not now\./);
+    again();
+    assert.doesNotMatch(row().textContent, /Not now\./);
+    refuse();
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    globalThis.localStorage = store;
+    globalThis.fetch = real;
+  }
+});
+
+test('when you went on while a click in "Set up" was on its way, nothing is scrolled to its row', async () => {
+  const setup = { points: [{ id: 'language', name: 'Language', gives: 'Words.', moment: 'start', state: 'not-set-up' }], count: { there: 0, of: 1, unknown: 0 } };
+  // Two projects, or the address of the other one would open this one.
+  const next = project([1], { setup, projects: [{ id: 'demo', name: 'Demo' }, { id: 'other', name: 'Other' }] });
+  const real = globalThis.fetch;
+  // With a second project the page also reads how they stand.
+  const two = async (url, options) => (url === '/api/overview' ? { ok: true, json: async () => ({ projects: [] }) } : real(url, options));
+  /** Clicks in the row, does `act` while the click is on its way, answers it, and gives what the page was scrolled to. */
+  async function wentOn(act) {
+    globalThis.location.hash = '#/demo/home';
+    globalThis.fetch = two;
+    await start(next);
+    let reply;
+    globalThis.fetch = (url, options) => (options?.method === 'POST' ? new Promise((resolve) => (reply = () => resolve({ ok: true, json: async () => ({ message: 'Language: later.' }) }))) : two(url, options));
+    for (const listen of view.listeners.click) listen({ target: view.querySelector('[data-setup-do]'), preventDefault() {} });
+    act();
+    return scrolledWith((n) => n.id === 'setup-language', async () => {
+      reply();
+      for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    });
+  }
+  try {
+    assert.deepEqual(await wentOn(() => titleOf(rows()[0]).focus()), [], 'the keyboard is on another control');
+    assert.equal(where(), 'Thing 1: AB-1 Thing 1');
+    // Every project has a row with this name: on the Home of another one the page stays where it is.
+    assert.deepEqual(await wentOn(() => (globalThis.location.hash = '#/other/home')), [], 'another project');
+    assert.deepEqual(await wentOn(() => (globalThis.location.hash = '#/demo/board')), [], 'another page');
+  } finally {
+    globalThis.location.hash = '#/demo/home';
+    globalThis.fetch = real;
+  }
+});

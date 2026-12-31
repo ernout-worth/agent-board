@@ -53,8 +53,8 @@ function saysHtml(work, w) {
     w.waiting.length && markHtml('you', `${many(w.waiting.length, 'ticket')} for you`),
     w.making.length && markHtml('making', `${w.making.length} being made`),
   ].filter(Boolean);
-  // A small block or frame shows the short words: what waits for you goes before what is being made.
-  if (marks.length) return [marks.join(' '), w.questions.length || w.waiting.length ? markHtml('you', 'Waits for you') : markHtml('making', 'Being made')];
+  // A small block or frame shows the short words, a narrow frame with a longer name the last: what waits for you goes before what is being made.
+  if (marks.length) return [marks.join(' '), ...(w.questions.length || w.waiting.length ? ['Waits for you', 'For you'].map((t) => markHtml('you', t)) : ['Being made', 'Making'].map((t) => markHtml('making', t)))];
   if (work.unread) return markHtml('later', 'Not known');
   if (!work.modules) return 'Tickets not known';
   if (w.tickets) return w.done === w.tickets ? `All ${many(w.tickets, 'ticket')} done` : `${w.done} of ${many(w.tickets, 'ticket')} done`;

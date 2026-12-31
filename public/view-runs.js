@@ -1,6 +1,6 @@
 // "Where does it run?" of the whole product: in the drawing each part says its place, only the lines from one place to
 // another are drawn, and the panel lists the places. Nothing says whether something runs right now. Text in, text out.
-import { inReading } from './drawing-view.js';
+import { inReading, linesIn } from './drawing-view.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { byPlace, notKnownHtml } from './part-runs.js';
@@ -38,7 +38,7 @@ export function runsOfProduct(map, c, { places }) {
   if (!map.parts.some((p) => p.runs)) return { list: notKnownHtml(map, 'the parts run', 'a part', 'no places and no lines') };
   const found = placesOfProduct(map, inReading(places));
   const part = (slug) => map.parts.find((p) => p.slug === slug);
-  const lines = places.roads.filter((road) => crosses(map, road)).length;
+  const lines = linesIn(places, (road) => crosses(map, road));
   const on = (slug) => Boolean(c.place) && part(slug).runs === c.place;
   const who = (slug, key) => c.who(part(slug), `part-${key}-${slug}`);
   const list = found.places.map(([runs, slugs], i) => `<li><button type="button" class="quiet pr-pick" id="specs-place-${i}" data-specs-go="${esc(String(new URLSearchParams({ place: c.place === runs ? '' : runs })))}" data-focus="specs-place-${i}" aria-pressed="${c.place === runs}">${esc(runs)} <span class="muted">${many(slugs.length, 'part')}</span></button><ul class="pr-on">${slugs.map((s) => `<li>${who(s, 'place')}</li>`).join('')}</ul></li>`).join('');

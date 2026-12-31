@@ -73,7 +73,7 @@ export function createPauses({ root, demo = false, now = () => new Date() }) {
       entry.notice = said;
     } catch (e) {
       if (!e.code) throw e;
-      entry.notice = `${said ? `${said} ` : ''}The board waits, but the team can’t see that yet: the pause could not be saved (${e.code}).`;
+      entry.notice = `${said ? `${said} ` : ''}The board waits, but the team can’t see that yet: the pause could not be saved (${e.code}). If the board starts again before it is saved, the pause may be gone.`;
     }
   }
 

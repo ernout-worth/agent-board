@@ -105,3 +105,18 @@ test('names and texts of the map are escaped', () => {
   }
   assert.equal(modulesOf(parseMap(text)).length, 0);
 });
+
+test('the whole product in the middle says how many lines run between its own parts, and in which view they are', () => {
+  const middle = (text) => /<div class="io-mid">.*?<\/div>/s.exec(page(text, {}))[0];
+  const bank = part('Bank', 'place: right, outside', 'to Till: paid or not');
+  const two = middle(mapOf(part('Shop', 'place: middle'), part('Till', 'place: in Shop', 'to Cart: a', 'from Cart: b', 'to Bank: the amount'), part('Cart', 'place: middle'), bank));
+  assert.match(words(two), /The whole product\. 2 lines between its own parts are in What is it made of\?/);
+  assert.match(two, /<button type="button" class="d-link" data-specs-view="made" data-focus="view-made">What is it made of\?<\/button>/);
+  assert.match(words(middle(mapOf(part('Till', 'place: middle', 'to Cart: a'), part('Cart', 'place: middle'), bank))), /1 line between its own parts is in/);
+  assert.match(words(middle(mapOf(part('Till', 'place: middle'), bank))), /No lines run between its own parts\./);
+  // The same number as above the drawing of that view.
+  for (const text of Object.values(MAPS)) {
+    const [, there] = /and the (\d+) lines between them/.exec(page(text, { view: 'made' }));
+    assert.ok(words(middle(text)).includes(`${there} lines between its own parts are in`), there);
+  }
+});

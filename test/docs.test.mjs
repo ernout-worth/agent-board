@@ -403,3 +403,56 @@ test('the comparison with the baselines is read as a document; one that is too l
   // Something of that name that is not a file, such as a folder, is there but cannot be read.
   assert.equal(read({ entries: [] }).text, null);
 });
+
+const changedTab = () => ({ id: 'adr', name: 'ADR', groups: null, docs: [['a.md', 'Alpha', null], ['b.md', 'Beta', { kind: 'new', at: '2026-06-04T10:00:00Z' }], ['c.md', 'Gamma', { kind: 'changed', at: '2026-06-07T10:00:00Z' }]].map(([name, title, changed]) => ({ name, path: `docs/adr/${name}`, title, text: title, status: null, short: null, ...(changed && { changed }) })) });
+const changedScreen = (since, recent) => docsHtml({ repo: 'o/r', changes: { since, decisions: {} } }, { project: 'p', view: 'adr' }, changedTab(), undefined, '', { href: () => '#', ic: () => '', requests: [], recent, now: Date.parse('2026-06-10T10:00:00Z') });
+const plain = (html) => html.replace(/<[^>]*>/g, '');
+
+test('the filter shows the cards that changed, with their number, and each says when', () => {
+  const all = changedScreen('2026-01-01T00:00:00Z', false);
+  assert.match(plain(all), /All 3Changed in 14 days 2/);
+  assert.match(plain(all), /Alpha[\s\S]*Beta[\s\S]*New 6 days ago[\s\S]*Gamma[\s\S]*Changed 3 days ago/);
+  assert.doesNotMatch(all, /Showing what changed only/);
+  const only = changedScreen('2026-01-01T00:00:00Z', true);
+  assert.doesNotMatch(only, /Alpha/);
+  assert.match(plain(only), /Beta[\s\S]*Gamma/);
+  assert.match(plain(only), /Showing what changed only\. Show all/);
+  assert.match(only, /data-docs-changed="1" aria-pressed="true"/);
+});
+
+test('while the board looks for less than 14 days the filter says since when', () => {
+  assert.match(plain(changedScreen('2026-06-01T12:00:00Z', false)), /Changed since 1 Jun 2/);
+  assert.match(plain(changedScreen('2026-05-27T09:00:00Z', false)), /Changed in 14 days 2/);
+});
+
+test('without knowing what changed there is no filter and no number', () => {
+  const html = docsHtml({ repo: 'o/r' }, { project: 'p', view: 'adr' }, changedTab(), undefined, '', { href: () => '#', ic: () => '', requests: [], recent: true });
+  assert.doesNotMatch(html, /data-docs-changed/);
+  assert.match(plain(html), /Alpha/);
+});
+
+
+test('under the filter only the changed cards that hold for the whole product are counted as more', () => {
+  const map = '# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop, module\n';
+  const rule = (name, part, changed) => ({ name, path: `docs/adr/${name}`, title: name, text: `# ${name}\n\nPart: ${part}\n`, status: null, short: null, ...(changed && { changed: { kind: 'new', at: '2026-06-04T10:00:00Z' } }) });
+  const tab = { id: 'adr', name: 'ADR', groups: null, docs: [rule('a.md', 'Cart', true), rule('b.md', 'Whole product', true), rule('c.md', 'Whole product')] };
+  const said = (recent) => plain(docsHtml({ repo: 'o/r', map: { text: map }, changes: { since: '2026-01-01T00:00:00Z', decisions: {} } }, { project: 'p', view: 'adr' }, tab, undefined, '', { href: () => '#', ic: () => '', requests: [], part: 'm:Cart', recent }));
+  assert.match(said(false), /2 more hold for the whole product/);
+  assert.match(said(true), /1 more that changed holds for the whole product/);
+  tab.docs[1].changed = undefined;
+  assert.match(said(true), /No others that changed hold for the whole product\./);
+  assert.doesNotMatch(said(true), /No others hold/);
+  assert.match(said(false), /2 more hold for the whole product/);
+});
+
+test('a card that waits for you is named while the choice or the part hides it', () => {
+  const map = '# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop, module\n';
+  const tab = changedTab();
+  const requests = [{ path: 'docs/adr/a.md', tab: 'adr', state: 'pr', n: 1, pr: { number: 3 } }];
+  const screen = (more) => docsHtml({ repo: 'o/r', map: { text: map }, changes: { since: '2026-01-01T00:00:00Z', decisions: {} } }, { project: 'p', view: 'adr' }, tab, undefined, '', { href: () => '#', ic: () => '', requests, ...more });
+  assert.doesNotMatch(screen({}), /This filter hides/);
+  assert.match(plain(screen({ recent: true })), /This filter hides 1 card that waits for you: “Alpha”\. Show all/);
+  assert.match(screen({ recent: true }), /<p class="hides">(?:(?!<\/p>)[\s\S])*data-docs-changed="">Show all/);
+  // The part hides it the same way, and then the button takes the part off.
+  assert.match(screen({ part: 'm:Cart' }), /<p class="hides">(?:(?!<\/p>)[\s\S])*class="quiet" data-part-show="">Show all/);
+});
