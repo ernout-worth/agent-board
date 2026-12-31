@@ -48,7 +48,7 @@ export const checks = (conclusion) => ({ nodes: [{ commit: { committedDate: at(1
  * A stand-in that answers as GitHub does: what changed since a time, pages, one issue or pull request, "not changed" for
  * the newest commit, and a used up limit. Calls that hold the words `failing` fail, the limit counts for calls that hold
  * `limitOn`, the lists take `slow` ms, with what "GitHub" held when they were asked, and one pull request takes `slowPull` ms. A merge fails with the words `refuse`, and with `later` it is said to be fine and not done; `moved` is the commit the branch is at by then, and with `later` it hangs for `hang` ms. From the first call that holds the words `thenFailing.after`, which takes `wait` ms itself, calls that hold `thenFailing.words` fail. `fresh` has what the question for one issue adds, by number. `map` is the text of docs/map.md and `folder` the files of docs/map/ ({ name: text, or the fields of a blob });
- * without them there is none. `baselines` is the text of docs/security-baselines.md, `conventions` that of docs/conventions.md and `security` that of docs/security.md. Of an issue, a pull request and the main branch it gives only what the question asks, see `onlyAsked`.
+ * without them there is none. `adr` holds the files of docs/adr/ like `folder`, and `docsDay` is when the newest commit under docs/ was made. `baselines` is the text of docs/security-baselines.md, `conventions` that of docs/conventions.md and `security` that of docs/security.md. Of an issue, a pull request and the main branch it gives only what the question asks, see `onlyAsked`.
  * `main` are the commits on the main branch, see `onMain`, and `thenMain` those from the question for the commits of a pull request on; with `mainBehind` a merge does not show there yet. `set` changes what it holds; `counted()` gives the questions that count
  * toward a limit, `calls()` all of them. A question it does not know is refused and fails the test.
  */
@@ -56,7 +56,7 @@ export async function fakeGitHub(start = {}) {
   const bin = await mkdtemp(join(tmpdir(), 'fake-github-'));
   const state = join(bin, 'state.json');
   const log = join(bin, 'calls.log');
-  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', refuse: '', later: false, slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, security: null, testing: null, ...start };
+  const now = { isPrivate: true, issues: [], prs: [], head: 'a'.repeat(40), readme: '# Invented', external: {}, limitedUntil: 0, limitOn: '', remaining: 5000, down: false, failing: '', refuse: '', later: false, slow: 0, releases: null, history: [], map: null, folder: null, baselines: null, conventions: null, security: null, testing: null, docsDay: null, adr: null, ...start };
   const write = () => writeFile(state, JSON.stringify(now));
   await write();
   await writeFile(join(bin, 'package.json'), '{"type":"commonjs"}');
@@ -165,10 +165,10 @@ export async function answer(stateFile, logFile) {
   const a = process.argv.slice(2);
   // A name of its own for each call: two that save at the same moment would take each other's file away.
   const save = () => (writeFileSync(`${stateFile}.${process.pid}.tmp`, JSON.stringify(s)), renameSync(`${stateFile}.${process.pid}.tmp`, stateFile));
-  const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, counts, at: Date.now() })}\n`);
+  const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, counts, at: Date.now(), as: process.env.GH_TOKEN })}\n`);
   const out = (value) => process.stdout.write(typeof value === 'string' ? value : JSON.stringify(value));
   const fail = (why, code = 1) => (console.error(why), (process.exitCode = code));
-  if (a[0] === 'auth') return out('invented\n');
+  if (a[0] === 'auth') return out(a.includes('--user') ? `invented-${a[a.indexOf('--user') + 1]}\n` : 'invented\n');
   const line = a.join(' ');
   if (line === 'api rate_limit') {
     note(false);
@@ -197,6 +197,9 @@ export async function answer(stateFile, logFile) {
   if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
   if (a[0] === 'api' && a[1]?.includes('/compare/')) return out({ status: 'ahead', total: 0, shas: [] });
   if (a[0] === 'label') return out('ok');
+  // What `gh` says when it can't make the issue; an empty text is a failure without a word.
+  if (a[0] === 'issue' && a[1] === 'create' && s.issueSays != null) return s.issueSays ? fail(s.issueSays) : void (process.exitCode = 1);
+  if (a[0] === 'issue' && a[1] === 'create') return out('https://github.com/o/r/issues/7\n');
   if (a[0] === 'pr' && a[1] === 'merge') {
     const when = new Date().toISOString();
     const merged = s.prs.find((p) => String(p.number) === a[2]);
@@ -239,7 +242,10 @@ export async function answer(stateFile, logFile) {
     const conventions = q.includes('HEAD:docs/conventions.md') && s.conventions != null ? { oid: 'c1', byteSize: s.conventions.length, isBinary: false, isTruncated: false, text: s.conventions } : null;
     const security = q.includes('HEAD:docs/security.md') && s.security != null ? { oid: 's1', byteSize: s.security.length, isBinary: false, isTruncated: false, text: s.security } : null;
     const testdoc = q.includes('HEAD:docs/testing.md') && s.testing != null ? { oid: 't1', byteSize: s.testing.length, isBinary: false, isTruncated: false, text: s.testing } : null;
-    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(testdoc && { testdoc }), ...(security && { security }), ...(baselines && { baselines }), ...(conventions && { conventions }), ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
+    const adr = q.includes('adr:object(expression:"HEAD:docs/adr")') && s.adr && { entries: Object.entries(s.adr).map(([name, text]) => ({ name, path: `docs/adr/${name}`, type: 'blob', object: { oid: `a-${name}-${text.length}`, byteSize: text.length, isBinary: false, isTruncated: false, text } })) };
+    // The last thing the question for the documents asks for.
+    const docsRef = q.includes('docsRef:') && s.docsDay ? onlyAsked(`{${q.slice(q.indexOf('docsRef:'))}`, { defaultBranchRef: { target: { committedDate: s.docsDay, history: { nodes: [{ committedDate: s.docsDay }] } } } }).docsRef : null;
+    return out({ data: { repository: { defaultBranchRef: { name: 'main' }, ...(adr && { adr }), ...(docsRef && { docsRef }), ...(testdoc && { testdoc }), ...(security && { security }), ...(baselines && { baselines }), ...(conventions && { conventions }), ...(releases && { releases }), ...(mapFolder && { mapFolder }) } } });
   }
   if (q.includes('history(path')) return out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: s.head, e0: { pageInfo: { hasNextPage: false }, nodes: s.history } } } } } });
   if (s.slow && line.includes('orderBy')) await new Promise((r) => setTimeout(r, s.slow));

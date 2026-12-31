@@ -33,11 +33,13 @@ test('every title src/team.mjs makes is read back to its role and its subject', 
     [start('reviewer', { card }), 'reviewer', { pr: 7 }],
     [start('tester', { brief: brief(LONG) }, { commit: 'b'.repeat(40), testNumber: 3, cards: [], boardPort: 4317 }), 'tester', cut('Test: ')],
     [start('tester', {}, { commit: 'b'.repeat(40), testNumber: 3, cards: [], boardPort: 4317 }), 'tester', { n: 3, name: 'Demo shop' }],
-    // These have no role of their own here.
-    [start('coder', { card }), null, null],
-    [start('coder', { cards: [card, { ...card, id: '2', number: 2, key: 'DEMO-2' }] }), null, null],
-    [start('scrum', {}), null, { name: 'Demo shop' }],
-    [start('architect', {}, { request }), null, null],
+    [start('coder', { card }), 'coder', { keys: ['DEMO-1'] }],
+    [start('coder', { cards: [card, { ...card, id: '2', number: 2, key: 'DEMO-2' }] }), 'coder', { keys: ['DEMO-1', 'DEMO-2'] }],
+    [start('scrum', {}), 'scrum', { name: 'Demo shop' }],
+    [start('reviewer', { card: { ...card, pr: null } }, { ready: true }), 'reviewer', { ticket: 1 }],
+    [start('architect', {}, { contextJob: true }), 'architect', { name: 'Demo shop' }],
+    // A request says which one it is. Who works on it follows from its tab (src/agents.mjs).
+    [start('architect', {}, { request }), null, { n: 4, name: LONG.slice(0, 59 - 'Request 4: '.length) }],
   ];
   for (const [title, role, about] of cases) {
     assert.ok(title.length <= 59, title);
@@ -67,7 +69,7 @@ test('a brief with a name longer than the cut is still its own', () => {
 });
 
 test('a title of a chat you started gives no role', () => {
-  for (const title of ['Planning the next release with the lead', 'Design of the checkout', 'Review of the plan', 'DEMO-1: Sign-in page', '', undefined]) {
-    assert.equal(roleOf({ title }).role, null, String(title));
+  for (const title of ['Planning the next release with the lead', 'Design of the checkout', 'Review of the plan', 'DEMO-1: Sign-in page', 'About DEMO-1 · later', 'demo-1 · small', 'Team DEMO', '', undefined]) {
+    assert.deepEqual(roleOf({ title }), { role: null, job: null, about: null }, String(title));
   }
 });

@@ -119,7 +119,7 @@ test('an old address of one ADR opens that document, under Context', async ({ pa
 
 test('the small project has fewer tabs, and its Context has no second row', async ({ page }) => {
   await page.goto('/#/planner/home');
-  await expect(views(page).getByRole('link')).toHaveText(['Home', 'Context', 'Board', 'Tests']);
+  await expect(views(page).getByRole('link')).toHaveText(['Home', 'Context', 'Board', 'Tests', 'Team']);
   await views(page).getByRole('link', { name: 'Context' }).click();
   await expect(tab(page)).toHaveText('Context');
   await expect(page.locator('#subtabs')).toBeHidden();

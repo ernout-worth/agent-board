@@ -15,6 +15,7 @@ The rules every screen of the board follows. A new screen reads them first; the 
 - [One design, one status](one-design-one-status.md)
 - [One list on Input](one-list-on-input.md)
 - [Releases never says that something runs](releases.md)
+- [Tests is what happened, Releases is what you can do](tests-and-releases.md)
 - [Specs is one drawing](specs-views.md)
 - [The second row of tabs never looks like the first](second-tabs.md)
 - [A filter you use every day is two buttons next to each other](filters.md)

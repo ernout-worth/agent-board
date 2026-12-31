@@ -14,7 +14,7 @@ export const later = (s = 0) => new Date(Date.parse('2026-06-01T10:00:00Z') + s 
  * The board's own server on a copy in a temporary folder, with the fake GitHub as the only `gh` it can find first. `auto` ({ fix, merge })
  * are the switches at the start, and auto-merge counts as built then. `prepare(dir)` puts more in the copy before the server starts.
  */
-export async function board(t, { start = {}, refreshSeconds = 60, account, clickWait, auto = null, roles, ghMs, prepare } = {}) {
+export async function board(t, { start = {}, refreshSeconds = 60, account, clickWait, auto = null, roles, ghMs, recordMs = 600000, prepare } = {}) {
   const fake = await fakeGitHub(start);
   const dir = await mkdtemp(join(tmpdir(), 'board-memory-'));
   let running;
@@ -41,7 +41,7 @@ export async function board(t, { start = {}, refreshSeconds = 60, account, click
     await writeFile(join(dir, 'data', 'p', 'auto-merge', 'switch.json'), JSON.stringify({ fix: at(auto.fix), merge: at(auto.merge) }));
   }
   await prepare?.(dir);
-  const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(dir, 'sessions'), AGENT_BOARD_RECORD_MS: '600000', ...(clickWait && { AGENT_BOARD_CLICK_WAIT_MS: String(clickWait) }), ...(ghMs && { AGENT_BOARD_GH_MS: String(ghMs) }) };
+  const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(dir, 'sessions'), AGENT_BOARD_RECORD_MS: String(recordMs), ...(clickWait && { AGENT_BOARD_CLICK_WAIT_MS: String(clickWait) }), ...(ghMs && { AGENT_BOARD_GH_MS: String(ghMs) }) };
   const { server, port } = await startServer({ cwd: dir, env });
   running = server;
   const base = `http://127.0.0.1:${port}`;

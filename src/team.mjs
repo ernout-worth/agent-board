@@ -1,8 +1,9 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
+import { join, relative, sep } from 'node:path';
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
-import { advisedLater, autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, checksLater, checksWaitText, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
+import { advisedLater, autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, checksLater, checksWaitText, oneRowEach, securityWaitOf, sentence, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
 import { cutTitle, isFor, roleOf, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -342,7 +343,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       parts?.length ? `The "part" of your report is one of: ${parts.map((x) => `"${x}"`).join(', ')}.` : 'There is no map and no epic for this: give "part" your own name for the part of the solution, at most 40 characters.',
     );
     lines.push(...reviewerAnswerLines(answersAlong(answers, [card, ...(card.together ?? [])].map((c) => c.number).filter((x) => x != null), n)));
-    if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours.`);
+    if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours. A point about the text of the pull request, and an answer that asks a change there, is solved once the text is, also without a new commit.`);
     // A finding with its own ticket is decided too (D95): it stays open, under the title the board finds it by.
     if (earlierReport && card.ownTickets) {
       lines.push('', 'These findings of the earlier report have a ticket of their own, so they don’t go back to the coder. Leave them `open`, with exactly the same `title`, while they still hold.');
@@ -356,7 +357,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         const asks = { nothing: 'asks nothing of the pull request', later: 'is work for later', fix: 'asks a change in the pull request' }[a.choice ? a.asks : 'fix'];
         lines.push(`- "${a.question}": the user ${what}. That ${asks}.`);
       }
-      lines.push('Set a question to `resolved` when its answer asks nothing or is work for later, or when the change it asks is in the new commits. Otherwise leave it open: the answer goes to the coder again with "Fix selected".');
+      lines.push('Set a question to `resolved` when its answer asks nothing or is work for later, or when the change it asks is made: in the new commits, or in the text of the pull request when that is what it asks. Otherwise leave it open: the answer goes to the coder again with "Fix selected".');
     }
   } else if (role === 'tester') {
     title = testerLines({ lines, project, boardDir, card, brief, cards, commit, testNumber, boardPort });
@@ -829,7 +830,7 @@ function mainLine(main) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), ...mainLine(main), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
@@ -855,20 +856,25 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   const attempt = (c) => (c.autoFix ? ` ${autoFixText(c)}.` : '');
   // What auto-merge does with it, only with that switch on (D76).
   const merges = (c) => { const said = mergeText(c.autoMerge); return said ? ` Auto-merge: ${said}` : ''; };
+  // The day an advice to wait was given. One without a time that can be read says nothing.
+  const advisedOn = (c) => { const at = Date.parse(c.advisedWait.at); return at ? ` Since ${new Date(at).toLocaleDateString('sv-SE')}.` : ''; };
   const own = (c) => { const said = ownTicketText(c); return said ? ` ${said}` : ''; };
   add('Waiting for the user', [
     ...rows(active.filter((c) => c.noLead)).map((c) => `${all(c)}:${attempt(c)} ${c.noLead} ${c.pr.url}`),
     ...rows(active.filter((c) => c.column === 'review' && !waitsLater(c))).map((c) => {
       // What security does to the verdict, in the words the board shows.
       const why = verdictOf(c)?.why;
-      const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${c.advisedWait.reason}` : '';
+      const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${sentence(c.advisedWait.reason)}${advisedOn(c)}` : '';
       return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised}${checksWaitText(c) && ` ${checksWaitText(c)}`}${merges(c)} ${c.pr.url}`;
     }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);
   add('Advice to wait that goes round, so it counts for none of them. End one: node team.mjs wait <project> <PR number> off', adviceRound);
-  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => advisedLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)}${merges(c)} ${c.pr.url}`));
+  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => advisedLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${sentence(c.advisedWait.reason)}${advisedOn(c)}${own(c)}${merges(c)} ${c.pr.url}`));
+  // A step of the user ends by itself only with the pull request: after two days the lead asks about it.
+  add('Waits for a step of the user for more than two days. Ask whether it is done; then: node team.mjs wait <project> <PR number> off', rows(active.filter((c) => c.advisedWait?.step && now - Date.parse(c.advisedWait.at) > 2 * 86_400_000)).map((c) => `${all(c)}: PR #${c.pr.number}. ${sentence(c.advisedWait.reason)}${advisedOn(c)}`));
+  add('Waits for a ticket that is not on the board any more, and is not known to be closed. Look what became of it; to let go: node team.mjs wait <project> <PR number> off', rows(active.filter((c) => c.advisedWait && !c.advisedWait.id && !c.advisedWait.step)).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${sentence(c.advisedWait.reason)}${advisedOn(c)}`));
   add('Waits for its checks, not asked of the user yet', rows(active.filter((c) => checksLater(c))).map((c) => `${all(c)}: ${checksWaitText(c)}${own(c)}${merges(c)} ${c.pr.url}`));
   // An approved brief without a running session: the architect can start only when nothing says otherwise (AB-250).
   const next = (c) => {
@@ -892,6 +898,7 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   add('Set up: ask the user now, one question at a time ("What a project needs" in team/roles/lead.md)', (setup?.ask ?? []).map((p) => `${named(p)}: ${p.ask}`));
   add('Merged by the board, not seen by the lead yet', merged);
   add('Ideas to sort', ideas);
+  add('Tickets to write from a test', testTickets);
   add('Requests from the board to change a decision, not handled yet', requests);
   if (before) {
     add('Changed since last time', cards.filter((c) => before[c.id] !== c.column).map((c) => `${label(c)}: ${before[c.id] ? `${title[before[c.id]]} -> ` : 'new in '}${title[c.column]}`));
@@ -945,6 +952,17 @@ export const waitingIdeas = (requests) => Object.values(requests).filter((r) => 
 
 /** One line per answer to a question of a review report that the lead has not handled yet: those that ask nothing, or work for later. */
 export const waitingReviewLines = (answers) => answers.map((a) => `PR #${a.pr}: "${a.question}" ${a.choice ? `chose "${a.choice}"` : `wrote "${a.own}"`}, asks ${a.asks} (review answer ${a.n})`);
+
+/**
+ * The line for an error of a file or folder in data/<id>/ that stops a reader of `watch`, or null for every other error:
+ * that one is not about this project and has to stop the command.
+ */
+export function unusableLine(boardDir, id, e) {
+  if (!e.code || !String(e.path).startsWith(join(boardDir, 'data', id) + sep)) return null;
+  // A save fails on its temporary file, which has a new name each time: the line names the file itself.
+  const at = relative(boardDir, String(e.path).replace(/\.[0-9a-f-]{36}\.tmp$/, '')).replaceAll('\\', '/');
+  return `The board can’t use ${at} (${e.code}), so it may not hand out all of this project.`;
+}
 
 /** Is this error "GitHub could not be answered" (from the GitHub CLI or the board's own sentences), and not a bug in the board's own code? `watch` goes on for the first and stops for the second. */
 export const isGitHubTrouble = (e) => Boolean(e) && (Boolean(e.limitUntil) || typeof e.stderr === 'string' || /^(GitHub could not be read|The GitHub CLI is not signed in)/.test(String(e.message)));

@@ -13,11 +13,22 @@ const HEADS = {
     text: () => 'Whether it works: what the tester saw when walking through the screens, as you would. The board only reads the report. It starts no test.',
     source: 'Source: the tester’s reports on this computer and docs/testing.md.',
   },
+  team: {
+    title: 'Team',
+    text: (name) => `Which agents work on ${name} now, in which role and on what. It says how the work runs, and is no score for a person or an agent.`,
+    source: 'Source: the names, branches and times of the sessions of Claude on this computer.',
+  },
   // The screen Input keeps the id and the address of the tab Feedback.
   feedback: {
     title: 'Input',
     text: (name) => `Everything you and the users of ${name} want from it: ideas, feedback and bug reports, in one list. Your stars set the order, and the lead reads the list from the top.`,
-    source: 'Source: the issues with the label feedback or idea.',
+    source: 'Source: the issues with the label feedback or idea, and the tester’s reports on this computer.',
+  },
+  // Input of a project whose repository is not known to be private: only what is on this computer.
+  feedbackLocal: {
+    title: 'Input',
+    text: (name, d) => `What the tester is sure is a bug. No report or idea from GitHub is shown here, because the repository is not known to be private. ${d.repo ? 'Of a bug, nothing goes there until you click “Make ticket”.' : 'Nothing goes there.'}`,
+    source: 'Source: the tester’s reports on this computer.',
   },
   adr: {
     title: 'ADR',
@@ -28,6 +39,11 @@ const HEADS = {
     title: 'Designs',
     text: () => 'Each design is the series of screens drawn for one subject, with one status. You look at the series as a whole, not at one screen on its own.',
     source: 'Source: the folders with sketches on this computer.',
+  },
+  // No source line here: the card "These stories" on the screen says where they come from.
+  prototype: {
+    title: 'Prototype',
+    text: (name) => `What the prototype of ${name} can do, story by story, and which stories are built in the product.`,
   },
   design: {
     title: 'Design system',
@@ -52,5 +68,5 @@ export function screenHeadHtml(screen, d) {
   const { title, text, source } = HEADS[screen];
   // A map with pieces comes from the folder too.
   const from = screen === 'specs' && d.map?.folder ? source.replace('docs/map.md', 'docs/map.md and docs/map/') : source;
-  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name))}</p><p class="muted">${esc(from)}</p></header>`;
+  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name), d)}</p>${from ? `<p class="muted">${esc(from)}</p>` : ''}</header>`;
 }

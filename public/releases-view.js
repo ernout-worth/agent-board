@@ -3,6 +3,7 @@
 import { esc, safeUrl } from './markdown.js';
 import { markHtml } from './marks.js';
 import { href } from './shared.js';
+import { testedHtml } from './tested-view.js';
 
 /** How many tickets that are in no build stand by name before the rest is one line. */
 const FIRST = 3;
@@ -54,13 +55,15 @@ function lostText(lost) {
   return `<p><strong>${lost.more ? 'At least ' : ''}${what} ${(tickets || lost.prs) === 1 ? 'is' : 'are'} no longer in it.</strong> What is merged and not in it stands under “Merged, in no build yet”.</p>`;
 }
 
-function latestCell(env, row, ui) {
+function latestCell(d, env, row, folds, ui) {
+  // Nothing about a test on a project without the screen Tests.
+  const tested = d.tests ? testedHtml(d, row.tested, { folds, at: env.name }) : '';
   const time = `<time datetime="${esc(row.at)}">${esc(ui.ago(row.at))}</time>`;
   if (row.status === 'behind') {
     const before = env.rows.slice(env.rows.indexOf(row) + 1).find((r) => r.kind === 'build');
     const was = before ? ` · the build of <code>${esc(short(before.built))}</code> was merged ${gap(before.at, row.at)} before` : '';
     return cell('Latest build', `<p class="big"><span class="tag stops">Rolled back</span> Back to <code>${esc(short(row.built))}</code></p>
-      <p class="muted">Merged ${time} · ${esc(when(row.at))}${was}</p>${lostText(row.lost)}${env.rows.slice(0, env.rows.indexOf(row)).some((r) => r.kind === 'change') ? `<p>${after(env, row)}</p>` : ''}`);
+      <p class="muted">Merged ${time} · ${esc(when(row.at))}${was}</p>${lostText(row.lost)}${env.rows.slice(0, env.rows.indexOf(row)).some((r) => r.kind === 'change') ? `<p>${after(env, row)}</p>` : ''}${tested}`);
   }
   const what = row.first
     ? `The board sees no earlier build to <code>${esc(env.name)}</code>, so which tickets are in it is not known`
@@ -68,7 +71,7 @@ function latestCell(env, row, ui) {
       ? 'GitHub could not compare this build with the one before it'
       : `${count(row.counts.tickets, 'ticket')} in it${row.more ? ', and more' : ''}`;
   const off = row.status === 'diverged' ? '<p class="muted">This build was not made from a commit on the default branch.</p>' : '';
-  return cell('Latest build', `<p class="big">Merged ${time}</p><p class="muted">${esc(when(row.at))} · made from <code>${esc(short(row.built))}</code></p><p>${what} · ${after(env, row)}</p>${off}`);
+  return cell('Latest build', `<p class="big">Merged ${time}</p><p class="muted">${esc(when(row.at))} · made from <code>${esc(short(row.built))}</code></p><p>${what} · ${after(env, row)}</p>${off}${tested}`);
 }
 
 /** A fold that says how much is left, with the rest inside: nothing is only a number. */
@@ -118,7 +121,7 @@ function cardHtml(d, env, { branch, unread, folds, ui }) {
   else if (unread) cells = cell('Latest build', `<p>${markHtml('later', 'Not read')} What was merged under <code>${esc(env.path)}</code> is not known.</p>`);
   else if (!env.rows.length) cells = cell('Latest build', `<p class="big">No build yet</p><p>Nothing has been merged under <code>${esc(env.path)}</code> on <code>${esc(branch)}</code> yet.</p>`);
   else if (!newest) cells = cell('Latest build', `<p class="big">${env.more ? 'No build seen' : 'No build yet'}</p><p><button type="button" class="link-like" data-rel-env="${esc(env.name)}">${count(env.rows.length, 'change')} merged</button> under <code>${esc(env.path)}</code>, none of them a build.${env.more ? ' Older commits were not read.' : ''}</p>`);
-  else cells = `${latestCell(env, newest, ui)}${pendingCell(d, env, folds)}${clickCell(env, newest)}`;
+  else cells = `${latestCell(d, env, newest, folds, ui)}${pendingCell(d, env, folds)}${clickCell(env, newest)}`;
   return `<section class="env"><header><h2><code>${esc(env.name)}</code></h2>${what ? `<span class="muted">${what}</span>` : ''}${openHtml(env)}</header>${cells}</section>`;
 }
 

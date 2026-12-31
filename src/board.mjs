@@ -316,7 +316,7 @@ export const reviewedPr = (s) => (roleOf(s).job === 'review' ? roleOf(s).about.p
 export const securityPr = (s) => (roleOf(s).job === 'securityReview' ? roleOf(s).about.pr : null);
 
 /** Comments and pieces of code taken out: what is there is not what the ticket says. */
-const ownText = (body) => body.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '');
+export const ownText = (body) => body.replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '');
 
 /** The lines "<word>: <value>" of a body, in any notation: [{ value, why }]. `why` keeps what the ticket wrote, HTML too: the page shows it as text. */
 function linesAbout(body, word) {
@@ -643,7 +643,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const forgotten = forgottenEpics(cards, briefs, plans);
   const placed = new Set(forgotten.filter((f) => f.epic).map((f) => `brief-${f.slug}`));
 
-  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays };
+  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays, closed: issues.filter((i) => i.state === 'CLOSED').map((i) => i.number) };
 }
 
 /**

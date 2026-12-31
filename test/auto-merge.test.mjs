@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { autoMergeBlocks, mainBlock, mergeBlocks } from '../src/actions.mjs';
+import { stateOf } from '../src/agents.mjs';
 import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
 import { buildBoard, changesDependency, columnFor, securityBelongs, sensitiveSays, ticketSays } from '../src/board.mjs';
 import { createSensitive, remember } from '../src/auto.mjs';
@@ -150,6 +151,20 @@ test('a session of a reviewer that has been quiet for a while no longer holds it
   const { cards } = boardOf({ sessions: [REVIEWER, busy('r2', 'Review of PR #5')] });
   assert.deepEqual(ids(autoMergeBlocks(cards[0], { cards, now })), ['reviewer-busy']);
   assert.deepEqual(autoMergeBlocks(cards[0], { cards, now: now + 31 * 60_000 }), []);
+});
+
+test('a reviewer or specialist who is silent for 20 minutes in one long step still holds it, also when Team says "Quiet"', () => {
+  const now = Date.now() + 20 * 60_000;
+  for (const [id, over] of [
+    ['reviewer-busy', { sessions: [REVIEWER, busy('r2', 'Review of PR #5')] }],
+    ['security-busy', { roleOn: true, security: secured(), sessions: [REVIEWER, busy('s', 'Security review of PR #5')] }],
+  ]) {
+    const { cards } = boardOf(over);
+    assert.deepEqual(ids(autoMergeBlocks(cards[0], { cards, now })), [id]);
+    // The page counts by another rule (AB-123), and that one never decides about a merge.
+    const [, silent] = over.sessions;
+    assert.equal(stateOf({ ...silent, lastTurn: null }, [{ ...cards[0], column: 'prereview' }], now), 'quiet');
+  }
 });
 
 test('one check that passed is enough next to skipped ones, and the button takes skipped ones alone', () => {
@@ -301,6 +316,31 @@ test('advice to wait that can’t be read or that goes round holds it', () => {
   const circles = holdWaits(cards, { 5: { pr: 5, on: 6, reason: 'x' }, 6: { pr: 6, on: 5, reason: 'x' } });
   setAutoMerge(cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles, main: PASSES });
   assert.deepEqual(ids(cards.find((c) => c.pr.number === 5).autoMerge.blocks), ['advised']);
+});
+
+test('advice to wait for a step of yours or for a ticket without a pull request holds it, until it is taken away', () => {
+  const issues = [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two')];
+  const prs = [pull(5, 'A-1 · Work', { closes: [1], headSha: HEAD })];
+  for (const [wait, said] of [[{ pr: 5, step: true, reason: 'x' }, 'a step of yours'], [{ pr: 5, issue: 2, ticket: 'A-2', reason: 'x' }, 'A-2']]) {
+    const held = (waits) => {
+      const { cards } = boardOf({ issues, prs });
+      holdWaits(cards, waits);
+      setAutoMerge(cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles: [], main: PASSES });
+      return cards.find((c) => c.pr?.number === 5).autoMerge.blocks.filter((b) => b.id === 'advised').map((b) => b.text);
+    };
+    assert.deepEqual(held({ 5: wait }), [`The advice is to wait for ${said}.`]);
+    assert.deepEqual(held({}), []);
+  }
+});
+
+test('advice to wait for a ticket that was split up holds it, until that epic is closed', () => {
+  const prs = [pull(5, 'A-1 · Work', { closes: [1], headSha: HEAD })];
+  for (const [state, held] of [['OPEN', ['The advice is to wait for A-2.']], ['CLOSED', []]]) {
+    const board = boardOf({ issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two', { labels: ['epic'], state })], prs });
+    holdWaits(board.cards, { 5: { pr: 5, issue: 2, ticket: 'A-2', reason: 'x' } }, board.closed);
+    setAutoMerge(board.cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles: [], main: PASSES });
+    assert.deepEqual(board.cards.find((c) => c.pr?.number === 5).autoMerge.blocks.filter((b) => b.id === 'advised').map((b) => b.text), held, state);
+  }
 });
 
 test('a security report with a finding that is nothing holds it and breaks nothing, also with the switch off', () => {

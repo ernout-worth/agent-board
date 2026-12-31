@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import './no-github.mjs';
-import { portsOf, readStories, storiesProblems } from '../src/prototype.mjs';
+import { portsOf, prototypeView, readPrototype, readStories, storiesDir, storiesOfTicket, storiesProblems, storyState } from '../src/prototype.mjs';
 import { lookInGit } from '../src/prototype-git.mjs';
-import { fakeGh } from './fake-gh.mjs';
+import { fakeGh, issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
@@ -440,4 +440,146 @@ test('readStories gives the newest version that is right of form', async (t) => 
   read = await readStories(root, 'shop');
   assert.deepEqual([read.n, read.stories], [null, null]);
   assert.match(read.note, /No version of the stories is right: check 11\.json/);
+});
+
+/* How far a story is, for the tab Prototype. */
+
+const story = (product = {}, more = {}) => ({ id: 'P1', title: 'Make an order', does: ['You add products.'], where: 'Orders', files: ['prototype/a.html'], part: 'Shop', product: { state: 'none', tickets: [], where: '', note: '', ...product }, gone: false, ...more });
+// As the board reads an issue: the labels and the sub-issues are lists.
+const ticket = (number, more = {}) => issue(number, { labels: [], subIssues: [], ...more });
+const names = (number, more = {}) => ticket(number, { body: '**Prototype:** P1', ...more });
+const closed = { state: 'CLOSED', stateReason: 'COMPLETED' };
+const notPlanned = { state: 'CLOSED', stateReason: 'NOT_PLANNED' };
+const stands = (s, issues) => storyState(s, issues).state;
+
+test('the line "**Prototype:**" counts only at the start of a line, and not what stands between backticks', () => {
+  assert.deepEqual(storiesOfTicket('Intro\r\n**Prototype:** P12, P13 and P12\nOutro'), ['P12', 'P13']);
+  assert.deepEqual(storiesOfTicket('See the line **Prototype:** P12 in the text.'), []);
+  assert.deepEqual(storiesOfTicket('  **Prototype:** P12'), []);
+  assert.deepEqual(storiesOfTicket('**Prototype:** `P12` and P13'), ['P13']);
+  assert.deepEqual(storiesOfTicket('```\n**Prototype:** P12\n```\n<!--\n**Prototype:** P13\n-->'), []);
+  assert.deepEqual(storiesOfTicket('**Prototype:** P0, P-12, XP12'), []);
+  assert.deepEqual(storiesOfTicket(null), []);
+});
+
+test('tickets that name the story: one open is "on the board", all done is "built"', () => {
+  assert.equal(stands(story({ state: 'all', where: 'src' }), [names(1, closed), names(2)]), 'board');
+  assert.equal(stands(story(), [names(1, closed), names(2, closed)]), 'built');
+  // A ticket that was closed as not planned does not count: alone it leaves the word to the architect.
+  assert.equal(stands(story(), [names(1, notPlanned)]), 'todo');
+  assert.equal(stands(story(), [names(1, closed), names(2, notPlanned)]), 'built');
+  assert.deepEqual(storyState(story(), [names(1, closed), names(2, notPlanned)]).tickets.map((t) => t.number), [1]);
+  // A line that does not count leaves the story as the architect has it.
+  assert.equal(stands(story(), [ticket(3, { body: 'the line **Prototype:** P1' })]), 'todo');
+});
+
+test('without a ticket that names it, what the architect saw in the product counts', () => {
+  assert.equal(stands(story({ state: 'part', tickets: [5], note: 'No total.' }), [ticket(5)]), 'board');
+  assert.deepEqual(storyState(story({ state: 'all', where: 'src/orders' }), []), { state: 'built', tickets: [], seen: 'src/orders', missing: null });
+  // With a ticket of its own that is done, the ticket says it.
+  assert.equal(storyState(story({ state: 'all', tickets: [5], where: 'src/orders' }), [ticket(5, closed)]).seen, null);
+  assert.deepEqual(storyState(story({ state: 'part', note: 'No total.' }), []), { state: 'todo', tickets: [], seen: null, missing: 'No total.' });
+  assert.equal(storyState(story({ state: 'none' }), []).missing, null);
+  assert.equal(stands(story({ state: 'part', tickets: [5], note: 'x' }), [ticket(5, closed)]), 'todo');
+});
+
+const found = (stories, note = null) => ({ folder: 'prototype', dir: '/shop', there: true, read: { n: 2, note, stories } });
+const file = () => ({
+  commit: 'a'.repeat(40), createdAt: '2026-12-16T10:00:00Z', start: template.start, note: 'Mail was not seen.',
+  epics: [{ name: 'Orders', about: 'Taking orders.', stories: [story({ state: 'all', where: 'src' }), story({}, { id: 'P2' }), story({}, { id: 'P3', gone: true })] }],
+});
+
+test('the view counts the built stories per epic and in all, without those that are gone', () => {
+  const view = prototypeView(found(file()), { issues: [] });
+  assert.deepEqual([view.built, view.total, view.epics[0].built, view.epics[0].total], [1, 2, 1, 2]);
+  assert.deepEqual(view.epics[0].stories.map((s) => [s.id, s.state]), [['P1', 'built'], ['P2', 'todo']]);
+  assert.deepEqual(view.gone.map((s) => s.id), ['P3']);
+  assert.equal(view.unseen, 'Mail was not seen.');
+  const ticket = prototypeView(found(file()), { issues: [names(7, { title: 'SH-7 · Show the total' })] }).epics[0].stories[0].tickets[0];
+  assert.deepEqual(ticket, { number: 7, key: 'SH-7', name: 'Show the total', url: 'https://example.test/o/r/issues/7', open: true });
+});
+
+test('without GitHub the view says of no story how far it is, and counts nothing', () => {
+  const view = prototypeView(found(file()), { issues: [], unread: true });
+  assert.deepEqual([view.built, view.total, view.epics[0].built], [null, 2, null]);
+  assert.deepEqual(view.epics[0].stories.map((s) => s.state), [null, null]);
+});
+
+test('a pull request says nothing about a story: only issues are looked at', () => {
+  const read = found(file());
+  const issues = [ticket(9)];
+  const prs = [pull(10, { body: '**Prototype:** P2' })];
+  assert.equal(prs.length, 1);
+  assert.equal(prototypeView(read, { issues }).epics[0].stories[1].state, 'todo');
+});
+
+test('what this computer has of a prototype: its folder, whether it is there, and the stories', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'prototype-view-'));
+  t.after(() => removeTempDir(root));
+  const project = { id: 'shop', name: 'Shop', dir: root, prototype: 'prototype' };
+  assert.equal(await readPrototype(root, { id: 'shop' }), null);
+  assert.deepEqual(await readPrototype(root, project), { folder: 'prototype', dir: root, there: false, read: null, since: {} });
+  await mkdir(join(root, 'prototype'), { recursive: true });
+  assert.equal((await readPrototype(root, project)).there, true);
+});
+
+test('when something is missing the view says which: no prototype, no stories, no version that is right, an older one', () => {
+  assert.equal(prototypeView(null), null);
+  const base = { folder: 'prototype', dir: '/shop', there: false };
+  const none = prototypeView({ ...base, read: null });
+  assert.deepEqual(none, { ...base, unread: false, asOf: null, version: null, note: null, epics: null, gone: [], built: null, total: null });
+  assert.deepEqual([prototypeView(found(file()), { asOf: 5 }).asOf, prototypeView(found(file())).version], [5, 2]);
+  const broken = prototypeView({ ...base, read: { n: null, stories: null, note: 'No version is right.' } });
+  assert.deepEqual([broken.note, broken.epics], ['No version is right.', null]);
+  const older = prototypeView(found(file(), '3.json is not right.'));
+  assert.deepEqual([older.note, older.epics.length], ['3.json is not right.', 1]);
+});
+
+test('since when a story is gone comes from the saved versions, and only when an earlier one still had it', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'prototype-gone-'));
+  t.after(() => removeTempDir(root));
+  const project = { id: 'shop', name: 'Shop', dir: root, prototype: 'prototype' };
+  const dir = storiesDir(root, 'shop');
+  await mkdir(dir, { recursive: true });
+  // Version by version, whether P1, P2 and P3 are gone. P2 comes back and goes again; P3 was gone from the start.
+  const versions = [[false, false, true], [true, true, true], [true, false, true], [true, true, true]];
+  for (const [i, gone] of versions.entries()) {
+    const data = structuredClone(template);
+    const [first] = data.epics[0].stories;
+    data.createdAt = `2026-12-1${i + 1}T10:00:00Z`;
+    data.epics = [{ ...data.epics[0], stories: gone.map((g, at) => ({ ...structuredClone(first), id: `P${at + 1}`, gone: g })) }];
+    await writeFile(join(dir, `${i + 1}.json`), JSON.stringify(data));
+  }
+  const found = await readPrototype(root, project);
+  assert.equal(found.read.note, null);
+  assert.deepEqual(found.since, { P1: '2026-12-12T10:00:00Z', P2: '2026-12-14T10:00:00Z' });
+  assert.deepEqual(prototypeView(found).gone.map((s) => s.since), [found.since.P1, found.since.P2, null]);
+});
+
+test('an epic, a report and an idea are no tickets, until a report or an idea is made one', () => {
+  for (const labels of [['epic'], ['feedback'], ['idea']]) {
+    assert.equal(stands(story(), [names(1, { labels })]), 'todo', `${labels} open`);
+    assert.equal(stands(story(), [names(1, { labels, ...closed })]), 'todo', `${labels} closed`);
+    assert.equal(stands(story({ tickets: [1] }), [names(1, { labels })]), 'todo', `${labels} in product`);
+  }
+  for (const labels of [['feedback', 'status:ticket'], ['idea', 'status:ticket']]) assert.equal(stands(story(), [names(1, { labels })]), 'board', `${labels}`);
+});
+
+test('a ticket closed as duplicate made nothing, as one closed as not planned', () => {
+  assert.equal(stands(story(), [names(1, { state: 'CLOSED', stateReason: 'DUPLICATE' })]), 'todo');
+});
+
+test('a closed ticket with a pull request that is still open is not done yet, as on Board', () => {
+  const shut = names(1, closed);
+  assert.equal(stands(story(), [shut]), 'built');
+  assert.equal(storyState(story(), [shut], new Set([1])).state, 'board');
+  assert.equal(storyState(story({ state: 'all', tickets: [2] }), [ticket(2, closed)], new Set([2])).state, 'board');
+});
+
+test('the line in the ticket template is the one the board reads, and names no story as it stands', async () => {
+  const ticketTemplate = await readFile(new URL('team/templates/ticket.md', source), 'utf8');
+  assert.deepEqual(storiesOfTicket(ticketTemplate), []);
+  const line = /^\*\*Prototype:\*\* <[^>\n]*>$/m;
+  assert.match(ticketTemplate, line);
+  assert.deepEqual(storiesOfTicket(ticketTemplate.replace(line, '**Prototype:** P12, P13')), ['P12', 'P13']);
 });

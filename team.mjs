@@ -2,21 +2,22 @@
 // connect and prototype, the list of projects in config.json.
 import { mkdir, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
 import { parseBaselines } from './public/baselines.js';
 import { specQuestionsOf } from './public/decision.js';
 import { mergedInstructions, seenName, unseenMerges, answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
-import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
+import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoiceFiles, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
-import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
+import { brokenFixes, readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
-import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
-import { patient } from './src/github-memory.mjs';
+import { addIdea, addTestTicket, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
+import { createMemory, patient } from './src/github-memory.mjs';
+import { postTestTicket, testTicketRequests, testTicketRows } from './src/test-ticket.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readAllSessions, readBriefs, readReports, readSessions, sessionStates } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
@@ -36,7 +37,7 @@ import { findProject, newProject, put, setPrototype, readConfig, saveProjects, t
 import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -79,6 +80,7 @@ node team.mjs merged-seen <project> <PR number> [commit]   the lead handled what
 node team.mjs fix-sent <project> <PR number>
 node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
 node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
+node team.mjs wait <project> <PR number> step "<what has to happen first>"   the same, for a step of the user, until "off"
 node team.mjs wait <project> <PR number> off
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>
@@ -88,7 +90,8 @@ node team.mjs request-taken <project> <request number>   the lead took a request
 node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
 node team.mjs answer-ticket <project> <request number> <ticket | none>   the answer goes along with that ticket, which is still to be started; none takes it off
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
-node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)`;
+node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)
+node team.mjs post-test-ticket <project> <n> <ticketfile>   writes the ticket of a point from a test to GitHub, also a public repository, after the check on its text`;
 
 // A linked copy of the board has a data/ of its own: `next` would say "go on" wrongly, and `turn` would have a queue of its own.
 async function ownFolder(usage) {
@@ -149,11 +152,10 @@ async function main() {
   // What the board merged by itself, or tried to, that the lead did not mark as seen yet (D79). Reads only.
   const seenDir = (project) => join(here, 'data', project.id, 'merged-seen');
   const boardMerges = async (project) => {
-    const [{ merges, notices }, seen, own] = await Promise.all([
-      readMerging(here, project.id),
-      readdir(seenDir(project)).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; }),
-      readOwnTickets(here, project.id),
-    ]);
+    // One after another: of two folders that can't be opened the same one is named each time.
+    const { merges, notices } = await readMerging(here, project.id);
+    const seen = await readdir(seenDir(project)).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; });
+    const own = await readOwnTickets(here, project.id);
     return { requests: unseenMerges(merges, new Set(seen)).map((merge) => mergedInstructions({ project, merge, records: own.records[merge.pr] })), notices: [...notices, ...own.notices] };
   };
 
@@ -161,7 +163,7 @@ async function main() {
   const status = async (project, board, { mistakes = true, setup = true, pauseSaid = false } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), testTickets: await testTicketRows(here, project), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -183,11 +185,20 @@ async function main() {
     const session = chatOf();
     const pause = await readPause(here, project.id);
     if (!pause.paused) {
-      if (session) await removeNote(here, project.id, session);
+      // A note that can't be removed says nothing about the pause, so the agent goes on.
+      if (session) await removeNote(here, project.id, session).catch((e) => {
+        if (!e.code) throw e;
+        console.error(`Your note of the pause could not be removed (${e.code}). That does not hold you back.`);
+      });
       return console.log('Go on.');
     }
-    if (session) await writeNote(here, project.id, { session, step });
-    throw new Error(`${pausedText(project.name, pause)}. Do not begin this: save what you have and end your turn. The lead tells you when it goes on.${session ? '' : ' Name your next step in your report.'}${pause.notice ? ` ${pause.notice}` : ''}`);
+    // A note that can't be saved changes nothing about the pause: the agent does not begin and names the step itself.
+    let unnoted = session ? '' : ' Name your next step in your report.';
+    if (session) await writeNote(here, project.id, { session, step }).catch((e) => {
+      if (!e.code) throw e;
+      unnoted = ` Your next step could not be noted on the board (${e.code}): name it in your report.`;
+    });
+    throw new Error(`${pausedText(project.name, pause)}. Do not begin this: save what you have and end your turn. The lead tells you when it goes on.${unnoted}${pause.notice ? ` ${pause.notice}` : ''}`);
   } else if (command === 'play-taken') {
     const project = projectOf(rest[0]);
     const pause = await readPause(here, project.id);
@@ -422,7 +433,8 @@ async function main() {
     };
     // Ends at the first request, which wakes the session that started this in the background.
     // Each kind of request has its own small reader. Another one can be added to the list.
-    const told = new Set();
+    // What can't be opened or read of the project that is being looked at: its readers add a line here.
+    let lines = [];
     const readers = [
       githubReader(async (project) => {
         const fresh = Object.values(await readFixes(here, project.id)).filter((f) => f.status === 'new');
@@ -442,7 +454,7 @@ async function main() {
         return found;
       }),
       async (project) => {
-        const waiting = Object.entries(await readAnswers(here, project.id)).flatMap(([slug, list]) => list.filter((a) => a.status === 'new').map((answer) => ({ slug, answer })));
+        const waiting = Object.entries(await readAnswers(here, project.id, lines)).flatMap(([slug, list]) => list.filter((a) => a.status === 'new').map((answer) => ({ slug, answer })));
         if (!waiting.length) return [];
         const briefs = await readBriefs(join(here, 'data', project.id, 'briefs'));
         return waiting.flatMap(({ slug, answer }) => {
@@ -451,7 +463,7 @@ async function main() {
         });
       },
       async (project) => {
-        const waiting = Object.entries(await readApprovals(here, project.id)).filter(([, a]) => a.status === 'new');
+        const waiting = Object.entries(await readApprovals(here, project.id, lines)).filter(([, a]) => a.status === 'new');
         if (!waiting.length) return [];
         const briefs = await readBriefs(join(here, 'data', project.id, 'briefs'));
         // A brief that is approved already needs nothing more.
@@ -472,27 +484,59 @@ async function main() {
         }
         return found;
       }),
-      // An answer that asks a change is not here: it goes along with the fix request.
-      async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
-      async (project) => (await readRequests(here, project.id)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
-      async (project) => (await readChoices(here, project.id)).filter((c) => c.answer).map((choice) => choiceInstructions({ project, choice, answer: choice.answer, boardDir: here.replaceAll('\\', '/') })),
+      async (project) => testTicketRequests(here, project, lines, here.replaceAll('\\', '/')),
+      // Read for their lines only: the readers that ask GitHub wait after an error of GitHub, and would name these late.
+      // `readBriefs` takes a folder it can't open for an empty one, and then an answer or approval waits without a word.
       async (project) => {
-        const { requests, notices } = await boardMerges(project);
-        // A file that can't be read is said once, not at every look.
-        for (const line of notices.filter((n) => !told.has(n))) {
-          told.add(line);
-          console.error(`watch: ${line}`);
-        }
-        return requests;
+        await readdir(join(here, 'data', project.id, 'briefs')).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+        return [];
       },
+      async (project) => {
+        lines.push(...(await brokenFixes(here, project.id)).unread);
+        await readIdeaRequests(here, project.id, lines);
+        return [];
+      },
+      // An answer that asks a change is not here: it goes along with the fix request.
+      async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id, lines)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
+      async (project) => (await readRequests(here, project.id, lines)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
+      async (project) => {
+        const { choices, unread } = await readChoiceFiles(here, project.id);
+        lines.push(...unread);
+        return choices.filter((c) => c.answer).map((choice) => choiceInstructions({ project, choice, answer: choice.answer, boardDir: here.replaceAll('\\', '/') }));
+      },
+      // Read by themselves for their lines: `boardMerges` stops at the first folder that can't be opened.
+      async (project) => (lines.push(...(await readMerging(here, project.id)).notices), []),
+      async (project) => (lines.push(...(await readOwnTickets(here, project.id)).notices), []),
+      async (project) => (await boardMerges(project)).requests,
     ];
     // A reader that needs GitHub: when GitHub can't be read, the others go on, it waits longer before it asks again, and
     // the error is said once until it reads again. A bug in the board's own code is not GitHub's fault: it stops here.
+    // A file or folder of the project that stops it gets the same wait, or GitHub would be read again at every look. Its
+    // line is added at every look, also while it waits, so it is said once.
     function githubReader(read) {
-      return patient(read, {
+      const asks = patient(read, {
         expected: isGitHubTrouble,
         failed: (project, e) => console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`),
       });
+      const stopped = new Map(); // project id -> the line
+      const waits = patient(async (project) => {
+        stopped.delete(project.id);
+        try {
+          return await asks(project);
+        } catch (e) {
+          const line = unusableLine(here, project.id, e);
+          if (line) {
+            stopped.set(project.id, line);
+            e.ofProject = true;
+          }
+          throw e;
+        }
+      }, { expected: (e) => e.ofProject === true, failed: () => {} });
+      return async (project) => {
+        const found = await waits(project);
+        if (stopped.has(project.id)) lines.push(stopped.get(project.id));
+        return found;
+      };
     }
     // Of a project on pause nothing is handed out: it stays new, so it comes after Play. Said once for each pause.
     const said = new Set();
@@ -503,12 +547,32 @@ async function main() {
       said.add(project.id);
       return true;
     };
+    // A folder or file of one project that stops a reader: that reader gives nothing for this look and the reason becomes a
+    // line, so the rest goes on. Any other error is a bug and stops `watch`.
+    const tried = async (project, work) => {
+      try {
+        return await work(project);
+      } catch (e) {
+        const line = unusableLine(here, project.id, e);
+        if (!line) throw e;
+        lines.push(line);
+        return [];
+      }
+    };
+    // Said once, and again only when it was right in between.
+    const told = new Map();
+    const tell = (project) => {
+      for (const line of new Set(lines)) if (!told.get(project.id)?.has(line)) console.error(`watch: ${project.name}: ${line}`);
+      told.set(project.id, new Set(lines));
+    };
     for (;;) {
       const read = [];
       for (const project of watched) {
         if (await held(project)) continue;
+        lines = [];
         const theirs = [];
-        for (const reader of readers) theirs.push(...(await reader(project)));
+        for (const reader of readers) theirs.push(...(await tried(project, reader)));
+        tell(project);
         read.push({ project, theirs });
       }
       // Looked at once more when all are read: a click on Pause while GitHub was being read counts, also for one read earlier.
@@ -567,21 +631,32 @@ async function main() {
     const [id, number, ref, reason] = rest;
     const project = projectOf(id);
     const pr = Number(number);
-    if (!/^[1-9]\d*$/.test(number ?? '') || !ref) throw new Error('Use: node team.mjs wait <project> <PR number> <ticket> "<reason>", or wait <project> <PR number> off');
+    if (!/^[1-9]\d*$/.test(number ?? '') || !ref) throw new Error('Use: node team.mjs wait <project> <PR number> <ticket> "<reason>", wait <project> <PR number> step "<what has to happen first>", or wait <project> <PR number> off');
     if (ref === 'off') return console.log((await removeWait(here, project.id, pr)) ? `The board asks for PR #${pr} as usual again.` : `There is no advice to wait for PR #${pr}.`);
     if (rest.length > 4) throw new Error('Put the reason between quotes.');
     const { cards } = await readProject(project, here);
-    const target = findCard(cards, ref);
-    if (!target) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
-    const wait = waitFor({ cards, waits: (await readWaits(here, project.id)).waits, pr, target, reason });
+    const step = ref === 'step';
+    const target = step ? null : findCard(cards, ref);
+    if (!step && !target) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    const { waits } = await readWaits(here, project.id);
+    const wait = waitFor({ cards, waits, pr, target, step, reason });
     await writeWait(here, project.id, wait);
-    console.log(`On the board, PR #${pr} is advised to wait for ${wait.ticket}. It ends by itself when PR #${wait.on} is merged or closed.`);
+    const ends = wait.step ? `Take it away when that is done: node team.mjs wait ${project.id} ${pr} off` : `It ends by itself when ${wait.on ? `PR #${wait.on} is merged` : `${wait.ticket} is done`} or closed.`;
+    // One advice per pull request: what was there is gone, so it is said.
+    const had = waits[pr];
+    const replaced = had ? ` This takes the place of the advice to wait for ${had.step ? 'a step of yours' : had.ticket}: ${had.reason}` : '';
+    console.log(`On the board, PR #${pr} is advised to wait for ${wait.step ? 'a step of yours' : wait.ticket}. ${ends}${replaced}`);
   } else if (command === 'add-idea') {
     const project = projectOf(rest[0]);
     if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);
     const { isPrivate, issues } = await readRepo(project.repo, project.account);
     const made = await addIdea(project, { isPrivate, text: rest.slice(1).join(' ') });
     console.log([`Added idea #${made.number} "${made.title}": ${made.url}`, 'Open epics:', ...(openEpics(issues).map((e) => `- #${e.number} ${e.name}`)), `Now: node team.mjs sort-idea ${project.id} ${made.number} <epic number or none>`].join('\n'));
+  } else if (command === 'post-test-ticket') {
+    const project = projectOf(rest[0]);
+    if (!/^[1-9]\d*$/.test(rest[1] ?? '') || !rest[2]) throw new Error('Use: node team.mjs post-test-ticket <project> <number of the point> <ticketfile>');
+    const made = await postTestTicket({ root: here, project, projects, n: rest[1], file: resolve(rest[2]), last: createMemory({ root: here }).last, read: readRepo, post: addTestTicket });
+    console.log(`Posted "${made.title}": ${made.url}`);
   } else if (command === 'sort-idea') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);

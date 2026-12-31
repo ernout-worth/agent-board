@@ -1,10 +1,11 @@
-// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, addRequestIssue, sortIdea and ideaToTicket.
+// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, addRequestIssue, addTestTicket, sortIdea and ideaToTicket.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
-import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
+import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
+import { checkTicketText } from './post-check.mjs';
 import { privateOnly } from './private-only.mjs';
 import { ADD_KINDS, cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, ideaTitle, partLine, ticketTitle } from './ideas.mjs';
 import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
@@ -186,6 +187,8 @@ export function ideaArgs({ repo, isPrivate, text, kind, part, modules, stars }) 
  * `args` are `{ label, issue }` from `ideaArgs` or `requestArgs`, which refuse a repository that is not private themselves.
  */
 async function makeIssue(account, args) {
+  // Until the issue itself is asked for, and after a clear no, it is certain that there is none.
+  let asked = false;
   try {
     for (const label of [args.label, args.kind, args.stars].filter(Boolean)) {
       await gh(label, account).catch((e) => {
@@ -193,12 +196,22 @@ async function makeIssue(account, args) {
         if (!/already exists/i.test(e.stderr || e.message)) throw e;
       });
     }
+    asked = true;
     const url = (await gh(args.issue, account)).trim().split('\n').pop();
     return { number: Number(/\/issues\/(\d+)$/.exec(url)?.[1]) || null, title: args.issue[args.issue.indexOf('--title') + 1], url };
   } catch (e) {
-    throw new Error(`GitHub did not take it: ${lastLine(e)}`);
+    throw Object.assign(new Error(`GitHub did not take it: ${lastLine(e)}`), { notMade: !asked || saidNo(e) });
   }
 }
+
+/**
+ * Did `gh` or GitHub clearly say no? A timeout, a lost connection or an error of GitHub's own leaves it unknown. Only what
+ * `gh` itself says counts: the message of a failed command holds the whole command, so also the text of the ticket.
+ */
+const saidNo = (e) => {
+  const said = e.stderr ?? '';
+  return Boolean(e.limitUntil) || e.code === 'ENOENT' || (/HTTP 4\d\d|GraphQL: |rate limit|gh auth login|Bad credentials|could not add label/i.test(said) && !/something went wrong/i.test(said));
+};
 
 /** Writes one idea to GitHub as the project's account, and gives { number, title, url }. */
 export const addIdea = async ({ repo, account }, { isPrivate, ...added }) => makeIssue(account, ideaArgs({ ...added, repo, isPrivate }));
@@ -219,6 +232,25 @@ export function requestArgs({ repo, isPrivate, request }) {
 
 /** Writes the issue of a request to GitHub as the project's account, and gives { number, title, url }. */
 export const addRequestIssue = async ({ repo, account }, { isPrivate, request }) => makeIssue(account, requestArgs({ repo, isPrivate, request }));
+
+/**
+ * The gh calls for the ticket of a point from a test (AB-72): for a bug the label `bug` (made when the repository has none),
+ * then the issue. The repository is the project's own and nothing else, also a public one: the user clicked "Make ticket".
+ * Refuses itself, whoever calls it, what `checkTicketText` refuses.
+ */
+export function testTicketArgs({ project, projects, text, kind }) {
+  const { refused, title, body } = checkTicketText(text, project, projects);
+  if (refused.length) throw new Error(refused.join('\n'));
+  if (!project.repo) throw new Error('This project has no repository on GitHub.');
+  const bug = kind === 'bug';
+  return {
+    ...(bug && { label: ['label', 'create', 'bug', '--repo', project.repo, '--description', 'A bug found by the tester'] }),
+    issue: ['issue', 'create', '--repo', project.repo, '--title', title, '--body', body, ...(bug ? ['--label', 'bug'] : [])],
+  };
+}
+
+/** Writes that issue to GitHub as the project's account, and gives { number, title, url }. */
+export const addTestTicket = async (project, added) => makeIssue(project.account, testTicketArgs({ project, ...added }));
 
 /**
  * The gh calls for an idea that becomes a ticket: the label `status:ticket` (made when the repository has none),
@@ -371,8 +403,8 @@ function testingOf(repository, repo) {
 /** The documents for the tabs ADR and Design system, the comparison with the baselines, the folder of the map and docs/conventions.md, in one question. Nothing found gives no tabs; no answer is thrown, so it is never read as "not there". */
 export async function readDocsAndFolder(repo, account) {
   const [owner, name] = repo.split('/');
-  const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY} ${TESTING_QUERY}`), { owner, name }, account);
-  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions), testingDoc: Boolean(repository.testdoc), testing: testingOf(repository, repo) };
+  const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY} ${TESTING_QUERY} ${DOCS_COMMIT_QUERY}`), { owner, name }, account);
+  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions), testingDoc: Boolean(repository.testdoc), testing: testingOf(repository, repo), docsCommit: docsCommitOf(repository) };
 }
 
 export const readDocs = async (repo, account) => (await readDocsAndFolder(repo, account)).docs;
@@ -419,7 +451,7 @@ export function compareReader(ask, keep = 500) {
   };
 }
 
-const readCompare = compareReader(gh);
+export const readCompare = compareReader(gh);
 
 /**
  * The releases document and what was merged under the path of each of its environments, for the tab Releases, or null without the document.

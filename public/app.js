@@ -4,8 +4,8 @@ import { esc } from './markdown.js';
 import { noteNew } from './brief-view.js';
 import { boardHtml } from './board.js';
 import { designsHtml, fit, keepDesign } from './designs.js';
-import { drawDocs, drawReleases, drawSpecs } from './docs-tab.js';
-import { drawFeedback } from './feedback-tab.js';
+import { drawDocs, drawReleases, drawSpecs, partChosen } from './docs-tab.js';
+import { drawAway, drawFeedback, inputShown } from './feedback-tab.js';
 import { homeHtml } from './home.js';
 import './drawing-point.js';
 import { drawMerged } from './merged.js';
@@ -13,7 +13,9 @@ import { barCount, overviewHtml } from './overview.js';
 import { pauseButtonHtml, pauseLineHtml, signHtml } from './pause.js';
 import { renderPanel } from './panel.js';
 import { keepPlace } from './place.js';
+import { prototypeHtml, storyShown } from './prototype.js';
 import { storiesHtml } from './stories.js';
+import { teamHtml } from './team-tab.js';
 import { testsHtml } from './tests.js';
 import './setup.js';
 import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, noteWrites, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
@@ -41,7 +43,7 @@ function renderSync() {
 }
 
 let viewHtml = '';
-const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: (d) => testsHtml(d, { ago, folds: foldsOf(d) }), board: boardHtml, stories: storiesHtml, designs: designsHtml })[r.view]?.(d, r) ?? drawDocs(d, r);
+const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: (d) => testsHtml(d, { ago, folds: foldsOf(d) }), board: boardHtml, stories: storiesHtml, designs: designsHtml, prototype: (d, r) => prototypeHtml(d, r, { folds: foldsOf(d), part: partChosen(d.id), show: storyShown.get(d.id) }), team: (d) => teamHtml(d, { folds: foldsOf(d) }) })[r.view]?.(d, r) ?? drawDocs(d, r);
 
 /** Scrolls the row, never the page, until the whole link is in view: a redraw while you read further down leaves you there. */
 function keepInView(row, link) {
@@ -113,13 +115,15 @@ function render() {
   const signs = state.projects.map((p) => signHtml(standsOf(p.id)));
   const projectLink = (p, i) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}${signs[i]}</a>`;
   drawBar(overview + state.projects.map(projectLink).join(''), signs);
-  drawTabs(r);
+  // The button first: it makes the row of tabs narrower, and the row then scrolls to the current tab.
   drawRow('pause-slot', open ? pauseButtonHtml(open) : '');
+  drawTabs(r);
   // Only when it changed: a redraw would take the keyboard from a link or the Copy button in it.
   const line = pauseLineHtml(open);
   if (line !== pausedHtml) $('paused').innerHTML = pausedHtml = line;
   renderSync();
   drawMerged(r);
+  drawAway();
   if (r.overview) return drawOverview();
   const d = state.data;
   if (!d || d.id !== r.project) return;
@@ -138,6 +142,7 @@ function render() {
     for (const t of $('view').querySelectorAll('.thumb')) fit.observe(t);
   }
   renderPanel(d, r);
+  if (r.view === 'feedback') inputShown(r.project);
   const reached = goToSpot($);
   // An epic that is gone by now: Stories opens at its top, not as far down as Home was.
   if (!reached && r.view === 'stories' && spot.id?.startsWith('epic-')) {
@@ -255,6 +260,19 @@ $('view').addEventListener(
   true,
 );
 $('view').addEventListener('click', wantSpot);
+// The tab Prototype: which stories are shown, and on a narrow screen the way to how you open it.
+$('view').addEventListener('click', (e) => {
+  const show = e.target.closest('[data-story-show]');
+  if (show) {
+    storyShown.set(route().project, show.dataset.storyShow);
+    render();
+    $(`story-show-${show.dataset.storyShow}`)?.focus();
+  }
+  if (e.target.closest('[data-pt-jump]')) {
+    $('pt-start')?.focus();
+    $('pt-start')?.scrollIntoView();
+  }
+});
 // A copied line (the commands under /team) is on Home, on Specs and under the tabs after Play.
 for (const id of ['view', 'paused']) {
   $(id).addEventListener('click', async (e) => {

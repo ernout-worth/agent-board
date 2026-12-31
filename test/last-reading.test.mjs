@@ -260,6 +260,7 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     baselines: '# Security baselines\n',
     conventions: '# Conventions\n',
     testing: '# Testing\n',
+    docsDay: '2026-05-02T10:00:00Z',
     security: '# Security\n\n## Threats\n- Invented.\n',
     main: [{ at: '2026-05-02T10:00:00Z', runs: [checkRun('test', 'SUCCESS')] }, { at: '2026-05-01T10:00:00Z', runs: [checkRun('lint', 'SUCCESS')] }],
     history: [2, 1].map(build),
@@ -269,7 +270,7 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
   const names = (x, at = '') => (Array.isArray(x) ? x.flatMap((one) => names(one, `${at}[]`)) : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => [`${at}.${k}`, ...names(v, `${at}.${k}`)]) : []);
   const held = [
     '.baselines .baselines.name .baselines.path .baselines.short .baselines.short.state .baselines.status .baselines.statusKind .baselines.summary .baselines.text',
-    '.baselines.title .baselines.url .baselines.version .conventions .docs .docsUnread .docs[].docs .docs[].docs[].name .docs[].docs[].path .docs[].docs[].short',
+    '.baselines.title .baselines.url .baselines.version .conventions .docs .docsCommit .docsUnread .docs[].docs .docs[].docs[].name .docs[].docs[].path .docs[].docs[].short',
     '.docs[].docs[].short.state .docs[].docs[].status .docs[].docs[].statusKind .docs[].docs[].summary .docs[].docs[].text .docs[].docs[].title .docs[].docs[].url',
     '.docs[].docs[].version .docs[].groups .docs[].id .docs[].name .docs[].single .external .external.other/lib#3 .external.other/lib#3.state .external.other/lib#3.title',
     '.isPrivate .issues .issues[].body .issues[].closedAt .issues[].createdAt .issues[].labels .issues[].number .issues[].state .issues[].stateReason .issues[].subIssues',
@@ -290,5 +291,5 @@ test('what a reading holds is what FORM says: change FORM when this changes', as
     '.releases.environments[].rows[].versus.result .releases.environments[].rows[].versus.result.more .releases.environments[].rows[].versus.result.shas',
     '.releases.environments[].rows[].versus.result.status .releases.environments[].what .releases.error .releases.head .releasesUnread .testing .testing.path .testing.text .testing.url .testingDoc',
   ].join(' ');
-  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [4, held.split(' ')]);
+  assert.deepEqual([FORM, [...new Set(names(data))].sort()], [5, held.split(' ')]);
 });
