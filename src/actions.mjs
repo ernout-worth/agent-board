@@ -160,6 +160,7 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   if (waits.size) add('waits', `Waits on ${[...waits].join(', ')}: merge that first.`);
   if (card.advisedWait) add('advised', `The advice is to wait for ${card.advisedWait.ref}.`);
   else if (round) add('advised', 'The advice to wait goes round.');
+  if (card.orderHold) add('order', card.orderHold);
   if (tickets.some((c) => c.closedOpenPr)) add('ticket-closed', 'Its ticket is closed already.');
   const left = tickets.filter((c) => c.wontClose).map((c) => `#${c.number}`);
   if (left.length) add('closes', `It doesn't say Closes ${left.join(', ')}, so the ticket stays open after the merge.`);

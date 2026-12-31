@@ -242,6 +242,7 @@ Two switches in the head of the column **Your review** on Board say what the boa
 - **Nothing goes back first.** With auto-fix on, what the board sends back to the coder goes before the merge. Apart from that a minor finding never stops it.
 - **The project is not on pause**, you withdrew no request of the board on this commit, and you did not say your own review is done.
 - **It waits on nothing** (another ticket, or the lead's advice to merge something else first, also when that advice goes round), its ticket is still open, and it says `Closes #<ticket>`.
+- **No earlier one is open** in an order of the lead ([the order of merging](#the-order-of-merging)), and the file with the orders can be read.
 - **It rolls nothing out:** no line `Built from:` in its text, and no file under the path of an environment in `docs/releases.md`.
 - **It leaves the checks alone:** no file under `.github/`.
 - **It goes into the main branch,** and GitHub doesn't merge into that branch from a queue.
@@ -252,7 +253,7 @@ Two switches in the head of the column **Your review** on Board say what the boa
 
 How it merges:
 
-- **When:** at the same look as auto-fix (see above), after what goes back to the coder. At most one pull request per project per look, the lowest number first; the next one waits for the next look.
+- **When:** at the same look as auto-fix (see above), after what goes back to the coder. At most one pull request per project per look: the first in [the order of merging](#the-order-of-merging) that may go; the next one waits for the next look.
 - **Right before it merges** the board reads the pull request and its tickets on GitHub again and goes through the whole list once more. A ticket that can't be read then holds it, and the board looks again later. A ticket that was sensitive or large at any look stays so for the board, also when the line changes later: the list is in `data/<project>/auto-merge/sensitive.json`.
 - **As the button does:** a squash merge with the same text, and only of the commit the board looked at. GitHub refuses when a newer one was pushed. A click and the board at the same moment give one merge.
 - **Pause and the switch** count up to the last moment. Press Pause, or turn auto-merge off, before the merge starts and it doesn't happen; it isn't counted as an attempt either.
@@ -396,6 +397,18 @@ node team.mjs connect my-project C:/path/to/my-project your-github-account
 **Ideas.** `node team.mjs add-idea <project> "<text>"` and `node team.mjs sort-idea <project> <idea number> <epic number | none>` write to GitHub, only in a private repository: the first makes the issue of an idea (the same function as the panel "Add" on Input), the second puts the label `epic:<number>` on it, or takes the `epic:` labels off for `none`. They send nothing to the board's server. A lead that runs `watch` is woken by what is added on the board and sorts it; `status` lists the ideas that wait under "Ideas to sort".
 
 **Better merged later.** Sometimes a finished pull request has to wait: another one goes first, a ticket has to come first, or you have to build or roll something out. The lead writes that down: `node team.mjs wait <project> <PR number> <ticket> "<reason>"`, or `node team.mjs wait <project> <PR number> step "<what has to happen first>"` for a step of yours (`off` takes it away). The pull request is then grey, says "Advised to wait for …" with the reason and since when, and is not under "Waiting for you"; a quiet line under that list opens it. With an open important finding, from the reviewer or from security, it is under "Waiting for you" all the same, with the advice next to it, until the finding is solved or a fix is asked for. So it is when the board can't tell and the security specialist is off for the project: a security report it can't read, or one about an older commit with an important finding. With the specialist on, such a pull request waits in Pre-review for a new report, and asks nothing yet. Advice that goes round counts for none, also when the way round goes through a ticket that has no pull request yet; the page and `status` say so. You can still merge it. It asks again as soon as what it waits for is over: the other pull request is merged or closed; a ticket without a pull request is done or closed, also when its pull request has opened in between; a step of yours ends when the lead takes the advice away, or with the pull request itself. `status` gives the date of each advice, and names a step that is older than two days, so that the lead asks you about it. A pull request has one advice: a new one takes the place of the old one. The advice stays on this computer, in `data/<project>/waits/`.
+
+## The order of merging
+
+What you can merge stands in one sequence, the same on Home, in the column **Your review**, in `node team.mjs status` and for auto-merge:
+
+1. A pull request never stands above one that has to go before it, by an order of the lead or by an advice to merge it later.
+2. Within that, what holds up the most other tickets is on top. A pull request also counts what waits for those that come after it.
+3. Then what waited longest for you, then the lowest ticket number.
+
+This holds in every project, also without any order: the column **Your review** and auto-merge follow it too.
+
+The lead writes an order down with `node team.mjs order <project> <PR> <PR> [...] "<reason>"`, first to last, and takes a pull request out with `order <project> <PR> off`. It is on this computer only, in `data/<project>/merge-order.json`. A card in an order says "Best after AB-10" or "Best before AB-12" with the reason. For you it is advice: the button to merge works on every card, in any order. Auto-merge holds a later one as long as an earlier one of its order is open. A merged or closed pull request no longer counts. A new order takes the place of every order that shares a pull request with it, and the command says which. An order that would go round with another one, with an advice to wait or with an open `Depends on` is refused. A `Depends on` written after the order can still clash: auto-merge then holds both, and the card says to take the order out. A file that can't be read is named on the page, hides nothing, and holds auto-merge.
 
 **Asked when its checks are done.** A pull request with a review report waits in **Your review**, but nobody asks you for it while its checks run or have not reported on the newest commit. The card and the ticket say what it waits for and since when, and `node team.mjs status` lists it under "Waits for its checks, not asked of the user yet".
 
