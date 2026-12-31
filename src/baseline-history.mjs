@@ -245,7 +245,8 @@ export function baselineHistory({ fileOf, readVersions, readTexts, retry = 60_00
 
   /** The older versions as `trendsOf` wants them. */
   function olderOf(entry, version, current) {
-    const marker = entry.failed?.version === version ? { why: NOT_READ } : { reading: true };
+    // While it is asked again after a failure, it is being read.
+    const marker = entry.failed?.version === version && !entry.job ? { why: NOT_READ } : { reading: true };
     const older = entry.kept.seen === version ? olderThan(entry.kept.versions, version) : null;
     if (!older) return [marker];
     return older.map((blob) => {

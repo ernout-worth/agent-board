@@ -4,6 +4,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseBaselines } from '../public/baselines.js';
+import { readBaselineTexts, readBaselineVersions } from '../src/github.mjs';
+import { board, sleep } from './board-on-fake.mjs';
+import { fakeGitHub as fakeGh } from './fake-gh.mjs';
+import { startServer } from './free-port.mjs';
 import { baselineHistory, changesOf, historyFile, KINDS, kindOf, LOOKS_BACK, NOT_READ, olderThan, summaryOf, trendsOf } from '../src/baseline-history.mjs';
 
 const folders = [];
@@ -466,4 +470,90 @@ test('a fault of the board itself is logged by its kind only, and waits like a f
   const board = await setUp(github);
   assert.deepEqual((await board.through()).lists, [{ state: 'unknown', why: NOT_READ }]);
   assert.deepEqual(said.mock.calls.map((c) => c.arguments.join(' ')), ['The board could not read the older versions of shop: TypeError.']);
+});
+
+// The same through the board's own server and the two questions to GitHub, with a stand-in as the only `gh`.
+
+const OLDER = one('2026-01-12', { A01: 'gap' }).replace('Item A01', 'Wording of an older text');
+const onFake = (more = {}) => ({ roles: ['security'], start: { baselines: one('2026-05-04', { A01: 'covered' }), baselinesBefore: [OLDER], ...more } });
+
+const questions = async (fake) => {
+  const all = (await fake.calls()).map((c) => c.a.join(' '));
+  return { versions: all.filter((a) => a.includes('history(first:50')).length, texts: all.filter((a) => a.includes('object(oid:')).length };
+};
+/** The page, once nothing is being read any more. */
+async function settledPage(get) {
+  for (let i = 0; i < 200; i++) {
+    const page = await get();
+    if (page.baselines.trends?.lists[0]?.state !== 'reading') return page;
+    await sleep(25);
+  }
+  throw new Error('The older versions were never read.');
+}
+const keptIn = (dir) => readFile(historyFile(dir, 'p'), 'utf8');
+
+test('the server gives the page the trend and no text of an older version, and asks once', async (t) => {
+  const { fake, dir, get } = await board(t, onFake());
+  const page = await settledPage(get);
+  const [list] = page.baselines.trends.lists;
+  assert.equal(page.baselines.trends.version, page.baselines.version);
+  assert.deepEqual([list.state, list.since, list.counts.forward], ['changed', '2026-01-12', 1]);
+  assert.ok(!JSON.stringify(page).includes('Wording of an older text'));
+  // Kept on this computer, so the next look and the next start ask nothing.
+  assert.match(await keptIn(dir), /Wording of an older text/);
+  await get();
+  assert.deepEqual(await questions(fake), { versions: 1, texts: 1 });
+});
+
+for (const [who, more, roles] of [['a public repository', { isPrivate: false }, ['security']], ['a project without the security specialist', {}, []]]) {
+  test(`for ${who} the server asks no older version and keeps none`, async (t) => {
+    const { fake, dir, get } = await board(t, { ...onFake(more), roles });
+    await get();
+    const page = await get('?refresh=1');
+    assert.equal(page.baselines.trends, undefined);
+    assert.deepEqual(await questions(fake), { versions: 0, texts: 0 });
+    await assert.rejects(keptIn(dir), { code: 'ENOENT' });
+  });
+}
+
+test('a failure is shown as not known and asked again at Refresh', async (t) => {
+  const { fake, get } = await board(t, onFake({ failing: 'history(first:50' }));
+  const page = await settledPage(get);
+  assert.deepEqual([page.baselines.trends.lists[0].state, page.baselines.trends.lists[0].why], ['unknown', NOT_READ]);
+  await get();
+  assert.equal((await questions(fake)).versions, 1);
+  await fake.set({ failing: '' });
+  await get('?refresh=1');
+  assert.equal((await settledPage(get)).baselines.trends.lists[0].state, 'changed');
+  assert.equal((await questions(fake)).versions, 2);
+});
+
+test('nothing is asked on what was saved before the board started', async (t) => {
+  const first = await board(t, onFake());
+  await settledPage(first.get);
+  const gone = new Promise((resolve) => first.server.once('exit', resolve));
+  first.server.kill();
+  await gone;
+  await rm(historyFile(first.dir, 'p'));
+  // Saved as private; GitHub can't be asked whether it still is.
+  await first.fake.set({ down: true });
+  const { server, port } = await startServer({ cwd: first.dir, env: first.env });
+  t.after(() => server.kill());
+  const before = await questions(first.fake);
+  const page = await (await fetch(`http://127.0.0.1:${port}/api/projects/p`)).json();
+  assert.ok(page.baselines.text, 'the saved reading is shown');
+  assert.equal(page.baselines.trends, undefined);
+  assert.deepEqual(await questions(first.fake), before);
+});
+
+test('the texts are asked by their ids, and one that GitHub does not have is left out', async (t) => {
+  const fake = await fakeGh(onFake().start);
+  const was = process.env.PATH;
+  process.env.PATH = fake.path;
+  t.after(async () => {
+    process.env.PATH = was;
+    await rm(fake.bin, { recursive: true, force: true });
+  });
+  assert.deepEqual(await readBaselineVersions('o/r'), { versions: ['b1', 'old0'], more: false });
+  assert.deepEqual((await readBaselineTexts('o/r', ['old0', 'gone'])).map((x) => [x.oid, x.text]), [['old0', OLDER]]);
 });
