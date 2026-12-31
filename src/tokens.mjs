@@ -7,11 +7,14 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { claudeProjects, homesOf, readAllSessions } from './local.mjs';
-import { roleOf } from './session-titles.mjs';
+import { keysAtStart, roleOf, titleOf } from './session-titles.mjs';
 import { saveJson } from './store.mjs';
 
 const TEN = 10 * 60_000;
-const FORM = 1;
+/** Form 1 (AB-126) had one role and work, as first known, in place of the list `work`. It is still read. */
+const FORM = 2;
+/** The board counts every ten minutes. When there was more than this between two counts it was off, or busy: a title can have changed long before it was seen. */
+const GAP = 2 * TEN;
 /** Read at once. Between two pieces the server answers a page. */
 const PIECE = 256 * 1024;
 /** A longer line is skipped, and counted as one that can't be read. The longest real ones are a few megabytes. */
@@ -171,7 +174,66 @@ function tensOf(parts) {
   return Object.fromEntries([...tens].sort((a, b) => a[0] - b[0]).map(([ten, sum]) => [new Date(ten * TEN).toISOString(), sum]));
 }
 
-const isKept = (v) => v?.form === FORM && v.transcripts && typeof v.transcripts === 'object' && Object.values(v.transcripts).every((t) => Number.isSafeInteger(t?.read) && Number.isSafeInteger(t.broken) && t.answers && typeof t.answers === 'object');
+/** What a title is known by without keeping it: the same for the titles that `isFor` (src/session-titles.mjs) calls the same. */
+export const markOf = (title) => createHash('sha256').update(title.trimEnd().toLowerCase()).digest('hex').slice(0, 16);
+
+/** The work a title says, as { role, job, about }, or null when it says none. The name in a title can be any text, so only its mark is kept, and the keys it starts with. */
+function workIn(title) {
+  const { role, job, about } = roleOf({ title });
+  if (!job) return null;
+  if (about.n) return { role, job, about: { n: about.n } };
+  if (about.name === undefined) return { role, job, about };
+  const keys = keysAtStart(about.name);
+  return { role, job, about: { mark: markOf(title), ...(keys.length && { keys }) } };
+}
+
+const isSame = (a, b) => {
+  const text = ({ job, about }) => JSON.stringify([job, about.pr, about.ticket, about.n, about.mark, [...(about.keys ?? [])].sort()]);
+  return text(a) === text(b);
+};
+
+/** The one work of a file of form 1, which kept a name as it was. */
+const oldWork = ({ role, job, about }) => (job ? [about?.name === undefined ? { role, job, about } : workIn(titleOf(job, about.n ? about : about.name))] : []);
+
+/**
+ * The list of what a session worked on, the oldest first, with what its title says now at `at`: a new entry only for other
+ * work. `last` is when the board counted before this. Was that long ago, then `seen` says until when the work before was seen.
+ */
+function workNow(kept, title, at, last) {
+  const list = kept?.form === 1 ? oldWork(kept).map((w) => ({ ...w, since: new Date(at).toISOString() })) : (kept?.work ?? []);
+  const work = workIn(title);
+  const before = list.at(-1);
+  if (!work || (before && isSame(before, work))) return list;
+  // A clock that was set back changes no order.
+  const since = Math.max(at, before ? Date.parse(before.since) : at);
+  const seen = before && !(at - last <= GAP) ? { seen: new Date(Math.max(last || 0, Date.parse(before.since))).toISOString() } : {};
+  return [...list, { ...work, since: new Date(since).toISOString(), ...seen }];
+}
+
+/**
+ * What a session worked on and when, as [{ role, job, about, from, to, sure }] that follow each other, `from` and `to` in milliseconds:
+ * tokens of ten minutes that begin at or after `from` and before `to` are for that work. `kept` is the file of the session, `createdAt`
+ * when it was made. The first work counts from the start and the last one without end. `sure` is false where the board did not see
+ * the title: before it first saw work while the session was there already, and while it was off before a change.
+ */
+export function workParts(kept, createdAt) {
+  const list = kept.form === 1 ? oldWork(kept).map((w) => ({ ...w, since: null })) : kept.work;
+  if (!list.length) return [{ role: null, job: null, about: null, from: -Infinity, to: Infinity, sure: true }];
+  // A change in the middle of ten minutes counts from the next ten on.
+  const next = (time) => (time === null ? Infinity : Math.ceil(Date.parse(time) / TEN) * TEN);
+  const parts = list.flatMap(({ role, job, about, since }, i) => {
+    const from = i ? next(since) : -Infinity;
+    const to = i + 1 < list.length ? next(list[i + 1].since) : Infinity;
+    // Where in this part the board begins to be sure, and where it ends.
+    const begins = Date.parse(since) - createdAt <= GAP ? from : next(since);
+    const until = list[i + 1]?.seen ? Math.max(begins, Math.floor(Date.parse(list[i + 1].seen) / TEN) * TEN) : to;
+    return [[from, begins, false], [begins, until, true], [until, to, false]].map(([a, b, sure]) => ({ role, job, about, from: a, to: b, sure }));
+  });
+  return parts.filter((p) => p.from < p.to);
+}
+
+const isWork = (v) => v.form === 1 || (Array.isArray(v.work) && v.work.every((w) => w?.job && w.about && Number.isFinite(Date.parse(w.since))));
+const isKept = (v) => (v?.form === 1 || v?.form === FORM) && isWork(v) && v.transcripts && typeof v.transcripts === 'object' && Object.values(v.transcripts).every((t) => Number.isSafeInteger(t?.read) && Number.isSafeInteger(t.broken) && t.answers && typeof t.answers === 'object');
 
 /** What the board kept: undefined when there is no file, null when it can't be read. */
 async function readKept(file) {
@@ -199,8 +261,8 @@ export function createTokenCounter({ root, now = Date.now, log = console.error, 
   const numbers = (id) => join(root, 'data', id, 'numbers');
   const fileOf = (id, session) => join(numbers(id), 'sessions', `${session}.json`);
 
-  /** Counts one session of `project`. `others`: projects that have a file of it from before it moved here. Gives false when not all could be read. */
-  async function countOne(s, project, others, places, folder) {
+  /** Counts one session of `project`. `others`: projects that have a file of it from before it moved here. `at` is when the titles were read, `lasts` when each project was counted before. Gives false when not all could be read. */
+  async function countOne(s, project, others, places, folder, { at, lasts }) {
     let whole = true;
     const odd = () => (whole = false);
     const ids = s.work?.transcripts ?? [];
@@ -237,14 +299,10 @@ export function createTokenCounter({ root, now = Date.now, log = console.error, 
     const broken = [...parts.values()].reduce((n, t) => n + t.broken, 0);
     if (broken) once(`Tokens: ${broken} line${broken === 1 ? '' : 's'} of session ${s.id} can’t be read, so ${broken === 1 ? 'it is' : 'they are'} not counted.`);
 
-    // As first known: a session can get another title later.
-    const { role, job, about } = kept?.job ? kept : roleOf(s);
     const missing = whole ? ids.filter((id) => !parts.has(id)).length : 0;
     const next = {
       form: FORM,
-      role,
-      job,
-      about,
+      work: workNow(kept, s.title, at, lasts.get(others[0] ?? project)),
       chat: !s.spawnedBy,
       // Never counted and not there any more: all of it, or some of the transcripts it had.
       ...(whole && !parts.size ? { gone: true } : missing && { missing }),
@@ -266,6 +324,7 @@ export function createTokenCounter({ root, now = Date.now, log = console.error, 
 
   /** Counts what is new in every session of these projects ({ id, dir }), the newest first and one file at a time. */
   async function count(projects) {
+    const at = now();
     const { all } = await sessions();
     // No session at all could be read: then nothing is known, also not that they are gone.
     if (!all.some(Boolean)) return;
@@ -274,9 +333,11 @@ export function createTokenCounter({ root, now = Date.now, log = console.error, 
       await saveJson(join(numbers(id), 'counted.json'), value);
     };
     const keeps = new Map(); // session id -> the projects that have a file of it
+    const lasts = new Map(); // project -> when its last count began, NaN when there was none
     for (const { id } of projects) {
-      const known = await readFile(join(numbers(id), 'counted.json'), 'utf8').then(() => true, () => false);
+      const known = await readFile(join(numbers(id), 'counted.json'), 'utf8').then(JSON.parse).catch(() => null);
       if (!known) await status(id, { counting: true });
+      lasts.set(id, Date.parse(known?.at));
       for (const name of await readdir(join(numbers(id), 'sessions')).catch((e) => (gone(e) ? [] : Promise.reject(e)))) {
         if (name.endsWith('.json')) keeps.set(name.slice(0, -5), [...(keeps.get(name.slice(0, -5)) ?? []), id]);
       }
@@ -293,14 +354,14 @@ export function createTokenCounter({ root, now = Date.now, log = console.error, 
       const home = projects.find((p) => p.dir === dir)?.id ?? has[0];
       if (!home) continue;
       try {
-        if (!(await countOne(session, home, has.filter((id) => id !== home), { ...places, whole }, folder))) unread.set(home, unread.get(home) + 1);
+        if (!(await countOne(session, home, has.filter((id) => id !== home), { ...places, whole }, folder, { at, lasts }))) unread.set(home, unread.get(home) + 1);
       } catch (e) {
         unread.set(home, unread.get(home) + 1);
         once(`Tokens: session ${session.id} could not be counted (${e.code ?? e.name}).`);
       }
     }
     if (stopped) return;
-    for (const [id, n] of unread) await status(id, { counting: false, at: new Date(now()).toISOString(), ...(n && { unread: n }) });
+    for (const [id, n] of unread) await status(id, { counting: false, at: new Date(at).toISOString(), ...(n && { unread: n }) });
   }
 
   return { count, stop: () => (stopped = true) };
