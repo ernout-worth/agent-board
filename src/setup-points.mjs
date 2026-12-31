@@ -169,8 +169,13 @@ export const POINTS = [
       if (releases?.unread) return { unknown: releases.unread };
       const environments = environmentsOf(releases);
       const unsaid = environments.filter((env) => !env.kind).map((env) => env.name);
-      if (unsaid.length) return { there: true, note: `What kind is not said for: ${unsaid.join(', ')}. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under each in docs/releases.md.` };
-      if (environments.length) return { there: true };
+      // Where things are tried out, a project can report how each release went (AB-312).
+      const silent = environments.filter((env) => (env.kind === 'test' || env.kind === 'sandbox') && !env.reports).map((env) => env.name);
+      const note = [
+        unsaid.length && `What kind is not said for: ${unsaid.join(', ')}. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under each in docs/releases.md.`,
+        silent.length && `How a release went is not reported for: ${silent.join(', ')}. Once the project makes a deployment on GitHub for each release, add “- reports: deployments” under each.`,
+      ].filter(Boolean).join(' ');
+      if (environments.length) return { there: true, ...(note && { note }) };
       return saysNone(releases) ? { none: true } : {};
     },
   },
