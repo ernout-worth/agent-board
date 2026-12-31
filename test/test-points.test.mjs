@@ -305,6 +305,19 @@ async function inputPage(input) {
   return { draw: () => drawFeedback(state.data, R), fire };
 }
 
+test('"Make ticket" sends the report and the title, and no line says the point was dropped', async (t) => {
+  const input = withPoints(null, points(), true);
+  const [first] = input.items;
+  const p = await inputPage({ ...input, items: [...input.items] });
+  const sent = [];
+  const was = globalThis.fetch;
+  t.after(() => { globalThis.fetch = was; });
+  globalThis.fetch = async (url, options) => (sent.push([url, JSON.parse(options.body)]), { ok: true, json: async () => ({ message: 'The lead is writing the ticket.' }) });
+  await p.fire('click', { closest: (s) => (s === '[data-fb]' ? { dataset: { fb: 'point-ticket', n: first.id } } : null) });
+  assert.deepEqual(sent, [['/api/projects/shop/tests/2/ticket', { title: 'The voucher is not taken off' }]]);
+  assert.doesNotMatch(p.draw(), /Dropped “/);
+});
+
 test('Drop opens its form, Cancel closes it, and "Drop it" sends the report, the title and the reason', async (t) => {
   const input = withPoints(null, points(), true);
   const [first] = input.items;

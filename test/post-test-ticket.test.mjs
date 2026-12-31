@@ -137,6 +137,8 @@ test('every reason to refuse gets its own line, and nothing is posted', async (t
     return true;
   });
   await assert.rejects(s.call({ n: '2', file: join(s.root, 'none.md') }), /No point with that number.*\nThe ticket file can’t be read \(ENOENT\)\./);
+  await writeFile(s.file, good.replace('reload', 'change like HD-12'));
+  await assert.rejects(s.call({ last: async (p) => ({ data: { issues: p.id === 'shop' ? [] : [{ number: 1, title: 'HD-3 · Invented', labels: [] }] } }) }), /No point with that number.*\nIt has a key of another project/);
   assert.equal(s.sent.length, 0);
   assert.equal((await s.saved()).status, 'dropped');
 });
