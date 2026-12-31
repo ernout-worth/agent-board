@@ -1,12 +1,15 @@
-// The helper that gives a test its port and starts a server, and the check that every test uses it.
+// The helpers that give a test its port and start a program, and the check that every test uses them.
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { cp, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { freePort, startServer } from './free-port.mjs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { END_WITH_US, freePort, startServer } from './free-port.mjs';
+import { startDemo } from './ports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -110,6 +113,107 @@ test('without a limit of its own a server gets 15 seconds', { timeout: 10_000 },
   assert.match(failed.message, /did not start within 15 seconds/);
 });
 
+const alive = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch (e) {
+    if (e.code !== 'ESRCH') throw e;
+    return false;
+  }
+};
+
+/** A copy of the board with one project and nothing that waits, so `watch` in it keeps waiting. */
+async function quietBoard(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'board-left-'));
+  t.after(() => removeTempDir(dir));
+  for (const n of ['team.mjs', 'src', 'public', 'team/settings.json']) await cp(join(here, n), join(dir, n), { recursive: true });
+  await writeFile(join(dir, 'package.json'), '{"type":"module"}');
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, projects: [{ id: 'demo', name: 'Demo', code: 'D3M0' }] }));
+  return dir;
+}
+
+// How a test run of its own starts each kind of program. `program` is what it started.
+const STARTS = {
+  // Also with an input the caller would close: then `watch` would end at once.
+  spawnWatch: (dir) => `const program = ports.spawnWatch(['demo'], { cwd: ${JSON.stringify(dir)}, stdio: ['ignore', 'pipe', 'pipe'] });`,
+  runWatch: (dir) => `const program = ports.runWatch(['demo'], { cwd: ${JSON.stringify(dir)} }).child;`,
+  startDemo: () => 'const { server: program } = await ports.startDemo();',
+};
+
+for (const [name, start] of Object.entries(STARTS)) {
+  test(`what ${name} started is gone soon after the test run that started it is killed`, { timeout: 30_000 }, async (t) => {
+    const script = `const ports = await import(${JSON.stringify(new URL('./ports.mjs', import.meta.url).href)});
+      ${start(await quietBoard(t))}
+      console.log(program.pid);
+      setInterval(() => {}, 1000);`;
+    const env = { ...process.env, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') };
+    const run = spawn(process.execPath, ['--import', END_WITH_US, '--input-type=module', '-e', script], { cwd: here, env });
+    t.after(() => run.kill('SIGKILL'));
+    let wrote = '';
+    run.stderr.on('data', (c) => (wrote += c));
+    const pid = await new Promise((resolve, reject) => {
+      run.stdout.once('data', (c) => resolve(Number(c)));
+      run.once('close', (code) => reject(new Error(`the test run stopped with ${code}: ${wrote}`)));
+    });
+    // Its own process id, so only what this test started can be stopped here.
+    t.after(() => alive(pid) && process.kill(pid, 'SIGKILL'));
+    await sleep(1000);
+    assert.ok(alive(pid), `it runs while the test run does: ${wrote}`);
+    run.kill('SIGKILL');
+    for (let i = 0; i < 100 && alive(pid); i++) await sleep(50);
+    assert.ok(!alive(pid), 'still running 5 seconds after the test run was killed');
+  });
+}
+
+test('a demo that stops before it listens fails with what it wrote', { timeout: 30_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'board-no-demo-'));
+  t.after(() => removeTempDir(dir));
+  await writeFile(join(dir, 'server.mjs'), "console.log('half way'); console.error('config.json is not there'); process.exitCode = 7;\n");
+  await assert.rejects(startDemo({ cwd: dir }), (e) => {
+    assert.match(e.message, /^The demo stopped with 7\. It wrote: /);
+    assert.match(e.message, /half way/);
+    assert.match(e.message, /config\.json is not there/);
+    return true;
+  });
+});
+
+test('a demo that never listens is stopped after the limit, with what it wrote', { timeout: 10_000 }, async (t) => {
+  const { dir, pid } = await hanging(t);
+  await assert.rejects(startDemo({ cwd: dir, limit: 2000 }), (e) => {
+    assert.match(e.message, /^The demo did not start within 2 seconds\. It wrote: /);
+    assert.match(e.message, /still reading the store/);
+    return true;
+  });
+  assert.equal(alive(await pid()), false);
+});
+
+/** Why a test may not stand as it is, as "file, line n: ...", or null: `team.mjs watch` is started by the helpers of ports.mjs only. */
+function watchTrouble(text, file) {
+  const found = /(?<=[[(,]\s*)(['"`])watch\1(?=\s*[,\])])|\b(spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\([^;]*?team\.mjs\s+watch\b/.exec(text);
+  return found && `${file}, line ${text.slice(0, found.index).split('\n').length}: start \`team.mjs watch\` with spawnWatch or runWatch from ports.mjs`;
+}
+
+test('the check on `watch` refuses one that is not started by a helper, and names the line', () => {
+  const refused = [
+    "spawn('node', ['team.mjs', 'watch', 'demo'], { cwd });",
+    "spawn(process.execPath, ['--import', END_WITH_US, 'team.mjs', 'watch'], { cwd });",
+    "execFile(\n  'node',\n  ['team.mjs', 'watch'],\n);",
+    "await team('watch', 'demo');",
+    "await b.team(null, 'watch', 'p');",
+    "await run(['watch', 'demo']);",
+    "execSync('node team.mjs watch demo');",
+  ];
+  for (const text of refused) assert.ok(watchTrouble(text, 'a.mjs'), text);
+  const fine = [
+    "spawnWatch(['demo'], { cwd });",
+    "await runWatch([], { cwd });",
+    "assert.match(text, /node team\\.mjs watch/);",
+    "await team('status', 'demo');",
+  ];
+  for (const text of fine) assert.equal(watchTrouble(text, 'a.mjs'), null, text);
+  assert.match(watchTrouble("const a = 1;\n\nawait team('watch');", 'test/a.test.mjs'), /^test\/a\.test\.mjs, line 3: /);
+});
+
 /**
  * Why a test file may not stand as it is, or null. It looks at the port itself: a `PORT` a test sets is refused, however it starts
  * the server. Only `ownPort` files may set one. A call that starts server.mjs is refused also when it takes several lines.
@@ -149,10 +253,22 @@ test('the check on ports refuses a port a test picks or sets, however it starts 
 
 test('no test picks a port or starts a server by itself', async () => {
   const folder = join(here, 'test');
-  const files = (await readdir(folder)).filter((f) => f.endsWith('.mjs') && f !== 'free-port.test.mjs');
+  // This file holds examples of what is refused, and ports.mjs is where the programs are started.
+  const files = (await readdir(folder)).filter((f) => f.endsWith('.mjs') && !['free-port.test.mjs', 'ports.mjs'].includes(f));
   assert.ok(files.length > 1);
   for (const file of files) {
     const ownPort = ['free-port.mjs', 'e2e-setup.test.mjs'].includes(file);
     assert.equal(portTrouble(await readFile(join(folder, file), 'utf8'), { ownPort }), null, file);
+  }
+});
+
+test('no test starts `watch` by itself, the browser tests neither', async () => {
+  for (const folder of ['test', 'e2e']) {
+    const files = (await readdir(join(here, folder))).filter((f) => f.endsWith('.mjs') && !['free-port.test.mjs', 'ports.mjs'].includes(f));
+    assert.ok(files.length > 1);
+    for (const file of files) {
+      const found = watchTrouble(await readFile(join(here, folder, file), 'utf8'), `${folder}/${file}`);
+      assert.equal(found, null, found ?? file);
+    }
   }
 });

@@ -49,21 +49,21 @@ function buttonsHtml(point) {
 }
 
 /** One row. It has an id and takes the keyboard, so you stay on it also when a click moves it to the other list. */
-function itemHtml(point, d, said, body) {
+function itemHtml(point, d, said, body, onWay) {
   const failed = said[point.id];
-  return `<li id="setup-${esc(point.id)}" tabindex="-1">${body}${failed ? `<p class="notice" role="alert">${esc(failed)}</p>` : ''}${buttonsHtml(point)}</li>`;
+  return `<li id="setup-${esc(point.id)}" tabindex="-1">${body}${onWay.has(point.id) ? '<p class="muted">Your click is on its way…</p>' : ''}${failed ? `<p class="notice" role="alert">${esc(failed)}</p>` : ''}${buttonsHtml(point)}</li>`;
 }
 
-function rowHtml(point, d, said) {
+function rowHtml(point, d, said, onWay) {
   const [kind, words] = MARKS[point.state];
   const next = nextOf(point, d);
   // Turning him on starts nobody: the line for the lead stands where his first picture is missing.
   const start = point.id === 'security' && point.state === 'there' && point.note ? sayHtml(`/team ${refTo(d)} security first picture`) : '';
-  return itemHtml(point, d, said, `<p><strong>${esc(point.name)}</strong> ${markHtml(kind, point.state === 'there' && ROLES.includes(point.id) ? 'On' : words)}</p><p class="muted">${esc(point.gives)}</p>${next ? `<p>${esc(next)}</p>` : ''}${start}`);
+  return itemHtml(point, d, said, `<p><strong>${esc(point.name)}</strong> ${markHtml(kind, point.state === 'there' && ROLES.includes(point.id) ? 'On' : words)}</p><p class="muted">${esc(point.gives)}</p>${next ? `<p>${esc(next)}</p>` : ''}${start}`, onWay);
 }
 
-const offRowHtml = (point, d, said) =>
-  itemHtml(point, d, said, `<strong>${esc(point.name)}</strong>${point.note ? ` <span class="muted">${esc(point.note)}</span>` : ''}${point.none ? ' <span class="muted">To change this, ask the lead.</span>' : ''}`);
+const offRowHtml = (point, d, said, onWay) =>
+  itemHtml(point, d, said, `<strong>${esc(point.name)}</strong>${point.note ? ` <span class="muted">${esc(point.note)}</span>` : ''}${point.none ? ' <span class="muted">To change this, ask the lead.</span>' : ''}`, onWay);
 
 /** The closed line: how many are there, what is not set up, and how many the board does not know. */
 function summaryHtml({ points, count }) {
@@ -72,14 +72,14 @@ function summaryHtml({ points, count }) {
 }
 
 /** The fold at the foot of Home. `folds` is what the user opened and closed; both folds start closed. */
-export function setupHtml(d, folds = {}, said = {}) {
+export function setupHtml(d, folds = {}, said = {}, onWay = new Set()) {
   if (!d.setup) return '';
   const { points } = d.setup;
   const off = points.filter((p) => OFF.includes(p.state));
   const open = (id) => (folds[id] ? ' open' : '');
-  const offHtml = off.length ? `<details class="setup-off" data-fold-id="home/setup-off"${open('home/setup-off')}><summary>Not needed: ${off.length}</summary><ul>${off.map((p) => offRowHtml(p, d, said)).join('')}</ul></details>` : '';
+  const offHtml = off.length ? `<details class="setup-off" data-fold-id="home/setup-off"${open('home/setup-off')}><summary>Not needed: ${off.length}</summary><ul>${off.map((p) => offRowHtml(p, d, said, onWay)).join('')}</ul></details>` : '';
   return `<details class="doc setup" data-fold-id="home/setup"${open('home/setup')}><summary>${summaryHtml(d.setup)}</summary>
-<ul class="rows">${points.filter((p) => !OFF.includes(p.state)).map((p) => rowHtml(p, d, said)).join('')}</ul>${offHtml}
+<ul class="rows">${points.filter((p) => !OFF.includes(p.state)).map((p) => rowHtml(p, d, said, onWay)).join('')}</ul>${offHtml}
 <p>Fixing and merging by itself: the board has a switch for each, above “Your review” on <a href="${esc(href({ project: d.id, view: 'board' }))}">Board</a>.</p>
 <p>To arrange something, paste this in a new session in Claude desktop, in the agent-board folder. The lead goes through it with you.</p>${sayHtml(`/team ${refTo(d)} set up`)}</details>`;
 }

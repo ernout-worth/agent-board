@@ -11,7 +11,7 @@ import { createMemory, patient } from '../src/github-memory.mjs';
 import { writeIdeaRequest } from '../src/idea-requests.mjs';
 import { board, click, later, ready, report as writeReport, sleep } from './board-on-fake.mjs';
 import { fakeGitHub, issue } from './fake-gh.mjs';
-import { END_WITH_US } from './free-port.mjs';
+import { spawnWatch } from './ports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 /** A fake GitHub on the PATH of this process, for as long as the test lasts. */
@@ -140,7 +140,7 @@ test('`watch` asks nothing while the limit is used up, and goes on by itself', a
   await writeIdeaRequest(dir, 'p', { number: 7, title: 'Gift wrapping', url: 'https://example.test/o/r/issues/7' });
   const until = Math.ceil(Date.now() / 1000) * 1000 + 6000;
   await fake.set({ limitedUntil: until });
-  const watch = spawn(process.execPath, ['--import', END_WITH_US, 'team.mjs', 'watch', 'p'], { cwd: dir, env });
+  const watch = spawnWatch(['p'], { cwd: dir, env });
   t.after(() => watch.kill());
   let out = '';
   watch.stdout.on('data', (c) => (out += c));
@@ -157,7 +157,7 @@ test('`watch` asks nothing while the limit is used up, and goes on by itself', a
 test('`watch` waits longer after each failure, and an answer on this computer comes through in the meantime', async (t) => {
   const { fake, dir, env } = await board(t, { start: { down: true } });
   await writeIdeaRequest(dir, 'p', { number: 7, title: 'Gift wrapping', url: 'https://example.test/o/r/issues/7' });
-  const watch = spawn(process.execPath, ['--import', END_WITH_US, 'team.mjs', 'watch', 'p'], { cwd: dir, env });
+  const watch = spawnWatch(['p'], { cwd: dir, env });
   t.after(() => watch.kill());
   let out = '';
   watch.stdout.on('data', (c) => (out += c));

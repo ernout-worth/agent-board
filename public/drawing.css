@@ -66,6 +66,10 @@ button.d-box, button.d-name { font-family: inherit; font-weight: 400; text-align
 .m-page .d-parts ~ .d-counts { list-style: none; margin: 0; padding: 0; }
 .d-counts li { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); pointer-events: none; font-size: .72rem; font-weight: 600; line-height: 14px; min-width: 14px; text-align: center; padding: 0 3px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); }
 .d-counts .d-strong { border-color: var(--link); }
+/* No room for it: only read aloud. */
+.d-counts .d-aloud { left: 0; top: 0; border: 0; background: none; }
+/* On the lower edge of a narrow frame: --x and --y count from its name. */
+.d-low { position: absolute; left: var(--x); top: var(--y); transform: translate(-100%, -50%); width: max-content; line-height: 14px; background: var(--col); }
 .d-inside { font-weight: 400; color: var(--soft); }
 .d-about { color: var(--soft); }
 .d-cut { display: none; }
@@ -114,6 +118,8 @@ button.d-link[aria-pressed="true"] { font-weight: 700; }
 .s-mini .d-calm { stroke: var(--line); }
 .s-mini .s-block.d-calm { fill: var(--ground); }
 .s-mini .d-chosen { fill: var(--link); stroke: var(--link); stroke-width: 6; }
+/* What it talks to: a clear edge, also this small. */
+.s-mini .d-near { stroke: var(--link); stroke-width: 8; }
 .s-mini .d-frame.d-chosen { fill: none; stroke-width: 8; }
 
 /* One part in the middle (public/part-middle.js), and what goes in and out (public/view-io.js). */
@@ -234,6 +240,7 @@ button.pm-mini:hover { background: var(--tag); }
   .d-name { background: none; padding: 0; }
   .d-name.d-chosen { line-height: 1.4; margin-block: -3px; } /* A mark moves nothing below it: the name keeps its height, and the border takes no room. */
   .m-page .d-parts .d-holder > ul { border-left: 2px solid var(--edge); padding-left: .7rem; }
+  .d-low { position: static; transform: none; background: none; }
   .d-cut { display: inline; }
   .d-talks { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; color: var(--soft); }
 }

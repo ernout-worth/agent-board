@@ -317,6 +317,17 @@ test('in a view that keeps its own lines, pointing goes by the lines it draws, a
   assert.deepEqual(pointedCart('runs'), { near: ['Checkout'], says: 'Cart talks to 1 part in this view', talks });
 });
 
+test('pointing at a part of a flow lets the parts step back that have no line with it there', () => {
+  // Store has a line with Cart on the map, and none in this flow.
+  const calm = (view) => ['Checkout', 'Store', 'Mail'].filter((name) => /data-calm="([^"]*)"/.exec(block(page(FLOWS, { at: { view } }), name))?.[1].split(' ').includes('cart'));
+  assert.deepEqual(calm('when'), ['Store', 'Mail']);
+  assert.deepEqual(calm('made'), []);
+});
+
+test('where the work is draws no lines, so there pointing goes by every line of the map', () => {
+  assert.deepEqual(pointedCart('work'), { near: ['Checkout', 'Store', 'Mail'], says: 'Cart talks to 3 parts', talks: 'Talks to: Checkout, Store, Mail' });
+});
+
 test('in the view of the whole product, pointing goes by every line of the map', () => {
   assert.deepEqual(pointedCart('made'), { near: ['Checkout', 'Store', 'Mail'], says: 'Cart talks to 3 parts', talks: 'Talks to: Checkout, Store, Mail' });
 });

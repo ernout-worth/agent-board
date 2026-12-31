@@ -76,3 +76,20 @@ test('a mark leaves the places where they are, and a long place keeps its start 
   const long = page({}, one);
   assert.match(long, /<span class="d-edge"> <span aria-hidden="true">The server of…<\/span><\/span><span class="visually-hidden">The server of the whole office<\/span>/);
 });
+
+test('the sentence above counts lines, and is what the numbers on the arrows add up to', () => {
+  const lines = ['to Store: the row', 'to Store: the receipt', 'from Store: the count', 'to Desk: a note'];
+  const text = (...till) => mapOf(part('Office', 'place: middle', 'runs: Web server'), part('Till', ...till, ...lines), part('Store', 'place: middle', 'runs: Database'), part('Desk', 'place: middle', 'runs: Desk'));
+  const sum = (html) => {
+    const numbers = [...html.matchAll(/<li class=""[^>]*><span aria-hidden="true">(\d+)</g)].map((m) => Number(m[1]));
+    return numbers.reduce((a, b) => a + b, drawn(html).length - numbers.length);
+  };
+  const grouped = page({}, text('place: in Office'));
+  assert.match(words(grouped), /3 places and 4 lines between them/);
+  assert.equal(sum(grouped), 4);
+  // Without a group the drawing has no numbers: there an arrow is one line, as in "What is it made of?".
+  const plain = page({}, text('place: middle', 'runs: Web server'));
+  assert.match(words(plain), /3 places and 2 lines between them/);
+  assert.equal(sum(plain), 2);
+  assert.match(words(page({ view: 'made' }, text('place: middle', 'runs: Web server'))), /4 parts and the 2 lines between them/);
+});

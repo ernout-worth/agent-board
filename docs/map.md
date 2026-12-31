@@ -110,7 +110,7 @@ De tab Releases, voor een project met docs/releases.md: per omgeving een kaart m
 - stories: AB
 
 ## Gegevens op deze computer
-Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, de stand van auto-fix en auto-merge per project, de stories van een prototype, je antwoorden over wat een project heeft klaargezet, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit, en per ticket de tijden: wanneer het van kolom wisselde, wie er aan zet was en wanneer zijn pull request een conflict had.
+Projecten, briefs, plannen, terugblikken met de uitkomst per punt, handoffs, rapporten, testrapporten met schermafdrukken, fixverzoeken, antwoorden bij een brief, nieuwe ideeën voor de lead, verzoeken om een besluit te wijzigen, antwoorden op een vraag na een review, de keuzes van de lead en je antwoorden daarop, de stand van auto-fix en auto-merge per project, de stories van een prototype, je antwoorden over wat een project heeft klaargezet, en eerdere reviewrondes: van elk rapport en elk fixverzoek een kopie per commit, per ticket de tijden: wanneer het van kolom wisselde, wie er aan zet was en wanneer zijn pull request een conflict had, en per kaart (ADR, ontwerpregel, besluit) wanneer het bord de tekst voor het laatst zag veranderen.
 - place: right
 - technical: config.json, data/
 - never: Komt in git: git negeert deze bestanden.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -15,6 +15,7 @@ import { questionsHtml } from '../public/questions.js';
 import { afterText, decisionQuestions, openFindingsOf, placeOf } from '../public/review.js';
 import { issue, pull, session } from './demo.mjs';
 import { startServer } from './free-port.mjs';
+import { runWatch, spawnWatch } from './ports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
@@ -243,6 +244,9 @@ test('the reviewer of a second round is told what the user decided, and a first 
   assert.match(second, /- "How long should a cancelled order stay\?": the user chose "30 days" \(your advice\)\. That asks nothing of the pull request\./);
   assert.match(second, /- "Other\?": the user wrote their own answer: "Sixty days\."\. That asks a change in the pull request\./);
   assert.match(second, /`resolved` when its answer asks nothing or is work for later/);
+  // Not only new commits solve a point (AB-290, AB-296).
+  assert.match(second, /or when the change it asks is made: in the new commits, or in the text of the pull request when that is what it asks/);
+  assert.match(second, /an answer that asks a change there, is solved once the text is, also without a new commit/);
   assert.doesNotMatch(start({ earlierReport: false }), /already answered|decided/);
   assert.doesNotMatch(start({ earlierReport: true, reviewAnswers: [] }), /already answered/);
 });
@@ -263,7 +267,7 @@ test('watch prints an answer that asks nothing or later once, review-answer-done
     const team = (...args) => run('node', ['team.mjs', ...args], { cwd: root, env, timeout: 15_000 });
     // One that asks a change first: it must not wake the lead.
     await writeReviewAnswer(root, 'demo', given({ choice: '90 days' }));
-    const quiet = spawn('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env });
+    const quiet = spawnWatch(['demo'], { cwd: root, env });
     let out = '';
     quiet.stdout.on('data', (c) => (out += c));
     await new Promise((r) => setTimeout(r, 2500));
@@ -271,7 +275,7 @@ test('watch prints an answer that asks nothing or later once, review-answer-done
     assert.equal(out, '');
     await writeReviewAnswer(root, 'demo', { ...given(), question: 'Two?', n: 1 });
     await writeReviewAnswer(root, 'demo', { ...given({ choice: 'A setting' }), question: 'Three?', n: 1 });
-    const { stdout } = await team('watch', 'demo');
+    const { stdout } = await runWatch(['demo'], { cwd: root, env, timeout: 15_000 });
     const found = JSON.parse(stdout);
     assert.deepEqual(found.map((f) => [f.kind, f.project, f.pr, f.url, f.after]), [
       ['review-answer', 'demo', 5, 'https://github.com/example/demo/pull/5', 'node team.mjs review-answer-done demo 5 2'],
@@ -287,7 +291,7 @@ test('watch prints an answer that asks nothing or later once, review-answer-done
     assert.match((await team('review-answer-done', 'demo', '5', '3')).stdout, /Noted/);
     assert.deepEqual((await readReviewAnswers(root, 'demo'))[5].map((a) => a.status), ['new', 'done', 'done']);
     await assert.rejects(team('review-answer-done', 'demo', '5', '2'), /no answer 2 waiting/);
-    const again = await run('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env, timeout: 2500 }).then(() => 'printed', () => 'waiting');
+    const again = await runWatch(['demo'], { cwd: root, env, timeout: 2500 }).then(() => 'printed', () => 'waiting');
     assert.equal(again, 'waiting');
     for (const command of ['open', 'status']) assert.doesNotMatch((await team(command, 'demo')).stdout, /review answer/);
     assert.equal(await readFile(join(root, 'gh-calls.txt'), 'utf8').catch(() => ''), '');

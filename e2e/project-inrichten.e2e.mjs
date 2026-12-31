@@ -1,22 +1,12 @@
 // Epic: Een project goed inrichten
 // The list at the foot of Home (AB-213, AB-214), by what is read on the screen, wide and 390 wide. Each test has a demo of its
 // own: a click here is kept by the server, and no other test or width may see it.
-import { spawn } from 'node:child_process';
 import { expect, test } from '@playwright/test';
-import { END_WITH_US, freePort } from '../test/ports.mjs';
+import { startDemo } from '../test/ports.mjs';
 
 let server;
 let base;
-test.beforeEach(async () => {
-  const port = await freePort();
-  server = spawn(process.execPath, ['--import', END_WITH_US, 'server.mjs', '--demo'], { env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', PORT: String(port) } });
-  base = `http://127.0.0.1:${port}`;
-  await new Promise((resolve, reject) => {
-    server.stdout.on('data', (c) => String(c).includes('Agent board:') && resolve());
-    server.once('exit', (code) => reject(new Error(`the demo stopped with ${code}`)));
-  });
-  server.stdout.resume();
-});
+test.beforeEach(async () => ({ server, url: base } = await startDemo()));
 test.afterEach(() => server?.kill());
 
 const fold = (page) => page.locator('details.setup');
@@ -173,4 +163,26 @@ test('a project with little set up names what is missing, and one that can’t b
     await expect(row(page, point)).toContainText('GitHub could not be read');
   }
   await expect(fold(page).locator('.tag.waits')).toHaveCount(0);
+});
+
+test('a click in "Set up" is said on its row while it is on its way, and after it the row is in view', async ({ page }) => {
+  await openShop(page);
+  let release;
+  await page.route('**/api/projects/demo/setup/language', async (route) => {
+    await new Promise((resolve) => (release = resolve));
+    await route.continue();
+  });
+  await button(page, 'language', 'Not needed').focus();
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'language')).toContainText('Your click is on its way…');
+  await expect(row(page, 'language')).toBeFocused();
+  await expect(row(page, 'language').locator('button:disabled')).toHaveCount(0);
+  // Scrolled away in the meantime: the row comes back into view where it went.
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(() => typeof release).toBe('function');
+  release();
+  await expect(off(page).locator('#setup-language')).toBeVisible();
+  await expect(row(page, 'language')).not.toContainText('on its way');
+  await expect(row(page, 'language')).toBeInViewport();
+  await expect(row(page, 'language')).toBeFocused();
 });

@@ -1,7 +1,7 @@
 // The tab Home: what waits for you, how far each epic is and who has the turn. A new project gets its brief here.
 import { questions, readBrief, storyOf } from './brief.js';
 import { answerParams, briefHtml, briefTag, filesHtml, refusedChoicesHtml, storyHtml, tilesHtml } from './brief-view.js';
-import { $, ago, foldsOf, hooks, href, ic, link, refTo, sayHtml, state } from './shared.js';
+import { $, ago, foldsOf, hooks, href, ic, link, refTo, route, sayHtml, state } from './shared.js';
 import { nowRowHtml } from './brief-now.js';
 import { openSetup } from './setup.js';
 import { bringIntoView } from './place.js';
@@ -88,7 +88,9 @@ function runningHtml(d, r) {
 
 // Why a button of "Set up" did nothing, per project and point, until the next click on that row.
 const failedSetup = new Map();
+// The rows whose click is on its way, as `project/point`.
 const busySetup = new Set();
+const onItsWay = (project) => new Set([...busySetup].filter((k) => k.startsWith(`${project}/`)).map((k) => k.slice(project.length + 1)));
 
 /** A button of a row in "Set up". The keyboard is put on the row first, so it stays there when the page is drawn again. */
 async function clickSetup(button) {
@@ -97,28 +99,43 @@ async function clickSetup(button) {
   const key = `${project}/${point}`;
   if (busySetup.has(key)) return;
   busySetup.add(key);
-  const row = button.closest('li');
-  row.focus({ preventScroll: true });
+  // The click was in an open list. It is kept here too: the redraw can come before the page heard that you opened it.
+  keepOpen(project, 'home/setup');
+  if (button.closest('.setup-off')) keepOpen(project, 'home/setup-off');
+  button.closest('li').focus({ preventScroll: true });
+  // What went wrong the last time goes: it is not said again next to the new click.
+  const { [point]: _old, ...kept } = failedSetup.get(project) ?? {};
+  failedSetup.set(project, kept);
+  // The row says it: no button is disabled, because that loses the keyboard.
+  $('said').textContent = 'Your click is on its way.';
+  hooks.render();
   let why;
   try {
-    const res = await fetch(`/api/projects/${project}/setup/${point}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ do: does }) });
-    if (res.ok) {
-      $('said').textContent = (await res.json()).message;
-      // The row moves under "Not needed": that fold opens, or you would lose it.
-      if (does === 'no' || does === 'off') keepOpen(project, 'home/setup-off');
-    } else why = await res.text();
-  } catch (e) {
-    if (!(e instanceof TypeError)) throw e;
-    why = 'The board’s server did not answer. Reload the page to see whether it went through.';
+    try {
+      const res = await fetch(`/api/projects/${project}/setup/${point}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ do: does }) });
+      if (res.ok) {
+        $('said').textContent = (await res.json()).message;
+        // The row moves under "Not needed": that fold opens, or you would lose it.
+        if (does === 'no' || does === 'off') keepOpen(project, 'home/setup-off');
+      } else why = await res.text();
+    } catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      why = 'The board’s server did not answer. Reload the page to see whether it went through.';
+    }
+    // Read only now: another row may have been refused while this one was on its way.
+    const { [point]: _, ...others } = failedSetup.get(project) ?? {};
+    failedSetup.set(project, why ? { ...others, [point]: why } : others);
+    await hooks.load();
   } finally {
     busySetup.delete(key);
   }
-  // Read only now: another row may have been refused while this one was on its way.
-  const { [point]: _, ...others } = failedSetup.get(project) ?? {};
-  failedSetup.set(project, why ? { ...others, [point]: why } : others);
-  await hooks.load();
-  // A refusal changes nothing of the project, so the page is drawn here.
-  if (why) hooks.render();
+  // Drawn here: a refusal changes nothing of the project, and a glide to the new page may not have drawn it yet.
+  hooks.render();
+  const r = route();
+  if (r.project !== project || r.view !== 'home' || r.item) return;
+  // The row may stand somewhere else now: it is brought into view, unless you went on to something else.
+  const row = $(`setup-${point}`);
+  if (row && [row, document.body].includes(document.activeElement)) bringIntoView(row);
 }
 
 function keepOpen(project, fold) {
@@ -146,7 +163,7 @@ export function homeHtml(d, r) {
     ${starting ? `${startingWaitsHtml(d)}${main ? tilesHtml(d, main, parts) : ''}
     ${storyHtml(d, parts?.story || storyOf(d.readme?.body), d.id !== 'demo')}
     ${startFoot(d, main, parts)}` : runningHtml(d, r)}
-    ${docs}${setupHtml(d, folds, failedSetup.get(d.id))}${flowHtml(d, folds['home/flow'])}${starting ? '' : aboutLineHtml(d)}</div>`;
+    ${docs}${setupHtml(d, folds, failedSetup.get(d.id), onItsWay(d.id))}${flowHtml(d, folds['home/flow'])}${starting ? '' : aboutLineHtml(d)}</div>`;
 }
 
 $('view').addEventListener('click', (e) => {
