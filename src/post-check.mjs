@@ -146,7 +146,7 @@ const SECRETS = [
   /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:(?![<$*{])[^\s/@]+@/i,
 ];
 
-/** The lines without the fenced blocks. A block in a list or a quote also ends where that list or quote does. */
+/** The lines without the fenced blocks. A block in a list, in a quote or set in also ends where that one does. */
 function withoutFences(lines) {
   let open = null; // { fence, inside: what each further line starts with }
   return lines.map((line) => {
@@ -158,7 +158,8 @@ function withoutFences(lines) {
     open = null;
     const start = /^([ \t>]*)((?:[-*+]|\d+[.)])[ \t]+)?(`{3,}(?=[^`]*$)|~{3,})/.exec(line);
     if (!start) return line;
-    open = { fence: start[3], inside: start[2] ? /^\s/ : start[1].includes('>') ? /^[ \t]*>/ : /^/ };
+    // Set in by four or more, GitHub may read it as code by indent, which ends at the first line that is not set in.
+    open = { fence: start[3], inside: start[2] ? /^\s/ : start[1].includes('>') ? /^[ \t]*>/ : new RegExp(`^${start[1]}`) };
     return '';
   });
 }
@@ -197,7 +198,7 @@ export const REASONS = [
   },
 ];
 
-const isProject = (p) => Boolean(p) && typeof p.id === 'string' && p.id !== '' && [p.name, p.code, p.repo, p.dir].every((v) => v === undefined || v === null || typeof v === 'string');
+const isProject = (p) => Boolean(p) && typeof p.id === 'string' && p.id !== '' && [p.name, p.code, p.repo, p.dir].every((v) => v === undefined || v === null || typeof v === 'string') && (p.mayMention ?? []) instanceof Array;
 
 /**
  * Checks the text of one ticket for `project`, one of `projects`. Gives { refused, title, body }: `refused` has one line

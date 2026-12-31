@@ -120,7 +120,7 @@ test('a broken file gives one line and hides no other one', async (t) => {
   const { saved, problems } = await readTestPoints(dir);
   assert.deepEqual(saved, [kept], 'a file keeps every field it has');
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /^The board can’t read data\/shop\/test-points\/1\.json \(it is not valid JSON: .*\), so a point you dropped can be on Input again\.$/);
+  assert.match(problems[0], /^The board can’t read data\/shop\/test-points\/1\.json \(it is not valid JSON: .*\), so a point you dropped or made a ticket of can be on Input again\.$/);
   assert.deepEqual(titles(testPoints({ reports: reports(), saved }).points), ['The pay button is cut off']);
 });
 

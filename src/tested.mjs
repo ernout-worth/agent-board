@@ -50,7 +50,7 @@ function sureBugs(report, links, ticketOf, dropped) {
   let found = 0;
   const open = (x) => !x.resolved && !dropped.some((d) => d.report === report.n && d.title.trim() === x.title?.trim());
   for (const f of (report.findings ?? []).filter((x) => x.kind === 'bug' && x.sure && open(x))) {
-    const ticket = ticketOf(links.find((l) => l.report === report.n && l.title === f.title)?.issue);
+    const ticket = ticketOf(links.find((l) => l.report === report.n && l.title.trim() === f.title?.trim())?.issue);
     if (!ticket) found++;
     else if (ticket.card) bugs.push({ number: ticket.card.number, id: ticket.card.id, key: ticket.card.key, name: ticket.card.name });
   }

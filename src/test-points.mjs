@@ -30,7 +30,7 @@ function recordProblem(record) {
 export async function readTestPoints(dir) {
   const problems = [];
   const where = `data/${basename(dirname(dir))}/test-points`;
-  const lost = 'so a point you dropped can be on Input again';
+  const lost = 'so a point you dropped or made a ticket of can be on Input again';
   const found = await readJsonDir(dir, {
     check: recordProblem,
     line: (name, why) => `The board can’t read ${where}/${name} (it ${why}), ${lost}.`,

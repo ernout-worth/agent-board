@@ -124,9 +124,13 @@ test('something that looks like a secret is refused, and the line does not repea
 
 test('an @name outside code is refused with what to do, and passes inside code', () => {
   assert.deepEqual(refused(ticket('Ask @somebody about it.')), ['It has an @name outside code (line 6): GitHub warns whoever has that login. Leave out the “@” or put it in code.']);
-  each('an @name outside code', ['@media rules', '(@some-one)', '**@somebody**', '_@somebody_', 'Use @types/node.', '@acme/reviewers', '&#64;somebody', '\\@somebody', 'one ` backtick, @somebody', '`a` @somebody `b`', '\\`@somebody\\`', '``a` @somebody', '`a`` @somebody', 'x\n\n`open\n\n@somebody`', '```js``` @somebody', 'x\n```\ncode\n```\n@somebody', '```\n@somebody\n```', 'x\n> ```\n@somebody']);
+  each('an @name outside code', ['@media rules', '(@some-one)', '**@somebody**', '_@somebody_', 'Use @types/node.', '@acme/reviewers', '&#64;somebody', '\\@somebody', 'one ` backtick, @somebody', '`a` @somebody `b`', '\\`@somebody\\`', '``a` @somebody', '`a`` @somebody', 'x\n\n`open\n\n@somebody`', '```js``` @somebody', 'x\n```\ncode\n```\n@somebody', 'x\n    ```\n\n@somebody', '```\n@somebody\n```', 'x\n> ```\n@somebody']);
   passes(['Use `@types/node` and `@scope/name`.', '``a ` @somebody``', '``a ``` @somebody``', 'A span `over\n@somebody lines`.', 'x\n```\n@somebody\n```', 'x\n````\n```\n@somebody\n```\n````', 'x\n~~~\n  @somebody\n\n~~~', 'x\n> ```\n> @somebody\n> ```', '<code>@somebody</code> and <pre>\n@somebody\n</pre>', 'See https://example.com/@somebody and npm.im/@scope/name.', 'An @ sign and @@ -1 +1 @@.']);
   assert.match(refused(ticket('`a`\n@somebody'))[0], /\(line 7\)/);
+});
+
+test('a `mayMention` that is no list is a list of projects that can’t be read', () => {
+  assert.deepEqual(checkTicketText(ticket(), { ...OWN, mayMention: 'Harbour' }, [{ ...OWN, mayMention: 'Harbour' }, OTHER]).refused, ['The list of projects can’t be read, so the text can’t be checked.']);
 });
 
 test('the lines say on which line, and each kind has a line of its own', () => {

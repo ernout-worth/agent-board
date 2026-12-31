@@ -75,6 +75,15 @@ test('Tests shows "Ticket #7" with its link, and Home says how a bug gets to Boa
   assert.doesNotMatch(home(null), /Make ticket/);
 });
 
+test('a title with a space around it still finds its ticket', () => {
+  const rel = { environments: [{ name: 'sandbox', path: 'deploy/x', rows: [{ kind: 'build', built: 'b' }] }] };
+  const tests = { reports: [{ n: 1, commit: 'b', findings: [{ kind: 'bug', sure: true, title: 'Spaced ' }] }] };
+  const compare = () => ({ status: 'identical', shas: [], total: 0 });
+  const card = { number: 7, id: '7', key: 'LS-7', name: 'Invented' };
+  const joined = joinTested({ releases: rel, tests, compare, cards: [card], prs: [], issues: [{ number: 7, state: 'OPEN' }], links: [{ report: 1, title: 'Spaced', issue: 7 }] });
+  assert.deepEqual(joined.releases.environments[0].rows[0].tested.bugs.map((b) => b.key), ['LS-7']);
+});
+
 test('a dropped or solved sure bug counts for no build', () => {
   const rel = { environments: [{ name: 'sandbox', path: 'deploy/x', rows: [{ kind: 'build', built: 'b' }] }] };
   const findings = [{ kind: 'bug', sure: true, title: 'Open ' }, { kind: 'bug', sure: true, title: 'Gone ' }, { kind: 'bug', sure: true, title: 'Solved', resolved: true }];
