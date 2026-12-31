@@ -40,6 +40,7 @@ import { withAddresses, withTickets } from './src/releases.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
+import { noteChanges } from './src/changes.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
@@ -235,6 +236,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const releasesUnread = project.repo && gh.error && !gh.data ? gh.error : gh.data?.releasesUnread;
   const order = demo ? demo.order : await readOrder(here, project.id);
   const shownMap = mapOf(project, map, local.mapDraft, mapUnread);
+  // What changed lately (AB-154). Only a reading of GitHub that went well is written down, and never a draft of the map.
+  const changes = demo ? { marks: demo.changes(project.id) } : project.repo ? await noteChanges(here, project.id, { fresh: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.docsUnread && !mapUnread), readAt: gh.readAt, docs, map: map?.text, commit: gh.data?.docsCommit }) : { marks: null };
+  if (changes.notice) notices.push(changes.notice);
+  const marks = changes.marks;
   // Which tickets were ever sensitive or large: the cards are built with it, so the word, the column, the security review and
   // auto-merge agree. A list from before is only taken over once GitHub has been read, and a kept
   // reading (AB-249) adds nothing: what it says may no longer be so.
@@ -287,7 +292,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // The lead can add a project or connect a repository too, so the page hears about it here.
     projects: projects.map(({ id, name }) => ({ id, name })),
     readme,
-    docs,
+    docs: marks ? docs.map((t) => ({ ...t, docs: t.docs.map((x) => (marks.docs[x.path] ? { ...x, changed: marks.docs[x.path] } : x)) })) : docs,
+    ...(marks && { changes: { since: marks.since, decisions: marks.decisions } }),
     baselines,
     setup: setUp,
     tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }),

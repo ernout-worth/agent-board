@@ -222,7 +222,7 @@ test('with a failing main branch the button merges, the panel can say it, and `s
 test('the checks of the main branch come with what the board reads already: no question of their own', async (t) => {
   const b = await running(t, { auto: {}, start: { ...ready(5), main: [{ at: '2026-05-01T10:00:00Z', runs: green }] } });
   await b.card();
-  const asked = (await b.fake.calls()).map(({ a }) => a.join(' ')).filter((line) => line.includes('committedDate'));
+  const asked = (await b.fake.calls()).map(({ a }) => a.join(' ')).filter((line) => line.includes('committedDate') && !line.includes('docsRef:'));
   assert.ok(asked.length > 0);
   for (const line of asked) assert.match(line, /pullRequests?\(/);
 });

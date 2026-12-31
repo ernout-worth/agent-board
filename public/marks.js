@@ -19,6 +19,18 @@ export function markHtml(kind, text) {
   return `<span class="tag ${cls}">${sign ? `<span aria-hidden="true">${sign}</span> ` : ''}${esc(text)}</span>`;
 }
 
+// The calendar day of a time on this computer, so "1 day ago" means yesterday.
+const dayOf = (time) => {
+  const at = new Date(time);
+  return Date.UTC(at.getFullYear(), at.getMonth(), at.getDate());
+};
+/** "New 6 days ago" or "Changed today" (AB-154): `changed` is { kind: 'new' | 'changed', at }. */
+export function changedHtml(changed, now = Date.now()) {
+  const days = Math.max(0, Math.round((dayOf(now) - dayOf(changed.at)) / 86_400_000));
+  const when = days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`;
+  return `<p class="rule-changed">${markHtml('later', `${changed.kind === 'new' ? 'New' : 'Changed'} ${when}`)}</p>`;
+}
+
 /** The part of the product is not a status: a neutral tag with an outline, without a status colour. */
 export const partTagHtml = (name) => `<span class="tag part">${esc(name)}</span>`;
 

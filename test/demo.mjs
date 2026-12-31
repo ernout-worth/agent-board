@@ -593,6 +593,7 @@ function plannerProject() {
 
 export function demoProject() {
   const started = Date.now();
+  const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
   const quiet = quietProject();
   const broken = brokenProject();
   const library = libraryProject();
@@ -757,6 +758,12 @@ export function demoProject() {
         ? { labels: [...i.labels, 'status:accepted'] }
         : { labels: [...i.labels.filter((l) => !l.startsWith('status:')), 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: new Date().toISOString(), reason };
     },
+    // What the board saw change (AB-154). Invented, and nothing is written. In the other projects of the demo nothing did.
+    changes: (id) => (id !== 'demo' ? { since: daysBefore(60), docs: {}, decisions: {} } : {
+      since: daysBefore(60),
+      docs: { 'docs/adr/0006-one-mail-service.md': { kind: 'new', at: daysBefore(6) }, 'docs/adr/0004-password-sign-in.md': { kind: 'changed', at: daysBefore(3) }, 'docs/design/buttons.md': { kind: 'changed', at: daysBefore(9) } },
+      decisions: { '0004': { kind: 'changed', at: daysBefore(3) } },
+    }),
     github: () => afterMerges({
       main: main(),
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n\n## The story\n\nSam orders two loaves on Friday evening. On Saturday morning the box is at the door, with a note that says what is in it.\n' },

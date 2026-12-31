@@ -5,11 +5,12 @@ import { workOf } from './view-work.js';
 import { choiceIn, flowKey, topHtml, viewsHtml } from './specs-views.js';
 import { stepTarget } from './specs-panel.js';
 import { esc, markdown } from './markdown.js';
-import { decisionRequestHtml, requestsOnQuestion } from './request.js';
+import { decisionRequestHtml, requestsOnDecision, requestsOnQuestion } from './request.js';
+import { changedSegHtml, hidesHtml } from './docs.js';
 import { questionsHtml } from './questions.js';
 import { partPageHtml } from './part-page.js';
 import { screenHeadHtml } from './screen-head.js';
-import { markHtml } from './marks.js';
+import { changedHtml, markHtml } from './marks.js';
 
 const READ = new Map(); // text -> parsed map, so a refresh doesn't read the same text again
 export const read = (text) => {
@@ -54,21 +55,31 @@ export function specsHtml(d, r, item, ui) {
   };
   const under = (slugs, ref) => `<span class="m-mini">${[nameOf(slugs), ref].filter(Boolean).join(' · ')}</span>`;
   const qa = (x) => (x.q ? `<span class="m-q">${inl(x.q)}</span><span class="m-a">${inl(x.a)}</span>` : `<span class="m-a">${inl(x.a)}</span>`);
-  const card = (x) => `<li>${qa(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div>${ui.ago ? decisionRequestHtml(x, ui) : ''}</li>`;
+  const isChanged = (x) => Boolean(d.changes && Object.hasOwn(d.changes.decisions, x.id));
+  const changedOf = (x) => (isChanged(x) ? changedHtml(d.changes.decisions[x.id], ui.now) : '');
+  const card = (x) => `<li>${qa(x)}${changedOf(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div>${ui.ago ? decisionRequestHtml(x, ui) : ''}</li>`;
   // A decision that was withdrawn stays readable, without buttons. Its answer ends with the date and the reason.
   const gone = (x) => `<li>${qa(x)}<div><span class="muted">${nameOf(x.parts)}</span>${decisionLink(x, 'Decision')}</div></li>`;
   const taken = wanted(map.withdrawn);
   const withdrawn = taken.length ? fold('specs/withdrawn', 'm-withdrawn', `Withdrawn (${taken.length})`, `<ul class="m-cards">${taken.map(gone).join('')}</ul>`) : '';
   const decided = wanted(map.decisions);
+  // "All" or only what changed lately, as on ADR and Design system (AB-154).
+  const changed = decided.filter(isChanged);
+  const recent = Boolean(d.changes && ui.recent);
+  const listed = recent ? changed : decided;
+  const seg = d.changes && decided.length ? changedSegHtml(d.changes.since, decided.length, changed.length, recent, ui.now ?? Date.now(), 'Which decisions') : '';
+  const onlyChanged = recent && decided.length ? '<p class="muted part-on">Showing what changed only. <button type="button" class="quiet" data-docs-changed="">Show all</button></p>' : '';
+  const unseen = recent ? decided.filter((x) => !isChanged(x) && requestsOnDecision(ui.requests, x).running?.state === 'pr') : [];
+  const hides = hidesHtml(unseen.map((x) => inl(x.q ?? x.a).replace(/<\/?a\b[^>]*>/g, '')), ' data-docs-changed=""');
   const why = `${
     decided.length
-      ? `<p class="muted">${plural(decided.length, 'technical decision')}${chosen ? ` about ${esc(chosen.name)}` : ''}.</p><ul class="m-cards">${decided.map(card).join('')}</ul>`
+      ? `${seg}<p class="muted">${recent ? `${listed.length} of ` : ''}${plural(decided.length, 'technical decision')}${chosen ? ` about ${esc(chosen.name)}` : ''}.</p>${onlyChanged}${hides}<ul class="m-cards">${listed.map(card).join('')}</ul>`
       : map.decisions.length ? `<p class="m-gap">No decision in the map is about ${esc(chosen.name)}.</p>`
       : '<p class="m-gap">No technical decisions yet. The architect writes them down together with the plan. Each one gets a card here, with the part it is about.</p>'
   }${withdrawn}`;
   // A form you opened, or a request that is on its way, is not folded out of sight.
   const busy = /<form |id="req-said-/.test(why);
-  const decisions = `<details class="rest m-why" data-fold-id="specs/why"${ui.folds?.['specs/why'] ?? busy ? ' open' : ''}><summary><h2>Why it is built this way <span class="count">${decided.length}</span></h2></summary>${why}</details>`;
+  const decisions = `<details class="rest m-why" data-fold-id="specs/why"${ui.folds?.['specs/why'] ?? busy ? ' open' : ''}><summary><h2>Why it is built this way <span class="count">${decided.length}</span></h2>${changed.length ? `<span class="changed-count">${markHtml('later', `${changed.length} changed`)}</span>` : ''}</summary>${why}</details>`;
 
   const gaps = wanted(map.questions).filter((q) => q.ref === 'gap');
   const questions = wanted(map.questions).filter((q) => q.ref !== 'gap');
