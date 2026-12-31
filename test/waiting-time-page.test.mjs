@@ -44,7 +44,7 @@ test('times are hours under a day and whole days from a day on', () => {
 test('every party with its days, the days before, a bar and its tickets, the most first', () => {
   const html = page();
   const text = words(html);
-  assert.match(text, /6 of 9 tickets waited more than a day\. Before: 2 of 5\. 4 not measured: the board did not follow them from Ready on, or can’t read their times\./);
+  assert.match(text, /6 of 9 tickets waited more than a day\. Before: 2 of 5\. 4 not measured, from before the board kept times\./);
   assert.match(text, /You 28 days before: 56 days .*Another ticket 14 days before: none .*A coder 7 days before: 4 days .*The reviewer 3 days before: none /);
   assert.match(html, /<i class="is-you" style="width:50%"><\/i><i class="is-before" style="width:100%">/);
   assert.match(text, /LS-1 Ticket 1 4 days LS-2 Ticket 2 4 days .* And 2 tickets that waited between 1 day and 2 days: LS-6 · LS-7/);
@@ -89,7 +89,6 @@ test('"Not measured" with since when, and never a 0 in its place', () => {
   assert.doesNotMatch(words(page({ last, began: null })), /since/);
   // The days before can be known while these are not.
   assert.match(words(page({ last })), /Not measured .* Ready not measured 6 hours/);
-  assert.match(words(page({ last: { ...full(), notMeasured: 1 } })), /1 not measured: the board did not follow it from Ready on, or can’t read its times\./);
   assert.match(words(page({ before: numbers({ notMeasured: 3 }) })), /Before: not measured\./);
   assert.doesNotMatch(words(page({ before: numbers({ notMeasured: 3 }) })), /before:/);
   assert.match(words(page({ before: numbers() })), /Before: no ticket was finished\./);

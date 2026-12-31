@@ -114,8 +114,7 @@ function periodHtml(d, waiting, folds, link) {
     return `<p>${markHtml('later', 'Not measured')} The board keeps these times${sinceDay(began)}, and no finished ticket of these 14 days was followed from Ready on.</p>`;
   }
   const head = `<p>${last.overDay} of ${plural(last.measured, 'ticket')} waited more than a day. <span class="muted">${earlierText(before)}</span></p>`;
-  const n = last.notMeasured;
-  const missed = n ? `<p class="muted">${n} not measured: the board did not follow ${n === 1 ? 'it' : 'them'} from Ready on, or can’t read ${n === 1 ? 'its' : 'their'} times.</p>` : '';
+  const missed = last.notMeasured ? `<p class="muted">${last.notMeasured} not measured, from before the board kept times.</p>` : '';
   return `${head}${missed}${partiesHtml(d, last, before, folds, link)}${longestHtml(d, last.longest, link)}`;
 }
 
