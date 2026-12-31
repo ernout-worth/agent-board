@@ -223,7 +223,10 @@ test('a code is the code of its source: letters, digits, dots and hyphens', () =
   assert.deepEqual([model.problems, model.lists[0].items.map((x) => x.code), model.gaps[0].items], [[], codes, codes]);
   for (const code of ['5', '501', 'The', 'e-mail', '5-1', '2026-03-04', '5.', '.5', '5..1', 'A_1', '-A1']) reports(doc(ITEM('A01', 'not looked at'), ITEM(code, 'not looked at')), [`- ${code} [`, /An item is written as/]);
   // Under a gap a new item is never its rest, whatever its code looks like.
-  for (const line of ['  S6.1 [Name](x): gap', '  5.01.01 Name: arranged elsewhere. The bank.']) assert.ok(parseBaselines(doc(ITEM('A01', 'gap'), '', '## Gaps', '- Open. Items: A01. Follow-up: Risk 1', line)).problems.length, line);
+  for (const line of ['  S6.1 [Name](x): gap', '  5.01.01 Name: arranged elsewhere. The bank.']) {
+    const text = doc(ITEM('A01', 'gap'), '', '## Gaps', '- Open.', line, '  Items: A01. Follow-up: no risk yet');
+    assert.ok(parseBaselines(text).problems.some((p) => p.line === at(text, line)), line);
+  }
 });
 
 test('a code that is there more than once has the name before it, and the edition when the name is there twice', () => {
@@ -257,6 +260,9 @@ test('every baseline has a date of its own, or that of the file', () => {
     reports(text, [4, /Write this line as "Compared/]);
     assert.deepEqual([parseBaselines(text).lists[0].compared, parseBaselines(text).state, parseBaselines(text).lists[0].items[0].checked], [null, 'not compared', null], line);
   }
+  // It is said once, with or without a date at the top.
+  reports(whole(LIST('One', 'version 1', 'Compared: March', ITEM('A01', 'partly'))), ['March', /Write this line as/]);
+  reports(whole('Compared: March', LIST('One', 'version 1', ITEM('A01', 'partly'))), ['March', /Write this line as/]);
   const late = whole(DAY, LIST('One', 'version 1', ITEM('A01', 'partly'), '', 'Compared: 2026-05-05'));
   reports(late, ['2026-05-05', /"Compared:" stands right under the heading/]);
   assert.equal(parseBaselines(late).lists[0].compared, null);
@@ -272,6 +278,10 @@ test('groups: every item knows its own, and what stands above the first is repor
   reports(doc(...lines.slice(0, 2), '### doors', ITEM('5.3', 'partly')), ['### doors', /The group "doors" is there twice/]);
   assert.equal(parseBaselines(doc(...lines.slice(0, 2), '### doors', ITEM('5.3', 'partly'))).lists[0].items[1].group, 'Doors');
   reports(doc(...lines.slice(0, 2), '### Empty'), ['### Empty', /The group "Empty" has no items/]);
+  // A group ends with its baseline, and one with the same name in another is another.
+  const next = whole(DAY, LIST('One', 'version 1', '### Doors', ITEM('5.1', 'partly')), LIST('Two', 'version 1', ITEM('6.1', 'partly')), LIST('Three', 'version 1', '### Doors'));
+  assert.deepEqual(parseBaselines(next).lists.map((l) => l.items.map((x) => x.group)), [['Doors'], [null], []]);
+  assert.match(said(parseBaselines(next)).join(), /The group "Doors" has no items/);
   // A line about the whole baseline does not belong in a group: it would look like a date of the group.
   reports(doc('### Doors', 'Compared: 2026-05-05', ITEM('5.1', 'partly')), ['2026-05-05', /stands right under the heading/]);
 });
@@ -308,7 +318,7 @@ test('proof can be a file of the project between backticks, and other loose text
   const mixed = read1('covered. Risk 1, `app/[id]/(shop)/page.tsx` and `.env.example`, ticket #3, decision 2.');
   assert.deepEqual([mixed.risks, mixed.files, mixed.tickets, mixed.decisions], [[1], ['app/[id]/(shop)/page.tsx', '.env.example'], [3], 1]);
   assert.deepEqual(read1('covered. `src/a,b.mjs`, `./Makefile`').files, ['src/a,b.mjs', './Makefile']);
-  for (const loose of ['`really`', '`it is fine`', '`/etc/passwd`', '`../other/a.mjs`', '`src/../../a.mjs`', '`https://example.test/a`', '`C:\\a.mjs`', '`src/`', '``', '`src/a.mjs` and more', 'src/a.mjs', '`src/a.mjs` `src/b.mjs`']) {
+  for (const loose of ['`really`', '`it is fine`', '`/etc/passwd`', '`../other/a.mjs`', '`src/../../a.mjs`', '`https://example.test/a`', '`C:\\a.mjs`', '`src/`', '``', '`src/a.mjs` and more', 'Risk 1, `src/a.mjs`, 2', 'src/a.mjs', '`src/a.mjs` `src/b.mjs`']) {
     reports(doc(ITEM('A01', `covered. ${loose}`)), ['- A01', /After the outcome of A01 stands only what it hangs on/]);
     assert.equal(read1(`covered. ${loose}`).outcome, null, loose);
   }
@@ -370,6 +380,8 @@ test('a baseline that is not compared yet is not one that does not fit', () => {
   reports(bare, ['[One]', /"One" has no items\. .*"Not compared yet\."/]);
   reports(doc('Not compared yet.', 'Not compared yet'), [HEAD.length + 2, /"Not compared yet" is there twice/]);
   reports(doc('Not compared yet.', ITEM('A01', 'partly')), [HEAD.length, /is not compared and yet has items/]);
+  // With items in it, it is not one that does not fit.
+  assert.equal(parseBaselines(doc('Not compared: no API.', ITEM('A01', 'not looked at'))).lists[0].state, 'not yet');
   reports(doc('Not compared yet.', 'Not compared: no API.'), [HEAD.length, /can't be both/]);
   reports(doc(DAY, 'Not compared yet.'), [HEAD.length, /is not compared and yet has a date/]);
   reports(doc(DAY, 'Not compared: no API.'), [HEAD.length, /is not compared and yet has a date/]);
@@ -393,6 +405,7 @@ test('the old edition counts until the new one is compared, and then neither do 
   assert.deepEqual(closed(file('Compared: March', ITEM('A05', 'partly'))), [null, null, null]);
   // A gap that names something that is not there counts: nobody knows what it is about.
   assert.deepEqual(gaps(done.replace('Items: A list 2021 A05. ', 'Items: A list 2021 A05, A99. ')), [true, true]);
+  assert.deepEqual(gaps(done.replace('Items: A list 2021 A05. ', 'Items: . ')), [true, true]);
 });
 
 test('a baseline can replace one with another name, and one that was replaced already', () => {
@@ -424,6 +437,14 @@ test('the same name twice, and a line about an older edition that is not right, 
   const each = whole(LIST('One', 'version 1', 'Replaces: Two, version 1.', DAY, ITEM('A05', 'partly')), LIST('Two', 'version 1', 'Replaces: One, version 1.', DAY, ITEM('A06', 'partly')));
   reports(each, ['Replaces: Two', /replace each other/]);
   assert.equal(closed(each).filter((c) => c === null).length, 1);
+  // One before such a pair is not a part of it.
+  const third = whole(LIST('Zero', 'version 1', 'Replaces: One, version 1.', DAY, ITEM('A07', 'partly')), each.split('\n').slice(1).join('\n'));
+  reports(third, ['Replaces: Two', /^One, version 1 and the one it replaces/]);
+  // The newer one may stand first, and one with another name may stand between.
+  const first = whole(LIST('A list', 'edition 2025', 'Replaces: Edition 2021.', DAY, ITEM('A06', 'partly')), LIST('A list', 'edition 2021', DAY, ITEM('A05', 'partly')));
+  assert.deepEqual([said(parseBaselines(first)), closed(first)], [[], [null, 'replaced']]);
+  const between = whole(LIST('A list', 'edition 2021', DAY, ITEM('A05', 'partly')), LIST('B list', 'edition 2023', 'Replaces: A list, edition 2021.', DAY, ITEM('A06', 'partly')), LIST('A list', 'edition 2025', 'Replaces: B list, edition 2023.', DAY, ITEM('A07', 'partly')));
+  assert.deepEqual([said(parseBaselines(between)), closed(between)], [[], ['replaced', 'replaced', null]]);
 });
 
 test('a baseline that is no longer used does not count from the start, and stays readable', () => {

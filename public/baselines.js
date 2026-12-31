@@ -120,7 +120,7 @@ function askedBy(text, lists) {
   const parts = text.split(',').map((c) => c.trim()).filter(Boolean);
   const find = (said) => {
     const [, name, code] = /^(?:(.*\S)\s+)?(\S+)$/.exec(said);
-    const inLists = lists.filter((l) => name === undefined || calledBy(l).some((n) => same(n, name.replace(/\s+/g, ' '))));
+    const inLists = lists.filter((l) => name === undefined || calledBy(l).some((n) => same(n, name)));
     return inLists.map((l) => l.items.filter((x) => x.code === code)).filter((found) => found.length);
   };
   const out = [];
@@ -160,7 +160,7 @@ function settle(lists, wrong) {
       passed.add(x);
     }
   }
-  for (const l of lists.filter((x) => x.state === 'compared' && x.compared)) {
+  for (const l of lists.filter((x) => x.compared)) {
     for (let x = l.older; x; x = x.older) x.closed = 'replaced';
   }
   for (const l of lists.filter((x) => x.dropped)) l.closed = 'dropped';
@@ -169,7 +169,7 @@ function settle(lists, wrong) {
   lists.forEach((l, i) => {
     const before = lists.slice(0, i).filter((x) => same(x.name, l.name));
     if (!before.length || before.some((x) => comesAfter(x, l) || comesAfter(l, x))) return;
-    const twin = before.find((x) => x.edition === l.edition && x.label === l.label);
+    const twin = before.find((x) => x.edition === l.edition);
     if (twin || !l.edition || !before.at(-1).edition) return wrong(l.line, `"${l.name}" is there twice.`);
     const [older, newer] = [before.at(-1), l].sort((a, b) => a.edition.localeCompare(b.edition, 'en', { numeric: true }));
     wrong(l.line, `"${l.name}" is there twice. Write "Replaces: ${older.label} ${older.edition}." under the heading of ${newer.label} ${newer.edition}.`);
@@ -261,7 +261,7 @@ export function parseBaselines(text, { risks = null } = {}) {
         if (by) model.by = by;
         if (isDate(date[1])) model.compared = date[1];
         else wrong(n, DATE_FORM);
-      } else if (/^none\.?$/i.test(line) && none === null) none = n;
+      } else if (/^none\.?$/i.test(line)) none = n;
       else if (!titled && /^#\s+/.test(line)) titled = true;
       else wrong(n, date ? 'This date is there twice. Only the first is read.' : `${NOT_UNDERSTOOD} Above the first list only the title, "Compared:" and "None." are read.`);
       return;
@@ -418,7 +418,7 @@ export function parseBaselines(text, { risks = null } = {}) {
   const used = model.lists.filter((l) => !l.closed && l.state !== 'not used');
   if (none !== null && used.length) wrong(none, `"None." says that this project uses no baseline, but the file has ${used.map((l) => `"${l.name}"`).join(' and ')}.`);
   if (none === null && !model.lists.length) wrong(1, 'There is no list. A project that uses no baseline has a line "None."');
-  if (used.some((l) => l.state === 'compared' && l.compared)) model.state = 'compared';
+  if (used.some((l) => l.compared)) model.state = 'compared';
   // Also when every baseline that fitted was dropped.
   else if (!used.length && (none !== null || model.lists.some((l) => l.closed === 'dropped'))) model.state = 'none';
   // Only what the board needs further on is kept.
