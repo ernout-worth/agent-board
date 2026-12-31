@@ -609,7 +609,7 @@ const libraryTests = () => ({
       kind: 'bug', sure: true, status: 'open', title: 'A returned book stays lent', plain: 'After a book is brought back, the list still says it is away.', why: 'Nobody can borrow it again.',
       source: 'The brief: a book that is back can be borrowed.', steps: ['Start the library with the invented data.', 'Lend a book and take it back.', 'Open the list of books.'],
       expected: 'The book is free.', seen: 'It still says lent.', seenTwice: true, width: 1280, evidence: { test: 'a returned book is free: failed' },
-    }],
+    }, { kind: 'improvement', status: 'open', title: 'The list of books has no order', plain: 'The books stand in the order they were added.', why: 'A neighbour has to read the whole list.' }],
   }],
 });
 
