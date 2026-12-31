@@ -15,12 +15,15 @@ const card = (n, more = {}) => ({ id: `c${n}`, number: n, key: `LS-${n}`, pr: { 
 const report = (at, more = {}) => ({ headSha: `a${at}`, createdAt: iso(at), findings: [], ...more });
 const reviewed = (at) => ({ reports: [report(at)] });
 let made = 0;
-/** `tens` as [day, new, from memory, minutes]. */
+/** One work the whole time, that the board saw from the start. `tens` as [day, new, from memory, minutes]. */
 const session = (role, job, about, tens = [], more = {}) => ({
-  id: `s${++made}`, role, job, about, chat: false, createdAt: day(1), lastActivityAt: day(27),
+  id: `s${++made}`, work: role || job ? [{ role, job, about, since: new Date(more.createdAt ?? day(1)).toISOString() }] : [], chat: false, createdAt: day(1), lastActivityAt: day(27),
   tens: Object.fromEntries(tens.map(([at, fresh, memory = 0, minutes = 0]) => [iso(at, minutes), [fresh, memory]])), ...more,
 });
 const coder = (keys, tens, more) => session('coder', 'ticket', { keys }, tens, more);
+/** Works after each other: [role, job, about, since day, when the board last saw the one before]. */
+const inTurn = (works, tens, more) => session(null, null, null, tens, { work: works.map(([role, job, about, since, seen]) => ({ role, job, about, since: iso(since), ...(seen !== undefined && { seen: iso(seen) }) })), ...more });
+const ticket = (n) => ['coder', 'ticket', { keys: [`LS-${n}`] }];
 const count = (sessions, more = {}) => tokenSteps({ sessions, cards: [], periods, ...more });
 const row = (found, step) => found.steps.find((r) => r.step === step);
 /** Only the steps that have something in this period, as { step: [new, from memory] }. */
@@ -104,7 +107,7 @@ test('two tickets in one pull request have one first report, and count under mor
   const found = count([coder(['LS-1', 'LS-2'], [[15, 100, 4], [17, 10, 1], [2, 1000, 1000]]), session('reviewer', 'review', { pr: 101 }, [[16, 7]]), coder(['LS-1'], [[15, 1]])], { cards, byPr: { 101: reviewed(16) } });
   assert.deepEqual(used(found), { build: [101, 4], repair: [10, 1], review: [7, 0] });
   assert.deepEqual([found.tickets.several.fresh, found.tickets.several.memory, found.tickets.several.sessions], [117, 5, 2]);
-  assert.deepEqual(found.tickets.list, [{ id: 'c1', fresh: 1, memory: 0, repair: 0, atLeast: false }]);
+  assert.deepEqual(found.tickets.list, [{ id: 'c1', fresh: 1, memory: 0, repair: 0, atLeast: false, unsure: 0, early: 0, off: 0, doubt: 0 }]);
 });
 
 test('two tickets with a pull request each: between the first reports nobody knows which one it worked on', () => {
@@ -117,7 +120,7 @@ test('two tickets with a pull request each: between the first reports nobody kno
     assert.deepEqual([used(found), found.other.last.fresh, found.tickets.list, found.tickets.several.fresh], [{ build: [1, 0] }, 320, [], 321]);
   }
   // One of the two first reports can be lost: then the split is not certain either.
-  const { sure } = partsOf(coder(['LS-1', 'LS-2']), [card(1), card(2)], { 101: reviewed(16), 102: { ...reviewed(18), broken: true } });
+  const { sure } = partsOf({ role: 'coder', job: 'ticket', about: { keys: ['LS-1', 'LS-2'] } }, [card(1), card(2)], { 101: reviewed(16), 102: { ...reviewed(18), broken: true } });
   assert.equal(sure, false);
 });
 
@@ -125,13 +128,13 @@ test('the lead and what has no step stand apart, whole and outside the total', (
   const cards = [card(1, { sessions: [{ id: 'mine' }] })];
   const found = count([
     session(null, null, null, [[15, 1000, 50], [2, 9]], { chat: true, lead: true }),
-    session('tester', 'test', { name: 'x' }, [[15, 1]]),
-    session('architect', 'map', { name: 'x' }, [[15, 2]]),
-    session(null, 'request', { n: 1, name: 'x' }, [[15, 4]]),
+    session('tester', 'test', { mark: 'x' }, [[15, 1]]),
+    session('architect', 'map', { mark: 'x' }, [[15, 2]]),
+    session(null, 'request', { n: 1 }, [[15, 4]]),
     coder(['LS-404'], [[15, 8]]),
     // Its title says nothing, and the board shows it at a ticket by its branch.
     session(null, null, null, [[15, 16]], { id: 'mine' }),
-    session('designer', 'design', { name: 'x' }, [[15, 32]]),
+    session('designer', 'design', { mark: 'x' }, [[15, 32]]),
   ], { cards });
   assert.deepEqual([found.lead.last.fresh, found.lead.last.memory, found.lead.last.sessions, found.lead.before.fresh], [1000, 50, 1, 9]);
   assert.deepEqual([found.other.last.fresh, found.other.last.sessions], [31, 5]);
@@ -139,7 +142,7 @@ test('the lead and what has no step stand apart, whole and outside the total', (
   assert.deepEqual(found.tickets.list.map((t) => [t.id, t.fresh]), [['c1', 16]]);
   assert.equal('memory' in found.total.last, false, 'from memory is in no total');
   // Its title says other work than a ticket: then the branch says nothing.
-  assert.deepEqual(count([session(null, 'request', { n: 1, name: 'x' }, [[15, 5]], { id: 'mine' })], { cards }).tickets.list, []);
+  assert.deepEqual(count([session(null, 'request', { n: 1 }, [[15, 5]], { id: 'mine' })], { cards }).tickets.list, []);
   // A lead that the board shows at a ticket is still the lead of everything.
   const lead = count([session(null, null, null, [[15, 5]], { id: 'mine', lead: true })], { cards });
   assert.deepEqual([lead.tickets.list, lead.lead.last.fresh], [[], 5]);
@@ -154,14 +157,14 @@ test('the brief is a part of the lead, unless a session of its own wrote it', ()
 });
 
 test('the day the tokens were used says the period: a session over midnight falls on both sides', () => {
-  const plan = session('architect', 'plan', { name: 'x' }, [[13, 1, 10, 1430], [14, 2, 20], [27, 4, 40, 1430], [28, 100, 100], [0, 8, 80], [-1, 100, 100, 1430]]);
+  const plan = session('architect', 'plan', { mark: 'x' }, [[13, 1, 10, 1430], [14, 2, 20], [27, 4, 40, 1430], [28, 100, 100], [0, 8, 80], [-1, 100, 100, 1430]]);
   const { last, before } = row(count([plan]), 'plan');
   assert.deepEqual([last.fresh, last.memory, before.fresh, before.memory], [6, 60, 9, 90]);
 });
 
 test('a session that is gone makes a step "at least", and a step with nothing else is not measured', () => {
   const gone = { gone: true, createdAt: day(15), lastActivityAt: day(16) };
-  const found = count([session('architect', 'plan', { name: 'x' }, [[15, 5]]), session('architect', 'plan', { name: 'y' }, [], gone), session('designer', 'design', { name: 'x' }, [], gone)]);
+  const found = count([session('architect', 'plan', { mark: 'x' }, [[15, 5]]), session('architect', 'plan', { mark: 'y' }, [], gone), session('designer', 'design', { mark: 'x' }, [], gone)]);
   const [plan, design] = [row(found, 'plan').last, row(found, 'design').last];
   assert.deepEqual([plan.fresh, plan.sessions, plan.gone, plan.atLeast, plan.measured], [5, 1, 1, true, true]);
   assert.deepEqual([design.fresh, design.gone, design.atLeast, design.measured], [0, 1, true, false]);
@@ -170,7 +173,7 @@ test('a session that is gone makes a step "at least", and a step with nothing el
   assert.deepEqual([row(found, 'plan').before.atLeast, row(found, 'design').before.measured], [false, true]);
   assert.deepEqual(found.most, { step: 'plan', sure: false });
   // When it was there is not known: then it can be in both.
-  const [some] = [row(count([session('designer', 'design', { name: 'x' }, [], { gone: true, createdAt: 0, lastActivityAt: undefined })]), 'design')];
+  const [some] = [row(count([session('designer', 'design', { mark: 'x' }, [], { gone: true, createdAt: 0, lastActivityAt: undefined })]), 'design')];
   assert.deepEqual([some.last.gone, some.before.gone], [1, 1]);
 });
 
@@ -185,22 +188,22 @@ test('a coder that is gone is missing only in the steps it can have been in, and
 
 test('a session of which a part is missing makes a number "at least" too', () => {
   for (const more of [{ missing: 1 }, { unread: true }, { broken: 2 }]) {
-    const { last } = row(count([session('designer', 'design', { name: 'x' }, [[15, 5]], more)]), 'design');
+    const { last } = row(count([session('designer', 'design', { mark: 'x' }, [[15, 5]], more)]), 'design');
     assert.deepEqual([last.fresh, last.part, last.gone, last.atLeast, last.measured], [5, 1, 0, true, true], JSON.stringify(more));
   }
 });
 
 test('an empty period is nothing used, which is not the same as not measured', () => {
   const found = count([]);
-  const none = { fresh: 0, memory: 0, sessions: 0, gone: 0, part: 0, split: 0, atLeast: false, measured: true };
+  const none = { fresh: 0, memory: 0, sessions: 0, gone: 0, part: 0, split: 0, unsure: 0, early: 0, off: 0, doubt: 0, atLeast: false, measured: true };
   for (const r of [...found.steps, found.lead, found.other]) for (const name of ['last', 'before']) assert.deepEqual(r[name], none);
   assert.deepEqual([found.most, found.tickets.list, found.tickets.standsOut, found.tickets.atLeast, found.counting], [null, [], null, false, false]);
   assert.equal(count([], { counting: true }).counting, true);
 });
 
 test('the step that takes the most goes by new tokens, and with two the same there is none', () => {
-  const plan = session('architect', 'plan', { name: 'x' }, [[15, 5, 1000], [2, 1000]]);
-  const design = (fresh) => session('designer', 'design', { name: 'x' }, [[15, fresh]]);
+  const plan = session('architect', 'plan', { mark: 'x' }, [[15, 5, 1000], [2, 1000]]);
+  const design = (fresh) => session('designer', 'design', { mark: 'x' }, [[15, fresh]]);
   assert.deepEqual(count([plan, design(6)]).most, { step: 'design', sure: true });
   assert.equal(count([plan, design(5)]).most, null);
 });
@@ -211,10 +214,9 @@ test('the tickets with the most new tokens, at most five, by what every role use
     ...cards.map((c, i) => coder([c.key], [[15, 10 * (i + 1), 1], [2, 5000]])),
     session('reviewer', 'review', { pr: 101 }, [[16, 100]]),
     session('reviewer', 'standBy', { ticket: 1 }, [[16, 1000]]),
-    session('designer', 'design', { name: 'LS-1 · Invented' }, [[14, 10000]]),
-    session('architect', 'plan', { name: 'LS-3 · Invented' }, [[14, 7]]),
-    // A key in the name of a design is no ticket unless it stands at the start.
-    session('designer', 'design', { name: 'About LS-2' }, [[14, 7]]),
+    session('designer', 'design', { mark: 'x', keys: ['LS-1'] }, [[14, 10000]]),
+    session('architect', 'plan', { mark: 'x', keys: ['LS-3'] }, [[14, 7]]),
+    session('designer', 'design', { mark: 'x' }, [[14, 7]]),
   ], { cards });
   assert.equal(MOST, 5);
   assert.deepEqual(found.tickets.list.map((t) => [t.id, t.fresh]), [['c1', 11110], ['c6', 60], ['c5', 50], ['c4', 40], ['c3', 30]]);
@@ -262,6 +264,97 @@ test('it says when more than half went to repair, and how often the ticket came 
 });
 
 test('only numbers, steps and ids of cards come out', () => {
-  const text = JSON.stringify(count([coder(['LS-1'], [[15, 1]]), session('designer', 'design', { name: 'INVENTED-NAME' }, [[15, 1]])], { cards: [card(1, { name: 'INVENTED-NAME' })] }));
+  const text = JSON.stringify(count([coder(['LS-1'], [[15, 1]]), session('designer', 'design', { mark: 'INVENTED-NAME' }, [[15, 1]])], { cards: [card(1, { name: 'INVENTED-NAME' })] }));
   assert.doesNotMatch(text, /INVENTED-NAME|s\d+"/);
+});
+
+test('a session with three tickets in a row: each step and each ticket gets its own part', () => {
+  const cards = [card(1), card(2), card(3)];
+  const s = inTurn([[...ticket(1), 1], [...ticket(2), 16], ['reviewer', 'review', { pr: 103 }, 20]], [[15, 1, 10], [17, 20, 20], [19, 300, 30], [21, 4000, 40]]);
+  // The first report about ticket 1 came while the session was at ticket 2: that is no repair of ticket 1, and splits nothing of 2.
+  const found = count([s], { cards, byPr: { 101: reviewed(17), 102: reviewed(18) } });
+  assert.deepEqual(used(found), { build: [21, 30], review: [4000, 40], repair: [300, 30] });
+  assert.deepEqual(found.tickets.list.map((t) => [t.id, t.fresh, t.repair]), [['c3', 4000, 0], ['c2', 320, 300], ['c1', 1, 0]]);
+  // Twice at building, and one session.
+  assert.deepEqual([row(found, 'build').last.sessions, found.total.last.sessions, found.total.last.fresh, found.tickets.several.fresh], [1, 1, 4321, 0]);
+  assert.deepEqual([found.total.last.unsure, found.total.last.doubt, found.total.last.unsettled], [0, 0, false]);
+});
+
+test('a session that goes back to a ticket after its first report repairs it', () => {
+  const s = inTurn([[...ticket(1), 1], [...ticket(2), 16], [...ticket(1), 20]], [[15, 1], [18, 20], [21, 300]]);
+  const found = count([s], { cards: [card(1), card(2)], byPr: { 101: reviewed(17) } });
+  assert.deepEqual(used(found), { build: [21, 0], repair: [300, 0] });
+  assert.deepEqual(found.tickets.list.map((t) => [t.id, t.fresh, t.repair]), [['c1', 301, 300], ['c2', 20, 0]]);
+});
+
+test('a session that is gone is missing only in the steps of its own parts', () => {
+  const s = inTurn([[...ticket(1), 1], ['designer', 'design', { mark: 'x' }, 16]], [], { gone: true });
+  const found = count([s], { cards: [card(1)] });
+  assert.deepEqual(STEPS.filter((step) => row(found, step).last.gone), ['design', 'build']);
+  assert.deepEqual([row(found, 'design').before.gone, row(found, 'build').before.gone, found.total.last.gone], [0, 1, 1]);
+});
+
+test('tokens from when the board did not see the work count where they are, and it says of whom and why', () => {
+  const cards = [card(1), card(2)];
+  // Made on day 1 and seen at ticket 1 on day 15. The board was off from day 17 up to day 19, when it was at ticket 2.
+  const s = inTurn([[...ticket(1), 15], [...ticket(2), 19, 17]], [[14, 1, 5], [16, 20], [18, 300], [20, 4000], [2, 7]]);
+  const found = count([s, coder(['LS-2'], [[15, 50000]])], { cards });
+  const doubt = (c) => [c.fresh, c.unsure, c.early, c.off, c.doubt];
+  const build = row(found, 'build');
+  assert.deepEqual([doubt(build.last), doubt(build.before)], [[54321, 1, 1, 1, 301], [7, 1, 1, 0, 7]], 'one session, for two reasons');
+  assert.deepEqual([doubt(found.total.last), found.total.last.atLeast], [[54321, 1, 1, 1, 301], false], 'the total is exact');
+  assert.deepEqual([found.total.last.unsettled, found.total.before.unsettled], [false, true]);
+  assert.deepEqual(found.tickets.list.map((t) => [t.id, ...doubt(t)]), [['c2', 54000, 0, 0, 0, 0], ['c1', 321, 1, 1, 1, 301]]);
+  // Only because the board was off.
+  assert.deepEqual(doubt(row(count([inTurn([[...ticket(1), 1], [...ticket(2), 19, 17]], [[18, 3]])], { cards }), 'build').last), [3, 1, 0, 1, 3]);
+  // Only from memory, and nothing at all.
+  const more = (tens) => row(count([inTurn([[...ticket(1), 15]], tens)], { cards }), 'build').last;
+  assert.deepEqual([doubt(more([[14, 0, 9]])), doubt(more([[16, 5]]))], [[0, 1, 1, 0, 0], [5, 0, 0, 0, 0]]);
+  // When it was made is not known: then it can have been there before.
+  assert.equal(row(count([inTurn([[...ticket(1), 15]], [[14, 5]], { createdAt: undefined })], { cards }), 'build').last.early, 1);
+  // What the lead worked on does not matter: it stays whole.
+  const lead = count([inTurn([[...ticket(1), 15]], [[14, 5]], { lead: true })], { cards }).lead.last;
+  assert.deepEqual(doubt(lead), [5, 0, 0, 0, 0]);
+});
+
+test('more than half in doubt is unsettled, and exactly half is not', () => {
+  const of = (early, sure, cards = [card(1)]) => count([inTurn([[...ticket(1), 15]], [[14, early], [16, sure]])], { cards }).total.last.unsettled;
+  assert.deepEqual([of(51, 49), of(50, 50)], [true, false]);
+  assert.equal(of(51, 49, []), false, 'what stands under "other" is not in the total');
+});
+
+test('the step that takes the most is sure only when what is in doubt can not change it', () => {
+  const cards = [card(1)];
+  const plan = (fresh) => session('architect', 'plan', { mark: 'x' }, [[15, fresh]]);
+  // 100 at building, of which 30 can be of another step.
+  const build = inTurn([[...ticket(1), 15]], [[14, 30], [16, 70]]);
+  assert.deepEqual(count([build, plan(39)], { cards }).most, { step: 'build', sure: true });
+  assert.deepEqual(count([build, plan(40)], { cards }).most, { step: 'build', sure: false });
+  // What is in doubt at the second one counts there already, and not twice.
+  const some = inTurn([['architect', 'plan', { mark: 'x' }, 15]], [[14, 30], [16, 50]]);
+  assert.deepEqual(count([coder(['LS-1'], [[15, 100]]), some], { cards }).most, { step: 'build', sure: true });
+  // In doubt under "other": that can be planning too.
+  const other = inTurn([['tester', 'test', { mark: 'x' }, 15]], [[14, 30]]);
+  assert.deepEqual([count([coder(['LS-1'], [[15, 100]]), other, plan(69)], { cards }).most.sure, count([coder(['LS-1'], [[15, 100]]), other, plan(70)], { cards }).most.sure], [true, false]);
+});
+
+test('a ticket in doubt does not stand out and is not compared with, and what is in doubt can be of the others', () => {
+  const cards = [1, 2, 3, 4, 5, 6, 7].map((n) => card(n));
+  const early = (n, fresh, sure = 0) => inTurn([[...ticket(n), 15]], [[14, fresh], [16, sure]]);
+  const five = [1, 2, 3, 4, 5].map((n) => coder([`LS-${n}`], [[15, 10]]));
+  const out = (sessions, finished = cards.map((c) => c.id)) => count(sessions, { cards, finished }).tickets.standsOut?.id;
+  assert.equal(out([...five, early(6, 900)]), undefined);
+  assert.equal(out([...five.slice(1), early(1, 1, 9), coder(['LS-6'], [[15, 900]])], ['c1', 'c2', 'c3', 'c4', 'c5']), undefined, 'four are left to compare with');
+  // The most is in doubt: the next one can still stand out, but 20 more in the middle would be 30, so from 90 on.
+  assert.equal(out([...five, early(6, 20, 900), coder(['LS-7'], [[15, 90]])]), 'c7');
+  assert.equal(out([...five, early(6, 20, 900), coder(['LS-7'], [[15, 89]])]), undefined);
+  // 60 of 100 is repair, and 20 more building would leave it at exactly half.
+  const most = (repair) => count([...five, early(6, 20), coder(['LS-7'], [[15, 100 - repair], [18, repair]])], { cards, byPr: { 107: reviewed(17) }, finished: cards.map((c) => c.id) }).tickets.standsOut.mostRepair;
+  assert.deepEqual([most(60), most(61)], [false, true]);
+});
+
+test('the first days: a file from before the board kept the times counts whole and is in doubt', () => {
+  const { work: [{ role, job, about }], ...rest } = coder(['LS-1'], [[15, 100]]);
+  const found = count([{ ...rest, form: 1, role, job, about }], { cards: [card(1)] });
+  assert.deepEqual([found.total.last.fresh, found.total.last.early, found.total.last.unsettled, found.most.sure], [100, 1, true, false]);
 });

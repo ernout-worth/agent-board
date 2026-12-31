@@ -1,9 +1,10 @@
 // Where the tokens go (AB-129): which step of the process each session worked on, and how many tokens each step and each
 // ticket took per period. Pure: it gets the numbers that src/tokens.mjs keeps, the cards of the board and the review rounds,
 // reads no file and gives numbers, steps and card ids only. New tokens and those from memory are never added up.
-// What the board can't know it says: `gone`, `part` and `split` count the sessions that make a number "at least".
+// What the board can't know it says: `gone`, `part` and `split` count the sessions that make a number "at least", and `unsure`
+// those whose tokens are known while the board did not see what they worked on then (AB-301).
 import { roundsOf } from './rounds.mjs';
-import { keysAtStart } from './session-titles.mjs';
+import { workParts } from './tokens.mjs';
 
 /** The steps, in the order of the process. */
 export const STEPS = ['brief', 'design', 'plan', 'build', 'review', 'repair', 'lookback'];
@@ -55,9 +56,9 @@ export function firstReport(card, byPr = {}) {
   return { at, sure };
 }
 
-/** The tickets of a session: { cards, several, whole }. `whole` is false when it names a ticket that is not on the board. */
+/** The tickets of a session in one of its parts: { cards, several, whole }. `whole` is false when it names a ticket that is not on the board. */
 function ticketsOf({ id, about, job }, cards) {
-  const keys = about?.keys ?? (job === 'design' ? keysAtStart(about?.name ?? '') : []);
+  const keys = job === 'ticket' || job === 'design' ? (about.keys ?? []) : [];
   let found;
   if (keys.length) found = cards.filter((c) => keys.includes(c.key));
   else if (about?.pr) found = cards.filter((c) => prsOf(c).includes(about.pr));
@@ -68,7 +69,7 @@ function ticketsOf({ id, about, job }, cards) {
 }
 
 /**
- * Where the tokens of a session belong, as { parts: [{ step, from, to }], sure }. `step` is one of STEPS, 'lead' or 'other'.
+ * Where the tokens of one work of a session belong (the session with the `role`, `job` and `about` of that work), as { parts: [{ step, from, to }], sure }. `step` is one of STEPS, 'lead' or 'other'.
  * A coder builds until the first report and repairs after it. With tickets in pull requests of their own nobody can tell
  * which one it worked on between the first report about one and the first about the last: that is 'other'.
  */
@@ -85,13 +86,21 @@ export function partsOf(session, cards, byPr = {}) {
   return { parts: parts.filter((p) => p.from < p.to), sure: firsts.every((f) => f.sure) };
 }
 
-const cell = () => ({ fresh: 0, memory: 0, sessions: new Set(), gone: new Set(), part: new Set(), split: new Set() });
+/** What a session worked on after each other, as `workParts` gives it, each with why it is not sure: 'early', 'off' or null. The lead is one whole. */
+function worksOf(s) {
+  if (s.lead) return [{ from: ALWAYS[0], to: ALWAYS[1], doubt: null }];
+  // Not known when it was made: then it can have been there long before the board saw its work.
+  return workParts(s, time(s.createdAt) ?? 0).map((w) => ({ ...w, doubt: w.sure ? null : w.from === ALWAYS[0] ? 'early' : 'off' }));
+}
+
+const cell = () => ({ fresh: 0, memory: 0, doubt: 0, sessions: new Set(), gone: new Set(), part: new Set(), split: new Set(), early: new Set(), off: new Set() });
 const cells = () => ({ last: cell(), before: cell() });
 
 /** A cell as numbers. `measured` is false when nothing was counted and something is missing: then it is no 0. */
-function said({ fresh, memory, sessions, gone, part, split }, splitCounts = false) {
+function said({ fresh, memory, doubt, sessions, gone, part, split, early, off }, splitCounts = false) {
   const atLeast = gone.size + part.size > 0 || (splitCounts && split.size > 0);
-  return { fresh, memory, sessions: sessions.size, gone: gone.size, part: part.size, split: split.size, atLeast, measured: fresh + memory > 0 || !atLeast };
+  const unsure = { unsure: new Set([...early, ...off]).size, early: early.size, off: off.size, doubt };
+  return { fresh, memory, sessions: sessions.size, gone: gone.size, part: part.size, split: split.size, ...unsure, atLeast, measured: fresh + memory > 0 || !atLeast };
 }
 
 const middle = (numbers) => {
@@ -100,19 +109,24 @@ const middle = (numbers) => {
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 };
 
-/** The ticket that took far more than the others, or null. `rows` are the tickets of the last period, the most first. */
-function standsOut(rows, finished, cards, byPr) {
-  const [top] = rows;
+/**
+ * The ticket that took far more than the others, or null. `rows` are the tickets of the last period, the most first, and
+ * `doubt` the new tokens of that period that can be of another ticket than where they count.
+ */
+function standsOut(rows, finished, cards, byPr, doubt) {
+  const known = rows.filter((r) => !r.unsure);
+  const [top] = known;
   // One that took nothing here, or of which something is missing, would make the middle one too low.
-  const compare = rows.filter((r) => finished.has(r.id) && !r.atLeast);
-  if (!top || compare.length < ENOUGH || top.fresh < TIMES * middle(compare.map((r) => r.fresh))) return null;
+  const compare = known.filter((r) => finished.has(r.id) && !r.atLeast);
+  // With all that is in doubt the middle one can be that much higher, and not more.
+  if (!top || compare.length < ENOUGH || top.fresh < TIMES * (middle(compare.map((r) => r.fresh)) + doubt)) return null;
   const found = prsOf(cards.find((c) => c.id === top.id)).map((pr) => roundsOf(pr, byPr));
   return {
     id: top.id,
     fresh: top.fresh,
     repair: top.repair,
-    // Of a ticket with something missing nobody knows what more than half is.
-    mostRepair: !top.atLeast && top.repair > top.fresh / 2,
+    // Of a ticket with something missing nobody knows what more than half is. What is in doubt can be its building.
+    mostRepair: !top.atLeast && top.repair > (top.fresh + doubt) / 2,
     rounds: found.reduce((n, r) => n + r.rounds, 0),
     roundsAtLeast: found.some((r) => r.atLeast),
   };
@@ -124,10 +138,13 @@ function standsOut(rows, finished, cards, byPr) {
  * `periodsAt` gives them, `counting` whether the first count is still going on.
  *
  * Gives { counting, steps: [{ step, last, before }], total, lead, other: { last, before }, most, tickets }. Each last and before is
- * { fresh, memory, sessions, gone, part, split, atLeast, measured }: `gone` sessions were never counted, of `part` something is
- * missing, and of `split` a part of the building may have been repair. A total has no `memory`. The brief has `inLead` when no session of its own wrote one.
- * `most` is { step, sure } or null: not `sure` when another step can have taken more. `tickets` is { list: [{ id, fresh, memory, repair, atLeast }], several, atLeast,
- * standsOut }, all of the last period.
+ * { fresh, memory, sessions, gone, part, split, unsure, early, off, doubt, atLeast, measured }: `gone` sessions were never counted,
+ * of `part` something is missing, and of `split` a part of the building may have been repair. Of `unsure` sessions tokens count here
+ * that can be of other work: `early` from before the board first saw what it worked on, `off` from while the board was off before it
+ * changed; one session can be both. `doubt` is how many new tokens that are. A total has no `memory`, and has `unsettled` when more
+ * than half of it is in doubt: say that once then, not at every row. The brief has `inLead` when no session of its own wrote one.
+ * `most` is { step, sure } or null: not `sure` when another step can have taken more. `tickets` is { list: [{ id, fresh, memory,
+ * repair, atLeast, unsure, early, off, doubt }], several, atLeast, standsOut }, all of the last period.
  */
 export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods, counting = false }) {
   const rows = Object.fromEntries([...STEPS, 'lead', 'other'].map((step) => [step, cells()]));
@@ -136,40 +153,47 @@ export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods,
   const several = cell();
 
   for (const s of sessions) {
-    const { parts, sure } = partsOf(s, cards, byPr);
     const tens = Object.entries(s.tens ?? {}).map(([at, [fresh, memory]]) => ({ at: Date.parse(at), fresh, memory }));
     const missing = s.gone ? 'gone' : s.missing || s.unread || s.broken ? 'part' : null;
     // When it can have used what is missing. Not known: at any time.
     const [born, died] = [time(s.createdAt) ?? 0, time(s.lastActivityAt) || Infinity];
-    const own = s.lead ? { cards: [] } : ticketsOf(s, cards);
 
-    for (const { step, from, to } of parts) {
-      for (const name of PERIODS) {
-        const [start, end] = [Math.max(from, periods[name].from), Math.min(to, periods[name].to)];
-        if (start >= end) continue;
-        // Ten minutes count whole where they begin, so a step or a day is right to ten minutes.
-        const used = tens.filter((t) => t.at >= start && t.at < end);
-        const fresh = used.reduce((n, t) => n + t.fresh, 0);
-        const memory = used.reduce((n, t) => n + t.memory, 0);
-        const lost = missing && born < end && died >= start ? missing : null;
-        const into = [rows[step][name]];
-        if (STEPS.includes(step)) into.push(total[name]);
-        let ticket = null;
-        if (name === 'last' && own.several) into.push(several);
-        else if (name === 'last' && own.cards.length) {
-          const { id } = own.cards[0];
-          if (!tickets.has(id)) tickets.set(id, { all: cell(), repair: 0 });
-          ticket = tickets.get(id);
-          into.push(ticket.all);
+    for (const work of worksOf(s)) {
+      const doing = { ...s, role: work.role, job: work.job, about: work.about };
+      const { parts, sure } = partsOf(doing, cards, byPr);
+      const own = s.lead ? { cards: [] } : ticketsOf(doing, cards);
+      for (const { step, from, to } of parts) {
+        for (const name of PERIODS) {
+          const [start, end] = [Math.max(from, work.from, periods[name].from), Math.min(to, work.to, periods[name].to)];
+          if (start >= end) continue;
+          // Ten minutes count whole where they begin, so a step or a day is right to ten minutes.
+          const used = tens.filter((t) => t.at >= start && t.at < end);
+          const fresh = used.reduce((n, t) => n + t.fresh, 0);
+          const memory = used.reduce((n, t) => n + t.memory, 0);
+          const lost = missing && born < end && died >= start ? missing : null;
+          const into = [rows[step][name]];
+          if (STEPS.includes(step)) into.push(total[name]);
+          let ticket = null;
+          if (name === 'last' && own.several) into.push(several);
+          else if (name === 'last' && own.cards.length) {
+            const { id } = own.cards[0];
+            if (!tickets.has(id)) tickets.set(id, { all: cell(), repair: 0 });
+            ticket = tickets.get(id);
+            into.push(ticket.all);
+          }
+          for (const c of into) {
+            c.fresh += fresh;
+            c.memory += memory;
+            if (fresh + memory > 0) c.sessions.add(s.id);
+            if (lost) c[lost].add(s.id);
+            if (work.doubt && fresh + memory > 0) {
+              c.doubt += fresh;
+              c[work.doubt].add(s.id);
+            }
+          }
+          if (ticket && step === 'repair') ticket.repair += fresh;
+          if (!sure && step === 'build' && fresh + memory > 0) for (const c of [rows.build[name], rows.repair[name]]) c.split.add(s.id);
         }
-        for (const c of into) {
-          c.fresh += fresh;
-          c.memory += memory;
-          if (fresh + memory > 0) c.sessions.add(s.id);
-          if (lost) c[lost].add(s.id);
-        }
-        if (ticket && step === 'repair') ticket.repair += fresh;
-        if (!sure && step === 'build' && fresh + memory > 0) for (const c of [rows.build[name], rows.repair[name]]) c.split.add(s.id);
       }
     }
   }
@@ -182,20 +206,22 @@ export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods,
   });
   const [first, second] = [...steps].sort((a, b) => b.last.fresh - a.last.fresh);
   const all = [...tickets].map(([id, t]) => {
-    const { fresh, memory, atLeast } = said(t.all);
-    return { id, fresh, memory, repair: t.repair, atLeast };
+    const { fresh, memory, atLeast, unsure, early, off, doubt } = said(t.all);
+    return { id, fresh, memory, repair: t.repair, atLeast, unsure, early, off, doubt };
   });
+  // What is in doubt can be of any step or ticket, also what stands under "other".
+  const doubt = total.last.doubt + rows.other.last.doubt;
   const most = all.filter((r) => r.fresh > 0).sort((a, b) => b.fresh - a.fresh);
   return {
     counting,
     steps,
     total: both(total, (c) => {
       const { memory, ...rest } = said(c);
-      return rest;
+      return { ...rest, unsettled: c.doubt > c.fresh / 2 };
     }),
     lead: both(rows.lead),
     other: both(rows.other),
-    most: first.last.fresh > second.last.fresh ? { step: first.step, sure: steps.every((r) => r === first || !r.last.atLeast) } : null,
-    tickets: { list: most.slice(0, MOST), several: said(several), atLeast: all.some((r) => r.atLeast), standsOut: standsOut(most, new Set(finished), cards, byPr) },
+    most: first.last.fresh > second.last.fresh ? { step: first.step, sure: steps.every((r) => r === first || (!r.last.atLeast && first.last.fresh - first.last.doubt > r.last.fresh - r.last.doubt + doubt)) } : null,
+    tickets: { list: most.slice(0, MOST), several: said(several), atLeast: all.some((r) => r.atLeast), standsOut: standsOut(most, new Set(finished), cards, byPr, doubt) },
   };
 }
