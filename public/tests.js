@@ -33,11 +33,11 @@ function findingHtml(f, id, folds, project) {
   const line = (x, more = '') => (x ? `<span class="line${more}">${esc(x)}</span>` : '');
   // A sure bug stands on Input until it is solved or you drop it.
   const gone = f.dropped !== undefined;
-  const onInput = f.kind === 'bug' && f.sure && !f.resolved && !gone && f.title;
+  const onInput = f.kind === 'bug' && f.sure && !f.resolved && !gone && !f.ticket && f.title;
   const link = f.input && `<p><a href="${esc(href({ project, view: 'feedback', item: f.input }))}">Open it on Input</a></p>`;
   return `<li><details class="finding" ${fold(folds, id)}>
-    <summary id="${esc(id.replaceAll('/', '-'))}">${kindHtml(f)}${onInput ? ' <span class="tag">On Input</span>' : ''}${gone ? ' <span class="tag">Dropped</span>' : ''} <span>${esc(f.title ?? 'A point without a title')}</span>${f.resolved ? ' <span class="tag">Resolved</span>' : ''}${line(f.plain)}${line(f.why, ' muted')}${line(f.dropped && `Dropped: ${f.dropped}`, ' muted')}</summary>
-    ${link || ''}
+    <summary id="${esc(id.replaceAll('/', '-'))}">${kindHtml(f)}${onInput ? ' <span class="tag">On Input</span>' : ''}${gone ? ' <span class="tag">Dropped</span>' : ''}${f.ticket ? ` <span class="tag">Ticket #${f.ticket.number}</span>` : ''} <span>${esc(f.title ?? 'A point without a title')}</span>${f.resolved ? ' <span class="tag">Resolved</span>' : ''}${line(f.plain)}${line(f.why, ' muted')}${line(f.dropped && `Dropped: ${f.dropped}`, ' muted')}</summary>
+    ${link || ''}${f.ticket?.url ? `<p><a href="${esc(f.ticket.url)}" target="_blank" rel="noopener noreferrer">Open ticket #${f.ticket.number} on GitHub</a></p>` : ''}
     ${part('Steps', f.steps.length ? `<ol>${f.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '')}
     ${part('Should have happened', text(f.expected))}${part('Happened', text(f.seen))}${part('Source', text(f.source))}
     ${f.width ? `<p class="muted">${f.width} wide</p>` : ''}
