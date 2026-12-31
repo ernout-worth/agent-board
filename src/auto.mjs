@@ -330,7 +330,9 @@ export async function saveStuck(root, id, stuck) {
 const mergeName = /^(\d+)-([0-9a-f]{40})\.json$/;
 const mergeFile = (root, id, { pr, headSha }) => join(dirOf(root, id), `${Number(pr)}-${headSha}.json`);
 const RESULTS = ['merging', 'merged', 'refused', 'interrupted'];
-const isMerge = (m) => RESULTS.includes(m?.result) && !Number.isNaN(Date.parse(m.at));
+const isMerge = (m) => RESULTS.includes(m?.result) && !Number.isNaN(Date.parse(m.at))
+  // A file from before AB-258 has no tickets.
+  && (m.tickets === undefined || (Array.isArray(m.tickets) && m.tickets.every((t) => typeof t === 'object' && t !== null)));
 
 /**
  * What the board tried to merge by itself, by pull request, oldest first: { pr, headSha, ticket, at, result, doneAt, reason }.
@@ -387,6 +389,8 @@ export function remember(saved, said) {
       tickets[n] = t?.oldLine && t.sensitive === 'no' ? { large: t.largeWhy } : { sensitive: t?.sensitiveWhy ?? '' };
     }
   } else for (const [n, t] of Object.entries(saved)) tickets[n] = { ...t };
+  // A reason written down before is replaced below: the words in it are noted first.
+  for (const t of Object.values(tickets)) if (namesMergingRules(t.sensitive) || namesMergingRules(t.large)) t.rules = true;
   for (const [n, t] of now) {
     if (t.sensitive === 'yes') tickets[n] = { ...tickets[n], sensitive: t.sensitiveWhy };
     if (t.large) tickets[n] = { ...tickets[n], large: t.largeWhy };

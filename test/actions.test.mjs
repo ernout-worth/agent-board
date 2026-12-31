@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import { test } from 'node:test';
-import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges, autoMergeBlocks, mergeRecord } from '../src/actions.mjs';
+import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges, autoMergeBlocks, mergeRecord, MERGING_FILES } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { mergeArgs } from '../src/github.mjs';
 import { issue, pull, session } from './demo.mjs';
@@ -177,6 +178,8 @@ test('a change to the rules for merging waits for the user in both positions', (
   const bundle = [card(), ticket(2, { body })];
   const cases = [
     [card({ body })], [card({ body: '- **Large:** yes: the *Rules for merging*' })], [card({ body: '**Sensitive:** yes, sign-in\n**Sensitive:** yes, rules for merging' })],
+    [card({ body: '**Sensitive:** yes, it is about the rules for\nmerging.' })], [card({ body: '**Sensitive:** yes, sign-in.\nIt also changes the\n- rules for merging' })],
+    [card({ body: '**Sensitive:**\nyes, the rules for merging' })], [card({ body: '**Sensitive:** no. It does change the rules for merging' })],
     [card({ sensitiveWhy: 'the rules for merging' })], [card({ largeWhy: 'the rules for merging' })], [card(), { rulesSeen: [1] }], [bundle[0], { cards: bundle }],
     [card({}, { files: ['docs/CODEOWNERS'] })], [card({}, { files: ['codeowners'] })],
     ...['src/actions.mjs', './src/auto.mjs', 'src/found-reports.mjs', 'team/rules.md'].map((f) => [card({}, { files: [f] }), { own: true }]),
@@ -184,7 +187,7 @@ test('a change to the rules for merging waits for the user in both positions', (
   for (const [c, over = {}] of cases) {
     for (const position of ['ordinary', 'all']) assert.equal(autoMergeBlocks(c, { ...given, cards: [c], ...over, position }).find((b) => b.id === 'rules')?.text, MINE, JSON.stringify([c.body, c.pr.files, over]));
   }
-  for (const c of [card({ body: '**Sensitive:** no, the rules for merging stay' }), card({ body: 'About the rules for merging.\n<!--\nSensitive: yes, rules for merging\n-->' }), card({}, { files: ['src/actions.mjs', 'src/auto.mjs'] })]) {
+  for (const c of [card({ body: '**Sensitive:** yes, sign-in\n\nAbout the rules for merging.' }), card({ body: '**Sensitive:** no\n**Depends on:** the rules for merging' }), card({ body: '**Sensitive:** no\n## The rules for merging' }), card({ body: 'About the rules for merging.\n<!--\nSensitive: yes, rules for merging\n-->' }), card({}, { files: ['src/actions.mjs', 'src/auto.mjs'] })]) {
     assert.ok(!ids(c).includes('rules'), JSON.stringify([c.body, c.pr.files]));
   }
   // Not knowing whether the folder is the board's own, or what was remembered, holds.
@@ -192,6 +195,10 @@ test('a change to the rules for merging waits for the user in both positions', (
   assert.ok(ids(card(), { rulesSeen: undefined }).includes('unread'));
   // Without a position nothing of this is looked at: the board of today.
   assert.ok(!ids(card({ body }, { files: ['CODEOWNERS'] }), { position: undefined }).includes('rules'));
+});
+
+test('every file on the list of those that decide about merging exists', async () => {
+  for (const file of MERGING_FILES) await access(new URL(`../${file}`, import.meta.url));
 });
 
 test('on the widest position a sensitive ticket waits for its security report where there is a specialist', () => {

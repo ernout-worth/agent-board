@@ -106,18 +106,28 @@ const isUnder = (path, folder) => folder === '' || path === folder || path.start
 /** Whether a reason has the words that keep a ticket for the user (AB-258), however they are written down. */
 export const namesMergingRules = (why) => /rules\s+for\s+merging/i.test(String(why ?? '').replace(/[*_`]/g, ''));
 
-/** Whether a line "Sensitive" or "Large" of a ticket has those words, unless it says no. All lines count, not only the first reason. */
-export const bodyNamesMergingRules = (body) => String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r\n|\r|\n/).some((line) => {
-  const plain = line.replace(/<\/?\w+>|[*_`>]/g, '').trim();
-  const said = /^(?:[-+#]+ +|\d+[.)] +|\[.\] +)*(?:sensitive|large)\s*:\s*(.*)$/i.exec(plain);
-  return Boolean(said) && !/^no *(?:[.,;(]|$)/i.test(said[1]) && namesMergingRules(said[1]);
-});
+/**
+ * Whether a line "Sensitive" or "Large" of a ticket has those words. All lines count, not only the first reason, and a line runs on
+ * until an empty line, a heading or the next field, as GitHub shows it. Also after "no": the two can't be told apart, so it holds.
+ */
+export const bodyNamesMergingRules = (body) => {
+  const lines = String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r\n|\r|\n/);
+  const plain = (line) => line.replace(/<\/?\w+>|[*_`>]/g, '').trim();
+  const ends = (line) => !plain(line) || /^ *#/.test(line) || /^[A-Z][\w-]*(?: [\w-]+){0,3} *:/.test(plain(line));
+  return lines.some((line, i) => {
+    const said = /^(?:[-+#]+ +|\d+[.)] +|\[.\] +)*(?:sensitive|large)\s*:\s*(.*)$/i.exec(plain(line));
+    if (!said) return false;
+    const more = [];
+    for (let j = i + 1; j < lines.length && !ends(lines[j]); j++) more.push(plain(lines[j]));
+    return namesMergingRules([said[1], ...more].join(' '));
+  });
+};
 
 /**
  * The files of the board itself that decide about merging (AB-258). A change to one waits for the user, in the board's own
  * project. Files that nearly every ticket changes are not on it: there the ticket says it.
  */
-const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-reports.mjs', 'team/rules.md'];
+export const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-reports.mjs', 'team/rules.md'];
 
 /**
  * Why the board doesn't merge this pull request by itself: [{ id, text }]. Empty means it may (D76). Pure: everything it goes by is given.

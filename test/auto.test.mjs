@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 import { boardViewHtml } from '../public/board-view.js';
 import { overviewHtml } from '../public/overview.js';
 import { sinceText } from '../public/shared.js';
-import { BUILT, CHANGED_OUTSIDE, createSwitches, readSensitive, readSwitches, remember } from '../src/auto.mjs';
+import { BUILT, CHANGED_OUTSIDE, createSwitches, readMerges, readSensitive, readSwitches, remember } from '../src/auto.mjs';
 import { ticketSays } from '../src/board.mjs';
 import { waitingPart } from '../src/overview.mjs';
 import { statusText } from '../src/team.mjs';
@@ -655,8 +655,24 @@ test('the memory keeps for good that a reason once named the rules for merging',
   assert.deepEqual(remember({}, said('**Large:** yes, the rules for merging and 20 files'))[7], { large: 'the rules for merging and 20 files', rules: true });
   assert.equal(remember({}, [[7, { ...ticketSays({ body: '' }), rules: true }]])[7].rules, true);
   assert.equal(remember({}, said('**Sensitive:** yes, sign-in'))[7].rules, undefined);
-  assert.equal(remember({}, said('**Sensitive:** no, it leaves the rules for merging alone'))[7], undefined);
+  // Words that came later count as much as words that are gone.
+  assert.equal(remember(remember({}, said('**Sensitive:** yes, sign-in')), said('**Sensitive:** yes, the rules for merging'))[7].rules, true);
+  // Written down before AB-258: the reason has the words and there is no flag yet.
+  for (const field of ['sensitive', 'large']) {
+    const older = { 7: { [field]: 'the rules for merging' } };
+    for (const body of ['**Sensitive:** yes, sign-in\n**Large:** yes, 20 files', '**Sensitive:** no', '']) assert.equal(remember(older, said(body))[7].rules, true, `${field}: ${body}`);
+    assert.equal(remember(older, [])[7].rules, true);
+  }
 });
+
+test('a try to merge with tickets that are no list of tickets is a file the board cannot read', () => inFolder(async (root) => {
+  await mkdir(dirOf(root), { recursive: true });
+  const sha = (n) => String(n).repeat(40);
+  const kinds = { 1: undefined, 2: [{ number: 1 }], 3: {}, 4: 'x', 5: [null] };
+  for (const [pr, tickets] of Object.entries(kinds)) await writeFile(join(dirOf(root), `${pr}-${sha(pr)}.json`), JSON.stringify({ pr: Number(pr), headSha: sha(pr), at: AT, result: 'merged', tickets }));
+  const { merges, broken } = await readMerges(root, 'shop');
+  assert.deepEqual([Object.keys(merges), [...broken].sort()], [['1', '2'], [3, 4, 5]]);
+}));
 
 test('a memory with the rules for merging can be read again', () => inFolder(async (root) => {
   await mkdir(dirOf(root), { recursive: true });
