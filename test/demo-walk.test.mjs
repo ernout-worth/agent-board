@@ -125,7 +125,7 @@ const PARTS = {
   changes: ['demo', (d, p) => has(p.adr, 'New 6 days ago', 'Changed 3 days ago', 'data-docs-changed="1"') && has(p.specs, 'Changed 3 days ago')],
   prototype: ['demo', (d, p) => has(p.tabs, '>Prototype</a>')],
   prototypeView: ['demo', (d, p) => has(p.home, 'href="#/demo/prototype"><strong>Prototype</strong>', '2 of 12 stories built') && has(p.prototype, '2 of 12 stories built', 'Put a product in the cart', 'data-copy="npm start --prefix prototype"')],
-  team: ['demo', (d, p) => has(p.team, 'Role not known', 'Work not known', 'Several things at once', '4 agents at work</strong>, 2 wait for you, 5 are quiet')],
+  team: ['demo', (d, p) => has(p.team, 'Role not known', 'Work not known', 'Several things at once', '4 agents at work</strong>, 1 waits to test, 2 wait for you, 4 are quiet', '1 run going on, 2 waiting on this computer')],
   releases: ['demo', (d, p) => has(p.home.split('</header>')[0], 'class="home-release"', 'Latest build on') && has(p.releases, 'class="env"', 'class="hist-rows"')],
   tests: ['demo', (d, p) => has(p.tests, 'What the tester saw', 'A holiday on a Monday can still be picked', 'How Demo is tested')],
   setup: ['demo', (d, p) => has(p.home, 'data-fold-id="home/setup"', `Set up: ${d.setup.count.there} of ${d.setup.count.of}`, 'Not set up: Language')],

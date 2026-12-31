@@ -781,6 +781,16 @@ export function demoProject() {
     if (id === library.project.id) return [old('plan-library', sessionTitle('plan', 'Library'), 3)];
     return id === planner.project.id ? [old('map-planner', sessionTitle('map', 'Week Planner'), 26)] : [];
   };
+  const demoQueue = (paused) => {
+    const at = (n) => new Date(Date.now() - n * 60e3).toISOString();
+    const run = (name, project, ticket, session, over) => ({ name: `${name}.json`, project, ticket, session, light: false, same: name, ...over });
+    const runs = [
+      run('one', SHOP.id, 'DEMO-5', 'local_demo5', { state: 'goes', askedAt: at(9), since: at(6) }),
+      run('two', quiet.project.id, 'GH-2', 'local_seeds', { state: 'waits', askedAt: at(5) }),
+      run('three', SHOP.id, 'DEMO-18', 'local_demo18', { state: 'waits', askedAt: at(4) }),
+    ];
+    return { runs: runs.filter((r) => r.project !== paused), unread: [], names: { [SHOP.id]: SHOP.name, [quiet.project.id]: quiet.project.name }, max: 1, busy: 0, processors: 8 };
+  };
   const demo = {
     project: SHOP,
     quiet,
@@ -798,7 +808,12 @@ export function demoProject() {
     switchedOn: { [quiet.project.id]: 'fix' },
     // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
     // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
-    teamSessions: (id, pause) => demoTeam(id, pause),
+    // With them the queue of the heavy test runs (AB-303): one that goes on and two that wait, over two projects. A
+    // project on pause has none.
+    teamOf: (id, pause) => {
+      const testQueue = demoQueue(pause?.paused ? id : null);
+      return { teamSessions: demoTeam(id, pause), testRuns: testQueue.runs.filter((r) => r.project === id), testQueue };
+    },
     // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
     // and Greenhouse; at the other projects nobody is at work. After Play (AB-267) the line is on its way for 20 seconds,
     // then says the lead is busy where agents work, until 40 seconds, then what to paste. The demo plays the lead 70 seconds
