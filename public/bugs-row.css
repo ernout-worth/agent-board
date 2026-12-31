@@ -1,0 +1,2 @@
+/* The row "Bugs found" on Team (AB-131). Every rule stays inside .tm-days, so nothing here reaches another screen. */
+.tm-days .tm-bugs { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .3rem; }

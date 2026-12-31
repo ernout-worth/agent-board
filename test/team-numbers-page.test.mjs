@@ -132,3 +132,11 @@ test('after a start, while GitHub is being read, the page says until when the nu
   assert.match(said, /These numbers run until today 14:30\. The board is reading GitHub now\./);
   assert.doesNotMatch(said, /can’t be read/);
 });
+
+test('the bugs found after merging stand between the repair rounds and the findings, also in 14 days without a finished ticket', () => {
+  const bugs = { state: 'counted', app: 'yes', you: false, tester: false, unreadReports: false, unreadDropped: false, last: { list: [], testReports: 0, atLeast: false }, before: { list: [], testReports: 0, atLeast: false } };
+  const html = page({ numbers: numbers({ bugs }) });
+  assert.ok(html.indexOf('id="team-rounds"') < html.indexOf('id="team-bugs"') && html.indexOf('id="team-bugs"') < html.indexOf('id="team-findings"'));
+  assert.match(words(page({ numbers: numbers({ bugs, finished: { last: 0, before: 4 } }) })), /What goes wrong Bugs found None reported\./);
+  assert.match(NUMBERS_COUNTED, /A bug nobody reported is not here\./);
+});
