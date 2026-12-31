@@ -13,6 +13,11 @@ const HEADS = {
     text: () => 'Whether it works: what the tester saw when walking through the screens, as you would. The board only reads the report. It starts no test.',
     source: 'Source: the tester’s reports on this computer and docs/testing.md.',
   },
+  team: {
+    title: 'Team',
+    text: (name) => `Which agents work on ${name} now, in which role and on what. It says how the work runs, and is no score for a person or an agent.`,
+    source: 'Source: the names, branches and times of the sessions of Claude on this computer.',
+  },
   // The screen Input keeps the id and the address of the tab Feedback.
   feedback: {
     title: 'Input',

@@ -209,7 +209,17 @@ test('what is kept of a session is what its form says: change SESSIONS_FORM when
   const { form, files } = JSON.parse(await readFile(f.kept, 'utf8'));
   const { work, ...session } = Object.values(files)[0].session;
   const names = (x) => Object.keys(x).sort().join(' ');
-  assert.deepEqual([form, names(session), names(work)], [1, 'branch createdAt cwd effort id isArchived lastActivityAt link model originCwd spawnedBy title waitsFor', 'branches cwd originCwd turnEdgeAt userAt']);
+  assert.deepEqual([form, names(session), names(work)], [2, 'branch createdAt cwd effort id isArchived lastActivityAt link model originCwd spawnedBy title waitsFor', 'branches cwd lastTurn originCwd transcript turnEdgeAt turnOpenAt userAt']);
+});
+
+test('what an older board kept, from before the tab Team, is read again: it does not say who is in a turn', async (t) => {
+  const f = await folder(t);
+  await f.session('a', { turnOpenAt: 1234 });
+  await f.read(f.start(), 'a');
+  const kept = JSON.parse(await readFile(f.kept, 'utf8'));
+  delete Object.values(kept.files)[0].session.work.turnOpenAt;
+  await writeFile(f.kept, JSON.stringify({ ...kept, form: 1 }));
+  assert.equal((await f.read(f.start(), 'a')).all[0].work.turnOpenAt, 1234);
 });
 
 test('two that ask at once read a file once, and what is kept is written at most once a minute', async (t) => {
