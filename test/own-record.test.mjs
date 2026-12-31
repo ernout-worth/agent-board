@@ -243,6 +243,18 @@ test('a narrower choice takes the record away before it writes the file', readOn
   }
 }));
 
+test('when the board cannot save that it turned them off, it keeps saying that it cannot tell', readOnly, () => inFolder(async (root) => {
+  await bothOn(root);
+  await rm(await recordOf(root));
+  await chmod(dirOf(root), 0o500);
+  try {
+    const switches = start(root);
+    for (let n = 0; n < 2; n++) assert.deepEqual(shown(await switches.look('shop')), { ...OFF_AND_ASKS, notice: `${CANT_TELL} The board could not save that (EACCES).` });
+  } finally {
+    await chmod(dirOf(root), 0o700);
+  }
+}));
+
 /* ---------- not in the user's folder ---------- */
 
 test('no test reads or writes the record in the user’s own folder, and the demo writes none at all', () => inFolder(async (root) => {
