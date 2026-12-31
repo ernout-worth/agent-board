@@ -10,8 +10,8 @@ const now = new Date(2026, 11, 28, 15, 30).getTime();
 const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,:])/g, '$1').trim();
 const card = (id) => ({ id: String(id), number: id, key: `LS-${id}`, name: `Ticket ${id}` });
 const period = (from, to) => ({ from: new Date(2026, from[0], from[1]).getTime(), to: new Date(2026, to[0], to[1]).getTime() });
-const none = { tickets: 0, of: 0, atLeast: false, list: [] };
-const nothing = { points: 0, tickets: 0, of: 0, noReport: 0, list: [] };
+const none = { tickets: 0, of: 0, unreviewed: 0, atLeast: false, list: [] };
+const nothing = { points: 0, tickets: 0, of: 0, noReport: 0, unread: 0, shared: false, list: [] };
 const numbers = (more = {}) => ({
   periods: { last: period([11, 15], [11, 29]), before: period([10, 30], [11, 15]) },
   any: true,
@@ -50,6 +50,27 @@ test('the findings have their two sentences, the table per kind for both periods
   assert.match(text, /Comes back the most: Test missing, in 6 tickets\./);
   assert.match(text, /Kind Last 14 days Before Test missing 9 in 6 tickets none No kind 1 in 1 ticket 2 in 1 ticket/);
   assert.doesNotMatch(words(page({ numbers: numbers({ comesBack: null }) })), /Comes back the most/);
+  assert.doesNotMatch(text, /add up to more/);
+  const { findings } = numbers();
+  assert.match(words(page({ numbers: numbers({ findings: { ...findings, last: { ...findings.last, shared: true } } }) })), /So the tickets can add up to more than the total\./);
+});
+
+test('the line of the tickets after the fifth keeps "at least", and no review is not "no round"', () => {
+  const list = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: String(n), rounds: 1, atLeast: true }));
+  const many = words(page({ numbers: numbers({ rounds: { last: { tickets: 7, of: 7, unreviewed: 2, atLeast: false, list }, before: { ...none, unreviewed: 4 } } }) }));
+  assert.match(many, /And 2 tickets with at least 1 round: LS-6 · LS-7/);
+  assert.match(many, /2 tickets had no review and are not counted\. Before: no ticket had a review\./);
+  const blind = words(page({ numbers: numbers({ rounds: { last: { ...none, unreviewed: 9 }, before: none } }) }));
+  assert.match(blind, /No finished ticket had a review, so the board can’t tell\./);
+  assert.doesNotMatch(blind, /No ticket went back/);
+});
+
+test('a period before with an empty report is not one without reports, and an unread report is said', () => {
+  const { findings } = numbers();
+  const say = (last, before) => words(page({ numbers: numbers({ findings: { last: { ...findings.last, ...last }, before: { ...nothing, ...before } } }) }));
+  assert.match(say({}, { of: 1, noReport: 1 }), /Before: no finding in 1 ticket with a report\./);
+  assert.match(say({ unread: 1 }, {}), /1 ticket has a report the board can’t read and is not counted\./);
+  assert.match(say({ of: 0, noReport: 0, unread: 2 }, { unread: 1 }), /There is nothing the board can count\. 2 tickets have a report the board can’t read and are not counted\. Before: there is nothing the board can count\. Before, 1 ticket had/);
 });
 
 test('findings and rounds are never coloured or marked', () => {

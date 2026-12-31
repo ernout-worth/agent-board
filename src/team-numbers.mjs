@@ -6,7 +6,7 @@ import { findingsOf, kindOf, NO_KIND } from './review-stats.mjs';
 import { roundsOf } from './rounds.mjs';
 import { KIND_KEYS } from '../public/kinds.js';
 
-/** A kind is named as the one that comes back the most from this many tickets on. */
+/** A kind is named as the one that comes back the most from this many tickets and this many pull requests on: one shared one is once. */
 export const COMES_BACK = 2;
 
 /** Only a merged pull request has a time of merge. */
@@ -27,28 +27,39 @@ export function finishedTickets(cards) {
 /** The most first; with the same number the ticket that was merged last. */
 const most = (list, key) => [...list].sort((a, b) => b[key] - a[key] || b.mergedAt - a.mergedAt).map(({ mergedAt, ...row }) => row);
 
-function roundsIn(tickets, byPr) {
-  const rows = tickets.map((t) => {
-    const all = t.prs.map((pr) => roundsOf(pr, byPr));
-    return { id: t.id, mergedAt: t.mergedAt, rounds: all.reduce((n, r) => n + r.rounds, 0), atLeast: all.some((r) => r.atLeast) };
+/** `of` are the tickets the board knows a review or a round of; `unreviewed` the others, which say nothing about rounds. */
+function roundsIn(tickets, byPr, reviewed, unreadable) {
+  const all = tickets.map((t) => {
+    const found = t.prs.map((pr) => roundsOf(pr, byPr));
+    // A report that can't be read may hold a round that nothing else shows.
+    const atLeast = found.some((r) => r.atLeast) || t.prs.some((pr) => unreadable.has(pr));
+    return { id: t.id, mergedAt: t.mergedAt, rounds: found.reduce((n, r) => n + r.rounds, 0), atLeast, seen: atLeast || t.prs.some(reviewed) };
   });
+  const rows = all.filter((r) => r.rounds > 0 || r.seen).map(({ seen, ...row }) => row);
   const list = most(rows.filter((r) => r.rounds > 0), 'rounds');
   // A ticket that may have had a round that nothing shows makes the total "at least" too.
-  return { tickets: list.length, of: tickets.length, atLeast: rows.some((r) => r.atLeast && !r.rounds), list };
+  return { tickets: list.length, of: rows.length, unreviewed: tickets.length - rows.length, atLeast: rows.some((r) => r.atLeast && !r.rounds), list };
 }
 
 /**
- * The findings of the reports and security reports of these tickets. A ticket without any report is not counted: `of` are
- * those with one, `noReport` the others. A pull request of several tickets gives its findings to each of them, and counts
- * once in `points`. `kinds` has per kind { points, tickets }.
+ * The findings of the reports and security reports of these tickets. A ticket without any report is not counted, and
+ * neither is one with a report that can't be read, or its number would be too low: `of` are the counted ones, `noReport`
+ * and `unread` the others. A pull request of several tickets gives its findings to each of them, and counts once in
+ * `points`; `shared` says that happened. `kinds` has per kind { points, tickets, prs }.
  */
-function findingsIn(tickets, reports, security) {
+function findingsIn(tickets, reports, security, unreadable) {
   const counted = new Set(); // pull requests whose findings are in the total
   const kinds = new Map();
   const rows = [];
   let points = 0;
   let noReport = 0;
+  let unread = 0;
+  let shared = false;
   for (const t of tickets) {
+    if (t.prs.some((pr) => unreadable.has(pr))) {
+      unread += 1;
+      continue;
+    }
     if (!t.prs.some((pr) => reports[pr] || security[pr])) {
       noReport += 1;
       continue;
@@ -61,9 +72,11 @@ function findingsIn(tickets, reports, security) {
       const fresh = !counted.has(pr);
       counted.add(pr);
       if (fresh) points += found.length;
+      else if (found.length) shared = true;
       for (const f of found) {
         const kind = kindOf(f);
-        const c = kinds.get(kind) ?? { points: 0, tickets: 0 };
+        const c = kinds.get(kind) ?? { points: 0, tickets: 0, prs: new Set() };
+        c.prs.add(pr);
         kinds.set(kind, c);
         if (fresh) c.points += 1;
         if (!seen.has(kind)) c.tickets += 1;
@@ -73,36 +86,41 @@ function findingsIn(tickets, reports, security) {
     rows.push({ id: t.id, mergedAt: t.mergedAt, count });
   }
   const list = most(rows.filter((r) => r.count > 0), 'count');
-  return { points, tickets: list.length, of: rows.length, noReport, list, kinds };
+  return { points, tickets: list.length, of: rows.length, noReport, unread, shared, list, kinds };
 }
 
 /**
  * `cards` are those of the board, `reports` and `security` as `readReports` gives them, `byPr` as `readRounds` does.
+ * `unreadable` are the pull requests with a report or security report that can't be read (`unreadableReviews` and
+ * `unreadableSecurity` of `readReports`).
  * Gives { periods, any (was a ticket ever finished), finished: { last, before }, rounds: { last, before },
  * findings: { last, before }, kinds: [{ kind, last, before }], comesBack: { kind, tickets } or null }.
  */
-export function teamNumbers({ cards, reports = {}, security = {}, byPr = {}, now = Date.now() }) {
+export function teamNumbers({ cards, reports = {}, security = {}, byPr = {}, unreadable = [], now = Date.now() }) {
+  const broken = new Set(unreadable.map(Number));
+  const reviewed = (pr) => Boolean(reports[pr] || security[pr] || byPr[pr]?.reports?.length || byPr[pr]?.security?.length);
   const periods = periodsAt(now);
   const all = finishedTickets(cards);
   const inPeriod = (name) => all.filter((t) => periodOf(t.mergedAt, periods) === name);
   const [last, before] = [inPeriod('last'), inPeriod('before')];
-  const findings = { last: findingsIn(last, reports, security), before: findingsIn(before, reports, security) };
-  const none = { points: 0, tickets: 0 };
+  const findings = { last: findingsIn(last, reports, security, broken), before: findingsIn(before, reports, security, broken) };
+  const none = { points: 0, tickets: 0, prs: new Set() };
   // The fixed order of the kinds, then the findings without a kind.
   const kinds = [...KIND_KEYS, NO_KIND]
     .filter((kind) => findings.last.kinds.has(kind) || findings.before.kinds.has(kind))
     .map((kind) => ({ kind, last: findings.last.kinds.get(kind) ?? none, before: findings.before.kinds.get(kind) ?? none }));
+  const counts = ({ points, tickets }) => ({ points, tickets });
   const top = kinds
-    .filter((k) => k.kind !== NO_KIND && k.last.tickets >= COMES_BACK)
+    .filter((k) => k.kind !== NO_KIND && k.last.tickets >= COMES_BACK && k.last.prs.size >= COMES_BACK)
     .sort((a, b) => b.last.tickets - a.last.tickets || b.last.points - a.last.points)[0];
   for (const period of Object.values(findings)) delete period.kinds;
   return {
     periods,
     any: all.length > 0,
     finished: { last: last.length, before: before.length },
-    rounds: { last: roundsIn(last, byPr), before: roundsIn(before, byPr) },
+    rounds: { last: roundsIn(last, byPr, reviewed, broken), before: roundsIn(before, byPr, reviewed, broken) },
     findings,
-    kinds,
+    kinds: kinds.map((k) => ({ kind: k.kind, last: counts(k.last), before: counts(k.before) })),
     comesBack: top ? { kind: top.kind, tickets: top.last.tickets } : null,
   };
 }

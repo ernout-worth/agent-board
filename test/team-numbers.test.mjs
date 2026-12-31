@@ -53,19 +53,42 @@ test('a pull request of two tickets counts its findings once, and both tickets; 
     now,
     reports: { 300: report('docs', undefined), 103: report('test', 'test', 'test', 'docs'), 104: report('test') },
   });
-  assert.deepEqual([got.findings.last.points, got.findings.last.tickets], [6, 3]);
+  assert.deepEqual([got.findings.last.points, got.findings.last.tickets, got.findings.last.shared, got.findings.before.shared], [6, 3, true, false]);
   assert.deepEqual(got.kinds.map((k) => [k.kind, k.last.points, k.last.tickets, k.before.points]), [['test', 3, 1, 1], ['docs', 2, 3, 0], ['none', 1, 2, 0]]);
   assert.deepEqual(got.comesBack, { kind: 'docs', tickets: 3 });
+});
+
+test('one shared pull request alone never makes a kind come back', () => {
+  const together = (id) => card(id, '2026-05-20T10:00:00Z', { pr: pr(300, '2026-05-20T10:00:00Z') });
+  const got = teamNumbers({ cards: [together(1), together(2), together(3)], now, reports: { 300: report('test') } });
+  assert.deepEqual([got.findings.last.points, got.findings.last.tickets, got.comesBack], [1, 3, null]);
+});
+
+test('a ticket the board knows no review of says nothing about rounds', () => {
+  const cards = [card(1, '2026-05-20T10:00:00Z'), card(2, '2026-05-21T10:00:00Z'), card(3, '2026-05-02T10:00:00Z')];
+  const got = teamNumbers({ cards, now });
+  assert.deepEqual([got.rounds.last.of, got.rounds.last.unreviewed, got.rounds.before.of], [0, 2, 0]);
+  // A request to fix without a report is a round all the same, and a kept copy of a report is a review.
+  const some = teamNumbers({ cards, now, byPr: { 101: { fixes: [fix('a')] }, 102: { reports: [report()] } } });
+  assert.deepEqual([some.rounds.last.tickets, some.rounds.last.of], [1, 2]);
+});
+
+test('a report that can’t be read is not "no report": its ticket is not counted, and its rounds are "at least"', () => {
+  const cards = [card(1, '2026-05-20T10:00:00Z'), card(2, '2026-05-21T10:00:00Z')];
+  const got = teamNumbers({ cards, now, reports: { 101: report('bug'), 102: report('bug') }, unreadable: ['102'] });
+  assert.deepEqual([got.findings.last.points, got.findings.last.of, got.findings.last.noReport, got.findings.last.unread], [1, 1, 0, 1]);
+  assert.deepEqual([got.rounds.last.of, got.rounds.last.atLeast], [2, true]);
 });
 
 test('repair rounds are counted per ticket with a round, and say "at least" where the board knows no more', () => {
   const cards = [card(1, '2026-05-20T10:00:00Z'), card(2, '2026-05-21T10:00:00Z'), card(3, '2026-05-22T10:00:00Z'), card(4, '2026-05-02T10:00:00Z')];
   const byPr = { 101: { fixes: [fix('a')] }, 102: { fixes: [fix('a'), fix('b')] }, 104: { fixes: [fix('a')] } };
-  const got = teamNumbers({ cards, now, byPr });
-  assert.deepEqual(got.rounds.last, { tickets: 2, of: 3, atLeast: false, list: [{ id: '2', rounds: 2, atLeast: false }, { id: '1', rounds: 1, atLeast: false }] });
+  const reports = { 101: report(), 102: report(), 103: report(), 104: report() };
+  const got = teamNumbers({ cards, now, byPr, reports });
+  assert.deepEqual(got.rounds.last, { tickets: 2, of: 3, unreviewed: 0, atLeast: false, list: [{ id: '2', rounds: 2, atLeast: false }, { id: '1', rounds: 1, atLeast: false }] });
   assert.equal(got.rounds.before.tickets, 1);
   // A file of a round that can't be read: there may have been one.
-  assert.equal(teamNumbers({ cards, now, byPr: { ...byPr, 103: { broken: true } } }).rounds.last.atLeast, true);
+  assert.equal(teamNumbers({ cards, now, reports, byPr: { ...byPr, 103: { broken: true } } }).rounds.last.atLeast, true);
   const late = teamNumbers({ cards, now, byPr: { 101: { fixes: [{ ...fix('a'), late: true }] } } });
   assert.deepEqual(late.rounds.last.list, [{ id: '1', rounds: 1, atLeast: true }]);
 });
