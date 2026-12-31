@@ -101,7 +101,10 @@ function wrongHtml(d, numbers, folds) {
 
 function bodyHtml(d, folds, now) {
   if (!d.repo) return '<p>This project has no repository on GitHub, so the board sees no finished tickets.</p>';
-  const unread = d.asOf ? `<p class="notice">GitHub can’t be read right now. These numbers run until ${esc(untilText(d.asOf, now))}. The board tries again by itself.</p>` : '';
+  // `reading`: what was saved before this start is shown while the first new reading runs, so nothing has failed.
+  const until = d.asOf ? `These numbers run until ${esc(untilText(d.asOf, now))}.` : '';
+  const unread = !d.asOf ? '' : d.reading ? `<p class="muted">${until} The board is reading GitHub now.</p>`
+    : `<p class="notice">GitHub can’t be read right now. ${until} The board tries again by itself.</p>`;
   const numbers = d.numbers;
   if (!numbers) return '<p>Not known. GitHub has not been read yet, so there are no numbers.</p>';
   if (!numbers.any) return `${unread}<p><strong>Nothing to show yet</strong></p><p>The numbers start with the first merged ticket.</p>`;
@@ -119,7 +122,7 @@ export const NUMBERS_COUNTED = `<h3>The last 14 days</h3>
   <p>A pull request of more than one ticket counts its findings once in the total, and for each of its tickets, so the tickets can add up to more than the total. A kind comes back from two tickets and two pull requests on.</p>
   <p>A repair round is one time the ticket went back to the coder after a review, counted on its merged pull requests only: rounds of a pull request that was closed without a merge don’t count. A ticket the board knows no review of is not counted. “At least” means the board can’t see every round.</p>`;
 
-/** The part. `d` is the project; `d.numbers` is what `teamNumbers` gave (null while GitHub was never read), `d.asOf` when what GitHub gave was read, only while it can’t be read. */
+/** The part. `d` is the project; `d.numbers` is what `teamNumbers` gave (null while GitHub was never read), `d.asOf` when what GitHub gave was read, while it is older than this start or GitHub can’t be read, `d.reading` while the first new reading runs. */
 export function numbersHtml(d, { folds = {}, now = Date.now() } = {}) {
   return `<section class="tm-days" aria-labelledby="team-days"><h2 id="team-days" tabindex="-1">The last 14 days</h2>${bodyHtml(d, folds, now)}</section>`;
 }

@@ -126,3 +126,9 @@ test('without the kept review rounds the row says it can\u2019t tell, and two fa
   assert.match(said, /Before: there is nothing the board can count, for 1 ticket with a report it can\u2019t read\./);
   assert.equal(said.match(/Before[:,] there|Before, /g).length, 1);
 });
+
+test('after a start, while GitHub is being read, the page says until when the numbers run and not that GitHub fails', () => {
+  const said = words(page({ asOf: now - 3_600_000, reading: true }));
+  assert.match(said, /These numbers run until today 14:30\. The board is reading GitHub now\./);
+  assert.doesNotMatch(said, /can’t be read/);
+});
