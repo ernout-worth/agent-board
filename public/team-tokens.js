@@ -8,7 +8,7 @@ const NAMES = { brief: 'Brief', design: 'Design', plan: 'Plan', build: 'Building
 const SMALL = 50_000;
 
 /** "2.4 M", "under 0.1 M" or "none"; from ten million on without a decimal for what comes from memory. */
-function amount(n, whole = false) {
+export function amount(n, whole = false) {
   if (!n) return 'none';
   if (n < SMALL) return 'under 0.1 M';
   const millions = n / 1e6;

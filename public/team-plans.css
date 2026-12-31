@@ -1,0 +1,26 @@
+/* "Per plan" on Team (AB-134). Every rule stays inside .pp-page, so nothing here reaches another screen. */
+.pp-page { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.pp-list { display: grid; gap: .6rem; }
+.pp-list h2 { font-size: .95rem; }
+.pp-list ul { list-style: none; padding: 0; margin: .3rem 0 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.pp-list a { display: block; background: var(--paper); border: 2px solid transparent; border-radius: 10px; padding: .35rem .7rem; text-decoration: none; color: inherit; }
+.pp-list a[aria-current] { border-color: currentColor; }
+.pp-plan { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); }
+.pp-plan h2 { font-size: 1.3rem; outline: none; }
+.pp-both { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); align-items: start; }
+.pp-both > section, .pp-tickets { background: var(--paper); border-radius: 12px; padding: .9rem 1.1rem; min-width: 0; }
+.pp-page h3 { font-size: 1.05rem; margin-bottom: .5rem; }
+.pp-numbers dl { margin: 0; display: grid; gap: .7rem; }
+.pp-numbers dt { font-weight: 600; }
+.pp-numbers dd { margin: 0; }
+.pp-page table { border-collapse: collapse; width: 100%; margin: .4rem 0; }
+.pp-page th, .pp-page td { text-align: left; vertical-align: top; padding: .3rem .6rem .3rem 0; border-bottom: 1px solid var(--col); }
+.pp-tickets th[scope="row"] { font-weight: 400; }
+/* In a narrow window each ticket is a block with its words, so nothing scrolls sideways. */
+@media (max-width: 700px) {
+  .pp-tickets table, .pp-tickets tbody, .pp-tickets tr, .pp-tickets th, .pp-tickets td { display: block; border: 0; }
+  .pp-tickets thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pp-tickets tr { border-bottom: 1px solid var(--col); padding: .4rem 0; }
+  .pp-tickets th, .pp-tickets td { padding: .1rem 0; }
+  .pp-tickets td::before { content: attr(data-label) ": "; font-weight: 600; }
+}

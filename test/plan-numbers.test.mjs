@@ -1,0 +1,128 @@
+// The numbers of a plan (AB-134). Every ticket, session and number here is invented.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { listedPlans, planNumbers, planTickets } from '../src/plan-numbers.mjs';
+import { cutTitle, titleOf } from '../src/session-titles.mjs';
+import { markOf } from '../src/tokens.mjs';
+
+const NOW = Date.parse('2026-06-20T12:00:00Z');
+const day = (n, hour = 12) => new Date(Date.parse('2026-06-01T00:00:00Z') + n * 86_400_000 + hour * 3_600_000).toISOString();
+const card = (n, epic, over = {}) => ({ id: String(n), number: n, key: `SH-${n}`, name: `Thing ${n}`, column: 'done', epic, dropped: false, sessions: [], pr: { number: 100 + n, state: 'MERGED', createdAt: day(n), mergedAt: day(n + 2) }, otherPrs: [], ...over });
+const report = (pr, count) => ({ pr, createdAt: day(1), findings: Array.from({ length: count }, (_, i) => ({ title: `Point ${i}`, kind: 'test', status: 'resolved' })) });
+const brief = (slug, epic, name = slug) => ({ slug, name, epic });
+const plan = (slug, over = {}) => ({ slug, lookback: null, lookbackAt: null, outcomes: [], ...over });
+/** A kept session with one work and these tokens: [time, new] pairs. */
+const kept = (id, role, job, about, used) => ({ id, form: 2, work: [{ role, job, about, since: used[0][0] }], tens: Object.fromEntries(used.map(([at, fresh]) => [at, [fresh, fresh * 2]])) });
+const named = (id, title, used) => ({ id, title, createdAt: Date.parse(used[0][0]), lastActivityAt: Date.parse(used.at(-1)[0]) });
+
+const cards = [card(1, 10), card(2, 10), card(3, 10, { column: 'done' }), card(4, 20), card(5, 20, { column: 'building', pr: null }), card(6, 10, { dropped: true }), card(7, null)];
+const briefs = [brief('mails', 10, 'Mails'), brief('phone', 20, 'Phone'), brief('later', null)];
+
+/** The project with one coder session per ticket and a reviewer of the first. */
+function project(over = {}) {
+  const all = [
+    [kept('c1', 'coder', 'ticket', { keys: ['SH-1'] }, [[day(1, 1), 100_000]]), named('c1', 'SH-1 · x', [[day(1, 1)]])],
+    [kept('c2', 'coder', 'ticket', { keys: ['SH-2'] }, [[day(2, 1), 200_000]]), named('c2', 'SH-2 · x', [[day(2, 1)]])],
+    [kept('c3', 'coder', 'ticket', { keys: ['SH-3'] }, [[day(3, 1), 300_000]]), named('c3', 'SH-3 · x', [[day(3, 1)]])],
+    [kept('r1', 'reviewer', 'review', { pr: 101 }, [[day(2, 2), 50_000]]), named('r1', 'Review of PR #101', [[day(2, 2)]])],
+  ];
+  return {
+    cards, briefs, plans: [plan('mails'), plan('phone'), plan('later'), plan('nobrief')], now: NOW,
+    reports: { 101: report(101, 2), 102: report(102, 3), 103: report(103, 0), 104: report(104, 1) },
+    byPr: {},
+    tokens: { counted: { sessions: all.map(([k]) => k), unreadable: [] }, sessions: all.map(([, s]) => s), found: true },
+    times: {
+      began: day(0), looked: { began: day(0), stretches: [{ from: day(0), until: new Date(NOW).toISOString() }] },
+      conflicts: { 1: [{}], 2: [{}, {}] },
+      turns: Object.fromEntries([1, 2, 3].map((n) => [String(n), [{ at: day(n, 0), column: 'ready', turn: 'coder' }, { at: day(n, 2), column: 'review', turn: 'you' }]])),
+    },
+    ...over,
+  };
+}
+const of = (list, slug) => list.find((p) => p.slug === slug);
+
+test('a plan is listed when its brief has an epic with a ticket, and a dropped ticket is not in it', () => {
+  assert.deepEqual(listedPlans(cards, briefs, project().plans).map((p) => [p.plan.slug, p.tickets.map((c) => c.number)]), [['mails', [1, 2, 3]], ['phone', [4, 5]]]);
+  assert.deepEqual(planTickets(cards, briefs, project().plans), { ids: ['1', '2', '3', '4', '5'], prs: [101, 102, 103, 104] });
+});
+
+test('the numbers of a plan are the sum of what each ticket shows', () => {
+  const mails = of(planNumbers(project()), 'mails');
+  const sum = (value) => mails.rows.reduce((n, row) => n + value(row), 0);
+  assert.equal(mails.findings.points, 5);
+  assert.equal(sum((r) => r.findings), mails.findings.points);
+  assert.equal(mails.conflicts.count, 3);
+  assert.equal(sum((r) => r.conflicts), mails.conflicts.count);
+  assert.equal(sum((r) => r.rounds.rounds), mails.rounds.rounds);
+  assert.equal(mails.tokens.total.fresh, 650_000);
+  assert.equal(sum((r) => r.tokens.fresh), mails.tokens.total.fresh);
+  assert.deepEqual(mails.tokens.steps.map((s) => [s.step, s.fresh]), [['build', 600_000], ['review', 50_000]]);
+  assert.equal(mails.waiting.measured, 3);
+  assert.equal(mails.waiting.longest.ms, Math.max(...mails.rows.map((r) => r.waited.ms)));
+  assert.equal(mails.waiting.parties.you, sum((r) => (r.waited.party === 'you' ? r.waited.ms : 0)));
+  assert.deepEqual([mails.finished, mails.done, mails.total, mails.mergedAt], [true, 3, 3, Date.parse(day(5))]);
+});
+
+test('a plan under way counts what there is, finished plans stand first', () => {
+  const list = planNumbers(project());
+  assert.deepEqual(list.map((p) => p.slug), ['mails', 'phone']);
+  const phone = of(list, 'phone');
+  assert.deepEqual([phone.finished, phone.done, phone.total], [false, 1, 2]);
+  assert.deepEqual([phone.findings.points, phone.findings.noReport], [1, 1]);
+});
+
+test('a look-back over three plans gives each of them the same tokens, and says with how many others', () => {
+  const lantern = [brief('a', 30, 'A'), brief('b', 40, 'B'), brief('c', 50, 'C')];
+  const three = [card(31, 30), card(41, 40), card(51, 50)];
+  const look = kept('l', 'architect', 'lookback', { mark: markOf(cutTitle(titleOf('lookback', 'Shop'))) }, [[day(8, 9), 700_000]]);
+  const plans = lantern.map((b) => plan(b.slug, { lookback: '## In short\nFine.', lookbackAt: day(8, 10) }));
+  const list = planNumbers({ cards: three, briefs: lantern, plans, now: NOW, tokens: { counted: { sessions: [look] }, sessions: [named('l', 'Look-back: Shop', [[day(8, 9)]])], found: true } });
+  for (const p of list) {
+    assert.deepEqual(p.tokens.steps.map((s) => [s.step, s.fresh]), [['lookback', 700_000]]);
+    assert.deepEqual(p.tokens.lookback, { together: 2 });
+  }
+  // Written long after any look-back session: nobody knows which one wrote it.
+  const late = planNumbers({ cards: three, briefs: lantern, plans: [plan('a', { lookback: 'x', lookbackAt: day(15) })], now: NOW, tokens: { counted: { sessions: [look] }, found: true } });
+  assert.deepEqual(late[0].tokens, { why: 'gone' });
+});
+
+test('the plan and the design of a plan count for it, those of another plan and the lead do not', () => {
+  const at = day(1, 5);
+  const mine = kept('p', 'architect', 'plan', { mark: markOf(cutTitle(titleOf('plan', 'Mails'))) }, [[at, 400_000]]);
+  const other = kept('q', 'architect', 'plan', { mark: markOf(cutTitle(titleOf('plan', 'Elsewhere'))) }, [[at, 999_000]]);
+  const lead = kept('t', 'coder', 'ticket', { keys: ['SH-1'] }, [[at, 888_000]]);
+  const sessions = [{ id: 't', title: 'Team SHOP', chat: true, startedSessions: true }];
+  const mails = of(planNumbers(project({ tokens: { counted: { sessions: [mine, other, lead] }, sessions, found: true }, code: 'SHOP' })), 'mails');
+  assert.deepEqual(mails.tokens.steps.map((s) => [s.step, s.fresh]), [['plan', 400_000]]);
+  // A ticket without any session left is in no sum, so the total is "at least".
+  assert.equal(mails.tokens.missed, 3);
+  assert.equal(mails.tokens.total.atLeast, true);
+});
+
+test('a session with several tickets counts for the plan and stands in no row', () => {
+  const both = kept('b', 'coder', 'ticket', { keys: ['SH-1', 'SH-2'] }, [[day(1, 1), 500_000]]);
+  const mails = of(planNumbers(project({ tokens: { counted: { sessions: [both] }, sessions: [], found: true } })), 'mails');
+  assert.equal(mails.tokens.total.fresh, 500_000);
+  assert.deepEqual(mails.rows.map((r) => r.tokens), [null, null, null]);
+});
+
+test('a plan from before the board counted says "not measured" for each number, never 0', () => {
+  const old = of(planNumbers(project({ times: { began: day(10), looked: { began: day(10), stretches: [] } }, tokens: { counted: { sessions: [] }, sessions: [], found: true }, reports: {}, roundsUnread: true })), 'mails');
+  assert.deepEqual(old.waiting, { why: 'kept' });
+  assert.equal(old.conflicts.why.kind, 'since');
+  assert.deepEqual(old.tokens, { why: 'gone' });
+  assert.equal(old.rounds, null);
+  assert.equal(old.findings.of, 0);
+  assert.equal(old.bugs.reports, 0);
+  assert.deepEqual(old.rows.map((r) => [r.findings, r.rounds, r.conflicts, r.waited, r.tokens]), Array(3).fill([null, null, null, null, null]));
+  assert.deepEqual(of(planNumbers(project({ tokens: { found: false } })), 'mails').tokens, { why: 'sessions' });
+  assert.deepEqual(of(planNumbers(project({ tokens: { found: true } })), 'mails').tokens, { why: 'unread' });
+});
+
+test('the bugs are those of a test report about the brief of the plan', () => {
+  const finding = { kind: 'bug', sure: true, title: 'The mail is empty' };
+  const tests = [{ n: 1, brief: 'mails', at: day(9), findings: [finding] }, { n: 2, brief: 'phone', at: day(9), findings: [{ ...finding, title: 'Another' }] }];
+  const mails = of(planNumbers(project({ tests })), 'mails');
+  assert.equal(mails.bugs.reports, 1);
+  assert.deepEqual(mails.bugs.list.map((b) => b.title), ['The mail is empty']);
+});

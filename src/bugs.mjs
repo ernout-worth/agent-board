@@ -39,7 +39,7 @@ function counts(bug) {
  * the first report with a date that names it as a bug. A solved one was found all the same. A bug that only stands in
  * reports without a date is on no day, so it is in no period.
  */
-function testerBugs(reports, saved, cards) {
+export function testerBugs(reports, saved, cards) {
   const found = new Map(); // title -> the finding over all reports
   const dated = reports.map((r) => ({ ...r, time: Date.parse(r.at) })).sort((a, b) => (a.time || Infinity) - (b.time || Infinity) || a.n - b.n);
   for (const report of dated) {

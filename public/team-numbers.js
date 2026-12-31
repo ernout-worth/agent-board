@@ -81,7 +81,7 @@ function findingsSays({ last, before }) {
 }
 
 /** Why the conflicts of a period are not counted: never as 0. */
-function whyText({ kind, at, from, to }) {
+export function whyText({ kind, at, from, to }) {
   if (kind === 'since') return `the board keeps merge conflicts only since ${dayText(at)}`;
   // Not "off": it writes down no look either while GitHub can't be read, although it is on.
   if (kind === 'off') return `the board was not looking from ${dayText(from)} until ${dayText(to)}, so it can’t say how many there were`;

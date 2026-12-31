@@ -231,6 +231,7 @@ const PLAN_PARTS = {
   outcomes: ['demo', (p) => has(p.home, 'class="plain outcomes"')],
   lookback: ['demo', (p) => has(p.home, 'Demo look-back.')],
   keys: null,
+  lookbackAt: null, // says which look-back session wrote it, and is not shown
 };
 const BRIEF_PARTS = {
   slug: ['demo', (p) => has(p.home, 'data-fold-id="home/brief-returns"')],
@@ -347,6 +348,10 @@ test('the project with many finished tickets shows the last 14 days, and Home ha
   assert.match(pages.lantern.home, /<p class="tm-worse">Work waits longer than before and more tickets had a merge conflict\. <a /);
   assert.doesNotMatch(pages.demo.home, /tm-worse/);
   assert.match(pages.lantern.home, /Which agents are working right now stands on/);
+  // Per plan (AB-134): the finished plan with the newest merge first, with its look-back and its tickets.
+  assert.match(pages.lantern.plans, /<h2 id="plan-name" tabindex="-1">Order mails<\/h2>.*What the architect learned.*Built twice.*The 8 tickets/s);
+  assert.match(pages.lantern.plans, /id="plan-delivery-choices".*5 of 6 done/s);
+  assert.match(pages.lantern.plans, /id="plan-shop-on-a-phone"/);
   assert.match(pages.lantern.team, /16 of 21 tickets waited more than a day\. .{0,60}Before: 6 of 19\./);
   assert.match(pages.demo.team, /Merge conflicts<\/span> <span class="tm-says">None seen\./);
   for (const page of [pages.demo, pages.lantern]) assert.doesNotMatch(page.home, /home\/reviews|class="stats"/);

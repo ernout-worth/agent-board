@@ -20,12 +20,12 @@ test('a project with everything has the seven tabs in order, each with its scree
     ['Input', ['feedback']],
     ['Designs', ['designs']],
     ['Tests & releases', ['tests', 'releases']],
-    ['Team', ['team']],
+    ['Team', ['team', 'plans']],
   ]);
 });
 
 test('without documents, feedback, designs and releases there are four tabs, and Context has no second row', () => {
-  assert.deepEqual(shape(tabsOf(bare)), [['Home', ['home']], ['Context', ['specs']], ['Board', ['board', 'stories']], ['Team', ['team']]]);
+  assert.deepEqual(shape(tabsOf(bare)), [['Home', ['home']], ['Context', ['specs']], ['Board', ['board', 'stories']], ['Team', ['team', 'plans']]]);
   assert.deepEqual(shape(tabsOf(undefined)), shape(tabsOf(bare)));
   assert.equal(tabRows(tabsOf(bare), 'specs', hrefOf).second, '');
 });
@@ -75,7 +75,7 @@ test('every old address opens the same screen, with its tab marked as current', 
     globalThis.location = { hash: `#/p/${address}` };
     assert.equal(route().view, 'home', address);
   }
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team', 'plans']);
 });
 
 test('the link to the page you are on is "page", the tab of another of its screens is "true"', () => {
@@ -94,7 +94,7 @@ test('a tab added after Designs and one at the end keep their place', () => {
 test('with the data of another project still in the page, only the screens every project has are given', () => {
   state.data = all;
   assert.deepEqual(shape(projectTabs('q')), shape(tabsOf(bare)));
-  assert.deepEqual(viewsOf('q').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team']);
+  assert.deepEqual(viewsOf('q').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team', 'plans']);
 });
 
 // The page itself (public/app.js) with a made-up browser: the second project is never answered, so the data of the first stays.
