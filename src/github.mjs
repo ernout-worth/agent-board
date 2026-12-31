@@ -204,9 +204,12 @@ async function makeIssue(account, args) {
   }
 }
 
-/** Did `gh` or GitHub clearly say no? A timeout, a lost connection or an error of GitHub's own leaves it unknown. */
+/**
+ * Did `gh` or GitHub clearly say no? A timeout, a lost connection or an error of GitHub's own leaves it unknown. Only what
+ * `gh` itself says counts: the message of a failed command holds the whole command, so also the text of the ticket.
+ */
 const saidNo = (e) => {
-  const said = `${e.stderr ?? ''} ${e.message}`;
+  const said = e.stderr ?? '';
   return Boolean(e.limitUntil) || e.code === 'ENOENT' || (/HTTP 4\d\d|GraphQL: |rate limit|gh auth login|Bad credentials|could not add label/i.test(said) && !/something went wrong/i.test(said));
 };
 

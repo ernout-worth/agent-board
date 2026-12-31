@@ -197,6 +197,8 @@ export async function answer(stateFile, logFile) {
   if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
   if (a[0] === 'api' && a[1]?.includes('/compare/')) return out({ status: 'ahead', total: 0, shas: [] });
   if (a[0] === 'label') return out('ok');
+  // What `gh` says when it can't make the issue; an empty text is a failure without a word.
+  if (a[0] === 'issue' && a[1] === 'create' && s.issueSays != null) return s.issueSays ? fail(s.issueSays) : void (process.exitCode = 1);
   if (a[0] === 'issue' && a[1] === 'create') return out('https://github.com/o/r/issues/7\n');
   if (a[0] === 'pr' && a[1] === 'merge') {
     const when = new Date().toISOString();

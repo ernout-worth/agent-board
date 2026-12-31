@@ -245,6 +245,30 @@ test('GitHub’s answer says whether an issue can have been made', async (t) => 
   await readFile(mark);
 });
 
+test('only what `gh` itself says is a clear no, never the words of the ticket in the failed command', async (t) => {
+  const b = await onBoard(t);
+  await writeFile(join(b.dir, 'ticket.md'), good.replace('after a reload', 'with HTTP 404, "GraphQL: " and a rate limit, and something went wrong,'));
+  await b.get();
+  assert.equal((await b.post('tests/1/ticket', { title: 'The cart forgets' })).status, 200);
+  const post = () => run(process.execPath, ['team.mjs', 'post-test-ticket', 'p', '1', 'ticket.md'], { cwd: b.dir, env: b.env, timeout: 30_000 });
+  const mark = join(b.dir, 'data', 'p', 'test-points', '1.posting');
+  const created = async () => (await b.fake.calls()).filter((c) => c.a[0] === 'issue' && c.a[1] === 'create').length;
+
+  await b.fake.set({ issueSays: 'GraphQL: Resource not accessible (createIssue)' });
+  await assert.rejects(post(), (e) => /GitHub did not take it/.test(e.stderr) && !/Look on GitHub/.test(e.stderr));
+  await assert.rejects(readFile(mark), /ENOENT/, 'a clear no frees the point');
+
+  for (const issueSays of ['gh: HTTP 502: bad gateway', '', 'GraphQL: Something went wrong while executing your query.']) {
+    await b.fake.set({ issueSays });
+    await assert.rejects(post(), /Look on GitHub first/, issueSays);
+    await readFile(mark);
+    const before = await created();
+    await assert.rejects(post(), /Look on GitHub first/);
+    assert.equal(await created(), before, 'no second issue');
+    await rm(mark);
+  }
+});
+
 test('"Make ticket" is refused for a project without a repository', async (t) => {
   const b = await onBoard(t, { prepare: (dir) => writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'Invented', code: 'P1AB' }] })) });
   const answer = await b.post('tests/1/ticket', { title: 'The cart forgets' });
