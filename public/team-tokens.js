@@ -20,7 +20,8 @@ function amount(n, whole = false) {
  * With `settled` false the block says once, at the top, that nothing is certain.
  */
 const before = (cell, settled = true) => (cell.unsure && settled ? 'about ' : cell.atLeast ? 'at least ' : '');
-const fresh = (cell, settled) => (cell.measured ? `${before(cell, settled)}${amount(cell.fresh)}` : 'not measured');
+/** Zero has words of its own: with something missing or in doubt it is not sure that there was none. */
+const fresh = (cell, settled) => (!cell.measured ? 'not measured' : cell.fresh ? `${before(cell, settled)}${amount(cell.fresh)}` : before(cell, settled) ? 'none counted' : 'none');
 const memory = (cell, settled) => (cell.memory ? `${before(cell, settled)}${amount(cell.memory, true)}` : 'none');
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
@@ -59,7 +60,7 @@ function stepsHtml(t, settled) {
   return `<div class="tk-box"><h4>Per step${top}</h4>
     <p class="tk-key muted" aria-hidden="true"><span><i></i>Last 14 days</span><span><i class="is-before"></i>The 14 days before</span></p>
     <ul class="tk-steps"><li class="tk-head muted" aria-hidden="true"><span>Step</span><span></span><span>New tokens</span><span>Also from memory</span></li>${rows.map((row) => stepHtml(row, most, settled)).join('')}</ul>
-    ${none.length ? `<p class="muted">No session in these 28 days for: ${none.join(', ')}.</p>` : ''}
+    ${none.length ? `<p class="muted">No tokens counted in these 28 days for: ${none.join(', ')}.</p>` : ''}
     ${about ? `<p class="muted">“About”: for a part of it ${UNSEEN}, so that part can belong to another step.</p>` : ''}
     <p class="muted">M is a million. The bars show new tokens only. “From memory” is text the model had read before: much cheaper, so don’t add the two up.</p></div>`;
 }
@@ -120,7 +121,7 @@ export function tokensHtml(d, t, link) {
   const nothing = [...t.steps, t.lead, t.other].every(isEmpty);
   if (nothing) return `${head}${noticesHtml(t)}${t.counting ? '' : '<p>No tokens were counted in these 28 days.</p>'}`;
   const settled = { last: !last.unsettled, before: !earlier.unsettled };
-  const total = `<p>${last.measured ? `<strong>${capital(fresh(last, settled.last)).replace(/ M$/, ' million')}</strong> new tokens in the steps.` : 'Not measured in the steps.'} <span class="muted">Before: ${fresh(earlier, settled.before).replace(/ M$/, ' million')}.</span></p>`;
+  const total = `<p>${last.measured ? `<strong>${last.fresh ? capital(fresh(last, settled.last)).replace(/ M$/, ' million') : 'No'}</strong> new tokens ${last.fresh || !last.atLeast ? '' : 'counted '}in the steps.` : 'Not measured in the steps.'} <span class="muted">Before: ${fresh(earlier, settled.before).replace(/ M$/, ' million')}.</span></p>`;
   return `${head}${total}${noticesHtml(t)}<div class="tk-two">${stepsHtml(t, settled)}<div class="tk-box">${ticketsHtml(t, d, link)}${apartHtml(t, settled)}</div></div>`;
 }
 

@@ -249,7 +249,7 @@ const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
 /** What the counter does not look at again, and the page adds up: the numbers per ten minutes. */
 const hasTens = (v) => Boolean(v.tens) && typeof v.tens === 'object' && Object.entries(v.tens).every(([at, sum]) => Number.isFinite(Date.parse(at)) && Array.isArray(sum) && sum.length === 2 && sum.every(isCount));
 
-const opened = new Map(); // folder -> name of a file -> { looks, value }: only what changed is read again
+const opened = new Map(); // folder -> name of a file -> { looks, value }: only what changed is read again, or could not be read
 
 /**
  * What was kept of the sessions of project `id`, for the page: { sessions, unreadable, counting, at }. A session is what its file holds,
@@ -266,7 +266,7 @@ export async function readCounted(root, id) {
     const s = await stat(file).catch((e) => (e.code === 'ENOENT' ? null : Promise.reject(e)));
     if (!s) continue; // it moved to another project just now
     const looks = `${s.mtimeMs} ${s.size}`;
-    if (before.get(name)?.looks === looks) now.set(name, before.get(name));
+    if (before.get(name)?.value && before.get(name).looks === looks) now.set(name, before.get(name));
     else {
       const kept = await readKept(file);
       if (kept === undefined) continue;

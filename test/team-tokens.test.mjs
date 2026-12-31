@@ -44,7 +44,7 @@ test('per step a bar for the new tokens with the number in text, the period befo
   assert.match(text, /Building 2\.4 M before: 1\.2 M \+ 190 M from memory Review 0\.6 M before: under 0\.1 M \+ 4\.0 M from memory/);
   // From memory is in no bar: the widest is the largest number of new tokens, and the others are a part of that.
   assert.deepEqual([...html.matchAll(/style="width:([\d.]+)%"/g)].map((m) => m[1]), ['100.0', '50.0', '25.0', '1.3']);
-  assert.match(text, /No session in these 28 days for: Design, Plan, Repair, Look-back\./);
+  assert.match(text, /No tokens counted in these 28 days for: Design, Plan, Repair, Look-back\./);
   assert.match(text, /Brief Not measured: it is part of the lead/);
   // Every bar stands in a row that has its number too.
   for (const row of html.match(/<li>.*?<\/li>/gs)) if (row.includes('<i')) assert.match(row, /<strong>[^<]*\d M<\/strong>/);
@@ -103,6 +103,12 @@ test('with more than half in doubt it says so once, no row says "about", and the
   assert.match(before, /Building About 1\.0 M before: 1\.0 M/);
   assert.match(before, /LS-1 Ticket 1 about 1\.0 M/);
   assert.match(words(show(tokens({ steps, total: { last: unsettled, before: sure } }))), /tokens in the last 14 days the board[^]*Building 1\.0 M before: about 1\.0 M/);
+});
+
+test('no new tokens is a sentence of its own, and with something missing it is not said to be none', () => {
+  const none = (last) => words(show(tokens({ steps: { build: both(last, cell(M)) }, total: { last: { ...last, unsettled: false } } })));
+  assert.match(none(cell()), /^Where the tokens go No new tokens in the steps\. Before: 3\.0 million\.[^]*Building None before: 1\.0 M/);
+  assert.match(none(cell(0, 5 * M, { gone: 1, atLeast: true })), /^Where the tokens go No new tokens counted in the steps\.[^]*Building None counted before: 1\.0 M \+ at least 5\.0 M from memory/);
 });
 
 test('the tickets with their links, what is not divided, and the one that stands out with how often it came back', () => {
@@ -234,6 +240,16 @@ test('what was kept is read without the answers, a file that can’t be read is 
   const got = await readCounted(root, 'shop');
   assert.deepEqual([got.unreadable.sort(), got.counting, got.at], [['tens', 'text', 'when'], false, now]);
   assert.deepEqual([got.sessions[0].id, got.sessions[0].tens, 'transcripts' in got.sessions[0], got.sessions[0].writtenAt > 0], ['a', { [iso(now)]: [5, 0] }, false, true]);
+  // One that could not be read is tried again, also when it looks the same: the reading can have failed for a moment.
+  const text = join(dir, 'sessions', 'text.json');
+  const right = JSON.stringify(file(5));
+  await writeFile(text, right.replace('{', '['));
+  await utimes(text, new Date(now), new Date(now));
+  assert.ok((await readCounted(root, 'shop')).unreadable.includes('text'));
+  await writeFile(text, right);
+  await utimes(text, new Date(now), new Date(now));
+  assert.ok(!(await readCounted(root, 'shop')).unreadable.includes('text'));
+  await rm(text);
   await write('a', file(6));
   await utimes(join(dir, 'sessions', 'a.json'), new Date(now), new Date(now));
   assert.deepEqual((await readCounted(root, 'shop')).sessions[0].tens, { [iso(now)]: [6, 0] });
