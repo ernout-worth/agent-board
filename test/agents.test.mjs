@@ -192,7 +192,7 @@ test('the line about a pause names whoever is at work on Team, and never says th
 test('a reviewer who stands by waits for the coder and never for you, and is not listed once the ticket is done', () => {
   const asks = { waiting: true, lastTurn: 'blocked' };
   for (const title of ['Reviewer standing by (ticket 1)', 'Reviewer standing by (ticket 3)', 'Reviewer standing by for the next one']) {
-    for (const over of [asks, { ...asks, lastActivityAt: ago(1) }, { lastTurn: 'completed' }, {}]) assert.equal(state(title, over), 'coder', title);
+    for (const over of [asks, { ...asks, lastActivityAt: ago(1) }, { waiting: true, lastActivityAt: ago(1) }, { lastTurn: 'completed' }, {}]) assert.equal(state(title, over), 'coder', title);
     assert.equal(state(title, { turnOpenAt: ago(1) }), 'work');
     assert.equal(state(title, { lastActivityAt: ago(1) }), 'work');
   }
