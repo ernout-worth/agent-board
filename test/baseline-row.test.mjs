@@ -1,5 +1,6 @@
 // The row of one baseline on Security, what is behind it, and every state it can have. Every list and item is invented.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { countsOf, ORDER, parseBaselines } from '../public/baselines.js';
 import { baselinesFact, baselinesHtml, baselinesOf } from '../public/baselines-view.js';
@@ -319,4 +320,19 @@ test('an item without a readable outcome is no proof that nobody compared the ba
   const newer = file(DAY, list('One', 'version 1.0', item('A1', 'covered. Risk 1')), list('One', 'version 2.0', 'Replaces: version 1.0.', item('A1', 'whatever')));
   assert.match(words(row(draw(newer))), /Newer: version 2.0, could not be read/);
   assert.match(words(box(newer)), /One, version 2.0 could not be read, so One, version 1.0 still counts\./);
+});
+
+test('every rule in baselines.css holds inside the block only: the file is loaded on every screen', async () => {
+  const css = (await readFile(new URL('../public/baselines.css', import.meta.url), 'utf8')).replace(/\/\*[^]*?\*\//g, '');
+  // What stands before each "{", without the lines that only say when their rules hold.
+  const selectors = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim()).filter((s) => !s.startsWith('@')).flatMap((s) => s.split(',').map((x) => x.trim()));
+  assert.ok(selectors.length > 60);
+  assert.deepEqual(selectors.filter((s) => !/^\.baselines(?![\w-])/.test(s)), []);
+});
+
+test('an item with an outcome that was not read does not say that it was checked on the day of the comparison', () => {
+  const text = file(DAY, list('One', 'version 1.0', item('A1', 'partly'), item('A2', 'not looked'), item('A3', 'not looked. Checked: 2026-01-05.')));
+  const { items } = parseBaselines(text).lists[0];
+  assert.deepEqual(items.map((x) => [x.outcome, x.checked]), [['partly', '2026-03-10'], [null, null], [null, '2026-01-05']]);
+  assert.match(words(draw(text)), /A2 Name A2 not looked Not known when it was checked/);
 });
