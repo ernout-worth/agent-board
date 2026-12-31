@@ -34,7 +34,8 @@ import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
 import { reviewStats } from './src/review-stats.mjs';
-import { atWorkOf, overviewOf, usable } from './src/overview.mjs';
+import { overviewOf, usable } from './src/overview.mjs';
+import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
 import { planBundles } from './src/bundles.mjs';
 import { prototypeView, readPrototype } from './src/prototype.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
@@ -293,6 +294,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
   const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
+  // Who works on what (AB-123). Every "at work" on the page counts by this.
+  const team = teamOfPage({ project, local: demo ? { ...local, teamSessions: demo.teamSessions(project.id, shownPause) } : local, cards: board.cards, designs });
   // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
   // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
   // The same when only the releases document could not be read.
@@ -336,8 +339,9 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     privateRepo: privateOnly(isPrivate, 'request') === null,
     securityRole: roleOn(project, 'security'),
     auto,
-    pause: shownPause,
-    atWork: demo ? demo.atWork(project.id, shownPause) : atWorkOf(local),
+    pause: pauseWithAgents(shownPause, team),
+    team,
+    atWork: atWorkOf(team),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,

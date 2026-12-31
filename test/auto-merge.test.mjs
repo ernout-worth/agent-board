@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { autoMergeBlocks, mainBlock, mergeBlocks } from '../src/actions.mjs';
+import { stateOf } from '../src/agents.mjs';
 import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
 import { buildBoard, changesDependency, columnFor, securityBelongs, sensitiveSays, ticketSays } from '../src/board.mjs';
 import { createSensitive, remember } from '../src/auto.mjs';
@@ -150,6 +151,20 @@ test('a session of a reviewer that has been quiet for a while no longer holds it
   const { cards } = boardOf({ sessions: [REVIEWER, busy('r2', 'Review of PR #5')] });
   assert.deepEqual(ids(autoMergeBlocks(cards[0], { cards, now })), ['reviewer-busy']);
   assert.deepEqual(autoMergeBlocks(cards[0], { cards, now: now + 31 * 60_000 }), []);
+});
+
+test('a reviewer or specialist who is silent for 20 minutes in one long step still holds it, also when Team says "Quiet"', () => {
+  const now = Date.now() + 20 * 60_000;
+  for (const [id, over] of [
+    ['reviewer-busy', { sessions: [REVIEWER, busy('r2', 'Review of PR #5')] }],
+    ['security-busy', { roleOn: true, security: secured(), sessions: [REVIEWER, busy('s', 'Security review of PR #5')] }],
+  ]) {
+    const { cards } = boardOf(over);
+    assert.deepEqual(ids(autoMergeBlocks(cards[0], { cards, now })), [id]);
+    // The page counts by another rule (AB-123), and that one never decides about a merge.
+    const [, silent] = over.sessions;
+    assert.equal(stateOf({ ...silent, lastTurn: null }, [{ ...cards[0], column: 'prereview' }], now), 'quiet');
+  }
 });
 
 test('one check that passed is enough next to skipped ones, and the button takes skipped ones alone', () => {

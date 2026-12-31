@@ -109,7 +109,7 @@ test('every sign and ring reads well on the open tab and on the others, light an
 test('Overview says in words how each project stands', async ({ page }) => {
   await page.goto(`${base}/#/overview`);
   const block = (name) => page.locator('#view h2, #view li').filter({ has: page.getByRole('link', { name, exact: true }) }).first();
-  await expect(block('Demo')).toContainText('3 at work');
+  await expect(block('Demo')).toContainText('4 at work');
   await expect(block('Greenhouse')).toContainText('Auto-fix on');
   await expect(block('Greenhouse')).toContainText('1 at work');
   await expect(block('Week Planner')).toContainText('On pause since');
@@ -135,8 +135,8 @@ test('the sign of a project you leave shows what you last saw of it', async ({ p
   await page.route('**/api/overview*', (route) => route.abort());
   await page.locator('#auto-fix').click();
   await page.locator('#auto-fix-yes').click();
-  await expect(signOf(page, 'Demo')).toHaveAttribute('title', 'Auto-fix is on. 3 at work.');
+  await expect(signOf(page, 'Demo')).toHaveAttribute('title', 'Auto-fix is on. 4 at work.');
   await page.locator('#projects a').filter({ hasText: 'Greenhouse' }).click();
   await expect(button(page)).toHaveText(/Greenhouse/);
-  await expect(signOf(page, 'Demo')).toHaveAttribute('title', 'Auto-fix is on. 3 at work.');
+  await expect(signOf(page, 'Demo')).toHaveAttribute('title', 'Auto-fix is on. 4 at work.');
 });

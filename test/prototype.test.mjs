@@ -575,3 +575,11 @@ test('a closed ticket with a pull request that is still open is not done yet, as
   assert.equal(storyState(story(), [shut], new Set([1])).state, 'board');
   assert.equal(storyState(story({ state: 'all', tickets: [2] }), [ticket(2, closed)], new Set([2])).state, 'board');
 });
+
+test('the line in the ticket template is the one the board reads, and names no story as it stands', async () => {
+  const ticketTemplate = await readFile(new URL('team/templates/ticket.md', source), 'utf8');
+  assert.deepEqual(storiesOfTicket(ticketTemplate), []);
+  const line = /^\*\*Prototype:\*\* <[^>\n]*>$/m;
+  assert.match(ticketTemplate, line);
+  assert.deepEqual(storiesOfTicket(ticketTemplate.replace(line, '**Prototype:** P12, P13')), ['P12', 'P13']);
+});

@@ -11,6 +11,7 @@ import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
+import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
 
 const REPO = 'example/demo';
@@ -751,7 +752,36 @@ export function demoProject() {
   };
   // AGENT_BOARD_DEMO_STILL=1 keeps every card where it is, for the tests through the screens.
   const moved = () => process.env.AGENT_BOARD_DEMO_STILL !== '1' && Math.floor((Date.now() - started) / 20_000) % 2 === 1;
-  return {
+  /** The sessions of a project as `teamSessionsOf` in src/local.mjs gives them. */
+  const demoTeam = (id, pause) => {
+    const minutes = (n) => Date.now() - n * 60e3;
+    const agent = (s, over = {}) => ({ id: s.id, title: s.title, link: s.link, isArchived: false, lastActivityAt: s.lastActivityAt, chat: false, startedSessions: false, turnOpenAt: null, writtenAt: null, lastTurn: 'completed', waiting: false, ...over });
+    // In a turn that takes long already: only its transcript was written a short while ago.
+    const works = (n) => ({ turnOpenAt: minutes(40), writtenAt: minutes(n), lastActivityAt: minutes(40), lastTurn: null });
+    const at = pause.paused ? pause.stands?.at?.map((s) => s.id) ?? [] : null;
+    const ifAtWork = (s, n) => (!at || at.includes(s.id) ? works(n) : {});
+    if (id === SHOP.id) {
+      const over = {
+        local_demo2: (s) => ifAtWork(s, 4), local_demo5: (s) => ifAtWork(s, 2), local_review430: (s) => ifAtWork(s, 0),
+        local_demo18: () => ({ lastActivityAt: minutes(50) }), 'local_design-gift': () => ({ lastActivityAt: minutes(125), lastTurn: null }),
+      };
+      const footer = session('footer', 'Try a new footer');
+      return [
+        // The chat that waits on Home is the lead's.
+        ...demo.chats().map((c, i) => agent(c, { chat: true, startedSessions: i === 0, waiting: true, lastTurn: 'blocked' })),
+        ...demo.sessions().map((s) => agent(s, over[s.id]?.(s))),
+        agent(footer, { chat: true, ...ifAtWork(footer, 3) }),
+      ];
+    }
+    const old = (name, title, hoursAgo) => agent(session(name, title), { lastActivityAt: minutes(hoursAgo * 60) });
+    if (id === quiet.project.id) {
+      const [plants, seeds] = [session('plants', 'GH-1 · Water the plants'), session('seeds', 'GH-2 · Count the seeds')];
+      return [agent(plants, ifAtWork(plants, 1)), agent(seeds, at ? ifAtWork(seeds, 1) : {})];
+    }
+    if (id === library.project.id) return [old('plan-library', sessionTitle('plan', 'Library'), 3)];
+    return id === planner.project.id ? [old('map-planner', sessionTitle('map', 'Week Planner'), 26)] : [];
+  };
+  const demo = {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
@@ -766,7 +796,9 @@ export function demoProject() {
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
     switchedOn: { [quiet.project.id]: 'fix' },
-    atWork: (id, pause) => (pause.paused ? (pause.stands.at?.length ?? 0) : { [SHOP.id]: 3, [quiet.project.id]: 1 }[id] ?? 0),
+    // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
+    // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
+    teamSessions: (id, pause) => demoTeam(id, pause),
     // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
     // and Greenhouse; at the other projects nobody is at work. After Play (AB-267) the line is on its way for 20 seconds,
     // then says the lead is busy where agents work, until 40 seconds, then what to paste. The demo plays the lead 70 seconds
@@ -779,8 +811,8 @@ export function demoProject() {
         return { ...pause, playWaits: waits, ...(waits && { playStage: playStage(pause.changedAt, { found: true, inTurn: lead }, Date.now(), 20_000) }), notes: [], unread: [] };
       }
       const still = process.env.AGENT_BOARD_DEMO_STILL === '1';
-      const agents = id === SHOP.id ? ['DEMO-2: Sign-in page', 'DEMO-5: Search in orders'] : id === quiet.project.id ? ['PLANT-1: Water the seedlings', 'Review of PR #7'] : [];
-      const at = agents.map((title, i) => ({ id: `local_pause${i}`, title, link: `claude://claude.ai/epitaxy/local_pause${i}` })).filter((_, i) => still || Date.now() - Date.parse(pause.since) < 20_000 * (i + 1));
+      const agents = id === SHOP.id ? [['demo2', 'DEMO-2 · Sign-in page'], ['demo5', 'DEMO-5: Search in orders']] : id === quiet.project.id ? [['plants', 'GH-1 · Water the plants'], ['seeds', 'GH-2 · Count the seeds']] : [];
+      const at = agents.map(([name, title]) => ({ id: `local_${name}`, title, link: `claude://claude.ai/epitaxy/local_${name}` })).filter((_, i) => still || Date.now() - Date.parse(pause.since) < 20_000 * (i + 1));
       return { ...pause, stands: at.length ? { kind: 'work', at } : { kind: 'still' }, notes: [], unread: [] };
     },
     prototype: (id) => (id === SHOP.id ? demoPrototype() : null),
@@ -995,7 +1027,7 @@ export function demoProject() {
       return { ...made, ...c, ...(answer ? { answer } : {}) };
     })),
     sessions: () => [
-      session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
+      session('demo2', 'DEMO-2 · Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
@@ -1111,4 +1143,5 @@ export function demoProject() {
       },
     }),
   };
+  return demo;
 }

@@ -178,7 +178,7 @@ test('a repository that is not private gets Input only with a test report, and n
   const input = withPoints(null, points(), true);
   assert.equal(input.local, true);
   assert.deepEqual(input.items.map((x) => [x.name, x.type, x.stars, x.number]), [['The voucher is not taken off', 'bug', 0, null], ['The pay button is cut off', 'bug', 0, null]]);
-  assert.deepEqual(tabsOf({ feedback: input }).map((t) => t.name), ['Home', 'Context', 'Board', 'Input']);
+  assert.deepEqual(tabsOf({ feedback: input }).map((t) => t.name), ['Home', 'Context', 'Board', 'Input', 'Team']);
   assert.ok(!tabsOf({ feedback: withPoints(null, [], false) }).some((t) => t.name === 'Input'));
 });
 

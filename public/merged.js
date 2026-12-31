@@ -44,12 +44,14 @@ export const rowLeft = (url, place) => (gone = { url, place });
 
 /**
  * After the panel closes the keyboard is on the row that opened it. The browser does that itself, unless the page was drawn again meanwhile.
- * A row that left while the panel was open counts as one that leaves now.
+ * A row that left while the panel was open counts as one that leaves now. `id` is of the link that opened it: two rows can open one ticket.
  */
-export function focusRow(url) {
+export function focusRow(url, id = '') {
   const left = gone?.url === url ? gone : null;
   gone = null;
   if ($('view').contains(document.activeElement)) return;
+  const own = id && $(id);
+  if (own && $('view').contains(own) && own.matches(linkTo(url))) return own.focus();
   const row = waitingRows().find((li) => li.querySelector(ownLink(url)));
   if (!row && left) return focusNextRow(left.place, url);
   (row?.querySelector(ownLink(url)) ?? $('view').querySelector(`${linkTo(url)}:not(.waits-on a)`))?.focus();

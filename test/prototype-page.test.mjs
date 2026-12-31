@@ -25,7 +25,7 @@ const MAP = { map: { text: '# Parts\n\n## All\nAll of it.\n- place: middle\n\n##
 test('the tab is there only for a project with a prototype', () => {
   const names = (d) => tabsOf(d).map((t) => t.name);
   assert.ok(!names({ designs: [1] }).includes('Prototype'));
-  assert.deepEqual(names({ prototype: 'prototype', designs: [1] }).slice(-2), ['Designs', 'Prototype']);
+  assert.deepEqual(names({ prototype: 'prototype', designs: [1] }).slice(-3), ['Designs', 'Prototype', 'Team']);
 });
 
 test('the screen starts with its title and how working with a prototype goes', () => {
