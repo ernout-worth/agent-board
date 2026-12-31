@@ -21,7 +21,6 @@ test('a bug report of the app counts on the day it was made, unless it was rejec
       issue(3, ['feedback', 'kind:bug', 'status:rejected']),
       issue(4, ['feedback', 'kind:bug'], { state: 'CLOSED', stateReason: 'NOT_PLANNED' }),
       issue(5, ['feedback']),
-      issue(6, ['idea', 'kind:bug']),
       issue(7, ['kind:bug']),
       issue(8, ['feedback', 'kind:bug'], { createdAt: '2026-04-01T10:00:00Z' }),
     ],
@@ -29,6 +28,21 @@ test('a bug report of the app counts on the day it was made, unless it was rejec
   assert.deepEqual(got.last.list, [{ from: 'app', at: Date.parse('2026-05-20T10:00:00Z'), title: 'Report 1', number: 1, url: 'https://example.test/1', card: null, report: null }]);
   assert.deepEqual(got.before.list.map((x) => [x.number, x.card]), [[2, '2']]);
   assert.deepEqual([got.state, got.app, got.tester], ['counted', 'yes', false]);
+});
+
+test('a bug you typed on Input counts as yours, unless it was rejected, and only in a private repository', () => {
+  const typed = (number, labels = ['idea', 'kind:bug'], more = {}) => issue(number, labels, { title: `Typed ${number}`, ...more });
+  const issues = [typed(1), typed(2, ['idea', 'kind:bug', 'status:rejected']), typed(3, ['idea', 'kind:bug'], { state: 'CLOSED', stateReason: 'NOT_PLANNED' }), typed(4, ['idea']), typed(5, ['kind:bug']), typed(6, ['idea', 'kind:feedback'])];
+  const got = found({ issues });
+  assert.deepEqual(got.last.list, [{ from: 'you', at: Date.parse('2026-05-20T10:00:00Z'), title: 'Typed 1', number: 1, url: 'https://example.test/1', card: null, report: null }]);
+  // Without a tester and without reports from an app, what you typed is how the board is told.
+  assert.deepEqual([got.state, got.app, got.you, got.tester], ['counted', 'none', true, false]);
+  assert.deepEqual([found({ issues: [typed(2, ['idea', 'kind:bug', 'status:rejected'])] }).state, found({ issues: [typed(4, ['idea'])] }).state], ['counted', 'not-measured']);
+  for (const isPrivate of [false, null]) {
+    const hidden = found({ isPrivate, issues });
+    assert.deepEqual([hidden.last.list, hidden.you], [[], false]);
+    assert.doesNotMatch(JSON.stringify(hidden), /Typed|example\.test/);
+  }
 });
 
 test('a bug of the tester counts when the tester was sure or you picked it, not when you dropped it or it is no bug', () => {

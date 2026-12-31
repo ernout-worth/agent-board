@@ -1,4 +1,4 @@
-// The bugs that were found after merging (AB-131): bug reports of the app and bugs of the tester, per period. It counts a bug
+// The bugs that were found after merging (AB-131): bug reports of the app, bugs you typed on Input and bugs of the tester, per period. It counts a bug
 // on the day it was found and never says which change it came from: nobody knows that for sure. Pure: it gets what the board
 // read, reads no file and asks GitHub nothing.
 import { buildFeedback } from './feedback.mjs';
@@ -7,12 +7,15 @@ import { periodOf, periodsAt } from './periods.mjs';
 /** What the user did with a point of a test report that says they picked it: sent it to Input, asked for a ticket, or got one. */
 const PICKED = ['picked', 'asked', 'posted'];
 
-/** The reports from the app that are bugs and were not rejected. None unless GitHub said the repository is private. */
-function appBugs(issues, isPrivate, cards) {
+/**
+ * The bugs on Input, from the app ('app') or typed there by the user ('you'), the rejected ones too. An issue written on
+ * GitHub by hand has no label of Input and is not one. None unless GitHub said the repository is private.
+ */
+function inputBugs(issues, isPrivate, cards) {
   const items = buildFeedback({ issues, isPrivate, cards })?.items ?? [];
   return items
-    .filter((x) => x.source === 'app' && x.type === 'bug' && x.column !== 'rejected')
-    .map((x) => ({ from: 'app', at: Date.parse(x.createdAt), title: x.name, number: x.number, url: x.url, card: x.ticket?.id ?? null, report: null }));
+    .filter((x) => x.type === 'bug')
+    .map((x) => ({ from: x.source === 'app' ? 'app' : 'you', at: Date.parse(x.createdAt), title: x.name, number: x.number, url: x.url, card: x.ticket?.id ?? null, report: null, rejected: x.column === 'rejected' }));
 }
 
 /** Capitals, spaces and a full stop at the end make no other finding. */
@@ -72,26 +75,28 @@ function appSource(issues, isPrivate, hasRepo) {
  * project has a repository. `tester` whether the role is on. `tests` as `testsOfPage` gives them, `saved` the files of
  * data/<project>/test-points/, `savedUnread` whether one of those can't be read.
  *
- * Gives { periods, state, app, tester, last, before, unreadReports, unreadDropped }:
- *  - `state`: 'counted'; 'not-measured' (no tester and no bug reports: nobody tells the board about a bug); or 'unknown'
+ * Gives { periods, state, app, you, tester, last, before, unreadReports, unreadDropped }:
+ *  - `state`: 'counted'; 'not-measured' (no tester, no bug reports and no bug typed: nobody tells the board about a bug); or 'unknown'
  *    (GitHub was not read and there is no tester, so that can't be told apart yet);
- *  - `app`: as `appSource`; `tester`: whether there is a tester or a test report;
+ *  - `app`: as `appSource`; `you`: whether the user ever typed a bug on Input; `tester`: whether there is a tester or a test report;
  *  - `last` and `before`: { list, testReports, atLeast }. `list` is the newest first; `testReports` says how many test reports
  *    are of that period, so "none found" and "nothing was tested" stay apart; `atLeast` that there may be more than the list;
  *  - `unreadReports`: a test report, its findings or its date can't be read; `unreadDropped`: a saved click can't be read, so a bug you dropped may count, and one you picked may not.
- * A bug is { from: 'app' | 'tester', at, title, number, url, card, report }.
+ * A bug is { from: 'app' | 'you' | 'tester', at, title, number, url, card, report }.
  */
 export function bugsFound({ issues = [], isPrivate = null, hasRepo = true, cards = [], tester = false, tests = { reports: [], unread: false }, saved = [], savedUnread = false, now = Date.now() }) {
   const periods = periodsAt(now);
   const app = appSource(issues, isPrivate, hasRepo);
   const unreadReports = Boolean(tests.unread) || tests.reports.some((r) => !r.findings || !Number.isFinite(Date.parse(r.at)));
   const hasTester = tester || tests.reports.length > 0 || Boolean(tests.unread);
-  const state = app === 'yes' || hasTester ? 'counted' : app === 'unknown' ? 'unknown' : 'not-measured';
-  const bugs = [...appBugs(issues, isPrivate, cards), ...testerBugs(tests.reports, saved, cards)].sort((a, b) => b.at - a.at);
+  const input = inputBugs(issues, isPrivate, cards);
+  const you = input.some((x) => x.from === 'you');
+  const state = app === 'yes' || you || hasTester ? 'counted' : app === 'unknown' ? 'unknown' : 'not-measured';
+  const bugs = [...input.filter((x) => !x.rejected).map(({ rejected, ...bug }) => bug), ...testerBugs(tests.reports, saved, cards)].sort((a, b) => b.at - a.at);
   const period = (name) => ({
     list: bugs.filter((bug) => periodOf(bug.at, periods) === name),
     testReports: tests.reports.filter((r) => periodOf(r.at, periods) === name).length,
     atLeast: unreadReports || app === 'unknown',
   });
-  return { periods, state, app, tester: hasTester, last: period('last'), before: period('before'), unreadReports, unreadDropped: savedUnread };
+  return { periods, state, app, you, tester: hasTester, last: period('last'), before: period('before'), unreadReports, unreadDropped: savedUnread };
 }
