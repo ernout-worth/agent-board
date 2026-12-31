@@ -7,6 +7,7 @@ import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
 import { ticketsOfPoints } from '../src/test-points.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
+import { PROTOTYPE_PORT } from './demo-prototype.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
@@ -519,11 +520,10 @@ const DEMO_STORIES = {
   model: 'invented',
   start: {
     steps: [
-      { text: 'Install what it needs. Once is enough.', command: 'npm install --prefix prototype' },
-      { text: 'Start it.', command: 'npm start --prefix prototype' },
-      { text: 'Sign in as “Ada, shopkeeper”, the invented name on the first screen.', command: null },
+      { text: 'Start it. It runs until you stop it with Ctrl+C.', command: 'node test/demo-prototype.mjs' },
+      { text: 'Look at the two invented things the shop sells.', command: null },
     ],
-    port: 4400,
+    port: PROTOTYPE_PORT,
     note: '',
   },
   epics: [
@@ -551,7 +551,7 @@ const DEMO_STORIES = {
   quiet: [],
   note: 'The mail to the customer: the prototype shows it, and doesn’t send it.',
 };
-const demoPrototype = () => ({ folder: 'prototype', dir: '~/demo-shop', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
