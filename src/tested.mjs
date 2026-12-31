@@ -154,13 +154,13 @@ export function joinTested({ releases, tests, compare, cards, prs, issues, links
 
 /**
  * The comparisons for a page, without making it wait: what is not known yet is asked in the background and is there at the
- * next look. An answer never changes and is kept in memory. A failed one is asked again after `retry`,
- * after the second failure ten times as long, and from the third on sixty times: a commit GitHub does not have would
- * otherwise be asked for without end.
+ * next look. An answer never changes and is kept in memory. A failed one is asked again after `retry`, and after a
+ * used up limit when that limit ends. Only a commit GitHub does not have waits longer, after its second such answer
+ * ten times as long and from the third on sixty times: it would otherwise be asked for without end.
  * `read(repo, from, to, account)` asks GitHub. Gives `(repo, account) => (from, to)`.
  */
 export function compareStore(read, { retry = 60_000, keep = 2000, atOnce = 4, now = Date.now } = {}) {
-  const known = new Map(); // key -> { got } or { failed: when, times }
+  const known = new Map(); // key -> { got } or { again: when to ask, absent: how often GitHub said it has no such commit }
   const waits = [retry, 10 * retry, 60 * retry];
   const asking = new Set();
   const waiting = [];
@@ -170,7 +170,11 @@ export function compareStore(read, { retry = 60_000, keep = 2000, atOnce = 4, no
       const { key, ask } = waiting.shift();
       running++;
       ask()
-        .then((got) => ({ got }), () => ({ failed: now(), times: (known.get(key)?.times ?? 0) + 1 }))
+        .then((got) => ({ got }), (e) => {
+          const gone = /HTTP 404/.test(e?.stderr ?? '');
+          const absent = (known.get(key)?.absent ?? 0) + (gone ? 1 : 0);
+          return { absent, again: e?.limitUntil ?? now() + (gone ? waits[Math.min(absent, waits.length) - 1] : retry) };
+        })
         .then((entry) => {
           if (known.size >= keep) known.delete(known.keys().next().value);
           known.set(key, entry);
@@ -184,7 +188,7 @@ export function compareStore(read, { retry = 60_000, keep = 2000, atOnce = 4, no
     const key = `${repo}|${from}|${to}`.toLowerCase();
     const found = known.get(key);
     if (found?.got) return found.got;
-    if (found && now() - found.failed < waits[Math.min(found.times, waits.length) - 1]) return null;
+    if (found && now() < found.again) return null;
     if (!asking.has(key)) {
       asking.add(key);
       waiting.push({ key, ask: async () => read(repo, from, to, account) });

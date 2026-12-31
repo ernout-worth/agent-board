@@ -14,6 +14,7 @@ import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, tit
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
+import { demoTeamData } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -743,6 +744,24 @@ function plannerProject() {
   };
 }
 
+/** A sixth invented project with many finished tickets, for "The last 14 days" on Team (AB-127). */
+function lanternProject() {
+  const repo = 'example/lantern';
+  const data = () => demoTeamData({ repo, issue, pull });
+  return {
+    project: { id: 'lantern', name: 'Lantern Shop', code: 'L4NT', repo, dir: '.', designs: null, roles: [] },
+    github: () => {
+      const { issues, prs } = data();
+      return { readme: null, map: null, docs: [], isPrivate: true, external: {}, releases: null, issues, prs };
+    },
+    local: () => {
+      const { reports, security } = data();
+      return { ...nothingLocal(), reports, security };
+    },
+    rounds: () => data().byPr,
+  };
+}
+
 /** At the start one point has its ticket and one is with the lead (AB-72). */
 const demoPoints = () => [
   { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
@@ -757,6 +776,7 @@ export function demoProject() {
   const broken = brokenProject();
   const library = libraryProject();
   const planner = plannerProject();
+  const lantern = lanternProject();
   const mergedPrs = new Set();
   const given = []; // answers to the open questions of the brief
   let approvedAt = null; // when the user approved the brief
@@ -872,9 +892,11 @@ export function demoProject() {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
-    other: (id) => [quiet, broken, library, planner].find((p) => p.project.id === id),
+    other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
+    // The review rounds the board keeps on disk; only the project with many finished tickets has some.
+    rounds: (id) => (id === lantern.project.id ? lantern.rounds() : {}),
     // The demo shop first, then the others.
-    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project],
+    projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
     fixes: {
       422: fixRequest({ pr: addressPull(), report: FIX_REPORT(), picked: [1], note: '', answers: [givenBefore()], now: new Date(now - 2 * 3600e3) }),
       [REWORDED.pr]: { ...fixRequest({ pr: rewordedPull(), report: reworded('open', hours(3)), picked: [0], note: '', now: new Date(now - 2 * 3600e3) }), status: 'sent', sentAt: hours(1.5) },

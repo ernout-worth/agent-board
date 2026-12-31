@@ -222,6 +222,9 @@ async function goodVersion(dir, n, ports) {
   return data && !readForm(data, { name: `${n}.json`, ports }).problems.length ? data : null;
 }
 
+/** Version `v` as `readStories` would take it: its form is right. Null when it is not, or is not there. */
+export const readVersion = async (root, id, v) => goodVersion(storiesDir(root, id), v, portsOf(await boardPortOf(root)));
+
 /**
  * The newest version whose form is right: { n, stories, note }. `note` is a sentence when that is not the newest
  * file, or when nothing could be read (then `stories` is null). Null when there are no stories at all.

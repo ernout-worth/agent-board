@@ -56,7 +56,7 @@ function findingHtml(f, id, folds, project, pick) {
     ${part('Steps', f.steps.length ? `<ol>${f.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '')}
     ${part('Should have happened', text(f.expected))}${part('Happened', text(f.seen))}${part('Source', text(f.source))}
     ${f.width ? `<p class="muted">${f.width} wide</p>` : ''}
-    ${part('Proof', `${f.error ? `<pre><code>${esc(f.error)}</code></pre>` : ''}${text(f.test)}${f.shot ? `<p><img class="shot" src="${esc(f.shot)}" alt="Screenshot: ${esc(f.title ?? 'of this point')}" loading="lazy"></p>` : ''}`.trim())}
+    ${part('Proof', `${f.error ? `<pre><code>${esc(f.error)}</code></pre>` : ''}${text(f.test)}${f.shot ? `<p><img class="shot" src="${esc(f.shot)}" alt="Screenshot: ${esc(f.title ?? 'of this point')}" loading="lazy"></p>` : ''}${f.shotUnshown ? '<p class="muted">There is a screenshot of a kind the board doesn’t show.</p>' : ''}`.trim())}
   </details></li>`;
 }
 
