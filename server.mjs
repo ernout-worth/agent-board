@@ -33,6 +33,7 @@ import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
+import { compareAll } from './src/compare.mjs';
 import { conflictPeriods, prsForTokens, teamNumbers, ticketsForWaiting, tokenNumbers, waitingPeriods } from './src/team-numbers.mjs';
 import { readCounted } from './src/tokens.mjs';
 import { readRounds } from './src/rounds.mjs';
@@ -338,6 +339,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The bugs that were found after merging (AB-131). A tester that is off may still have left reports, and they count.
   if (numbers) numbers.bugs = bugsFound({ issues, isPrivate: gh.data?.isPrivate ?? null, hasRepo: Boolean(project.repo), cards: board.cards, tester: demo ? roleOn(project, 'tester') : await readSettings(here).then((s) => roleOn(project, 'tester', s), () => roleOn(project, 'tester')), tests: tested.tests, saved: local.testPoints, savedUnread: local.testPointsUnread });
+  // What is clearly better or worse than before (AB-132), from the numbers the rows show.
+  if (numbers) numbers.compare = compareAll(numbers);
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
   notices.push(...fromTests.problems);

@@ -23,7 +23,7 @@ function bugLink(d, bug, i) {
 }
 
 /** Whether anyone could have told the board about a bug of this period. */
-const looked = (bugs, period) => period.testReports > 0 || bugs.app === 'yes' || bugs.you;
+export const looked = (bugs, period) => period.testReports > 0 || bugs.app === 'yes' || bugs.you;
 
 function nowText(bugs) {
   const { list, atLeast } = bugs.last;

@@ -81,7 +81,7 @@ test('findings and rounds are never coloured or marked', () => {
 });
 
 test('a new project, no report, and no ticket in these 14 days are said in words, never as 0 findings', () => {
-  assert.match(words(page({ numbers: numbers({ any: false }) })), /Nothing to show yet The numbers start with the first merged ticket\./);
+  assert.match(words(page({ numbers: numbers({ any: false }) })), /Nothing to show yet The numbers start with the first merged ticket\. From 10 finished tickets in two periods of 14 days, the board also says what goes better or worse\./);
   const unreported = words(page({ numbers: numbers({ findings: { last: { ...nothing, noReport: 9 }, before: { ...nothing, noReport: 4 } }, kinds: [], comesBack: null }) }));
   assert.match(unreported, /No finished ticket had a report, so there is nothing to count\. Before: no ticket had a report\./);
   assert.doesNotMatch(unreported, /0 findings/);

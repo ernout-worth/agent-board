@@ -48,7 +48,9 @@ function roundsIn(tickets, byPr, reviewed, unreadable) {
   const rows = all.filter((r) => r.rounds > 0 || r.seen).map(({ seen, ...row }) => row);
   const list = most(rows.filter((r) => r.rounds > 0), 'rounds');
   // A ticket that may have had a round that nothing shows makes the total "at least" too.
-  return { tickets: list.length, of: rows.length, unreviewed: tickets.length - rows.length, atLeast: rows.some((r) => r.atLeast && !r.rounds), list };
+  // For these the board can't tell whether there was a round (AB-132).
+  const unsure = rows.filter((r) => r.atLeast && !r.rounds).length;
+  return { tickets: list.length, of: rows.length, unreviewed: tickets.length - rows.length, atLeast: unsure > 0, unsure, list };
 }
 
 /**

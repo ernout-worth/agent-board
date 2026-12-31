@@ -262,6 +262,18 @@ $('view').addEventListener(
   true,
 );
 $('view').addEventListener('click', wantSpot);
+// Team: a line of "Next to the 14 days before" goes to its block, and opens it, without leaving the screen (AB-132).
+$('view').addEventListener('click', (e) => {
+  const jump = e.target.closest('[data-team-jump]');
+  if (!jump || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  const at = $(jump.dataset.teamJump);
+  const fold = at.closest('details.tm-row');
+  if (fold) fold.open = true;
+  if (at.tagName !== 'SUMMARY') at.tabIndex = -1;
+  at.focus({ preventScroll: true });
+  at.scrollIntoView();
+});
 // The tab Prototype: which stories are shown, and on a narrow screen the way to how you open it.
 $('view').addEventListener('click', (e) => {
   const show = e.target.closest('[data-story-show]');
