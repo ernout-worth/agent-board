@@ -220,7 +220,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -564,6 +564,12 @@ async function mergeByItself(project, { number, tickets }) {
 
 let autoRunning = false;
 /** The timer's look at the projects with a switch on, one at a time: it asks for what has to be fixed now, and then merges at most one pull request. */
+/** What may merge by itself, in the one sequence of the pull requests (AB-278). */
+function inSequence(ready, cards) {
+  const placeOf = new Map(cards.filter((c) => c.pr).map((c) => [c.pr.number, c.place]));
+  return [...ready].sort(([a], [b]) => placeOf.get(a) - placeOf.get(b));
+}
+
 async function autoRound() {
   if (autoRunning) return;
   autoRunning = true;
@@ -582,7 +588,7 @@ async function autoRound() {
         for (const number of send.keys()) await inLine(`${project.id}/${number}`, () => sendBack(project, number)).catch((e) => console.error(`The board could not send PR #${number} of ${project.id} back:`, e.message));
         const ready = new Map(); // a pull request can stand on more than one card
         for (const card of data.cards) if (card.column === 'review' && mayMerge(card)) ready.set(card.pr.number, [...(ready.get(card.pr.number) ?? []), ...(card.number == null ? [] : [card.number])]);
-        for (const [number, tickets] of [...ready].sort(([a], [b]) => a - b)) {
+        for (const [number, tickets] of inSequence(ready, data.cards)) {
           const tried = await inLine(`${project.id}/${number}`, () => mergeByItself(project, { number, tickets })).catch((e) => console.error(`The board could not merge PR #${number} of ${project.id} by itself:`, e.message));
           if (tried) break;
         }

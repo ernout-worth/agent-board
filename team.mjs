@@ -30,7 +30,8 @@ import { dirOf, mapFile, readMerging, readProject, readSetup } from './src/proje
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { createJson } from './src/store.mjs';
 import { runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
-import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
+import { advicePairs, readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
+import { itemsOf, readOrders, saveOrders, withOrder, withoutPr } from './src/merge-order.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, readConfig, saveProjects, turnRole } from './src/setup.mjs';
@@ -82,6 +83,8 @@ node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor f
 node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
 node team.mjs wait <project> <PR number> step "<what has to happen first>"   the same, for a step of the user, until "off"
 node team.mjs wait <project> <PR number> off
+node team.mjs order <project> <PR> <PR> [...] "<reason>"   the order of merging, first to last: every list of pull requests follows it, and auto-merge too
+node team.mjs order <project> <PR> off    takes a pull request out of its order
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>
 node team.mjs ask <project>               puts a choice for the user on the board; the question comes on stdin, as a question in a brief
@@ -639,13 +642,39 @@ async function main() {
     const target = step ? null : findCard(cards, ref);
     if (!step && !target) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
     const { waits } = await readWaits(here, project.id);
-    const wait = waitFor({ cards, waits, pr, target, step, reason });
+    const { orders } = await readOrders(here, project.id);
+    const wait = waitFor({ cards, waits, pr, target, step, reason, orders });
     await writeWait(here, project.id, wait);
     const ends = wait.step ? `Take it away when that is done: node team.mjs wait ${project.id} ${pr} off` : `It ends by itself when ${wait.on ? `PR #${wait.on} is merged` : `${wait.ticket} is done`} or closed.`;
     // One advice per pull request: what was there is gone, so it is said.
     const had = waits[pr];
     const replaced = had ? ` This takes the place of the advice to wait for ${had.step ? 'a step of yours' : had.ticket}: ${had.reason}` : '';
     console.log(`On the board, PR #${pr} is advised to wait for ${wait.step ? 'a step of yours' : wait.ticket}. ${ends}${replaced}`);
+  } else if (command === 'order') {
+    const [id, ...words] = rest;
+    const project = projectOf(id);
+    const off = words.at(-1) === 'off';
+    const numbers = words.slice(0, -1);
+    // A number where the reason belongs is a reason that was left out.
+    if (!numbers.length || numbers.some((n) => !/^[1-9]\d*$/.test(n)) || (off ? numbers.length > 1 : /^\d+$/.test(words.at(-1)))) throw new Error('Use: node team.mjs order <project> <PR> <PR> [...] "<reason>", first to last, or order <project> <PR> off');
+    const { cards } = await readProject(project, here);
+    const { orders, broken } = await readOrders(here, project.id);
+    const items = itemsOf(cards);
+    const refs = new Map(items.map((item) => [item.pr, item.ref]));
+    const named = (pr) => (refs.get(pr) === `PR #${pr}` || !refs.has(pr) ? `PR #${pr}` : `${refs.get(pr)} (PR #${pr})`);
+    // What stands in no order any more is said, so the lead sees at once what to write down again.
+    const left = (loose) => (loose.length ? ` Now in no order: ${loose.map(named).join(', ')}.` : '');
+    if (off) {
+      const taken = withoutPr({ orders, broken, items, pr: Number(numbers[0]) });
+      if (!taken.found) return console.log(`PR #${numbers[0]} is in no order.`);
+      await saveOrders(here, project.id, taken.orders);
+      return console.log(`PR #${numbers[0]} is out of its order.${left(taken.loose)}`);
+    }
+    const { waits } = await readWaits(here, project.id);
+    const made = withOrder({ orders, broken, items, waits: advicePairs(cards, waits), prs: numbers.map(Number), reason: words.at(-1) });
+    await saveOrders(here, project.id, made.orders);
+    const replaced = made.replaced.map((order) => ` This takes the place of the order ${order.prs.map((pr) => `#${pr}`).join(', ')}: ${order.reason}`).join('');
+    console.log(`On the board, the order is ${numbers.map(Number).map(named).join(', then ')}.${replaced}${left(made.loose)}`);
   } else if (command === 'add-idea') {
     const project = projectOf(rest[0]);
     if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);

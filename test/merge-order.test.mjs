@@ -100,10 +100,19 @@ test('an order is added next to the others and takes the place of those it share
   const first = order([1, 2]);
   const second = order([3, 4]);
   const added = withOrder({ orders: [first], items, prs: [3, 4], reason: '  Same file  ', now });
-  assert.deepEqual(added, { orders: [first, { prs: [3, 4], reason: 'Same file', at: now.toISOString() }], replaced: [] });
+  assert.deepEqual(added, { orders: [first, { prs: [3, 4], reason: 'Same file', at: now.toISOString() }], replaced: [], loose: [] });
   const again = withOrder({ orders: [first, second], items, prs: [2, 1, 5], reason: 'Other way', now });
   assert.deepEqual(again.orders.map((o) => o.prs), [[3, 4], [2, 1, 5]]);
   assert.deepEqual(again.replaced, [first]);
+});
+
+test('a new order says which open pull requests stand in no order any more', () => {
+  const items = [1, 2, 3, 5].map((pr) => item(pr));
+  const first = order([1, 2, 3]);
+  const made = withOrder({ orders: [first], items, prs: [2, 5], reason: 'Same file', now });
+  assert.deepEqual([made.replaced, made.loose], [[first], [1, 3]]);
+  // A merged one is nothing to write down again, and one that is in another order is not loose.
+  assert.deepEqual(withOrder({ orders: [order([1, 2, 4])], items, prs: [2, 5], reason: 'x', now }).loose, [1]);
 });
 
 test('an order is refused with a sentence, and nothing is handed back to write', () => {
@@ -144,9 +153,12 @@ test('the input of an order is left as it was', () => {
 
 test('a pull request is taken out of its order; an order of one is none', () => {
   const orders = [order([1, 2, 3]), order([4, 5])];
-  assert.deepEqual(withoutPr({ orders, pr: 2 }), { found: true, orders: [{ ...orders[0], prs: [1, 3] }, orders[1]] });
-  assert.deepEqual(withoutPr({ orders, pr: 4 }), { found: true, orders: [orders[0]] });
-  assert.deepEqual(withoutPr({ orders, pr: 9 }), { found: false, orders });
+  const items = [1, 2, 3, 4, 5].map((pr) => item(pr));
+  assert.deepEqual(withoutPr({ orders, items, pr: 2 }), { found: true, orders: [{ ...orders[0], prs: [1, 3] }, orders[1]], loose: [] });
+  // The other one of an order of two stands in no order any more, unless it is merged.
+  assert.deepEqual(withoutPr({ orders, items, pr: 4 }), { found: true, orders: [orders[0]], loose: [5] });
+  assert.deepEqual(withoutPr({ orders, items: items.slice(0, 4), pr: 4 }).loose, []);
+  assert.deepEqual(withoutPr({ orders, items, pr: 9 }), { found: false, orders, loose: [] });
   assert.throws(() => withoutPr({ orders, pr: NaN }), { message: 'Give the number of the pull request.' });
   assert.throws(() => withoutPr({ orders, pr: 1, broken: true }), /nothing is written over them/);
 });

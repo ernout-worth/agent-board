@@ -1,10 +1,15 @@
-// The order of merging that the lead writes down, and the one sequence in which pull requests stand (AB-278). Nothing here
-// reads or writes: every function gets its data. An order only places pull requests and adds holds; it never takes one away.
+// The order of merging that the lead writes down, and the one sequence in which pull requests stand (AB-278). The orders are
+// in data/<project>/merge-order.json, on this computer only. Only `readOrders` and `saveOrders` touch it: every other
+// function gets its data. An order only places pull requests and adds holds; it never takes one away.
 //
 // `items` are all open pull requests of one project, one each, also when several tickets share one:
 // { pr, ref, tickets: [their numbers], waiting: [numbers of the tickets that wait for them], since: when it began to wait, or null }.
-// `waits` is the advice to wait as `readWaits` gives it; only advice about another open pull request places anything.
-import { REASON_MAX } from './waits.mjs';
+// `waits` are pairs { pr, on }: `pr` waits until `on` is merged (`advicePairs` in src/waits.mjs gives them of the advice).
+import { mkdir, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { keysText, reviewedAt } from '../public/decision.js';
+import { saveJson } from './store.mjs';
+import { REASON_MAX, advicePairs } from './waits.mjs';
 
 const isPr = (n) => Number.isInteger(n) && n > 0;
 const isOrder = (o) => Array.isArray(o?.prs) && o.prs.length > 1 && o.prs.every(isPr) && new Set(o.prs).size === o.prs.length
@@ -24,6 +29,26 @@ export function ordersFrom(text) {
   }
   if (!Array.isArray(saved?.orders) || !saved.orders.every(isOrder)) return { orders: [], broken: true };
   return { orders: saved.orders, broken: false };
+}
+
+const fileOf = (root, id) => join(root, 'data', id, 'merge-order.json');
+
+/** { orders, broken, notices } of a project. A file that can't be read is named; it hides nothing and holds auto-merge. */
+export async function readOrders(root, id) {
+  let text = null;
+  try {
+    text = await readFile(fileOf(root, id), 'utf8');
+  } catch (e) {
+    if (!e.code) throw e;
+    if (e.code !== 'ENOENT') text = '';
+  }
+  const read = ordersFrom(text);
+  return { ...read, notices: read.broken ? [`The order of merging in data/${id}/merge-order.json can’t be read, so the board merges nothing by itself.`] : [] };
+}
+
+export async function saveOrders(root, id, orders) {
+  await mkdir(dirname(fileOf(root, id)), { recursive: true });
+  await saveJson(fileOf(root, id), { orders });
 }
 
 const BROKEN = 'The orders of the lead can’t be read';
@@ -58,7 +83,7 @@ function reachedFrom(next, from) {
  * The orders with one more, first to last, or an error that says why it can't be: then nothing is to be written. A new order
  * takes the place of every order that shares a pull request with it; those are handed back as `replaced`.
  */
-export function withOrder({ orders, broken = false, items, waits = {}, prs, reason = '', now = new Date() }) {
+export function withOrder({ orders, broken = false, items, waits = [], prs, reason = '', now = new Date() }) {
   if (broken) throw new Error(`${BROKEN}, so nothing is written over them. Put the file right or remove it first.`);
   const why = reason.trim();
   if (!why || /[\r\n]/.test(why) || why.length > REASON_MAX) throw new Error(`Give the reason in one line of at most ${REASON_MAX} characters.`);
@@ -82,15 +107,21 @@ export function withOrder({ orders, broken = false, items, waits = {}, prs, reas
     const names = way.map((pr) => open.get(pr).ref);
     throw new Error(`This would go round: ${names.join(' before ')} before ${open.get(then).ref}, by the advice to wait and the orders together.`);
   }
-  return { orders: all, replaced: orders.filter(shares) };
+  const replaced = orders.filter(shares);
+  return { orders: all, replaced, loose: looseOf(replaced, all, open) };
 }
 
+/** The open pull requests that stood in one of `before` and stand in none of `after`: what the lead may want to write down again. */
+const looseOf = (before, after, open) => [...new Set(before.flatMap((order) => order.prs))]
+  .filter((pr) => open.has(pr) && !after.some((order) => order.prs.includes(pr)));
+
 /** The orders without one pull request. What stood before and after it keeps its order; an order of one is none. */
-export function withoutPr({ orders, broken = false, pr }) {
+export function withoutPr({ orders, broken = false, items = [], pr }) {
   if (broken) throw new Error(`${BROKEN}, so nothing is written over them. Put the file right or remove it first.`);
   if (!isPr(pr)) throw new Error('Give the number of the pull request.');
   const found = orders.some((order) => order.prs.includes(pr));
-  return { found, orders: orders.map((order) => ({ ...order, prs: order.prs.filter((n) => n !== pr) })).filter((order) => order.prs.length > 1) };
+  const left = orders.map((order) => ({ ...order, prs: order.prs.filter((n) => n !== pr) })).filter((order) => order.prs.length > 1);
+  return { found, orders: left, loose: looseOf(orders, left, byPr(items)).filter((n) => n !== pr) };
 }
 
 // What decides between two pull requests that no order or advice places, first step first; lower goes first. `item` is the one,
@@ -114,7 +145,7 @@ const compare = (a, b) => {
  * The numbers of the pull requests in the one sequence. None stands above one that has to go before it. Pull requests that have to
  * go before each other, in a circle, stand together, by the steps alone.
  */
-export function sequenceOf({ items, orders = [], waits = {} }) {
+export function sequenceOf({ items, orders = [], waits = [] }) {
   const open = byPr(items);
   const next = nextOf(items, orders, waits);
   const reached = new Map([...open.keys()].map((pr) => [pr, reachedFrom(next, pr)]));
@@ -165,4 +196,45 @@ export function heldByOrder({ items, orders, broken = false }) {
     for (const pr of later) held[pr] ??= `The lead's order puts ${open.get(first).ref} first.`;
   }
   return held;
+}
+
+const isOpen = (pr) => pr?.state === 'OPEN';
+
+/** One item per open pull request of the board's cards, also one that is not the first of its ticket. */
+export function itemsOf(cards) {
+  const items = new Map();
+  const of = (number) => items.get(number) ?? items.set(number, { pr: number, cards: [], tickets: [], waiting: [], since: null }).get(number);
+  for (const card of cards) {
+    for (const other of (card.otherPrs ?? []).filter(isOpen)) of(other.number);
+    if (!isOpen(card.pr)) continue;
+    const item = of(card.pr.number);
+    item.cards.push(card);
+    if (card.number != null) item.tickets.push(card.number);
+    item.waiting.push(...(card.heldUpBy ?? []));
+    if (card.report?.createdAt) item.since = reviewedAt(card);
+  }
+  // A pull request is named by its tickets; without one by its number.
+  for (const item of items.values()) item.ref = item.tickets.length ? keysText(item.cards.filter((c) => c.number != null)) : `PR #${item.pr}`;
+  return [...items.values()];
+}
+
+/**
+ * Puts on every card of an open pull request its `place` in the one sequence, `mergeOrder` ({ after, before, reason }, each of
+ * the first two { pr, ref, id } or null) when it stands in an order, and `orderHold`, why auto-merge may not take it yet.
+ * After `holdWaits`; `waits` is the advice as `readWaits` gives it.
+ */
+export function placeCards(cards, { orders = [], broken = false } = {}, waits = {}) {
+  const items = itemsOf(cards);
+  const sequence = sequenceOf({ items, orders, waits: advicePairs(cards, waits) });
+  const lines = linesOf({ items, orders });
+  const held = heldByOrder({ items, orders, broken });
+  const open = byPr(items);
+  const named = (pr) => (pr == null ? null : { pr, ref: open.get(pr).ref, id: open.get(pr).cards[0]?.id ?? null });
+  for (const card of cards.filter((c) => isOpen(c.pr))) {
+    const { number } = card.pr;
+    card.place = sequence.indexOf(number);
+    const line = lines[number];
+    if (line) card.mergeOrder = { after: named(line.after), before: named(line.before), reason: line.reason };
+    if (held[number]) card.orderHold = held[number];
+  }
 }
