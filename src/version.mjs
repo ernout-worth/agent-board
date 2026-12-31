@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const CODE = ['server.mjs', 'src', 'public'];
+export const CODE = ['server.mjs', 'src', 'public'];
 
 /** The files under `path`, in a fixed order. Hidden files are left out: the computer writes those itself. */
 async function filesOf(root, path, isFolder) {
@@ -14,11 +14,11 @@ async function filesOf(root, path, isFolder) {
   return found.flat().sort();
 }
 
-/** The mark of the code in `root`, or null when a file of it can't be read. */
-export async function markOf(root) {
+/** The mark of the code in `root`, or null when a file of it can't be read. `code`: the files and folders it is of. */
+export async function markOf(root, code = CODE) {
   try {
     const hash = createHash('sha256');
-    for (const top of CODE) {
+    for (const top of code) {
       for (const file of await filesOf(root, top, !top.endsWith('.mjs'))) {
         const content = await readFile(join(root, file));
         hash.update(`${file}\0${content.length}\0`).update(content);
