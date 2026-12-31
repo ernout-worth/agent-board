@@ -18,6 +18,15 @@ export const drawReleases = (d) => releasesHtml(d, d.releases, { ago, part: part
 const releasesEnv = new Map();
 /** A click on Releases: the rows of an environment, the steps of a build, or the document. */
 function releasesClick(e) {
+  // A link from Tests to a build, or from a build to its report: what it names is open when you arrive.
+  const there = e.target.closest('a[data-open-fold]');
+  if (there) {
+    const folds = foldsOf(state.data);
+    folds[there.dataset.openFold] = true;
+    keep(`lanes:${state.data.id}`, JSON.stringify(folds));
+    if (there.dataset.openEnv) releasesEnv.set(route().project, there.dataset.openEnv);
+    return;
+  }
   const doc = e.target.closest('[data-rel-doc]');
   if (doc) {
     $('rel-doc')?.focus({ preventScroll: true });
