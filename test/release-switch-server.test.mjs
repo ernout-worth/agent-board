@@ -67,6 +67,15 @@ async function opened(t, start = {}) {
     assert.ok(text.includes(from), from);
     await writeFile(file, text.replace(from, to));
   };
+  let server = null;
+  const stop = async () => {
+    if (!server || server.exitCode !== null || server.signalCode !== null) return;
+    const gone = new Promise((resolve) => server.once('exit', resolve));
+    server.kill();
+    await gone;
+  };
+  // Before `board`: the hooks run in the order they were made, and its own takes the stand-in `gh` away.
+  t.after(stop);
   const b = await board(t, {
     start: { releases, ...start },
     prepare: async (dir) => {
@@ -78,13 +87,7 @@ async function opened(t, start = {}) {
   const turn = (on) => b.post('release-switch', { environment: 'sandbox', on });
   const config = join(b.dir, 'config.json');
   const listed = await readFile(config, 'utf8');
-  let server = b.server;
-  const stop = async () => {
-    if (server.exitCode !== null || server.signalCode !== null) return;
-    const gone = new Promise((resolve) => server.once('exit', resolve));
-    server.kill();
-    await gone;
-  };
+  server = b.server;
   /** The same copy of the board, started again. The answers then come from its new port. */
   const restart = async () => {
     await stop();
@@ -98,7 +101,6 @@ async function opened(t, start = {}) {
       return { status: res.status, text: await res.text() };
     };
   };
-  t.after(stop);
   return { b, sandbox, turn, config, listed, restart };
 }
 const production = releases.replace('kind: sandbox', 'kind: production');

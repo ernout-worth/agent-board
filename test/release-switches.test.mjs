@@ -237,7 +237,7 @@ const beside = (...items) => environmentsRead(releasesOf({ repo: 'o/r', doc: { t
 const production = (...lines) => ['- `production`: invented', '  - kind: production', ...lines.map((l) => `  - ${l}`)].join('\n');
 
 test('a path of production that is not one plain folder counts as touching every path', () => {
-  for (const lines of [['path: /'], ['path: `/`'], ['path: `live/`', 'path: `deploy/`'], ['path: `live/`, `deploy/`'], ['path: `deploy/` (the shop)'], ['path: `deploy/a/../sandbox/`'],
+  for (const lines of [['path: /'], ['path: `/`'], ['path: `live/`', 'path: `deploy/`'], ['path: `live/`, `deploy/`'], ['path: `deploy/` (the shop)'], ['path: `deploy/a/../sandbox/`'], ['path: `deploy/./sandbox/`'], ['path: `deploy/.`'],
     ['path: `deploy//sandbox/`'], ['path: `deploy/**`'], ['path: [deploy](deploy/)']]) {
     const may = mayRelease('sandbox', beside(production(...lines)));
     assert.deepEqual(may, { can: false, why: 'unclear', with: 'production' }, lines.join(' and '));

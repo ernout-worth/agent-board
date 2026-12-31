@@ -68,7 +68,7 @@ export const environmentsOf = (text) => itemsOf(text).filter((e) => !e.stray && 
 export const strayItemsOf = (text) => itemsOf(text).filter((e) => e.stray && e.paths.length).map((e) => ({ ...environmentOf(e), kind: null }));
 
 /** One folder, written as it stands: no second line or folder on the line, no remark, `..`, `//`, `*` or link. */
-const isFolder = (written) => written.replace(/^(\.?\/)+/, '').replace(/\/$/, '').split('/').every((part) => /^[\p{L}\p{M}\p{N}._@+~-]+$/u.test(part) && part !== '..') || /^\.\/?$/.test(written);
+const isFolder = (written) => written.replace(/^(\.?\/)+/, '').replace(/\/$/, '').split('/').every((part) => /^[\p{L}\p{M}\p{N}._@+~-]+$/u.test(part) && part !== '.' && part !== '..') || /^\.\/?$/.test(written);
 
 function environmentOf({ name, what, path, kinds, lines, paths, address }) {
   const [word, ...others] = kinds;
