@@ -542,6 +542,21 @@ function brokenProject() {
   };
 }
 
+/** What the tester saw of the library: its repository is not private, so Input holds only this. */
+const libraryTests = () => ({
+  next: 2,
+  problems: [],
+  reports: [{
+    n: 1, brief: null, asked: 'Lend a book and take it back.', createdAt: new Date(Date.now() - 4 * 3600e3).toISOString(), commit: 'e'.repeat(40), model: 'Sonnet', browser: 'Chrome',
+    summary: 'Lending a book works. A book that came back still counts as lent.', note: 'Printing was not tried.', runs: [{ command: 'npm test', passed: 41, failed: 0 }], checked: ['A neighbour can borrow a book.'],
+    findings: [{
+      kind: 'bug', sure: true, status: 'open', title: 'A returned book stays lent', plain: 'After a book is brought back, the list still says it is away.', why: 'Nobody can borrow it again.',
+      source: 'The brief: a book that is back can be borrowed.', steps: ['Start the library with the invented data.', 'Lend a book and take it back.', 'Open the list of books.'],
+      expected: 'The book is free.', seen: 'It still says lent.', seenTwice: true, width: 1280, evidence: { test: 'a returned book is free: failed' },
+    }],
+  }],
+});
+
 /**
  * A fourth invented project, new: it has no tickets yet, so its Home shows the steps. GitHub does not give its map.
  * One brief is approved and has a note; in the other the user answered the question and approved, and the lead has not handled that yet.
@@ -554,6 +569,7 @@ function libraryProject() {
     github: () => ({ readme: null, map: null, mapUnread: 'Couldn’t read docs/map.md on GitHub: gh: Forbidden (HTTP 403)', docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [] }),
     local: () => ({
       ...nothingLocal(),
+      tests: libraryTests(),
       briefs: [
         brief('library', 'Library', 'approved', '## Why\n\nNeighbours lend each other books.\n\n## What it is\n\n- A list of books to borrow.\n', [{ name: 'lending.txt', size: 40, updatedAt: hours(6) }]),
         brief('loans', 'Loans', 'draft', `## What it is\n\n- A loan lasts three weeks.\n\n## Open questions\n\n- ${WHO} Advies: anyone, when nobody waits.`),
@@ -577,21 +593,6 @@ function afterMerges(gh, mergedPrs) {
   };
 }
 
-/** What the tester saw of the planner: its repository is public, so Input holds only this. */
-const plannerTests = () => ({
-  next: 2,
-  problems: [],
-  reports: [{
-    n: 1, brief: null, asked: 'Plan a week and make the shopping list.', createdAt: new Date(Date.now() - 4 * 3600e3).toISOString(), commit: 'e'.repeat(40), model: 'Sonnet', browser: 'Chrome',
-    summary: 'Planning a week works. The shopping list counts one thing twice.', note: 'Printing was not tried.', runs: [{ command: 'npm test', passed: 41, failed: 0 }], checked: ['A meal can be picked for each day.'],
-    findings: [{
-      kind: 'bug', sure: true, status: 'open', title: 'The same onion stands twice on the list', plain: 'Two meals with onions give two lines of onions.', why: 'You buy more than you need.',
-      source: 'The README: one line per thing to buy.', steps: ['Start the planner with the invented data.', 'Pick two meals that use onions.', 'Open the shopping list.'],
-      expected: 'One line with both amounts.', seen: 'Two lines.', seenTwice: true, width: 1280, evidence: { test: 'the list joins two meals: failed' },
-    }],
-  }],
-});
-
 /** A fifth invented project, quiet too: its map names no modules, so Specs shows the parts as the map has them, here in two groups. */
 function plannerProject() {
   const part = (name, about, ...lines) => `## ${name}\n${about}\n${lines.map((l) => `- ${l}\n`).join('')}`;
@@ -608,7 +609,7 @@ function plannerProject() {
       readme: { path: 'README.md', url: 'https://github.com/example/planner/blob/main/README.md', body: '# Week Planner\n\nAn invented planner for the meals of a week.\n' },
       map: { url: 'https://github.com/example/planner/blob/main/docs/map.md', text: map, version: 'p1' }, docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [],
     }),
-    local: () => ({ ...nothingLocal(), tests: plannerTests() }),
+    local: nothingLocal,
   };
 }
 
