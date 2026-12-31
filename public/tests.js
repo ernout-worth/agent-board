@@ -26,13 +26,18 @@ function kindHtml(f) {
   return markHtml('open', f.sure ? `${name}, sure` : `${name}, not sure`);
 }
 
-function findingHtml(f, id, folds) {
+function findingHtml(f, id, folds, project) {
   const part = (title, html) => (html ? `<h4>${title}</h4>${html}` : '');
   const text = (x) => (x ? `<p>${esc(x)}</p>` : '');
   // In the line that is always in view; a `summary` holds no paragraph.
   const line = (x, more = '') => (x ? `<span class="line${more}">${esc(x)}</span>` : '');
+  // A sure bug stands on Input until it is solved or you drop it.
+  const gone = f.dropped !== undefined;
+  const onInput = f.kind === 'bug' && f.sure && !f.resolved && !gone && f.title;
+  const link = f.input && `<p><a href="${esc(href({ project, view: 'feedback', item: f.input }))}">Open it on Input</a></p>`;
   return `<li><details class="finding" ${fold(folds, id)}>
-    <summary id="${esc(id.replaceAll('/', '-'))}">${kindHtml(f)}${f.kind === 'bug' && f.sure ? ' <span class="tag">On Input</span>' : ''} <span>${esc(f.title ?? 'A point without a title')}</span>${f.resolved ? ' <span class="tag">Resolved</span>' : ''}${line(f.plain)}${line(f.why, ' muted')}</summary>
+    <summary id="${esc(id.replaceAll('/', '-'))}">${kindHtml(f)}${onInput ? ' <span class="tag">On Input</span>' : ''}${gone ? ' <span class="tag">Dropped</span>' : ''} <span>${esc(f.title ?? 'A point without a title')}</span>${f.resolved ? ' <span class="tag">Resolved</span>' : ''}${line(f.plain)}${line(f.why, ' muted')}${line(f.dropped && `Dropped: ${f.dropped}`, ' muted')}</summary>
+    ${link || ''}
     ${part('Steps', f.steps.length ? `<ol>${f.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '')}
     ${part('Should have happened', text(f.expected))}${part('Happened', text(f.seen))}${part('Source', text(f.source))}
     ${f.width ? `<p class="muted">${f.width} wide</p>` : ''}
@@ -79,7 +84,7 @@ function reportHtml(d, r, folds, head = null) {
   const found = r.findings && [...r.findings].sort((a, b) => rank(a) - rank(b));
   const runs = r.runs?.map((x) => `<li><code>${esc(x.command ?? 'a command')}</code> ${x.passed ?? '?'} passed, ${x.failed ? `<strong>${x.failed} failed</strong>` : `${x.failed ?? '?'} failed`}</li>`).join('');
   const ran = !r.runs ? UNREADABLE : runs ? `<ul class="plain runs">${runs}</ul>` : '<p class="muted">No command was run.</p>';
-  const failed = !found ? UNREADABLE : found.length ? `<ul class="plain finds">${found.map((f, i) => findingHtml(f, `tests/${r.n}/${i}`, folds)).join('')}</ul>` : '<p class="muted">No points.</p>';
+  const failed = !found ? UNREADABLE : found.length ? `<ul class="plain finds">${found.map((f, i) => findingHtml(f, `tests/${r.n}/${i}`, folds, d.id)).join('')}</ul>` : '<p class="muted">No points.</p>';
   const worked = !r.checked ? UNREADABLE : r.checked.length ? `<ul>${r.checked.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="muted">Nothing is listed.</p>';
   const amount = (all) => (all ? ` <span class="count">${all.length}</span>` : '');
   return `<p class="muted">${facts}</p>${subject ? `<p>${subject}</p>` : ''}${r.summary ? `<p>${esc(r.summary)}</p>` : ''}

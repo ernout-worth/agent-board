@@ -1,12 +1,18 @@
 // The points that stand on Input from a test report (AB-69). Everything here is invented.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import './no-github.mjs';
+import { inputHtml } from '../public/input.js';
+import { tabsOf } from '../public/tabs.js';
+import { buildFeedback } from '../src/feedback.mjs';
 import { testsOfPage } from '../src/test-reports.mjs';
-import { dropRecord, MAX_REASON, readTestPoints, testPoints } from '../src/test-points.mjs';
+import { dropRecord, markPoints, MAX_REASON, readTestPoints, testPoints, withPoints } from '../src/test-points.mjs';
+import { board } from './board-on-fake.mjs';
+import { issue } from './demo.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const finding = (title, more = {}) => ({
@@ -53,7 +59,7 @@ test('a sure bug that its report calls solved is not on Input, and can’t be dr
 test('a point holds what the opened point shows, and says where it comes from', () => {
   const [point] = testPoints({ reports: reports(), briefs, epics }).points;
   assert.deepEqual({ ...point, epic: null }, {
-    from: 'test', kind: 'bug', report: 1, title: 'The pay button is cut off', at: '2026-05-03T12:00:00Z', epic: null, plain: 'The pay button is cut off.',
+    id: point.id, from: 'test', kind: 'bug', report: 1, title: 'The pay button is cut off', at: '2026-05-03T12:00:00Z', epic: null, plain: 'The pay button is cut off.',
     source: 'The brief.', steps: ['Open the shop', 'Open the cart'], expected: 'It works.', seen: 'It does not.', width: 390,
   });
 });
@@ -161,4 +167,121 @@ test('Drop is refused for a point that is gone already', () => {
 test('Drop is refused for a reason that is too long or no text', () => {
   assert.throws(() => drop({ reason: 'x'.repeat(MAX_REASON + 1) }), /Keep the reason under 300 characters\. It is 301 now\./);
   assert.throws(() => drop({ reason: 5 }), /Give the reason as text\./);
+});
+
+const own = (more = {}) => buildFeedback({ issues: [issue(4, 'An idea of my own', { labels: ['idea'], createdAt: '2026-05-03T18:00:00Z', ...more })], isPrivate: true });
+const points = () => testPoints({ reports: reports(), briefs, epics }).points;
+
+test('a repository that is not private gets Input only with a test report, and nothing on it can go to GitHub', () => {
+  assert.equal(withPoints(null, [], false), null, 'without a report there is no Input');
+  assert.deepEqual(withPoints(null, [], true), { items: [], local: true });
+  const input = withPoints(null, points(), true);
+  assert.equal(input.local, true);
+  assert.deepEqual(input.items.map((x) => [x.name, x.type, x.stars, x.number]), [['The voucher is not taken off', 'bug', 0, null], ['The pay button is cut off', 'bug', 0, null]]);
+  assert.deepEqual(tabsOf({ feedback: input }).map((t) => t.name), ['Home', 'Context', 'Board', 'Input']);
+  assert.ok(!tabsOf({ feedback: withPoints(null, [], false) }).some((t) => t.name === 'Input'));
+});
+
+test('a private repository keeps its rows, and the points stand among the new ones, the newest first', () => {
+  const starred = issue(5, 'Starred', { labels: ['idea', 'stars:2'], createdAt: '2026-05-06T10:00:00Z' });
+  const feedback = buildFeedback({ issues: [issue(4, 'Mine', { labels: ['idea'], createdAt: '2026-05-03T18:00:00Z' }), starred], isPrivate: true });
+  const input = withPoints(feedback, points(), true);
+  assert.equal(input.local, undefined);
+  assert.deepEqual(input.items.map((x) => x.name), ['The voucher is not taken off', 'Mine', 'The pay button is cut off', 'Starred']);
+});
+
+const R = { project: 'shop', view: 'feedback' };
+const ui = (more) => ({ href: (r) => `#/${r.project}/${r.view}/${r.item ?? ''}`, ic: () => '', ago: () => 'then', fb: {}, ...more });
+const page = (input, item = null, more) => inputHtml({ name: 'Shop', repo: 'o/r' }, R, input, item, {}, ui(more));
+const rowOf = (html, name) => html.split('<li class="in-row').find((s) => s.includes(name)).split('</li>')[0];
+
+test('a point shows its kind in words, "From a test" and Drop, without stars; an idea of your own shows no such mark', () => {
+  const input = withPoints(own(), points(), true);
+  const row = rowOf(page(input), 'The pay button is cut off');
+  assert.match(row, /<span class="tag">Bug<\/span>/);
+  assert.match(row, /href="#\/shop\/tests\/" data-want-spot="report-1" data-open-fold="tests\/1">From a test<\/a> · epic Gift cards · then/);
+  assert.match(row, /data-fb="drop" data-n="test-1-[0-9a-f]{10}">Drop<span class="visually-hidden"> The pay button is cut off<\/span>/);
+  assert.doesNotMatch(row, /data-star|Make ticket/);
+  assert.doesNotMatch(rowOf(page(input), 'An idea of my own'), /From a test|data-fb="drop"|<span class="tag">Bug</);
+  assert.match(page(input), /id="input-add"/);
+});
+
+test('Input of a repository that is not private has no "Add" and says where its points come from', () => {
+  const html = page(withPoints(null, points(), true));
+  assert.doesNotMatch(html, /data-in-add|data-star|Make ticket|label feedback or idea/);
+  assert.match(html, /Source: the tester’s reports on this computer\./);
+  assert.match(page(withPoints(null, [], true)), /No point from a test is waiting\./);
+});
+
+test('an opened point shows what the tester wrote, and no screenshot and no issue', () => {
+  const input = withPoints(null, points(), true);
+  const html = page(input, input.items[1].id);
+  for (const word of ['The pay button is cut off.', 'Open the cart', 'Should have happened', 'It works.', 'Happened', 'It does not.', 'The brief.', '390 wide', 'From a test', 'Gift cards (#12)']) assert.ok(html.includes(word), word);
+  assert.doesNotMatch(html, /<img|on GitHub<\/a>|data-star/);
+});
+
+test('the form of Drop keeps what you typed, and says that nothing goes to GitHub', () => {
+  const input = withPoints(null, points(), true);
+  const id = input.items[0].id;
+  const html = page(input, null, { fb: { rejecting: id, reason: 'Meant "so"', error: 'It was not dropped.' } });
+  assert.match(html, new RegExp(`data-drop-form="${id}"`));
+  assert.match(html, /value="Meant &quot;so&quot;"/);
+  assert.match(html, /Nothing goes to GitHub\.[\s\S]*It was not dropped\./);
+});
+
+test('Tests says of each sure bug whether it is on Input, dropped with its reason, or solved', async () => {
+  const element = () => ({ addEventListener() {}, classList: { toggle() {} }, querySelector: () => null, querySelectorAll: () => [] });
+  globalThis.document = { getElementById: element };
+  globalThis.location = { hash: '' };
+  const { testsHtml } = await import('../public/tests.js');
+  const tests = testsOfPage({ project: { id: 'shop' }, tests: { problems: [], reports: [{ n: 1, createdAt: '2026-05-03T12:00:00Z', findings: [finding('Stays'), finding('Gone'), finding('Solved', { status: 'resolved' })] }] } });
+  const marked = markPoints(tests, testPoints({ reports: tests.reports, saved: [record(1, 'Gone', { reason: 'Meant so' })] }));
+  const html = testsHtml({ id: 'shop', name: 'Shop', tests: marked }, { ago: () => 'then', folds: {} });
+  const of = (title) => html.split('<li><details class="finding"').find((s) => s.includes(`<span>${title}</span>`)).split('</details>')[0];
+  assert.match(of('Stays'), /<span class="tag">On Input<\/span>[\s\S]*href="#\/shop\/feedback\/test-1-[0-9a-f]{10}">Open it on Input</);
+  assert.match(of('Gone'), /<span class="tag">Dropped<\/span>[\s\S]*Dropped: Meant so/);
+  assert.doesNotMatch(of('Gone'), /On Input|Open it on Input/);
+  assert.match(of('Solved'), /<span class="tag">Resolved<\/span>/);
+  assert.doesNotMatch(of('Solved'), /On Input|Dropped/);
+});
+
+/** The board with a repository that is not private and one test report. */
+const publicBoard = (t) => board(t, {
+  start: { isPrivate: false },
+  prepare: async (dir) => {
+    await mkdir(join(dir, 'data', 'p', 'tests'), { recursive: true });
+    await writeFile(join(dir, 'data', 'p', 'tests', '1.json'), JSON.stringify({ createdAt: '2026-05-03T12:00:00Z', findings: [finding('The cart forgets'), finding('The total jumps', { sure: false })] }));
+  },
+});
+
+test('the click on Drop saves the file on this computer, and nothing is asked of or sent to GitHub', async (t) => {
+  const b = await publicBoard(t);
+  const before = await b.get();
+  assert.deepEqual([before.feedback.local, before.feedback.items.map((x) => x.name)], [true, ['The cart forgets']]);
+  const calls = (await b.fake.calls()).length;
+  const answer = await b.post('tests/1/drop', { title: 'The cart forgets', reason: 'Meant so' });
+  assert.equal(answer.status, 200, answer.text);
+  assert.equal((await b.fake.calls()).length, calls, 'the click asks GitHub nothing');
+  const dir = join(b.dir, 'data', 'p', 'test-points');
+  assert.deepEqual(await readdir(dir), ['1.json']);
+  const { at, ...saved } = JSON.parse(await readFile(join(dir, '1.json'), 'utf8'));
+  assert.deepEqual(saved, { report: 1, title: 'The cart forgets', status: 'dropped', reason: 'Meant so' });
+  const after = await b.get();
+  assert.deepEqual(after.feedback.items, []);
+  assert.equal(after.tests.reports[0].findings[0].dropped, 'Meant so');
+  assert.ok((await b.fake.calls()).every((c) => !c.a.join(' ').includes('The cart forgets') && c.a[0] !== 'issue'), 'nothing of the point reaches GitHub');
+  const again = await b.post('tests/1/drop', { title: 'The cart forgets' });
+  assert.deepEqual([again.status, again.text], [409, 'This point was dropped already. Read the page again.']);
+});
+
+test('the route of Drop refuses what is not on Input, another host name and another page', async (t) => {
+  const b = await publicBoard(t);
+  for (const [report, title] of [[1, 'The total jumps'], [2, 'The cart forgets']]) assert.equal((await b.post(`tests/${report}/drop`, { title })).status, 409, title);
+  const url = `${b.base}/api/projects/p/tests/1/drop`;
+  const body = JSON.stringify({ title: 'The cart forgets' });
+  assert.equal((await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://example.test' }, body })).status, 403);
+  assert.equal((await fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain', origin: b.base }, body })).status, 403);
+  const elsewhere = await new Promise((resolve, reject) => request(url, { method: 'POST', headers: { host: 'example.test', origin: b.base, 'content-type': 'application/json' } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end(body));
+  assert.equal(elsewhere, 403);
+  await assert.rejects(readdir(join(b.dir, 'data', 'p', 'test-points')), /ENOENT/);
 });

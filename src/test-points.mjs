@@ -4,6 +4,7 @@
 // sends anything: the reader reads the folder it is given, the rest works on what it is handed.
 // A saved file holds at least "title" and "status". "report" is the number of the test report the point is from; a point
 // need not come from a report. A file keeps every other field it has, so more can be noted with a point later.
+import { createHash } from 'node:crypto';
 import { basename, dirname } from 'node:path';
 import { readJsonDir } from './store.mjs';
 
@@ -14,6 +15,8 @@ const isReport = (n) => Number.isInteger(n) && n > 0;
 /** A point of a report is its report and its title. */
 const isOf = (record, report, title) => record.report === report && record.title.trim() === title;
 const isDropped = (record) => record.status === 'dropped';
+/** The address of a point on Input. It stays the same while other points come and go. */
+const idOf = (report, title) => `test-${report}-${createHash('sha256').update(title).digest('hex').slice(0, 10)}`;
 
 function recordProblem(record) {
   if (!filled(record?.title) || !filled(record?.status)) return 'has no "title" and "status"';
@@ -71,7 +74,7 @@ export function testPoints({ reports, saved = [], briefs = [], epics = [] }) {
   const points = bugs
     .filter(({ report, title }) => !dropped.some((record) => isOf(record, report.n, title)))
     .map(({ report, finding, title }) => ({
-      from: 'test', kind: finding.kind, report: report.n, title, at: report.at, epic: epicOf.get(report.brief?.toLowerCase()) ?? null,
+      id: idOf(report.n, title), from: 'test', kind: finding.kind, report: report.n, title, at: report.at, epic: epicOf.get(report.brief?.toLowerCase()) ?? null,
       plain: finding.plain, source: finding.source, steps: finding.steps, expected: finding.expected, seen: finding.seen, width: finding.width,
     }));
   return { points, dropped, problems };
@@ -89,4 +92,37 @@ export function dropRecord({ reports, saved, report, title, reason = '', now = n
   const why = reason.trim();
   if (why.length > MAX_REASON) throw new Error(`Keep the reason under ${MAX_REASON} characters. It is ${why.length} now.`);
   return { report, title: wanted, status: 'dropped', reason: why, at: now.toISOString() };
+}
+
+/** A point as a row of Input, in the form of the rows that come from an issue (`buildFeedback`). */
+const rowOf = ({ id, kind, report, title, at, epic, plain, source, steps, expected, seen, width }) => ({
+  id, number: null, name: title, url: null, body: '', source: 'test', type: kind, column: 'accepted', level: null, env: null, stars: 0, page: null,
+  epic, createdAt: at, closedAt: null, ticket: null, point: { report, title, plain, source, steps, expected, seen, width },
+});
+
+/**
+ * What Input shows with the points in it. `feedback` is what `buildFeedback` gives: null for a project whose repository
+ * is not known to be private. Such a project gets Input when it has a test report, with only what is on this computer
+ * (`local`). The points stand among the rows without stars, the newest first.
+ */
+export function withPoints(feedback, points, hasReports) {
+  if (!feedback && !hasReports) return null;
+  const items = feedback?.items ?? [];
+  const without = (x) => x.column !== 'done' && x.column !== 'rejected' && !x.stars;
+  const time = (x) => Date.parse(x.createdAt) || 0;
+  const first = [...items.filter(without), ...points.map(rowOf)].sort((a, b) => time(b) - time(a));
+  return { items: [...first, ...items.filter((x) => !without(x))], ...(!feedback && { local: true }) };
+}
+
+/** The reports for Tests, each sure bug with its place: `input` is its address on Input, `dropped` the reason it was dropped. */
+export function markPoints(tests, { points, dropped }) {
+  const mark = (report, finding) => {
+    const title = finding.title?.trim();
+    if (finding.kind !== 'bug' || !finding.sure || !title) return finding;
+    const gone = dropped.find((record) => isOf(record, report, title));
+    if (gone) return { ...finding, dropped: typeof gone.reason === 'string' ? gone.reason : '' };
+    const point = points.find((p) => p.report === report && p.title === title);
+    return point ? { ...finding, input: point.id } : finding;
+  };
+  return { ...tests, reports: tests.reports.map((r) => ({ ...r, findings: r.findings && r.findings.map((f) => mark(r.n, f)) })) };
 }

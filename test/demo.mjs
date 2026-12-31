@@ -294,7 +294,11 @@ const testReports = ({ walked, third }) => [
       },
     ],
   },
-  { n: 1, brief: 'returns', asked: null, createdAt: hours(29), commit: third, model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [] },
+  { n: 1, brief: 'returns', asked: null, createdAt: hours(29), commit: third, model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works, but the reason a customer types is not kept.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [{
+    kind: 'bug', sure: true, status: 'open', title: 'The reason for a return is lost', plain: 'What a customer types as the reason does not stand on the order afterwards.', why: 'The shop cannot see why something came back.',
+    source: 'The brief: the shop sees why an order was returned.', steps: ['Start the shop with the invented data.', 'Open an order and ask to return it.', 'Type a reason and send it.', 'Open the order again.'],
+    expected: 'The reason stands on the order.', seen: 'The order says only that it is returned.', width: 390, evidence: { error: 'The request leaves without the field "reason".' },
+  }] },
   // A branch that was tested and never merged: its code is in no build.
   { n: 3, brief: null, asked: 'Try the new search on its branch.', createdAt: hours(48), commit: sha('d'), model: 'Sonnet', browser: 'Chrome', summary: 'Searching works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 190, failed: 0 }], checked: ['A search finds a product by name.'], findings: [] },
 ];
@@ -573,6 +577,21 @@ function afterMerges(gh, mergedPrs) {
   };
 }
 
+/** What the tester saw of the planner: its repository is public, so Input holds only this. */
+const plannerTests = () => ({
+  next: 2,
+  problems: [],
+  reports: [{
+    n: 1, brief: null, asked: 'Plan a week and make the shopping list.', createdAt: new Date(Date.now() - 4 * 3600e3).toISOString(), commit: 'e'.repeat(40), model: 'Sonnet', browser: 'Chrome',
+    summary: 'Planning a week works. The shopping list counts one thing twice.', note: 'Printing was not tried.', runs: [{ command: 'npm test', passed: 41, failed: 0 }], checked: ['A meal can be picked for each day.'],
+    findings: [{
+      kind: 'bug', sure: true, status: 'open', title: 'The same onion stands twice on the list', plain: 'Two meals with onions give two lines of onions.', why: 'You buy more than you need.',
+      source: 'The README: one line per thing to buy.', steps: ['Start the planner with the invented data.', 'Pick two meals that use onions.', 'Open the shopping list.'],
+      expected: 'One line with both amounts.', seen: 'Two lines.', seenTwice: true, width: 1280, evidence: { test: 'the list joins two meals: failed' },
+    }],
+  }],
+});
+
 /** A fifth invented project, quiet too: its map names no modules, so Specs shows the parts as the map has them, here in two groups. */
 function plannerProject() {
   const part = (name, about, ...lines) => `## ${name}\n${about}\n${lines.map((l) => `- ${l}\n`).join('')}`;
@@ -589,11 +608,12 @@ function plannerProject() {
       readme: { path: 'README.md', url: 'https://github.com/example/planner/blob/main/README.md', body: '# Week Planner\n\nAn invented planner for the meals of a week.\n' },
       map: { url: 'https://github.com/example/planner/blob/main/docs/map.md', text: map, version: 'p1' }, docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [],
     }),
-    local: nothingLocal,
+    local: () => ({ ...nothingLocal(), tests: plannerTests() }),
   };
 }
 
 export function demoProject() {
+  const droppedPoints = new Map();
   const started = Date.now();
   const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
   const quiet = quietProject();
@@ -704,6 +724,9 @@ export function demoProject() {
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     // The other projects of the demo have no report.
     tests: () => ({ next: 4, reports: testReports(shop().tested).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), problems: [] }),
+    // The points from a test that were dropped, per project: in memory, gone after a restart.
+    testPoints: (id) => droppedPoints.get(id) ?? [],
+    dropPoint: (id, record) => droppedPoints.set(id, [...(droppedPoints.get(id) ?? []), record]),
     // Which ticket was made for a point, and what GitHub would say about two commits.
     links: () => [{ report: 2, title: 'A holiday on a Monday can still be picked', issue: 178 }],
     compare: (from, to) => shop().compare(from, to),

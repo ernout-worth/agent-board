@@ -115,7 +115,7 @@ async function send() {
 }
 
 /** The group a row is drawn in, and the numbers of its rows. */
-const rowsIn = (group) => [...$('view').querySelectorAll(`.${group} .in-row`)].map((li) => Number(li.dataset.n));
+const rowsIn = (group) => [...$('view').querySelectorAll(`.${group} .in-row`)].map((li) => li.dataset.n);
 function placeOf(n) {
   const group = $('view').querySelector(`.in-row[data-n="${n}"]`)?.closest('.in-group')?.classList[1];
   return group ? { group, rows: rowsIn(group) } : null;
@@ -123,9 +123,11 @@ function placeOf(n) {
 /** After a click the keyboard stays on the row, or on the one next to it when the row left its group. */
 function backTo(n, was) {
   const now = was ? rowsIn(was.group) : [];
-  const at = was?.rows.indexOf(n);
-  const next = now.includes(n) ? n : was && [...was.rows.slice(at + 1), ...was.rows.slice(0, at).reverse()].find((x) => now.includes(x));
-  ($('view').querySelector(`#input-row-${next ?? n}`) ?? $('view').querySelector('#input-add'))?.focus();
+  const key = String(n);
+  const at = was?.rows.indexOf(key);
+  const next = now.includes(key) ? key : was && [...was.rows.slice(at + 1), ...was.rows.slice(0, at).reverse()].find((x) => now.includes(x));
+  // Without "Add", as where nothing goes to GitHub, the filter that shows everything takes the keyboard.
+  ($('view').querySelector(`#input-row-${next ?? n}`) ?? $('view').querySelector('#input-add') ?? $('view').querySelector('#input-kind-all'))?.focus();
 }
 
 /** Accept, reject, make a ticket of, or give stars to report `n`. The server checks everything again on fresh GitHub data. */
@@ -149,6 +151,8 @@ async function feedbackAct(n, path, body, focus) {
     $('said').textContent = (await res.json()).message;
     if (stars) fb.busy = false;
     else fbDrafts.set(project, noDraft());
+    // A dropped point leaves no trace on this screen, so it is said what became of it.
+    if ('title' in body) shownFor(project).notice = `Dropped “${body.title}”. Tests says so.`;
   } catch (e) {
     refused = true;
     // Reject or Cancel pressed while this was on its way made a new draft: the failure goes in that one.
@@ -232,6 +236,12 @@ $('view').addEventListener('click', (e) => {
   if (fb) {
     const n = Number(fb.dataset.n);
     const act = fb.dataset.fb;
+    if (act === 'drop' || act === 'keep') {
+      const id = fb.dataset.n;
+      fbDrafts.set(state.data.id, { ...noDraft(), rejecting: act === 'drop' ? id : null });
+      render();
+      return $('view').querySelector(act === 'drop' ? '#fb-reason' : `#input-drop-${id}`)?.focus();
+    }
     if (act === 'accept' || act === 'ticket') return feedbackAct(n, `feedback/${n}/${act}`, {});
     if (act === 'reject' || act === 'cancel') {
       fbDrafts.set(state.data.id, { ...noDraft(), rejecting: act === 'reject' ? n : null });
@@ -241,6 +251,17 @@ $('view').addEventListener('click', (e) => {
   }
 });
 $('view').addEventListener('submit', (e) => {
+  const drop = e.target.closest('[data-drop-form]');
+  if (drop) {
+    e.preventDefault();
+    const fb = fbOf(state.data.id);
+    fb.reason = drop.elements.reason.value;
+    const id = drop.dataset.dropForm;
+    const { point } = state.data.feedback.items.find((x) => x.id === id) ?? {};
+    // Gone while you typed: the list as it is now says so.
+    if (!point) return render();
+    return feedbackAct(id, `tests/${point.report}/drop`, { title: point.title, reason: fb.reason });
+  }
   const form = e.target.closest('[data-fb-form]');
   if (!form) return;
   e.preventDefault();
