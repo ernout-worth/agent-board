@@ -341,6 +341,8 @@ test('the project with many finished tickets shows the last 14 days, and Home ha
   assert.match(pages.lantern.team, /1 ticket had no report and is not counted/);
   assert.match(pages.lantern.team, /Comes back the most: <strong>/);
   assert.match(pages.lantern.team, /3 found after merging\. Before: 1\./);
+  assert.match(pages.lantern.team, /At least 9 tickets had one\. Before: at least 2 of 19\./);
+  assert.match(pages.demo.team, /Merge conflicts<\/span> <span class="tm-says">None seen\./);
   for (const page of [pages.demo, pages.lantern]) assert.doesNotMatch(page.home, /home\/reviews|class="stats"/);
 });
 

@@ -33,7 +33,7 @@ import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
-import { prsForTokens, teamNumbers, ticketsForWaiting, tokenNumbers, waitingPeriods } from './src/team-numbers.mjs';
+import { conflictPeriods, prsForTokens, teamNumbers, ticketsForWaiting, tokenNumbers, waitingPeriods } from './src/team-numbers.mjs';
 import { readCounted } from './src/tokens.mjs';
 import { readRounds } from './src/rounds.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
@@ -322,6 +322,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     const { finished, open } = ticketsForWaiting(board.cards);
     const times = demo ? demo.turns(project.id, board.cards) : await readTurns(here, project.id, [...finished, ...open].map((t) => t.id));
     numbers.waiting = waitingPeriods({ cards: board.cards, ...times, counted: tokens.counted });
+    // And which of the finished tickets had a merge conflict (AB-128).
+    numbers.conflicts = conflictPeriods({ cards: board.cards, ...times, prs });
   }
   const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
   // Who works on what (AB-123). Every "at work" on the page counts by this.

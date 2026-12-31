@@ -228,7 +228,9 @@ With more than one project, **Overview** comes first in the bar at the top, and 
 
 Under **The last 14 days** on the tab **Team** you see in how many finished tickets the work had to go back to the coder, and how many findings the reviews had, each next to the 14 days before. Click a row for the tickets behind it, and for the findings per kind. No number is coloured: many findings can also mean the reviewer looked well.
 
-Between them, **Bugs found** shows how many bugs were found after merging, by you, your users or the tester, next to the 14 days before; click it for each bug. The board does not say which change a bug came from.
+Above them, **Merge conflicts** shows in how many finished tickets the board saw a merge conflict, and in which; it says “not measured”, with the reason, when the board was not looking and may have missed them.
+
+Between the repair rounds and the findings, **Bugs found** shows how many bugs were found after merging, by you, your users or the tester, next to the 14 days before; click it for each bug. The board does not say which change a bug came from.
 
 Above the findings, **What work waits on** shows how long the finished tickets stood still and on whom: you, the reviewer, a coder or another ticket, next to the 14 days before. Click one for its tickets. It also names the tickets that stood still the longest and the one that still waits now, and behind a click how long a ticket stands in each step. The clock runs from Ready until the merge, also at night and in the weekend, less the time an agent worked on the ticket. So it says how long the work really stood still, not whose fault it is. A ticket the board did not follow from Ready on is not measured.
 

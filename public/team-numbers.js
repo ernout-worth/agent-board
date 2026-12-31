@@ -13,6 +13,9 @@ import { waitingHtml } from './waiting-time.js';
 const ROWS = 5;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+/** "20 December". */
+const dayText = (time) => `${new Date(time).getDate()} ${MONTHS[new Date(time).getMonth()]}`;
+
 /** "15 to 28 December", or "28 November to 11 December". `to` is the midnight after the last day. */
 function datesText({ from, to }) {
   const [a, b] = [new Date(from), new Date(to - 1)];
@@ -76,6 +79,26 @@ function findingsSays({ last, before }) {
   return `${now} ${earlier}${before.of && before.unread ? ` Of those days, ${plural(before.unread, 'ticket')} had a report the board can’t read.` : ''}`;
 }
 
+/** Why the conflicts of a period are not counted: never as 0. */
+function whyText({ kind, at, from, to }) {
+  if (kind === 'since') return `the board keeps merge conflicts only since ${dayText(at)}`;
+  // Not "off": it writes down no look either while GitHub can't be read, although it is on.
+  if (kind === 'off') return `the board was not looking from ${dayText(from)} until ${dayText(to)}, so it can’t say how many there were`;
+  return kind === 'never' ? 'the board has not kept merge conflicts yet' : 'the board can’t read since when it kept merge conflicts';
+}
+
+function conflictsSays({ last, before }) {
+  const lost = (n) => `the board can’t read what it kept of ${plural(n, 'ticket')}`;
+  const now = last.why ? `Not measured: ${whyText(last.why)}.`
+    : last.tickets ? `At least ${plural(last.tickets, 'ticket')} had one.`
+      : last.unread ? `None seen, but ${lost(last.unread)}.` : 'None seen.';
+  const earlier = !before.of ? 'Before: no ticket was finished.'
+    : before.why ? `Before: not measured, ${whyText(before.why)}.`
+      : before.tickets ? `Before: at least ${before.tickets} of ${before.of}.`
+        : before.unread ? `Before: none seen, but ${lost(before.unread)}.` : 'Before: none seen.';
+  return `${now} ${earlier}`;
+}
+
 const countText = ({ points, tickets }) => (tickets ? `${points} in ${plural(tickets, 'ticket')}` : 'none');
 const kindName = (kind) => (KIND_KEYS.includes(kind) ? kindLabel(kind) : 'No kind');
 
@@ -97,10 +120,15 @@ function wrongHtml(d, numbers, folds) {
   const kinds = kindsHtml(numbers);
   const shared = findings.last.shared || findings.before.shared ? `<p class="muted">${SHARED}</p>` : '';
   const findingsBody = tickets || kinds ? `<p class="muted">Many findings can also mean the reviewer looked well. A review without findings is fine too.</p>${shared}${tickets}${kinds}` : '';
+  // Without a count there is no ticket to open either: a part of the conflicts would read as all of them.
+  const { conflicts } = numbers;
+  const conflictList = conflicts && !conflicts.last.why ? conflicts.last.list : [];
+  const conflictsBody = ticketsHtml(d, 'conflicts', conflictList, (r) => r.count, (r) => plural(r.count, 'conflict'), 'conflict');
   // A bug is found on any day, also in 14 days in which nothing was finished (AB-131).
   const bugs = numbers.bugs ? bugsRowHtml(d, numbers.bugs, { folds }) : '';
   if (!n) return bugs && `<h3>What goes wrong</h3>${bugs}`;
   return `<h3>What goes wrong</h3><p class="muted">Of the ${n === 1 ? 'one finished ticket' : `${n} finished tickets`}. Open a row for the tickets behind it.</p>
+    ${conflicts ? rowHtml('conflicts', 'Merge conflicts', conflictsSays(conflicts), conflictsBody, folds) : ''}
     ${rowHtml('rounds', 'Repair rounds', rounds ? roundsSays(rounds) : 'The board can’t read the kept review rounds, so it can’t tell.', roundsBody, folds)}
     ${bugs}
     ${rowHtml('findings', 'Findings in reviews', findingsSays(findings), findingsBody, folds)}`;
@@ -126,6 +154,7 @@ function bodyHtml(d, folds, now) {
 export const NUMBERS_COUNTED = `<h3>The last 14 days</h3>
   <p>Today and the 13 days before it, next to the 14 days before those, in whole days of this computer.</p>
   <p>A finished ticket is on Done with a merged pull request and was not dropped. It belongs to the day of the merge. A pull request without a ticket is no ticket.</p>
+  <p>The board counts a merge conflict when it sees one. One that came and went while the board was not looking is missing, so the text says “at least”. It is not measured for 14 days that began before the board kept conflicts, or in which it was not looking for a day or longer while a pull request was opened or merged.</p>
   <p>A finding is a point in the report of a review or of a security review of a merged pull request of the ticket: open, fixed or a question. A ticket without a report is not counted as one without findings, and one with a report the board can’t read is not counted either.</p>
   <p>A pull request of more than one ticket counts its findings once in the total, and for each of its tickets, so the tickets can add up to more than the total. A kind comes back from two tickets and two pull requests on.</p>
   <p>A repair round is one time the ticket went back to the coder after a review, counted on its merged pull requests only: rounds of a pull request that was closed without a merge don’t count. A ticket the board knows no review of is not counted. “At least” means the board can’t see every round.</p>

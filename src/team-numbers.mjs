@@ -209,3 +209,40 @@ export function waitingPeriods({ cards, turns = {}, began = null, counted, now =
     counting: Boolean(counted?.counting),
   };
 }
+
+/** From this long without a look on, what happened in the meantime may have been missed (AB-128). */
+const OFF = 24 * 3_600_000;
+
+/** Why the conflicts of this period can't be counted, or null. */
+function notMeasured(period, looked, prs, now) {
+  if (looked === null) return { kind: 'unread' };
+  if (!looked) return { kind: 'never' };
+  const began = Date.parse(looked.began);
+  if (began > period.from) return { kind: 'since', at: began };
+  // A computer that is off while nothing happens misses nothing: only a gap in which a pull request was opened or merged counts.
+  const events = prs.flatMap((p) => [p.createdAt, p.mergedAt]).map((t) => Date.parse(t ?? '')).filter(Number.isFinite);
+  const starts = [began, ...looked.stretches.map((s) => Date.parse(s.until))];
+  const ends = [...looked.stretches.map((s) => Date.parse(s.from)), now];
+  for (let i = 0; i < starts.length; i++) {
+    const [from, to] = [starts[i], ends[i]];
+    if (to - from >= OFF && from < period.to && to > period.from && events.some((t) => t > from && t < to)) return { kind: 'off', from, to };
+  }
+  return null;
+}
+
+/**
+ * "Merge conflicts" on Team (AB-128). `conflicts` per card id, `unread` and `looked` as `readTurns` (src/recorder.mjs) gives
+ * them, `prs` the pull requests as GitHub has them. Gives per period { why, of, tickets, list: [{ id, count }], unread }:
+ * `why` is null, or why it is not measured: { kind: 'since', at }, { kind: 'off', from, to }, { kind: 'never' } or
+ * { kind: 'unread' }. `of` are the finished tickets, `unread` how many of them have a file that can't be read.
+ */
+export function conflictPeriods({ cards, conflicts = {}, unread = [], looked, prs = [], now = Date.now() }) {
+  const periods = periodsAt(now);
+  const finished = finishedTickets(cards);
+  const inPeriod = (name) => {
+    const tickets = finished.filter((t) => periodOf(t.mergedAt, periods) === name);
+    const list = most(tickets.map((t) => ({ id: t.id, mergedAt: t.mergedAt, count: conflicts[t.id]?.length ?? 0 })).filter((r) => r.count > 0), 'count');
+    return { why: notMeasured(periods[name], looked, prs, now), of: tickets.length, tickets: list.length, list, unread: tickets.filter((t) => unread.includes(t.id)).length };
+  };
+  return { last: inPeriod('last'), before: inPeriod('before') };
+}

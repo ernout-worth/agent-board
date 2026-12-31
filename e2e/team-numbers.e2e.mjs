@@ -78,3 +78,20 @@ test('the bugs found after merging open with the keyboard, and each link goes to
   await expect(page.locator('#report-1')).toBeInViewport();
   await expect(page.locator('#view')).toContainText('Sorting by price puts sold-out products first');
 });
+
+test('the merge conflicts open with the keyboard, and a ticket opens on top of Team and brings you back (AB-128)', async ({ page }) => {
+  await page.goto('/#/lantern/team');
+  const row = page.locator('[data-fold-id="team/conflicts"]');
+  await expect(row).toContainText('At least 9 tickets had one. Before: at least 2 of 19.');
+  await press(page, row.locator('summary'));
+  await expect(row.locator('.tm-tickets li').first()).toContainText('2 conflicts');
+  await expect(row).toContainText('And 4 tickets with 1 conflict:');
+  const link = row.locator('.tm-tickets a').first();
+  await press(page, link);
+  await expect(page).toHaveURL(/#\/lantern\/team\/[\w-]+$/);
+  await page.keyboard.press('Escape');
+  await expect(link).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.goto('/#/demo/team');
+  await expect(page.locator('#team-conflicts')).toContainText('None seen.');
+});
