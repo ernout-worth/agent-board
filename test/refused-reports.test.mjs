@@ -89,6 +89,27 @@ test('after a restart what was said stays said: it is in a file', async (t) => {
   assert.equal((await look(31 * WAIT)).length, 1, 'and so does one of the wrong shape');
 });
 
+test('a report that lay refused for two minutes already comes at the first look, and once', async (t) => {
+  const { look } = await world(t);
+  const lying = [card({ reviewerWork: work({ at: 1000, stoppedAt: 2000 }) })];
+  // The later of the two counts: written, and the session stopped.
+  assert.deepEqual(await look(2000 + WAIT - 1, lying), []);
+  assert.equal((await look(2000 + WAIT, lying)).length, 1);
+  assert.deepEqual(await look(2000 + 3 * WAIT, lying), []);
+  const written = [card({ reviewerWork: work({ at: 9000, stoppedAt: 3000 }) })];
+  assert.deepEqual(await look(9000 + WAIT - 1, written), []);
+  assert.equal((await look(9000 + WAIT, written)).length, 1);
+});
+
+test('what stands on the board’s side counts from when it was seen, and so does a report without its times', async (t) => {
+  const { look } = await world(t);
+  for (const more of [{ kind: 'board', at: 1000, stoppedAt: 2000 }, { at: undefined, stoppedAt: 2000 }, { at: 3000, stoppedAt: undefined }]) {
+    const cards = [card({ reviewerWork: work(more) })];
+    assert.deepEqual(await look(100 * WAIT, cards), [], JSON.stringify(more));
+    assert.equal((await look(101 * WAIT, cards)).length, 1, JSON.stringify(more));
+  }
+});
+
 test('on pause nothing is given or written down, so it comes after Play', async (t) => {
   const { look, file } = await world(t);
   await look(0);

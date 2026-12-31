@@ -659,6 +659,7 @@ test('each refusal says what kind it is, with the session and when the file chan
   assert.equal(work.kind, 'report');
   assert.match(work.session, /r$/);
   assert.equal(work.at, (await stat(w.file('r'))).mtimeMs);
+  assert.equal(work.stoppedAt, (await w.read()).found.reviewSessions[0].lastActivityAt);
   // The board's own report that can't be read is nothing the reviewer can correct.
   await writeFile(w.own(), 'not json');
   assert.equal(await kindOf(report()), 'board');

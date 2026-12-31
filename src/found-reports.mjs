@@ -139,7 +139,7 @@ async function look({ root, id, s, pr, builders, parts, now }) {
   // While it works there is nothing wrong to show, and its file is not looked at: it may still change.
   if (atWork(s, now)) return current ? {} : { work: { state: 'working', since: s.createdAt } };
   // Without a `why` there is no report to speak of. With one, the session goes along, and when its file last changed.
-  const say = (bad, at) => ({ work: { state: 'stopped', why: bad?.why ?? null, ...(bad && { kind: bad.kind, session: s.id, ...(at !== undefined && { at }) }) } });
+  const say = (bad, at) => ({ work: { state: 'stopped', why: bad?.why ?? null, ...(bad && { kind: bad.kind, session: s.id, ...(at !== undefined && { at }), stoppedAt: s.lastActivityAt }) } });
 
   const refused = refusal(s, pr.branch, builders);
   // Read also when refused, to tell whether anything is left behind. Nothing of a refused session is taken.
@@ -199,7 +199,8 @@ function openPulls(cards) {
  * now, `partsOf(card)` the names `check-report` accepts for "part". Asks GitHub nothing.
  * Gives { reports, security } that were taken, `notes` about them ({ review, security }), `fromReviewer` and `fromSpecialist` for those, `atReview` per pull request
  * ({ review, security }, each { state: 'working', since }, { state: 'stopped', why } or { state: 'done' }), and `notices`.
- * A report that was refused also has `kind` (see `no`), `session` and, where known, `at`: when its file last changed.
+ * A report that was refused also has `kind` (see `no`), `session`, `stoppedAt`: when that session was last active, and,
+ * where known, `at`: when its file last changed.
  */
 export async function takeReports({ root, id, cards, sessions = [], partsOf, now = Date.now() }) {
   const result = { reports: {}, security: {}, notes: { review: {}, security: {} }, fromReviewer: {}, fromSpecialist: {}, atReview: {}, notices: [] };

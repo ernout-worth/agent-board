@@ -62,6 +62,13 @@ function reportsOf(cards) {
   return found;
 }
 
+/**
+ * When a report came to lie refused, as far as its own times say: the file is written and the session has stopped. So a
+ * `watch` that starts later does not wait again. Null where they can't say it: what stands on the board's side can have
+ * begun at any moment.
+ */
+const lyingSince = ({ kind, at, stoppedAt }) => (kind !== 'board' && Number.isFinite(at) && Number.isFinite(stoppedAt) ? Math.max(at, stoppedAt) : null);
+
 const isMemory = (m) => (m && typeof m === 'object' && !Array.isArray(m) ? null : 'is no list of reports');
 
 /**
@@ -91,7 +98,8 @@ export async function refusedReports({ root, id, cards, paused = false, now = Da
     const mark = JSON.stringify([work.session, work.at ?? null, work.why]);
     const said = Array.isArray(mine?.said) ? mine.said : [];
     if (said.includes(mark)) continue;
-    const since = mine?.waiting?.mark === mark ? mine.waiting.since : now;
+    const seen = mine?.waiting?.mark === mark ? mine.waiting.since : now;
+    const since = Math.min(seen, lyingSince(work) ?? seen);
     if (now - since < WAIT) {
       memory[key] = { said, waiting: { mark, since } };
       continue;
