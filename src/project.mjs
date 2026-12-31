@@ -30,7 +30,7 @@ import { readTestPoints, ticketsOfPoints } from './test-points.mjs';
 import { readTests } from './test-reports.mjs';
 import { holdWaits, readWaits } from './waits.mjs';
 import { placeCards, readOrders } from './merge-order.mjs';
-import { readRuns } from './test-runs.mjs';
+import { pageQueue } from './test-runs.mjs';
 import { createMemory } from './github-memory.mjs';
 
 const readSettings = async (root) => JSON.parse(await readFile(join(root, 'team', 'settings.json'), 'utf8'));
@@ -207,12 +207,15 @@ export async function readLocal(project, root, projects = [project]) {
   const outcomes = outcomeProblems(plans);
   const mergeOrder = await readOrders(root, project.id);
   // `status` names a run that can't be read itself (`runsText`), so that line is only for the page.
-  const { runs: testRuns, unread: runsUnread } = await readRuns(root, project.id);
+  // The queue of the test runs is the computer's; the board uses the runs of this project.
+  const testQueue = await pageQueue(root, projects);
+  const testRuns = testQueue.runs.filter((r) => r.project === project.id);
+  const runsUnread = testQueue.by.get(project.id) ?? [];
   // Every file of data/ that could not be read. The fix requests, own tickets and attempts are read, and named, by `autoFix`.
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...testPointsSaved.problems, ...outcomes, ...waitNotices, ...mergeOrder.notices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, testPoints: testPointsSaved.saved, links: ticketsOfPoints(testPointsSaved.saved), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, testQueue, waits, waitsUnread: waitNotices.length > 0, mergeOrder, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 /**

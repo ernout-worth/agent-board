@@ -5,7 +5,7 @@
 // data/test-runs-lock/ makes sure that two programs never take a place at the same moment.
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, stat, statfs, unlink } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, statfs, unlink } from 'node:fs/promises';
 import { availableParallelism, constants, getPriority, loadavg, setPriority, uptime } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -75,14 +75,18 @@ export async function readRuns(root, id, deps) {
   const unread = [];
   const found = await readJsonDir(runsDir(root, id), {
     match: RECORD,
+    // A day of runs can be some hundreds of files, and the page reads them all.
+    together: 32,
     check: (v) => (isRecord(v) ? null : 'is no test run'),
     line: (name, why) => `The board can’t read data/${id}/test-runs/${name} (it ${why}).`,
     unread,
   });
   const runs = [];
-  for (const { name, value } of found) {
+  // Asked together: each live run asks the system about its program.
+  const states = await Promise.all(found.map(({ value }) => stateOf(value, deps)));
+  for (const [i, { name, value }] of found.entries()) {
     let record = value;
-    let state = await stateOf(record, deps);
+    let state = states[i];
     if (state === 'cut' && record.state !== 'cut') {
       // It may have written its end and gone between the reading and the asking: its own word counts.
       record = await readJsonFile(join(runsDir(root, id), name), { check: (v) => (isRecord(v) ? null : 'no'), unread: [] });
@@ -121,19 +125,46 @@ function queueText(runs) {
 
 /**
  * Runs of every project on this computer, also one that is not on the board any more: the queue is the computer's. `unread`
- * holds a line for each file or folder that can't be read.
+ * holds a line for each file or folder that can't be read, and `by` those lines per project.
  */
 export async function readQueue(root, deps) {
-  const runs = [];
   const unread = [];
   // A folder that can't be read holds no run that can be counted: it gives a line, and never stops anyone's tests.
-  for (const id of await readFolders(join(root, 'data'), { unread })) {
-    const found = await readRuns(root, id, deps);
-    runs.push(...found.runs);
-    unread.push(...found.unread);
+  const ids = await readFolders(join(root, 'data'), { unread });
+  const found = await Promise.all(ids.map((id) => readRuns(root, id, deps)));
+  const runs = found.flatMap((f) => f.runs).sort((a, b) => a.askedAt.localeCompare(b.askedAt) || a.name.localeCompare(b.name));
+  unread.push(...found.flatMap((f) => f.unread));
+  return { runs, unread, by: new Map(ids.map((id, i) => [id, found[i].unread])) };
+}
+
+/** How long the page takes the system's word for when a program started: asking it costs a program of its own each time. */
+const BORN_KEPT = 30_000;
+const bornSeen = new Map(); // pid -> { at, born }
+export function bornSoon(pid, ask = bornOf, now = Date.now()) {
+  const hit = bornSeen.get(pid);
+  if (hit && now - hit.at < BORN_KEPT) return hit.born;
+  const born = ask(pid);
+  bornSeen.set(pid, { at: now, born });
+  // No answer is not kept.
+  born.then((value) => value === null && bornSeen.delete(pid));
+  return born;
+}
+
+const reading = new Map(); // root -> the reading of the queue that goes on
+
+/**
+ * The queue for the page: what `readQueue` gives, with what `queueOnPage` needs besides. Who asks while a reading goes on
+ * gets that one, so the projects of one round share it. `projects` are those of the board, for their names.
+ */
+export async function pageQueue(root, projects, deps = {}) {
+  let found = reading.get(root);
+  if (!found) {
+    const settings = readFile(join(root, 'team', 'settings.json'), 'utf8').then(JSON.parse).catch(() => null);
+    found = Promise.all([readQueue(root, { bornAt: bornSoon, ...deps }), settings]).then(([queue, s]) => ({ ...queue, max: testRunsOf(s).runs, busy: load() }));
+    reading.set(root, found);
+    found.finally(() => reading.delete(root)).catch(() => {});
   }
-  runs.sort((a, b) => a.askedAt.localeCompare(b.askedAt) || a.name.localeCompare(b.name));
-  return { runs, unread };
+  return { ...(await found), names: Object.fromEntries(projects.map((p) => [p.id, p.name])) };
 }
 
 const everyRun = async (root, deps) => (await readQueue(root, deps)).runs;

@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readMerging } from '../src/project.mjs';
 import { readNotes } from '../src/pause.mjs';
-import { commandOf, expectedOrder, locked, mayBegin, MIN_FREE, PAUSED_EXIT, queueOnPage, readQueue, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
+import { bornSoon, commandOf, expectedOrder, locked, mayBegin, MIN_FREE, pageQueue, PAUSED_EXIT, queueOnPage, readQueue, readRuns, replaced, REPLACED_EXIT, runsText, takeTurn, testRunsOf } from '../src/test-runs.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -747,4 +747,48 @@ test('status and the page give the same first run, also when it is not the one a
   await put('b', 'B-1', { askedAt: at(10) });
   assert.match(await runsText(root, 'a'), /Next: B-1 of b\./);
   assert.equal(queueOnPage(await readQueue(root), { project: 'a' }).list[0].ticket, 'B-1');
+});
+
+test('who asks for the queue while it is read gets that reading, and a later one reads again', async (t) => {
+  const root = await temp(t);
+  await mkdir(join(root, 'data', 'a', 'test-runs'), { recursive: true });
+  await mkdir(join(root, 'team'));
+  await writeFile(join(root, 'team', 'settings.json'), '{"testRuns":3}');
+  const put = (name) => writeFile(join(root, 'data', 'a', 'test-runs', `${name}.json`), JSON.stringify({ ticket: name, state: 'ended', askedAt: '2026-05-04T10:00:00.000Z' }));
+  await put('one');
+  const first = pageQueue(root, [{ id: 'a', name: 'Alpha' }]);
+  const second = pageQueue(root, [{ id: 'a', name: 'Other' }]);
+  const [one, two] = await Promise.all([first, second]);
+  assert.equal(one.runs, two.runs, 'one reading');
+  assert.deepEqual([one.max, one.names, two.names], [3, { a: 'Alpha' }, { a: 'Other' }]);
+  assert.deepEqual([...one.by], [['a', []]]);
+  await put('two');
+  assert.equal((await pageQueue(root, [])).runs.length, 2);
+});
+
+test('when a program started is asked once in a while, and no answer is not kept', async () => {
+  let asked = 0;
+  const ask = async () => `born ${++asked}`;
+  assert.equal(await bornSoon(901001, ask, 1000), 'born 1');
+  assert.equal(await bornSoon(901001, ask, 30_000), 'born 1');
+  assert.equal(await bornSoon(901001, ask, 31_001), 'born 2');
+  const none = async () => (asked++, null);
+  await bornSoon(901002, none, 1000);
+  await bornSoon(901002, none, 1000);
+  assert.equal(asked, 4);
+});
+
+test('the server gives the tab Team the queue of every project, and the board only the runs of its own', async (t) => {
+  const at = new Date().toISOString();
+  const b = await board(t, {
+    prepare: async (dir) => {
+      for (const [id, ticket] of [['p', 'P-1'], ['other', 'O-1']]) {
+        await mkdir(join(dir, 'data', id, 'test-runs'), { recursive: true });
+        await writeFile(join(dir, 'data', id, 'test-runs', 'one.json'), JSON.stringify({ ticket, state: 'waits', askedAt: at, pid: process.pid }));
+      }
+    },
+  });
+  const { team } = await b.get();
+  assert.deepEqual(team.tests.per.map((r) => `${r.project} ${r.waiting}`).sort(), ['Invented 1', 'other 1']);
+  assert.equal(team.tests.waiting, 2);
 });

@@ -811,7 +811,10 @@ export function demoProject() {
     teamSessions: (id, pause) => demoTeam(id, pause),
     // The queue of the heavy test runs (AB-303): one that goes on and two that wait, over two projects. A project on pause
     // has none.
-    testQueue: (id, pause) => demoQueue(pause?.paused ? id : null),
+    teamOf: (id, pause) => {
+      const testQueue = demoQueue(pause?.paused ? id : null);
+      return { teamSessions: demoTeam(id, pause), testRuns: testQueue.runs.filter((r) => r.project === id), testQueue };
+    },
     // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
     // and Greenhouse; at the other projects nobody is at work. After Play (AB-267) the line is on its way for 20 seconds,
     // then says the lead is busy where agents work, until 40 seconds, then what to paste. The demo plays the lead 70 seconds
