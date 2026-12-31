@@ -616,7 +616,16 @@ const DEMO_STORIES = {
   quiet: [],
   note: 'The mail to the customer: the prototype shows it, and doesn’t send it.',
 };
-const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
+// Changed since the stories (AB-117), invented: two stories are touched and one file is new. The demo starts no Git.
+const DEMO_COMPARED = {
+  compared: true,
+  branch: 'main',
+  from: { commit: DEMO_STORIES.commit, at: DEMO_STORIES.createdAt },
+  to: { commit: '9e27b40'.padEnd(40, '0'), at: '2026-12-30T14:00:00Z' },
+  changed: ['prototype/p2.html', 'prototype/p6.html', 'prototype/evening.html'],
+  dirty: false,
+};
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' }, compared: DEMO_COMPARED });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -884,6 +893,14 @@ export function demoProject() {
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
     other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
+    // The demo has no folders of reviewers, so it says here which reports the board took itself (D77): those of a session that is still there.
+    // The reviewer of 435 is not: with auto-merge on that one says so.
+    prove: (cards) => {
+      for (const card of cards) {
+        if (card.report && card.reviewers?.length) card.reportProof = {};
+        if (card.securityReport && card.securitySessions?.length) card.securityProof = {};
+      }
+    },
     // The review rounds the board keeps on disk; only the project with many finished tickets has some.
     rounds: (id) => (id === lantern.project.id ? lantern.rounds() : {}),
     // Only there the tokens are counted (AB-129).

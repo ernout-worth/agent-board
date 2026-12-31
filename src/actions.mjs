@@ -127,7 +127,7 @@ export const bodyNamesMergingRules = (body) => {
  * The files of the board itself that decide about merging (AB-258). A change to one waits for the user, in the board's own
  * project. Files that nearly every ticket changes are not on it: there the ticket says it.
  */
-export const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-reports.mjs', 'team/rules.md'];
+export const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-reports.mjs', 'src/own-record.mjs', 'team/rules.md'];
 
 /**
  * Why the board doesn't merge this pull request by itself: [{ id, text }]. Empty means it may (D76). Pure: everything it goes by is given.
@@ -175,12 +175,13 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   if (security?.why) add('security-important', security.why);
   if (openOf(securityReport, 'question').length) add('security-question', 'The security report asks you a question. Merge it yourself once you have answered.');
 
-  // Who wrote them (D77): a session with the title of this pull request, or what the board wrote down when it took the report (`proveReports`).
+  // Who wrote them (D77): only a report the board took itself, and that still holds (`proveReports`). A session with the right title is not enough.
+  const unproven = (from) => `The board didn't take this report from ${from} itself, so you decide.`;
   if (card.reportProof?.why) add('reviewer', card.reportProof.why);
-  else if (!card.reviewers?.length && !card.reportProof) add('reviewer', "The board can't tell that a reviewer wrote this report.");
+  else if (report && !card.reportProof) add('reviewer', unproven('a reviewer'));
   // A security report that is missing or broken is said already.
   const writer = why.some((b) => b.id === 'security-report') ? null
-    : card.securityProof?.why ?? (securityReport && !card.securitySessions?.length && !card.securityProof ? "The board can't tell that the security specialist wrote the security report." : null);
+    : card.securityProof?.why ?? (securityReport && !card.securityProof ? unproven('the security specialist') : null);
   if (writer) add('security-writer', writer);
   // One that is at work can still find something, also when there is a report about this commit already.
   if (card.reviewers?.some((s) => atWork(s, now))) add('reviewer-busy', 'A reviewer is still looking at it.');

@@ -1,6 +1,6 @@
 # Wanneer het bord ververst
 1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten, wat er onder het pad van een omgeving is samengevoegd en de kaart van het project. Heeft niemand een project tien minuten gelezen, dan leest de server het uit zichzelf, ook zonder open pagina.
-2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken, rapporten, testrapporten en ontwerpen in de map data.
+2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken, rapporten, testrapporten en ontwerpen in de map data. Ze kijkt ook of het prototype van een project is veranderd.
 3. **Tonen.** De pagina zet alles in tabs, per project.
 
 # Wanneer de gebruiker beslist
@@ -43,6 +43,7 @@ Leest alles, voegt het samen en doet zonder klik niets op GitHub, behalve wat je
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - does: Neemt een reviewrapport dat klaar is zelf over uit de eigen map van de reviewer, en zet op de kaart of die nog werkt of waarom het niet is overgenomen.
 - does: Vindt de ontwerpen van een project zelf: elke map met schetsen onder data/<project>/designs/ is één ontwerp, net als de map uit config.json en elke map daaronder.
+- does: Vergelijkt het prototype in Git op deze computer met de commit van de stories, en leest daarbij alleen.
 - never: Luistert naar een andere computer.
 - never: Verandert iets op GitHub zonder klik, behalve wat je met een schakelaar hebt aangezet, of iets in de map van een sessie.
 - never: Schrijft een melding, een idee of een verzoek naar een openbare repository.
@@ -210,7 +211,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D179 Team: Wat is een module op de kaart? Een onderdeel waarvan de regel place het woord module heeft. Wat als module telt, is de afspraak van het project zelf; het bord leest de kaart en neemt niets aan over de code.
 - D63 Gegevens op deze computer: Komen testrapporten in de repository? Nee. Ze staan met hun schermafdrukken in data/, ook bij een openbare repository.
 - D64 Team: Wanneer is de tester zeker van een bug? Als iets echt niet werkt of de layout kapot is, volgens een bron die hij noemt, hij het twee keer zag na een verse start, en hij de stappen en het bewijs geeft. Anders kies jij.
-- D65 Team: Heeft elke wijziging in de code een unit test? Ja. De coder schrijft er een die faalt zonder de wijziging; ontbreekt hij, dan geeft de reviewer een belangrijk punt. Alleen tekst, documenten of opmaak, alleen de tests of de automatische controles op GitHub, of alleen opruimen zonder dat de werking verandert, hebben er geen, met de reden in de pull request.
+- D65 Team: Heeft elke wijziging in de code een unit test? Ja. De coder schrijft er een die faalt zonder de wijziging. Alleen tekst, documenten of opmaak, alleen de tests of de automatische controles op GitHub, of alleen opruimen zonder dat de werking verandert, hebben er geen, met de reden in de pull request. Een ontbrekende test houdt het samenvoegen tegen als de wijziging er helemaal geen heeft, als een regel van "Done when" of het doel van het ticket ongemerkt stuk kan, of als het stuk beslist over gegevens, rechten, geheimen, samenvoegen, kosten of wat deze computer verlaat, en bij twijfel. Elk ander stuk is samen één klein punt, dat nooit zelf een ronde begint.
 - D66 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests op zijn eigen machine met dezelfde verzonnen demo (D318); het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
 - D68 Team: Hoe weet de tester hoe hij een project start? Uit docs/testing.md in de repository van het project: start met verzonnen gegevens, breedtes, commando's en wat hij nooit opent. Zonder dat document test hij niet.
 - D67b Team: Start het bord een test? Nee. De lead start de tester, na de laatste merge van een epic en als jij het vraagt. Hij test alleen op deze computer, met verzonnen gegevens, en lost niets op.
@@ -232,7 +233,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D124 Server van het bord: Leest het bord GitHub als er geen pagina openstaat? Ja, elke tien minuten, alleen om op deze computer te noteren in welke kolom een ticket staat en of het een conflict heeft. Op GitHub verandert het niets.
 - D204 Server van het bord: Uit welke map neemt het bord een reviewrapport over? Alleen uit die van de nieuwste sessie van de reviewer (of de security specialist) van die pull request, als die klaar is. Bij twijfel neemt het niets over en zegt de kaart waarom.
 - D195 Server van het bord: Leest het bord elke keer alles opnieuw van GitHub? Nee, alleen wat veranderd is, en één keer per dag alles, of als je op Refresh klikt.
-- D75 Server van het bord: Wie zet auto-fix en auto-merge aan? Alleen jij, op het bord, per project en los van elkaar. Ze staan eerst uit en blijven na een herstart zoals ze waren. Geen sessie en geen commando verandert ze. Verandert hun bestand van buiten, dan zet het bord ze uit. Een project dat later op het bord komt, begint met beide uit, en haal je een project van het bord, dan gaan ze uit.
+- D75 Server van het bord: Wie zet auto-fix en auto-merge aan? Alleen jij, op het bord, per project en los van elkaar. Ze staan eerst uit en blijven na een herstart zoals ze waren. Dat controleert het bord met een eigen aantekening in je gebruikersmap, buiten de map van het bord: kan het niet vaststellen dat jij ze zo hebt gezet, dan staan ze uit en vraagt het je opnieuw te kiezen. Geen sessie en geen commando verandert ze. Verandert hun bestand van buiten, dan zet het bord ze uit. Een project dat later op het bord komt, begint met beide uit, en haal je een project van het bord, dan gaan ze uit.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
 - D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.
 

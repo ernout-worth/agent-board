@@ -39,7 +39,7 @@ test('with both on an important finding goes back first, and it merges after a c
   await rounds(b, 1);
   assert.deepEqual(await b.merges(), []);
   const next = SHA(7);
-  await b.put('reviews/5.json', report(5, { headSha: next, createdAt: later(9) }));
+  await b.taken('r5', 'Review of PR #5', report(5, { headSha: next, createdAt: later(9) }));
   await b.fake.set({ prs: [{ ...b.fake.state.prs[0], headRefOid: next, updatedAt: later(9) }] });
   await until(async () => (await b.json(`5-${next}.json`))?.result === 'merged', 'a merge');
 });
@@ -62,7 +62,7 @@ test('a minor finding to fix now goes back once with both on and then merges; wi
   await until(() => readFile(join(both.data, 'fixes', '5.json'), 'utf8').catch(() => null), 'a request');
   assert.deepEqual(await both.merges(), []);
   const next = SHA(7);
-  await both.put('reviews/5.json', report(5, { headSha: next, createdAt: later(9), findings: [finding('minor', 'now')] }));
+  await both.taken('r5', 'Review of PR #5', report(5, { headSha: next, createdAt: later(9), findings: [finding('minor', 'now')] }));
   await both.fake.set({ prs: [{ ...both.fake.state.prs[0], headRefOid: next, updatedAt: later(9) }] });
   await until(async () => (await both.json(`5-${next}.json`))?.result === 'merged', 'a merge with the finding still open');
   const only = await running(t, { files: minor });
