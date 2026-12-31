@@ -38,7 +38,7 @@ export function testTicketInstructions({ project, n, record, finding, boardDir, 
     n,
     point: { kind: record.kind, title: record.title, plain: finding?.plain ?? null, steps: finding?.steps ?? [], expected: finding?.expected ?? null, actual: finding?.seen ?? null, source: finding?.source ?? null, width: finding?.width ?? null },
     report: `${boardDir}/data/${project.id}/tests/${record.report}.json`,
-    message: started ? `"${record.title}": ${startedLine(project.id, n)}` : `The user clicked "Make ticket" on a point from a test: "${record.title}". Write one ticket for it from team/templates/ticket.md, with its steps under "## Click through" and "# <KEY> · <name>" as the first line, with the next free key. No screenshot, no path on this computer, no name of a person or of another project. Save it outside every repository and post it with the command of \`after\`.`,
+    message: started ? `"${record.title}": ${startedLine(project.id, n)}` : `The user clicked "Make ticket" on a point from a test: "${record.title}". Write one ticket for it from team/templates/ticket.md, with "# <KEY> · <name>" as the first line, with the next free key, and under "## Click through" the steps of the point, or, when it has none (an improvement or a question can come without), how to get to where it shows. No screenshot, no path on this computer, no name of a person or of another project. Save it outside every repository and post it with the command of \`after\`.`,
     after: command(project, n),
   };
 }
