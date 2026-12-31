@@ -1,6 +1,6 @@
 // When GitHub hangs, the rest goes on: `watch`, a rejection that stopped halfway, and a new idea. Every `gh` here is a stand-in with invented answers.
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { chmod, cp, mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +15,7 @@ import { decideFeedback } from '../src/github.mjs';
 import { isGitHubTrouble } from '../src/team.mjs';
 import { writeIdeaRequest } from '../src/idea-requests.mjs';
 import { startServer } from './free-port.mjs';
+import { runWatch, spawnWatch } from './ports.mjs';
 import { callsIn } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -151,7 +152,7 @@ test('watch goes on when GitHub cannot be read: it says so once, and still passe
     await writeIdeaRequest(dir, 'demo', { number: 7, title: 'Gift wrapping', url: 'https://example.test/o/r/issues/7' });
     let out = '';
     let err = '';
-    watch = spawn('node', ['team.mjs', 'watch', 'demo'], { cwd: dir, env: { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') } });
+    watch = spawnWatch(['demo'], { cwd: dir, env: { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') } });
     watch.stdout.on('data', (c) => (out += c));
     watch.stderr.on('data', (c) => (err += c));
     await new Promise((r) => setTimeout(r, 4500)); // two or three rounds
@@ -220,7 +221,7 @@ test('watch stops and shows the error when its own code breaks while GitHub answ
   try {
     await writeIdeaRequest(dir, 'demo', { number: 7, title: 'Gift wrapping', url: 'https://example.test/o/r/issues/7' });
     const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions') };
-    await assert.rejects(run('node', ['team.mjs', 'watch', 'demo'], { cwd: dir, env, timeout: 15_000 }), (e) => /Cannot destructure property 'headRefName'/.test(e.stderr) && !/can't be read/.test(e.stderr));
+    await assert.rejects(runWatch(['demo'], { cwd: dir, env, timeout: 15_000 }), (e) => /Cannot destructure property 'headRefName'/.test(e.stderr) && !/can't be read/.test(e.stderr));
   } finally {
     await removeTempDir(dir);
     await removeTempDir(fake.bin);

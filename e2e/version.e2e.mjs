@@ -1,12 +1,11 @@
 // A page that is still open goes along with a new version (AB-201). The demo's mark is changed on its way to the browser;
 // the two tests of a page the browser brings back change the code of a demo of their own.
 import { chromium, expect, test } from '@playwright/test';
-import { spawn } from 'node:child_process';
 import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { END_WITH_US, freePort } from '../test/ports.mjs';
+import { freePort, startDemo } from '../test/ports.mjs';
 import { LOCAL_ONLY } from './setup.mjs';
 import { removeTempDir } from '../test/temp-dir.mjs';
 
@@ -96,12 +95,8 @@ async function ownBoard() {
   for (const f of ['server.mjs', 'src', 'public', 'test', 'GUIDE.md', 'team/settings.json']) await cp(join(root, f), join(dir, f), { recursive: true });
   const port = await freePort();
   let server;
-  const start = () => new Promise((resolve, reject) => {
-    // The demo asks GitHub nothing; with an empty PATH it could not either.
-    server = spawn(process.execPath, ['--import', END_WITH_US, 'server.mjs', '--demo'], { cwd: dir, env: { ...process.env, PATH: '', PORT: String(port), AGENT_BOARD_DEMO_STILL: '1' } });
-    server.stdout.on('data', (d) => /Agent board:/.test(d) && resolve());
-    server.once('exit', (code) => reject(new Error(`The server stopped with ${code}`)));
-  });
+  // The demo asks GitHub nothing; with an empty PATH it could not either.
+  const start = async () => ({ server } = await startDemo({ cwd: dir, port, env: { ...process.env, PATH: '', AGENT_BOARD_DEMO_STILL: '1' } }));
   const stop = () => new Promise((resolve) => (server.exitCode === null && server.signalCode === null ? server.once('exit', resolve).kill() : resolve()));
   const file = join(dir, 'public/index.html');
   await start();

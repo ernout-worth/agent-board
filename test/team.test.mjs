@@ -15,6 +15,7 @@ import { chmod, mkdir, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { roleOf } from '../src/session-titles.mjs';
+import { runWatch } from './ports.mjs';
 import { documentRows, findCard, mapSummary, reportProblems, settingsProblems, startInstructions, statusText } from '../src/team.mjs';
 import { issue, pull, session } from './demo.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -613,7 +614,7 @@ test('watch hands the lead what the board merged or did not, and merged-seen wri
   await writeFile(join(data, 'auto-merge', `9-${sha('e')}.json`), '{');
   const before = await left();
 
-  const first = await team('watch', 'demo');
+  const first = await runWatch(['demo'], { cwd: root, env, timeout: 60_000 });
   assert.equal(first.stderr.split(`auto-merge/9-${sha('e')}.json`).length, 2, first.stderr);
   const found = JSON.parse(first.stdout);
   assert.deepEqual(found.map((f) => [f.kind, f.pr, f.ticket, f.commit, f.time]), [
@@ -632,7 +633,7 @@ test('watch hands the lead what the board merged or did not, and merged-seen wri
   assert.match((await team('merged-seen', 'demo', '6')).stdout, /Noted/);
   assert.deepEqual((await readdir(join(data, 'merged-seen'))).sort(), [`5-${sha('a')}.json`, `6-${sha('b')}.json`]);
   assert.deepEqual(await left(), before);
-  assert.deepEqual(JSON.parse((await team('watch', 'demo')).stdout).map((f) => f.pr), [7]);
+  assert.deepEqual(JSON.parse((await runWatch(['demo'], { cwd: root, env, timeout: 60_000 })).stdout).map((f) => f.pr), [7]);
   await team('merged-seen', 'demo', '7');
   assert.doesNotMatch((await team('status', 'demo')).stdout, /Merged by the board/);
   await assert.rejects(team('merged-seen', 'demo', '7'), /no merge of the board waiting/);

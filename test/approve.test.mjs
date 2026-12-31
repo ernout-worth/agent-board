@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ import { approveHtml, ASK } from '../public/approve.js';
 import { approveBlocks } from '../public/brief.js';
 import { briefWaitsFor, waitingBriefHtml } from '../public/decision.js';
 import { startServer } from './free-port.mjs';
+import { runWatch, spawnWatch } from './ports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const head = '# Returns\nStatus: draft\n\n';
@@ -149,7 +150,7 @@ test('watch prints a waiting approval, and brief-done approve ends it', async ()
   const root = await sandbox();
   try {
     await writeApproval(root, 'demo', 'returns', { at: '2026-12-25T10:00:00.000Z', status: 'new' });
-    const { stdout } = await run('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env, timeout: 15_000 });
+    const { stdout } = await runWatch(['demo'], { cwd: root, env, timeout: 15_000 });
     const [one, ...more] = JSON.parse(stdout);
     assert.equal(more.length, 0);
     assert.deepEqual([one.kind, one.project, one.brief, one.after], ['approve', 'demo', 'returns', 'node team.mjs brief-done demo returns approve']);
@@ -164,7 +165,7 @@ test('watch prints a waiting approval, and brief-done approve ends it', async ()
     // An approval for a brief that says approved already is not printed again.
     await writeApproval(root, 'demo', 'returns', { at: 'x', status: 'new' });
     await writeFile(join(root, 'data', 'demo', 'briefs', 'returns.md'), CLEAR.replace('draft', 'approved'));
-    const quiet = spawn('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env });
+    const quiet = spawnWatch(['demo'], { cwd: root, env });
     let out = '';
     quiet.stdout.on('data', (c) => (out += c));
     await new Promise((r) => setTimeout(r, 3000));

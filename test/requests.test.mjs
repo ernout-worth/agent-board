@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import './no-github.mjs';
 import { isWithdrawn, kindsOf, requestHtml, requestsOn, signalHtml } from '../public/request.js';
 import { askAbout, markRequest, prPatch, Refused, readRequests, requestFrom, requestInstructions, requestState, requestsOnPage, takenPatch, waitingRequests, writeRequest } from '../src/requests.mjs';
+import { runWatch } from './ports.mjs';
 import { startInstructions, statusText } from '../src/team.mjs';
 import { docsHtml } from '../public/docs.js';
 import { removeTempDir } from './temp-dir.mjs';
@@ -216,7 +217,7 @@ test('watch prints a new request once, request-taken ends it, request-pr sets th
     const env = { ...process.env, AGENT_BOARD_SESSIONS: join(tmpdir(), 'board-no-sessions'), PATH: `${join(root, 'bin')}:${process.env.PATH}` };
     const team = (...args) => run('node', ['team.mjs', ...args], { cwd: root, env, timeout: 15_000 });
     await writeRequest(root, 'demo', saved({ text: 'Use the phone number too.' }));
-    const { stdout } = await team('watch', 'demo');
+    const { stdout } = await runWatch(['demo'], { cwd: root, env, timeout: 15_000 });
     const [one, ...more] = JSON.parse(stdout);
     assert.equal(more.length, 0);
     assert.deepEqual([one.kind, one.project, one.n, one.after], ['request', 'demo', 1, 'node team.mjs request-taken demo 1']);
@@ -230,7 +231,7 @@ test('watch prints a new request once, request-taken ends it, request-pr sets th
     const [after] = await readRequests(root, 'demo');
     assert.deepEqual([after.status, after.pr, after.text, after.kind], ['pr', 12, 'Use the phone number too.', 'change']);
     // The request is not printed again.
-    const again = await run('node', ['team.mjs', 'watch', 'demo'], { cwd: root, env, timeout: 2500 }).then(() => 'printed', () => 'waiting');
+    const again = await runWatch(['demo'], { cwd: root, env, timeout: 2500 }).then(() => 'printed', () => 'waiting');
     assert.equal(again, 'waiting');
     assert.equal(await readFile(join(root, 'gh-calls.txt'), 'utf8').catch(() => ''), '');
   } finally {
