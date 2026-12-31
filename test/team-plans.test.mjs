@@ -87,3 +87,14 @@ test('nothing counted is "not measured", a shared session and an unreadable repo
   assert.match(text, /Bugs found None seen\. A test report can’t be read, so there can be more\./);
   assert.match(text, /The board is still counting the tokens of this computer\./);
 });
+
+test('a look-back in another language shows its first four parts, and one with fewer is shown whole', () => {
+  const four = '## Kort\nAlles ging goed.\n\n## Wat terugkomt\nDe mail.\n\n## Dubbel gebouwd\nDe datum.\n\n## Voorstellen\nEen afspraak.\n\n## Over\nEen klein punt.';
+  const [open, whole] = page(project([numbers()], four)).split('<summary>Read the whole look-back</summary>');
+  for (const text of ['Alles ging goed.', 'De mail.', 'De datum.', 'Een afspraak.']) assert.ok(open.includes(text), text);
+  assert.doesNotMatch(open, /Een klein punt/);
+  assert.match(whole, /Een klein punt/);
+  const three = page(project([numbers()], '## Kort\nEen.\n\n## Wat terugkomt\nTwee.\n\n## Over\nDrie.'));
+  assert.doesNotMatch(three, /Read the whole look-back/);
+  assert.match(three, /Drie\./);
+});

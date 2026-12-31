@@ -137,7 +137,11 @@ function learnedHtml(d, p, folds) {
   const written = d.plans.find((x) => x.slug === p.slug).lookbackAt;
   const date = /^Updated:\s*([^,\r\n]+)/m.exec(text)?.[1].trim() ?? (written ? dayText(written) : null);
   const md = (source) => `<div class="md page">${markdown(source, d.repo, { levels: true })}</div>`;
-  const parts = sections(text).filter((s) => PARTS.includes(s.heading.toLowerCase()) && s.lines.join('').trim());
+  const all = sections(text).filter((s) => s.heading);
+  const english = all.filter((s) => PARTS.includes(s.heading.toLowerCase()));
+  // A look-back in the language of the project has other words, in the order of the template: then its first four parts.
+  const open = english.length ? english : all.length >= PARTS.length ? all.slice(0, PARTS.length) : [];
+  const parts = open.filter((s) => s.lines.join('').trim());
   const id = `plans/lookback-${p.slug}`;
   const body = !parts.length ? md(text)
     : `${md(parts.map((s) => `## ${s.heading}\n${s.lines.join('\n')}`).join('\n'))}<details class="rest" data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary>Read the whole look-back</summary>${md(text)}</details>`;
