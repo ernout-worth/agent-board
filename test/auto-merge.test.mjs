@@ -652,8 +652,8 @@ test('the demo has a pull request that may merge by itself, and one for each rea
     ['review', []], ['review', ['verdict', 'important']], ['review', ['question']], ['review', ['incomplete', 'question', 'sensitive']], ['review', ['checks']],
   ]);
   assert.equal(of(439).column, 'prereview');
-  // Once the board merged one, the checks on that merge run for a while and then one fails.
-  for (const [seconds, id] of [[1, 'main-running'], [60, 'main-fails']]) {
+  // Once the board merged one, the checks on that merge run for a while, then one fails, and after a minute they pass again.
+  for (const [seconds, id] of [[1, 'main-running'], [45, 'main-fails'], [61, undefined]]) {
     demo.mergeByItself({ pr: 436, headSha: 'a'.repeat(40), at: new Date(Date.now() - seconds * 1000).toISOString() });
     assert.equal(mainBlock(demo.github().main)?.id, id);
   }
