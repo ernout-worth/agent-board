@@ -31,6 +31,8 @@ Op 1280 en op 390 breed.
 - Een test krijgt zijn poort van de computer en start zijn server met `startServer` uit `test/free-port.mjs`, nooit op een zelf gekozen nummer.
 - End-to-end tests: eerst `npm ci`, daarna `npm run e2e`. Deze tests hebben de pakketten uit `package-lock.json` nodig en Google Chrome zoals het op deze computer staat, en starten zelf een demo op een vrije poort (of op `AGENT_BOARD_E2E_PORT`), dus twee runs kunnen tegelijk. Zie de README.
 
+Op GitHub draaien `npm test` en `npm run e2e` bij elke pull request en elke push naar `main`. `npm run untested` draai je met de hand.
+
 ## Never
 - 127.0.0.1:4317: het echte bord van de gebruiker, met echte projecten.
 - `npm start`: dat start het echte bord.
