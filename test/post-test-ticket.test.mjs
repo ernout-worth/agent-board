@@ -72,7 +72,7 @@ test('Tests shows "Ticket #7" with its link, and Home says how a bug gets to Boa
   assert.match(one, /<span class="tag">Ticket #7<\/span>[\s\S]*<a href="https:\/\/github\.com\/o\/r\/issues\/7" target="_blank" rel="noopener noreferrer">Open ticket #7 on GitHub<\/a>/);
   assert.doesNotMatch(one, /On Input/);
   const home = (repo) => flowHtml({ id: 'shop', repo, feedback: { items: [], local: true } });
-  assert.match(home('o/r'), /You make a ticket of one, or drop it\.[\s\S]*a ticket of a bug[\s\S]*You click “Make ticket”/);
+  assert.match(home('o/r'), /You make a ticket of one, or drop it\.[\s\S]*a ticket of a point[\s\S]*You click “Make ticket”/);
   assert.doesNotMatch(home(null), /Make ticket/);
   assert.match(screenHeadHtml('feedbackLocal', { name: 'Shop', repo: 'o/r' }), /nothing goes there until you click “Make ticket”\./);
   assert.doesNotMatch(screenHeadHtml('feedbackLocal', { name: 'Shop', repo: null }), /Make ticket/);

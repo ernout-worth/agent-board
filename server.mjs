@@ -1120,7 +1120,7 @@ const server = createServer(async (req, res) => {
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
-        if (dropper && tp[3] === 'ideas') return send(res, 200, await pickPoints(dropper, Number(tp[2]), await readBody(req, 12_000)));
+        if (dropper && tp[3] === 'ideas') return send(res, 200, await pickPoints(dropper, Number(tp[2]), await readBody(req)));
         if (dropper) return send(res, 200, await savePoint(dropper, Number(tp[2]), await readBody(req), tp[3]));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));

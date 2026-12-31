@@ -5,12 +5,14 @@ import { pickable, testsHtml } from './tests.js';
 // Per project: the report the ticks are on, the titles that are ticked, and what the last click did.
 const drafts = new Map();
 const draftOf = (project, report) => {
-  const has = drafts.get(project);
-  // A new report has other points: what was ticked on the one before says nothing of it.
-  if (has && has.report === report) return has;
-  const fresh = { report, picked: new Set(), busy: false, notice: null, error: null };
-  drafts.set(project, fresh);
-  return fresh;
+  const draft = drafts.get(project) ?? drafts.set(project, { report, picked: new Set(), busy: false, notice: null, error: null }).get(project);
+  // A new report has other points: what was ticked on the one before says nothing of it. What the last click said stays:
+  // a refusal can be because of that very report.
+  if (draft.report !== report) {
+    draft.picked.clear();
+    draft.report = report;
+  }
+  return draft;
 };
 keeps(() => [...drafts.values()].some((x) => x.busy || x.picked.size));
 

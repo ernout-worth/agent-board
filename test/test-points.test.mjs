@@ -516,3 +516,75 @@ test('two clicks on a point at the same moment save it once', async (t) => {
   assert.match(answers.find((a) => a.status === 409).text, /Your other point is still being saved\./);
   assert.deepEqual(await readdir(join(b.dir, 'data', 'p', 'test-points')), ['1.json']);
 });
+
+/** Just enough of the page to tick a point on Tests and send it. */
+async function testsPage(t, reports) {
+  await inputPage(withPoints(null, [], true)); // the same page as that of the other tab, with its elements
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  const view = elements.get('view');
+  const { hooks, state } = await import('../public/shared.js');
+  const { drawTests } = await import('../public/tests-tab.js');
+  const data = (list) => ({ id: 'shop', name: 'Shop', tests: { reports: list } });
+  state.data = data(reports);
+  let drawn = '';
+  Object.assign(hooks, { render: () => { drawn = drawTests(state.data); }, load: async () => {} });
+  hooks.render();
+  const was = globalThis.fetch;
+  t.after(() => { globalThis.fetch = was; });
+  const fire = (type, target) => Promise.all(view.on[type].map((f) => f({ target: { id: '', dataset: {}, closest: () => null, ...target }, preventDefault() {} })));
+  return {
+    drawn: () => drawn,
+    tick: (title, checked = true) => fire('change', { dataset: { testPick: title }, checked }),
+    send: () => fire('click', { closest: (s) => (s === '#tests-send' ? {} : null) }),
+    /** What the next read of the board brings. */
+    reads: (list) => { hooks.load = async () => { state.data = data(list); hooks.render(); }; },
+  };
+}
+
+test('"Send to Input" sends the report and the ticked titles, and says how many went', async (t) => {
+  const p = await testsPage(t, latestReports());
+  const sent = [];
+  globalThis.fetch = async (url, options) => (sent.push([url, JSON.parse(options.body)]), { ok: true, json: async () => ({ message: 'Sent to Input: 1 point.' }) });
+  await p.tick('A larger button');
+  await p.tick('The total jumps');
+  await p.tick('The total jumps', false);
+  await p.send();
+  assert.deepEqual(sent, [['/api/projects/shop/tests/2/ideas', { titles: ['A larger button'] }]]);
+  assert.match(p.drawn(), /id="tests-sent" tabindex="-1">Sent to Input: 1 point\./);
+  assert.doesNotMatch(p.drawn(), / checked/);
+});
+
+test('a refusal is still said when a newer report came in meanwhile', async (t) => {
+  const older = latestReports();
+  const newer = pageReports({ n: 3, createdAt: '2026-05-06T12:00:00Z', findings: [finding('Another one', { kind: 'improvement' })] }, { n: 2, createdAt: '2026-05-04T12:00:00Z', findings: [] });
+  const p = await testsPage(t, older);
+  await p.tick('A larger button');
+  p.reads(newer);
+  globalThis.fetch = async () => ({ ok: false, text: async () => 'This is not the latest test report any more. Read the page again.' });
+  await p.send();
+  assert.match(p.drawn(), /data-test-pick="Another one"/);
+  assert.match(p.drawn(), /role="alert">This is not the latest test report any more\./);
+});
+
+test('of two points with one title, the one that is not solved is picked', () => {
+  const reports = pageReports({ n: 2, createdAt: '2026-05-04T12:00:00Z', findings: [finding('Same', { kind: 'improvement', status: 'resolved' }), finding('Same', { kind: 'question', sure: undefined })] });
+  const saved = pickRecords({ reports, saved: [], report: 2, titles: ['Same'] });
+  assert.equal(saved[0].kind, 'question');
+  assert.deepEqual(testPoints({ reports, saved }).points.map((p) => [p.title, p.kind]), [['Same', 'question']]);
+});
+
+test('"Send to Input" takes as much text as the other buttons', async (t) => {
+  const many = Array.from({ length: 80 }, (_, i) => finding(`Invented point ${i} ${'long '.repeat(30)}`.trim(), { kind: 'improvement' }));
+  const b = await board(t, {
+    start: { isPrivate: false },
+    prepare: async (dir) => {
+      await mkdir(join(dir, 'data', 'p', 'tests'), { recursive: true });
+      await writeFile(join(dir, 'data', 'p', 'tests', '1.json'), JSON.stringify({ createdAt: '2026-05-03T12:00:00Z', findings: many }));
+    },
+  });
+  await b.get();
+  const titles = many.map((f) => f.title);
+  assert.ok(JSON.stringify({ titles }).length > 12_000);
+  const answer = await b.post('tests/1/ideas', { titles });
+  assert.equal(answer.status, 200, answer.text);
+});

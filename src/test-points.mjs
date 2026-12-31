@@ -65,6 +65,12 @@ function sureBugs(reports) {
   return { bugs, problems };
 }
 
+/** The finding of `report` with this title: the first one that is not solved, else the first one. */
+function findingNamed(report, title) {
+  const named = report?.findings?.filter((f) => f.title?.trim() === title) ?? [];
+  return named.find((f) => !f.resolved) ?? named[0];
+}
+
 /** The points the user sent from Tests, each found in its report. A solved one is left out, as a solved sure bug is. */
 function pickedPoints(reports, saved) {
   const found = [];
@@ -74,7 +80,8 @@ function pickedPoints(reports, saved) {
     const report = reports.find((r) => r.n === record.report);
     // Of a report whose findings can't be read the line is there already.
     if (report && !report.findings) continue;
-    const finding = report?.findings.find((f) => f.title?.trim() === title);
+    // A report can hold a title twice: the one that is not solved counts.
+    const finding = findingNamed(report, title);
     if (!finding) {
       if (!saved.some((r) => (isDropped(r) || isPosted(r)) && isOf(r, record.report, title))) problems.push(`The point “${title}” you sent to Input is not in test report ${record.report} any more, so it is not on Input.`);
     } else if (!finding.resolved) found.push({ report, finding, title });
@@ -142,7 +149,7 @@ export function pickRecords({ reports, saved, report, titles, now = new Date() }
   return [...new Set(titles.map((t) => t.trim()))].map((title) => {
     refuseDone(saved, report, title);
     if (all.some((x) => x.report.n === report && x.title === title)) throw new Error('This point is on Input already. Read the page again.');
-    const finding = latest.findings?.find((f) => f.title?.trim() === title);
+    const finding = findingNamed(latest, title);
     if (!finding || !canPick(finding)) throw new Error('This point can’t be sent to Input. Read the page again.');
     return { report, title, kind: finding.kind, status: 'picked', at: now.toISOString() };
   });
