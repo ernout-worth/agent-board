@@ -1,4 +1,5 @@
-// The points that stand on Input without an issue: every bug the tester is sure of, read from the test reports (AB-69).
+// The points that stand on Input without an issue: every bug the tester is sure of and does not call solved, read from the test
+// reports (AB-69).
 // What the user did with a point is saved as a file of its own in data/<project>/test-points/. Nothing here writes or
 // sends anything: the reader reads the folder it is given, the rest works on what it is handed.
 // A saved file holds at least "title" and "status". "report" is the number of the test report the point is from; a point
@@ -33,7 +34,7 @@ export async function readTestPoints(dir) {
   return { saved: found.map(({ value }) => value), problems };
 }
 
-/** Every sure bug of the reports, the oldest report first, whatever the user did with it. */
+/** Every sure bug of the reports that is not solved, the oldest report first, whatever the user did with it. */
 function sureBugs(reports) {
   const bugs = [];
   const problems = [];
@@ -44,7 +45,7 @@ function sureBugs(reports) {
     }
     const titles = new Set();
     for (const finding of report.findings) {
-      if (finding.kind !== 'bug' || !finding.sure) continue;
+      if (finding.kind !== 'bug' || !finding.sure || finding.resolved) continue;
       const title = finding.title?.trim();
       if (!title) problems.push(`Test report ${report.n} has a sure bug without a title, so it is not on Input.`);
       else if (!titles.has(title)) {

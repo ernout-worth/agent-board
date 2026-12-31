@@ -42,6 +42,14 @@ test('the sure bugs of two reports stand on Input, each under its epic or under 
   assert.deepEqual(problems, []);
 });
 
+test('a sure bug that its report calls solved is not on Input, and can’t be dropped', () => {
+  const solved = pageReports({ n: 1, createdAt: '2026-05-03T12:00:00Z', findings: [finding('One', { status: 'resolved' }), finding('', { status: 'resolved' }), finding('Two')] });
+  const { points, problems } = testPoints({ reports: solved });
+  assert.deepEqual(titles(points), ['Two']);
+  assert.deepEqual(problems, [], 'nothing is left to do with a solved bug, so no line about it');
+  assert.throws(() => drop({ reports: solved, title: 'One' }), /This point is not on Input\./);
+});
+
 test('a point holds what the opened point shows, and says where it comes from', () => {
   const [point] = testPoints({ reports: reports(), briefs, epics }).points;
   assert.deepEqual({ ...point, epic: null }, {
