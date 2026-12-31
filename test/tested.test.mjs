@@ -49,6 +49,35 @@ test('the newest report whose commit is in the build is the one that counts, not
   assert.deepEqual([got.report.n, got.state], [2, 'partly']);
 });
 
+test('a test older than the build before: the tickets of this build by name, what came with earlier builds as a number, the same on both screens', () => {
+  const row = (tickets, over = {}) => ({ kind: 'build', at: '2027-03-09T10:00:00Z', commit: sha('e'), built: build('e').built, prs: [], status: 'ahead', more: false, counts: { prs: 1, tickets: tickets.length, lines: 0, commits: 0 }, withLines: [{ epic: null, tickets: tickets.map(card) }], withoutLines: [], ...over });
+  const env = (rows) => ({ name: 'sandbox', what: '', path: 'deploy/x', more: false, pending: null, rows });
+  const joined = (r) => joinTested({ releases: { environments: [env([r])] }, tests: { reports: [report(1, 'a')], unread: false, repo: true, there: false }, compare, cards, prs, issues: [] });
+  const onCard = (got) => envCardsHtml({ id: 'p', tests: {} }, { branch: 'main', environments: got.releases.environments }, { ui: { ago: () => 'ago' } });
+  const onTests = (got) => testsHtml({ ...d, releases: {}, tests: got.tests }, ui);
+  // Ticket 5 came with this build, ticket 3 with an earlier one; both after the test.
+  const got = joined(row([5]));
+  const tested = got.releases.environments[0].rows[0].tested;
+  assert.deepEqual([tested.state, tested.after.map((t) => t.key), tested.earlier, tested.tested, tested.total], ['partly', ['LS-5'], 1, 0, 1]);
+  assert.match(onCard(got), /Merged after that test:[^]*LS-5[^]*<p>and 1 more that came with earlier builds<\/p>/);
+  assert.doesNotMatch(onCard(got), /LS-3/);
+  assert.match(onTests(got), /1 ticket in that build was merged after this test, and 1 more that came with earlier builds\./);
+  // Nothing of its own after the test: still partly, with the number alone.
+  const none = joined(row([]));
+  assert.equal(none.releases.environments[0].rows[0].tested.state, 'partly');
+  assert.match(onCard(none), /<p>2 tickets that came with earlier builds were merged after that test\.<\/p>/);
+  assert.doesNotMatch(onCard(none), /Merged after that test:/);
+  assert.match(onTests(none), /2 tickets that came with earlier builds were merged after this test\./);
+  // Also when nothing else was merged: what came with an earlier build was not tested either.
+  assert.equal(testedOf(build('c', []), [report(1, 'b')], deps).state, 'partly');
+  // A build read in part, or one whose tickets the board does not know, cannot be split: all are named.
+  for (const r of [row([5], { more: true }), row([5], { withLines: undefined, first: true })]) {
+    const all = joined(r);
+    assert.deepEqual([all.releases.environments[0].rows[0].tested.after.length, all.releases.environments[0].rows[0].tested.earlier], [2, 0]);
+    assert.match(onTests(all), /2 tickets in that build were merged after this test\./);
+  }
+});
+
 test('a sure bug of the test is named on the build while its ticket is open; a closed ticket names and counts nothing', () => {
   const found = [{ kind: 'bug', sure: true, title: 'Invented bug' }, { kind: 'bug', sure: false, title: 'Invented doubt' }, { kind: 'bug', sure: true, title: 'Invented old bug' }];
   // The link of another report comes first: a point is tied to its ticket by report and title together.

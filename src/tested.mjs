@@ -30,6 +30,16 @@ export function ticketsAt({ cards, prs }) {
 }
 
 /**
+ * What was merged after a test, split by the build: `after`, its own tickets by name, and `earlier`, how many came with
+ * the builds before it. Where the board does not know all tickets of the build (`own` null, or `cut`), all are named.
+ */
+function split(tickets, own, cut) {
+  if (!own || cut) return { after: tickets, earlier: 0 };
+  const after = tickets.filter((t) => own.includes(t.number));
+  return { after, earlier: tickets.length - after.length };
+}
+
+/**
  * The sure bugs of a report. `bugs`: those whose ticket is still open, by name. `found`: how many have no ticket the board
  * knows, so that none drops out of sight. A closed ticket is done and is in neither.
  * `links` ties a point to its ticket: [{ report, title, issue }].
@@ -47,8 +57,8 @@ function sureBugs(report, links, ticketOf) {
 
 /**
  * Was a build tested: by the newest report whose commit is in it. `build` is { built, tickets } (`tickets`: their numbers,
- * null when the board does not know them), `reports` newest first as the page gets them.
- * Gives { state: 'holds' | 'partly' | 'later' | 'unknown' }, and with a report also `report`, `after`, `loose`, `more`,
+ * null when the board does not know them; `cut`: not all of it was read), `reports` newest first as the page gets them.
+ * Gives { state: 'holds' | 'partly' | 'later' | 'unknown' }, and with a report also `report`, `after`, `earlier`, `loose`, `more`,
  * `tested`, `total`, `bugs`, `found`, `noPoints` (they cannot be read) and `unread` (some report cannot). 'later': no report. 'unknown' with `asking`: the comparison is not there yet.
  */
 export function testedOf(build, reports, { compare, at, ticketOf = () => null, links = [], unread = false }) {
@@ -72,7 +82,7 @@ export function testedOf(build, reports, { compare, at, ticketOf = () => null, l
     return {
       state: tickets.length || loose || more ? 'partly' : 'holds',
       report: { n: report.n, at: report.at },
-      after: tickets,
+      ...split(tickets, build.tickets, build.cut),
       loose,
       more,
       tested: build.tickets && build.tickets.filter((n) => !later.has(n)).length,
@@ -95,7 +105,8 @@ export function buildsOf(report, rel, { compare, at }) {
     const about = { env: env.name, built: build.built, commit: build.commit, at: build.at };
     if (!got) return { ...about, state: 'unknown', asking: got === undefined };
     if (!contains(got)) return { ...about, state: 'out' };
-    return { ...about, state: 'in', after: at(got.shas).tickets.length };
+    const { after, earlier } = split(at(got.shas).tickets, numbersOf(build), build.more);
+    return { ...about, state: 'in', after: after.length, earlier };
   });
 }
 
@@ -122,7 +133,7 @@ export function joinTested({ releases, tests, compare, cards, prs, issues, links
       ...releases,
       environments: releases.environments.map((env) => ({
         ...env,
-        rows: env.rows.map((row) => (row.kind === 'build' ? { ...row, tested: testedOf({ built: row.built, tickets: numbersOf(row) }, tests.reports, deps) } : row)),
+        rows: env.rows.map((row) => (row.kind === 'build' ? { ...row, tested: testedOf({ built: row.built, tickets: numbersOf(row), cut: row.more }, tests.reports, deps) } : row)),
       })),
     },
     tests: { ...tests, reports: tests.reports.map((r, i) => (i < REPORTS ? { ...r, builds: buildsOf(r, releases, deps) } : r)) },

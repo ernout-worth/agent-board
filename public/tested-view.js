@@ -37,10 +37,11 @@ export function testedHtml(d, tested, { folds = {}, at = '' } = {}) {
   const head = `<p><span class="lbl">Was it tested?</span> ${markHtml(mark, words)}</p>`;
   if (tested.state === 'unknown') return `<div class="tested">${head}<p class="muted">${tested.asking ? 'The board is still comparing the tested code with this build.' : 'The board could not tell whether a tested commit is in this build.'}</p></div>`;
   if (tested.state === 'later') return `<div class="tested">${head}</div>`;
-  const { report, after, loose, more, total, bugs, found, noPoints, unread } = tested;
+  const { report, after, earlier, loose, more, total, bugs, found, noPoints, unread } = tested;
   const count = total ? `${tested.tested} of the ${many(total, 'ticket')} in the tested code · ` : '';
   const lines = [
     after.length ? listHtml(d, 'Merged after that test:', after, `tested/${at}/after`, folds, more ? 'And more: not all of it was read.' : '') : '',
+    !earlier ? '' : after.length ? `<p>and ${earlier} more that came with earlier builds</p>` : `<p>${many(earlier, 'ticket')} that came with earlier builds ${earlier === 1 ? 'was' : 'were'} merged after that test.</p>`,
     loose ? `<p>${many(loose, 'change')} without a ticket ${loose === 1 ? 'was' : 'were'} merged after that test.</p>` : '',
     more && !after.length ? '<p>More was merged after that test than the board read.</p>' : '',
     bugs.length ? listHtml(d, `${many(bugs.length, 'sure bug')} of that test, ticket still open:`, bugs, `tested/${at}/bugs`, folds) : '',
@@ -58,7 +59,10 @@ function buildLine(d, b, ui) {
   const open = b.commit ? ` <a href="${esc(href({ project: d.id, view: 'releases' }))}" data-want-spot="${esc(buildSpot(b.env, b.commit))}" data-open-fold="${esc(`releases/${b.env}/${b.commit.slice(0, 7)}`)}" data-open-env="${esc(b.env)}">Open the build on Releases</a>` : '';
   if (b.state === 'unknown') return `<li>${env} <span>${markHtml('later', 'Not known')} ${b.asking ? 'The board is still comparing.' : 'The board could not compare the tested code with the latest build.'}${open}</span></li>`;
   const merged = `merged ${esc(ui.ago(b.at))}`;
-  const later = b.after ? ` ${many(b.after, 'ticket')} in that build ${b.after === 1 ? 'was' : 'were'} merged after this test.` : '';
+  const were = (n) => (n === 1 ? 'was' : 'were');
+  const later = b.after
+    ? ` ${many(b.after, 'ticket')} in that build ${were(b.after)} merged after this test${b.earlier ? `, and ${b.earlier} more that came with earlier builds` : ''}.`
+    : b.earlier ? ` ${many(b.earlier, 'ticket')} that came with earlier builds ${were(b.earlier)} merged after this test.` : '';
   return `<li>${env} <span>${b.state === 'in' ? markHtml('holds', 'In the latest build') : markHtml('later', 'Not in the latest build')} ${merged}.${later}${open}</span></li>`;
 }
 
