@@ -18,6 +18,7 @@ import { askRecord, dropRecord, markPoints, testPoints, ticketsOfPoints, withPoi
 import { KEYS_UNKNOWN, postTestTicket, waitingTestTickets, withKeys } from '../src/test-ticket.mjs';
 import { board, sleep } from './board-on-fake.mjs';
 import { issue as fakeIssue, pull } from './fake-gh.mjs';
+import { runWatch } from './ports.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
 const run = promisify(execFile);
@@ -183,7 +184,7 @@ test('the click asks GitHub nothing and wakes `watch`; `post-test-ticket` writes
   assert.equal((await b.fake.calls()).length, calls);
   assert.equal((await b.post('tests/1/ticket', { title: 'The cart forgets' })).status, 409);
   const team = (...args) => run(process.execPath, ['team.mjs', ...args], { cwd: b.dir, env: b.env, timeout: 30_000 });
-  const [request] = JSON.parse((await team('watch', 'p')).stdout);
+  const [request] = JSON.parse((await runWatch(['p'], { cwd: b.dir, env: b.env, timeout: 30_000 })).stdout);
   assert.deepEqual([request.kind, request.project, request.n, request.after], ['test-ticket', 'p', 1, 'node team.mjs post-test-ticket p 1 <ticketfile>']);
   assert.deepEqual(request.point, { kind: 'bug', title: 'The cart forgets', plain: 'The cart forgets.', steps: ['Open the shop', 'Open the cart'], expected: 'It works.', actual: 'It does not.', source: 'The brief.', width: 390 });
   assert.match(request.report, /\/data\/p\/tests\/1\.json$/);
