@@ -201,12 +201,12 @@ export function createSwitches({ root, atStart = [], demo = false, built = BUILT
     }),
     /**
      * Runs `work` only while this switch is on, in the project's line: a click on the switch comes before all of it or after it.
-     * `position` is the position of auto-merge the ticket was judged with: a narrower one since then holds it.
+     * `position` is the position of auto-merge the ticket was judged with: a narrower one since then holds it, and so does none.
      */
     whileOn: (id, which, work, position) => inLine(id, async () => {
       const { entry } = await check(id);
-      const wide = position !== undefined && position !== 'ordinary';
-      return open[which] && entry.state[which].on && (!wide || (open.mergeAll && entry.state[which].all)) ? { value: await work() } : { held: true };
+      const still = which !== 'merge' || position === 'ordinary' || (position === 'all' && open.mergeAll && entry.state.merge.all);
+      return open[which] && entry.state[which].on && still ? { value: await work() } : { held: true };
     }),
     /** The project is no longer on the board. One that comes back under this id starts with both off. */
     leave: (id) => inLine(id, async () => {

@@ -392,6 +392,21 @@ test('a POST that is not from the board’s own page, or does not say true or fa
   assert.deepEqual(onOff((await board.read()).auto), [false, false]);
 }));
 
+test('the route takes one of the three positions, and on a real project refuses the widest (AB-258)', () => withBoard({}, async ({ copy, start }) => {
+  const board = await start();
+  const [status, text] = await board.post('auto-merge', { position: 'all' });
+  assert.deepEqual([status, /almost all tickets is coming later/.test(text)], [409, true]);
+  for (const position of ['wide', 'All', true, 1, null, ['all']]) assert.equal((await board.post('auto-merge', { position }))[0], 409, JSON.stringify(position));
+  for (const headers of [{ origin: 'http://example.test' }, { 'content-type': 'text/plain' }]) assert.equal((await board.post('auto-merge', { position: 'ordinary' }, { headers }))[0], 403);
+  await assert.rejects(stat(fileOf(copy)), { code: 'ENOENT' });
+  // A position on the route of auto-fix is not looked at.
+  assert.equal((await board.post('auto-fix', { position: 'ordinary' }))[0], 409);
+  assert.deepEqual(await board.post('auto-merge', { position: 'ordinary' }), [200, JSON.stringify({ message: 'Auto-merge is on for ordinary tickets.' })]);
+  const { auto } = await board.read();
+  assert.deepEqual([auto.merge.on, auto.merge.all, auto.merge.allBuilt], [true, undefined, undefined]);
+  assert.deepEqual(await board.post('auto-merge', { position: 'off' }), [200, JSON.stringify({ message: 'Auto-merge is off.' })]);
+}));
+
 test('while a switch is not built the route refuses to turn it on', () => withBoard({ open: false }, async ({ copy, start }) => {
   const board = await start();
   for (const route of ['auto-fix', 'auto-merge']) {
@@ -625,7 +640,9 @@ test('a click on a narrower position that comes first stops the merge', () => in
   // What is not known is taken as the widest, which holds most.
   assert.deepEqual(await merge('wide'), { held: true });
   assert.deepEqual(await merge('ordinary'), { value: 'merged' });
-  assert.deepEqual(await merge(), { value: 'merged' });
+  // No position at all holds too.
+  assert.deepEqual(await merge(), { held: true });
+  assert.deepEqual(await switches.whileOn('shop', 'fix', async () => 1), { held: true });
   await switches.setPosition('shop', 'off');
   assert.deepEqual(await merge('ordinary'), { held: true });
 }));

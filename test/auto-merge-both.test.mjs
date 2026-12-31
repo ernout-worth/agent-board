@@ -76,7 +76,7 @@ test('a ticket that was ever sensitive is still held when the line changes later
   // And `status` goes by the same list and the same attempts.
   await b.put(`auto-merge/5-${SHA(5)}.json`, { pr: 5, headSha: SHA(5), at: new Date().toISOString(), result: 'refused', reason: 'Invented reason.' });
   const { stdout } = await run(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env });
-  assert.match(stdout, /Auto-merge: held: The ticket is marked sensitive\. The board tried at .*: Invented reason\./);
+  assert.match(stdout, /Auto-merge: held: The ticket is sensitive, and auto-merge is on “Ordinary tickets”\. The board tried at .*: Invented reason\./);
 });
 
 test('a list of sensitive tickets or an attempt that can’t be read holds, and says so', async (t) => {

@@ -156,9 +156,8 @@ test('only a sensitive and a large ticket differ between the positions', () => {
     const [id, over = {}] = more;
     assert.deepEqual(ids(c, { ...over, position: 'ordinary' }), [...ids(clean), id]);
     assert.deepEqual(ids(c, over), ids(clean));
-    // Without a position the board decides as before; any other word is the narrow one.
-    assert.ok(ids(c, { ...over, position: undefined }).includes(id));
-    assert.ok(ids(c, { ...over, position: 'wide' }).includes(id));
+    // Without a position, or with another word, it holds as on the narrow one, and says it can't decide.
+    for (const position of [undefined, 'wide']) assert.deepEqual(ids(c, { ...over, position }), [...ids(clean), id, 'unread']);
   }
 });
 
@@ -193,8 +192,10 @@ test('a change to the rules for merging waits for the user in both positions', (
   // Not knowing whether the folder is the board's own, or what was remembered, holds.
   assert.ok(ids(card({}, { files: ['src/auto.mjs'] }), { own: undefined }).includes('rules'));
   assert.ok(ids(card(), { rulesSeen: undefined }).includes('unread'));
-  // Without a position nothing of this is looked at: the board of today.
-  assert.ok(!ids(card({ body }, { files: ['CODEOWNERS'] }), { position: undefined }).includes('rules'));
+  // Without a position it is looked at all the same, and nothing goes.
+  assert.ok(ids(card({ body }, { files: ['CODEOWNERS'] }), { position: undefined }).includes('rules'));
+  for (const position of [undefined, 'off', 'wide']) assert.ok(ids(card(), { position }).includes('unread'), position);
+  assert.ok(ids(card(), { position: 'ordinary', rulesSeen: undefined }).includes('unread'));
 });
 
 test('every file on the list of those that decide about merging exists', async () => {

@@ -57,10 +57,12 @@ const boardOf = ({ pr = {}, body = '', report = reviewed(), security = null, rol
   reports: report ? { 5: report } : {}, security: security ? { 5: security } : {}, securityRole: roleOn, ...more,
 });
 const cardOf = (over) => boardOf(over).cards.find((c) => c.pr?.number === 5);
+/** What a project on "Ordinary tickets" gives, with nothing remembered. */
+const ORDINARY = { position: 'ordinary', rulesSeen: [], own: false, specialist: false };
 /** What stops it: `over` changes the board, `given` is what `autoMergeBlocks` gets next to the card. */
 function blocksOf(over = {}, given = {}) {
   const { cards } = boardOf(over);
-  return autoMergeBlocks(cards.find((c) => c.pr?.number === 5), { cards, ...given });
+  return autoMergeBlocks(cards.find((c) => c.pr?.number === 5), { cards, ...ORDINARY, ...given });
 }
 const ids = (blocks) => blocks.map((b) => b.id);
 const attempt = (headSha, more = {}) => ({ pr: 5, n: 1, of: 2, headSha, requestedAt: '2026-01-01T00:00:00Z', minorOnly: false, request: { findings: [{ title: 'Asked' }], answers: [] }, ...more });
@@ -106,8 +108,8 @@ const ALONE = [
   ['branch', 'It goes into next, not into the main branch.', { pr: { baseRefName: 'next', intoMain: false } }],
   ['branch', 'It goes into main, not into the main branch.', { pr: { intoMain: undefined } }],
   ['no-ticket', "This pull request has no ticket, so the board can't tell whether it is sensitive.", { issues: [], prs: [pull(5, 'Loose work', { headSha: HEAD })] }],
-  ['sensitive', 'The ticket is marked sensitive.', { body: '**Sensitive:** yes, sign-in' }],
-  ['sensitive', 'The ticket is marked sensitive.', {}, { sensitiveSeen: [1] }],
+  ['sensitive', 'The ticket is sensitive, and auto-merge is on “Ordinary tickets”.', { body: '**Sensitive:** yes, sign-in' }],
+  ['sensitive', 'The ticket is sensitive, and auto-merge is on “Ordinary tickets”.', {}, { sensitiveSeen: [1] }],
   ['sensitive-unsaid', "The ticket doesn't clearly say whether it is sensitive.", { body: 'Not a word about sensitive work.' }],
   ['sensitive-unsaid', "The ticket doesn't clearly say whether it is sensitive.", { body: '**Sensitive:** maybe' }],
   ['title', "Its title and the tickets it closes don't agree.", { ...TWO, prs: [pull(5, 'A-2 · Two', { closes: [1], headSha: HEAD })] }],
@@ -149,8 +151,8 @@ for (const [id, text, over, given] of ALONE) test(`it is held, and says why: ${i
 test('a session of a reviewer that has been quiet for a while no longer holds it', () => {
   const now = Date.now();
   const { cards } = boardOf({ sessions: [REVIEWER, busy('r2', 'Review of PR #5')] });
-  assert.deepEqual(ids(autoMergeBlocks(cards[0], { cards, now })), ['reviewer-busy']);
-  assert.deepEqual(autoMergeBlocks(cards[0], { cards, now: now + 31 * 60_000 }), []);
+  assert.deepEqual(ids(autoMergeBlocks(cards[0], { cards, ...ORDINARY, now })), ['reviewer-busy']);
+  assert.deepEqual(autoMergeBlocks(cards[0], { cards, ...ORDINARY, now: now + 31 * 60_000 }), []);
 });
 
 test('a reviewer or specialist who is silent for 20 minutes in one long step still holds it, also when Team says "Quiet"', () => {
@@ -160,7 +162,7 @@ test('a reviewer or specialist who is silent for 20 minutes in one long step sti
     ['security-busy', { roleOn: true, security: secured(), sessions: [REVIEWER, busy('s', 'Security review of PR #5')] }],
   ]) {
     const { cards } = boardOf(over);
-    assert.deepEqual(ids(autoMergeBlocks(cards[0], { cards, now })), [id]);
+    assert.deepEqual(ids(autoMergeBlocks(cards[0], { cards, ...ORDINARY, now })), [id]);
     // The page counts by another rule (AB-123), and that one never decides about a merge.
     const [, silent] = over.sessions;
     assert.equal(stateOf({ ...silent, lastTurn: null }, [{ ...cards[0], column: 'prereview' }], now), 'quiet');
@@ -186,14 +188,14 @@ test('a yes in any notation makes a ticket sensitive, and only the line of the t
 test('the advice of the lead to merge something else first stops it', () => {
   const card = cardOf();
   card.advisedWait = { ref: 'A-9', reason: 'Both change one page.' };
-  assert.deepEqual(autoMergeBlocks(card), [{ id: 'advised', text: 'The advice is to wait for A-9.' }]);
+  assert.deepEqual(autoMergeBlocks(card, ORDINARY), [{ id: 'advised', text: 'The advice is to wait for A-9.' }]);
 });
 
 test('everything that holds the button holds the board too, with the same sentence, and nothing else holds the button', () => {
   for (const [id, text, over] of ALONE) {
     const card = cardOf(over);
     const button = mergeBlocks(card.pr, card.report, card.fix, card.checksWait);
-    assert.deepEqual(autoMergeBlocks(card).slice(0, button.length).map((b) => b.text), button);
+    assert.deepEqual(autoMergeBlocks(card, ORDINARY).slice(0, button.length).map((b) => b.text), button);
     const holds = ['merged', 'closed', 'draft', 'no-report', 'old-report', 'checks-fail', 'checks-running', 'no-checks', 'conflict', 'fix'].includes(id);
     assert.deepEqual(button, holds ? [text] : [], id);
   }
@@ -225,12 +227,12 @@ test('a broken, older or missing security report stops it where one belongs, and
 
 test('every ticket of the pull request counts: one that is sensitive stops them all', () => {
   const two = { issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two', { body: '**Sensitive:** yes' })], prs: [pull(5, 'A-1, A-2 · Both', { closes: [1, 2], headSha: HEAD })] };
-  for (const card of boardOf(two).cards) assert.deepEqual(ids(autoMergeBlocks(card, { cards: boardOf(two).cards })), ['sensitive']);
+  for (const card of boardOf(two).cards) assert.deepEqual(ids(autoMergeBlocks(card, { ...ORDINARY, cards: boardOf(two).cards })), ['sensitive']);
   // Also when the sensitive ticket shows a newer pull request, or has no card of its own.
   const newer = { ...two, prs: [...two.prs, pull(6, 'A-2 · Two', { closes: [2] })] };
   assert.deepEqual(ids(blocksOf(newer)), ['sensitive']);
   // One of them doesn't say it.
-  for (const card of boardOf({ ...two, issues: [two.issues[0], issue(2, 'A-2 · Two', { body: 'Nothing about sensitive.' })] }).cards) assert.deepEqual(ids(autoMergeBlocks(card)), ['sensitive-unsaid']);
+  for (const card of boardOf({ ...two, issues: [two.issues[0], issue(2, 'A-2 · Two', { body: 'Nothing about sensitive.' })] }).cards) assert.deepEqual(ids(autoMergeBlocks(card, ORDINARY)), ['sensitive-unsaid']);
   const epic = { issues: [issue(1, 'A-1 · One'), issue(2, 'Epic', { labels: ['epic'], body: '**Sensitive:** yes' })], prs: two.prs };
   assert.deepEqual(ids(blocksOf(epic)), ['sensitive', 'title']);
 });
@@ -256,7 +258,7 @@ function both({ main = PASSES, fix = true, merge = true, attempts = [], broken =
   if (own) card.ownTickets = own;
   const given = { attempts: { 5: attempts }, broken: new Set(broken) };
   const send = applyAutoFix(cards, { on: fix, ...given, pause, blocked });
-  setAutoMerge(cards, { on: merge, fixing: { send, ...given }, pause, releases, releasesUnread, waitsUnread, blocked, main });
+  setAutoMerge(cards, { position: 'ordinary', own: false, on: merge, fixing: { send, ...given }, pause, releases, releasesUnread, waitsUnread, blocked, main });
   return card;
 }
 const heldBy = (over) => ids(both(over).autoMerge.blocks);
@@ -314,7 +316,7 @@ test('advice to wait that can’t be read or that goes round holds it', () => {
   const prs = [5, 6].map((n) => pull(n, `A-${n - 4} · Work`, { closes: [n - 4], headSha: HEAD }));
   const { cards } = boardOf({ issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two')], prs });
   const circles = holdWaits(cards, { 5: { pr: 5, on: 6, reason: 'x' }, 6: { pr: 6, on: 5, reason: 'x' } });
-  setAutoMerge(cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles, main: PASSES });
+  setAutoMerge(cards, { position: 'ordinary', own: false, on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles, main: PASSES });
   assert.deepEqual(ids(cards.find((c) => c.pr.number === 5).autoMerge.blocks), ['advised']);
 });
 
@@ -325,7 +327,7 @@ test('advice to wait for a step of yours or for a ticket without a pull request 
     const held = (waits) => {
       const { cards } = boardOf({ issues, prs });
       holdWaits(cards, waits);
-      setAutoMerge(cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles: [], main: PASSES });
+      setAutoMerge(cards, { position: 'ordinary', own: false, on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles: [], main: PASSES });
       return cards.find((c) => c.pr?.number === 5).autoMerge.blocks.filter((b) => b.id === 'advised').map((b) => b.text);
     };
     assert.deepEqual(held({ 5: wait }), [`The advice is to wait for ${said}.`]);
@@ -338,7 +340,7 @@ test('advice to wait for a ticket that was split up holds it, until that epic is
   for (const [state, held] of [['OPEN', ['The advice is to wait for A-2.']], ['CLOSED', []]]) {
     const board = boardOf({ issues: [issue(1, 'A-1 · One'), issue(2, 'A-2 · Two', { labels: ['epic'], state })], prs });
     holdWaits(board.cards, { 5: { pr: 5, issue: 2, ticket: 'A-2', reason: 'x' } }, board.closed);
-    setAutoMerge(board.cards, { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles: [], main: PASSES });
+    setAutoMerge(board.cards, { position: 'ordinary', own: false, on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, circles: [], main: PASSES });
     assert.deepEqual(board.cards.find((c) => c.pr?.number === 5).autoMerge.blocks.filter((b) => b.id === 'advised').map((b) => b.text), held, state);
   }
 });
@@ -355,7 +357,7 @@ test('a text of many blank lines is looked through at once', () => {
 
 test('only a card in "Your review" gets it', () => {
   assert.equal(both({ report: null }).autoMerge, undefined);
-  assert.deepEqual(both({ merge: false }).autoMerge, { on: false, blocks: [] });
+  assert.deepEqual(both({ merge: false }).autoMerge, { on: false, position: 'ordinary', blocks: [] });
 });
 
 /* ---------- when a security review belongs ---------- */
@@ -427,9 +429,9 @@ test('a check that fails on the main branch is one line in the panel, once, and 
 test('or that it is held, with every reason, and the button stays as it was', () => {
   const { cards, compact, panel, status } = seen(both({ body: '**Sensitive:** yes', report: reviewed({ findings: [question()] }) }));
   for (const html of [cards, compact]) assert.match(html, /<span class="tag later">Held<\/span>/);
-  assert.match(panel, /The board won't merge this by itself:<\/p><ul><li>The report asks you a question\. Merge it yourself once you have answered\.<\/li><li>The ticket is marked sensitive\.<\/li><\/ul>[\s\S]*<h3 id="decision"/);
+  assert.match(panel, /The board won't merge this by itself:<\/p><ul><li>The report asks you a question\. Merge it yourself once you have answered\.<\/li><li>The ticket is sensitive, and auto-merge is on “Ordinary tickets”\.<\/li><\/ul>[\s\S]*<h3 id="decision"/);
   assert.match(panel, /Approve and merge/);
-  assert.match(status, /Auto-merge: held: The report asks you a question\. Merge it yourself once you have answered\. The ticket is marked sensitive\. https:/);
+  assert.match(status, /Auto-merge: held: The report asks you a question\. Merge it yourself once you have answered\. The ticket is sensitive, and auto-merge is on “Ordinary tickets”\. https:/);
 });
 
 test('a ticket in Done says that the board merged it, with the time, and only when the board did', () => {
@@ -437,7 +439,7 @@ test('a ticket in Done says that the board merged it, with the time, and only wh
   const over = { pr: { state: 'MERGED', mergedAt: at }, issues: [issue(1, 'A-1 · One', { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: new Date().toISOString() })], report: reviewed({ findings: [finding('minor', 'Still open')] }) };
   const doneWith = (merges) => {
     const { cards } = boardOf(over);
-    setAutoMerge(cards, { on: false, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, merging: { merges, broken: new Set(), sensitive: [] } });
+    setAutoMerge(cards, { position: 'ordinary', own: false, on: false, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, merging: { merges, broken: new Set(), sensitive: [], rules: [] } });
     return seen(cards[0]);
   };
   const made = (result, pr = 5) => ({ [pr]: [{ pr, headSha: HEAD, at, result, ...(result === 'merged' && { doneAt: at }) }] });
@@ -464,7 +466,7 @@ test('what comes from an issue, a report or a document stays text', () => {
     report: reviewed({ findings: [question({ title: nasty })] }), releases: { doc: { text: '' }, environments: [{ name: nasty, path: 'src' }] },
   });
   card.advisedWait = { id: 'x', ref: nasty, reason: nasty };
-  setAutoMerge([card], { on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, releases: { doc: { text: '' }, environments: [{ name: nasty, path: 'src' }] }, main: PASSES });
+  setAutoMerge([card], { position: 'ordinary', own: false, on: true, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, releases: { doc: { text: '' }, environments: [{ name: nasty, path: 'src' }] }, main: PASSES });
   const { cards, compact, panel } = seen(card);
   assert.match(panel, /It changes the path of &lt;img/);
   assert.doesNotMatch(cards + compact + panel, /<img/);
@@ -623,7 +625,7 @@ test('the demo has a pull request that may merge by itself, and one for each rea
     repo: demo.project.repo, issues, prs, mapText: map.text, sessions: demo.sessions(), reports: demo.reports(), security: demo.security(), fixes: demo.fixes, reviewAnswers: demo.reviewAnswers(), securityRole: true,
   });
   const given = { attempts: demo.attempts('demo'), broken: new Set() };
-  setAutoMerge(cards, { on: true, fixing: { send: applyAutoFix(cards, { on: false, ...given }), ...given }, pause: {}, releases, main });
+  setAutoMerge(cards, { position: 'ordinary', own: false, on: true, fixing: { send: applyAutoFix(cards, { on: false, ...given }), ...given }, pause: {}, releases, main });
   const of = (n) => cards.find((c) => c.pr?.number === n);
   assert.deepEqual([436, 434, 437, 423, 438].map((n) => [of(n).column, ids(of(n).autoMerge.blocks)]), [
     ['review', []], ['review', ['verdict', 'important']], ['review', ['question']], ['review', ['incomplete', 'question', 'sensitive']], ['review', ['checks']],
@@ -672,7 +674,7 @@ test('each ticket is read for these lines the same number of times, however many
 });
 
 test('a large ticket is held with its own reason, also when the line is gone', () => {
-  const large = ['large', 'The ticket is large.'];
+  const large = ['large', 'The ticket is large, and auto-merge is on “Ordinary tickets”.'];
   const said = (over, given) => blocksOf(over, given).map((b) => [b.id, b.text]);
   assert.deepEqual(said({ body: '**Large:** yes, 17 files' }), [large]);
   assert.deepEqual(said({ body: OLD_LINE }), [large]);
@@ -773,7 +775,7 @@ test('the open ticket gives the reason as plain text, in every column', () => {
 
 test('the switch holds a ticket the memory has as large, also when its card does not know', () => {
   const { cards } = boardOf();
-  setAutoMerge(cards, { on: false, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, merging: { merges: {}, broken: new Set(), sensitive: [], large: [1] } });
+  setAutoMerge(cards, { position: 'ordinary', own: false, on: false, fixing: { send: new Map(), attempts: {}, broken: new Set() }, pause: {}, merging: { merges: {}, broken: new Set(), sensitive: [], large: [1], rules: [] } });
   assert.ok(ids(cards.find((c) => c.pr?.number === 5).autoMerge.blocks).includes('large'));
 });
 

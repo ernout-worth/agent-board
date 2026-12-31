@@ -137,10 +137,9 @@ export const MERGING_FILES = ['src/actions.mjs', 'src/auto.mjs', 'src/found-repo
  * `round`: the advice to wait goes round, so it names no one to wait for. `unread`: the board could not read something it needs. `sensitiveSeen` and `largeSeen` are the numbers of the tickets
  * that were ever sensitive or large, `tried` is what the board tried on this commit (src/auto.mjs), and `again` why its last look could not go on: that one alone
  * does not keep it from trying again (`mayMerge`). `main` is what `mainBlock` gave.
- * `position` is that of auto-merge (AB-258): 'ordinary' or 'all', and only exactly 'all' lets sensitive and large tickets go. Without
- * it the board decides as before AB-258. With it the rules for merging are looked at too: `rulesSeen` are the tickets whose reason
- * ever named them, `own` says the project is the board's own folder, and `specialist` that it has a security specialist. What of
- * these is not given counts as the answer that holds.
+ * `position` is that of auto-merge (AB-258): 'ordinary' or 'all', and only exactly 'all' lets sensitive and large tickets go.
+ * `rulesSeen` are the tickets whose reason ever named the rules for merging, `own` says the project is the board's own folder, and
+ * `specialist` that it has a security specialist. What of these four is not given counts as the answer that holds.
  */
 export function autoMergeBlocks(card, { cards = [card], goesBack = false, attempts = [], pause = {}, environments = [], round = false, unread = false, sensitiveSeen = [], largeSeen = [], tried = null, again = null, main = null, now = Date.now(), position, rulesSeen, own, specialist } = {}) {
   const { pr, report, securityReport } = card;
@@ -194,8 +193,9 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   const numbers = new Set([...tickets.map((c) => c.number), ...(pr.closes ?? [])]);
   if (!tickets.length) add('no-ticket', "This pull request has no ticket, so the board can't tell whether it is sensitive.");
   const sensitive = [card, ...same].some((c) => c.sensitive || c.prSensitive) || sensitiveSeen.some((n) => numbers.has(n));
-  if (sensitive && !wide) add('sensitive', 'The ticket is marked sensitive.');
-  if (!wide && ([card, ...same].some((c) => c.large || c.prLarge) || largeSeen.some((n) => numbers.has(n)))) add('large', 'The ticket is large.');
+  const large = [card, ...same].some((c) => c.large || c.prLarge) || largeSeen.some((n) => numbers.has(n));
+  // One line, also for a ticket that is both.
+  if (!wide && (sensitive || large)) add(sensitive ? 'sensitive' : 'large', `The ticket is ${[sensitive && 'sensitive', large && 'large'].filter(Boolean).join(' and ')}, and auto-merge is on “Ordinary tickets”.`);
   // On the widest position nobody looks at a sensitive ticket but the reviewer and the specialist: the specialist's report has to be
   // there, also when the ticket's line is gone, or when it was another ticket of this pull request.
   if (wide && specialist !== false && (sensitive || [card, ...same].some((c) => c.securityReview)) && !securityReport && !why.some((b) => b.id === 'security-report')) add('security-report', 'Waits for the security report.');
@@ -221,14 +221,12 @@ export function autoMergeBlocks(card, { cards = [card], goesBack = false, attemp
   const files = (pr.files ?? []).map(plainPath);
   for (const env of environments) if (env.path != null && files.some((f) => isUnder(f, plainPath(env.path)))) add('environment', `It changes the path of ${env.name}: that rolls out.`);
   if (files.some((f) => isUnder(f.toLowerCase(), '.github'))) add('checks', 'It changes .github/, where the checks are.');
-  if (position !== undefined) {
-    const named = [card, ...same].some((c) => bodyNamesMergingRules(c.body) || namesMergingRules(c.sensitiveWhy) || namesMergingRules(c.largeWhy)) || (rulesSeen ?? []).some((n) => numbers.has(n));
-    const owners = files.some((f) => f.split('/').at(-1).toLowerCase() === 'codeowners');
-    const boards = own !== false && files.some((f) => MERGING_FILES.includes(f.toLowerCase()));
-    if (named || owners || boards) add('rules', 'It changes the rules for merging. That always waits for you.');
-    // Without the list of what was remembered an earlier reason is not known.
-    if (wide && !Array.isArray(rulesSeen)) add('unread', "The board can't read everything it needs to decide this.");
-  }
+  const named = [card, ...same].some((c) => bodyNamesMergingRules(c.body) || namesMergingRules(c.sensitiveWhy) || namesMergingRules(c.largeWhy)) || (rulesSeen ?? []).some((n) => numbers.has(n));
+  const owners = files.some((f) => f.split('/').at(-1).toLowerCase() === 'codeowners');
+  const boards = own !== false && files.some((f) => MERGING_FILES.includes(f.toLowerCase()));
+  if (named || owners || boards) add('rules', 'It changes the rules for merging. That always waits for you.');
+  // Without the position, or the list of what was remembered, the board can't decide.
+  if ((!['ordinary', 'all'].includes(position) || !Array.isArray(rulesSeen)) && !why.some((b) => b.id === 'unread')) add('unread', "The board can't read everything it needs to decide this.");
   if (pr.filesComplete !== true || pr.filesMoved) add('files', "The board can't see all files of this pull request.");
   if (main) add(main.id, main.text);
   if (tried) add('tried', triedText(tried));

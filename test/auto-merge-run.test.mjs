@@ -1,6 +1,6 @@
 // The board merges by itself what may merge by itself (D77): the timer of the server and what it writes down. Everything here is invented.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, open, rm, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -125,12 +125,23 @@ test('on pause the timer merges nothing and the button does, and after Play it m
   assert.deepEqual([(await c.merges()).length, await c.tried()], [1, null]);
 });
 
+/** The widest position is not built yet (AB-259): a copy of the board for a test has it. */
+const openWidest = async (dir) => {
+  const file = join(dir, 'src', 'auto.mjs');
+  const source = await readFile(file, 'utf8');
+  assert.ok(source.includes('mergeAll: false'));
+  await writeFile(file, source.replace('mergeAll: false', 'mergeAll: true'));
+};
+const sensitive = () => { const start = ready(5); start.issues[0].body = '**Sensitive:** yes, sign-in'; return start; };
+
 // The server waits in its reading of a pipe, after it looked at the pause and the switch, so the click comes before the merge.
-for (const [name, stop, go] of [
+for (const [name, stop, go, wide] of [
   ['a pause', (b) => b.post('pause', { paused: true }), (b) => b.post('pause', { paused: false })],
   ['turning auto-merge off', (b) => b.post('auto-merge', { on: false }), (b) => b.post('auto-merge', { on: true })],
+  ['"Ordinary tickets" for a sensitive one', (b) => b.post('auto-merge', { position: 'ordinary' }), (b) => b.post('auto-merge', { position: 'all' }), true],
 ]) test(`${name} that comes after the last look stops the merge, and does not use up the attempt`, { skip: !posix }, async (t) => {
-  const b = await running(t, { files: { 'auto-merge/pause.json': { paused: true, changedAt: later() } } });
+  const b = await running(t, { files: { 'auto-merge/pause.json': { paused: true, changedAt: later() } }, ...(wide && { start: sensitive(), reviewers: [5], prepare: openWidest }) });
+  if (wide) assert.equal((await b.post('auto-merge', { position: 'all' })).status, 200);
   const pipe = join(b.data, 'own-tickets', '99-abc.json');
   await mkdir(dirname(pipe), { recursive: true });
   const feed = async (writer) => { await writer.writeFile('{}'); await writer.close(); };
@@ -150,6 +161,9 @@ for (const [name, stop, go] of [
   await go(b);
   await until(async () => (await b.tried())?.result === 'merged', 'a merge after all');
   assert.equal((await b.merges()).length, 1);
+  if (!wide) return;
+  const written = await b.tried();
+  assert.deepEqual([written.position, written.securityReport, written.tickets], ['all', false, [{ number: 1, key: 'T-1', name: 'Invented ticket 1', sensitive: true, large: false, sensitiveWhy: 'sign-in', largeWhy: null }]]);
 });
 
 /* ---------- what is written down ---------- */
@@ -202,10 +216,10 @@ test('work that needs a switch waits its turn, and is not done with the switch o
   const switches = createSwitches({ root, atStart: ['p'], built: { fix: true, merge: true } });
   await switches.set('p', 'merge', true);
   let ended = false;
-  const work = switches.whileOn('p', 'merge', async () => { await sleep(50); ended = true; return 'done'; });
+  const work = switches.whileOn('p', 'merge', async () => { await sleep(50); ended = true; return 'done'; }, 'ordinary');
   const off = switches.set('p', 'merge', false).then(() => assert.equal(ended, true));
   assert.deepEqual(await work, { value: 'done' });
   await off;
-  assert.deepEqual(await switches.whileOn('p', 'merge', () => assert.fail('it is off')), { held: true });
+  assert.deepEqual(await switches.whileOn('p', 'merge', () => assert.fail('it is off'), 'ordinary'), { held: true });
   assert.deepEqual(await switches.whileOn('p', 'fix', () => assert.fail('it is off')), { held: true });
 });
