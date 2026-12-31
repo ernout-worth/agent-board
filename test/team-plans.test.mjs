@@ -118,3 +118,30 @@ test('a heading inside a block of code is no part, and a later title ends the pa
   assert.match(open, /Still short\./);
   assert.doesNotMatch(open, /Not in short/);
 });
+
+test('text from a look-back and the name of a plan stay text', () => {
+  const html = page(project([numbers({ name: '<b onclick=a()>Mails' })], 'Updated: <img src=x onerror=a()>\n\n## In short\nFine.'));
+  assert.doesNotMatch(html, /<img|<b onclick/);
+  assert.match(html, /Look-back of &lt;img src=x onerror=a\(\)&gt;/);
+  assert.match(html, /&lt;b onclick=a\(\)&gt;Mails/);
+});
+
+test('shared pull requests, an unknown look-back session, gone and missing sessions and what is not split are said', () => {
+  const plan = numbers({
+    findings: { points: 4, tickets: 2, of: 2, noReport: 0, unread: 0, shared: true },
+    rounds: { rounds: 2, tickets: 2, of: 2, unreviewed: 0, atLeast: true, shared: true, most: null },
+    conflicts: { count: 1, tickets: 2, unread: 0, shared: true },
+    tokens: { total: { fresh: 2_800_000, memory: 0, gone: 1, atLeast: true }, steps: [], other: { fresh: 400_000, memory: 0, atLeast: true }, lookback: { unknown: true }, missed: 1, missing: 2, unreadSessions: true, roundsUnread: true },
+  });
+  const text = words(page(project([plan])));
+  assert.equal(text.match(/A pull request of several tickets counts once here/g).length, 3);
+  assert.match(text, /At least 2, in 2 tickets\./);
+  assert.match(text, /At least 2\.8 M new\./);
+  assert.match(text, /Building or repair, not split At least 0\.4 M/);
+  assert.match(text, /The look-back is not in it: the board can’t tell which session wrote it\. 1 session is gone\. Of 1 finished ticket the board has no session\./);
+  assert.match(text, /no numbers of 2 sessions of this project, so they are not in here\./);
+  assert.match(text, /could not read every session just now/);
+  assert.match(text, /repair can stand under Building\./);
+  assert.match(words(page(project([numbers({ tokens: { why: 'missing', missing: 1 } })]))), /Not measured: the board has no numbers of 1 session of this project\./);
+  assert.match(words(page(project([numbers({ findings: { of: 0 } })]))), /that it can read\. Only here: 3, Across the project: 1, Learned from: 0\./);
+});

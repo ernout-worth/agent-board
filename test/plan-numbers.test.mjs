@@ -1,9 +1,16 @@
 // The numbers of a plan (AB-134). Every ticket, session and number here is invented.
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { listedPlans, planNumbers, planTickets } from '../src/plan-numbers.mjs';
 import { cutTitle, titleOf } from '../src/session-titles.mjs';
+import { readPlans } from '../src/start.mjs';
 import { markOf } from '../src/tokens.mjs';
+import { board } from './board-on-fake.mjs';
+import { issue, pull } from './fake-gh.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 
 const NOW = Date.parse('2026-06-20T12:00:00Z');
 const day = (n, hour = 12) => new Date(Date.parse('2026-06-01T00:00:00Z') + n * 86_400_000 + hour * 3_600_000).toISOString();
@@ -33,7 +40,7 @@ function project(over = {}) {
     tokens: { counted: { sessions: all.map(([k]) => k), unreadable: [] }, sessions: all.map(([, s]) => s), found: true },
     times: {
       began: day(0), looked: { began: day(0), stretches: [{ from: day(0), until: new Date(NOW).toISOString() }] },
-      conflicts: { 1: [{}], 2: [{}, {}] },
+      conflicts: { 1: [{ pr: 101, from: day(1) }], 2: [{ pr: 102, from: day(2) }, { pr: 102, from: day(3) }] },
       turns: Object.fromEntries([1, 2, 3].map((n) => [String(n), [{ at: day(n, 0), column: 'ready', turn: 'coder' }, { at: day(n, 2), column: 'review', turn: 'you' }]])),
     },
     ...over,
@@ -156,4 +163,93 @@ test('when all of a plan’s sessions are gone, its tokens are not measured and 
   const mails = of(planNumbers(project({ tokens: { counted: { sessions: [gone] }, sessions: [], found: true } })), 'mails');
   assert.deepEqual(mails.tokens, { why: 'gone' });
   assert.deepEqual([mails.rows[0].tokens.fresh, mails.rows[0].tokens.measured], [0, false]);
+});
+
+test('two tickets in one pull request count its rounds and its conflicts once for the plan, and each in its row', () => {
+  const pr = { number: 101, state: 'MERGED', createdAt: day(1), mergedAt: day(3) };
+  const both = [card(1, 10, { pr }), card(2, 10, { pr })];
+  const fix = (headSha) => ({ status: 'sent', findings: [0], headSha });
+  const conflicts = [{ pr: 101, from: day(2) }];
+  const data = project({ cards: both, byPr: { 101: { reports: [], security: [], fixes: [fix('a'), fix('b')], answers: [] } } });
+  data.times.conflicts = { 1: conflicts, 2: conflicts };
+  const mails = of(planNumbers(data), 'mails');
+  assert.deepEqual([mails.rounds.rounds, mails.rounds.tickets, mails.rounds.shared], [2, 2, true]);
+  assert.deepEqual([mails.conflicts.count, mails.conflicts.tickets, mails.conflicts.shared], [1, 2, true]);
+  assert.deepEqual([mails.findings.points, mails.findings.shared], [2, true]);
+  assert.deepEqual(mails.rows.map((r) => [r.rounds.rounds, r.conflicts, r.findings]), [[2, 1, 2], [2, 1, 2]]);
+});
+
+test('the newest look-back session before lookback.md was written counts, and none after it', () => {
+  const look = (id, hour, fresh) => kept(id, 'architect', 'lookback', { mark: markOf(cutTitle(titleOf('lookback', 'Shop'))) }, [[day(8, hour), fresh]]);
+  const all = [look('old', 7, 100_000), look('new', 9, 200_000), look('after', 11, 400_000)];
+  const mails = of(planNumbers(project({ plans: [plan('mails', { lookback: 'x', lookbackAt: day(8, 10) })], tokens: { counted: { sessions: all }, sessions: [], found: true } })), 'mails');
+  assert.deepEqual(mails.tokens.steps.map((s) => [s.step, s.fresh]), [['lookback', 200_000]]);
+});
+
+test('readPlans gives when the look-back was written', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'plan-numbers-'));
+  t.after(() => removeTempDir(root));
+  const dir = join(root, 'data', 'p', 'plans', 'mails');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'plan.md'), '# Plan\n');
+  assert.equal((await readPlans(root, 'p'))[0].lookbackAt, null);
+  await writeFile(join(dir, 'lookback.md'), '## In short\nFine.\n');
+  await utimes(join(dir, 'lookback.md'), new Date(day(8)), new Date(day(8)));
+  assert.equal((await readPlans(root, 'p'))[0].lookbackAt, day(8));
+});
+
+test('the server reads the kept rounds and times of a plan that was finished long ago', async (t) => {
+  const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const nodes = (list) => ({ pageInfo: { hasNextPage: false }, nodes: list });
+  const b = await board(t, {
+    start: {
+      issues: [issue(10, { subIssues: { nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } }), issue(1, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: ago(60) })],
+      prs: [pull(5, { state: 'MERGED', createdAt: ago(62), mergedAt: ago(60), closingIssuesReferences: nodes([{ number: 1, repository: { nameWithOwner: 'o/r' } }]) })],
+    },
+    prepare: async (dir) => {
+      const data = join(dir, 'data', 'p');
+      for (const folder of ['briefs', 'plans/mails', 'fixes/rounds', 'numbers/tickets']) await mkdir(join(data, folder), { recursive: true });
+      await writeFile(join(data, 'briefs', 'mails.md'), '# Mails\n\nStatus: approved\nEpic: #10\n');
+      await writeFile(join(data, 'plans', 'mails', 'plan.md'), '# Plan\n');
+      await writeFile(join(data, 'fixes', 'rounds', '5-abc.json'), JSON.stringify({ pr: 5, headSha: 'abc', status: 'sent', findings: [0], createdAt: ago(61) }));
+      await writeFile(join(data, 'numbers', 'looked.json'), JSON.stringify({ began: ago(100), stretches: [{ from: ago(100), until: ago(0) }] }));
+      await writeFile(join(data, 'numbers', 'tickets', '1.json'), JSON.stringify({ turns: [{ at: ago(62), column: 'ready', turn: 'coder' }, { at: ago(61), column: 'review', turn: 'you' }, { at: ago(60), column: 'done', turn: null }], conflicts: [] }));
+    },
+  });
+  const [mails] = (await b.get()).numbers.plans;
+  assert.deepEqual([mails.slug, mails.rounds.rounds, mails.waiting.measured], ['mails', 1, 1]);
+});
+
+test('finished plans stand newest merge first, an open ticket waits, and a ticket of another plan shares the session', () => {
+  const two = [card(1, 10), card(2, 20), card(3, 20, { column: 'building', pr: null })];
+  const data = project({ cards: two, briefs: [brief('mails', 10), brief('phone', 20)], plans: [plan('mails'), plan('phone')] });
+  assert.deepEqual(planNumbers({ ...data, cards: two.slice(0, 2) }).map((p) => p.slug), ['phone', 'mails']);
+  data.times.turns['3'] = [{ at: day(18), column: 'ready', turn: 'coder' }, { at: day(18, 14), column: 'review', turn: 'you' }];
+  data.tokens = { counted: { sessions: [kept('x', 'coder', 'ticket', { keys: ['SH-1', 'SH-2'] }, [[day(1, 1), 100_000]])] }, sessions: [], found: true };
+  const phone = of(planNumbers(data), 'phone');
+  assert.equal(phone.rows[1].waited.party, 'you');
+  assert.deepEqual([phone.rows[0].shared, phone.rows[0].tokens], [true, null]);
+});
+
+test('what can’t be read is said: a report, the times of a ticket, the rounds and sessions of the project', () => {
+  const data = project({ unreadable: [101] });
+  data.times.unread = ['2'];
+  const mails = of(planNumbers(data), 'mails');
+  assert.equal(mails.findings.unread, 1);
+  assert.deepEqual([mails.conflicts.unread, mails.rows[1].conflicts], [1, null]);
+
+  const unsplit = of(planNumbers(project({ roundsUnread: true })), 'mails').tokens;
+  assert.deepEqual([unsplit.steps[0].step, unsplit.roundsUnread, unsplit.total.fresh], ['build', true, 650_000]);
+  // Between the first reports about two pull requests nobody can tell building from repair: in the total, in no step.
+  const both = kept('b', 'coder', 'ticket', { keys: ['SH-1', 'SH-2'] }, [[day(3), 70_000]]);
+  const byPr = { 101: { reports: [{ createdAt: day(2) }] }, 102: { reports: [{ createdAt: day(4) }] } };
+  const between = of(planNumbers(project({ byPr, tokens: { counted: { sessions: [both] }, sessions: [], found: true } })), 'mails').tokens;
+  assert.deepEqual([between.other.fresh, between.total.fresh, between.steps], [70_000, 70_000, []]);
+
+  const { tokens } = project();
+  const partly = of(planNumbers(project({ tokens: { ...tokens, unread: true, counted: { ...tokens.counted, unreadable: ['bad'], at: NOW }, sessions: [...tokens.sessions, { id: 'never', createdAt: 0, lastActivityAt: 0 }] } })), 'mails');
+  assert.deepEqual([partly.tokens.missing, partly.tokens.unreadSessions], [2, true]);
+  assert.deepEqual([partly.tokens.total.atLeast, partly.tokens.steps[0].atLeast, partly.rows[0].tokens.atLeast], [true, true, true]);
+  const none = of(planNumbers(project({ tokens: { counted: { sessions: [], unreadable: ['bad'] }, sessions: [], found: true } })), 'mails').tokens;
+  assert.deepEqual(none, { why: 'missing', missing: 1 });
 });

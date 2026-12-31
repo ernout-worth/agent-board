@@ -175,7 +175,7 @@ export function demoTurns(cards, now = Date.now()) {
   // Merge conflicts (AB-128): in the last 14 days two tickets with two and eight with one, before that two with one.
   const conflicts = {};
   for (const [count, numbers] of [[2, [2, 5]], [1, [1, 3, 7, 9, 11, 13, 15, 17, 25, 30]]]) {
-    for (const card of cards.filter((c) => numbers.includes(c.number))) conflicts[card.id] = Array.from({ length: count }, () => ({ pr: card.pr?.number ?? null }));
+    for (const card of cards.filter((c) => numbers.includes(c.number))) conflicts[card.id] = Array.from({ length: count }, (_, i) => ({ pr: card.pr?.number ?? null, from: new Date(now - (30 - i) * HOUR).toISOString() }));
   }
   return { turns, began: new Date(now - 40 * 24 * HOUR).toISOString(), conflicts, looked: demoLooked(now) };
 }

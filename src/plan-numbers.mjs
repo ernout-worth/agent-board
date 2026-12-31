@@ -17,6 +17,9 @@ const ALWAYS = { from: 0, to: 8.64e15 };
 const prsOf = (card) => [card.pr, ...(card.otherPrs ?? [])].filter(Boolean);
 /** Those that count: merged, and of a ticket that is not done also the one that is open. One closed without a merge does not. */
 const countedPrs = (card) => prsOf(card).filter((p) => p.mergedAt || (card.column !== 'done' && p.state === 'OPEN'));
+/** A pull request of several tickets once: its rounds are those of the plan only one time. */
+const oncePerPr = (tickets) => [...new Set(tickets.flatMap((t) => t.prs))].map((pr) => ({ id: String(pr), mergedAt: 0, prs: [pr] }));
+const roundsOfList = (list) => list.reduce((n, r) => n + r.rounds, 0);
 const mergeTimes = (card) => prsOf(card).map((p) => Date.parse(p.mergedAt ?? '')).filter(Number.isFinite);
 
 /**
@@ -158,6 +161,8 @@ const noWaiting = (began, mergedAt) => (!began || (mergedAt && mergedAt < Date.p
 export function planNumbers({ cards, briefs, plans, reports = {}, security = {}, byPr = {}, unreadable = [], roundsUnread = false, tokens = {}, times = {}, prs = [], tests = [], testsUnread = false, saved = [], code = null, now = Date.now() }) {
   const broken = new Set(unreadable.map(Number));
   const reviewed = reviewedBy(reports, security, byPr);
+  // Without the kept rounds nobody knows what was repair: every pull request counts as one with a round that can't be read.
+  const unsplit = roundsUnread ? cards.flatMap(prsOf).map((p) => p.number) : [...broken];
   // Whole hours, or an open wait would give the page other data on every reading.
   const hour = Math.floor(now / HOUR) * HOUR;
   const { counted, sessions: known = [], found = true } = tokens;
@@ -168,10 +173,15 @@ export function planNumbers({ cards, briefs, plans, reports = {}, security = {},
     const createdAt = s?.createdAt;
     return [{ kept, createdAt, lastActivityAt: s?.lastActivityAt ?? kept.writtenAt, works: workParts(kept, createdAt ?? Math.min(...Object.keys(kept.tens ?? {}).map((t) => Date.parse(t)))) }];
   });
+  // Sessions the board has no numbers of: nobody knows to which plan they belong, so every amount is "at least".
+  const has = new Set([...(counted?.sessions ?? []).map((s) => s.id), ...(counted?.unreadable ?? [])]);
+  const missing = counted ? (counted.unreadable?.length ?? 0) + known.filter((s) => !has.has(s.id) && s.createdAt < counted.at).length : 0;
+  const short = missing > 0 || Boolean(tokens.unread);
+  const least = (cell) => (short ? measured({ ...cell, atLeast: true }) : cell);
   const listed = listedPlans(cards, briefs, plans);
   const lookbacks = lookbackSessions(sessions, plans ?? []);
   // Of a report or round that can't be read nobody knows when it came.
-  const rounds = { ...byPr, ...Object.fromEntries([...broken].map((pr) => [pr, { ...byPr[pr], broken: true }])) };
+  const rounds = { ...byPr, ...Object.fromEntries(unsplit.map((pr) => [pr, { ...byPr[pr], broken: true }])) };
 
   const out = listed.map((entry) => {
     const { plan, brief, tickets } = entry;
@@ -190,13 +200,15 @@ export function planNumbers({ cards, briefs, plans, reports = {}, security = {},
     const back = roundsUnread ? null : roundsIn(counting, byPr, reviewed, broken);
     const why = notMeasured({ from: opened.length ? Math.min(...opened) : hour, to: (finished && mergedAt) || now }, times.looked, prs, now);
     const spentOn = found && counted ? tokensOf(entry, sessions, lookbacks, cards, rounds) : null;
+    const perPr = back && roundsIn(oncePerPr(counting), byPr, reviewed, broken);
     const rows = tickets.map((card) => {
       const one = counting.find((t) => t.id === card.id);
       const mine = findingsIn([one], reports, security, broken);
       const turned = roundsUnread ? null : roundsIn([one], byPr, reviewed, broken);
       const wait = waits.find((t) => t.id === card.id);
       const own = wait && waitingNumbers([wait], waitSessions);
-      const tokensOfRow = spentOn?.rows.get(card.id);
+      const countedRow = spentOn?.rows.get(card.id);
+      const tokensOfRow = countedRow && least(countedRow);
       return {
         id: card.id,
         findings: mine.of ? mine.points : null,
@@ -210,7 +222,9 @@ export function planNumbers({ cards, briefs, plans, reports = {}, security = {},
       };
     });
     const lost = tickets.filter((c) => times.unread?.includes?.(c.id)).length;
-    const conflicted = tickets.map((c) => times.conflicts?.[c.id]?.length ?? 0).filter(Boolean);
+    const conflicted = tickets.map((c) => times.conflicts?.[c.id] ?? []).filter((list) => list.length);
+    // The same conflict is kept with every ticket of its pull request.
+    const conflicts = new Set(conflicted.flat().map((c) => `${c.pr} ${c.from}`)).size;
     const bugs = tests.filter((r) => r.brief === plan.slug);
     const { kinds: _, list: __, ...totals } = findings;
     const { rows: ___, built, shared, ...plain } = spentOn ?? {};
@@ -228,15 +242,25 @@ export function planNumbers({ cards, briefs, plans, reports = {}, security = {},
       rows,
       findings: totals,
       outcomes: (plan.outcomes ?? []).length ? outcomeCounts(plan.outcomes) : null,
-      rounds: back && { rounds: back.list.reduce((n, r) => n + r.rounds, 0), tickets: back.tickets, of: back.of, unreviewed: back.unreviewed, atLeast: back.atLeast || back.list.some((r) => r.atLeast), most: back.list[0] ?? null },
-      conflicts: why ? { why } : { count: conflicted.reduce((n, c) => n + c, 0), tickets: conflicted.length, unread: lost },
+      rounds: back && { rounds: roundsOfList(perPr.list), shared: roundsOfList(back.list) > roundsOfList(perPr.list), tickets: back.tickets, of: back.of, unreviewed: back.unreviewed, atLeast: back.atLeast || perPr.list.some((r) => r.atLeast), most: back.list[0] ?? null },
+      conflicts: why ? { why } : { count: conflicts, shared: conflicted.flat().length > conflicts, tickets: conflicted.length, unread: lost },
       waiting: waiting.measured
         ? { measured: waiting.measured, notMeasured: tickets.length - waiting.measured, parties: Object.fromEntries(Object.entries(waiting.parties).map(([k, v]) => [k, v.ms])), longest: waiting.longest[0] ?? null }
         : { why: noWaiting(times.began, finished && mergedAt) },
       bugs: { reports: bugs.length, unread: testsUnread || bugs.some((r) => !r.findings), list: testerBugs(bugs, saved, cards).map(({ title, number, url, card, report }) => ({ title, number, url, card, report })) },
       tokens: !found ? { why: 'sessions' } : !counted ? { why: 'unread' }
-        : (!plain.total.sessions && !plain.total.gone) || !plain.total.measured ? { why: 'gone' }
-        : { ...plain, total: { ...plain.total, atLeast: plain.total.atLeast || missed > 0 || Boolean(counted.counting) }, missed, counting: Boolean(counted.counting) },
+        : (!plain.total.sessions && !plain.total.gone) || !plain.total.measured ? (missing ? { why: 'missing', missing } : { why: 'gone' })
+        : {
+          ...plain,
+          total: least({ ...plain.total, atLeast: plain.total.atLeast || missed > 0 || Boolean(counted.counting) }),
+          steps: plain.steps.map(least),
+          other: least(plain.other),
+          missed,
+          missing,
+          unreadSessions: Boolean(tokens.unread),
+          roundsUnread,
+          counting: Boolean(counted.counting),
+        },
     };
   });
   return out.sort((a, b) => b.finished - a.finished || (a.finished ? (b.mergedAt ?? 0) - (a.mergedAt ?? 0) : a.name.localeCompare(b.name)));

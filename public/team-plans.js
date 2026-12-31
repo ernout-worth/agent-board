@@ -49,21 +49,25 @@ function waitingSays(d, p) {
   return `${what}${longest}${w.notMeasured ? ` <span class="muted">${plural(w.notMeasured, 'ticket')} ${w.notMeasured === 1 ? 'is' : 'are'} not measured.</span>` : ''}`;
 }
 
+/** Rounds and conflicts, unlike the table, count a pull request once. */
+const SHARED = ' <span class="muted">A pull request of several tickets counts once here, and for each of them in the table.</span>';
+
 function roundsSays(d, p) {
   const r = p.rounds;
   if (!r) return notMeasured('the board can’t read the kept review rounds');
   if (!r.of) return notMeasured('the board knows no review of these tickets');
   const what = r.rounds ? `${r.atLeast ? 'At least ' : ''}${r.rounds}${so(p)}, in ${plural(r.tickets, 'ticket')}.`
     : r.atLeast ? 'None seen, but the board can’t tell for every ticket.' : `None${so(p)}.`;
+  const once = r.shared ? SHARED : '';
   const most = r.most?.rounds > 1 ? ` Most for ${ticketLink(d, p, r.most.id, 'rounds')}: ${r.most.rounds}.` : '';
-  return `${what}${most}${r.unreviewed ? ` <span class="muted">${plural(r.unreviewed, 'ticket')} had no review and ${r.unreviewed === 1 ? 'is' : 'are'} not counted.</span>` : ''}`;
+  return `${what}${most}${r.unreviewed ? ` <span class="muted">${plural(r.unreviewed, 'ticket')} had no review and ${r.unreviewed === 1 ? 'is' : 'are'} not counted.</span>` : ''}${once}`;
 }
 
 function conflictsSays(p) {
   const c = p.conflicts;
   if (c.why) return notMeasured(whyText(c.why));
   const lost = c.unread ? ` <span class="muted">The board can’t read what it kept of ${plural(c.unread, 'ticket')}.</span>` : '';
-  return `${c.count ? `At least ${c.count}${so(p)}, in ${plural(c.tickets, 'ticket')}.` : `None seen${so(p)}.`}${lost}`;
+  return `${c.count ? `At least ${c.count}${so(p)}, in ${plural(c.tickets, 'ticket')}.` : `None seen${so(p)}.`}${lost}${c.shared ? SHARED : ''}`;
 }
 
 function bugsSays(d, p) {
@@ -84,11 +88,11 @@ function findingsSays(p) {
   const f = p.findings;
   const left = [f.noReport && `${plural(f.noReport, 'ticket')} had no report`, f.unread && `the board can’t read a report of ${plural(f.unread, 'ticket')}`].filter(Boolean).join(', and ');
   const note = left ? ` <span class="muted">${capital(left)}: not counted.</span>` : '';
-  if (!f.of) return `${notMeasured('the board has no report of these tickets that it can read')}`;
   const what = f.points ? `${f.points}${so(p)}, in ${plural(f.tickets, 'ticket')}.` : `None${so(p)}.`;
   const became = p.outcomes ? ` ${OUTCOME_KEYS.map((k) => `${OUTCOMES[k]}: ${p.outcomes[k]}`).join(', ')}.` : '';
-  const shared = f.shared ? ' <span class="muted">A pull request of several tickets counts once here, and for each of them in the table.</span>' : '';
-  return `${what}${became}${note}${shared}`;
+  // What the architect wrote down of them stands without any report too.
+  if (!f.of) return `${notMeasured('the board has no report of these tickets that it can read')}${became}`;
+  return `${what}${became}${note}${f.shared ? SHARED : ''}`;
 }
 
 const sure = (cell) => (cell.unsure ? 'about ' : cell.atLeast ? 'at least ' : '');
@@ -97,17 +101,22 @@ const TOKEN_WHY = { gone: 'no session of this plan is left to count', sessions: 
 
 function tokensSays(p) {
   const t = p.tokens;
-  if (t.why) return notMeasured(TOKEN_WHY[t.why]);
+  if (t.why) return notMeasured(t.why === 'missing' ? `the board has no numbers of ${plural(t.missing, 'session')} of this project` : TOKEN_WHY[t.why]);
   const row = (name, cell) => `<tr><th scope="row">${name}</th><td>${capital(tokenText(cell))}</td><td>${capital(tokenText(cell, 'memory'))}</td></tr>`;
   const other = t.other.fresh ? row('Building or repair, not split', t.other) : '';
   const look = !t.lookback ? '' : t.lookback.unknown ? ' The look-back is not in it: the board can’t tell which session wrote it.'
     : t.lookback.together ? ` The look-back was written together with ${plural(t.lookback.together, 'other plan')}: its tokens stand here once, and are not divided.` : '';
   const gone = t.total.gone ? ` ${plural(t.total.gone, 'session')} ${t.total.gone === 1 ? 'is' : 'are'} gone.` : '';
-  const missed = t.missed ? ` Of ${plural(t.missed, 'finished ticket')} no session is left.` : '';
+  const missed = t.missed ? ` Of ${plural(t.missed, 'finished ticket')} the board has no session.` : '';
+  const lacking = [
+    t.missing && ` The board has no numbers of ${plural(t.missing, 'session')} of this project, so ${t.missing === 1 ? 'it is' : 'they are'} not in here.`,
+    t.unreadSessions && ' The board could not read every session just now, so tokens can be missing here.',
+    t.roundsUnread && ' The board can’t read the kept review rounds, so repair can stand under Building.',
+  ].filter(Boolean).join('');
   const counting = t.counting ? ' The board is still counting the tokens of this computer.' : '';
   return `${capital(tokenText(t.total))} new${so(p)}.
     <table class="pp-steps"><thead><tr><th scope="col">Step</th><th scope="col">New tokens</th><th scope="col">Also from memory</th></tr></thead><tbody>${t.steps.filter((s) => s.fresh || s.memory || s.atLeast).map((s) => row(STEPS[s.step], s)).join('')}${other}</tbody></table>
-    <span class="muted">M is a million. Without the lead, who works on several plans at once.${look}${gone}${missed}${counting}</span>`;
+    <span class="muted">M is a million. Without the lead, who works on several plans at once.${look}${gone}${missed}${lacking}${counting}</span>`;
 }
 
 function numbersHtml(d, p) {
