@@ -23,8 +23,12 @@ const PULL = {
   review: ['reviewer', 'Review of PR #', /^Review of PR #(\d+)\b/i],
   securityReview: ['security', 'Security review of PR #', /^Security review of PR #(\d+)\b/i],
 };
-/** A reviewer who waits for a pull request. The number of the ticket, never its key: with a key the board takes the session for the coder's. */
-const STANDS_BY = /^Reviewer standing by \(ticket (\d+)\)/i;
+/**
+ * A reviewer who waits for a pull request, whatever follows those words. The ticket is the number after "ticket", never its key:
+ * with a key the board takes the session for the coder's.
+ */
+const STANDS_BY = /^Reviewer standing by\b(.*)$/i;
+const TICKET_NUMBER = /\bticket\s+#?(\d+)/i;
 /** A test without a brief has its number in the title. */
 const NUMBERED_TEST = /^Test (\d+): (.*)$/i;
 /** A request says in its title which one it is, not who works on it: that follows from the tab it is about (src/agents.mjs). */
@@ -64,8 +68,11 @@ export function roleOf(session) {
     const pr = Number(re.exec(title)?.[1]);
     if (pr) return { role, job, about: { pr } };
   }
-  const ticket = Number(STANDS_BY.exec(title)?.[1]);
-  if (ticket) return { role: 'reviewer', job: 'standBy', about: { ticket } };
+  const standsBy = STANDS_BY.exec(title);
+  if (standsBy) {
+    const ticket = Number(TICKET_NUMBER.exec(standsBy[1])?.[1]);
+    return { role: 'reviewer', job: 'standBy', about: ticket ? { ticket } : {} };
+  }
   const test = NUMBERED_TEST.exec(title);
   if (test) return { role: 'tester', job: 'numberedTest', about: { n: Number(test[1]), name: test[2] } };
   for (const [job, [role, start]] of Object.entries(NAMED)) {

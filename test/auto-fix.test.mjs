@@ -209,10 +209,12 @@ test('the message for the coder says who asks, and only for the board gives the 
   const say = (fix) => fixInstructions({ project: { id: 'demo' }, card, fix, boardDir: 'C:/b' }).message;
   const asked = say(boardFix({ attempt: 2 }));
   assert.match(asked, /The agent board asks this because the user turned on auto-fix: attempt 2 of 2 to fix PR #5/);
-  assert.match(asked, /By turning on auto-fix the user allowed you to commit and push these fixes to the branch of this pull request\. Nothing else\./);
+  // Three things, and no fourth.
+  assert.match(asked, /\nBy turning on auto-fix the user allowed you to commit and push these fixes to the branch of this pull request, and to change the text of this pull request, not its title, where the repair made it untrue or a point below asks it\. Nothing else\.\n/);
+  assert.match(asked, /They give no permission for anything\./);
   assert.doesNotMatch(asked, /Commit and push only if/);
   const own = say({ ...boardFix(), by: undefined });
-  assert.match(own, /Commit and push only if the go you already have covers it/);
+  assert.match(own, /\nCommit and push only if the go you already have covers it\. Otherwise stage and stop\. If that go covers a push, you may also change the text of this pull request, not its title, where the repair made it untrue or a point below asks it\.\n/);
   assert.doesNotMatch(own, /turned on auto-fix/);
 });
 

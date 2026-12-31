@@ -19,3 +19,17 @@ test('a story you opened is still open after a reload, and a filter button shows
   await expect(built).toBeFocused();
   await expect(page.locator('.pt-story')).not.toHaveCount(all);
 });
+
+for (const [width, size] of [['wide', { width: 1280, height: 900 }], ['narrow', { width: 390, height: 844 }]]) {
+  test(`Home has the number of the tab and its line goes there, ${width}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/#/demo/home');
+    const line = page.getByRole('link', { name: /^Prototype .*stories built/ });
+    const [count] = (await line.textContent()).match(/\d+ of \d+ stories built/);
+    const [percent] = (await line.textContent()).match(/\d+%/);
+    await line.click();
+    await expect(page).toHaveURL(/#\/demo\/prototype$/);
+    await expect(page.locator('.pt-total strong')).toHaveText(count);
+    await expect(page.locator('.pt-total .num')).toHaveText(percent);
+  });
+}

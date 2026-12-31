@@ -1,10 +1,12 @@
-// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, addRequestIssue, sortIdea and ideaToTicket.
+// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, addRequestIssue, addTestTicket, sortIdea and ideaToTicket.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
 import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
+import { PIECE_FOLDER } from '../public/map.js';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
+import { checkTicketText } from './post-check.mjs';
 import { privateOnly } from './private-only.mjs';
 import { ADD_KINDS, cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, ideaTitle, partLine, ticketTitle } from './ideas.mjs';
 import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
@@ -186,6 +188,8 @@ export function ideaArgs({ repo, isPrivate, text, kind, part, modules, stars }) 
  * `args` are `{ label, issue }` from `ideaArgs` or `requestArgs`, which refuse a repository that is not private themselves.
  */
 async function makeIssue(account, args) {
+  // Until the issue itself is asked for, and after a clear no, it is certain that there is none.
+  let asked = false;
   try {
     for (const label of [args.label, args.kind, args.stars].filter(Boolean)) {
       await gh(label, account).catch((e) => {
@@ -193,12 +197,22 @@ async function makeIssue(account, args) {
         if (!/already exists/i.test(e.stderr || e.message)) throw e;
       });
     }
+    asked = true;
     const url = (await gh(args.issue, account)).trim().split('\n').pop();
     return { number: Number(/\/issues\/(\d+)$/.exec(url)?.[1]) || null, title: args.issue[args.issue.indexOf('--title') + 1], url };
   } catch (e) {
-    throw new Error(`GitHub did not take it: ${lastLine(e)}`);
+    throw Object.assign(new Error(`GitHub did not take it: ${lastLine(e)}`), { notMade: !asked || saidNo(e) });
   }
 }
+
+/**
+ * Did `gh` or GitHub clearly say no? A timeout, a lost connection or an error of GitHub's own leaves it unknown. Only what
+ * `gh` itself says counts: the message of a failed command holds the whole command, so also the text of the ticket.
+ */
+const saidNo = (e) => {
+  const said = e.stderr ?? '';
+  return Boolean(e.limitUntil) || e.code === 'ENOENT' || (/HTTP 4\d\d|GraphQL: |rate limit|gh auth login|Bad credentials|could not add label/i.test(said) && !/something went wrong/i.test(said));
+};
 
 /** Writes one idea to GitHub as the project's account, and gives { number, title, url }. */
 export const addIdea = async ({ repo, account }, { isPrivate, ...added }) => makeIssue(account, ideaArgs({ ...added, repo, isPrivate }));
@@ -219,6 +233,25 @@ export function requestArgs({ repo, isPrivate, request }) {
 
 /** Writes the issue of a request to GitHub as the project's account, and gives { number, title, url }. */
 export const addRequestIssue = async ({ repo, account }, { isPrivate, request }) => makeIssue(account, requestArgs({ repo, isPrivate, request }));
+
+/**
+ * The gh calls for the ticket of a point from a test (AB-72): for a bug the label `bug` (made when the repository has none),
+ * then the issue. The repository is the project's own and nothing else, also a public one: the user clicked "Make ticket".
+ * Refuses itself, whoever calls it, what `checkTicketText` refuses.
+ */
+export function testTicketArgs({ project, projects, text, kind }) {
+  const { refused, title, body } = checkTicketText(text, project, projects);
+  if (refused.length) throw new Error(refused.join('\n'));
+  if (!project.repo) throw new Error('This project has no repository on GitHub.');
+  const bug = kind === 'bug';
+  return {
+    ...(bug && { label: ['label', 'create', 'bug', '--repo', project.repo, '--description', 'A bug found by the tester'] }),
+    issue: ['issue', 'create', '--repo', project.repo, '--title', title, '--body', body, ...(bug ? ['--label', 'bug'] : [])],
+  };
+}
+
+/** Writes that issue to GitHub as the project's account, and gives { number, title, url }. */
+export const addTestTicket = async (project, added) => makeIssue(project.account, testTicketArgs({ project, ...added }));
 
 /**
  * The gh calls for an idea that becomes a ticket: the label `status:ticket` (made when the repository has none),
@@ -333,6 +366,40 @@ export async function readMapFile(repo, account) {
     if (e.limitUntil) throw e;
     throw new Error(`Couldn’t read docs/map.md on GitHub: ${lastLine(e)}`);
   }
+}
+
+/**
+ * The gh arguments that ask where `head` left the branch `base`: a plain read of a compare, so never a change. A test
+ * looks at them.
+ */
+export function mergeBaseArgs({ repo, base, head }) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/i.test(head) || !base || base.includes('..')) throw new Error('Not a branch and a commit to compare.');
+  return ['api', `repos/${repo}/compare/${base.split('/').map(encodeURIComponent).join('/')}...${head}?per_page=1`, '--jq', '.merge_base_commit.sha'];
+}
+
+/** The commit where the branch of a pull request left its base (the merge base). */
+export async function readMergeBase(repo, base, head, account) {
+  const sha = (await gh(mergeBaseArgs({ repo, base, head }), account).catch((e) => {
+    throw e.limitUntil ? e : new Error(`Couldn’t ask GitHub where the branch left ${base}: ${lastLine(e)}`);
+  })).trim();
+  if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error(`GitHub did not say where the branch left ${base}.`);
+  return sha;
+}
+
+/** The whole map at one commit, as text: docs/map.md with the pieces in docs/map/, or null when there is no docs/map.md. */
+export async function readMapAt(repo, commit, account) {
+  if (!/^[0-9a-f]{40}$/i.test(commit)) throw new Error('Not a commit.');
+  let text;
+  try {
+    text = Buffer.from(await gh(['api', `repos/${repo}/contents/docs/map.md?ref=${commit}`, '--jq', '.content'], account), 'base64').toString('utf8');
+  } catch (e) {
+    if (/HTTP 404/.test(e.stderr ?? '')) return null;
+    if (e.limitUntil) throw e;
+    throw new Error(`Couldn’t read docs/map.md on GitHub: ${lastLine(e)}`);
+  }
+  const [owner, name] = repo.split('/');
+  const { repository } = await graphql(`query($owner:String!,$name:String!,$folder:String!){repository(owner:$owner,name:$name){${FOLDER_QUERY.replace(`"HEAD:${PIECE_FOLDER}"`, '$folder')}}}`, { owner, name, folder: `${commit}:${PIECE_FOLDER}` }, account);
+  return withPieces({ text }, piecesOf(repository.mapFolder)).text;
 }
 
 /** docs/security.md on the default branch, as text, or null when there is none. Any other failure is thrown. */

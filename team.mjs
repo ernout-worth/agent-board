@@ -2,7 +2,7 @@
 // connect and prototype, the list of projects in config.json.
 import { mkdir, readdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
@@ -15,8 +15,9 @@ import { brokenFixes, readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
-import { addIdea, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
-import { patient } from './src/github-memory.mjs';
+import { addIdea, addTestTicket, readAccounts, readHead, readMap, readRepo, readSecurityDoc, sortIdea } from './src/github.mjs';
+import { createMemory, patient } from './src/github-memory.mjs';
+import { postTestTicket, testTicketRequests, testTicketRows } from './src/test-ticket.mjs';
 import { markIdeaRequest, readIdeaRequests } from './src/idea-requests.mjs';
 import { readAllSessions, readBriefs, readReports, readSessions, sessionStates } from './src/local.mjs';
 import { lookbackProblems } from './src/outcomes.mjs';
@@ -29,11 +30,15 @@ import { dirOf, mapFile, readMerging, readProject, readSetup } from './src/proje
 import { ownTicketChoice, ownTicketRefusal, readOwnTickets, REFUSED, saveOwnTicket } from './src/own-tickets.mjs';
 import { createJson } from './src/store.mjs';
 import { runsText, takeTurn, testRunsOf } from './src/test-runs.mjs';
-import { readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
+import { advicePairs, dependsPairs, readWaits, removeWait, waitFor, writeWait } from './src/waits.mjs';
+import { itemsOf, readOrders, saveOrders, withOrder, withoutPr } from './src/merge-order.mjs';
 import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer } from './src/setup-answers.mjs';
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, readConfig, saveProjects, turnRole } from './src/setup.mjs';
 import { checkStories, storiesJob } from './src/prototype.mjs';
+import { partsFor } from './src/added-parts.mjs';
+import { reportTold } from './src/refused-reports.mjs';
+import { refusedReader } from './src/refused-watch.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
 import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
@@ -52,6 +57,7 @@ node team.mjs start <architect|designer> <project> request <number>
 node team.mjs start tester <project> [<brief>]   without a brief: the user asked for the test
 node team.mjs start coder <project> <ticket> <ticket> [...]   one coder builds a bundle
 node team.mjs check-report <project> <PR number> [security] [--in <folder of the reviewer>]
+node team.mjs report-told <project> <PR number>-<review|security> <mark>   the lead has the notice of a refused report
 node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan against the reports
 node team.mjs check-test-report <project> <n>   checks the report of the tester
 node team.mjs prototype <project> <folder | none>   names the folder of the prototype, or takes it away
@@ -74,12 +80,15 @@ node team.mjs setup <project> <point> yes|later|no|open   saves your answer; ope
 node team.mjs role <project> <role> on|off  turns a per-project role on or off: security (private repository only), tester (on until off)
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, or the board merged by itself
+node team.mjs watch [project]            waits until a report of a reviewer lies refused, or the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, or the board merged by itself
 node team.mjs merged-seen <project> <PR number> [commit]   the lead handled what the board merged, or did not merge, by itself
 node team.mjs fix-sent <project> <PR number>
 node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
 node team.mjs wait <project> <PR number> <ticket> "<reason>"   advises to merge that ticket first: the board asks only for an important finding
+node team.mjs wait <project> <PR number> step "<what has to happen first>"   the same, for a step of the user, until "off"
 node team.mjs wait <project> <PR number> off
+node team.mjs order <project> <PR> <PR> [...] "<reason>"   the order of merging, first to last: every list of pull requests follows it, and so does the board when it merges
+node team.mjs order <project> <PR> off    takes a pull request out of its order
 node team.mjs brief-done <project> <brief> <answer number | approve>
 node team.mjs review-answer-done <project> <PR number> <answer number>
 node team.mjs ask <project>               puts a choice for the user on the board; the question comes on stdin, as a question in a brief
@@ -88,7 +97,8 @@ node team.mjs request-taken <project> <request number>   the lead took a request
 node team.mjs request-pr <project> <request number> <PR number | none>   the pull request for it, or none when the user drops it
 node team.mjs answer-ticket <project> <request number> <ticket | none>   the answer goes along with that ticket, which is still to be started; none takes it off
 node team.mjs add-idea <project> "<text>"   writes an idea to GitHub (private repository only)
-node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)`;
+node team.mjs sort-idea <project> <idea number> <epic number | none>   writes labels to GitHub (private repository only)
+node team.mjs post-test-ticket <project> <n> <ticketfile>   writes the ticket of a point from a test to GitHub, also a public repository, after the check on its text`;
 
 // A linked copy of the board has a data/ of its own: `next` would say "go on" wrongly, and `turn` would have a queue of its own.
 async function ownFolder(usage) {
@@ -160,7 +170,7 @@ async function main() {
   const status = async (project, board, { mistakes = true, setup = true, pauseSaid = false } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), testTickets: await testTicketRows(here, project), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -380,7 +390,12 @@ async function main() {
     const card = board.cards.find((c) => c.pr?.number === number);
     const pr = card?.pr;
     if (!pr) throw new Error(`PR #${number} is not on the board of ${project.name}.`);
-    const wrong = reportProblems(report, pr, { security: Boolean(rest[2]), parts: partNames(board, card) });
+    // As the board does (AB-300): also a part the pull request itself adds to the map.
+    let parts = partNames(board, card);
+    if (!rest[2] && report?.headSha === pr.headSha) {
+      parts = await partsFor({ project, pr, report, parts }).catch((e) => { throw e.partsUnread ? new Error(`The report is not right yet:\n- ${e.message}`) : e; });
+    }
+    const wrong = reportProblems(report, pr, { security: Boolean(rest[2]), parts });
     // The report of the security specialist has no part.
     const unchecked = !rest[2] && board.mapUnread ? `"part" could not be checked. ${board.mapUnread}\nRun the command again to check it.` : '';
     if (wrong.length) throw new Error(`The report is not right yet:\n- ${wrong.join('\n- ')}${unchecked && `\n${unchecked}`}`);
@@ -388,6 +403,10 @@ async function main() {
     // A report in another folder is not the board's yet: nothing of it is kept here.
     const notKept = own ? '' : await keepReport(here, project.id, number, report, Boolean(rest[2])).then(() => '', (e) => `\nBut the board could not keep a copy of it: ${e.message}`);
     console.log(`The report is complete and about the latest commit.${unchecked && `\nBut ${unchecked}`}${notKept}`);
+  } else if (command === 'report-told') {
+    if (rest.length !== 3) throw new Error('Use: node team.mjs report-told <project> <PR number>-<review|security> <mark>, as the notice gives it.');
+    await reportTold({ root: here, id: projectOf(rest[0]).id, key: rest[1], mark: rest[2] });
+    console.log('Noted: that notice does not come again.');
   } else if (command === 'check-test-report') {
     const project = projectOf(rest[0]);
     if (!/^[1-9]\d*$/.test(rest[1] ?? '')) throw new Error('Use: node team.mjs check-test-report <project> <n>');
@@ -481,6 +500,9 @@ async function main() {
         }
         return found;
       }),
+      async (project) => testTicketRequests(here, project, lines, here.replaceAll('\\', '/')),
+      // A report of a reviewer that the board refuses (AB-300).
+      githubReader(refusedReader({ root: here, projects })),
       // Read for their lines only: the readers that ask GitHub wait after an error of GitHub, and would name these late.
       // `readBriefs` takes a folder it can't open for an empty one, and then an answer or approval waits without a word.
       async (project) => {
@@ -627,21 +649,58 @@ async function main() {
     const [id, number, ref, reason] = rest;
     const project = projectOf(id);
     const pr = Number(number);
-    if (!/^[1-9]\d*$/.test(number ?? '') || !ref) throw new Error('Use: node team.mjs wait <project> <PR number> <ticket> "<reason>", or wait <project> <PR number> off');
+    if (!/^[1-9]\d*$/.test(number ?? '') || !ref) throw new Error('Use: node team.mjs wait <project> <PR number> <ticket> "<reason>", wait <project> <PR number> step "<what has to happen first>", or wait <project> <PR number> off');
     if (ref === 'off') return console.log((await removeWait(here, project.id, pr)) ? `The board asks for PR #${pr} as usual again.` : `There is no advice to wait for PR #${pr}.`);
     if (rest.length > 4) throw new Error('Put the reason between quotes.');
     const { cards } = await readProject(project, here);
-    const target = findCard(cards, ref);
-    if (!target) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
-    const wait = waitFor({ cards, waits: (await readWaits(here, project.id)).waits, pr, target, reason });
+    const step = ref === 'step';
+    const target = step ? null : findCard(cards, ref);
+    if (!step && !target) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    const { waits } = await readWaits(here, project.id);
+    const { orders } = await readOrders(here, project.id);
+    const wait = waitFor({ cards, waits, pr, target, step, reason, orders });
     await writeWait(here, project.id, wait);
-    console.log(`On the board, PR #${pr} is advised to wait for ${wait.ticket}. It ends by itself when PR #${wait.on} is merged or closed.`);
+    const ends = wait.step ? `Take it away when that is done: node team.mjs wait ${project.id} ${pr} off` : `It ends by itself when ${wait.on ? `PR #${wait.on} is merged` : `${wait.ticket} is done`} or closed.`;
+    // One advice per pull request: what was there is gone, so it is said.
+    const had = waits[pr];
+    const replaced = had ? ` This takes the place of the advice to wait for ${had.step ? 'a step of yours' : had.ticket}: ${had.reason}` : '';
+    console.log(`On the board, PR #${pr} is advised to wait for ${wait.step ? 'a step of yours' : wait.ticket}. ${ends}${replaced}`);
+  } else if (command === 'order') {
+    const [id, ...words] = rest;
+    const project = projectOf(id);
+    const off = words.at(-1) === 'off';
+    const numbers = words.slice(0, -1);
+    // A number where the reason belongs is a reason that was left out.
+    if (!numbers.length || numbers.some((n) => !/^[1-9]\d*$/.test(n)) || (off ? numbers.length > 1 : /^\d+$/.test(words.at(-1)))) throw new Error('Use: node team.mjs order <project> <PR> <PR> [...] "<reason>", first to last, or order <project> <PR> off');
+    const { cards } = await readProject(project, here);
+    const { orders, broken } = await readOrders(here, project.id);
+    const items = itemsOf(cards);
+    const refs = new Map(items.map((item) => [item.pr, item.ref]));
+    const named = (pr) => (refs.get(pr) === `PR #${pr}` || !refs.has(pr) ? `PR #${pr}` : `${refs.get(pr)} (PR #${pr})`);
+    // What stands in no order any more is said, so the lead sees at once what to write down again.
+    const left = (loose) => (loose.length ? ` Now in no order: ${loose.map(named).join(', ')}.` : '');
+    if (off) {
+      const taken = withoutPr({ orders, broken, items, pr: Number(numbers[0]) });
+      if (!taken.found) return console.log(`PR #${numbers[0]} is in no order.`);
+      await saveOrders(here, project.id, taken.orders);
+      return console.log(`PR #${numbers[0]} is out of its order.${left(taken.loose)}`);
+    }
+    const { waits } = await readWaits(here, project.id);
+    const made = withOrder({ orders, broken, items, waits: [...advicePairs(cards, waits), ...dependsPairs(cards)], prs: numbers.map(Number), reason: words.at(-1) });
+    await saveOrders(here, project.id, made.orders);
+    const replaced = made.replaced.map((order) => ` This takes the place of the order ${order.prs.map((pr) => `#${pr}`).join(', ')}: ${order.reason}`).join('');
+    console.log(`On the board, the order is ${numbers.map(Number).map(named).join(', then ')}.${replaced}${left(made.loose)}`);
   } else if (command === 'add-idea') {
     const project = projectOf(rest[0]);
     if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);
     const { isPrivate, issues } = await readRepo(project.repo, project.account);
     const made = await addIdea(project, { isPrivate, text: rest.slice(1).join(' ') });
     console.log([`Added idea #${made.number} "${made.title}": ${made.url}`, 'Open epics:', ...(openEpics(issues).map((e) => `- #${e.number} ${e.name}`)), `Now: node team.mjs sort-idea ${project.id} ${made.number} <epic number or none>`].join('\n'));
+  } else if (command === 'post-test-ticket') {
+    const project = projectOf(rest[0]);
+    if (!/^[1-9]\d*$/.test(rest[1] ?? '') || !rest[2]) throw new Error('Use: node team.mjs post-test-ticket <project> <number of the point> <ticketfile>');
+    const made = await postTestTicket({ root: here, project, projects, n: rest[1], file: resolve(rest[2]), last: createMemory({ root: here }).last, read: readRepo, post: addTestTicket });
+    console.log(`Posted "${made.title}": ${made.url}`);
   } else if (command === 'sort-idea') {
     const project = projectOf(rest[0]);
     const number = Number(rest[1]);

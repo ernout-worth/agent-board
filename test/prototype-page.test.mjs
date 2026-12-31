@@ -1,7 +1,7 @@
 // The tab Prototype as the page draws it. Everything here is invented.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { OPEN_UP_TO, prototypeHtml } from '../public/prototype.js';
+import { OPEN_UP_TO, prototypeHtml, prototypeLineHtml } from '../public/prototype.js';
 import { tabsOf } from '../public/tabs.js';
 
 const r = { project: 'shop', view: 'prototype', item: null };
@@ -41,8 +41,8 @@ test('it says how far it is in percent, in words and as a bar, and on which comm
   assert.match(html, /<i class="b-done" style="flex:1"><\/i><i class="b-busy" style="flex:1"><\/i><i class="b-todo" style="flex:1"><\/i>/);
   assert.match(html, /The architect wrote them on 16 Dec 2026, from commit <code>0123456<\/code>\./);
   assert.match(draw(view({ commit: null })), /The architect wrote them on 16 Dec 2026\./);
-  assert.doesNotMatch(html, /As GitHub was read/);
-  assert.match(draw(view({ asOf: Date.parse('2026-12-16T10:00:00Z') })), /1 of 3 stories built[^]*As GitHub was read [^<]*2026/);
+  assert.doesNotMatch(html, /As it was/);
+  assert.match(draw(view({ asOf: Date.now() - 3 * 3_600_000 })), /1 of 3 stories built[^]*<p class="muted">As it was 3 h ago, when the board last read GitHub\.<\/p>/);
 });
 
 test('how you open it: a command is shown in full and copied as it is shown, a step without one has no button', () => {
@@ -177,3 +177,67 @@ test('the folders of the project and of the prototype are text, never HTML', () 
   assert.match(html, /<code>C:\/&lt;b&gt;shop<\/code>/);
   assert.match(draw(view({ folder: '<i>proto', there: false })), /<code>&lt;i&gt;proto\/<\/code>/);
 });
+
+/** A view with `built` of `total` stories built, and `gone` ones the prototype no longer has. */
+const counted = (built, total, more = {}) => view({
+  epics: [epic('Orders', Array.from({ length: total }, (_, i) => story(`P${i + 1}`, { state: i < built ? 'built' : 'todo' })))],
+  gone: [], built, total, ...more,
+});
+const line = (v, opts) => prototypeLineHtml(project(v), opts);
+
+test('the share is rounded down, and one of very many is less than 1%: the same number on Home and on the tab', () => {
+  for (const [built, total, percent] of [[12, 30, '40%'], [29, 30, '96%'], [30, 30, '100%'], [0, 30, '0%'], [1, 100, '1%'], [1, 164, 'Less than 1%']]) {
+    assert.ok(line(counted(built, total)).includes(`<span>${percent}, ${built} of ${total} stories built</span>`), `${built} of ${total} on Home`);
+    assert.ok(draw(counted(built, total)).includes(`<span class="num">${percent}</span><strong>${built} of ${total} stories built</strong>`), `${built} of ${total} on the tab`);
+  }
+  // A story the prototype no longer has is not part of the whole.
+  assert.match(line(counted(1, 2, { gone: [story('P9', { state: 'built' })] })), /50%, 1 of 2 stories built/);
+});
+
+test('the line on Home has the name, the bar and a link to the tab', () => {
+  const html = line(counted(1, 3));
+  assert.match(html, /^<a class="pt-total" style="color:inherit;text-decoration:none" href="#\/shop\/prototype"><strong>Prototype<\/strong><span class="pt-bar" aria-hidden="true"><i class="b-done" style="flex:1"><\/i><i class="b-todo" style="flex:2"><\/i><\/span><span>33%, 1 of 3 stories built<\/span><\/a>$/);
+  assert.match(line(counted(1, 3), { above: true }), /border-bottom:1px solid var\(--line\)/);
+  assert.equal(prototypeLineHtml(project(null)), '');
+});
+
+test('without stories there is no percentage', () => {
+  for (const v of [view({ epics: null, built: null, total: null, gone: [] }), counted(0, 0)]) {
+    assert.match(line(v), /<strong>Prototype<\/strong><span>No stories yet<\/span><span class="muted">The architect still has to write them<\/span><\/a>/);
+    assert.doesNotMatch(line(v), /%|pt-bar/);
+  }
+  assert.doesNotMatch(draw(counted(0, 0)), /class="num"/);
+});
+
+test('when the board does not know how far it is, it says why and gives no number', () => {
+  for (const [v, why] of [
+    [counted(1, 3, { unread: true, built: null }), 'The board could not read GitHub'],
+    [view({ epics: null, note: 'No version of the stories is right: <1.json>.' }), 'No version of the stories is right: &lt;1.json&gt;.'],
+  ]) {
+    assert.ok(line(v).includes(`<strong>Prototype</strong><span>How far it is, is not known</span><span class="muted">${why}</span></a>`), why);
+    assert.doesNotMatch(line(v), /%|stories built|pt-bar/);
+  }
+});
+
+test('an older reading of GitHub keeps the number, with its time', () => {
+  assert.match(line(counted(12, 30, { asOf: Date.now() - 3 * 3_600_000 })), /40%, 12 of 30 stories built<\/span><span class="muted">As it was 3 h ago, when the board last read GitHub<\/span>/);
+});
+
+test('when the newest stories can’t be read the number is that of the ones the tab shows, and Home says so', () => {
+  assert.match(line(counted(1, 3, { note: '3.json is not right, so these are the stories of 2.json.' })), /33%, 1 of 3 stories built<\/span><span class="muted">The newest version of the stories can’t be read<\/span>/);
+});
+
+test('when every story is gone from the prototype, neither Home nor the tab gives a percentage or says none are written', () => {
+  const v = counted(0, 0, { gone: [story('P1', { state: 'built' })] });
+  assert.ok(line(v).includes('<span>No story is in the prototype any more</span><span class="muted">So there is nothing to count</span></a>'));
+  assert.ok(draw(v).includes('<div class="pt-far"><strong>No story is in the prototype any more</strong>'));
+  for (const html of [line(v), draw(v)]) assert.doesNotMatch(html, /%|No stories yet|still has to write/);
+});
+
+test('a broken file of stories is the reason, not GitHub, also when both are wrong', () => {
+  const broken = { note: '3.json is not right, so these are the stories of 2.json.' };
+  assert.match(line(counted(1, 3, { unread: true, built: null, ...broken })), /is not known<\/span><span class="muted">3\.json is not right, so these are the stories of 2\.json\.<\/span><\/a>/);
+  assert.doesNotMatch(line(counted(1, 3, { unread: true, built: null, ...broken })), /GitHub/);
+  assert.doesNotMatch(line(view({ epics: null, unread: true, note: 'No version of the stories is right: check 1.json.' })), /GitHub/);
+});
+

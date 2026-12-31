@@ -38,6 +38,11 @@ test('a question a test did not prepare makes that test fail', async (t) => {
   assert.match(out, /^ok 2 - does not/m);
 });
 
+test('a test has no folder of Claude Code, also when one was set outside the run', async (t) => {
+  const { code, out } = await inATestRun(t, `test('looks', () => { assert.match(process.env.CLAUDE_CONFIG_DIR, /no-claude$/); });`, { AGENT_BOARD_GH_GUARD: undefined, CLAUDE_CONFIG_DIR: '/invented/claude' });
+  assert.equal(code, 0, out);
+});
+
 test('no server is left after a test that fails or hangs', async (t) => {
   // A server that only says it is there and writes down its process.
   const server = "require('node:fs').writeFileSync(process.argv[1], String(process.pid)); console.log('Agent board:'); setInterval(() => {}, 1000);";

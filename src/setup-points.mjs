@@ -139,7 +139,10 @@ export const POINTS = [
     covers: { roles: [], settings: ['addresses'], documents: ['docs/releases.md'], data: [] },
     look({ releases }) {
       if (releases?.unread) return { unknown: releases.unread };
-      if (environmentsOf(releases).length) return { there: true };
+      const environments = environmentsOf(releases);
+      const unsaid = environments.filter((env) => !env.kind).map((env) => env.name);
+      if (unsaid.length) return { there: true, note: `What kind is not said for: ${unsaid.join(', ')}. Add “- kind: production”, “- kind: test” or “- kind: sandbox” under each in docs/releases.md.` };
+      if (environments.length) return { there: true };
       return saysNone(releases) ? { none: true } : {};
     },
   },
@@ -160,6 +163,8 @@ export const NEVER_ASKED = {
     code: 'given by the board',
     dir: 'chosen when the project is added',
     id: 'given by the board',
+    keys: 'read from the issue titles by post-test-ticket',
+    mayMention: 'added by you when the check on a ticket refuses a word',
     name: 'given when the project starts',
     repo: 'made when the project starts',
   },
@@ -177,6 +182,7 @@ export const NEVER_ASKED = {
     'auto-fix-stuck.json': 'the board notes it itself',
     github: 'the board keeps its last reading there',
     'play-taken.json': 'the lead notes it',
+    'refused-reports.json': 'the board notes it itself',
     'waiting-for-play': 'made by the work',
     'test-points': 'made by your clicks',
     'test-runs': 'made by the work',
@@ -185,6 +191,7 @@ export const NEVER_ASKED = {
     'choice-answers': 'made by your clicks',
     choices: 'made by the work',
     'feedback-order.json': 'made by your clicks',
+    'merge-order.json': 'made by the work',
     fixes: 'made by the work',
     handoffs: 'made by the work',
     ideas: 'made by your clicks',

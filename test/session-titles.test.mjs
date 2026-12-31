@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { isFor, roleOf, titleOf } from '../src/session-titles.mjs';
+import { buildBoard } from '../src/board.mjs';
+import { isFor, keysAtStart, roleOf, titleOf } from '../src/session-titles.mjs';
 import { startInstructions } from '../src/team.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
@@ -72,4 +73,21 @@ test('a title of a chat you started gives no role', () => {
   for (const title of ['Planning the next release with the lead', 'Design of the checkout', 'Review of the plan', 'DEMO-1: Sign-in page', 'About DEMO-1 · later', 'demo-1 · small', 'Team DEMO', '', undefined]) {
     assert.deepEqual(roleOf({ title }), { role: null, job: null, about: null }, String(title));
   }
+});
+
+test('a title that starts with "Reviewer standing by" is a reviewer, whatever follows, and the ticket is the number after "ticket"', () => {
+  for (const title of ['Reviewer standing by (ticket 12)', 'Reviewer standing by LS-3 (ticket 12)', 'Reviewer standing by (ticket 12, LS-3)', 'reviewer standing by for Ticket #12']) {
+    assert.deepEqual(roleOf({ title }), { role: 'reviewer', job: 'standBy', about: { ticket: 12 } }, title);
+  }
+  for (const title of ['Reviewer standing by', 'Reviewer standing by for LS-3']) assert.deepEqual(roleOf({ title }), { role: 'reviewer', job: 'standBy', about: {} }, title);
+  assert.equal(roleOf({ title: 'Reviewer standing bytes' }).role, null);
+  const coder = 'LS-3 · Reviewer standing by (ticket 12)';
+  assert.deepEqual([roleOf({ title: coder }).role, keysAtStart(coder)], ['coder', ['LS-3']]);
+});
+
+test('a reviewer who stands by is never a session that builds the ticket, also with a key in its title', () => {
+  const issues = [{ number: 12, title: 'LS-3 · Invented', state: 'OPEN', labels: [], body: '', url: 'u', createdAt: '2026-05-01T10:00:00Z', subIssues: [] }];
+  const session = (id, title) => ({ id, title, link: `claude://x/${id}`, isArchived: false, lastActivityAt: 1, createdAt: 1 });
+  const { cards } = buildBoard({ repo: 'o/r', issues, prs: [], reports: {}, sessions: [session('c', 'LS-3 · Invented'), session('r', 'Reviewer standing by LS-3 (ticket 12)')] });
+  assert.deepEqual(cards[0].sessions.map((s) => s.id), ['c']);
 });

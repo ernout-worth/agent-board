@@ -131,6 +131,23 @@ export const openNoteHtml = (card) => `${card.closedOpenPr ? '<p>The issue is al
 /** The advice to wait, as a grey mark (AB-206). Empty without the advice. */
 export const advisedMarkHtml = (card) => (card.advisedWait ? markHtml('later', `Advised to wait for ${card.advisedWait.ref}`) : '');
 
+/** "since today", "since yesterday" or "since 27 December": how long an advice to wait stands. Empty without a time that can be read. */
+export function advisedSinceText(at, now = Date.now()) {
+  const then = new Date(at ?? NaN);
+  if (Number.isNaN(then.getTime())) return '';
+  const day = (d) => new Date(d).setHours(0, 0, 0, 0);
+  const days = Math.round((day(now) - day(then)) / 86_400_000);
+  if (days <= 1) return days < 1 ? 'since today' : 'since yesterday';
+  const year = then.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' };
+  return `since ${then.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...year })}`;
+}
+
+/** A reason as a sentence of its own, for where more text follows it. */
+export const sentence = (text) => (/[.!?…]["'”’)\]]*$/.test(text) ? text : `${text}.`);
+
+/** The reason of an advice to wait and since when, as text for a row. */
+export const advisedWhyText = (card) => [card.advisedWait.reason, advisedSinceText(card.advisedWait.at)].filter(Boolean).join(' · ');
+
 /** The reviews that would wait for the user, but are better merged later: one per pull request. */
 export const laterOf = (d) => oneRowEach(d.cards.filter((c) => c.column === 'review' && advisedLater(c)));
 
@@ -274,14 +291,16 @@ export function waitingReviewHtml(card, url, { buttons = true, targetUrl, ownUrl
   const waits = waitsOnHtml(card, targetUrl);
   const auto = autoFixText(card);
   const holdsUp = holdsUpText(card);
+  const order = mergeOrderText(card);
   const verdict = verdictHtml(card);
   return `<li class="verdict"><a href="${esc(url)}">${rowNameHtml(card)}</a>
     ${rowAboutHtml(card.report)}
     <span class="state-line">${card.advisedWait ? `${advisedMarkHtml(card)} ` : ''}${verdict ? `${verdict} ` : ''}<span class="muted counts">${esc(rowCountsText(card))}</span>${auto ? ` <span class="tag">${esc(auto)}</span>` : ''}</span>${card.autoHeld ? `
     <span class="muted auto-held">${esc(card.autoHeld)}</span>` : ''}${own ? `
     <span class="muted own-tickets">${own}</span>` : ''}${card.advisedWait ? `
-    <span class="muted advised-why">${esc(card.advisedWait.reason)}</span>` : ''}${holdsUp ? `
-    <span class="muted holds-up">${holdsUp}</span>` : ''}${waits ? `
+    <span class="muted advised-why">${esc(advisedWhyText(card))}</span>` : ''}${holdsUp ? `
+    <span class="muted holds-up">${holdsUp}</span>` : ''}${order ? `
+    <span class="muted holds-up merge-order">${esc(order)}</span>` : ''}${waits ? `
     <span class="muted waits-on">waits on ${waits}</span>` : ''}
     ${!buttons ? checksWaitText(card) && `<span class="muted">${esc(checksWaitText(card))}</span>` : justMerged.has(card.pr?.url) ? `<span class="muted">${MERGED_HERE}</span>` : `<span class="actions"><a class="button quiet" href="${esc(url)}" data-want="decision" data-item="${esc(card.id)}">Choose what to fix</a>${approveButton(card, 'home', `data-home-merge="${esc(card.id)}"`)}</span>
     ${reasonHtml(card, 'home')}`}</li>`;
@@ -359,8 +378,16 @@ export function waitingBriefHtml(card, brief, url, { buttons = true } = {}) {
 export const holdsUpText = (card) => (card.holdsUp ? `${card.holdsUp} ticket${card.holdsUp === 1 ? ' waits' : 's wait'} for this` : '');
 
 /** When the review came in: since then the ticket waits for the user. A report that doesn't say goes last. */
-const reviewedAt = (card) => Date.parse(card.report?.createdAt || '') || Number.MAX_SAFE_INTEGER;
+export const reviewedAt = (card) => Date.parse(card.report?.createdAt || '') || Number.MAX_SAFE_INTEGER;
 const mostHeldUpFirst = (a, b) => (b.holdsUp ?? 0) - (a.holdsUp ?? 0) || reviewedAt(a) - reviewedAt(b);
+/** By the one sequence of the pull requests, with the orders of the lead (AB-278): the board gives each card its `place`. */
+export const inSequence = (a, b) => (a.place ?? Number.MAX_SAFE_INTEGER) - (b.place ?? Number.MAX_SAFE_INTEGER) || mostHeldUpFirst(a, b);
+/** "Best after AB-10, before AB-12: the reason", or nothing for a pull request without an order. */
+export function mergeOrderText(card) {
+  const { after, before, reason } = card.mergeOrder ?? {};
+  const places = [after && `after ${after.ref}`, before && `before ${before.ref}`].filter(Boolean);
+  return places.length ? `Best ${places.join(', ')}: ${sentence(reason)}` : '';
+}
 
 /**
  * Everything on a project that waits for the user, in the order Home lists it: the choices the lead put to him in the chat first, in the order he asked them,
@@ -375,7 +402,7 @@ export function waitingOf(d) {
   const asked = new Set(open.map((c) => c.chat).filter(Boolean));
   const choices = open.filter((c) => !c.answer);
   // A request of the board that no lead picked up (`noLead`) asks for the user too: the board can't start a coder itself.
-  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(d.cards.filter((c) => c.noLead)).map((card) => ({ card })), ...oneRowEach(cards('review').filter((c) => !waitsLater(c))).sort(mostHeldUpFirst).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
+  return [...choices.map((choice) => ({ choice })), ...(d.chats ?? []).filter((chat) => !asked.has(chat.id)).map((chat) => ({ chat })), ...oneRowEach(d.cards.filter((c) => c.noLead)).map((card) => ({ card })), ...oneRowEach(cards('review').filter((c) => !waitsLater(c))).sort(inSequence).map((card) => ({ card })), ...cards('brief').filter((c) => !leadsBrief(d, c)).map((card) => ({ card })), ...(specs ? [{ specs }] : [])];
 }
 
 /**
@@ -422,7 +449,7 @@ export function waitingChoiceHtml(choice, when, { inline = esc, to = null, answe
 }
 
 /** Notices about files that hold no work for the user, by how they begin: the outcomes of a look-back, a copy the board only keeps for later, the times of tickets, the sketches of a design, the planned bundles, and advice to wait (a pull request then asks as usual). */
-const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /, /^The times in data\//, /^The board could not write down the times /, /^The sketches in /, /^canvas\.json of the design /, /^The bundles in the plan /, /^The advice to wait in /, /^The advice to wait goes round/];
+const HOLDS_NO_WORK = [/^The outcomes of the plan /, /^The board could not keep a copy /, /^The times in data\//, /^The board could not write down the times /, /^The sketches in /, /^canvas\.json of the design /, /^The bundles in the plan /, /^The advice to wait in /, /^The advice to wait goes round/, /^The order of merging in /];
 
 /**
  * The first thing the board could not read of a project that could hold work for the user, or null. `d` is the project as the server gives it.

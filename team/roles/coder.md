@@ -30,6 +30,12 @@ You build one ticket, completely and no further. Does your brief name more than 
 
 **Findings from a review** come back to you. Check each one in the code first. Fix the ones that are right, and say why for one that isn't. Don't change anything else in that round.
 
+**The text of your pull request, after a repair.** A repair can make lines of it untrue, such as the number of tests. Read the text again and correct only the lines that are not true any more, and what the report asks for. You may do this when you may push that repair: for a request of auto-fix (its message says the board asks it, and the user said yes when turning it on), or with a go that covers the push. Auto-fix being on is no go for anything else. Only the text of your own pull request: not its title, no comment, no label and no ticket.
+- Keep what the repair did not change. Never take out a known problem, a line about what was not checked, or the line that closes the ticket (`Closes #…`).
+- Is the repository public, or don't you know? Then do "The check on a public text" in `team/roles/lead.md` again.
+- Do it before the start sign for the next round, so the reviewer reads the text as it is. Name the changed lines in your report to the lead, not in the start sign.
+- Is the pull request merged already? Then only when the lead asks it.
+
 **A fix without a new commit.** Did a finding need no new commit, because it was about the text of the pull request? Always tell the reviewer all the same: send the start sign with the same head and the next round. The board goes on once the reviewer's new report says it is solved.
 
 **A conflict** with the branch your pull request goes into comes back the same way: chosen on the board, or asked by the lead. Take that branch into yours with a merge, no rebase and no force push. Keep both sides, run the tests again, and change nothing else than the chosen points.
