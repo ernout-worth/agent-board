@@ -24,6 +24,12 @@ export function finishedTickets(cards) {
   });
 }
 
+/** The pull requests of the finished tickets of the two periods: the only ones whose review rounds are asked for. */
+export function prsOfPeriods(cards, now = Date.now()) {
+  const periods = periodsAt(now);
+  return new Set(finishedTickets(cards).filter((t) => periodOf(t.mergedAt, periods)).flatMap((t) => t.prs));
+}
+
 /** The most first; with the same number the ticket that was merged last. */
 const most = (list, key) => [...list].sort((a, b) => b[key] - a[key] || b.mergedAt - a.mergedAt).map(({ mergedAt, ...row }) => row);
 
@@ -92,11 +98,11 @@ function findingsIn(tickets, reports, security, unreadable) {
 /**
  * `cards` are those of the board, `reports` and `security` as `readReports` gives them, `byPr` as `readRounds` does.
  * `unreadable` are the pull requests with a report or security report that can't be read (`unreadableReviews` and
- * `unreadableSecurity` of `readReports`).
+ * `unreadableSecurity` of `readReports`). With `roundsUnread` the kept rounds could not be read, and `rounds` is null.
  * Gives { periods, any (was a ticket ever finished), finished: { last, before }, rounds: { last, before },
  * findings: { last, before }, kinds: [{ kind, last, before }], comesBack: { kind, tickets } or null }.
  */
-export function teamNumbers({ cards, reports = {}, security = {}, byPr = {}, unreadable = [], now = Date.now() }) {
+export function teamNumbers({ cards, reports = {}, security = {}, byPr = {}, unreadable = [], roundsUnread = false, now = Date.now() }) {
   const broken = new Set(unreadable.map(Number));
   const reviewed = (pr) => Boolean(reports[pr] || security[pr] || byPr[pr]?.reports?.length || byPr[pr]?.security?.length);
   const periods = periodsAt(now);
@@ -118,7 +124,8 @@ export function teamNumbers({ cards, reports = {}, security = {}, byPr = {}, unr
     periods,
     any: all.length > 0,
     finished: { last: last.length, before: before.length },
-    rounds: { last: roundsIn(last, byPr, reviewed, broken), before: roundsIn(before, byPr, reviewed, broken) },
+    // Without the kept rounds nothing is said about them: not that there was none.
+    rounds: roundsUnread ? null : { last: roundsIn(last, byPr, reviewed, broken), before: roundsIn(before, byPr, reviewed, broken) },
     findings,
     kinds: kinds.map((k) => ({ kind: k.kind, last: counts(k.last), before: counts(k.before) })),
     comesBack: top ? { kind: top.kind, tickets: top.last.tickets } : null,

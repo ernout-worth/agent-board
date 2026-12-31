@@ -45,7 +45,7 @@ function ticketsHtml(d, fold, list, value, text, word) {
 /** One subject: its name and what it says, and behind a click what belongs to it. Without that it is a plain row. */
 function rowHtml(fold, name, says, body, folds) {
   const head = `<span class="tm-what">${name}</span> <span class="tm-says">${says}</span>`;
-  if (!body) return `<p class="tm-row" id="${fold}">${head}</p>`;
+  if (!body) return `<p class="tm-row" id="team-${fold}">${head}</p>`;
   const id = `team/${fold}`;
   return `<details class="tm-row" data-fold-id="${id}"${folds[id] ? ' open' : ''}><summary id="team-${fold}">${head}</summary>${body}</details>`;
 }
@@ -69,8 +69,8 @@ function findingsSays({ last, before }) {
     : `${last.points ? `${plural(last.points, 'finding')}, in ${plural(last.tickets, 'ticket')}.` : `No finding in ${plural(last.of, 'ticket')} with a report.`}${without(last.noReport)}${unreadable(last.unread)}`;
   const some = before.noReport || before.unread ? ' with a report' : '';
   const earlier = before.of ? `Before: ${before.points ? `${before.points}, in ${before.tickets} of ${before.of}${some}` : `no finding in ${plural(before.of, 'ticket')}${some}`}.`
-    : before.unread ? 'Before: there is nothing the board can count.' : before.noReport ? 'Before: no ticket had a report.' : 'Before: no ticket was finished.';
-  return `${now} ${earlier}${before.unread ? ` Before, ${plural(before.unread, 'ticket')} had a report the board can’t read.` : ''}`;
+    : before.unread ? `Before: there is nothing the board can count, for ${plural(before.unread, 'ticket')} with a report it can’t read.` : before.noReport ? 'Before: no ticket had a report.' : 'Before: no ticket was finished.';
+  return `${now} ${earlier}${before.of && before.unread ? ` Of those days, ${plural(before.unread, 'ticket')} had a report the board can’t read.` : ''}`;
 }
 
 const countText = ({ points, tickets }) => (tickets ? `${points} in ${plural(tickets, 'ticket')}` : 'none');
@@ -89,13 +89,13 @@ const SHARED = 'A pull request of more than one ticket counts its findings once 
 function wrongHtml(d, numbers, folds) {
   const { rounds, findings } = numbers;
   const n = numbers.finished.last;
-  const roundsBody = ticketsHtml(d, 'rounds', rounds.last.list, (r) => r.rounds, (r) => `${r.atLeast ? 'at least ' : ''}${plural(r.rounds, 'round')}`, 'round');
+  const roundsBody = ticketsHtml(d, 'rounds', rounds?.last.list ?? [], (r) => r.rounds, (r) => `${r.atLeast ? 'at least ' : ''}${plural(r.rounds, 'round')}`, 'round');
   const tickets = ticketsHtml(d, 'findings', findings.last.list, (r) => r.count, (r) => plural(r.count, 'finding'), 'finding');
   const kinds = kindsHtml(numbers);
   const shared = findings.last.shared || findings.before.shared ? `<p class="muted">${SHARED}</p>` : '';
   const findingsBody = tickets || kinds ? `<p class="muted">Many findings can also mean the reviewer looked well. A review without findings is fine too.</p>${shared}${tickets}${kinds}` : '';
   return `<h3>What goes wrong</h3><p class="muted">Of the ${n === 1 ? 'one finished ticket' : `${n} finished tickets`}. Open a row for the tickets behind it.</p>
-    ${rowHtml('rounds', 'Repair rounds', roundsSays(rounds), roundsBody, folds)}
+    ${rowHtml('rounds', 'Repair rounds', rounds ? roundsSays(rounds) : 'The board can’t read the kept review rounds, so it can’t tell.', roundsBody, folds)}
     ${rowHtml('findings', 'Findings in reviews', findingsSays(findings), findingsBody, folds)}`;
 }
 

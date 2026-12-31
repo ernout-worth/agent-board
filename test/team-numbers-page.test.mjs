@@ -73,7 +73,7 @@ test('a period before with an empty report is not one without reports, and an un
   const say = (last, before) => words(page({ numbers: numbers({ findings: { last: { ...findings.last, ...last }, before: { ...nothing, ...before } } }) }));
   assert.match(say({}, { of: 1, noReport: 1 }), /Before: no finding in 1 ticket with a report\./);
   assert.match(say({ unread: 1 }, {}), /1 ticket has a report the board can’t read and is not counted\./);
-  assert.match(say({ of: 0, noReport: 0, unread: 2 }, { unread: 1 }), /There is nothing the board can count\. 2 tickets have a report the board can’t read and are not counted\. Before: there is nothing the board can count\. Before, 1 ticket had/);
+  assert.match(say({ of: 0, noReport: 0, unread: 2 }, { unread: 1 }), /There is nothing the board can count\. 2 tickets have a report the board can’t read and are not counted\. Before: there is nothing the board can count, for 1 ticket with a report it can’t read\./);
 });
 
 test('findings and rounds are never coloured or marked', () => {
@@ -114,4 +114,15 @@ test('the invented project of the demo has 21 and 19 finished tickets, with its 
   assert.deepEqual(got.kinds.map((k) => [k.kind, k.last.points, k.last.tickets, k.before.points, k.before.tickets]), [
     ['ticket', 4, 4, 6, 4], ['bug', 7, 5, 8, 6], ['test', 9, 6, 4, 3], ['duplicate', 3, 3, 0, 0], ['docs', 5, 4, 6, 5], ['choice', 3, 2, 5, 3],
   ]);
+});
+
+test('without the kept review rounds the row says it can\u2019t tell, and two facts about the days before start once with "Before"', () => {
+  const html = page({ numbers: numbers({ rounds: null }) });
+  assert.match(words(html), /Repair rounds The board can\u2019t read the kept review rounds, so it can\u2019t tell\./);
+  assert.match(html, /<p class="tm-row" id="team-rounds">/);
+  const unread = numbers();
+  unread.findings.before = { ...nothing, unread: 1 };
+  const said = words(page({ numbers: unread }));
+  assert.match(said, /Before: there is nothing the board can count, for 1 ticket with a report it can\u2019t read\./);
+  assert.equal(said.match(/Before[:,] there|Before, /g).length, 1);
 });

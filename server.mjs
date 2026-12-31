@@ -33,7 +33,7 @@ import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
-import { teamNumbers } from './src/team-numbers.mjs';
+import { prsOfPeriods, teamNumbers } from './src/team-numbers.mjs';
 import { readRounds } from './src/rounds.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
@@ -297,10 +297,11 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
   // "The last 14 days" on Team (AB-127). Counted on every reading, so also after midnight. Without any reading of GitHub
   // nothing is known; an older one counts, with the time it was made.
-  const rounds = demo ? { byPr: demo.rounds(project.id), notices: [] } : await readRounds(here, project.id, local);
+  const rounds = demo ? { byPr: demo.rounds(project.id), notices: [] }
+    : await readRounds(here, project.id, local, prsOfPeriods(board.cards)).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
   notices.push(...rounds.notices);
   const unreadableReports = [...Object.keys(local.unreadReports ?? {}), ...(local.unreadableSecurity ?? [])];
-  const numbers = project.repo && !gh.data ? null : teamNumbers({ cards: board.cards, reports: local.reports, security: local.security, byPr: rounds.byPr, unreadable: unreadableReports });
+  const numbers = project.repo && !gh.data ? null : teamNumbers({ cards: board.cards, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports });
   const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
   // Who works on what (AB-123). Every "at work" on the page counts by this.
   const team = teamOfPage({ project, local: demo ? { ...local, ...demo.teamOf(project.id, shownPause) } : local, cards: board.cards, designs });

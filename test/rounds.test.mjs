@@ -113,6 +113,18 @@ test('where the reports can’t tell, the count says “at least”', () => {
   assert.deepEqual(of({ reports: [report('a'), report('b', done('W'))] }), { rounds: 0, atLeast: true });
 });
 
+test('readRounds opens only the copies of the pull requests asked for', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'rounds-only-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'data', 'p', 'reviews', 'rounds');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, '5-aaa.json'), '{"headSha":"aaa","findings":[]}');
+  // Broken, so opening it would give a line.
+  await writeFile(join(dir, '6-bbb.json'), 'not json');
+  const { byPr, notices } = await readRounds(root, 'p', {}, new Set([5]));
+  assert.deepEqual([Object.keys(byPr), byPr[5].reports.length, notices], [['5'], 1, []]);
+});
+
 test('readRounds hands the answers to the questions to the count', async (t) => {
   const root = await folder(t);
   await keepReport(root, 'p', 5, report('a', question('Q')));

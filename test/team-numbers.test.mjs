@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { board, report as reportFile } from './board-on-fake.mjs';
 import { issue as fakeIssue, pull as fakePull } from './fake-gh.mjs';
 import { buildBoard } from '../src/board.mjs';
-import { finishedTickets, teamNumbers } from '../src/team-numbers.mjs';
+import { finishedTickets, prsOfPeriods, teamNumbers } from '../src/team-numbers.mjs';
 
 const now = new Date('2026-05-28T15:30').getTime();
 const pr = (number, mergedAt, more = {}) => ({ number, state: 'MERGED', mergedAt, ...more });
@@ -115,4 +115,24 @@ test('the server gives the numbers of the merged tickets, with the rounds and re
   const { numbers, asOf } = await b.get();
   assert.deepEqual([numbers.finished.last, numbers.findings.last.points, numbers.findings.last.of, numbers.findings.last.unread], [2, 2, 1, 1]);
   assert.equal(asOf, undefined);
+});
+
+test('the server still gives the page when the folder of kept review rounds can\u2019t be opened, and says so', async (t) => {
+  const merged = new Date(Date.now() - 86_400_000).toISOString();
+  const b = await board(t, {
+    start: { issues: [fakeIssue(1, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: merged })], prs: [fakePull(5, { state: 'MERGED', mergedAt: merged, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } })] },
+    prepare: async (dir) => {
+      await mkdir(join(dir, 'data', 'p', 'reviews'), { recursive: true });
+      await writeFile(join(dir, 'data', 'p', 'reviews', 'rounds'), 'a file where a folder belongs');
+    },
+  });
+  const { numbers, notices } = await b.get();
+  assert.equal(numbers.finished.last, 1);
+  assert.equal(numbers.rounds, null);
+  assert.ok(notices.some((n) => n.startsWith('The board can\u2019t read the kept review rounds: ')));
+});
+
+test('only the pull requests of the finished tickets of the two periods are asked for their rounds', () => {
+  const cards = [card(1, '2026-05-27T10:00:00'), card(2, '2026-05-10T10:00:00'), card(3, '2026-03-01T10:00:00'), card(4, '2026-05-27T10:00:00', { dropped: true })];
+  assert.deepEqual([...prsOfPeriods(cards, now)], [101, 102]);
 });
