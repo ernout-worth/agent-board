@@ -217,12 +217,16 @@ test('a name with ../ in it opens nothing, and a link out of the folder of Claud
   await mkdir(join(p.dir, 'far'));
   await writeFile(join(p.dir, 'far', 'cli-folder.jsonl'), answer('msg_3', 1));
   await symlink(join(p.dir, 'far'), p.file('far'));
+  // The agents of a session in a folder elsewhere: not even their names are looked at, so nothing is called unread.
+  await p.session('agents');
+  await mkdir(p.file('one/cli-agents/other'), { recursive: true });
+  await symlink(join(p.dir, 'far'), p.file('one/cli-agents/subagents'));
   // What names a session becomes a path too.
   await p.session('odd', { sessionId: '../../../../escaped' });
   await p.count();
-  for (const id of ['up', 'link', 'folder']) assert.deepEqual([id, (await p.kept(id)).gone, (await p.kept(id)).tens], [id, true, {}]);
+  for (const id of ['up', 'link', 'folder', 'agents']) assert.deepEqual([id, (await p.kept(id)).gone, (await p.kept(id)).unread, (await p.kept(id)).tens], [id, true, undefined, {}]);
   assert.deepEqual(await readdir(p.dir).then((names) => names.filter((n) => n.includes('escaped'))), []);
-  assert.deepEqual((await readdir(join(p.dir, 'data', 'shop', 'numbers', 'sessions'))).sort(), ['local_folder.json', 'local_link.json', 'local_up.json']);
+  assert.deepEqual((await readdir(join(p.dir, 'data', 'shop', 'numbers', 'sessions'))).sort(), ['local_agents.json', 'local_folder.json', 'local_link.json', 'local_up.json']);
 });
 
 test('a transcript that goes away keeps its numbers, and one that was never counted is gone', async (t) => {

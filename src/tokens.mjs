@@ -145,7 +145,11 @@ async function filesOf(ids, { files, folders }, odd) {
   };
   for (const id of ids) {
     for (const path of files.get(id) ?? []) await add(id, path);
-    for (const folder of folders.get(id) ?? []) for (const [name, path] of await agentsIn(join(folder, 'subagents'), odd)) await add(`${id}/${name}`, path);
+    for (const folder of folders.get(id) ?? []) {
+      // `readdir` goes through a link, so only a real folder is looked into.
+      if (!(await entriesOf(folder, odd)).some((e) => e.name === 'subagents' && e.isDirectory())) continue;
+      for (const [name, path] of await agentsIn(join(folder, 'subagents'), odd)) await add(`${id}/${name}`, path);
+    }
   }
   return found;
 }
