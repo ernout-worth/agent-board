@@ -13,6 +13,7 @@ import { statusText, otherRefusal } from '../src/team.mjs';
 import { accountOf, accounts, issueWriter, prWriter, split, writersOf } from '../src/writers.mjs';
 import { closing, finding, ready, report, running, rounds, SHA } from './auto-merge-board.mjs';
 import { board } from './board-on-fake.mjs';
+import { runWatch } from './ports.mjs';
 import { checks, fakeGitHub, issue as anyIssue, pull } from './fake-gh.mjs';
 
 const PROJECT = { id: 'p', name: 'Invented', repo: 'o/r', writers: ['Listed-Friend', 'updater[bot]'] };
@@ -283,7 +284,7 @@ test('after "My review is done", watch gives the lead the accounts whose words c
       await writeFile(join(dir, 'data', 'p', 'fixes', '5.json'), JSON.stringify({ pr: 5, kind: 'reviewed', status: 'new', headSha: '5'.repeat(40), requestedAt: new Date().toISOString() }));
     },
   });
-  const run = spawnSync(process.execPath, ['team.mjs', 'watch', 'p'], { cwd: b.dir, encoding: 'utf8', env: b.env, timeout: 60_000 });
+  const run = await runWatch(['p'], { cwd: b.dir, env: b.env, timeout: 60_000 });
   assert.match(run.stdout, /Only what these accounts wrote counts as the user's: invented\./, run.stderr);
 });
 
