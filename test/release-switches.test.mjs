@@ -296,7 +296,7 @@ test('when only the record can’t be saved, the file goes back and the switch d
   const b = board();
   await turnOn(b, 'test');
   const before = JSON.parse(await readFile(file, 'utf8'));
-  await rm(join(root, 'record'), { recursive: true });
+  await removeTempDir(join(root, 'record'));
   await writeFile(join(root, 'record'), 'no folder');
   await assert.rejects(turnOn(b, 'sandbox'), /did not move/);
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), before);
