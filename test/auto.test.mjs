@@ -509,7 +509,9 @@ const NOW = new Date(2030, 0, 2, 15, 0).getTime();
 const at = (day, hour) => new Date(2030, 0, day, hour, 5).toISOString();
 const view = (fix, merge, { built = true, notice = null } = {}) => ({ fix: { on: Boolean(fix), since: fix || null, built }, merge: { on: Boolean(merge), since: merge || null, built }, notice });
 const boardOf = (auto, ui) => boardViewHtml({ id: 'shop', name: 'Shop <b>', cards: [], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'ready', title: 'Ready', hint: 'Can start' }, { id: 'review', title: 'Your review', hint: 'Yours' }], auto }, { project: 'shop', view: 'board' }, { auto: ui, now: NOW });
-const headOf = (html, column) => html.split('<div class="col-head ').find((part) => part.startsWith(`head-${column}"`)).split('<div class="lane">')[0];
+// What stands above the column heads: the line with the switches and what they ask and say. And the heads themselves.
+const aboveOf = (html) => html.slice(html.indexOf('<div class="switches"'), html.indexOf('<div class="board'));
+const headsOf = (html) => html.slice(html.indexOf('<div class="heads">'));
 
 test('the time since a switch is on: the clock today, the day before that', () => {
   assert.equal(sinceText(at(2, 9), NOW), '09:05');
@@ -517,14 +519,26 @@ test('the time since a switch is on: the clock today, the day before that', () =
   assert.equal(sinceText(new Date(2029, 11, 31, 8, 5).toISOString(), NOW), '31 Dec 2029 08:05');
 });
 
-test('the head of "Your review" has the button of auto-fix and the three of auto-merge', () => {
-  const head = headOf(boardOf(view(at(2, 9), null)), 'review');
+test('the line above the columns has the button of auto-fix and the three of auto-merge', () => {
+  const head = aboveOf(boardOf(view(at(2, 9), null)));
   assert.match(head, /<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="true">Auto-fix: on since 09:05<\/button>/);
   assert.match(head, /data-merge="off" aria-pressed="true">Off<\/button>/);
   assert.match(head, /<span class="muted auto-line">Every ticket waits for you\.<\/span>/);
-  assert.match(headOf(boardOf(view(null, at(2, 9))), 'review'), /data-merge="ordinary" aria-pressed="true">Ordinary tickets[^]*Since 09:05\. Sensitive and large tickets wait for you\./);
-  assert.doesNotMatch(headOf(boardOf(view(null, null)), 'ready'), /data-auto|data-merge/);
+  assert.match(aboveOf(boardOf(view(null, at(2, 9)))), /data-merge="ordinary" aria-pressed="true">Ordinary tickets[^]*Since 09:05\. Sensitive and large tickets wait for you\./);
+  assert.doesNotMatch(headsOf(boardOf(view(null, null))), /data-auto|data-merge/);
   assert.doesNotMatch(boardOf(view(at(2, 9), null)), /role="alert"|data-auto-yes|data-merge-yes/);
+});
+
+test('the switches stand before the column heads and in none of them, whatever is filtered, and without them there is no line', () => {
+  const card = { id: 't1', key: 'S-1', name: 'T', number: 1, column: 'ready', place: 1, waitsOn: [], parts: null, together: [] };
+  const d = { id: 'shop', name: 'Shop', cards: [card], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'ready', title: 'Ready', hint: 'Can start' }, { id: 'review', title: 'Your review', hint: 'Yours' }], auto: view(null, null) };
+  for (const filter of [{}, { column: 'ready' }, { needs: true }]) {
+    const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { ...filter, now: NOW });
+    assert.equal(html.split('<div class="switches"').length, 2, JSON.stringify(filter));
+    assert.ok(html.indexOf('<div class="switches"') < html.indexOf('<div class="heads">'), JSON.stringify(filter));
+    assert.doesNotMatch(headsOf(html), /class="switches"|data-auto|data-merge/);
+    assert.doesNotMatch(boardViewHtml({ ...d, auto: undefined }, { project: 'shop', view: 'board' }, { ...filter, now: NOW }), /switches|switch-says|data-auto|data-merge/);
+  }
 });
 
 test('a switch that is not built is disabled and says "Coming later"', () => {
@@ -573,7 +587,7 @@ test('the question names the pull requests in the order they would merge in', ()
 });
 
 test('the notice and a click that failed are said at the switches, as text', () => {
-  const head = headOf(boardOf(view(null, null, { notice: CHANGED_OUTSIDE }), { error: 'No <luck>.' }), 'review');
+  const head = aboveOf(boardOf(view(null, null, { notice: CHANGED_OUTSIDE }), { error: 'No <luck>.' }));
   assert.ok(head.includes(`<p class="notice" role="alert">${CHANGED_OUTSIDE}</p>`));
   assert.ok(head.includes('<p class="notice" role="alert">No &lt;luck&gt;.</p>'));
 });

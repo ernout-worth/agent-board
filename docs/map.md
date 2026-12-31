@@ -220,7 +220,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D218 Team: Met welk gereedschap worden de schermen van een project getest? Met Playwright, tenzij het project al een ander gereedschap heeft dat werkt, of Playwright het niet kan.
 - D169 Team: Valt de security specialist mijn product aan? Nee. Hij bedenkt aanvallen op papier, uit de specs, de besluiten en de code, en schrijft geen aanval op die werkt.
 - D170 Team: Wie zegt dat een maatregel gebouwd is? De security specialist, nadat die het in de code zag. Tot dan zegt het bord "Merged, not seen".
-- D171 Team: Vergelijkt het bord mijn project met OWASP? Nee. De security specialist doet dat, en het bord laat het alleen zien, met de datum.
+- D171 Team: Vergelijkt het bord mijn project met een baseline? Nee. De security specialist doet dat, met de baselines die jij voor het project koos, en het bord laat het alleen zien, met de datum.
 - D199 Team: Kan het team meerdere tickets in één keer bouwen? Ja, kleine van hetzelfde plan, met één coder, één pull request en één review; je kiest het per plan. Elk ticket houdt een eigen kaart, en de kaarten gaan samen door de kolommen.
 - D111 Team: Wie schrijft de stories van een prototype? De architect. Hij leest het prototype op één vaste commit en schrijft per story wat het doet, waar je het vindt en wat er al in het product zit. Jij leest ze na; klopt er iets niet, dan zeg je het de lead.
 - D206 Board: Kan de lead een merge tegenhouden? Nee. Hij kan adviseren te wachten, en dan vraagt het bord je nog niet, behalve als er een belangrijk punt openstaat. Samenvoegen kan altijd.
