@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import './no-github.mjs';
-import { closing, finding, posix, ready, report, run, running, SHA, until } from './auto-merge-board.mjs';
+import { closing, finding, posix, ready, report, run, running, SHA, takenBy, until } from './auto-merge-board.mjs';
 import { board as server, later } from './board-on-fake.mjs';
 import { issue, pull } from './demo.mjs';
 import { checkRun, issue as anyIssue } from './fake-gh.mjs';
@@ -17,7 +17,8 @@ globalThis.location = { hash: '' };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 
 const { HELD } = await import('../src/auto-fix.mjs');
-const { readSwitches } = await import('../src/auto.mjs');
+const { readSwitches, RECORD } = await import('../src/auto.mjs');
+const { ownRecord } = await import('../src/own-record.mjs');
 const { readPause } = await import('../src/pause.mjs');
 const { applyRules, buildWithReports, readLocal, readRemembered, withLastMerge } = await import('../src/project.mjs');
 const { overviewHtml } = await import('../public/overview.js');
@@ -45,10 +46,14 @@ async function rules(t, { files = {}, gh: more = {}, given = {} } = {}) {
   for (const [name, value] of Object.entries(all)) {
     const file = join(root, 'data', 'p', name);
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, typeof value === 'string' ? value : JSON.stringify(value));
+    const text = typeof value === 'string' ? value : JSON.stringify(value);
+    await writeFile(file, text);
+    // Switches the board saved itself: with its own record of them.
+    if (name === 'auto-merge/switch.json') await ownRecord(root).keep('p', RECORD, text);
   }
   await mkdir(join(root, 'sessions'));
-  for (const n of [5, 6]) await writeFile(join(root, 'sessions', `local_r${n}.json`), JSON.stringify({ sessionId: `local_r${n}`, title: `Review of PR #${n}`, cwd: join(root, 'data', 'p'), createdAt: 1, lastActivityAt: 1 }));
+  // The board took each report from the folder of its reviewer. One that is no report stays as it was given.
+  for (const n of [5, 6]) if (typeof all[`reviews/${n}.json`] !== 'string') await takenBy(root, `r${n}`, `Review of PR #${n}`, all[`reviews/${n}.json`], 1);
   const project = { id: 'p', name: 'Invented', code: 'P1AB', repo: 'example/p' };
   const gh = {
     issues: [issue(10, 'Epic', { subIssues: [1, 2].map((n) => ({ repo: 'example/p', number: n })) }), ...[1, 2].map((n) => issue(n, `T-${n} · Thing ${n}`, { body: '**Sensitive:** no' }))],

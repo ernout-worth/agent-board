@@ -148,7 +148,7 @@ async function untouched(b) {
 
 test('with only old data auto-fix sends nothing back, auto-merge merges nothing, no report is taken in and nothing is recorded', async (t) => {
   const saved = await savedReading(t, world());
-  const b = await running(t, { start: { ...world(), slow: 6000 }, auto: { fix: true, merge: true }, files: files(saved) });
+  const b = await running(t, { start: { ...world(), slow: 6000 }, auto: { fix: true, merge: true }, reviewers: [5, 6], files: files(saved) });
   // The board takes a report only from a session with a folder of its own.
   await b.session('r7', 'Review of PR #7', { cwd: join(b.data, 'rev'), originCwd: b.data });
   // And a report only once it has been as it is for a while.
@@ -192,7 +192,7 @@ test('a reading that ends while the board puts a project together does not make 
 test('when GitHub cannot be read after a restart, the old data stays for looking and a click is refused', async (t) => {
   const saved = await savedReading(t, world());
   // The lists fail, and one pull request can still be asked: without the rule a click would merge on the old data.
-  const b = await running(t, { start: { ...world(), failing: 'orderBy' }, auto: { fix: true, merge: true }, files: files(saved) });
+  const b = await running(t, { start: { ...world(), failing: 'orderBy' }, auto: { fix: true, merge: true }, reviewers: [5, 6], files: files(saved) });
   const shown = await until(async () => {
     const data = await b.get();
     return data.problems.length && !data.reading && data;

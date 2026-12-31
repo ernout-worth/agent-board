@@ -50,6 +50,9 @@ export function farOf(view) {
   };
 }
 
+/** Whether the board saw that files of the prototype changed since the stories were written (AB-117). */
+const changed = (view) => Boolean(view.change?.compared && view.change.files.length);
+
 /**
  * The line of the prototype on Home, or '' for a project without one. It stands by itself, so it goes along wherever
  * it is put. `above` draws the rule under it that sets it apart from what follows.
@@ -65,6 +68,8 @@ export function prototypeLineHtml(d, { above = false } = {}) {
   else {
     body = `${barHtml(view.epics.flatMap((e) => e.stories))}<span>${far.percent}, ${far.count}</span>${view.note ? under('The newest version of the stories can’t be read') : ''}${far.older ? under(far.older) : ''}`;
   }
+  // Grey: a prototype changes often, and nothing waits for the user.
+  if (changed(view)) body += under('The prototype changed since the stories were written');
   const rule = above ? ';padding-bottom:1rem;border-bottom:1px solid var(--line)' : '';
   return `<a class="pt-total" style="color:inherit;text-decoration:none${rule}" href="${esc(href({ project: d.id, view: 'prototype' }))}"><strong>Prototype</strong>${body}</a>`;
 }
@@ -93,27 +98,27 @@ function productHtml(d, s) {
   return lines || '<p class="muted">Nothing yet.</p>';
 }
 
-function storyHtml(d, s, folds, gone = false) {
+function storyHtml(d, s, folds, gone = false, marked = []) {
   const id = `prototype/${s.id}`;
   const went = [s.since && day(s.since) ? `The architect no longer found it on ${day(s.since)}` : '', s.state === 'built' ? 'The product still does it' : ''].filter(Boolean).join('. ');
   const sub = gone ? went : s.state === 'todo' && s.missing ? 'The product has a piece of this already' : '';
   const keys = s.tickets.map((t) => t.key ?? `#${t.number}`).join(', ');
   const files = s.files.length ? `<details><summary>${s.files.length === 1 ? '1 file' : `${s.files.length} files`}</summary><ul class="plain">${s.files.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul></details>` : '';
-  return `<li class="pt-story"><details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">
+  return `<li class="pt-story"><details data-fold-id="${esc(id)}"${folds[id] ? ' open' : ''}><summary><span class="ref">${esc(s.id)}</span><span><span class="name">${esc(s.title)}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="pt-end">${keys ? `<span class="ref">${esc(keys)}</span>` : ''}${stateMark(s.state)}${marked.includes(s.id) ? markHtml('later', 'May have changed') : ''}</span><span class="chev" aria-hidden="true"></span></summary><div class="pt-more">
     <div><h3>What the prototype does</h3><ul>${s.does.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></div>
     <div><h3>Where you find it in the prototype</h3><p class="path">${esc(s.where)}</p>${files}<h4>In the product</h4>${productHtml(d, s)}${s.part ? `<p><span class="muted">Part</span> ${partTagHtml(s.part)}</p>` : ''}</div>
   </div></details></li>`;
 }
 
-const storiesList = (d, list, folds, gone) => `<ul class="pt-stories">${list.map((s) => storyHtml(d, s, folds, gone)).join('')}</ul>`;
+const storiesList = (d, list, folds, gone, marked) => `<ul class="pt-stories">${list.map((s) => storyHtml(d, s, folds, gone, marked)).join('')}</ul>`;
 
 /** An epic with the stories that are asked for. With a filter on, it is open and that is not remembered. */
-function epicHtml(d, epic, list, { folds, filtered, open }) {
+function epicHtml(d, epic, list, { folds, filtered, open, marked }) {
   const id = `prototype/epic:${epic.name}`;
   const fold = filtered ? 'data-filter-fold' : 'data-fold-id';
   const busy = inState(epic.stories, 'board');
   const far = epic.built === null ? '<span class="muted">How far: not known</span>' : `${barHtml(epic.stories)}<span class="muted">${epic.built} of ${epic.total} built${busy ? `, ${busy} on the board` : ''}</span>`;
-  return `<section class="pt-epic"><details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}</div>${storiesList(d, list, folds)}</section>`;
+  return `<section class="pt-epic"><details ${fold}="${esc(id)}"${filtered || (folds[id] ?? open) ? ' open' : ''}><summary><h2>${esc(epic.name)}</h2> <span class="muted">${esc(epic.about)}</span></summary></details><div class="far">${far}</div>${storiesList(d, list, folds, false, marked)}</section>`;
 }
 
 /** The count, the filters and the epics. `shownPart` is the choice of the filter Part, `show` the state that is asked for. */
@@ -140,7 +145,7 @@ function mainHtml(d, view, { folds, part, show }) {
   const epics = view.epics.map((e) => {
     const list = e.stories.filter(keeps);
     // An epic whose stories are all gone has nothing left to show: they stand under "No longer in the prototype".
-    return !list.length && (filtered || !e.total) ? '' : epicHtml(d, e, list, { folds, filtered, open: view.total <= OPEN_UP_TO });
+    return !list.length && (filtered || !e.total) ? '' : epicHtml(d, e, list, { folds, filtered, open: view.total <= OPEN_UP_TO, marked: view.change?.stories });
   }).join('');
   const none = filtered && !epics ? `<p class="muted">No story is like this. <button type="button" class="quiet" data-story-show="all" data-part-show="" data-then="${view.unread ? 'part-filter' : 'story-show-all'}">Show all stories</button></p>` : '';
 
@@ -148,6 +153,49 @@ function mainHtml(d, view, { folds, part, show }) {
   const rest = gone.length ? `<details class="pt-rest" data-fold-id="prototype/gone"${folds['prototype/gone'] ? ' open' : ''}><summary><strong>No longer in the prototype</strong> <span class="count">${gone.length}</span> <span class="muted">· they don’t count</span></summary>${storiesList(d, gone, folds, true)}</details>` : '';
 
   return `${total}<div class="pt-tools">${select}${buttons}</div>${epics}${none}${rest}`;
+}
+
+const COUNTS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+const inWords = (n) => COUNTS[n] ?? String(n);
+const both = (ids) => (ids.length > 1 ? `${ids.slice(0, -1).join(', ')} and ${ids.at(-1)}` : ids.join(''));
+const commitHtml = (commit) => `<code>${esc(commit.slice(0, 7))}</code>`;
+const cannot = (head, more) => `<div class="pt-cant"><p><strong>${head}</strong> ${more}</p></div>`;
+
+/** The notice that the prototype changed, or why the board can't know. Grey: nothing waits for the user (AB-117). */
+function changeHtml(view, folds) {
+  const c = view.change;
+  if (!c) return '';
+  if (!c.compared) {
+    if (c.why === 'not-in-git') return cannot('The board can’t see whether the prototype changed.', 'Its folder is not in Git.');
+    const why = c.why !== 'no-commit' ? 'Git gave an error.' : c.commit ? `The board can’t find the prototype on commit ${commitHtml(c.commit)} on this computer.` : 'The stories name no commit.';
+    return cannot('Whether the prototype changed is not known.', why);
+  }
+  const dirty = c.dirty ? cannot('The prototype has changes that are not committed.', 'The board sees them once they are.') : '';
+  if (!changed(view)) return dirty;
+  const some = (n, one, more) => (n ? `${inWords(n)} ${n === 1 ? one : more}` : '');
+  const said = [
+    c.stories.length ? `${some(c.stories.length, 'story', 'stories')} may no longer say what it does: ${both(c.stories)}.` : '',
+    some(c.added, 'new file belongs to no story yet.', 'new files belong to no story yet.'),
+    some(c.shared, 'shared file changed.', 'shared files changed.'),
+  ].filter(Boolean).join(' ');
+  const on = ({ commit, at }) => `commit ${commitHtml(commit)} of ${day(at) === day(new Date().toISOString()) ? 'today' : esc(day(at))}`;
+  const rows = c.files.map((f) => `<li><code>${esc(f.path)}</code>: ${esc([both(f.stories), f.shared ? 'shared' : ''].filter(Boolean).join(', ') || 'new')}</li>`).join('');
+  const more = c.more ? `<p class="muted">And ${c.more} more.</p>` : '';
+  const compared = `<details data-fold-id="prototype/compared"${folds['prototype/compared'] ? ' open' : ''}><summary>What the board compared</summary><p class="muted">The prototype on this computer, ${c.branch ? `branch <code>${esc(c.branch)}</code>` : 'no branch'}, ${on(c.to)}, with ${on(c.from)}.</p><ul>${rows}</ul>${more}</details>`;
+  return `<section class="pt-note" aria-label="The prototype changed"><h2>The prototype changed since these stories were written</h2>${said ? `<p>${esc(said)}</p>` : ''}<p class="muted">The lead can have the stories updated.</p>${compared}</section>${dirty}`;
+}
+
+/** Whether the stories still fit, in the block "These stories". */
+function fitHtml(view) {
+  const c = view.change;
+  if (!c) return '';
+  const n = c.stories?.length;
+  const text = !c.compared ? 'Whether they still fit the prototype is not known.'
+    : n ? `${inWords(n)} of them may no longer fit.`
+      : changed(view) ? 'The prototype changed since then, in no file of a story.'
+        : c.dirty ? 'Whether they fit what is not committed is not known.'
+          : 'They fit the prototype as it is now.';
+  return `<p class="small">${text}</p>`;
 }
 
 /** How you open it. With `running`, the port something runs on, the link stands first and how you start it is folded. */
@@ -177,7 +225,7 @@ export function keepStart(find) {
 
 function aboutHtml(view) {
   const from = view.commit ? `, from commit <code>${esc(view.commit.slice(0, 7))}</code>` : '';
-  return `<section class="pt-card"><h2>These stories</h2><p class="small">The architect wrote them on ${esc(day(view.createdAt))}${from}.${view.note && view.version ? ` This is version ${esc(view.version)}.` : ''}</p>${view.unseen ? `<p class="small"><strong>What the architect couldn’t see:</strong> ${esc(view.unseen)}</p>` : ''}<p class="muted small">Is a story wrong? Tell the lead its number. The architect corrects it.</p></section>`;
+  return `<section class="pt-card"><h2>These stories</h2><p class="small">The architect wrote them on ${esc(day(view.createdAt))}${from}.${view.note && view.version ? ` This is version ${esc(view.version)}.` : ''}</p>${fitHtml(view)}${view.unseen ? `<p class="small"><strong>What the architect couldn’t see:</strong> ${esc(view.unseen)}</p>` : ''}<p class="muted small">Is a story wrong? Tell the lead its number. The architect corrects it.</p></section>`;
 }
 
 /** `folds`: what was open before, as `foldsOf` gives it. `part`: the chosen part. `show`: the chosen state. */
@@ -195,5 +243,5 @@ export function prototypeHtml(d, r, { folds = {}, part = '', show = 'all' } = {}
   }
   const broken = view.note ? notice('The newest version of the stories can’t be read.', `${esc(view.note)} Tell the lead; the architect repairs it.`) : '';
   const unread = view.unread ? notice('The board could not read GitHub.', 'So it doesn’t know which stories are built, and gives no number. You can read the stories.') : '';
-  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${mainHtml(d, view, { folds, part, show })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
+  return page(`<div class="pt-cols"><div class="pt-main">${missing}${broken}${unread}${changeHtml(view, folds)}${mainHtml(d, view, { folds, part, show })}</div><aside class="pt-side" aria-label="About the prototype">${view.there ? openHtml(view, folds) : ''}${aboutHtml(view)}</aside></div>`);
 }

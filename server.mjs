@@ -41,6 +41,7 @@ import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
 import { planBundles } from './src/bundles.mjs';
 import { portsOf, prototypeView, readPrototype } from './src/prototype.mjs';
 import { createLooker } from './src/prototype-running.mjs';
+import { comparedAtMost } from './src/prototype-git.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
 import { withReports } from './src/release-reports.mjs';
 import { baselineHistory, historyFile } from './src/baseline-history.mjs';
@@ -48,6 +49,7 @@ import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
 import { createRecorder } from './src/recorder.mjs';
 import { noteChanges } from './src/changes.mjs';
+import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
@@ -74,10 +76,12 @@ if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects
 // Read at the start: the mark of the code this server runs, which travels with what the page asks for.
 const versionHeaders = await boardVersion(here);
 
+if (!demo && process.env[RECORD_ENV]) console.log(`The board keeps its record of the switches in ${recordDir()}, from ${RECORD_ENV}.`);
 // Read at the start and kept here after that.
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });
+const compared = comparedAtMost(config.refreshSeconds);
 // The demo starts with a project on pause and one with a switch on, so each sign can be seen. In memory only.
 for (const { id } of demo ? projects : []) {
   if (demo.paused.includes(id)) await pauses.set(id, true);
@@ -264,6 +268,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const board = demo
     ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security'), memory: remembered.tickets })
     : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, memory: remembered.tickets, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
+  demo?.prove(board.cards);
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
   const blocked = !demo && problems.length > 0;
@@ -279,7 +284,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   for (const [number, what] of fixing.send) send.set(number, what);
   // The tab Prototype (AB-112). Without any reading of GitHub nothing is said about what is built; an older reading
   // counts, with the time it was made.
-  const prototype = project.prototype ? prototypeView(demo ? demo.prototype(project.id) : await readPrototype(here, project), {
+  const found = project.prototype ? (demo ? demo.prototype(project.id) : await readPrototype(here, project)) : null;
+  // Whether it changed since its stories, from Git on this computer (AB-117). The demo brings its own and starts no Git.
+  if (!demo && found?.read?.stories) found.compared = await compared(project, found.read.stories.commit);
+  const prototype = found ? prototypeView(found, {
     issues,
     stillWork: board.cards.filter((c) => c.closedOpenPr).map((c) => c.number),
     unread: Boolean(project.repo && !gh.data),
@@ -1253,6 +1261,7 @@ server.on('error', (e) => {
 server.listen(port, '127.0.0.1', () => {
   console.log(`Agent board: http://localhost:${port}${demo ? ' (demo data)' : ''}`);
   // Only a board that has its port: a second one that could not start writes nothing.
+  switches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
   for (const p of projects) switches.look(p.id).catch((e) => console.error(e));
   for (const p of projects) pauses.look(p.id).catch((e) => console.error(e));
   recorder?.start();

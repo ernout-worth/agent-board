@@ -267,14 +267,20 @@ const WHO = { review: 'reviewer', security: 'security specialist' };
 
 /**
  * Whether the board can tell that the report it has was written by a reviewer, whatever the title of that session is now:
- * {} when it can, { why } when something speaks against it, and null when there is no proof. `sessions` are all sessions, by id.
+ * {} when it can, { why } when something speaks against it, and null when the board didn't take it itself. `sessions` are all sessions, by id.
+ * The session it came from has to be a reviewer of this project by its title, of any pull request or standing by, or for a security report
+ * the security specialist. It passes the checks a new report gets (`refusal`), and the report still lies in its folder.
  */
-async function proofOf({ root, id, pr, report, note, security, sessions, now }) {
+async function proofOf({ root, id, pr, builders, report, note, security, sessions, now }) {
   if (!note?.digest || note.headSha !== report.headSha || note.createdAt !== report.createdAt) return null;
   const who = WHO[security ? 'security' : 'review'];
   if (note.digest !== digestOf(report)) return no(`The report was changed after the board took it from the ${who}.`);
   const s = sessions.get(note.session);
   if (!s?.cwd) return no(`The session of the ${who} is gone, so the board can't check that this is the last report.`);
+  if (!s.here) return no(`The session this report came from is not of this project, so you decide.`);
+  if (s.role !== (security ? 'security' : 'reviewer')) return no(`The session this report came from is no ${who} by its title, so you decide.`);
+  const refused = refusal(s, pr.branch, builders);
+  if (refused) return no(`The board can't go by the report of the ${who}: ${refused}.`);
   try {
     await stat(s.cwd);
   } catch (e) {
@@ -284,7 +290,8 @@ async function proofOf({ root, id, pr, report, note, security, sessions, now }) 
   // A later report in there that the board did not take, for example because the session got the title of its next pull request.
   const got = await readFound(s.cwd, ['data', id, 'reviews', nameOf(pr.number, security)], s.createdAt, now);
   if (got?.why) return no(`The board can't use the report in the folder of the ${who}: ${got.why}.`);
-  return got && !same(got.report, report) ? no(`There is another report about this pull request in the folder of the ${who}.`) : {};
+  if (!got) return no(`The report is no longer in the folder of the ${who}.`);
+  return same(got.report, report) ? {} : no(`There is another report about this pull request in the folder of the ${who}.`);
 }
 
 /**
@@ -320,8 +327,8 @@ export async function proveReports({ root, id, cards, notes, sessions = new Map(
       const report = security ? card.securityReport : card.report;
       const note = notes?.[security ? 'security' : 'review']?.[number];
       if (!report || !note) continue;
-      const about = { root, id, pr, report, note, security, sessions, now };
-      const next = renew ? await renewed({ ...about, builders, partsOf: (report) => partsOf(card, report) }).catch((e) => { if (!e.code) throw e; return null; }) : null;
+      const about = { root, id, pr, builders, report, note, security, sessions, now };
+      const next = renew ? await renewed({ ...about, partsOf: (report) => partsOf(card, report) }).catch((e) => { if (!e.code) throw e; return null; }) : null;
       const proof = await proofOf({ ...about, note: next ?? note });
       if (proof) for (const c of cards) if (c.pr?.number === number) c[security ? 'securityProof' : 'reportProof'] = proof;
     }
