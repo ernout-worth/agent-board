@@ -183,6 +183,12 @@ test('the panel of auto-fix lapses when it is turned on or off elsewhere: "Turn 
     draw();
     assert.doesNotMatch(html, /sw-panel|data-auto-yes|data-auto-off|aria-expanded="true"/);
     assert.equal(press('Escape'), false);
+    // Back to what it was, the panel does not come back by itself.
+    state.data.auto.fix = { on, since: null, built: true };
+    draw();
+    assert.doesNotMatch(html, /sw-panel/);
+    state.data.auto.fix = { on: !on, since: null, built: true };
+    draw();
     // The next press opens what is so now.
     await click('switch', 'fix');
     assert.match(html, on ? /data-auto-yes="fix"/ : /data-auto-off="fix"/);
@@ -317,6 +323,12 @@ test('the second click of a double click answers nothing, and Enter on "OK" stil
   await click('switch', 'merge', 2);
   assert.doesNotMatch(html, /sw-panel/);
   await click('switch', 'merge');
+  // Nor does it land on a position that the panel brought under the pointer.
+  state.data.auto.merge = { ...choice, on: true, since: '2030-01-01T10:00:00.000Z' };
+  draw();
+  await click('merge', 'off', 2);
+  state.data.auto.merge = { ...choice };
+  draw();
   await click('merge', 'all');
   for (const clicks of [2, 3]) await click('mergeYes', 'all', clicks);
   await click('switch', 'fix');

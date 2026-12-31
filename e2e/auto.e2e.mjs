@@ -157,6 +157,7 @@ test('all column heads have one height, with the switches off and on, "Your revi
     return { heights, spare: Math.round(heights[0] - content) };
   });
   const switches = () => page.locator('.head-review .sw').evaluateAll((all) => all.map((e) => { const box = e.getBoundingClientRect(); const head = e.closest('.col-head').getBoundingClientRect(); return { top: Math.round(box.y), out: Math.round(box.right - head.right), column: Math.round(head.width) }; }));
+  let empty = false;
   const check = async (state) => {
     for (const width of [1440, 1280, 1024]) {
       await page.setViewportSize({ width, height: 800 });
@@ -174,7 +175,7 @@ test('all column heads have one height, with the switches off and on, "Your revi
   };
   // The demo has tickets in "Your review": an answer without them shows the empty column.
   await page.route(`**/api/projects/${id}`, async (route) => {
-    if (!page.empty) return route.fallback();
+    if (!empty) return route.fallback();
     const response = await route.fetch();
     const d = await response.json();
     await route.fulfill({ response, json: { ...d, cards: d.cards.filter((c) => c.column !== 'review') } });
@@ -192,12 +193,18 @@ test('all column heads have one height, with the switches off and on, "Your revi
     await page.getByRole('button', { name: /^Needs you/ }).click();
     await check(`${state}, needs you`);
     await page.getByRole('button', { name: /^Needs you/ }).click();
-    page.empty = true;
+    empty = true;
     await page.reload();
     await expect(page.locator('#column-review .count')).toHaveText('0');
     await check(`${state}, empty`);
-    page.empty = false;
+    empty = false;
   }
+  // The widest the two buttons get: the longest word, two triangles, and the one that is open.
+  await set(page, id, 'merge', { position: 'all' });
+  await page.reload();
+  await expect(page.locator('#auto-merge')).toHaveText('Almost all');
+  await page.locator('#auto-merge').click();
+  await check('almost all, open');
   await set(page, id, 'fix', { on: false });
   await set(page, id, 'merge', { position: 'off' });
 });
@@ -220,6 +227,16 @@ test('scrolled down, the panel opens in sight, under the column heads', async ({
     expect(box.y).toBeGreaterThanOrEqual(info.project.name === 'wide' ? heads.y + heads.height - 1 : -1);
     await page.keyboard.press('Escape');
   }
+  // In a window too low for it, the panel shows from its start. Wide, where it is pressed while it lies above the screen.
+  if (info.project.name !== 'wide') return;
+  await page.setViewportSize({ width: 1280, height: 250 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.locator('#auto-fix').click();
+  const panel = page.locator('#switch-panel');
+  await expect(panel).toBeInViewport();
+  const [box, heads] = [await panel.boundingBox(), await page.locator('.heads').boundingBox()];
+  expect(box.height, 'the panel does not fit under the heads').toBeGreaterThan(250 - heads.height);
+  expect(box.y).toBeGreaterThanOrEqual(heads.y + heads.height - 1);
 });
 
 test('at 390 wide both switches stand under the name and can be used', async ({ page }, info) => {

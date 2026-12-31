@@ -28,6 +28,8 @@ export function boardHtml(d, r) {
   // The part is chosen with the filter of docs-tab.js, one per project for every screen.
   const part = localStorage.getItem(`part:${d.id}`) ?? '';
   if (part !== chosen.part) Object.assign(chosen, { part, folds: {} });
+  // A panel that lapsed is closed for good: it doesn't come back by itself, and holds nothing.
+  if (switching.open && !openSwitch(d, switching)) switching.open = null;
   // A link on another screen can ask for one column: `data-want-spot="column-<id>"`, as for any place on another tab.
   if (spot.id?.startsWith('column-') && spot.address === location.hash) Object.assign(chosen, { column: spot.id.slice('column-'.length), epic: null, folds: {} });
   return boardViewHtml(d, r, { epic: chosen.epic ?? localStorage.getItem(`epic:${d.id}`), ofTotal: chosen.epic !== null, needs: chosen.needs, column: chosen.column, part, folds: foldsOf(d), filterFolds: chosen.folds, auto: switching });
@@ -104,8 +106,10 @@ function show(which) {
   panel?.focus({ preventScroll: true });
   const heads = $('view').querySelector?.('.heads');
   if (!panel?.scrollIntoView) return;
-  panel.style.scrollMarginTop = heads && getComputedStyle(heads).position === 'sticky' ? `${heads.offsetHeight}px` : '0';
-  panel.scrollIntoView({ block: 'nearest' });
+  const top = heads && getComputedStyle(heads).position === 'sticky' ? heads.offsetHeight : 0;
+  panel.style.scrollMarginTop = `${top}px`;
+  // One that doesn't fit is shown from its start: "nearest" would show its buttons and not the question.
+  panel.scrollIntoView({ block: panel.offsetHeight > innerHeight - top ? 'start' : 'nearest' });
 }
 
 /** Closes the panel; the keyboard goes back to its switch. */
@@ -123,7 +127,7 @@ $('view').addEventListener('click', (e) => {
   if (!button || switching.busy) return;
   const { switch: which, switchClose, autoYes, autoNo, autoOff, autoOk, merge, mergeYes, mergeNo } = button.dataset;
   // The focus on the panel can move the page, so that a button comes under the pointer: a double click answers nothing.
-  if ((which || autoYes || autoOff || mergeYes) && e.detail > 1) return;
+  if ((which || autoYes || autoOff || merge || mergeYes) && e.detail > 1) return;
   if (which) return openSwitch(state.data, switching) === which ? close() : show(which);
   if (switchClose !== undefined || autoNo) return close();
   if (autoYes) return turn(autoYes, { on: true }, `auto-${autoYes}`);

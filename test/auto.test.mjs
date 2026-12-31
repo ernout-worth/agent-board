@@ -585,12 +585,12 @@ test('the switches stand under "Your review" in place of its hint, whatever is f
 
 test('the panel of auto-fix when it is on says since when and what it does, with "Turn off" and "Close"', () => {
   const panel = panelOf(boardOf(view(at(2, 9), null), { open: 'fix' }));
-  assert.match(panel, /^ framed" id="switch-panel" tabindex="-1" role="group" aria-label="Auto-fix"><p class="ask-title">Auto-fix is on<\/p><p>Since 09:05\. The board sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. Merging doesn’t change\.<\/p>/);
+  assert.match(panel, /^ framed" id="switch-panel" tabindex="-1" role="group" aria-label="Auto-fix" aria-describedby="auto-fix-says"><p class="ask-title">Auto-fix is on<\/p><p id="auto-fix-says">Since 09:05\. The board sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. Merging doesn’t change\.<\/p>/);
   assert.match(panel, /data-auto-off="fix">Turn off<\/button><button type="button" class="quiet" id="switch-close" data-switch-close>Close<\/button>/);
   assert.doesNotMatch(panel, /data-auto-yes/);
   // On without a known time: no "Since".
   const unknown = { ...view(null, null), fix: { on: true, since: null, built: true } };
-  assert.match(panelOf(boardOf(unknown, { open: 'fix' })), /<p>The board sends /);
+  assert.match(panelOf(boardOf(unknown, { open: 'fix' })), /<p id="auto-fix-says">The board sends /);
 });
 
 test('the panel of auto-merge has the choice of three with its sentence, and "Close"', () => {
@@ -614,6 +614,8 @@ test('turning on asks its own question per switch', () => {
   const fix = boardOf(view(null, null), { open: 'fix' });
   assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request, and change the text of the pull request where the repair made it untrue or the report asks it\. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first\. Merging doesn’t change\./);
   assert.match(fix, /data-auto-yes="fix">OK<\/button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix">Cancel/);
+  // The panel has the keyboard, so it says the question too.
+  assert.match(fix, /id="switch-panel" tabindex="-1" role="group" aria-label="Auto-fix" aria-describedby="auto-ask-text">/);
   assert.match(boardOf(view(null, null), { open: 'merge', asking: 'ordinary' }), /Let the board merge ordinary tickets in Shop &lt;b&gt;\?[^]*data-merge-yes="ordinary">Turn on</);
   assert.match(boardOf(view(null, null), { open: 'merge', asking: 'ordinary', busy: 'merge' }), /data-merge-yes="ordinary" disabled>/);
 });

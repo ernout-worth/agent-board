@@ -312,7 +312,7 @@ function fixPanelHtml(d, { busy }, now) {
   const off = busy ? ' disabled' : '';
   if (on) {
     const when = since ? `Since ${esc(sinceText(since, now))}. ` : '';
-    return `<p class="ask-title">Auto-fix is on</p><p>${when}The board sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. Merging doesn’t change.</p><p class="actions"><button type="button" class="quiet" id="auto-fix-off" data-auto-off="fix"${off}>Turn off</button>${CLOSE}</p>`;
+    return `<p class="ask-title">Auto-fix is on</p><p id="auto-fix-says">${when}The board sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. Merging doesn’t change.</p><p class="actions"><button type="button" class="quiet" id="auto-fix-off" data-auto-off="fix"${off}>Turn off</button>${CLOSE}</p>`;
   }
   if (!built) return `<p>Auto-fix is coming later.</p><p class="actions">${CLOSE}</p>`;
   const [name, then] = SWITCH_ASKS.fix;
@@ -338,7 +338,9 @@ function switchPanelHtml(d, r, ui = {}, now) {
   const all = `${inside}${said(d.auto.notice)}${ok}${said(error)}`;
   if (!all) return '';
   // The keyboard goes to the panel and never to a button in it: Enter twice must change nothing.
-  const group = open ? ` tabindex="-1" role="group" aria-label="${SWITCH_NAMES[open]}"` : '';
+  // A screen reader reads what auto-fix asks or does with it: the panel has the keyboard, not the words in it.
+  const says = open === 'fix' && ['auto-ask-text', 'auto-fix-says'].find((id) => inside.includes(`id="${id}"`));
+  const group = open ? ` tabindex="-1" role="group" aria-label="${SWITCH_NAMES[open]}"${says ? ` aria-describedby="${says}"` : ''}` : '';
   const framed = open === 'merge' || (open === 'fix' && (d.auto.fix.on || !d.auto.fix.built));
   return `<div class="sw-panel${framed ? ' framed' : ''}" id="switch-panel"${group}>${all}</div>`;
 }
