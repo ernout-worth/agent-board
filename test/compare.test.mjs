@@ -29,6 +29,8 @@ test('a difference under 10 points is the same, however many tickets, and exactl
 });
 
 test('tickets the board can’t tell about never make a trend by themselves', () => {
+  // Open in the last period: 0 to 12 of 20 next to 10 of 20 can be fewer or the same.
+  assert.equal(compare(of(0, 20, 12), of(10, 20)), 'unmeasured');
   // Sure either way: 16 of 21 next to 0 of 19 with 2 open is still more.
   assert.equal(compare(of(16, 21), of(0, 19, 2)), 'more');
   // 8 of 20 next to 0 of 20, but 12 of those 20 may have happened as well.
@@ -57,7 +59,7 @@ const found = (n, more) => Array.from({ length: n }, (_, i) => ({ from: 'you', a
 const numbers = (more = {}) => ({
   periods: periodsAt(now),
   finished: { last: 20, before: 20 },
-  waiting: { began: '2026-01-01T00:00:00Z', last: { measured: 20, notMeasured: 0, overDay: 18 }, before: { measured: 20, notMeasured: 0, overDay: 2 } },
+  waiting: { began: '2026-01-01T00:00:00Z', counting: false, unreadSessions: 0, last: { measured: 20, notMeasured: 0, overDay: 18 }, before: { measured: 20, notMeasured: 0, overDay: 2 } },
   conflicts: { last: { why: null, of: 20, unread: 0, tickets: 1 }, before: { why: null, of: 20, unread: 0, tickets: 12 } },
   rounds: { last: { tickets: 4, of: 20, unsure: 0 }, before: { tickets: 4, of: 20, unsure: 0 } },
   findings: { last: { tickets: 18, of: 20 }, before: { tickets: 2, of: 20 } },
@@ -73,6 +75,9 @@ test('each subject is compared with its own numbers', () => {
 test('one test report with twelve bugs is no trend', () => {
   const bugs = { ...numbers().bugs, you: false, last: { atLeast: false, testReports: 1, list: found(12, { from: 'tester', report: 3 }) }, before: { atLeast: false, testReports: 1, list: [] } };
   assert.equal(said({ bugs }).bugs, 'few');
+  // And twelve typed on one day are one moment too.
+  const day = found(1)[0].at;
+  assert.equal(said({ bugs: { ...numbers().bugs, last: { atLeast: false, testReports: 0, list: found(12, { at: day }) } } }).bugs, 'few');
 });
 
 test('what a row calls not measured is not compared', () => {
@@ -81,6 +86,11 @@ test('what a row calls not measured is not compared', () => {
   assert.equal(said({ waiting: { ...numbers().waiting, began: null } }).waiting, 'unmeasured');
   assert.equal(said({ waiting: { ...numbers().waiting, counting: true } }).waiting, 'unmeasured');
   assert.equal(said({ waiting: { ...numbers().waiting, unreadSessions: null } }).waiting, 'unmeasured');
+  assert.equal(said({ waiting: { ...numbers().waiting, unreadSessions: 1 } }).waiting, 'unmeasured');
+  // Nothing measured, and the block says so: not too few.
+  assert.equal(said({ waiting: { ...numbers().waiting, last: { measured: 0, notMeasured: 20, overDay: 0 } } }).waiting, 'unmeasured');
+  // Rounds the board can't tell about are not taken as none: with 12 of them the outcome is open.
+  assert.equal(said({ rounds: { last: { tickets: 8, of: 20, unsure: 0 }, before: { tickets: 0, of: 20, unsure: 12 } } }).rounds, 'unmeasured');
   const { conflicts, bugs } = numbers();
   assert.equal(said({ conflicts: { ...conflicts, before: { ...conflicts.before, why: { kind: 'off' } } } }).conflicts, 'unmeasured before');
   assert.equal(said({ conflicts: { ...conflicts, last: { ...conflicts.last, why: { kind: 'never' } } } }).conflicts, 'unmeasured');

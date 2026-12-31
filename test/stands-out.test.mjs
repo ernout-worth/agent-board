@@ -20,12 +20,15 @@ const numbers = (verdicts, more = {}) => ({
   ...more,
 });
 const said = (...verdicts) => sentences(numbers(verdicts)).join(' ');
+/** The sentences as a reader counts them. */
+const count = (text) => text.split(/\.(?: |$)/).filter(Boolean).length;
 const all = { waiting: true, conflicts: true, rounds: true, findings: true, bugs: true };
 const html = (verdicts, more, has = all) => standsOutHtml({ id: 'lemon' }, numbers(verdicts, more), has);
 
 test('what is worse comes first, then what is better, then the findings, at most three', () => {
   assert.equal(said('more', 'more', 'fewer', 'same', 'few'), 'Work waits longer than before, most of all for you. More tickets had a merge conflict. Fewer tickets had to go back to the coder.');
-  assert.equal(said('fewer', 'fewer', 'more', 'more', 'more'), 'More tickets had to go back to the coder. More bugs were found after merging. Work waits less than before. What still waits, waits most of all for you.');
+  assert.equal(said('fewer', 'fewer', 'more', 'more', 'more'), 'More tickets had to go back to the coder. More bugs were found after merging. Work waits less than before; what still waits is most of all for you.');
+  for (const verdicts of [['fewer', 'fewer', 'fewer', 'fewer', 'fewer'], ['more', 'more', 'fewer', 'more', 'fewer'], ['fewer', 'fewer', 'more', 'more', 'more']]) assert.equal(count(said(...verdicts)), 3);
   assert.equal(said('same', 'same', 'same', 'more', 'fewer'), 'Fewer bugs were found after merging. More tickets had findings in their reviews.');
   assert.equal(said('same', 'same', 'same', 'fewer', 'same'), 'Fewer tickets had findings in their reviews.');
   assert.equal(said('same', 'fewer', 'same', 'same', 'same'), 'Fewer tickets had a merge conflict.');
@@ -69,6 +72,11 @@ test('a small project and a board that only just started say from when it compar
   const small = words(html(['few', 'few', 'few', 'few', 'few'], { finished: { last: 5, before: 3 } }));
   assert.match(small, /With 5 and 3 finished tickets, one odd ticket changes everything\. The numbers below are right, but they are no trend\. From 10 finished tickets in both periods, the board compares them\./);
   assert.doesNotMatch(small, /since/);
+  // Only one period small: which one, and nothing about one odd ticket.
+  const one = (last, before) => sentences(numbers(['few', 'few', 'few', 'few', 'few'], { finished: { last, before } })).join(' ');
+  assert.equal(one(57, 0), 'Too few tickets to say if it goes better or worse. The 14 days before have no finished ticket.');
+  assert.equal(one(21, 9), 'Too few tickets to say if it goes better or worse. The 14 days before have only 9 finished tickets.');
+  assert.equal(one(1, 30), 'Too few tickets to say if it goes better or worse. These 14 days have only 1 finished ticket.');
   const began = new Date(2026, 11, 20, 10).getTime();
   const late = html(['unmeasured', 'unmeasured', 'fewer', 'same', 'few'], {
     waiting: { began: new Date(began).toISOString(), last: { parties: parties() } },

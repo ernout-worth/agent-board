@@ -2,12 +2,14 @@
 // subject one word next to the 14 days before. Text in, text out; what is clearly different comes from src/compare.mjs. The
 // words always stand there, the colour only helps. Findings get none: many findings can also mean the reviewer looked well.
 import { esc } from './markdown.js';
+import { plural } from './report-view.js';
 import { href } from './shared.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MOST = 3;
 /** Under this many finished tickets in a period the board does not compare (src/compare.mjs). */
-const small = ({ last, before }) => last < 10 || before < 10;
+const ENOUGH = 10;
+const small = ({ last, before }) => last < ENOUGH || before < ENOUGH;
 
 /** In the order of the list: its name, the id of its block, its words and its sentences. */
 const SUBJECTS = {
@@ -22,7 +24,7 @@ const WHOM = { you: 'for you', reviewer: 'for the reviewer', coder: 'for a coder
 function waitingSays(said, waiting) {
   const [party, { ms }] = Object.entries(waiting.last.parties).sort((a, b) => b[1].ms - a[1].ms)[0];
   if (said === 'more') return `Work waits longer than before${ms ? `, most of all ${WHOM[party]}` : ''}.`;
-  return `Work waits less than before${ms ? `. What still waits, waits most of all ${WHOM[party]}` : ''}.`;
+  return `Work waits less than before${ms ? `; what still waits is most of all ${WHOM[party]}` : ''}.`;
 }
 
 /** The sentences: what is worse first, then what is better, then the findings. About what was not measured, nothing. */
@@ -36,8 +38,15 @@ export function sentences(numbers) {
   if (said.length) return said.length < MOST && some('unmeasured') ? [...said, 'The rest is about the same, or not measured yet.'] : said;
   if (some('same')) return [`About the same as the 14 days before${some('unmeasured') ? ', as far as it was measured' : ''}.`];
   if (some('unmeasured')) return ['Not enough was measured to say if it goes better or worse.'];
-  const why = small(finished) ? ` With ${finished.last} and ${finished.before} finished tickets, one odd ticket changes everything.` : '';
-  return [`Too few tickets to say if it goes better or worse.${why}`];
+  return [`Too few tickets to say if it goes better or worse.${whyFew(finished)}`];
+}
+
+/** Why that is so: both periods are small, or one of them is, and which. */
+function whyFew({ last, before }) {
+  if (last < ENOUGH && before < ENOUGH) return ` With ${last} and ${before} finished tickets, one odd ticket changes everything.`;
+  const only = (n, days) => ` ${days} ${n ? `only ${plural(n, 'finished ticket')}` : 'no finished ticket'}.`;
+  if (last < ENOUGH) return only(last, 'These 14 days have');
+  return before < ENOUGH ? only(before, 'The 14 days before have') : '';
 }
 
 const dayText = (day) => `${day.getDate()} ${MONTHS[day.getMonth()]}`;

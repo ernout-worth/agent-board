@@ -84,7 +84,7 @@ export function demoLooked(now = Date.now()) {
 
 /**
  * When the tickets of the same project changed column, as `readTurns` (src/recorder.mjs) gives it (AB-130). A few were there
- * every fourth waited on the ticket before it, and one that is open still waits for you. 16 of the 21 tickets of the last 14 days
+ * before the board kept times, every fourth waited on the ticket before it, and one that is open still waits for you. 16 of the 21 tickets of the last 14 days
  * waited more than a day, and 6 of the 19 before (AB-132).
  */
 export function demoTurns(cards, now = Date.now()) {

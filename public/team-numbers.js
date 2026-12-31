@@ -143,7 +143,7 @@ function bodyHtml(d, folds, now) {
     : `<p class="notice">GitHub can’t be read right now. ${until} The board tries again by itself.</p>`;
   const numbers = d.numbers;
   if (!numbers) return '<p>Not known. GitHub has not been read yet, so there are no numbers.</p>';
-  if (!numbers.any) return `${unread}<p><strong>Nothing to show yet</strong></p><p>The numbers start with the first merged ticket.</p>`;
+  if (!numbers.any) return `${unread}<p><strong>Nothing to show yet</strong></p><p>The numbers start with the first merged ticket. From 10 finished tickets in two periods of 14 days, the board also says what goes better or worse.</p>`;
   const { periods, finished } = numbers;
   const of = (name) => `${datesText(periods[name])}, ${finished[name] ? plural(finished[name], 'finished ticket') : 'no finished ticket'}`;
   const head = `<p>${of('last')} <span class="muted">· next to ${of('before')}</span></p>`;

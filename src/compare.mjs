@@ -72,7 +72,7 @@ const SUBJECTS = {
     const { measured, notMeasured, overDay } = waiting?.[name] ?? {};
     const since = Date.parse(waiting?.began ?? '');
     // While work can't be taken off, the waiting can look longer, as the block says: then it is not compared.
-    if (!(since <= periods[name].from) || (!measured && notMeasured) || waiting.counting || waiting.unreadSessions === null) return null;
+    if (!(since <= periods[name].from) || (!measured && notMeasured) || waiting.counting || waiting.unreadSessions !== 0) return null;
     return { hit: overDay, of: measured };
   },
   conflicts: ({ conflicts }, name) => {
