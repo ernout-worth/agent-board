@@ -1,0 +1,121 @@
+// The tab Team (AB-123): what the page says about who works on what. Invented agents only.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { teamHtml } from '../public/team-tab.js';
+
+const ago = (minutes) => Date.now() - minutes * 60_000;
+const ticket = (n) => ({ kind: 'ticket', id: String(n), key: `LS-${n}`, name: `Ticket ${n}` });
+const items = (...list) => ({ kind: 'items', items: list });
+const agent = (id, over = {}) => ({ id, name: `Session ${id}`, link: `claude://x/${id}`, role: 'coder', state: 'work', since: ago(4), work: items(ticket(1)), ...over });
+const page = (team, over = {}, ui) => teamHtml({ id: 'lemon', name: 'Lemon Shop', problems: [], team: team && { found: true, agents: [], last: null, ...team }, ...over }, ui);
+const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const now = (html) => words(/<section class="tm-now".*?<\/section>/s.exec(html)[0]);
+const rows = (html) => html.match(/<li class="tm-agent.*?<\/li>/gs) ?? [];
+
+test('the tab says what it is for, and that it is no score', () => {
+  const html = page({ agents: [agent('a')] });
+  assert.match(html, /<h1>Team<\/h1>/);
+  assert.match(words(html), /is no score for a person or an agent/);
+});
+
+test('one row per agent in the order given, with its role, state, work and since when', () => {
+  const html = page({ agents: [
+    agent('w', { state: 'waits', since: ago(12) }),
+    agent('l', { role: 'lead', since: ago(0), work: { kind: 'several' } }),
+    agent('s', { role: 'security', work: { kind: 'job', name: 'The threat model' } }),
+    agent('q', { role: 'designer', state: 'quiet', since: ago(60) }),
+    agent('n', { role: 'tester', state: 'quiet', since: ago(0) }),
+    agent('u', { role: 'scrum', state: 'quiet', since: 0 }),
+  ] });
+  assert.deepEqual(rows(html).map(words), [
+    'Coder Waits for you LS-1 Ticket 1 Asked 12 min ago Open in Claude : Coder, Session w',
+    'Lead At work Several things at once Active just now Open in Claude : Lead, Session l',
+    'Security specialist At work The threat model Active 4 min ago Open in Claude : Security specialist, Session s',
+    'Designer Quiet LS-1 Ticket 1 Quiet for 1 h Open in Claude : Designer, Session q',
+    'Tester Quiet LS-1 Ticket 1 Quiet since just now Open in Claude : Tester, Session n',
+    'Scrum assistant Quiet LS-1 Ticket 1 Not known since when Open in Claude : Scrum assistant, Session u',
+  ]);
+  assert.match(now(html), /^Now 2 agents at work , 1 waits for you, 3 are quiet /);
+  assert.match(now(page({ agents: [agent('a')] })), /^Now 1 agent at work Coder/);
+  assert.match(now(page({ agents: [agent('a', { state: 'waits' }), agent('b', { state: 'waits' }), agent('c', { state: 'quiet' })] })), /^Now No agent is at work , 2 wait for you, 1 is quiet /);
+});
+
+test('a ticket opens on top of Team, a brief on Home and a design on Designs, each link with an id of its own', () => {
+  const html = page({ agents: [
+    agent('a', { work: items(ticket(1), ticket(2)) }),
+    agent('b', { work: items({ kind: 'brief', id: 'gifts', key: null, name: 'Gifts' }) }),
+    agent('c', { work: items({ kind: 'design', id: 'gift-look', key: null, name: 'Gift look' }) }),
+    agent('d', { work: items({ kind: 'ticket', id: '9', key: null, name: 'Without a key' }) }),
+  ] });
+  const links = [...html.matchAll(/<a id="([^"]*)" href="([^"]*)">(.*?)<\/a>/g)].map((m) => [m[1], m[2], words(m[3])]);
+  assert.deepEqual(links, [
+    ['team-a-0', '#/lemon/team/1', 'LS-1 Ticket 1'],
+    ['team-a-1', '#/lemon/team/2', 'LS-2 Ticket 2'],
+    ['team-b-0', '#/lemon/home/brief-gifts', 'Brief Gifts'],
+    ['team-c-0', '#/lemon/designs/gift-look', 'Design Gift look'],
+    ['team-d-0', '#/lemon/team/9', 'Without a key'],
+  ]);
+  assert.match(html, /id="team-a-open" href="claude:\/\/x\/a">Open in Claude/);
+  const many = rows(page({ agents: [agent('a', { work: items(...[1, 2, 3, 4, 5].map(ticket)) })] }))[0];
+  assert.match(words(many), /LS-1 Ticket 1 , LS-2 Ticket 2 , LS-3 Ticket 3 and 2 more/);
+});
+
+test('a role or work that is not known says so, with the name of the session as text', () => {
+  const html = page({ agents: [
+    agent('a', { work: null }),
+    agent('b', { role: null }),
+    agent('c', { role: null, work: null, name: '<img src=x onerror=alert(1)> "footer"' }),
+    agent('d', { role: 'constructor' }),
+  ] });
+  const said = rows(html).map((r) => words(r).replace(/ Active.*/, ''));
+  assert.deepEqual(said, [
+    'Coder At work Work not known “Session a”',
+    'Role not known At work “Session b” LS-1 Ticket 1',
+    'Role not known At work Work not known “&lt;img src=x onerror=alert(1)&gt; &quot;footer&quot;”',
+    'Role not known At work LS-1 Ticket 1',
+  ]);
+  assert.doesNotMatch(html, /<img/);
+});
+
+test('names of tickets, jobs and sessions are made safe', () => {
+  const BAD = '<b onclick="x">bad</b>';
+  const html = page({ agents: [
+    agent(BAD, { name: BAD, link: `claude://x/"${BAD}`, work: items({ kind: 'ticket', id: BAD, key: BAD, name: BAD }) }),
+    agent('b', { work: { kind: 'job', name: BAD } }),
+    agent('c', { role: null, name: BAD }),
+  ] });
+  assert.doesNotMatch(html, /<b onclick/);
+  assert.doesNotMatch(html, /href="[^"]*"</);
+});
+
+test('nobody at work: who was last, on what and when', () => {
+  const last = (over) => now(page({ last: agent('a', { since: ago(180), ...over }) }));
+  assert.equal(last(), 'Now No agent is working. The last one was the coder, 3 h ago: LS-1 Ticket 1');
+  assert.equal(last({ role: null, work: null, since: 0 }), 'Now No agent is working. The last one was an agent whose role is not known, not known when: Work not known “Session a”');
+  assert.equal(now(page({})), 'Now No agent is working. No session of this project was found.');
+});
+
+test('no sessions found is "Not known" with the reason, never nobody', () => {
+  for (const html of [page({ found: false }), page(null)]) {
+    assert.match(now(html), /^Now Not known The board found no sessions of Claude on this computer/);
+    assert.doesNotMatch(now(html), /No agent/);
+  }
+});
+
+test('what could not be read is said, with agents and without', () => {
+  const said = /could not read everything just now/;
+  for (const team of [{ agents: [agent('a')] }, {}]) {
+    assert.match(now(page(team, { problems: ['GitHub did not answer.'] })), said);
+    assert.match(now(page({ ...team, unread: true })), said);
+    assert.doesNotMatch(now(page(team)), said);
+  }
+});
+
+test('how it is counted is folded, and stays open when you opened it', () => {
+  const html = page({ agents: [agent('a')] });
+  assert.match(html, /<details class="rest" data-fold-id="team\/counted"><summary>How this is counted<\/summary>/);
+  assert.match(page({}, {}, { folds: { 'team/counted': true } }), /data-fold-id="team\/counted" open>/);
+  assert.match(words(html), /it can be stopped, or waiting for something/);
+  assert.match(words(html), /The lead may answer it too/);
+  assert.match(words(html), /never what is said in it/);
+});
