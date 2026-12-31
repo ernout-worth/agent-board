@@ -487,8 +487,9 @@ const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) 
 
 const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, prototype: 'prototype', roles: ['security'], rolesOff: ['tester'] };
 
-// The answers of the user about what the shop has set up (AB-213): one not needed, one agreed and one for later. The other projects have none.
-const SHOP_ANSWERS = { tester: { answer: 'no' }, prototype: { answer: 'yes' }, modules: { answer: 'later' } };
+// The answers of the user about what the shop has set up (AB-213): one not needed and one agreed. Week Planner has one for later,
+// the other projects have none.
+const SHOP_ANSWERS = { tester: { answer: 'no' }, modules: { answer: 'yes' } };
 
 // The tab Prototype (AB-112), all invented: three epics with twelve stories in every state, one story that is no longer
 // in the prototype and one that the architect saw in the product. The other projects of the demo have no prototype.
@@ -656,7 +657,7 @@ export function demoProject() {
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, stars, at }
   const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
-  const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS } };
+  const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
   // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, and then one fails.

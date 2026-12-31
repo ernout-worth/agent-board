@@ -43,7 +43,7 @@ test('the page gets the stories with how far each one is by the tickets, only fo
   const story = data.prototypeView.epics.flatMap((e) => e.stories).find((s) => s.id === first);
   assert.deepEqual([story.state, story.tickets.map((x) => x.number)], ['board', [61]]);
   const plain = await read('plain');
-  assert.ok(!('prototype' in plain) && !('prototypeView' in plain));
+  assert.deepEqual([plain.prototype, plain.prototypeView], [null, null]);
 });
 
 test('without anything from GitHub the page gets no state and no count', async (t) => {
