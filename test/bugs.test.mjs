@@ -1,0 +1,85 @@
+// The bugs that were found after merging (AB-131). Every report, issue and finding here is invented.
+process.env.TZ = 'Europe/Amsterdam';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { bugsFound } from '../src/bugs.mjs';
+
+const now = new Date('2026-05-28T15:30').getTime();
+const issue = (number, labels = ['feedback', 'kind:bug'], more = {}) => ({ number, title: `FB-${number} · Report ${number}`, url: `https://example.test/${number}`, state: 'OPEN', stateReason: null, labels, body: '', createdAt: '2026-05-20T10:00:00Z', ...more });
+const finding = (title, more = {}) => ({ kind: 'bug', sure: true, resolved: false, title, ...more });
+const report = (n, at, ...findings) => ({ n, at, findings });
+const tests = (...reports) => ({ reports, unread: false });
+const found = (more) => bugsFound({ isPrivate: true, now, ...more });
+const titles = (period) => period.list.map((x) => x.title);
+
+test('a bug report of the app counts on the day it was made, unless it was rejected or is no bug', () => {
+  const got = found({
+    cards: [{ id: '2', number: 2 }],
+    issues: [
+      issue(1),
+      issue(2, ['feedback', 'kind:bug', 'status:ticket'], { createdAt: '2026-05-02T10:00:00Z' }),
+      issue(3, ['feedback', 'kind:bug', 'status:rejected']),
+      issue(4, ['feedback', 'kind:bug'], { state: 'CLOSED', stateReason: 'NOT_PLANNED' }),
+      issue(5, ['feedback']),
+      issue(6, ['idea', 'kind:bug']),
+      issue(7, ['kind:bug']),
+      issue(8, ['feedback', 'kind:bug'], { createdAt: '2026-04-01T10:00:00Z' }),
+    ],
+  });
+  assert.deepEqual(got.last.list, [{ from: 'app', at: Date.parse('2026-05-20T10:00:00Z'), title: 'Report 1', number: 1, url: 'https://example.test/1', card: null, report: null }]);
+  assert.deepEqual(got.before.list.map((x) => [x.number, x.card]), [[2, '2']]);
+  assert.deepEqual([got.state, got.app, got.tester], ['counted', 'yes', false]);
+});
+
+test('a bug of the tester counts when the tester was sure or you picked it, not when you dropped it or it is no bug', () => {
+  const got = found({
+    tests: tests(report(1, '2026-05-20T10:00:00Z', finding('Sure'), finding('Unsure', { sure: false }), finding('Picked', { sure: false }), finding('Dropped'), finding('Solved', { resolved: true }), finding('Better', { kind: 'improvement' }), finding('Ticketed'))),
+    saved: [{ report: 1, title: 'Picked', status: 'asked' }, { report: 1, title: ' Dropped ', status: 'dropped' }, { report: 1, title: 'Ticketed', status: 'posted', issue: 9, url: 'https://github.com/o/r/issues/9' }],
+    cards: [{ id: '9', number: 9 }],
+  });
+  assert.deepEqual(titles(got.last), ['Sure', 'Picked', 'Solved', 'Ticketed']);
+  assert.deepEqual(got.last.list[3], { from: 'tester', at: Date.parse('2026-05-20T10:00:00Z'), title: 'Ticketed', number: 9, url: 'https://github.com/o/r/issues/9', card: '9', report: 1 });
+});
+
+test('the same finding in two reports counts once, on the first day, and dropping it anywhere drops it', () => {
+  const two = tests(report(2, '2026-05-20T10:00:00Z', finding('Again'), finding('Later sure'), finding('Gone')), report(1, '2026-05-02T10:00:00Z', finding('Again'), finding('Later sure', { sure: false }), finding('Gone')));
+  const got = found({ tests: two, saved: [{ report: 2, title: 'Gone', status: 'dropped' }] });
+  assert.deepEqual([titles(got.last), titles(got.before)], [[], ['Again', 'Later sure']]);
+  assert.equal(got.before.list[0].report, 1);
+  // Dropped in the first report and picked from the second: you picked it after all.
+  assert.deepEqual(titles(found({ tests: two, saved: [{ report: 1, title: 'Gone', status: 'dropped' }, { report: 2, title: 'Gone', status: 'posted', issue: 4, url: 'javascript:alert(1)' }] }).before), ['Again', 'Later sure', 'Gone']);
+  assert.equal(found({ tests: two, saved: [{ report: 2, title: 'Gone', status: 'posted', issue: 4, url: 'javascript:alert(1)' }] }).before.list[2].url, null);
+  // Without a title two findings can't be told to be the same.
+  assert.equal(found({ tests: tests(report(1, '2026-05-20T10:00:00Z', finding(null), finding(null))) }).last.list.length, 2);
+});
+
+test('a public repository gives no title and no number of its reports from the app', () => {
+  for (const isPrivate of [false, null, undefined, 'true']) {
+    const got = found({ isPrivate, issues: [issue(1)], tests: tests(report(1, '2026-05-20T10:00:00Z', finding('From the tester'))) });
+    assert.deepEqual(got.last.list.map((x) => x.from), ['tester'], String(isPrivate));
+    assert.doesNotMatch(JSON.stringify(got), /Report 1|example\.test/);
+  }
+  assert.equal(found({ isPrivate: false, issues: [issue(1)] }).app, 'public');
+});
+
+test('no tester and no bug reports is "not measured", one of the two with nothing found is "counted"', () => {
+  assert.equal(found({}).state, 'not-measured');
+  assert.equal(found({ isPrivate: false }).state, 'not-measured');
+  assert.equal(found({ hasRepo: false, isPrivate: null }).state, 'not-measured');
+  assert.equal(found({ tester: true }).state, 'counted');
+  const app = found({ issues: [issue(1, ['feedback'])] });
+  assert.deepEqual([app.state, app.app, app.last.list], ['counted', 'yes', []]);
+  // GitHub not read: it can't be told whether reports come in.
+  assert.deepEqual([found({ isPrivate: null }).state, found({ isPrivate: null }).app], ['unknown', 'unknown']);
+  const tester = found({ isPrivate: null, tester: true });
+  assert.deepEqual([tester.state, tester.last.atLeast], ['counted', true]);
+});
+
+test('nothing tested, a report that can’t be read and a dropped file that can’t be read stay apart', () => {
+  const none = found({ tester: true, tests: tests(report(1, '2026-05-20T10:00:00Z')) });
+  assert.deepEqual([none.last.testReports, none.before.testReports, none.last.atLeast, none.unreadReports, none.unreadDropped], [1, 0, false, false, false]);
+  const unread = found({ tests: { reports: [], unread: true } });
+  assert.deepEqual([unread.state, unread.unreadReports, unread.last.atLeast, unread.before.atLeast], ['counted', true, true, true]);
+  assert.equal(found({ tests: tests({ n: 1, at: '2026-05-20T10:00:00Z', findings: null }) }).unreadReports, true);
+  assert.equal(found({ tester: true, savedUnread: true }).unreadDropped, true);
+});
