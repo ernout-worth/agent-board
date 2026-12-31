@@ -1,10 +1,11 @@
-// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, addRequestIssue, sortIdea and ideaToTicket.
+// Talks to GitHub through the GitHub CLI. Everything here reads, except mergePr, decideFeedback, addIdea, addRequestIssue, addTestTicket, sortIdea and ideaToTicket.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
 import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
+import { checkTicketText } from './post-check.mjs';
 import { privateOnly } from './private-only.mjs';
 import { ADD_KINDS, cleanIdea, cleanKind, ideaBlocks, ideaTicketBlocks, ideaTitle, partLine, ticketTitle } from './ideas.mjs';
 import { requestBlocks, requestBody, requestTitle } from './request-issue.mjs';
@@ -219,6 +220,25 @@ export function requestArgs({ repo, isPrivate, request }) {
 
 /** Writes the issue of a request to GitHub as the project's account, and gives { number, title, url }. */
 export const addRequestIssue = async ({ repo, account }, { isPrivate, request }) => makeIssue(account, requestArgs({ repo, isPrivate, request }));
+
+/**
+ * The gh calls for the ticket of a point from a test (AB-72): for a bug the label `bug` (made when the repository has none),
+ * then the issue. The repository is the project's own and nothing else, also a public one: the user clicked "Make ticket".
+ * Refuses itself, whoever calls it, what `checkTicketText` refuses.
+ */
+export function testTicketArgs({ project, projects, text, kind }) {
+  const { refused, title, body } = checkTicketText(text, project, projects);
+  if (refused.length) throw new Error(refused.join('\n'));
+  if (!project.repo) throw new Error('This project has no repository on GitHub.');
+  const bug = kind === 'bug';
+  return {
+    ...(bug && { label: ['label', 'create', 'bug', '--repo', project.repo, '--description', 'A bug found by the tester'] }),
+    issue: ['issue', 'create', '--repo', project.repo, '--title', title, '--body', body, ...(bug ? ['--label', 'bug'] : [])],
+  };
+}
+
+/** Writes that issue to GitHub as the project's account, and gives { number, title, url }. */
+export const addTestTicket = async (project, added) => makeIssue(project.account, testTicketArgs({ project, ...added }));
 
 /**
  * The gh calls for an idea that becomes a ticket: the label `status:ticket` (made when the repository has none),

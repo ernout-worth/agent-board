@@ -22,7 +22,7 @@ const HEADS = {
   // Input of a project whose repository is not known to be private: only what is on this computer.
   feedbackLocal: {
     title: 'Input',
-    text: () => 'What the tester is sure is a bug. No report or idea from GitHub is shown here and nothing goes there, because the repository is not known to be private.',
+    text: (name, d) => `What the tester is sure is a bug. No report or idea from GitHub is shown here, because the repository is not known to be private. ${d.repo ? 'Of a bug, nothing goes there until you click “Make ticket”.' : 'Nothing goes there.'}`,
     source: 'Source: the tester’s reports on this computer.',
   },
   adr: {
@@ -63,5 +63,5 @@ export function screenHeadHtml(screen, d) {
   const { title, text, source } = HEADS[screen];
   // A map with pieces comes from the folder too.
   const from = screen === 'specs' && d.map?.folder ? source.replace('docs/map.md', 'docs/map.md and docs/map/') : source;
-  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name))}</p>${from ? `<p class="muted">${esc(from)}</p>` : ''}</header>`;
+  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name), d)}</p>${from ? `<p class="muted">${esc(from)}</p>` : ''}</header>`;
 }

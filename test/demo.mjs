@@ -5,6 +5,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { fixRequest, reviewAnswerRequest } from '../src/actions.mjs';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
+import { ticketsOfPoints } from '../src/test-points.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
@@ -298,6 +299,9 @@ const testReports = ({ walked, third }) => [
     kind: 'bug', sure: true, status: 'open', title: 'The reason for a return is lost', plain: 'What a customer types as the reason does not stand on the order afterwards.', why: 'The shop cannot see why something came back.',
     source: 'The brief: the shop sees why an order was returned.', steps: ['Start the shop with the invented data.', 'Open an order and ask to return it.', 'Type a reason and send it.', 'Open the order again.'],
     expected: 'The reason stands on the order.', seen: 'The order says only that it is returned.', width: 390, evidence: { error: 'The request leaves without the field "reason".' },
+  }, {
+    kind: 'bug', sure: true, status: 'open', title: 'The return button stays after sending', plain: 'After a return is sent, the button to return the order is still there.', why: 'A customer may send the same return twice.',
+    source: 'The brief: an order is returned once.', steps: ['Start the shop with the invented data.', 'Return an order.', 'Open the order again.'], expected: 'The button is gone.', seen: 'The button is still there.', width: 390,
   }] },
   // A branch that was tested and never merged: its code is in no build.
   { n: 3, brief: null, asked: 'Try the new search on its branch.', createdAt: hours(48), commit: sha('d'), model: 'Sonnet', browser: 'Chrome', summary: 'Searching works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 190, failed: 0 }], checked: ['A search finds a product by name.'], findings: [] },
@@ -664,8 +668,14 @@ function plannerProject() {
   };
 }
 
+/** At the start one point has its ticket and one is with the lead (AB-72). */
+const demoPoints = () => [
+  { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
+  { report: 1, title: 'The return button stays after sending', kind: 'bug', status: 'asked', at: hours(1) },
+];
+
 export function demoProject() {
-  const droppedPoints = new Map();
+  const droppedPoints = new Map([[SHOP.id, demoPoints()]]);
   const started = Date.now();
   const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
   const quiet = quietProject();
@@ -777,11 +787,11 @@ export function demoProject() {
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     // The other projects of the demo have no report.
     tests: () => ({ next: 4, reports: testReports(shop().tested).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), problems: [] }),
-    // The points from a test that were dropped, per project: in memory, gone after a restart.
+    // What was done with a point from a test, per project: in memory, gone after a restart.
     testPoints: (id) => droppedPoints.get(id) ?? [],
-    dropPoint: (id, record) => droppedPoints.set(id, [...(droppedPoints.get(id) ?? []), record]),
+    savePoint: (id, record) => droppedPoints.set(id, [...(droppedPoints.get(id) ?? []), record]),
     // Which ticket was made for a point, and what GitHub would say about two commits.
-    links: () => [{ report: 2, title: 'A holiday on a Monday can still be picked', issue: 178 }],
+    links: () => ticketsOfPoints(droppedPoints.get(SHOP.id)),
     compare: (from, to) => shop().compare(from, to),
     testShot: (id, n, name) => (id === SHOP.id && n === 2 && name === 'day-picker.png' ? demoShot() : null),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),

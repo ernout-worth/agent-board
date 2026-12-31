@@ -41,13 +41,15 @@ function split(tickets, own, cut) {
 
 /**
  * The sure bugs of a report. `bugs`: those whose ticket is still open, by name. `found`: how many have no ticket the board
- * knows, so that none drops out of sight. A closed ticket is done and is in neither.
+ * knows, so that none drops out of sight. A closed ticket is done and is in neither, and so is a bug the report calls
+ * solved or the user dropped (`dropped`: [{ report, title }]).
  * `links` ties a point to its ticket: [{ report, title, issue }].
  */
-function sureBugs(report, links, ticketOf) {
+function sureBugs(report, links, ticketOf, dropped) {
   const bugs = [];
   let found = 0;
-  for (const f of (report.findings ?? []).filter((x) => x.kind === 'bug' && x.sure)) {
+  const open = (x) => !x.resolved && !dropped.some((d) => d.report === report.n && d.title.trim() === x.title?.trim());
+  for (const f of (report.findings ?? []).filter((x) => x.kind === 'bug' && x.sure && open(x))) {
     const ticket = ticketOf(links.find((l) => l.report === report.n && l.title === f.title)?.issue);
     if (!ticket) found++;
     else if (ticket.card) bugs.push({ number: ticket.card.number, id: ticket.card.id, key: ticket.card.key, name: ticket.card.name });
@@ -65,7 +67,7 @@ const ownTickets = (row) => (row.status === 'behind' ? null : numbersOf(row));
  * `tested`, `total`, `bugs`, `found`, `noPoints` (they cannot be read) and `unread` (some report cannot). 'later': no report. 'unknown' with `asking`: the comparison is not there yet.
  * `tested` and `earlier` are numbers only when everything they count was read.
  */
-export function testedOf(build, reports, { compare, at, ticketOf = () => null, links = [], unread = false }) {
+export function testedOf(build, reports, { compare, at, ticketOf = () => null, links = [], dropped = [], unread = false }) {
   let unplaced = unread || reports.length > REPORTS;
   for (const [i, report] of reports.slice(0, REPORTS).entries()) {
     if (!report.commit) {
@@ -92,7 +94,7 @@ export function testedOf(build, reports, { compare, at, ticketOf = () => null, l
       more,
       tested: more || build.cut || !build.tickets ? null : build.tickets.filter((n) => !later.has(n)).length,
       total: build.tickets?.length ?? null,
-      ...sureBugs(report, links, ticketOf),
+      ...sureBugs(report, links, ticketOf, dropped),
       // What the board could not read may change what this says.
       noPoints: !report.findings,
       unread,
@@ -124,7 +126,7 @@ const numbersOf = (row) => (row.withLines ? [...row.withLines, ...row.withoutLin
  * or without the document about them, nothing is said about a build. When the releases could not be read, Tests gets
  * `buildsUnread`, so that it can say so.
  */
-export function joinTested({ releases, tests, compare, cards, prs, issues, links = [] }) {
+export function joinTested({ releases, tests, compare, cards, prs, issues, links = [], dropped = [] }) {
   if (!releases?.environments?.some((e) => e.path)) {
     return { releases, tests: releases?.error && !releases.environments?.length ? { ...tests, buildsUnread: true } : tests };
   }
@@ -137,7 +139,7 @@ export function joinTested({ releases, tests, compare, cards, prs, issues, links
     const card = cards.find((c) => c.number === number);
     return card ? { card } : null;
   };
-  const deps = { compare, at, ticketOf, links, unread: tests.unread };
+  const deps = { compare, at, ticketOf, links, dropped, unread: tests.unread };
   return {
     releases: {
       ...releases,

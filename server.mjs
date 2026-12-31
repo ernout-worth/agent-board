@@ -50,7 +50,7 @@ import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from 
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
 import { saveNext } from './src/store.mjs';
-import { dropRecord, markPoints, readTestPoints, testPoints, withPoints } from './src/test-points.mjs';
+import { askRecord, dropRecord, markPoints, readTestPoints, testPoints, withPoints } from './src/test-points.mjs';
 import { readTests, testShot, testsOfPage } from './src/test-reports.mjs';
 import { compareStore, joinTested } from './src/tested.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects, setRole, turnRole } from './src/setup.mjs';
@@ -298,7 +298,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // The same when only the releases document could not be read.
   const builds = releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withAddresses(withTickets(releases, { cards: board.cards, epics: board.epics, prs }), project.addresses);
   // And what of it was tested, through the commit (AB-165).
-  const tested = joinTested({ releases: builds, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links });
+  const tested = joinTested({ releases: builds, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
   notices.push(...fromTests.problems);
@@ -682,27 +682,29 @@ async function act(project, number, action, body) {
 
 const dropping = new Set();
 
-/** "Drop" on a point from a test: saved on this computer, nothing is asked of or sent to GitHub. The point is checked on the reports as they are now. */
-async function dropPoint(project, report, body) {
+/** "Drop" or "Make ticket" on a point from a test: saved on this computer, nothing is asked of or sent to GitHub. The point is checked on the reports as they are now. */
+async function savePoint(project, report, body, action) {
+  if (action === 'ticket' && !project.repo) throw new Refused('This project has no repository on GitHub.');
   const invented = demo && (project.id === demo.project.id ? demo : demo.other(project.id));
   const dir = join(here, 'data', project.id, 'test-points');
-  if (dropping.has(project.id)) throw new Refused('Your other point is still being dropped. Try again in a moment.');
+  if (dropping.has(project.id)) throw new Refused('Your other point is still being saved. Try again in a moment.');
   dropping.add(project.id);
   try {
     const tests = invented ? (project.id === demo.project.id ? demo.tests() : invented.local().tests) : await readTests(join(here, 'data', project.id, 'tests'));
     const saved = invented ? demo.testPoints(project.id) : (await readTestPoints(dir)).saved;
     let record;
     try {
-      record = dropRecord({ reports: testsOfPage({ project, tests }).reports, saved, report, title: body.title, reason: body.reason });
+      record = (action === 'ticket' ? askRecord : dropRecord)({ reports: testsOfPage({ project, tests }).reports, saved, report, title: body.title, reason: body.reason });
     } catch (e) {
       throw new Refused(e.message);
     }
-    if (invented) demo.dropPoint(project.id, record);
+    if (invented) demo.savePoint(project.id, record);
     else {
       await mkdir(dir, { recursive: true });
       await saveNext(dir, 1, record);
     }
-    return { message: invented ? 'Dropped. The demo keeps nothing: after a restart it is back.' : 'Dropped. Tests says so.' };
+    const [done, more] = action === 'ticket' ? ['The lead is writing the ticket.', ''] : ['Dropped.', ' Tests says so.'];
+    return { message: invented ? `${done} The demo keeps nothing: after a restart it is back.` : `${done}${more}` };
   } finally {
     dropping.delete(project.id);
   }
@@ -1082,7 +1084,7 @@ const server = createServer(async (req, res) => {
       const switcher = sw && projects.find((p) => p.id === sw[1]);
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
-      const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/drop$/.exec(path);
+      const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket)$/.exec(path);
       const dropper = tp && projects.find((p) => p.id === tp[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
@@ -1093,7 +1095,7 @@ const server = createServer(async (req, res) => {
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
-        if (dropper) return send(res, 200, await dropPoint(dropper, Number(tp[2]), await readBody(req)));
+        if (dropper) return send(res, 200, await savePoint(dropper, Number(tp[2]), await readBody(req), tp[3]));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));
         if (typer && idea[3]) return send(res, 200, await ideaTicket(typer, Number(idea[2])));
