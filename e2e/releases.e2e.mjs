@@ -62,7 +62,11 @@ test('the environment and the filter Part change the rows, and the keyboard stay
 test('from a build to its test report and back, with what you asked for open and in view', async ({ page }) => {
   await page.goto('/#/demo/releases');
   const card = page.locator('section.env').first();
-  await card.getByRole('link', { name: /^test of / }).click();
+  // What was merged after the test, and the sure bug whose ticket is open, by name.
+  await expect(card.locator('.tested')).toContainText('Partly in tested code');
+  await expect(card.locator('.tested')).toContainText('DEMO-170');
+  await expect(card.locator('.tested')).toContainText('DEMO-178');
+  await card.getByRole('link', { name: /^test of / }).press('Enter');
   await expect(page.locator('p[id^="report-"]:focus')).toBeInViewport();
   const builds = page.locator('.in-build li').filter({ hasText: 'proefdraai' });
   await builds.getByRole('link', { name: 'Open the build on Releases' }).press('Enter');

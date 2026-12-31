@@ -51,7 +51,8 @@ test('the newest report whose commit is in the build is the one that counts, not
 
 test('a sure bug of the test is named on the build while its ticket is open; a closed ticket names and counts nothing', () => {
   const found = [{ kind: 'bug', sure: true, title: 'Invented bug' }, { kind: 'bug', sure: false, title: 'Invented doubt' }, { kind: 'bug', sure: true, title: 'Invented old bug' }];
-  const links = [{ report: 1, title: 'Invented bug', issue: 9 }, { report: 1, title: 'Invented doubt', issue: 3 }, { report: 1, title: 'Invented old bug', issue: 10 }, { report: 2, title: 'Invented bug', issue: 5 }];
+  // The link of another report comes first: a point is tied to its ticket by report and title together.
+  const links = [{ report: 2, title: 'Invented bug', issue: 3 }, { report: 1, title: 'Invented bug', issue: 9 }, { report: 1, title: 'Invented doubt', issue: 3 }, { report: 1, title: 'Invented old bug', issue: 10 }];
   const rel = { environments: [{ name: 'sandbox', path: 'deploy/x', rows: [{ kind: 'build', built: build('e').built, commit: sha('e'), withLines: [], withoutLines: [] }] }] };
   const issues = [{ number: 9, state: 'OPEN' }, { number: 10, state: 'CLOSED' }, { number: 3, state: 'OPEN' }];
   const joined = joinTested({ releases: rel, tests: { reports: [report(1, 'e', { findings: found })] }, compare, cards, prs, issues, links });
@@ -100,12 +101,33 @@ test('a build says what of its test could not be read', () => {
   assert.match(out(testedOf(build('c'), [report(1, 'c', { findings: null })], deps)), /The points of that test cannot be read/);
   assert.match(out(testedOf(build('c'), [report(1, 'c')], { ...deps, unread: true })), /there may be a newer test/);
   assert.doesNotMatch(out(testedOf(build('c'), [report(1, 'c')], deps)), /cannot be read|could not be read/);
+  // The same through the join, which hands on what could not be read and which tickets the build has.
+  const row = { kind: 'build', built: build('e').built, commit: sha('e'), withLines: [{ epic: null, tickets: [card(3)] }], withoutLines: [{ epic: null, tickets: [card(5)] }] };
+  const joined = joinTested({ releases: { environments: [{ name: 'sandbox', path: 'deploy/x', rows: [row] }] }, tests: { reports: [report(1, 'd')], unread: true }, compare, cards, prs, issues: [] });
+  const got = joined.releases.environments[0].rows[0].tested;
+  assert.deepEqual([got.unread, got.tested, got.total], [true, 1, 2]);
+  // What was merged beyond tickets by name is said too, and so is why a build is not known.
+  assert.match(out(testedOf(build('d'), [report(1, 'c')], deps)), /1 change without a ticket was merged after that test\./);
+  assert.match(out(testedOf(build('e'), [report(1, 'd')], { at, compare: () => ({ status: 'ahead', shas: [], total: 2000 }) })), /More was merged after that test than the board read\./);
+  assert.match(out({ state: 'unknown', asking: true }), /Not known[^]*still comparing/);
+  assert.match(out({ state: 'unknown' }), /Not known[^]*could not tell/);
 });
 
 test('the next few comparisons are asked together with the first', () => {
   const asked = [];
   testedOf(build('e'), Array.from({ length: 6 }, (_, i) => report(i + 1, 'abcdef'[i])), { at, compare: (from) => void asked.push(from[0]) });
   assert.deepEqual(asked, ['a', 'b', 'c', 'd']);
+});
+
+test('a build that could not be compared reads "Not known" on Tests, also on the line of an older report', () => {
+  const rel = { environments: [{ name: 'sandbox', path: 'deploy/x', rows: [{ kind: 'build', at: '2027-03-09T10:00:00Z', commit: sha('e'), built: build('e').built }] }] };
+  const shown = (gave) => {
+    const reports = [report(2, 'd'), report(1, 'd')].map((r) => ({ ...r, builds: buildsOf(r, rel, { at, compare: () => gave }) }));
+    return testsHtml({ ...d, releases: {}, tests: { reports, unread: false, repo: true, there: false } }, ui);
+  };
+  assert.match(shown(null), /In a build\?<\/h3>[^]*Not known[^]*could not compare the tested code[^]*<summary id="report-1">[^]*Build not known/);
+  assert.match(shown(undefined), /The board is still comparing\./);
+  assert.match(shown({ status: 'behind', shas: [], total: 0 }), /Not in the latest build[^]*<summary id="report-1">[^]*In no latest build/);
 });
 
 test('an environment whose older commits were not read has no build seen, which is not "no build yet"', () => {
