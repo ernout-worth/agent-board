@@ -208,7 +208,7 @@ test('a point shows its kind in words, "From a test" and Drop, without stars; an
 
 test('Input of a repository that is not private has no "Add" and says where its points come from', () => {
   const html = page(withPoints(null, points(), true));
-  assert.doesNotMatch(html, /data-in-add|data-star|Make ticket|label feedback or idea/);
+  assert.doesNotMatch(html, /data-in-add|data-star|Make ticket|label feedback or idea|in-done|in-rejected/);
   assert.match(html, /Source: the tester’s reports on this computer\./);
   assert.match(page(withPoints(null, [], true)), /No point from a test is waiting\./);
 });
@@ -284,4 +284,47 @@ test('the route of Drop refuses what is not on Input, another host name and anot
   const elsewhere = await new Promise((resolve, reject) => request(url, { method: 'POST', headers: { host: 'example.test', origin: b.base, 'content-type': 'application/json' } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end(body));
   assert.equal(elsewhere, 403);
   await assert.rejects(readdir(join(b.dir, 'data', 'p', 'test-points')), /ENOENT/);
+});
+
+/** Just enough of the page to send a click on Drop: the listeners of the tab, and what it sends. */
+async function inputPage(input) {
+  const elements = new Map();
+  const element = (id) => elements.get(id) ?? elements.set(id, {
+    id, on: {}, value: '', textContent: '', innerHTML: '', open: false, dataset: {}, focus() {}, setSelectionRange() {}, dispatchEvent() {},
+    addEventListener(type, f) { (this.on[type] ??= []).push(f); }, classList: { toggle() {} }, querySelector: () => null, querySelectorAll: () => [],
+  }).get(id);
+  globalThis.document = { getElementById: element };
+  globalThis.addEventListener = () => {};
+  globalThis.location = { hash: '#/shop/feedback' };
+  const { hooks, state } = await import('../public/shared.js');
+  const { drawFeedback } = await import('../public/feedback-tab.js');
+  Object.assign(hooks, { render() {}, load: async () => {} });
+  state.data = { id: 'shop', name: 'Shop', feedback: input, columns: [] };
+  const fire = (type, target) => Promise.all(element('view').on[type].map((f) => f({ target: { id: '', dataset: {}, closest: () => null, ...target }, preventDefault() {} })));
+  return { draw: () => drawFeedback(state.data, R), fire };
+}
+
+test('Drop opens its form, Cancel closes it, and "Drop it" sends the report, the title and the reason', async (t) => {
+  const input = withPoints(null, points(), true);
+  const [first] = input.items;
+  const p = await inputPage(input);
+  const click = (fb) => p.fire('click', { closest: (s) => (s === '[data-fb]' ? { dataset: { fb, n: first.id } } : null) });
+  await click('drop');
+  assert.match(p.draw(), new RegExp(`data-drop-form="${first.id}"`));
+  await click('keep');
+  assert.doesNotMatch(p.draw(), /data-drop-form/);
+  await click('drop');
+  const sent = [];
+  const was = globalThis.fetch;
+  t.after(() => { globalThis.fetch = was; });
+  const form = { dataset: { dropForm: first.id }, elements: { reason: { value: 'Meant so' } } };
+  const submit = () => p.fire('submit', { closest: (s) => (s === '[data-drop-form]' ? form : null) });
+  globalThis.fetch = async (url, options) => (sent.push([url, JSON.parse(options.body)]), { ok: false, text: async () => 'This point is not on Input. Read the page again.' });
+  await submit();
+  assert.deepEqual(sent, [['/api/projects/shop/tests/2/drop', { title: 'The voucher is not taken off', reason: 'Meant so' }]]);
+  assert.match(p.draw(), /data-drop-form[\s\S]*value="Meant so"[\s\S]*This point is not on Input\./, 'a click that fails says so, and keeps what you typed');
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ message: 'Dropped.' }) });
+  await submit();
+  assert.match(p.draw(), /Dropped “The voucher is not taken off”\. Tests says so\./);
+  assert.doesNotMatch(p.draw(), /data-drop-form/);
 });

@@ -126,8 +126,9 @@ function backTo(n, was) {
   const key = String(n);
   const at = was?.rows.indexOf(key);
   const next = now.includes(key) ? key : was && [...was.rows.slice(at + 1), ...was.rows.slice(0, at).reverse()].find((x) => now.includes(x));
-  // Without "Add", as where nothing goes to GitHub, the filter that shows everything takes the keyboard.
-  ($('view').querySelector(`#input-row-${next ?? n}`) ?? $('view').querySelector('#input-add') ?? $('view').querySelector('#input-kind-all'))?.focus();
+  // Without "Add", as where nothing goes to GitHub, the line about the empty list or the first filter takes the keyboard.
+  const view = $('view');
+  (view.querySelector(`#input-row-${next ?? n}`) ?? view.querySelector('#input-add') ?? view.querySelector('#input-none') ?? view.querySelector('#input-kind-all'))?.focus();
 }
 
 /** Accept, reject, make a ticket of, or give stars to report `n`. The server checks everything again on fresh GitHub data. */
