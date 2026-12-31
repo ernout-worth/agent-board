@@ -276,9 +276,9 @@ function demoShot() {
 }
 
 /** Two invented test reports of the shop, newest first. */
-const testReports = () => [
+const testReports = ({ walked, third }) => [
   {
-    n: 2, brief: null, asked: 'Walk through ordering with a delivery day.', createdAt: hours(70), commit: sha('b'), model: 'Sonnet', browser: 'Chrome',
+    n: 2, brief: null, asked: 'Walk through ordering with a delivery day.', createdAt: hours(5), commit: walked, model: 'Sonnet', browser: 'Chrome',
     summary: 'Ordering with a delivery day works. One day is offered that should not be: a holiday that falls on a Monday.',
     note: 'Paying: the test page of the payment service was not there, so the tester stopped at the button “Pay”.',
     runs: [{ command: 'npm test', passed: 212, failed: 0 }, { command: 'npm run e2e', passed: 9, failed: 1 }],
@@ -294,7 +294,9 @@ const testReports = () => [
       },
     ],
   },
-  { n: 1, brief: 'returns', asked: null, createdAt: hours(240), commit: sha('c'), model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [] },
+  { n: 1, brief: 'returns', asked: null, createdAt: hours(29), commit: third, model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [] },
+  // A branch that was tested and never merged: its code is in no build.
+  { n: 3, brief: null, asked: 'Try the new search on its branch.', createdAt: hours(48), commit: sha('d'), model: 'Sonnet', browser: 'Chrome', summary: 'Searching works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 190, failed: 0 }], checked: ['A search finds a product by name.'], findings: [] },
 ];
 
 const TESTING_DOC = '# Testing\n\nThe tester walks through the shop on this computer, with invented data.\n\n## Start\n`npm run start:demo` opens the shop on a port of its own.\n\n## Screens\nThe shop and the cart, at 1280 and 390 wide.\n\n## Never\nNo real data and no production.\n';
@@ -593,6 +595,7 @@ function plannerProject() {
 
 export function demoProject() {
   const started = Date.now();
+  const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
   const quiet = quietProject();
   const broken = brokenProject();
   const library = libraryProject();
@@ -700,7 +703,10 @@ export function demoProject() {
     },
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     // The other projects of the demo have no report.
-    tests: () => ({ next: 3, reports: testReports(), problems: [] }),
+    tests: () => ({ next: 4, reports: testReports(shop().tested).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), problems: [] }),
+    // Which ticket was made for a point, and what GitHub would say about two commits.
+    links: () => [{ report: 2, title: 'A holiday on a Monday can still be picked', issue: 178 }],
+    compare: (from, to) => shop().compare(from, to),
     testShot: (id, n, name) => (id === SHOP.id && n === 2 && name === 'day-picker.png' ? demoShot() : null),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
@@ -757,6 +763,12 @@ export function demoProject() {
         ? { labels: [...i.labels, 'status:accepted'] }
         : { labels: [...i.labels.filter((l) => !l.startsWith('status:')), 'status:rejected'], state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: new Date().toISOString(), reason };
     },
+    // What the board saw change (AB-154). Invented, and nothing is written. In the other projects of the demo nothing did.
+    changes: (id) => (id !== 'demo' ? { since: daysBefore(60), docs: {}, decisions: {} } : {
+      since: daysBefore(60),
+      docs: { 'docs/adr/0006-one-mail-service.md': { kind: 'new', at: daysBefore(6) }, 'docs/adr/0004-password-sign-in.md': { kind: 'changed', at: daysBefore(3) }, 'docs/design/buttons.md': { kind: 'changed', at: daysBefore(9) } },
+      decisions: { '0004': { kind: 'changed', at: daysBefore(3) } },
+    }),
     github: () => afterMerges({
       main: main(),
       readme: { path: 'README.md', url: `https://github.com/${REPO}/blob/main/README.md`, body: '# Demo shop\n\nAn invented web shop, to show how the board works.\n\n| Part | What it does |\n|---|---|\n| `web` | The shop itself |\n| `api` | Orders and accounts, see [the docs](docs/api.md) |\n\n## The story\n\nSam orders two loaves on Friday evening. On Saturday morning the box is at the door, with a note that says what is in it.\n' },

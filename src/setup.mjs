@@ -222,12 +222,12 @@ export function saveProjects(file, change) {
  * about that role. So a role that was turned off is "Not needed" and not something missing. `isPrivate` is what GitHub
  * said just now about `project.repo`; a project that meanwhile has another repository does not count as private.
  */
-export async function turnRole({ root, project, role, state, settings, isPrivate }) {
+export async function turnRole({ root, project, role, state, settings, isPrivate, moment = null }) {
   await saveProjects(join(root, 'config.json'), (list) => {
     if (!list.some((p) => p.id === project.id)) throw new Error(`${project.name} is not on the board any more.`);
     return list.map((p) => (p.id === project.id ? setRole(p, role, state, settings, p.repo === project.repo && isPrivate) : p));
   });
   if (!POINTS.some((p) => p.id === role)) return;
   const before = (await readSetupAnswers(root, project.id)).answers[role];
-  await saveSetupAnswer(root, project.id, role, state === 'on' ? 'yes' : 'no', before?.moment ?? null);
+  await saveSetupAnswer(root, project.id, role, state === 'on' ? 'yes' : 'no', before?.moment ?? moment);
 }

@@ -181,7 +181,7 @@ export async function readFiles({ repo, account }) {
   }
   if (releases?.error || releases?.incomplete) complete = false;
   // Null also when the question failed: `docsUnread` says that.
-  return { readme, map, mapUnread, docs, baselines, docsUnread, conventions: asked?.conventions ?? null, testingDoc: asked?.testingDoc ?? null, testing: asked?.testing ?? null, releases, releasesUnread, complete };
+  return { readme, map, mapUnread, docs, baselines, docsUnread, conventions: asked?.conventions ?? null, testingDoc: asked?.testingDoc ?? null, testing: asked?.testing ?? null, docsCommit: asked?.docsCommit ?? null, releases, releasesUnread, complete };
 }
 
 export async function readGitHub({ repo, account }) {
@@ -189,6 +189,12 @@ export async function readGitHub({ repo, account }) {
   const [{ issues, prs, isPrivate, main }, { complete, ...files }] = await Promise.all([readRepo(repo, account), readFiles({ repo, account })]);
   return { issues, prs, isPrivate, main, ...files, external: await readExternal(externalRefs(issues, repo), account) };
 }
+
+/**
+ * Which ticket was made for a point of a test report: [{ report, title, issue }]. Nothing makes such a ticket yet; AB-72
+ * reads them here. Until then a sure bug is only counted (AB-165).
+ */
+const testTickets = () => [];
 
 /** `projects` are all projects of the board: a chat belongs to one of them, so its folder must be weighed against the others'. */
 export async function readLocal(project, root, projects = [project]) {
@@ -206,7 +212,7 @@ export async function readLocal(project, root, projects = [project]) {
   const files = [...review.notices, ...review.noteNotices, ...choices.unread, ...Object.values(unread).flat(), ...tests.problems, ...outcomes, ...waitNotices];
   // What the architect can do something with: a report or an outcomes file.
   const architectUnread = [...review.notices, ...outcomes];
-  return { ...sessions, designsFact: await designsFact(project, root, found), tests, designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
+  return { ...sessions, designsFact: await designsFact(project, root, found), tests, links: testTickets(), designs: withDesigner(found.designs, briefs, sessions.sessions), reports: review.reports, security: review.security, notes: review.notes, fromReviewer: review.fromReviewer, fromSpecialist: review.fromSpecialist, unreadableSecurity: review.unreadableSecurity, unreadReports: review.unreadableReviews, problems: [], unread: [...files, ...found.notices], architectUnread, notices: [...files, ...found.notices, ...runsUnread], testRuns, waits, waitsUnread: waitNotices.length > 0, briefs, fixes, answers, approvals, plans, mapDraft, requests, reviewAnswers, choices: choices.choices };
 }
 
 /**

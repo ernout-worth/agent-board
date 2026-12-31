@@ -68,6 +68,10 @@ export function demoReleasesData({ repo, hours, issue, pull }) {
       if (n % 11 === 0) commit();
     }
   }
+  // Where the invented tester walked through the shop: DEMO-170 and the fourth build come after it.
+  const walked = history.at(-1).sha;
+  // The ticket made for the sure bug of that test, still open.
+  issues.push(issue(178, 'DEMO-178 · Offer no delivery on a Monday that is a holiday', { body: '**Depends on:** #1\n**Part:** Checkout\n' }));
   ticket(170, 'Switch the shop banner off', { lines: '- Open the shop page: the banner is gone.\n- Open it on a small phone: the same.' });
   merged(58, 'DEMO-170 · Turn the shop banner off', { at: 7, closes: [170] });
   const b4 = commit();
@@ -131,11 +135,13 @@ export function demoReleasesData({ repo, hours, issue, pull }) {
   const index = (short) => history.findIndex((c) => c.sha.startsWith(short.toLowerCase()));
   const compare = (from, to) => {
     const [a, b] = [index(from), index(to)];
-    if (a < 0 || b < 0) return null;
+    if (b < 0) return null;
+    // A commit that is not on the default branch.
+    if (a < 0) return { status: 'diverged', shas: [], total: 0 };
     if (a === b) return { status: 'identical', shas: [], total: 0 };
     return b > a ? { status: 'ahead', shas: history.slice(a + 1, b + 1).map((c) => c.sha), total: b - a } : { status: 'behind', shas: [], total: 0 };
   };
   const got = new Map();
   for (let need = comparesNeeded(rel, got); need.length; need = comparesNeeded(rel, got)) for (const [from, to] of need) got.set(pairKey(from, to), compare(from, to));
-  return { releases: attachCompares(rel, got), issues, prs };
+  return { releases: attachCompares(rel, got), issues, prs, compare, tested: { walked, third: b3 } };
 }

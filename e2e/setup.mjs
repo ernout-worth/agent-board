@@ -50,8 +50,8 @@ function startServer(port, env) {
   });
 }
 
-/** Starts the demo of the tests: always a program of its own, so a run never uses a demo that someone else started. */
-export async function startDemo(env, { start = startServer, ask } = {}) {
+/** Starts the demo all tests through the screens share: always a program of its own, never one that someone else started. */
+export async function startSharedDemo(env, { start = startServer, ask } = {}) {
   const chosen = e2ePort(env);
   for (let again = 0; ; again++) {
     let port = chosen;
@@ -83,8 +83,11 @@ export async function checkChrome(launch) {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // Playwright gives a pipe as input, which closes when Playwright is gone, also when it was killed. Then this program
+  // ends, and with it the demo. Only the script does this: an importer keeps its own input.
+  await import(END_WITH_US);
   try {
-    const { port, server } = await startDemo(process.env);
+    const { port, server } = await startSharedDemo(process.env);
     server.on('exit', (code) => process.exit(code ?? 1));
     console.log(listening(port));
   } catch (e) {

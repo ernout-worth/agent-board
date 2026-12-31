@@ -2,7 +2,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { latestChecks, splitTitle } from './board.mjs';
-import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
+import { MAX_BYTES, baselinesQuery, CONVENTIONS_QUERY, conventionsText, DOC_TABS, DOCS_COMMIT_QUERY, docsCommitOf, docsQuery, readBaselines, readDocs as docsFrom } from './docs.mjs';
 import { FOLDER_QUERY, piecesOf, withPieces } from './map-files.mjs';
 import { COMPARE_MAX, askedEnvironments, attachCompares, comparesNeeded, pairKey, releasesDocOf, releasesDocQuery, releasesOf, releasesQuery } from './releases.mjs';
 import { privateOnly } from './private-only.mjs';
@@ -371,8 +371,8 @@ function testingOf(repository, repo) {
 /** The documents for the tabs ADR and Design system, the comparison with the baselines, the folder of the map and docs/conventions.md, in one question. Nothing found gives no tabs; no answer is thrown, so it is never read as "not there". */
 export async function readDocsAndFolder(repo, account) {
   const [owner, name] = repo.split('/');
-  const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY} ${TESTING_QUERY}`), { owner, name }, account);
-  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions), testingDoc: Boolean(repository.testdoc), testing: testingOf(repository, repo) };
+  const { repository } = await graphql(docsQuery(DOC_TABS, `${baselinesQuery()} ${FOLDER_QUERY} ${CONVENTIONS_QUERY} ${TESTING_QUERY} ${DOCS_COMMIT_QUERY}`), { owner, name }, account);
+  return { docs: docsFrom(repository, repo), baselines: readBaselines(repository, repo), mapFolder: repository.mapFolder, conventions: conventionsText(repository.conventions), testingDoc: Boolean(repository.testdoc), testing: testingOf(repository, repo), docsCommit: docsCommitOf(repository) };
 }
 
 export const readDocs = async (repo, account) => (await readDocsAndFolder(repo, account)).docs;
@@ -419,7 +419,7 @@ export function compareReader(ask, keep = 500) {
   };
 }
 
-const readCompare = compareReader(gh);
+export const readCompare = compareReader(gh);
 
 /**
  * The releases document and what was merged under the path of each of its environments, for the tab Releases, or null without the document.
