@@ -6,7 +6,7 @@ import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
 import { workHtml } from './report-view.js';
 import { ownTicketLineHtml } from './own-tickets.js';
-import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, checksWaitText, flagWordsHtml, keysText, laterOf, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, unsaidMarkHtml, verdictHtml, waitingOf, waitsLater } from './decision.js';
+import { advisedMarkHtml, autoFixText, briefTurnHtml, bundleOf, checksWaitText, flagWordsHtml, inSequence, keysText, laterOf, mergeOrderText, openMarksHtml, rowCountsText, securityWaitOf, unreadOf, unsaidMarkHtml, verdictHtml, waitingOf, waitsLater } from './decision.js';
 import { laterHtml, laterRowHtml } from './waiting.js';
 import { partFilterOf, partTagsHtml } from './parts.js';
 
@@ -48,6 +48,12 @@ function ownBit(card, r) {
 /** The other tickets of the card's bundle: those built in one pull request with it, or else those a plan names with it. */
 const matesOf = (card) => (card.together?.length ? card.together : card.plannedWith ?? []);
 
+/** Why it stands where it does: the order of the lead (AB-278). */
+const orderBit = (card) => {
+  const text = card.column === 'done' ? '' : mergeOrderText(card);
+  return text ? `<span class="muted holds-up merge-order">${esc(text)}</span>` : '';
+};
+
 /** `group` are the cards that stand with this one; `shared` says their pull request is told under the group. */
 function cardHtml(card, r, { group = [card], shared = false } = {}) {
   const agent = card.sessions[0];
@@ -71,7 +77,7 @@ function cardHtml(card, r, { group = [card], shared = false } = {}) {
     <a class="card${card.waitsOn.length ? ' is-waiting' : ''}${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}">
       <span class="ref">${esc(refOf(card))}${flagWordsHtml(card)}</span>
       <span class="name">${esc(card.name)}</span>
-      ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}
+      ${elsewhere.length ? `<span class="muted together">${together} ${esc(keysText(elsewhere))}</span>` : ''}${shared ? '' : orderBit(card)}
       ${tags ? `<span class="tags">${tags}</span>` : ''}
       <span class="foot"><span>${agent ? esc(modelName(agent.model)) : card.column === 'ready' || card.column === 'brief' ? '' : 'No own session'}</span><span>${esc(ago(card.movedAt))}</span></span>
     </a>${own}</li>`;
@@ -108,7 +114,7 @@ function lineHtml(card, r, needs) {
 function slimCardHtml(card, r, { shared = false } = {}) {
   const marks = shared ? `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${waitsOnTag(card)}` : `${partTagsHtml(card.parts)}${unsaidMarkHtml(card)}${verdictHtml(card)}${autoBits(card)}${openMarksHtml(card)}${waitsOnTag(card)}${advisedMarkHtml(card)}${checksWaitHtml(card)}${openConflictTag(card)}${failTag(card)}`;
   const counts = !shared && card.reportCurrent ? `${rowCountsText(card)} · ` : '';
-  return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
+  return `<li style="view-transition-name:card-${esc(card.id)}"><a class="card slim${waitsLater(card) ? ' is-later' : ''}" href="${esc(href({ ...r, item: card.id }))}"><span class="name">${lineKey(card)} ${esc(card.name)}</span>${marks ? `<span class="tags">${marks}</span>` : ''}${shared ? '' : orderBit(card)}<span class="slim-foot">${esc(`${counts}${ago(card.movedAt)}`)}</span></a></li>`;
 }
 
 /** What a closed epic still names in its heading. */
@@ -135,7 +141,7 @@ function groupHtml(group, r, draw = cardHtml) {
   const built = Boolean(first.together?.length);
   const shared = built && Boolean(first.pr);
   const id = `bundle-${esc(first.id)}`;
-  const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${autoBits(first)}${checksBits(first)}${reportBits(first)}` : '';
+  const foot = shared ? `${reviewerBit(first)}${fixBit(first)}${autoBits(first)}${checksBits(first)}${reportBits(first)}${orderBit(first)}` : '';
   return `<li class="bundle"><p class="bundle-line" id="${id}">${built ? 'Built' : 'Planned'} together · ${tickets(group.length)}</p>
     <ul class="bundle-cards" aria-labelledby="${id}">${group.map((c) => draw(c, r, { group, shared })).join('')}</ul>${
       foot ? `<a class="bundle-foot tags${waitsLater(first) ? ' is-later' : ''}" href="${esc(href({ ...r, item: first.id }))}"><span class="visually-hidden">The pull request of ${esc(keysText(group))}: </span>${foot}</a>` : ''
@@ -202,6 +208,8 @@ function lanesOf(d) {
 
 function cellHtml(c, cards, r, folds, laneId, now, { short, needs }) {
   const draw = short ? slimCardHtml : cardHtml;
+  // "Your review" stands in the one sequence of the pull requests (AB-278); the other columns by number.
+  if (c.id === 'review') cards = [...cards].sort(inSequence);
   const list = short && c.id !== 'review'
     ? (some) => `<ul class="lines">${groupsOf(some).flat().map((x) => lineHtml(x, r, needs)).join('')}</ul>`
     : (some) => `<ul class="cards">${groupsOf(some).map((g) => (g.length > 1 ? groupHtml(g, r, draw) : draw(g[0], r))).join('')}</ul>`;
@@ -260,7 +268,7 @@ function noneSaysHtml(n) {
 
 /* What the board asks before auto-fix goes on. Auto-merge has its own questions (auto-choice.js). */
 const SWITCH_ASKS = {
-  fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first. Merging doesn’t change.'],
+  fix: ['auto-fix', 'The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only. This also goes for the pull requests that wait for you now. The coder may commit and push these fixes to the pull request, and change the text of the pull request where the repair made it untrue or the report asks it. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first. Merging doesn’t change.'],
 };
 
 /* The question that is open: 'fix', or the position of auto-merge that was asked for. Only for one that is built and wider. */
@@ -282,10 +290,10 @@ function switchesHtml(d, { asking = null, busy = null } = {}, now) {
 
 /** The question before auto-merge goes wider, with the tickets that would go then. */
 function mergeAskHtml(d, r, to, busy) {
-  // One entry per pull request: tickets built together are one merge.
+  // One entry per pull request: tickets built together are one merge. In the order they would merge in (AB-278).
   const going = (position) => {
     const pulls = new Map();
-    for (const c of d.cards.filter((c) => c.column === 'review' && c.autoMerge?.goes?.[position]).sort((a, b) => a.pr.number - b.pr.number)) pulls.set(c.pr.number, [...(pulls.get(c.pr.number) ?? []), c]);
+    for (const c of d.cards.filter((c) => c.column === 'review' && c.autoMerge?.goes?.[position]).sort(inSequence)) pulls.set(c.pr.number, [...(pulls.get(c.pr.number) ?? []), c]);
     return [...pulls.values()].map((cards) => ({ key: cards.map(refOf).join(' with '), href: href({ ...r, item: cards[0].id }) }));
   };
   return mergeQuestionHtml({ from: positionOf(d.auto.merge), to, name: d.name, ready: going(to), ordinary: going('ordinary'), specialist: d.securityRole, busy: Boolean(busy) });

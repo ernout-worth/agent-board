@@ -11,6 +11,7 @@ import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
 import { aboutLineHtml, blocksHtml } from './home-blocks.js';
 import { flowHtml } from './flow.js';
+import { prototypeLineHtml } from './prototype.js';
 import { latestHtml } from './releases.js';
 import { setupHtml } from './setup-view.js';
 import { planLookbackHtml, planSecurityHtml, plural, reviewsHtml } from './report-view.js';
@@ -76,6 +77,12 @@ function startingWaitsHtml(d) {
   if (!waiting.length && !laterOf(d).length && !unread && !answered.length && !refusedChoicesHtml(d)) return '';
   const lead = withLeadHtml(d, answered);
   return `<div class="fits"><section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}</section></div>${lead ? `<div class="fits">${lead}</div>` : ''}`;
+}
+
+/** A project that is still starting has no block of epics yet: the line of its prototype stands by itself. */
+function startingPrototypeHtml(d) {
+  const line = prototypeLineHtml(d);
+  return line && `<div class="fits"><section class="t">${line}</section></div>`;
 }
 
 /** A running project: what waits for you, how far each epic is, and who has the turn (home-blocks.js). Where each ticket is, is on the Board. */
@@ -161,6 +168,7 @@ export function homeHtml(d, r) {
   const status = starting && main ? `. Brief ${briefTag(main)} updated ${esc(ago(main.updatedAt))}` : '';
   return `<div class="home"><header class="home-head"><div><h1>${esc(d.name)}</h1><p class="muted">${where}${status}</p>${latestHtml(d, d.releases, { ago })}${starting && d.id !== 'demo' ? pickupHtml(d) : ''}</div>${starting ? stageHtml(d, main, parts ?? {}) : ''}</header>
     ${starting ? `${startingWaitsHtml(d)}${main ? tilesHtml(d, main, parts) : ''}
+    ${startingPrototypeHtml(d)}
     ${storyHtml(d, parts?.story || storyOf(d.readme?.body), d.id !== 'demo')}
     ${startFoot(d, main, parts)}` : runningHtml(d, r)}
     ${docs}${setupHtml(d, folds, failedSetup.get(d.id), onItsWay(d.id))}${flowHtml(d, folds['home/flow'])}${starting ? '' : aboutLineHtml(d)}</div>`;

@@ -178,6 +178,7 @@ test('every other reason holds in both positions', () => {
     withdrawn: [card(), { attempts: [{ headSha: report.headSha, withdrawn: true }] }], reviewed: [card({ fix: { kind: 'reviewed' } })], waits: [card({ waitsOn: [{ key: 'A-9' }] })],
     advised: [card(), { round: true }], 'ticket-closed': [card({ closedOpenPr: true })], closes: [card({ wontClose: true })], files: [card({}, { filesComplete: false })],
     tried: [card(), { tried: { at: '2026-07-01T10:00:00Z', result: 'refused' } }], again: [card(), { again: 'Not now.' }], 'main-running': [card(), { main: { id: 'main-running', text: 'The checks on main are still running.' } }],
+    order: [card({ orderHold: 'It waits for the pull request before it.' })],
   };
   for (const [id, [c, over = {}]] of Object.entries(cases)) for (const position of ['ordinary', 'all']) assert.ok(ids(c, { ...over, position }).includes(id), `${id} on ${position}`);
 });

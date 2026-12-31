@@ -3,6 +3,7 @@
 import { firstParagraph } from './brief.js';
 import { autoFixText, briefState, epicTickets, flagWordsHtml, leadsBrief, oneRowEach, rowNameHtml, securityWaitOf, unsaidAfterHtml } from './decision.js';
 import { markHtml } from './marks.js';
+import { prototypeLineHtml } from './prototype.js';
 import { esc } from './markdown.js';
 import { questionsHtml } from './questions.js';
 import { ago, href, inlineMd, refOf } from './shared.js';
@@ -37,12 +38,16 @@ export function epicsHtml(d, r, folds = {}) {
   const finished = epics.filter(isDone);
   const loose = d.cards.filter((c) => c.column !== 'brief');
   if (!epics.length) {
-    if (!loose.length) return '';
+    if (!loose.length) {
+      const alone = prototypeLineHtml(d);
+      return alone && `<section class="t">${alone}</section>`;
+    }
     open.push({ e: { name: 'All tickets', body: '' }, states: loose.map((c) => (c.column === 'done' ? 'done' : c.column === 'ready' ? 'todo' : 'busy')) });
   }
   const fold = 'home/finished';
   return `<section class="t seven"><h2>How far each epic is</h2>
     <p class="legend muted"><span><i class="b-done"></i> Done</span><span><i class="b-busy"></i> Being made</span><span><i class="b-todo"></i> Later</span></p>
+    ${prototypeLineHtml(d, { above: true })}
     ${open.length ? `<ul class="parts">${open.map(row).join('')}</ul>` : '<p>Every epic is finished.</p>'}
     ${finished.length ? `<details class="rest" data-fold-id="${fold}"${folds[fold] ? ' open' : ''}><summary>${finished.length} finished ${finished.length === 1 ? 'epic' : 'epics'}</summary><ul class="parts">${finished.map(row).join('')}</ul></details>` : ''}</section>`;
 }

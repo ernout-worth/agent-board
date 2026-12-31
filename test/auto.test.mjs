@@ -540,14 +540,14 @@ test('a switch that is not built is disabled and says "Coming later"', () => {
 
 test('turning on asks its own question per switch', () => {
   const fix = boardOf(view(null, null), { asking: 'fix' });
-  assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request\. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first\. Merging doesn’t change\./);
+  assert.match(fix, /<strong>Turn on auto-fix for Shop &lt;b&gt;\?<\/strong> The board then sends important findings, conflicts and the minor findings the reviewer would fix now back to the coder by itself, at most twice per pull request and at most once for minor findings only\. This also goes for the pull requests that wait for you now\. The coder may commit and push these fixes to the pull request, and change the text of the pull request where the repair made it untrue or the report asks it\. Instead of sending a minor finding back, the lead may give it its own ticket on GitHub, without asking you first\. Merging doesn’t change\./);
   assert.match(fix, /data-auto-yes="fix">OK<\/button><button type="button" class="quiet" id="auto-fix-no" data-auto-no="fix">Cancel/);
   assert.match(boardOf(view(null, null), { asking: 'ordinary' }), /Let the board merge ordinary tickets in Shop &lt;b&gt;\?[^]*data-merge-yes="ordinary">Turn on</);
   assert.match(boardOf(view(null, null), { asking: 'ordinary', busy: 'merge' }), /data-merge-yes="ordinary" disabled>/);
 });
 
 /* A card in "Your review" for the question: `goes` says on which positions it would merge. */
-const waiting = (n, goes) => ({ id: `t${n}`, key: `S-${n}`, name: `T ${n}`, number: n, column: 'review', pr: { number: 100 - n, url: `u${n}`, checks: [] }, autoMerge: { on: false, blocks: [], goes }, waitsOn: [], parts: null, together: [] });
+const waiting = (n, goes) => ({ id: `t${n}`, key: `S-${n}`, name: `T ${n}`, number: n, column: 'review', place: 100 - n, pr: { number: 100 - n, url: `u${n}`, checks: [] }, autoMerge: { on: false, blocks: [], goes }, waitsOn: [], parts: null, together: [] });
 
 test('the question names the tickets that go then, in the order the board merges them', () => {
   const cards = [waiting(1, { ordinary: true, all: true }), waiting(2, { ordinary: false, all: true }), waiting(3, { ordinary: false, all: false })];
@@ -559,10 +559,17 @@ test('the question names the tickets that go then, in the order the board merges
 });
 
 test('the question counts pull requests: tickets built together are one', () => {
-  const cards = [waiting(1, { ordinary: true, all: true }), { ...waiting(2, { ordinary: true, all: true }), pr: waiting(1).pr }];
+  const cards = [waiting(1, { ordinary: true, all: true }), { ...waiting(2, { ordinary: true, all: true }), pr: waiting(1).pr, place: waiting(1).place }];
   const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
   const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'ordinary' }, now: NOW });
   assert.match(html.replace(/<[^>]*>/g, ''), /1 is ready now and goes at the next look: S-1 with S-2\./);
+});
+
+test('the question names the pull requests in the order they would merge in', () => {
+  const cards = [{ ...waiting(1, { ordinary: true, all: true }), place: 2 }, { ...waiting(2, { ordinary: true, all: true }), place: 1 }];
+  const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
+  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'ordinary' }, now: NOW });
+  assert.match(html.replace(/<[^>]*>/g, ''), /S-2[^.]*S-1/);
 });
 
 test('the notice and a click that failed are said at the switches, as text', () => {

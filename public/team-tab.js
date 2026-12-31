@@ -15,7 +15,7 @@ const ROLES = {
   tester: 'Tester',
   scrum: 'Scrum assistant',
 };
-const STATES = { waits: ['you', 'Waits for you'], work: ['making', 'At work'], quiet: ['later', 'Quiet'] };
+const STATES = { waits: ['you', 'Waits for you'], work: ['making', 'At work'], coder: ['later', 'Waits for the coder'], quiet: ['later', 'Quiet'] };
 /** More tickets than this at one agent are counted, not listed. */
 const SHOWN = 3;
 
@@ -47,6 +47,7 @@ const sinceText = ({ state, since }) => {
   const at = ago(since);
   if (state === 'waits') return `Asked ${at}`;
   if (state === 'work') return `Active ${at}`;
+  if (state === 'coder') return `Last active ${at}`;
   return at === 'just now' ? 'Quiet since just now' : `Quiet for ${at.replace(/ ago$/, '')}`;
 };
 
@@ -54,7 +55,8 @@ function agentHtml(project, a) {
   const role = roleName(a.role);
   // Without a role the name of the session says which one it is; without work it stands there already.
   const called = !a.role && a.work ? ` <span class="muted">“${esc(a.name)}”</span>` : '';
-  return `<li class="tm-agent is-${a.state}"><p class="tm-role"><strong>${role}</strong> ${markHtml(...STATES[a.state])}${called}</p><p class="tm-work">${workHtml(project, a)}</p>
+  // Whoever waits for the coder has the look of a quiet one: you have nothing to do.
+  return `<li class="tm-agent is-${a.state === 'coder' ? 'quiet' : a.state}"><p class="tm-role"><strong>${role}</strong> ${markHtml(...STATES[a.state])}${called}</p><p class="tm-work">${workHtml(project, a)}</p>
     <p class="tm-when"><span class="muted">${sinceText(a)}</span> <a class="button quiet" id="${esc(`team-${a.id}-open`)}" href="${esc(a.link)}">Open in Claude<span class="visually-hidden">: ${role}, ${esc(a.name)}</span></a></p></li>`;
 }
 
@@ -63,8 +65,8 @@ const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** "3 agents at work, 1 waits for you, 1 is quiet". */
 function countsHtml(agents) {
   const n = (state) => agents.filter((a) => a.state === state).length;
-  const [work, waits, quiet] = ['work', 'waits', 'quiet'].map(n);
-  return [`<strong>${work ? `${many(work, 'agent')} at work` : 'No agent is at work'}</strong>`, waits && `${waits} ${waits === 1 ? 'waits' : 'wait'} for you`, quiet && `${quiet} ${quiet === 1 ? 'is' : 'are'} quiet`].filter(Boolean).join(', ');
+  const [work, waits, coder, quiet] = ['work', 'waits', 'coder', 'quiet'].map(n);
+  return [`<strong>${work ? `${many(work, 'agent')} at work` : 'No agent is at work'}</strong>`, waits && `${waits} ${waits === 1 ? 'waits' : 'wait'} for you`, coder && `${coder} ${coder === 1 ? 'waits' : 'wait'} for the coder`, quiet && `${quiet} ${quiet === 1 ? 'is' : 'are'} quiet`].filter(Boolean).join(', ');
 }
 
 function nobodyHtml(project, last) {
@@ -84,8 +86,8 @@ function nowHtml(d) {
 }
 
 const COUNTED = `<h3>Now</h3>
-  <p>“At work” means that a turn of the session is running, or that it did something in the last 5 minutes. “Waits for you” means that its last turn ended with a question. The lead may answer it too.</p>
-  <p>“Quiet” means neither, while its work is not finished: it can be stopped, or waiting for something. The board can’t see which. A reviewer or security specialist who is “Quiet” can still hold a merge: there the board waits longer, to be safe.</p>
+  <p>“At work” means that a turn of the session is running, or that it did something in the last 5 minutes. “Waits for you” means that its last turn ended with a question. The lead may answer it too. A reviewer who stands by “Waits for the coder” whenever it is not at work: there is nothing for you to do.</p>
+  <p>“Quiet” means none of these, while its work is not finished: it can be stopped, or waiting for something. The board can’t see which. The lead is always listed: a “Quiet” lead has nothing to do at this moment, or is waiting for its team. A reviewer or security specialist who is “Quiet” can still hold a merge: there the board waits longer, to be safe.</p>
   <p>On a pause the line under the tabs also names whoever is at work here. The command <code>status</code> goes by the older rule of the pause, so for a while it can name fewer.</p>
   <p>The role and the work come from the name and the branch of a session. If they don’t say it, the board does not guess. You see the name of a session, never what is said in it.</p>`;
 

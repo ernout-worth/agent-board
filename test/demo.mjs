@@ -851,6 +851,8 @@ export function demoProject() {
     },
     // Three pull requests the lead advises to merge later, as `node team.mjs wait` writes it: after another one, after a step
     // of the user and after a ticket that has no pull request yet.
+    // An order of merging, as `node team.mjs order` writes it (AB-278): DEMO-13 goes before DEMO-12.
+    mergeOrder: () => ({ orders: [{ prs: [427, 426], reason: 'Both change the receipt, and the smaller one goes first.', at: new Date(started).toISOString() }], broken: false }),
     waits: () => ({
       424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() },
       445: { pr: 445, step: true, reason: 'First build the new version of the app.', at: new Date(started - 24 * 3600e3).toISOString() },

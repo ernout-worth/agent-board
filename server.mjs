@@ -51,7 +51,7 @@ import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from 
 import { startProject, startSteps } from './src/start.mjs';
 import { boardVersion } from './src/version.mjs';
 import { saveNext } from './src/store.mjs';
-import { askRecord, dropRecord, markPoints, readTestPoints, testPoints, withPoints } from './src/test-points.mjs';
+import { askRecord, dropRecord, markPoints, pickRecords, readTestPoints, testPoints, withPoints } from './src/test-points.mjs';
 import { readTests, testShot, testsOfPage } from './src/test-reports.mjs';
 import { compareStore, joinTested } from './src/tested.mjs';
 import { accountFor, findClones, nameFor, newProject, put, readConfig, saveProjects, setRole, turnRole } from './src/setup.mjs';
@@ -220,7 +220,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Only the page asks a project's data with `force`: its Refresh button.
     // A copy: a reading that ends while the rest is put together must not make what was taken from it look newer (AB-265).
     asked ?? fromGitHub(project, force, wait, force).then((entry) => ({ ...entry })),
-    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
+    demo && project.id !== demo.project.id ? { ...demo.other(project.id).local(), testPoints: demo.testPoints(project.id) } : demo ? { sessions: demo.sessions(), chats: demo.chats(), found: true, reports: demo.reports(), problems: [], briefs: demo.briefs(), fixes: demo.fixes, answers: demo.answers(), approvals: demo.approvals(), plans: demo.plans(), security: demo.security(), requests: demo.requests(), reviewAnswers: demo.reviewAnswers(), tests: demo.tests(), testPoints: demo.testPoints(demo.project.id), links: demo.links(), choices: demo.choices(), waits: demo.waits(), mergeOrder: demo.mergeOrder(), atReview: demo.atReview(), fromReviewer: demo.fromReviewer(), fromSpecialist: demo.fromSpecialist(), testRuns: [] } : readLocal(project, here, projects),
   ]);
   const designs = demo ? demo.designs(project.id) : local.designs;
   for (const [number, line] of Object.entries(local.unreadReports ?? {})) unreadReports.set(Number(number), line);
@@ -574,6 +574,12 @@ async function mergeByItself(project, { number, tickets }) {
   return true;
 }
 
+/** What may merge by itself, in the one sequence of the pull requests (AB-278). */
+function inSequence(ready, cards) {
+  const placeOf = new Map(cards.filter((c) => c.pr).map((c) => [c.pr.number, c.place]));
+  return [...ready].sort(([a], [b]) => placeOf.get(a) - placeOf.get(b));
+}
+
 let autoRunning = false;
 /** The timer's look at the projects with a switch on, one at a time: it asks for what has to be fixed now, and then merges at most one pull request. */
 async function autoRound() {
@@ -594,7 +600,7 @@ async function autoRound() {
         for (const number of send.keys()) await inLine(`${project.id}/${number}`, () => sendBack(project, number)).catch((e) => console.error(`The board could not send PR #${number} of ${project.id} back:`, e.message));
         const ready = new Map(); // a pull request can stand on more than one card
         for (const card of data.cards) if (card.column === 'review' && mayMerge(card)) ready.set(card.pr.number, [...(ready.get(card.pr.number) ?? []), ...(card.number == null ? [] : [card.number])]);
-        for (const [number, tickets] of [...ready].sort(([a], [b]) => a - b)) {
+        for (const [number, tickets] of inSequence(ready, data.cards)) {
           const tried = await inLine(`${project.id}/${number}`, () => mergeByItself(project, { number, tickets })).catch((e) => console.error(`The board could not merge PR #${number} of ${project.id} by itself:`, e.message));
           if (tried) break;
         }
@@ -698,9 +704,11 @@ async function act(project, number, action, body) {
 
 const dropping = new Set();
 
-/** "Drop" or "Make ticket" on a point from a test: saved on this computer, nothing is asked of or sent to GitHub. The point is checked on the reports as they are now. */
-async function savePoint(project, report, body, action) {
-  if (action === 'ticket' && !project.repo) throw new Refused('This project has no repository on GitHub.');
+/**
+ * One click that saves something about points from a test. `save` gets the reports and the saved points as they are now,
+ * and `keep`, which writes one file. A project is busy with one such click at a time: two could both pass the checks.
+ */
+async function onPoints(project, save) {
   const invented = demo && (project.id === demo.project.id ? demo : demo.other(project.id));
   const dir = join(here, 'data', project.id, 'test-points');
   if (dropping.has(project.id)) throw new Refused('Your other point is still being saved. Try again in a moment.');
@@ -708,22 +716,45 @@ async function savePoint(project, report, body, action) {
   try {
     const tests = invented ? (project.id === demo.project.id ? demo.tests() : invented.local().tests) : await readTests(join(here, 'data', project.id, 'tests'));
     const saved = invented ? demo.testPoints(project.id) : (await readTestPoints(dir)).saved;
-    let record;
-    try {
-      record = (action === 'ticket' ? askRecord : dropRecord)({ reports: testsOfPage({ project, tests }).reports, saved, report, title: body.title, reason: body.reason });
-    } catch (e) {
-      throw new Refused(e.message);
-    }
-    if (invented) demo.savePoint(project.id, record);
-    else {
+    const keep = async (record) => {
+      if (invented) return demo.savePoint(project.id, record);
       await mkdir(dir, { recursive: true });
       await saveNext(dir, 1, record);
-    }
-    const [done, more] = action === 'ticket' ? ['The lead is writing the ticket.', ''] : ['Dropped.', ' Tests says so.'];
-    return { message: invented ? `${done} The demo keeps nothing: after a restart it is back.` : `${done}${more}` };
+    };
+    // What the demo says after what it did: it saves nothing.
+    const kept = invented ? ' The demo keeps nothing: after a restart it is back.' : null;
+    return await save({ reports: testsOfPage({ project, tests }).reports, saved, keep, kept });
   } finally {
     dropping.delete(project.id);
   }
+}
+
+/** The checks of src/test-points.mjs, as a refusal of the click. */
+const checked = (make) => {
+  try {
+    return make();
+  } catch (e) {
+    throw new Refused(e.message);
+  }
+};
+
+/** "Drop" or "Make ticket" on a point from a test: saved on this computer, nothing is asked of or sent to GitHub. The point is checked on the reports as they are now. */
+async function savePoint(project, report, body, action) {
+  if (action === 'ticket' && !project.repo) throw new Refused('This project has no repository on GitHub.');
+  return onPoints(project, async ({ reports, saved, keep, kept }) => {
+    await keep(checked(() => (action === 'ticket' ? askRecord : dropRecord)({ reports, saved, report, title: body.title, reason: body.reason })));
+    const [done, more] = action === 'ticket' ? ['The lead is writing the ticket.', ''] : ['Dropped.', ' Tests says so.'];
+    return { message: `${done}${kept ?? more}` };
+  });
+}
+
+/** "Send to Input" on Tests: the ticked points of the latest report, one file for each, saved on this computer only. */
+async function pickPoints(project, report, body) {
+  return onPoints(project, async ({ reports, saved, keep, kept }) => {
+    const records = checked(() => pickRecords({ reports, saved, report, titles: body.titles }));
+    for (const record of records) await keep(record);
+    return { message: `Sent to Input: ${records.length} point${records.length === 1 ? '' : 's'}.${kept ?? ''}` };
+  });
 }
 
 const deciding = new Set();
@@ -1100,7 +1131,7 @@ const server = createServer(async (req, res) => {
       const switcher = sw && projects.find((p) => p.id === sw[1]);
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
-      const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket)$/.exec(path);
+      const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket|ideas)$/.exec(path);
       const dropper = tp && projects.find((p) => p.id === tp[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
@@ -1111,6 +1142,7 @@ const server = createServer(async (req, res) => {
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
+        if (dropper && tp[3] === 'ideas') return send(res, 200, await pickPoints(dropper, Number(tp[2]), await readBody(req)));
         if (dropper) return send(res, 200, await savePoint(dropper, Number(tp[2]), await readBody(req), tp[3]));
         if (picker) return send(res, 200, await answerChoice(picker, Number(pick[2]), await readBody(req, 12_000)));
         if (wanter) return send(res, 200, await askForChange(wanter, await readBody(req, 13_000)));

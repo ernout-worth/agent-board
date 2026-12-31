@@ -47,8 +47,8 @@ test('who says nothing is quiet only while the work is not finished', () => {
   for (const lastTurn of [null, 'completed']) assert.equal(state('Security review of PR #30', { lastTurn }), 'quiet');
   for (const lastTurn of [null, 'completed']) assert.equal(state('Security review of PR #40', { lastTurn }), null);
   assert.equal(state('Review of PR #40'), null);
-  assert.equal(state('Reviewer standing by (ticket 3)'), 'quiet');
-  assert.equal(state('Reviewer standing by (ticket 1)'), null);
+  assert.equal(state('Reviewer standing by (ticket 3)'), 'coder');
+  assert.equal(state('Reviewer standing by (ticket 1)'), 'coder', 'its pull request is still to come');
   for (const title of ['Plan: Gift wrapping', 'Design: Gift wrapping', 'Look-back: Lemon Shop', 'Request 4: Change a rule']) {
     assert.equal(state(title), 'quiet', title);
     assert.equal(state(title, { lastTurn: 'blocked' }), 'quiet', title);
@@ -187,4 +187,41 @@ test('the line about a pause names whoever is at work on Team, and never says th
   for (const pause of [{ paused: false }, { ...PAUSE, stands: null }]) assert.equal(pauseWithAgents(pause, team), pause);
   const still = { ...PAUSE, stands: { kind: 'still' } };
   assert.equal(pauseWithAgents(still, of([session('b', 'LS-5 · Ticket 5')])), still);
+});
+
+test('a reviewer who stands by waits for the coder and never for you, and is not listed once the ticket is done', () => {
+  const asks = { waiting: true, lastTurn: 'blocked' };
+  for (const title of ['Reviewer standing by (ticket 1)', 'Reviewer standing by (ticket 3)', 'Reviewer standing by for the next one']) {
+    for (const over of [asks, { ...asks, lastActivityAt: ago(1) }, { waiting: true, lastActivityAt: ago(1) }, { lastTurn: 'completed' }, {}]) assert.equal(state(title, over), 'coder', title);
+    assert.equal(state(title, { turnOpenAt: ago(1) }), 'work');
+    assert.equal(state(title, { lastActivityAt: ago(1) }), 'work');
+  }
+  const done = [card(7, 'done')];
+  for (const more of [asks, {}]) assert.equal(stateOf(session('a', 'Reviewer standing by (ticket 7)', more), done, NOW), null);
+  assert.equal(state('Review of PR #30', asks), 'waits', 'a reviewer who has started does wait for you');
+  const team = of([session('s', 'Reviewer standing by (ticket 1)', asks), session('q', 'LS-5 · Ticket 5', { lastActivityAt: ago(8), writtenAt: ago(8) }), session('w', 'Any chat', { turnOpenAt: ago(1) })]);
+  assert.deepEqual(team.agents.map((a) => `${a.id} ${a.state}`), ['w work', 's coder', 'q quiet']);
+  assert.equal(team.agents[1].work.items[0].id, '1');
+});
+
+test('the lead is listed with nothing to do, only the chat active last as quiet, and it comes first among those', () => {
+  const lead = (id, over = {}) => session(id, `Chat ${id}`, { chat: true, startedSessions: true, lastTurn: 'completed', ...over });
+  const listed = (sessions) => of(sessions).agents.map((a) => `${a.id} ${a.state}`);
+  assert.deepEqual(listed([lead('a', { lastActivityAt: ago(600), writtenAt: ago(600) })]), ['a quiet']);
+  assert.deepEqual(listed([lead('a', { isArchived: true })]), []);
+  assert.deepEqual(listed([lead('old', { lastActivityAt: ago(90), writtenAt: ago(90) }), lead('new', { lastActivityAt: ago(30), writtenAt: ago(30) })]), ['new quiet']);
+  assert.deepEqual(listed([lead('rests'), lead('works', { turnOpenAt: ago(1) })]), ['works work', 'rests quiet']);
+  assert.deepEqual(listed([lead('asks', { waiting: true, lastTurn: 'blocked' }), lead('rests')]), ['asks waits', 'rests quiet']);
+  // Before a coder who was active later.
+  assert.deepEqual(listed([session('coder', 'LS-1 · Ticket 1', { lastActivityAt: ago(10), writtenAt: ago(10) }), lead('a')]), ['a quiet', 'coder quiet']);
+});
+
+test('a quiet lead changes neither the number at work nor the one that waits for you', () => {
+  const others = [session('w', 'Any chat', { turnOpenAt: ago(1) }), session('q', 'Review of PR #30', { waiting: true, lastTurn: 'blocked' })];
+  const lead = session('l', 'Team LS', { chat: true, lastTurn: 'completed' });
+  const counts = (team) => [atWorkOf(team), team.agents.filter((a) => a.state === 'waits').length];
+  const without = of(others, { code: 'LS' });
+  const with_ = of([...others, lead], { code: 'LS' });
+  assert.deepEqual(counts(with_), counts(without));
+  assert.equal(with_.agents.length, without.agents.length + 1);
 });
