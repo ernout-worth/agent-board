@@ -43,4 +43,5 @@ test('the tests through the screens are a job of their own, with a time limit an
   assert.match(all.e2e, /- run: google-chrome --version\n/);
   assert.match(all.e2e, /if: github\.event_name != 'schedule'/);
   assert.doesNotMatch(all.e2e, /continue-on-error|--retries|\|\| true/);
+  assert.match(all.e2e, /name: screens-that-failed-\$\{\{ github\.run_attempt \}\}\n/);
 });
