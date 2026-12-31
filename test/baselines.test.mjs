@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import './no-github.mjs';
-import { countsOf, ORDER, parseBaselines } from '../public/baselines.js';
+import { baselineLines, countsOf, ORDER, parseBaselines } from '../public/baselines.js';
 import { DEMO, DEMO_READ, TEMPLATE, TEMPLATE_READ } from './baselines-before.mjs';
 import { fakeGh } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -490,6 +490,27 @@ test('168 items in four groups: the counts of the groups together are those of t
   for (const outcome of ORDER) assert.equal(list.groups.reduce((n, g) => n + (countsOf(list.items.filter((x) => x.group === g.name)).find((c) => c.outcome === outcome)?.n ?? 0), 0), 24, String(outcome));
 });
 
+test('the command says per baseline the date, the counts and whether it counts, and then what to look at', () => {
+  const model = parseBaselines(whole(
+    LIST('A list', 'edition 2025', 'Replaces: edition 2021.', DAY, ITEM('A05', 'gap'), ITEM('A06', 'covered'), ITEM('A07', 'arranged elsewhere. The bank'), ITEM('A08', 'gap')), OLD,
+    LIST('Gone', 'version 1', 'No longer used since: 2026-05-05.', DAY, ITEM('C1', 'partly')), LIST('Two', 'version 1', 'Not compared yet.'), LIST('Three', 'version 1', 'Not compared: no till.'),
+    GAPS('- Open. Items: A list 2025 A05. Follow-up: no risk yet', '- Policy. Items: A08. Follow-up: the organisation', '- Old. Items: A list 2021 A05. Follow-up: no risk yet')));
+  assert.deepEqual(model.problems, []);
+  assert.deepEqual(baselineLines(model), [
+    'docs/security-baselines.md is right.',
+    '- A list, edition 2025: compared on 2026-03-04, 4 items (2 gap, 1 covered, 1 arranged elsewhere). Counts.',
+    '- A list, edition 2021: compared on 2026-03-04, 1 item (1 gap). Does not count: a newer one took its place.',
+    '- Gone, version 1: compared on 2026-03-04, 1 item (1 partly). Does not count: no longer used since 2026-05-05.',
+    '- Two, version 1: not compared yet. Does not count.',
+    '- Three, version 1: not used. Does not count.',
+    '2 gaps that count, 1 for the organisation.',
+    'To look at, no mistakes:',
+    `- Line ${model.remarks[0].line}: A06 is covered with no proof. Proof is a file with its test, a decision or a risk.`,
+  ]);
+  assert.deepEqual(baselineLines(parseBaselines('None.')), ['docs/security-baselines.md is right: this project uses no baseline.']);
+  assert.equal(baselineLines(parseBaselines(whole(DAY, LIST('One', 'version 1', ITEM('A1.1', 'gap')), GAPS('- Open. Items: A1.1. Follow-up: no risk yet')))).at(-1), '1 gap that counts.');
+});
+
 test('`node team.mjs baselines` checks a file and the default branch, against the risks of docs/security.md', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'team-baselines-'));
   try {
@@ -505,7 +526,8 @@ test('`node team.mjs baselines` checks a file and the default branch, against th
     await writeFile(path, FILE);
     await writeFile(join(dir, 'branch', 'security.md'), threats);
     const right = await run(offline, 'shop', path);
-    assert.equal(right.out, 'docs/security-baselines.md is right: compared on 2026-03-04, 3 lists, 5 items (1 not looked at), 1 gap.\n', right.err);
+    assert.equal(right.out, `${baselineLines(parseBaselines(FILE)).join('\n')}\n`, right.err);
+    assert.match(right.out, /^docs\/security-baselines\.md is right\.\n- [^\n]*compared on 2026-03-04, \d items? \(/);
     await writeFile(path, FILE.replace('Risk 2, ticket', 'Risk 7, ticket'));
     const wrong = await run(offline, 'shop', path);
     assert.ok(wrong.failed);
@@ -513,7 +535,7 @@ test('`node team.mjs baselines` checks a file and the default branch, against th
     assert.deepEqual(await offline.calls(), []);
 
     await writeFile(path, FILE.replace(/: (covered|partly|gap|does not apply)[^\n]*/g, ': not looked at').split('## Gaps')[0]);
-    assert.equal((await run(offline, 'shop', path)).out, 'docs/security-baselines.md is right, but nothing is compared yet.\n');
+    assert.match((await run(offline, 'shop', path)).out, /^docs\/security-baselines\.md is right, but nothing is compared yet\.\n- [^\n]*not compared yet/);
     await writeFile(path, FILE);
 
     // No docs/security.md anywhere: the rest is checked, and it says the risks were not.

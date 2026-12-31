@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
-import { parseBaselines } from './public/baselines.js';
+import { baselineLines, parseBaselines } from './public/baselines.js';
 import { specQuestionsOf } from './public/decision.js';
 import { mergedInstructions, seenName, unseenMerges, answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoiceFiles, readChoices, writeChoice } from './src/choices.mjs';
@@ -72,7 +72,7 @@ node team.mjs map <project> [file]         checks the map of the specs, with the
 node team.mjs short <project> <file>       writes the line "Short text checked" under "## In short" of an ADR or design rule
 node team.mjs security <project> [file]    checks the threat model in docs/security.md
 node team.mjs start security <project> threat-model
-node team.mjs baselines <project> [file]   checks the comparison with OWASP in docs/security-baselines.md
+node team.mjs baselines <project> [file]   checks the comparison with the baselines in docs/security-baselines.md
 node team.mjs start security <project> baselines
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs setup <project>              what the project has set up, and where each point stands
@@ -293,12 +293,7 @@ async function main() {
       else model = parseBaselines(text, { risks: parseSecurity(doc).risks.map((r) => r.number) });
     }
     if (model.problems.length) throw new Error([`${path} is not right yet:`, ...model.problems.map((p) => `- Line ${p.line}: ${p.text}`), ...(unchecked ? [unchecked] : [])].join('\n'));
-    const items = model.lists.flatMap((l) => l.items);
-    const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-    const said = model.state === 'compared'
-      ? `: compared on ${model.compared}, ${count(model.lists.length, 'list')}, ${count(items.length, 'item')} (${items.filter((x) => x.outcome === 'not looked at').length} not looked at), ${count(model.gaps.length, 'gap')}.`
-      : ', but nothing is compared yet.';
-    console.log([`${path} is right${said}`, ...(unchecked ? [unchecked] : [])].join('\n'));
+    console.log([...baselineLines(model), ...(unchecked ? [unchecked] : [])].join('\n'));
   } else if (command === 'name') {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));

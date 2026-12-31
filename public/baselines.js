@@ -427,3 +427,24 @@ export function parseBaselines(text, { risks = null } = {}) {
   model.problems.sort((a, b) => a.line - b.line);
   return model;
 }
+
+/** What `node team.mjs baselines` says about a file that is right: per baseline its date, its counts and whether it counts. */
+export function baselineLines(model) {
+  const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const gaps = model.gaps.filter((g) => g.counts);
+  const organisation = gaps.filter((g) => g.organisation).length;
+  const lines = model.lists.map((l) => {
+    const counts = countsOf(l.items).map((c) => `${c.n} ${c.outcome ?? 'not known'}`).join(', ');
+    const stands = l.state === 'compared' ? `compared on ${l.compared}` : l.state === 'not used' ? 'not used' : 'not compared yet';
+    const why = l.closed === 'replaced' ? 'Does not count: a newer one took its place.'
+      : l.closed === 'dropped' ? `Does not count: no longer used since ${l.dropped}.`
+        : l.state === 'compared' ? 'Counts.' : 'Does not count.';
+    return `- ${fullName(l)}: ${stands}${l.items.length ? `, ${count(l.items.length, 'item')} (${counts})` : ''}. ${why}`;
+  });
+  const said = { compared: '.', none: ': this project uses no baseline.', 'not compared': ', but nothing is compared yet.' }[model.state];
+  return [
+    `docs/security-baselines.md is right${said}`, ...lines,
+    ...(gaps.length ? [`${count(gaps.length, 'gap')} that count${gaps.length === 1 ? 's' : ''}${organisation ? `, ${organisation} for the organisation` : ''}.`] : []),
+    ...(model.remarks.length ? ['To look at, no mistakes:', ...model.remarks.map((r) => `- Line ${r.line}: ${r.text}`)] : []),
+  ];
+}
