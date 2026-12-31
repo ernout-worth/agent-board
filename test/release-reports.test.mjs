@@ -323,3 +323,13 @@ test('when GitHub could not be read at all, the card says that what stands there
   assert.match(of('No network.'), /GitHub could not say how the release is now\. What stands here was read today at 08:00\./);
   assert.doesNotMatch(of(null), /could not/);
 });
+
+test('the word on a build says "no word" and "not known" as the card does, and pull requests without a ticket are counted', () => {
+  const word = (statuses) => buildWordHtml(releaseOf(deployment(1, time(5, 7), NEW, statuses), { at: ms(5, 9) }), ms(5, 9));
+  assert.match(word([status('IN_PROGRESS', time(5, 7, 1))]), /No word since 07:01/);
+  assert.match(word([status('SOMETHING_NEW', time(5, 7, 1))]), /How the release went is not known/);
+  const known = afterAsking(null, ['sandbox'], { environments: { sandbox: [done(1, time(3, 7), sha('1')), done(2, time(5, 7), sha('2'))] } }, ms(5, 8));
+  const compares = { sandbox: { result: { status: 'ahead', total: 1, shas: [sha('2')] } } };
+  const [env] = withReports({ environments: [{ ...sandbox, rows: [] }] }, { ...known, compares }, { cards, epics: [], prs: [{ ...merged(5, sha('2')), closes: [] }] }).environments;
+  assert.match(releaseBlockHtml(env.report, { now: ms(5, 8), ticketLink }), /1 pull request without a ticket went along\./);
+});
