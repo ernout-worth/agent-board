@@ -101,7 +101,7 @@ export function onlyAsked(question, data) {
     words.shift();
     return list;
   };
-  const kind = (x) => (x.committedDate ? 'Commit' : x.context ? 'StatusContext' : 'CheckRun');
+  const kind = (x) => (x.committedDate ? 'Commit' : x.context ? 'StatusContext' : 'byteSize' in x ? 'Blob' : 'CheckRun');
   const cut = (list, args) => {
     const [, end, most] = /\b(first|last):(\d+)/.exec(args) ?? [];
     const nodes = !end ? list.nodes : end === 'first' ? list.nodes.slice(0, Number(most)) : list.nodes.slice(-Number(most));
@@ -251,7 +251,8 @@ export async function answer(stateFile, logFile) {
   // The versions of the comparison with the baselines (AB-308), and the texts of those asked by their id.
   if (q.includes('history(first:50,path:"docs/security-baselines.md")')) {
     const ids = s.baselines == null ? [] : ['b1', ...s.baselinesBefore.map((_, i) => `old${i}`)];
-    return out({ data: { rateLimit, repository: { defaultBranchRef: { target: { history: { pageInfo: { hasNextPage: false }, nodes: ids.map((oid, i) => ({ oid: `c${i}`, file: { oid } })) } } } } } });
+    const history = { pageInfo: { hasNextPage: false }, nodes: ids.map((oid, i) => ({ oid: `c${i}`, file: { oid } })) };
+    return give(q, { rateLimit, repository: { defaultBranchRef: { target: { committedDate: at(1), history } } } });
   }
   if (q.includes('object(oid:')) {
     const blob = (oid) => {
@@ -259,7 +260,7 @@ export async function answer(stateFile, logFile) {
       const fields = typeof found === 'string' ? { text: found } : found;
       return found === undefined ? null : { oid, byteSize: fields.text?.length ?? 0, isBinary: false, isTruncated: false, ...fields };
     };
-    return out({ data: { rateLimit, repository: Object.fromEntries(Object.entries(vars).filter(([k]) => /^b\d+$/.test(k)).map(([k, oid]) => [k, blob(oid)])) } });
+    return give(q, { rateLimit, repository: { object: (args) => blob(vars[/\$(b\d+)/.exec(args)[1]]) } });
   }
   if (q.includes('object(expression')) {
     const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;

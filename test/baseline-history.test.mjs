@@ -8,10 +8,11 @@ import { limitLow, readBaselineTexts, readBaselineVersions } from '../src/github
 import { board, sleep } from './board-on-fake.mjs';
 import { fakeGitHub as fakeGh } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
+import { removeTempDir } from './temp-dir.mjs';
 import { baselineHistory, changesOf, historyFile, KINDS, kindOf, LOOKS_BACK, NOT_READ, olderThan, summaryOf, trendsOf, versionOf } from '../src/baseline-history.mjs';
 
 const folders = [];
-after(() => Promise.all(folders.map((f) => rm(f, { recursive: true, force: true }))));
+after(() => Promise.all(folders.map(removeTempDir)));
 const folder = async () => {
   folders.push(await mkdtemp(join(tmpdir(), 'ab-308-')));
   return folders.at(-1);
@@ -438,7 +439,9 @@ test('what was read for another repository meanwhile is not saved over the new o
   const board = await setUp(github);
   await board.look();
   await board.look({}, { ...project, repo: 'example/other' });
-  while (!release) await new Promise((resolve) => setImmediate(resolve));
+  // First the new repository is saved whole, and only then the old reading comes back.
+  const saved = () => board.kept().then((k) => k.repo === 'example/other' && Boolean(k.texts.v1), () => false);
+  while (!release || !(await saved())) await new Promise((resolve) => setImmediate(resolve));
   release();
   await board.history.settled();
   assert.equal((await board.kept()).repo, 'example/other');
@@ -508,13 +511,18 @@ test('a file that was put back to an earlier text is read against what stands be
   assert.deepEqual([list.state, list.since], ['changed', '2026-03-01']);
 });
 
+// The same through the board's own server and the two questions to GitHub, with a stand-in as the only `gh`.
+
+const OLDER = one('2026-01-12', { A01: 'gap' }).replace('Item A01', 'Wording of an older text');
+const onFake = (more = {}) => ({ roles: ['security'], start: { baselines: one('2026-05-04', { A01: 'covered' }), baselinesBefore: [OLDER], ...more } });
+
 test('both questions note what GitHub says is left of the limit', async (t) => {
   const fake = await fakeGh(onFake({ remaining: 100 }).start);
   const was = process.env.PATH;
   process.env.PATH = fake.path;
   t.after(async () => {
     process.env.PATH = was;
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   });
   for (const [account, question] of [['for-the-list', (a) => readBaselineVersions('o/r', a)], ['for-the-texts', (a) => readBaselineTexts('o/r', ['old0'], a)]]) {
     assert.equal(limitLow(account), false);
@@ -523,10 +531,41 @@ test('both questions note what GitHub says is left of the limit', async (t) => {
   }
 });
 
-// The same through the board's own server and the two questions to GitHub, with a stand-in as the only `gh`.
+/** The first baseline's trend, read through the two real questions from a stand-in with these older versions. */
+async function throughQuestions(t, baselinesBefore) {
+  const fake = await fakeGh(onFake({ baselinesBefore }).start);
+  const was = process.env.PATH;
+  process.env.PATH = fake.path;
+  t.after(async () => {
+    process.env.PATH = was;
+    await removeTempDir(fake.bin);
+  });
+  const root = await folder();
+  const history = baselineHistory({ fileOf: (id) => historyFile(root, id), readVersions: readBaselineVersions, readTexts: readBaselineTexts });
+  const look = () => history.look({ id: 'p', repo: 'o/r' }, { isPrivate: true, security: true, file: { version: 'b1', text: onFake().start.baselines } });
+  await look();
+  await history.settled();
+  return (await look()).lists[0];
+}
 
-const OLDER = one('2026-01-12', { A01: 'gap' }).replace('Item A01', 'Wording of an older text');
-const onFake = (more = {}) => ({ roles: ['security'], start: { baselines: one('2026-05-04', { A01: 'covered' }), baselinesBefore: [OLDER], ...more } });
+for (const [what, blob, why] of [
+  ['cut off', { text: OLDER, isTruncated: true }, /too large/],
+  ['too large', { text: OLDER, byteSize: 10_000_000 }, /too large/],
+  ['binary', { text: OLDER, isBinary: true }, /not text/],
+  ['without a text', { text: null }, /not text/],
+]) {
+  test(`an older text that GitHub gives as ${what} is not known`, async (t) => {
+    const list = await throughQuestions(t, [blob, OLDER]);
+    assert.equal(list.state, 'unknown');
+    assert.match(list.why, why);
+  });
+}
+
+test('with more than 50 versions and no comparison before in them, the board says how far it looks', async (t) => {
+  const same = one('2026-05-04', { A01: 'covered' });
+  const list = await throughQuestions(t, [...Array.from({ length: 54 }, () => same), OLDER]);
+  assert.deepEqual([list.state, list.why], ['unknown', LOOKS_BACK]);
+});
 
 const questions = async (fake) => {
   const all = (await fake.calls()).map((c) => c.a.join(' '));
@@ -603,7 +642,7 @@ test('the texts are asked by their ids, and one that GitHub does not have is lef
   process.env.PATH = fake.path;
   t.after(async () => {
     process.env.PATH = was;
-    await rm(fake.bin, { recursive: true, force: true });
+    await removeTempDir(fake.bin);
   });
   assert.deepEqual(await readBaselineVersions('o/r'), { versions: ['b1', 'old0'], more: false });
   assert.deepEqual((await readBaselineTexts('o/r', ['old0', 'gone'])).map((x) => [x.oid, x.text]), [['old0', OLDER]]);
