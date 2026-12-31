@@ -1,4 +1,5 @@
 // The team's settings, start instructions, report check and status. Pure functions: no network, no disk.
+import { join, relative, sep } from 'node:path';
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
@@ -342,7 +343,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       parts?.length ? `The "part" of your report is one of: ${parts.map((x) => `"${x}"`).join(', ')}.` : 'There is no map and no epic for this: give "part" your own name for the part of the solution, at most 40 characters.',
     );
     lines.push(...reviewerAnswerLines(answersAlong(answers, [card, ...(card.together ?? [])].map((c) => c.number).filter((x) => x != null), n)));
-    if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours.`);
+    if (earlierReport) lines.push(`There is an earlier report in \`${boardDir}/data/${project.id}/reviews/${n}.json\`. This is the second round: read it before you write yours. A point about the text of the pull request, and an answer that asks a change there, is solved once the text is, also without a new commit.`);
     // A finding with its own ticket is decided too (D95): it stays open, under the title the board finds it by.
     if (earlierReport && card.ownTickets) {
       lines.push('', 'These findings of the earlier report have a ticket of their own, so they don’t go back to the coder. Leave them `open`, with exactly the same `title`, while they still hold.');
@@ -356,7 +357,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         const asks = { nothing: 'asks nothing of the pull request', later: 'is work for later', fix: 'asks a change in the pull request' }[a.choice ? a.asks : 'fix'];
         lines.push(`- "${a.question}": the user ${what}. That ${asks}.`);
       }
-      lines.push('Set a question to `resolved` when its answer asks nothing or is work for later, or when the change it asks is in the new commits. Otherwise leave it open: the answer goes to the coder again with "Fix selected".');
+      lines.push('Set a question to `resolved` when its answer asks nothing or is work for later, or when the change it asks is made: in the new commits, or in the text of the pull request when that is what it asks. Otherwise leave it open: the answer goes to the coder again with "Fix selected".');
     }
   } else if (role === 'tester') {
     title = testerLines({ lines, project, boardDir, card, brief, cards, commit, testNumber, boardPort });
@@ -945,6 +946,17 @@ export const waitingIdeas = (requests) => Object.values(requests).filter((r) => 
 
 /** One line per answer to a question of a review report that the lead has not handled yet: those that ask nothing, or work for later. */
 export const waitingReviewLines = (answers) => answers.map((a) => `PR #${a.pr}: "${a.question}" ${a.choice ? `chose "${a.choice}"` : `wrote "${a.own}"`}, asks ${a.asks} (review answer ${a.n})`);
+
+/**
+ * The line for an error of a file or folder in data/<id>/ that stops a reader of `watch`, or null for every other error:
+ * that one is not about this project and has to stop the command.
+ */
+export function unusableLine(boardDir, id, e) {
+  if (!e.code || !String(e.path).startsWith(join(boardDir, 'data', id) + sep)) return null;
+  // A save fails on its temporary file, which has a new name each time: the line names the file itself.
+  const at = relative(boardDir, String(e.path).replace(/\.[0-9a-f-]{36}\.tmp$/, '')).replaceAll('\\', '/');
+  return `The board can’t use ${at} (${e.code}), so it may not hand out all of this project.`;
+}
 
 /** Is this error "GitHub could not be answered" (from the GitHub CLI or the board's own sentences), and not a bug in the board's own code? `watch` goes on for the first and stops for the second. */
 export const isGitHubTrouble = (e) => Boolean(e) && (Boolean(e.limitUntil) || typeof e.stderr === 'string' || /^(GitHub could not be read|The GitHub CLI is not signed in)/.test(String(e.message)));
