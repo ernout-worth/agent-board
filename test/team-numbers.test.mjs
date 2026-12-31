@@ -1,7 +1,11 @@
 // The numbers of "The last 14 days" on Team (AB-127). Every ticket and report here is invented.
 process.env.TZ = 'Europe/Amsterdam';
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { board, report as reportFile } from './board-on-fake.mjs';
+import { issue as fakeIssue, pull as fakePull } from './fake-gh.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { finishedTickets, teamNumbers } from '../src/team-numbers.mjs';
 
@@ -96,4 +100,19 @@ test('repair rounds are counted per ticket with a round, and say "at least" wher
 test('a project where nothing was ever finished says so', () => {
   assert.equal(teamNumbers({ cards: [], now }).any, false);
   assert.equal(teamNumbers({ cards: [card(1, '2026-01-02T10:00:00Z')], now }).any, true);
+});
+
+test('the server gives the numbers of the merged tickets, with the rounds and reports of this computer', async (t) => {
+  const merged = new Date(Date.now() - 86_400_000).toISOString();
+  const closes = (n) => ({ state: 'MERGED', mergedAt: merged, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: n, repository: { nameWithOwner: 'o/r' } }] } });
+  const b = await board(t, {
+    start: { issues: [1, 2].map((n) => fakeIssue(n, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: merged })), prs: [fakePull(5, closes(1)), fakePull(6, closes(2))] },
+    prepare: async (dir) => {
+      await reportFile(dir);
+      await writeFile(join(dir, 'data', 'p', 'reviews', '6.json'), 'not json');
+    },
+  });
+  const { numbers, asOf } = await b.get();
+  assert.deepEqual([numbers.finished.last, numbers.findings.last.points, numbers.findings.last.of, numbers.findings.last.unread], [2, 2, 1, 1]);
+  assert.equal(asOf, undefined);
 });

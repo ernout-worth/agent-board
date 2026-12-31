@@ -278,6 +278,14 @@ The tab **Team** starts with "Now": one row per agent, with its role, its state,
 - **The line about tests** stands above the agents while a run waits or goes on: how many of each on this computer, per project when there is more than one, and a fold with every run in the order in which it is expected to begin. It says that the computer is busy when a run waits though a place is free.
 - Apart from that lead and from a session with a test run, any other session is finished, or archived, and is not listed. With nobody listed the tab says who was last, and without any session on this computer that it is not known.
 
+Under "Now" stands **The last 14 days**: today and the 13 days before it, next to the 14 days before those, over the finished tickets (on Done with a merged pull request, and not dropped).
+
+- **Repair rounds:** in how many finished tickets the work went back to the coder after a review, and how often per ticket. "At least" means the board can't see every round; a ticket it knows no review of is left out.
+- **Findings in reviews:** how many the reports and security reports had, per kind, and which kind was in the most tickets (from two tickets and two pull requests on). A ticket without a report, or with one that can't be read, is left out and said so. A pull request of more than one ticket counts once in the total and with each of its tickets.
+- A number is never coloured or marked, and nothing of it goes to GitHub. While GitHub can't be read, the page says until when the numbers run.
+
+The findings per pull request that Home showed before are gone. `status` and the look-back of the architect keep their numbers over the last ten pull requests.
+
 "3 at work" on Overview and in the sign after a name counts the same sessions. Only the board's own decisions go by a wider rule, to be safe: to merge, to take over a report and to say that a paused project stands still, a session counts as busy until its turn has ended or it has been silent for 30 minutes. So a reviewer that is "Quiet" here can still hold a merge. On a pause the line under the tabs also names whoever is at work on Team. `status` goes by the older rule of the pause alone, so for a while it can name fewer, or say that the project stands still while someone is in one long step.
 
 ## The sign after a name

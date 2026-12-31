@@ -110,10 +110,10 @@ test('a project without tickets gets the Home of a new project, unchanged', () =
   assert.doesNotMatch(html, /How far each epic|With the team|Context → Specs/);
 });
 
-test('the fold "Reviews" is on Home of a project with tickets, and not on a new one', () => {
-  assert.match(homeHtml(project(), R), /data-fold-id="home\/reviews"/);
-  const steps = [{ id: 'brief', short: 'Brief', now: 'the brief', text: 'Read it.', done: false, current: true }];
-  assert.doesNotMatch(homeHtml(project({ steps }), R), /home\/reviews/);
+// The numbers about reviews stand on Team (AB-127). `status` keeps its line about them (test/review-stats.test.mjs).
+test('Home has no block "Reviews"', () => {
+  const reviewStats = { prs: [{ pr: 5, review: 1, security: null, total: 1, at: '2026-01-01T00:00:00Z' }], kinds: [] };
+  assert.doesNotMatch(homeHtml(project({ reviewStats }), R), /home\/reviews|<summary>Reviews/);
 });
 
 test('Specs shows "What it is" from the README with the story folded, with and without a map', () => {

@@ -33,7 +33,8 @@ import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
-import { reviewStats } from './src/review-stats.mjs';
+import { teamNumbers } from './src/team-numbers.mjs';
+import { readRounds } from './src/rounds.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
 import { planBundles } from './src/bundles.mjs';
@@ -294,6 +295,13 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     if (card.fix && card.fix.kind !== 'reviewed') card.fixMessage = fixInstructions({ project, card, fix: card.fix, boardDir: here.replaceAll('\\', '/') }).message;
   }
   const shownPause = demo ? demo.withTeam(project.id, pause) : await pauseWithTeam(here, project.id, pause, local);
+  // "The last 14 days" on Team (AB-127). Counted on every reading, so also after midnight. Without any reading of GitHub
+  // nothing is known; an older one counts, with the time it was made.
+  const rounds = demo ? { byPr: demo.rounds(project.id), notices: [] } : await readRounds(here, project.id, local);
+  notices.push(...rounds.notices);
+  const unreadableReports = [...Object.keys(local.unreadReports ?? {}), ...(local.unreadableSecurity ?? [])];
+  const numbers = project.repo && !gh.data ? null : teamNumbers({ cards: board.cards, reports: local.reports, security: local.security, byPr: rounds.byPr, unreadable: unreadableReports });
+  const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
   // Who works on what (AB-123). Every "at work" on the page counts by this.
   const team = teamOfPage({ project, local: demo ? { ...local, ...demo.teamOf(project.id, shownPause) } : local, cards: board.cards, designs });
   // The tickets of each build are joined to what the board knows, on every reading; nothing of it is kept.
@@ -332,7 +340,6 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     // Answers that the lead has put in the brief are no longer shown: the decision is in the brief then.
     briefs: briefs.map(({ slug, name, status, epic, body, files = [], updatedAt }) => ({ slug, name, status, epic, body, files, updatedAt, answers: (local.answers[slug] ?? []).filter((a) => a.status === 'new'), approval: local.approvals?.[slug]?.status === 'new' ? local.approvals[slug] : null })),
     plans: local.plans,
-    reviewStats: reviewStats(local),
     // Requests to change an ADR or a design rule that have not ended, each with where it stands.
     requests: requestsOnPage(local.requests, prs, project.repo, board.cards),
     // Only for the sentence under the field: the server decides again, on a fresh read, whether a request becomes an issue.
@@ -342,6 +349,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     pause: pauseWithAgents(shownPause, team),
     team,
     atWork: atWorkOf(team),
+    numbers,
+    ...(numbersAsOf && { asOf: numbersAsOf }),
     // Without the project's data there is no telling which steps are done.
     steps: gh.error ? null : startSteps({ project, cards: board.cards, briefs: local.briefs, plans: local.plans }),
     problems,

@@ -116,8 +116,8 @@ export const NUMBERS_COUNTED = `<h3>The last 14 days</h3>
   <p>Today and the 13 days before it, next to the 14 days before those, in whole days of this computer.</p>
   <p>A finished ticket is on Done with a merged pull request and was not dropped. It belongs to the day of the merge. A pull request without a ticket is no ticket.</p>
   <p>A finding is a point in the report of a review or of a security review of a merged pull request of the ticket: open, fixed or a question. A ticket without a report is not counted as one without findings, and one with a report the board can’t read is not counted either.</p>
-  <p>A pull request of more than one ticket counts its findings once in the total, and for each of its tickets. A kind comes back from two tickets and two pull requests on.</p>
-  <p>A repair round is one time the ticket went back to the coder after a review, counted on its merged pull requests only. A ticket the board knows no review of is not counted. “At least” means the board can’t see every round.</p>`;
+  <p>A pull request of more than one ticket counts its findings once in the total, and for each of its tickets, so the tickets can add up to more than the total. A kind comes back from two tickets and two pull requests on.</p>
+  <p>A repair round is one time the ticket went back to the coder after a review, counted on its merged pull requests only: rounds of a pull request that was closed without a merge don’t count. A ticket the board knows no review of is not counted. “At least” means the board can’t see every round.</p>`;
 
 /** The part. `d` is the project; `d.numbers` is what `teamNumbers` gave (null while GitHub was never read), `d.asOf` when what GitHub gave was read, only while it can’t be read. */
 export function numbersHtml(d, { folds = {}, now = Date.now() } = {}) {

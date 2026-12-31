@@ -1,0 +1,10 @@
+/* "The last 14 days" on Team (AB-127). Every rule stays inside .tm-days, so nothing here reaches another screen. */
+.tm-days { background: var(--col); border-radius: 12px; padding: .9rem 1.1rem 1.1rem; display: grid; gap: .7rem; grid-template-columns: minmax(0, 1fr); }
+.tm-days h2 { font-size: 1.3rem; outline: none; }
+.tm-days h3 { font-size: 1.05rem; }
+.tm-days .notice { margin-top: 0; }
+.tm-days .tm-row { background: var(--paper); border-radius: 10px; padding: .55rem .8rem; min-width: 0; overflow-wrap: anywhere; }
+.tm-days .tm-what { font-weight: 600; margin-right: .6rem; }
+.tm-days .tm-row p { margin-top: .5rem; max-width: 54rem; }
+.tm-days .tm-row table { margin-top: .75rem; }
+.tm-days .tm-tickets { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .3rem; }
