@@ -10,7 +10,8 @@ const UNSEEN = /[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF
 const DASHES = /[\u2010-\u2015\u2212]/g;
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", sol: '/', bsol: '\\', period: '.', lowbar: '_', hyphen: '-', commat: '@', nbsp: ' ', tilde: '~', colon: ':', num: '#', excl: '!', lpar: '(', rpar: ')', lbrack: '[', rbrack: ']', plus: '+' };
 
-const fromCode = (n, was) => (n <= 0x10ffff ? String.fromCodePoint(n) : was);
+// A line break written as a number becomes a space, so that the lines keep their numbers.
+const fromCode = (n, was) => (n === 10 || n === 13 ? ' ' : n <= 0x10ffff ? String.fromCodePoint(n) : was);
 
 /** The text as a reader sees it: as GitHub shows entities, links and escapes, without accents and unseen signs. */
 function plain(text) {
@@ -64,26 +65,22 @@ function termsOf(project) {
   ];
 }
 
-/** The keys of the tickets of a project: its code, and the prefixes in `keys` when it has them. */
-function keyRanges(project, text) {
-  const out = [];
-  for (const prefix of [project.code, ...(Array.isArray(project.keys) ? project.keys : [])].filter((k) => typeof k === 'string' && k)) {
-    for (const m of text.matchAll(new RegExp(`${escape(prefix)}[ \\t]*[-_][ \\t]*\\d`, 'gi'))) {
-      // A short prefix is also the end of an ordinary word: "utf-8". Inside a word it counts only in its own capitals.
-      const inWord = /[\p{L}\p{N}]/u.test(text[m.index - 1] ?? '');
-      if (!inWord || prefix.length >= 4 || m[0].startsWith(prefix.toUpperCase())) out.push([m.index, m.index + m[0].length]);
-    }
-  }
-  return out;
-}
+/** What the keys of a project start with, in small letters: its code, and the prefixes in `keys` when it has them. */
+const prefixesOf = (project) => [project.code, ...(Array.isArray(project.keys) ? project.keys : [])].filter((k) => typeof k === 'string' && k).map((k) => k.toLowerCase());
+
+/** Where a key stands: a word of its own that is one of these prefixes, a dash and digits. */
+const keyRanges = (prefixes, text) => prefixes.flatMap((prefix) => ranges(new RegExp(`(?<![\\p{L}\\p{N}])${escape(prefix)}-\\d+`, 'giu'), text));
+
+const KEY = 'key';
 
 /** The lines that say another project is named. `mayMention` of the project: ordinary words that it may use all the same. */
 function otherProjects({ text, project, projects }) {
   const allowed = new Set((project.mayMention ?? []).map((w) => plain(w).toLowerCase()));
   const found = new Map(); // kind -> first line
+  const ownPrefixes = prefixesOf(project);
   for (const seen of [text, unmarked(text)]) {
     // What belongs to this project: a name of another inside it is not that other project.
-    const own = [...termsOf(project).flatMap((t) => ranges(t.re, seen)), ...keyRanges(project, seen)];
+    const own = termsOf(project).flatMap((t) => ranges(t.re, seen));
     const note = (kind, [from, to]) => {
       if (own.some(([a, b]) => a <= from && to <= b)) return;
       const line = lineOf(seen, from);
@@ -94,10 +91,11 @@ function otherProjects({ text, project, projects }) {
         if (term.word && allowed.has(plain(term.word).toLowerCase())) continue;
         for (const range of ranges(term.re, seen)) note(term.kind, range);
       }
-      for (const range of keyRanges(other, seen)) note('a ticket key of it', range);
+      // A prefix this project uses itself is its own, whoever else uses it.
+      for (const range of keyRanges(prefixesOf(other).filter((p) => !ownPrefixes.includes(p)), seen)) note(KEY, range);
     }
   }
-  return [...found].map(([kind, line]) => `It names another project of the board: ${kind} (line ${line}).`);
+  return [...found].map(([kind, line]) => (kind === KEY ? `It has a key of another project (line ${line}).` : `It names another project of the board: ${kind} (line ${line}).`));
 }
 
 const first = (text, ...res) => Math.min(...res.map((re) => re.exec(text)?.index ?? Infinity));

@@ -52,11 +52,19 @@ test('the repository, code, folder and ticket keys of another project are found'
   each('the name of its repository', ['the quay-app way', 'Quay App']);
   each('its code', ['run /team H7QP', 'h7qp']);
   each('its folder', ['in D:\\work\\quay-app', 'D:/work/quay-app/src']);
-  each('a ticket key of it', ['like H7QP-4', 'h7qp - 4', 'HD-12', 'hd-12', 'the branch fix/hd-12-desk', 'seeHD-12', 'xh7qp_3', 'HD–12', 'HD\\-12', 'H7**QP**-4']);
+  each('a key of another project', ['like H7QP-4', 'HD-12', 'hd-12', 'the branch fix/hd-12-desk', 'feature_hd-12', '(HD-12)', 'HD–12', 'HD\\-12', 'H7**QP**-4']);
 });
 
 test('a short key prefix inside an ordinary word is not a key, and a longer word is not the name', () => {
-  passes(['Read it as ahd-8 text.', 'The harbour is closed.', 'Two planners and a preplanner.', 'Add H7QPX to the list.', 'blue-owl/quay-application-kit is a public library.'].slice(0, 4));
+  // A key is a word of its own, a dash and digits.
+  passes(['Read it as ahd-8 or SHD-1 text.', 'xh7qp-3, HD 12, HD - 12, HD_12 and HD-twelve.', 'The harbour is closed.', 'Two planners and a preplanner.', 'Add H7QPX to the list.', 'Save it as UTF-8.']);
+  const utf = { id: 'utf', name: 'Unit Test Farm', code: 'U5TF', keys: ['UTF'] };
+  assert.match(refused(ticket('Save it as UTF-8.'), OWN, [OWN, utf]).join(), /a key of another project \(line 6\)/);
+  // A prefix this project uses itself never counts, also when another one uses it too.
+  const same = { ...OWN, keys: ['LS', 'hd'] };
+  passes(['After HD-12 and LS-3.'], same, [same, OTHER]);
+  // A line break written as a number does not move the line numbers.
+  assert.match(refused(ticket('a&#10;b HD-2'))[0], /\(line 6\)/);
   // This project's own name, id, repository and keys are its own, also where another name is inside it.
   const inner = { id: 'lemon', name: 'Lemon', code: 'Z9ZZ', repo: 'blue-owl/lemon' };
   passes(['Lemon Shop, lemon-shop, acme-co/lemon-shop, L2MN-3 and LS-12.'], OWN, [...ALL, inner]);
@@ -73,7 +81,7 @@ test('a name that is also an ordinary word is refused until this project says it
   passes(['Open the planner.'], own, [own, OTHER, PLANNER]);
   // Only the ordinary word: the repository and the keys of that project stay refused.
   assert.match(refused(ticket('See blue-owl/planner.'), own, [own, OTHER, PLANNER])[0], /its repository/);
-  assert.match(refused(ticket('See P4RS-2.'), own, [own, OTHER, PLANNER]).join(), /a ticket key of it/);
+  assert.match(refused(ticket('See P4RS-2.'), own, [own, OTHER, PLANNER]).join(), /a key of another project/);
 });
 
 test('a path on this computer is refused however it is written', () => {
