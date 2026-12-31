@@ -14,7 +14,7 @@ import { flowHtml } from './flow.js';
 import { prototypeLineHtml } from './prototype.js';
 import { latestHtml } from './releases.js';
 import { setupHtml } from './setup-view.js';
-import { planLookbackHtml, planSecurityHtml, plural, reviewsHtml } from './report-view.js';
+import { planLookbackHtml, planSecurityHtml } from './report-view.js';
 
 /** One line for every project: the lead looks up where it stands. */
 const pickupHtml = (d) => `<div class="pickup"><p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off.</p>${sayHtml(`/team ${refTo(d)}`)}</div>`;
@@ -161,7 +161,6 @@ export function homeHtml(d, r) {
   const docs = [
     ...draftsFirst.map((b) => fold(`brief-${b.slug}`, `Brief: ${esc(b.name)} ${briefTag(b)} ${nowRowHtml(b, d)}`, briefHtml(b, d), b.status !== 'approved')),
     ...d.plans.map((p) => fold(`plan-${p.slug}`, `Plan: ${esc(planBrief(p)?.name ?? p.slug)} <span class="muted">${p.tickets} ticket${p.tickets === 1 ? '' : 's'}</span>${planBrief(p) ? ` ${nowRowHtml(planBrief(p), d)}` : ''}`, `<div class="md page">${markdown(p.body, d.repo, { levels: true })}</div>${planSecurityHtml(p, d)}${planLookbackHtml(p, d)}`, starting)),
-    starting ? '' : fold('reviews', `Reviews <span class="muted">${d.reviewStats?.prs.length ? plural(d.reviewStats.prs.length, 'pull request') : 'none yet'}</span>`, reviewsHtml(d), Boolean(d.reviewStats?.prs.length)),
     d.readme ? fold('readme', 'The whole README', `<div class="md page">${markdown(d.readme.body.replace(/^\s*#\s+.+\r?\n/, ''), d.repo, { base: d.readme.url, levels: true })}</div><p class="muted">From ${link(d.readme.url, d.readme.path)} on GitHub.</p>`) : '',
   ].join('');
   const where = d.repo ? link(`https://github.com/${d.repo}`, d.repo) : 'No repository yet';
