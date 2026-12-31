@@ -1,0 +1,33 @@
+// "The last 14 days" on Team (AB-127), in the invented project with many finished tickets: with the keyboard only, wide
+// and 390 wide.
+import { expect, test } from '@playwright/test';
+
+const press = async (page, locator) => {
+  await locator.focus();
+  await page.keyboard.press('Enter');
+};
+
+test('a row opens, and a ticket in it opens on top of Team and brings you back to it', async ({ page }) => {
+  await page.goto('/#/lantern/team');
+  const part = page.locator('.tm-days');
+  await expect(part).toContainText('21 finished tickets');
+  for (const fold of ['rounds', 'findings']) {
+    const row = page.locator(`[data-fold-id="team/${fold}"]`);
+    await press(page, row.locator('summary'));
+    const link = row.locator('.tm-tickets a').first();
+    await press(page, link);
+    await expect(page).toHaveURL(/#\/lantern\/team\/[\w-]+$/);
+    await expect(page.locator('#panel h2').first()).toContainText('Show the delivery cost before checkout');
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/#\/lantern\/team$/);
+    await expect(link).toBeFocused();
+  }
+  // Also with both rows open, the page is not wider than the window.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('Home has no block "Reviews"', async ({ page }) => {
+  await page.goto('/#/lantern/home');
+  await expect(page.locator('#view summary').first()).toBeVisible();
+  await expect(page.locator('#view summary').filter({ hasText: /^Reviews/ })).toHaveCount(0);
+});
