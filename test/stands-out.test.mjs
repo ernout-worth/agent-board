@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { periodsAt } from '../src/periods.mjs';
 import { sentences, standsOutHtml, STANDS_COUNTED } from '../public/stands-out.js';
+import { NUMBERS_COUNTED } from '../public/team-numbers.js';
 
 const now = new Date(2026, 11, 28, 15).getTime();
 const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ \./g, '.').trim();
@@ -77,4 +78,5 @@ test('a small project and a board that only just started say from when it compar
   assert.match(words(late), /The board keeps waiting times and merge conflicts since 20 December\. It can compare them from 17 January\./);
   assert.match(words(late), /Waiting Not measured before Merge conflicts Not measured before/);
   assert.match(STANDS_COUNTED, /less than 2 times in 100/);
+  assert.ok(NUMBERS_COUNTED.includes(STANDS_COUNTED));
 });
