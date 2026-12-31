@@ -15,6 +15,15 @@ const PICTURE = /\.(png|jpe?g|webp)$/i;
 const filled = (x) => typeof x === 'string' && x.trim() !== '';
 const isObject = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
 
+/** What is wrong with the moment a report was made: 'form', 'future' or null. */
+function momentProblem(text) {
+  const at = MOMENT.test(text) ? Date.parse(text) : NaN;
+  if (Number.isNaN(at)) return 'form';
+  return at > Date.now() + CLOCK_SLACK ? 'future' : null;
+}
+/** The same, as the board says it of a report that is there already. */
+const WRONG_MOMENT = { form: 'has a "createdAt" that is not a date and time with a time zone', future: 'has a "createdAt" in the future' };
+
 /**
  * The test reports in data/<project>/tests/: `next` is the first number without a report or a screenshot folder,
  * `reports` are the whole reports, newest first, each with its number `n`, and `problems` says what could not be read.
@@ -30,7 +39,8 @@ export async function readTests(dir) {
     match: /^[1-9]\d*\.json$/,
     // The folder itself has its line already.
     folderLine: () => null,
-    check: (report) => (isObject(report) && filled(report.createdAt) ? null : 'has no "createdAt"'),
+    // A wrong moment would put the report at the bottom or keep it on top, without a word (AB-326).
+    check: (report) => (isObject(report) && filled(report.createdAt) ? (WRONG_MOMENT[momentProblem(report.createdAt)] ?? null) : 'has no "createdAt"'),
     line: (name, why) => `Test report ${name} is not readable: it ${why}`,
     unread: problems,
   });
@@ -56,6 +66,8 @@ function findingOfPage(f, base) {
     source: word(f.source), steps: words(f.steps), expected: word(f.expected), seen: word(f.seen), width: count(f.width),
     error: word(evidence.error), test: word(evidence.test),
     shot: shot && PICTURE.test(shot) ? `${base}/${shot.split(/[\\/]/).map(encodeURIComponent).join('/')}` : null,
+    // There is one, and the board doesn't show it: the point says so.
+    shotUnshown: Boolean(shot) && !PICTURE.test(shot),
   };
 }
 
@@ -138,9 +150,9 @@ export function testReportProblems(report, { boardPort = 4317, folder }) {
   for (const k of ['model', 'summary', 'note']) text(report, k);
   if (!noScreens) text(report, 'browser');
   if (!/^[0-9a-f]{40}$/i.test(report.commit)) p.push('"commit" must be a full commit: 40 characters');
-  const at = MOMENT.test(report.createdAt) ? Date.parse(report.createdAt) : NaN;
-  if (Number.isNaN(at)) p.push('"createdAt" must be a date and time with a time zone, such as 2026-12-16T10:00:00Z');
-  else if (at > Date.now() + CLOCK_SLACK) p.push('"createdAt" is in the future: take it from the clock of this computer');
+  const moment = momentProblem(report.createdAt);
+  if (moment === 'form') p.push('"createdAt" must be a date and time with a time zone, such as 2026-12-16T10:00:00Z');
+  else if (moment) p.push('"createdAt" is in the future: take it from the clock of this computer');
   const url = noScreens ? null : urlProblem(report.url, boardPort);
   if (url) p.push(url);
 
@@ -189,6 +201,7 @@ export function testReportProblems(report, { boardPort = 4317, folder }) {
       if (f.width == null) p.push(`${where}"width" must be ${WIDTHS.join(' or ')}: a screenshot shows a layout at one width`);
       const shot = screenshotProblem(evidence.screenshot, folder);
       if (shot) p.push(where + shot);
+      else if (!PICTURE.test(evidence.screenshot)) p.push(`${where}a screenshot must be a .png, .jpg, .jpeg or .webp picture: the board shows no other kind`);
     }
     if (f.sure !== true) return;
     // A field in the wrong form already has its line.

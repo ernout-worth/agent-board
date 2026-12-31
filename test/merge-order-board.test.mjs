@@ -21,6 +21,8 @@ globalThis.document = { addEventListener() {}, getElementById: () => ({ addEvent
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 const { unreadOf, waitingOf, waitingReviewHtml } = await import('../public/decision.js');
 const { boardViewHtml } = await import('../public/board-view.js');
+const { ticketHtml } = await import('../public/ticket.js');
+const { state } = await import('../public/shared.js');
 
 const HEAD = 'a'.repeat(40);
 const report = (pr, createdAt = '2026-01-02T10:00:00Z') => ({ pr, headSha: HEAD, model: 'm', createdAt, summary: 'S', conventions: 'None.', checked: [], wouldMerge: true, part: 'Shop', about: ['One.', 'Two.'], verdictLine: 'V', findings: [] });
@@ -277,4 +279,15 @@ test('node team.mjs order writes the order down, says what stands in none any mo
   assert.equal((await run('order', 'p', '9', 'off')).stdout, 'PR #9 is in no order.');
   assert.equal((await run('order', 'p', '5', 'off')).stdout, 'PR #5 is out of its order. Now in no order: T-2 (PR #6).');
   assert.deepEqual(await saved(), []);
+});
+
+test('the opened ticket shows the order with its reason, and nothing without an order', () => {
+  const board = build({ numbers: [1, 2, 3] });
+  placeCards(board.cards, { orders: [order([52, 51], 'Same <file>')] });
+  const d = page(board);
+  state.data = d;
+  const panel = (n) => ticketHtml(of(board, n), d, { project: 'demo', view: 'board' });
+  assert.match(panel(1), /<p class="merge-order">Best after AB-2: Same &lt;file&gt;\.<\/p>/);
+  assert.match(panel(2), /<p class="merge-order">Best before AB-1: Same &lt;file&gt;\.<\/p>/);
+  assert.doesNotMatch(panel(3), /merge-order|Best /);
 });

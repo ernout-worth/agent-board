@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMap } from './public/map.js';
 import { parseSecurity } from './public/security.js';
-import { parseBaselines } from './public/baselines.js';
+import { baselineLines, parseBaselines } from './public/baselines.js';
 import { specQuestionsOf } from './public/decision.js';
 import { mergedInstructions, seenName, unseenMerges, answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
 import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoiceFiles, readChoices, writeChoice } from './src/choices.mjs';
@@ -36,6 +36,7 @@ import { checkSetupAnswer, readSetupAnswers, removeSetupAnswer, saveSetupAnswer 
 import { STANDINGS, arrangeOf, setupOf } from './src/setup-points.mjs';
 import { findProject, newProject, put, setPrototype, readConfig, saveProjects, turnRole } from './src/setup.mjs';
 import { checkStories, storiesJob } from './src/prototype.mjs';
+import { askCommand, askLines, askRequests } from './src/prototype-asks.mjs';
 import { partsFor } from './src/added-parts.mjs';
 import { reportTold } from './src/refused-reports.mjs';
 import { refusedReader } from './src/refused-watch.mjs';
@@ -63,6 +64,9 @@ node team.mjs check-lookback <project> <plan>   checks the outcomes of a plan ag
 node team.mjs check-test-report <project> <n>   checks the report of the tester
 node team.mjs prototype <project> <folder | none>   names the folder of the prototype, or takes it away
 node team.mjs check-prototype <project> [file]   checks the stories of the prototype, without a file the newest
+node team.mjs prototype-build <project> P12 [P13 …]   the user chose stories to have built: saves the choice, a go for a plan only
+node team.mjs prototype-brief <project> <n>   writes the brief of that choice for the architect
+node team.mjs prototype-drop <project> <n> [P12 …]   gives the whole choice, or some of its stories, free again
 node team.mjs start reviewer <project> <ticket> [...] ready   the reviewer stands by, before there is a pull request
 node team.mjs start architect <project> lookback   one look-back over what waits "For the architect" in status
 node team.mjs start architect <project> map
@@ -73,7 +77,7 @@ node team.mjs map <project> [file]         checks the map of the specs, with the
 node team.mjs short <project> <file>       writes the line "Short text checked" under "## In short" of an ADR or design rule
 node team.mjs security <project> [file]    checks the threat model in docs/security.md
 node team.mjs start security <project> threat-model
-node team.mjs baselines <project> [file]   checks the comparison with OWASP in docs/security-baselines.md
+node team.mjs baselines <project> [file]   checks the comparison with the baselines in docs/security-baselines.md
 node team.mjs start security <project> baselines
 node team.mjs new ["<name>"]             starts a project without a repository, with an empty brief
 node team.mjs setup <project>              what the project has set up, and where each point stands
@@ -81,7 +85,7 @@ node team.mjs setup <project> <point> yes|later|no|open   saves your answer; ope
 node team.mjs role <project> <role> on|off  turns a per-project role on or off: security (private repository only), tester (on until off)
 node team.mjs name <project> "<name>"
 node team.mjs connect <project> <folder> [GitHub account]
-node team.mjs watch [project]            waits until a report of a reviewer lies refused, or the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, or the board merged by itself
+node team.mjs watch [project]            waits until a report of a reviewer lies refused, or the user asks for a fix, answers a question or a choice, approves a brief, types an idea or asks to change a decision on the board, stories of a prototype are chosen, or the board merged by itself
 node team.mjs merged-seen <project> <PR number> [commit]   the lead handled what the board merged, or did not merge, by itself
 node team.mjs fix-sent <project> <PR number>
 node team.mjs own-ticket <project> <PR number> <ticket>   gives the open minor findings to fix now one ticket of their own; the pull request goes on
@@ -171,7 +175,7 @@ async function main() {
   const status = async (project, board, { mistakes = true, setup = true, pauseSaid = false } = {}) => {
     const file = join(here, 'data', project.id, 'last-status.json');
     const last = await json(file).catch(() => null);
-    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), testTickets: await testTicketRows(here, project), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
+    const text = [statusText({ name: project.name, ...board, briefs: await briefsOnPage(project, board), before: last?.columns, answers: await waitingForLead(project, board), merged: (await boardMerges(project)).requests.map((r) => r.message), ideas: waitingIdeas(await readIdeaRequests(here, project.id)), testTickets: await testTicketRows(here, project), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), stats: board.reviewStats, choices: choiceLines(board.choices), asks: askLines(project, board.asks), specQuestions: specQuestionsOf(board), mapProblems: mistakes ? board.map && parseMap(board.map.text).problems : null, setup: setup ? board.setup : null, pauseSaid }), ...(last ? [`Last time: ${last.at}`] : []), ...[...new Set([...board.problems, ...board.unread])].map((p) => `Problem: ${p}`)].join('\n\n');
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify({ at: new Date().toISOString(), columns: Object.fromEntries(board.cards.map((c) => [c.id, c.column])) }));
     return text;
@@ -239,7 +243,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await withTitles(await readProject(project, here, { setup: true, projects }));
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) || board.pause.stands || board.pause.notes.length || board.pause.unread.length ? await status(project, board, { mistakes: false, setup: false, pauseSaid: true }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup, pause: board.pause }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), asks: askLines(project, board.asks), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) || board.pause.stands || board.pause.notes.length || board.pause.unread.length ? await status(project, board, { mistakes: false, setup: false, pauseSaid: true }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup, pause: board.pause }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const board = rest[1] ? null : await readProject(project, here);
@@ -294,12 +298,7 @@ async function main() {
       else model = parseBaselines(text, { risks: parseSecurity(doc).risks.map((r) => r.number) });
     }
     if (model.problems.length) throw new Error([`${path} is not right yet:`, ...model.problems.map((p) => `- Line ${p.line}: ${p.text}`), ...(unchecked ? [unchecked] : [])].join('\n'));
-    const items = model.lists.flatMap((l) => l.items);
-    const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-    const said = model.state === 'compared'
-      ? `: compared on ${model.compared}, ${count(model.lists.length, 'list')}, ${count(items.length, 'item')} (${items.filter((x) => x.outcome === 'not looked at').length} not looked at), ${count(model.gaps.length, 'gap')}.`
-      : ', but nothing is compared yet.';
-    console.log([`${path} is right${said}`, ...(unchecked ? [unchecked] : [])].join('\n'));
+    console.log([...baselineLines(model), ...(unchecked ? [unchecked] : [])].join('\n'));
   } else if (command === 'name') {
     const project = await renameProject(projectOf(rest[0]), rest.slice(1).join(' '), projects, here);
     await saveProjects(join(here, 'config.json'), put(project));
@@ -426,6 +425,8 @@ async function main() {
     const skipped = unchecked.map((line) => `Not checked: ${line}.`);
     if (problems.length) throw new Error([`The stories in ${basename(file)} are not right yet:`, ...problems.map((p) => `- ${p}`), ...skipped].join('\n'));
     console.log([`The stories in ${basename(file)} are right.`, ...skipped].join('\n'));
+  } else if (['prototype-build', 'prototype-brief', 'prototype-drop'].includes(command)) {
+    console.log(await askCommand(command, here, projectOf(rest[0]), rest.slice(1)));
   } else if (command === 'check-lookback') {
     const project = projectOf(rest[0]);
     if (!rest[1] || /[\\/]/.test(rest[1])) throw new Error('Use: node team.mjs check-lookback <project> <plan>');
@@ -527,6 +528,7 @@ async function main() {
       // An answer that asks a change is not here: it goes along with the fix request.
       async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id, lines)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
       async (project) => (await readRequests(here, project.id, lines)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
+      (project) => askRequests(here, project, lines, here.replaceAll('\\', '/')),
       async (project) => {
         const { choices, unread } = await readChoiceFiles(here, project.id);
         lines.push(...unread);
