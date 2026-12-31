@@ -3,7 +3,7 @@
 import { esc, markdown } from './markdown.js';
 import { choiceFor, inChoice, mapWithModules, partFilterHtml, partTagsHtml } from './parts.js';
 import { buildWordHtml } from './release-block.js';
-import { buildId, count, envCardsHtml, out, short, size, ticketLink, wentBackTo, when } from './releases-view.js';
+import { buildId, count, envCardsHtml, switchNotesHtml, out, short, size, ticketLink, wentBackTo, when } from './releases-view.js';
 import { screenHeadHtml } from './screen-head.js';
 import { foldsOf, href } from './shared.js';
 import { buildSpot, COMPARES, testedHtml } from './tested-view.js';
@@ -173,7 +173,7 @@ export function releasesHtml(d, rel, ui) {
   // Under the cards: above them it would push what they say off a low screen.
   const compares = d.tests && rel.environments.some((e) => e.rows.some((r) => r.tested)) ? `<p class="muted">${COMPARES}</p>` : '';
   const body = none
-    ? `<div class="empty-state"><strong>No environment.</strong><p>This project has no environment: nothing is rolled out. What is merged stands under Done on <a href="${esc(href({ project: d.id, view: 'board' }))}">Board</a>.</p></div>`
+    ? `${switchNotesHtml(rel)}<div class="empty-state"><strong>No environment.</strong><p>This project has no environment: nothing is rolled out. What is merged stands under Done on <a href="${esc(href({ project: d.id, view: 'board' }))}">Board</a>.</p></div>`
     : `${envCardsHtml(d, rel, { folds, ui })}${compares}${historyHtml(d, rel, ui, { folds, keeps, filter, env: ui.env })}`;
   return page(`${rel.error ? `<p class="notice" role="alert">The builds and the merged changes could not be read. ${esc(rel.error)}</p>` : ''}${bar}${body}${docShortHtml(d, rel.doc, folds)}`);
 }

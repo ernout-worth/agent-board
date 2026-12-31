@@ -915,6 +915,8 @@ export function demoProject() {
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
     switchedOn: { [quiet.project.id]: 'fix' },
+    // "Release by itself" (AB-313): one test environment of the shop starts with it on.
+    releasesByItself: ['speeltuin'],
     // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
     // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
     // With them the queue of the heavy test runs (AB-303): one that goes on and two that wait, over two projects. A

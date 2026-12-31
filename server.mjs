@@ -52,6 +52,7 @@ import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
+import { createReleaseSwitches, withSwitches } from './src/release-switches.mjs';
 import { applyRules, buildWithReports, designPlaces, dirOf, mapFile, mapOf, readLocal, saidByTickets, setupOfPage, withLastMerge, readRemembered } from './src/project.mjs';
 import { choicesOnPage, giveChoiceAnswer, readChoices, writeChoiceAnswer } from './src/choices.mjs';
 import { startProject, startSteps } from './src/start.mjs';
@@ -80,6 +81,9 @@ if (!demo && process.env[RECORD_ENV]) console.log(`The board keeps its record of
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });
+// "Release by itself" per environment (AB-313).
+const releaseSwitches = createReleaseSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
+if (demo) for (const environment of demo.releasesByItself) await releaseSwitches.set(demo.project.id, { environment, on: true }, demo.github().releases.environments);
 const compared = comparedAtMost(config.refreshSeconds);
 // The demo starts with a project on pause and one with a switch on, so each sign can be seen. In memory only.
 for (const { id } of demo ? projects : []) {
@@ -92,7 +96,7 @@ const everSensitive = createSensitive({ root: here, demo: Boolean(demo) });
 const setProjects = async (next) => {
   const gone = projects.filter((p) => !next.some((n) => n.id === p.id));
   projects = next;
-  await Promise.all(gone.map((p) => switches.leave(p.id)));
+  await Promise.all(gone.flatMap((p) => [switches.leave(p.id), releaseSwitches.leave(p.id)]));
 };
 
 // project id -> { data, readAt, error, pending, and for clicks: `seq` counts what happened, `done` is the `seq` the last
@@ -328,6 +332,8 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // How far a release is, where the project reports it (AB-312).
   const reported = withReports(builds, gh.data?.releaseReports, { cards: board.cards, epics: board.epics, prs, unread: gh.stale ?? gh.error });
   // And what of it was tested, through the commit (AB-165).
+  // Whether an environment releases by itself (AB-313). Only a document that was just read says who may.
+  const byItself = await releaseSwitches.look(project.id, project.repo && !releasesUnread && justRead(gh) ? builds?.environments ?? [] : null);
   const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
@@ -352,7 +358,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
     baselines,
     setup: setUp,
     tests: markPoints(tested.tests, fromTests),
-    releases: tested.releases,
+    releases: withSwitches(tested.releases, byItself, { demo: Boolean(demo) }),
     feedback: withPoints(buildFeedback({ issues, isPrivate, cards: board.cards, order, epics: board.epics }), fromTests.points, tested.tests.reports.length > 0),
     map: shownMap,
     mapUnread,
@@ -543,6 +549,15 @@ async function endCutOff(project) {
 async function recordOf(project, card, cards, position) {
   const memory = demo ? {} : (await readRemembered(here, project.id, null)).tickets;
   return mergeRecord(card, { cards, position, specialist: card.autoMerge.specialist, memory });
+}
+
+/** Whether this is a reading from GitHub that went well, and not one kept from before. */
+const justRead = (gh) => Boolean(gh?.data && !gh.old && !(gh.stale ?? gh.error) && !gh.data.releasesUnread);
+
+/** One click on "Release by itself". It goes by the document as the board has it: nothing is asked of GitHub. */
+function setReleaseSwitch(project, body) {
+  const gh = demo ? { data: demo.github() } : github.get(project.id);
+  return releaseSwitches.set(project.id, body, justRead(gh) ? gh.data.releases?.environments ?? [] : null);
 }
 
 /** One click on a switch: auto-merge has three positions (AB-258). "On" without one, as a page from before sends it, is the narrow one. */
@@ -1158,15 +1173,18 @@ const server = createServer(async (req, res) => {
       const sw = /^\/api\/projects\/([\w-]+)\/auto-(fix|merge)$/.exec(path);
       const switcher = sw && projects.find((p) => p.id === sw[1]);
       const stop = /^\/api\/projects\/([\w-]+)\/pause$/.exec(path);
+      const rs = /^\/api\/projects\/([\w-]+)\/release-switch$/.exec(path);
+      const releaser = rs && projects.find((p) => p.id === rs[1]);
       const stopper = stop && projects.find((p) => p.id === stop[1]);
       const tp = /^\/api\/projects\/([\w-]+)\/tests\/([1-9]\d*)\/(drop|ticket|ideas)$/.exec(path);
       const dropper = tp && projects.find((p) => p.id === tp[1]);
       const su = /^\/api\/projects\/([\w-]+)\/setup\/([\w-]+)$/.exec(path);
       const arranger = su && projects.find((p) => p.id === su[1]);
-      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !stopper && !arranger && !dropper) return send(res, 404, 'Not found');
+      if (!project && !change && !owner && !judge && !asked && !typer && !wanter && !picker && !switcher && !releaser && !stopper && !arranger && !dropper) return send(res, 404, 'Not found');
       try {
         // Only the switch of this address changes. Nothing is asked of GitHub.
         if (switcher) return send(res, 200, { message: await setSwitch(switcher.id, sw[2], await readBody(req)) });
+        if (releaser) return send(res, 200, { message: await setReleaseSwitch(releaser, await readBody(req)) });
         // Only the page pauses and plays, and nothing is asked of GitHub.
         if (stopper) return send(res, 200, { message: await pauses.set(stopper.id, (await readBody(req)).paused) });
         if (arranger) return send(res, 200, await answerSetup(arranger, su[2], await readBody(req)));
@@ -1259,6 +1277,8 @@ server.listen(port, '127.0.0.1', () => {
   switches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
   for (const p of projects) switches.look(p.id).catch((e) => console.error(e));
   for (const p of projects) pauses.look(p.id).catch((e) => console.error(e));
+  releaseSwitches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
+  for (const p of projects) releaseSwitches.look(p.id).catch((e) => console.error(e));
   recorder?.start();
   // Also without an open page.
   const every = config.refreshSeconds * 1000;

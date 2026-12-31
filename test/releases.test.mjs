@@ -357,7 +357,7 @@ test('the demo: a build with more than a hundred pull requests reads in one scre
   const gh = demo.github();
   const board = buildBoard({ repo: 'example/demo', issues: gh.issues, prs: gh.prs, sessions: [], reports: {}, security: {}, briefs: [], fixes: {}, reviewAnswers: {}, external: {} });
   const rel = withTickets(gh.releases, { cards: board.cards, epics: board.epics, prs: gh.prs });
-  assert.deepEqual(rel.environments.map((e) => [e.name, e.kind]), [['speeltuin', 'sandbox'], ['proefdraai', null], ['winkel', 'production']]);
+  assert.deepEqual(rel.environments.map((e) => [e.name, e.kind]), [['speeltuin', 'sandbox'], ['proefdraai', 'test'], ['winkel', 'production']]);
   const [speeltuin, proefdraai, winkel] = rel.environments;
   assert.equal(winkel.rows[0].kind, 'build');
   const big = speeltuin.rows.find((r) => r.kind === 'build' && r.prs.length === 2);
