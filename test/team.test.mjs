@@ -230,6 +230,18 @@ test('the example report shows the two new fields on an important and on a minor
   assert.deepEqual(reportProblems(template, { number: template.pr, headSha: template.headSha }), []);
 });
 
+test('a reviewer is sent to its role, and the role says when a missing test holds a merge', async () => {
+  const { cards } = board({ issues: [issue(1, 'A-1 · One')] });
+  const { prompt } = start({ role: 'reviewer', target: { card: cards[0] }, ready: true });
+  assert.match(prompt, /team\/roles\/reviewer\.md/);
+  const part = (await read('team/roles/reviewer.md')).split('**Is it tested?**')[1].split('**Does it fit?**')[0];
+  for (const needle of [
+    'the change has no unit test at all',
+    'a line of "Done when", or what the ticket is for, could break without a test noticing',
+    'the piece decides about data, rights, secrets, merging, costs, or what leaves this computer',
+  ]) assert.ok(part.includes(needle), needle);
+});
+
 test('the kinds in the reviewer role are the kinds in the code', async () => {
   const text = await read('team/roles/reviewer.md');
   const part = text.split('**Kind.**')[1].split('**Writing.**')[0];
