@@ -168,6 +168,16 @@ test('every other reason holds in both positions', () => {
     'sensitive-unsaid': [card({ ticketDoubts: ['unsaid'] })], title: [card({ ticketDoubts: ['title'] })], 'ticket-unknown': [card({ ticketDoubts: ['unknown'] })],
     build: [card({}, { body: 'Built from: abc' })], checks: [card({}, { files: ['.github/workflows/test.yml'] })],
     environment: [card(), { environments: [{ name: 'production', path: 'src' }] }], paused: [card(), { pause: { paused: true } }], unread: [card(), { unread: true }],
+    'no-report': [card({ report: null })], 'old-report': [card({ report: { ...reviewed, headSha: 'f'.repeat(40) } })], 'checks-running': [card({}, { checks: [run('IN_PROGRESS')] })],
+    'no-checks': [card({}, { checks: [] })], 'checks-skipped': [card({}, { checks: [run('SKIPPED')] })], conflict: [card({}, { mergeable: 'CONFLICTING' })], fix: [card({ fix: { kind: 'fix' } })],
+    queue: [card({}, { mergeQueue: true })], branch: [card({}, { intoMain: false })], 'conflict-unknown': [card({}, { mergeable: 'UNKNOWN' })], 'no-verdict': [card({ report: { ...reviewed, wouldMerge: undefined } })],
+    'security-report': [card({ securityReview: true })], 'security-important': [card({ securityReport: security(report.findings.filter((f) => f.severity === 'important')) })],
+    'security-question': [card({ securityReport: security([{ severity: 'question' }]) })], reviewer: [card({ reportProof: null })], 'security-writer': [card({ securityReport: security() })],
+    'reviewer-busy': [card({ reviewers: [{ work: { turnEdgeAt: null, userAt: Date.now() } }] }), { now: Date.now() }], 'security-busy': [card({ securitySessions: [{ work: { turnEdgeAt: null, userAt: Date.now() } }] }), { now: Date.now() }],
+    'not-taken': [card({ reviewerWork: { why: 'refused' } })], 'no-ticket': [card({ number: null }, { closes: [] })], 'goes-back': [card(), { goesBack: true }],
+    withdrawn: [card(), { attempts: [{ headSha: report.headSha, withdrawn: true }] }], reviewed: [card({ fix: { kind: 'reviewed' } })], waits: [card({ waitsOn: [{ key: 'A-9' }] })],
+    advised: [card(), { round: true }], 'ticket-closed': [card({ closedOpenPr: true })], closes: [card({ wontClose: true })], files: [card({}, { filesComplete: false })],
+    tried: [card(), { tried: { at: '2026-07-01T10:00:00Z', result: 'refused' } }], again: [card(), { again: 'Not now.' }], 'main-running': [card(), { main: { id: 'main-running', text: 'The checks on main are still running.' } }],
   };
   for (const [id, [c, over = {}]] of Object.entries(cases)) for (const position of ['ordinary', 'all']) assert.ok(ids(c, { ...over, position }).includes(id), `${id} on ${position}`);
 });
