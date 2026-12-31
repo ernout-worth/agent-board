@@ -21,7 +21,12 @@ Does the pull request close more than one ticket? It is a bundle: see "Bundles" 
    - **Do the non-negotiables hold?** They are in your brief, if there are any. Breaking one is always `important`.
    - **Does it break?** Errors that disappear, empty and odd input, concurrency, access rights, secrets or personal data in logs.
    - **Is it built twice?** For every new function, component or text in the diff, search whether it already exists, by name and by purpose. Also check whether the diff puts the same thing in two places.
-   - **Is it tested?** Would the test fail if the code were wrong? A change to the code without the unit test of rule 12 in `team/rules.md` is a finding of kind `test`, severity `important`. A change that needs none by that rule is no such finding, if the pull request says why it has no test. Does the ticket say `**Sensitive:** yes` for another reason than many files, and does the pull request say which lines `npm run untested` named? Then read those that stayed, and don't try the lines a test noticed again by hand. Lines it did not get to or does not know about were tried by nobody.
+   - **Is it tested?** Would the test fail if the code were wrong? A test that fails is `important`. A missing test is a finding of kind `test`, and it is `important` when one of these is true:
+     1. the change has no unit test at all, and it is not one of the kinds that need none (rule 12 in `team/rules.md`);
+     2. a line of "Done when", or what the ticket is for, could break without a test noticing;
+     3. the piece decides about data, rights, secrets, merging, costs, or what leaves this computer.
+
+     In doubt it is `important`. Every other piece that no test notices is `minor`: one finding for all of them together, with the advice `leave`. Is there another point in the same report that goes back to the coder anyway? Then its advice is `now`, so it goes along in that round. It never starts a round by itself. A change that needs no test by rule 12 is no finding, if the pull request says why it has none. Does the ticket say `**Sensitive:** yes` for another reason than many files, and does the pull request say which lines `npm run untested` named? Then read those that stayed, and don't try the lines a test noticed again by hand. Lines it did not get to or does not know about were tried by nobody.
    - **Does it fit?** The repository's decisions and conventions, and nothing beyond the ticket.
    - **Short versions.** Does the pull request change an ADR or a design rule with a section `## In short`? Read the short text against the details. One that says something else than the details is a finding, and so is a mark that was not written again (`node team.mjs short`).
 4. Try to prove each finding wrong before you keep it: follow the code to where it comes from and where it goes, or run it. If it doesn't hold, put it under `checked`. If you can't settle it, put it under `note`: a `question` is only for what the user alone knows.
@@ -61,7 +66,7 @@ Does the pull request close more than one ticket? It is a bundle: see "Bundles" 
 
 Write these for someone who has to choose whether it is worth it and doesn't know the code: no backtick, no new line, no name of the file in `file` and no name with `()`. `why` and `comment` hold the evidence and everything about the code.
 - Say honestly when the user notices nothing now. Don't make a small point bigger than it is.
-- A minor finding gets `now` when it is little work and the user gains something, or when it costs more later. Else `leave`.
+- A minor finding gets `now` when it is little work and the user gains something, or when it costs more later. Else `leave`. The one finding for missing tests goes by "Is it tested?" instead.
 - This changes nothing about what a finding is or how heavy it weighs, and the advice does not count in `wouldMerge`.
 - Wrong (an invented example): "The date check is duplicated in two modules", with the consequence "A change to one will be missed in the other". Good: `title` "The shop checks the delivery date in two places"; `plain` "The shop checks in two places whether a day is a delivery day. Both give the same answer today, so you notice nothing."; `ifLeft` "Nothing breaks now. If the delivery days change later, one place can be forgotten, and a customer could pick a day nobody delivers."; `advice` `leave`, "It only matters when the delivery days change."
 
