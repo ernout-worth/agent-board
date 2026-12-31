@@ -33,7 +33,7 @@ import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
-import { prsForTokens, teamNumbers, tokenNumbers } from './src/team-numbers.mjs';
+import { prsForTokens, teamNumbers, ticketsForWaiting, tokenNumbers, waitingPeriods } from './src/team-numbers.mjs';
 import { readCounted } from './src/tokens.mjs';
 import { readRounds } from './src/rounds.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
@@ -45,7 +45,7 @@ import { withAddresses, withTickets } from './src/releases.mjs';
 import { withReports } from './src/release-reports.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
-import { createRecorder } from './src/recorder.mjs';
+import { createRecorder, readTurns } from './src/recorder.mjs';
 import { noteChanges } from './src/changes.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
@@ -309,6 +309,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   if (numbers) {
     const tokens = demo ? demo.tokens(project.id) : { sessions: local.teamSessions, found: local.found, unread: Boolean(local.unreadAt), counted: await readCounted(here, project.id).catch((e) => void notices.push(`The board can’t read the tokens it counted: ${e.message}`)) };
     numbers.tokens = tokenNumbers({ ...tokens, cards: board.cards, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, code: project.code });
+    // What work waits on (AB-130), with the times the recorder wrote down.
+    const { finished, open } = ticketsForWaiting(board.cards);
+    const times = demo ? demo.turns(project.id, board.cards) : await readTurns(here, project.id, [...finished, ...open].map((t) => t.id));
+    numbers.waiting = waitingPeriods({ cards: board.cards, ...times, counted: tokens.counted });
   }
   const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
   // Who works on what (AB-123). Every "at work" on the page counts by this.

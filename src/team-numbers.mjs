@@ -7,6 +7,7 @@ import { findingsOf, kindOf, NO_KIND } from './review-stats.mjs';
 import { roundsOf } from './rounds.mjs';
 import { roleOf } from './session-titles.mjs';
 import { tokenSteps } from './token-steps.mjs';
+import { stillWaiting, waitingNumbers } from './waiting-time.mjs';
 import { KIND_KEYS } from '../public/kinds.js';
 
 /** A kind is named as the one that comes back the most from this many tickets and this many pull requests on: one shared one is once. */
@@ -172,4 +173,38 @@ export function tokenNumbers({ counted, sessions = [], found = true, unread = fa
     counting: counted.counting,
   });
   return { ...result, missing: counted.unreadable.length + skipped.length, unread, roundsUnread };
+}
+
+/**
+ * The tickets "What work waits on" (AB-130) looks at: `finished` of the two periods, and `open` of those not done and not
+ * dropped. Only their times have to be read.
+ */
+export function ticketsForWaiting(cards, now = Date.now()) {
+  const periods = periodsAt(now);
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const ticket = (card) => ({ id: card.id, number: card.number, key: card.key });
+  return {
+    finished: finishedTickets(cards).filter((t) => periodOf(t.mergedAt, periods)).map((t) => ({ ...ticket(byId.get(t.id)), ...t })),
+    open: cards.filter((c) => c.number != null && c.column !== 'done' && !c.dropped).map((c) => ({ ...ticket(c), prs: [c.pr, ...(c.otherPrs ?? [])].filter(Boolean).map((p) => p.number) })),
+  };
+}
+
+/**
+ * "What work waits on" on Team: `turns` per card id and `began` as `readTurns` (src/recorder.mjs) gives them, `counted` as
+ * `readCounted` does, or nothing when it could not be read. Gives what `waitingHtml` (public/waiting-time.js) takes.
+ */
+export function waitingPeriods({ cards, turns = {}, began = null, counted, now = Date.now() }) {
+  const periods = periodsAt(now);
+  const { finished, open } = ticketsForWaiting(cards, now);
+  const timed = (t) => ({ ...t, turns: turns[t.id] });
+  const sessions = counted?.sessions ?? [];
+  const inPeriod = (name) => waitingNumbers(finished.filter((t) => periodOf(t.mergedAt, periods) === name).map(timed), sessions);
+  return {
+    last: inPeriod('last'),
+    before: inPeriod('before'),
+    still: stillWaiting(open.map(timed), sessions, now),
+    began,
+    unreadSessions: counted ? counted.unreadable.length : null,
+    counting: Boolean(counted?.counting),
+  };
 }

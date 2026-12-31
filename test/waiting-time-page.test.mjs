@@ -1,8 +1,14 @@
 // "What work waits on" on Team (AB-130): what the page says. Every ticket here is invented.
 import assert from 'node:assert/strict';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { numbersHtml } from '../public/team-numbers.js';
 import { timeText, WAITING_COUNTED, waitingHtml } from '../public/waiting-time.js';
+import { waitingPeriods } from '../src/team-numbers.mjs';
 import { waitingNumbers } from '../src/waiting-time.mjs';
+import { board } from './board-on-fake.mjs';
+import { issue as fakeIssue, pull as fakePull } from './fake-gh.mjs';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -25,7 +31,8 @@ const full = () => numbers({
 });
 const earlier = () => numbers({ measured: 5, overDay: 2, parties: { you: { ms: 56 * DAY, tickets: [] }, reviewer: none(), coder: { ms: 4 * DAY, tickets: [] }, ticket: none() }, steps: { ready: 6 * HOUR, building: null, prereview: 2 * HOUR, review: 8 * HOUR } });
 const waiting = (more = {}) => ({ last: full(), before: earlier(), still: null, began: '2026-12-20T12:00:00.000Z', unreadSessions: 0, ...more });
-const page = (more = {}, ui, d = {}) => waitingHtml({ id: 'lemon', repo: 'o/r', cards: [1, 2, 3, 4, 5, 6, 7].map(card), waiting: waiting(more), ...d }, ui);
+const link = (d, fold, id, short) => `<a id="team-${fold}-${id}" href="#/${d.id}/team/${id}">LS-${id}${short ? '' : ` Ticket ${id}`}</a>`;
+const page = (more = {}, ui) => waitingHtml({ id: 'lemon', cards: [1, 2, 3, 4, 5, 6, 7].map(card) }, waiting(more), link, ui);
 
 test('times are hours under a day and whole days from a day on', () => {
   assert.deepEqual(
@@ -88,13 +95,21 @@ test('"Not measured" with since when, and never a 0 in its place', () => {
   assert.match(words(page({ before: { ...earlier(), notMeasured: 2 } })), /Before: 2 of 5, and 2 not measured\./);
 });
 
-test('no finished ticket, sessions that can’t be read, and nothing read yet are said in words', () => {
-  const quiet = words(page({ last: numbers(), before: numbers(), still: { id: '7', ms: DAY, party: 'you', for: [] } }));
-  assert.match(quiet, /No ticket was finished in these 14 days\. Still waiting now/);
+test('no finished ticket leaves only what there is to say', () => {
+  const nothing = { last: numbers(), before: numbers() };
+  assert.equal(page(nothing), '');
+  assert.equal(waitingHtml({ cards: [] }, undefined, link), '');
+  const still = words(page({ ...nothing, still: { id: '7', ms: DAY, party: 'you', for: [] } }));
+  assert.match(still, /What work waits on Still waiting now/);
+  assert.doesNotMatch(still, /tickets? waited|Step Last/);
+});
+
+test('what can make the waiting look longer is said', () => {
   assert.match(words(page({ unreadSessions: 2 })), /2 sessions can’t be read, so work in them is not taken off and the waiting can look longer\./);
-  assert.doesNotMatch(words(page()), /can’t be read/);
-  assert.match(words(page({}, {}, { waiting: null })), /Not known\. GitHub has not been read yet/);
-  assert.match(words(page({}, {}, { repo: null })), /no repository on GitHub/);
+  assert.match(words(page({ unreadSessions: 1 })), /1 session can’t be read, so work in it /);
+  assert.match(words(page({ unreadSessions: null })), /can’t read the sessions it counted, so no work is taken off/);
+  assert.match(words(page({ counting: true })), /still counting the sessions/);
+  assert.doesNotMatch(words(page()), /can’t|still counting/);
   assert.match(WAITING_COUNTED, /also when the lead answers it/);
   assert.match(WAITING_COUNTED, /nobody has the turn[\s\S]*in no line/);
 });
@@ -104,4 +119,49 @@ test('the block takes what the counting gives', () => {
   const turns = [{ at: at(1), column: 'ready', turn: null }, { at: at(3), column: 'review', turn: 'you' }];
   const last = waitingNumbers([{ id: '1', number: 1, key: 'LS-1', prs: [], mergedAt: Date.parse(at(9)), turns }]);
   assert.match(words(page({ last, before: waitingNumbers([]) })), /0 of 1 ticket waited more than a day\..*You 6 hours .*A coder 2 hours .*The reviewer none/);
+});
+
+test('the cards and the written times give both periods and the one that still waits, on Team above "What goes wrong" (AB-130)', () => {
+  const now = Date.UTC(2026, 0, 30, 12);
+  const at = (days, hours = 0) => new Date(now - days * DAY - hours * HOUR).toISOString();
+  const done = (n, days) => ({ ...card(n), column: 'done', pr: { number: 100 + n, mergedAt: at(days) } });
+  const cards = [done(1, 2), done(2, 20), done(3, 40), { ...card(4), column: 'building' }, { ...card(5), column: 'building', dropped: true }];
+  const lines = (days, first) => [{ at: at(days, 30), column: 'ready', turn: 'coder' }, { at: at(days, first), column: 'review', turn: 'you' }];
+  const turns = { 1: lines(2, 10), 2: lines(20, 5), 3: lines(40, 5), 4: [{ at: at(9), column: 'ready', turn: 'coder' }, { at: at(3), column: 'building', turn: 'you' }], 5: [{ at: at(9), column: 'ready', turn: 'coder' }, { at: at(8), column: 'building', turn: 'you' }] };
+  const got = waitingPeriods({ cards, turns, began: at(50), counted: { sessions: [], unreadable: ['x'], counting: false }, now });
+  assert.deepEqual([got.last.measured, got.before.measured, got.still.id, got.still.ms, got.began, got.unreadSessions, got.counting], [1, 1, '4', 3 * DAY, at(50), 1, false]);
+  assert.equal(got.last.parties.you.ms, 10 * HOUR);
+  assert.equal(got.before.parties.you.ms, 5 * HOUR);
+  assert.equal(waitingPeriods({ cards, now }).unreadSessions, null);
+  const section = (finished) => numbersHtml({ id: 'lemon', repo: 'o/r', cards, numbers: { any: true, periods: { last: { from: now, to: now }, before: { from: now, to: now } }, finished: { last: finished, before: 1 }, rounds: null, findings: { last: { of: 0, list: [] }, before: { of: 0 } }, kinds: [], waiting: got } }, { now });
+  assert.match(words(section(1)), /What work waits on .*Still waiting now.*What goes wrong/);
+  assert.match(section(1), /<a id="team-wait-you-1" /);
+  assert.match(words(section(0)), /No ticket was finished in these 14 days\. What work waits on/);
+});
+
+test('the server gives the page the waiting times from what the board wrote down', async (t) => {
+  const now = Math.floor(Date.now() / HOUR) * HOUR;
+  const at = (days) => new Date(now - days * DAY).toISOString();
+  let file;
+  const b = await board(t, {
+    start: {
+      issues: [fakeIssue(1, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: at(1) })],
+      prs: [fakePull(5, { state: 'MERGED', mergedAt: at(1), closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } })],
+    },
+    prepare: async (dir) => {
+      const numbers = join(dir, 'data', 'p', 'numbers');
+      await mkdir(join(numbers, 'tickets'), { recursive: true });
+      await writeFile(join(numbers, 'looked.json'), JSON.stringify({ began: at(20), stretches: [] }));
+      file = join(numbers, 'tickets', '1.json');
+      const turns = [{ at: at(4), column: 'ready', turn: 'coder' }, { at: at(3), column: 'review', turn: 'you' }, { at: at(1), column: 'done', turn: null }];
+      await writeFile(file, JSON.stringify({ turns, conflicts: [] }));
+    },
+  });
+  const got = (await b.get('?refresh')).numbers.waiting;
+  assert.deepEqual([got.last.measured, got.last.parties.coder.ms, got.last.parties.you.ms, got.began], [1, DAY, 2 * DAY, at(20)]);
+  // The recorder leaves a file it can't read as it is; the ticket then counts as not measured.
+  await writeFile(file, 'no times');
+  const broken = (await b.get('?refresh')).numbers.waiting;
+  assert.deepEqual([broken.last.measured, broken.last.notMeasured], [0, 1]);
+  assert.equal(await readFile(file, 'utf8'), 'no times');
 });

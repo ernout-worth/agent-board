@@ -1,10 +1,9 @@
-// "What work waits on" on Team (AB-130): how long the finished tickets stood still and on whom. Text in, text out; the
-// numbers come from src/waiting-time.mjs, the names from the cards. What the board does not know it says, and it never
+// "What work waits on" on Team (AB-130), part of "The last 14 days": how long the finished tickets stood still and on whom.
+// Text in, text out; the numbers come from `waitingPeriods` in src/team-numbers.mjs, the names from the cards. What the board does not know it says, and it never
 // shows 0 in its place (docs/design/not-known.md). No tag is amber: nothing here waits for a click.
 import { markHtml } from './marks.js';
 import { esc } from './markdown.js';
 import { plural } from './report-view.js';
-import { href } from './shared.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -25,13 +24,6 @@ export function timeText(ms) {
 
 const cardOf = (d, id) => d.cards.find((c) => c.id === id);
 
-function ticketLink(d, at, id, short) {
-  const card = cardOf(d, id);
-  const key = card?.key ?? (card?.number != null ? `#${card.number}` : id);
-  const name = short || !card ? esc(key) : `<span class="key">${esc(key)}</span> ${esc(card.name)}`;
-  return `<a id="${esc(`team-${at}-${id}`)}" href="${esc(href({ project: d.id, view: 'team', item: id }))}">${name}</a>`;
-}
-
 /** A ticket that was waited on: its key, its number when the board has no card of it, or "owner/repo#n" as it is. */
 const refName = (d, ref) => (typeof ref === 'number' ? d.cards.find((c) => c.number === ref)?.key ?? `#${ref}` : ref);
 const refNames = (d, refs) => {
@@ -46,22 +38,22 @@ function rowTime(d, row) {
   return `${timeText(row.ms)}: ${row.on.map((o) => `${timeText(o.ms)} for ${refNames(d, o.for)}`).join(', ')}`;
 }
 
-function behindHtml(d, party, tickets) {
+function behindHtml(d, party, tickets, link) {
   const at = `wait-${party}`;
-  const rows = tickets.slice(0, ROWS).map((r) => `<li>${ticketLink(d, at, r.id)} <span class="muted">${rowTime(d, r)}</span></li>`).join('');
+  const rows = tickets.slice(0, ROWS).map((r) => `<li>${link(d, at, r.id)} <span class="muted">${rowTime(d, r)}</span></li>`).join('');
   const rest = tickets.slice(ROWS);
   let more = '';
   if (rest.length) {
     const [low, high] = [timeText(rest.at(-1).ms), timeText(rest[0].ms)];
     const range = low === high ? `${low}${rest.length > 1 ? ' each' : ''}` : `between ${low} and ${high}`;
-    more = `<p>And ${plural(rest.length, 'ticket')} that waited ${range}: ${rest.map((r) => ticketLink(d, at, r.id, true)).join(' · ')}</p>`;
+    more = `<p>And ${plural(rest.length, 'ticket')} that waited ${range}: ${rest.map((r) => link(d, at, r.id, true)).join(' · ')}</p>`;
   }
   return `<ul class="tm-tickets">${rows}</ul>${more}`;
 }
 
 const barHtml = (ms, most, cls) => `<i class="${cls}" style="width:${most ? Math.round((ms / most) * 1000) / 10 : 0}%"></i>`;
 
-function partiesHtml(d, last, before, folds) {
+function partiesHtml(d, last, before, folds, link) {
   const compared = before.measured > 0;
   const most = Math.max(...Object.keys(PARTIES).flatMap((p) => [last.parties[p].ms, compared ? before.parties[p].ms : 0]));
   const rows = Object.keys(PARTIES)
@@ -74,23 +66,23 @@ function partiesHtml(d, last, before, folds) {
       const head = `<span class="tm-who">${PARTIES[party]}</span> <span class="tm-value">${value}</span>${bars}`;
       const id = `team/wait-${party}`;
       if (!tickets.length) return `<p class="tm-row" id="team-wait-${party}">${head}</p>`;
-      return `<details class="tm-row" data-fold-id="${id}"${folds[id] ? ' open' : ''}><summary id="team-wait-${party}">${head}</summary>${behindHtml(d, party, tickets)}</details>`;
+      return `<details class="tm-row" data-fold-id="${id}"${folds[id] ? ' open' : ''}><summary id="team-wait-${party}">${head}</summary>${behindHtml(d, party, tickets, link)}</details>`;
     })
     .join('');
   const key = compared ? '<p class="muted">The wide bar is the last 14 days, the thin one the 14 days before.</p>' : '';
-  return `<h3>All waiting time together</h3>${key}${rows}`;
+  return `<h4>All waiting time together</h4>${key}${rows}`;
 }
 
-function longestHtml(d, longest) {
+function longestHtml(d, longest, link) {
   if (!longest.length) return '';
-  const rows = longest.map((w) => `<li>${ticketLink(d, 'longest', w.id)} <span class="tm-end">${markHtml('turn', w.party === 'ticket' ? w.for.map((r) => refName(d, r)).join(' and ') : PARTIES[w.party])} ${timeText(w.ms)}</span></li>`).join('');
-  return `<h3>Stood still the longest</h3><ul class="tm-tickets">${rows}</ul>`;
+  const rows = longest.map((w) => `<li>${link(d, 'longest', w.id)} <span class="tm-end">${markHtml('turn', w.party === 'ticket' ? w.for.map((r) => refName(d, r)).join(' and ') : PARTIES[w.party])} ${timeText(w.ms)}</span></li>`).join('');
+  return `<h4>Stood still the longest</h4><ul class="tm-tickets">${rows}</ul>`;
 }
 
-function stillHtml(d, still) {
+function stillHtml(d, still, link) {
   if (!still) return '';
   const on = still.party === 'ticket' ? `for ${refNames(d, still.for)}` : ON[still.party];
-  return `<p class="tm-still">Still waiting now, so not counted yet: ${ticketLink(d, 'still', still.id, true)}, ${timeText(still.ms)} so far, ${on}.</p>`;
+  return `<p class="tm-still">Still waiting now, so not counted yet: ${link(d, 'still', still.id, true)}, ${timeText(still.ms)} so far, ${on}.</p>`;
 }
 
 function stepsHtml(last, before, folds) {
@@ -114,29 +106,26 @@ function earlierText(before) {
   return before.notMeasured ? 'Before: not measured.' : 'Before: no ticket was finished.';
 }
 
-function periodHtml(d, waiting, folds) {
+/** Empty when no ticket was finished: the part around this block says that already. */
+function periodHtml(d, waiting, folds, link) {
   const { last, before, began } = waiting;
   if (!last.measured) {
-    if (!last.notMeasured) return '<p>No ticket was finished in these 14 days.</p>';
+    if (!last.notMeasured) return '';
     return `<p>${markHtml('later', 'Not measured')} The board keeps these times${sinceDay(began)}, and no finished ticket of these 14 days was followed from Ready on.</p>`;
   }
   const head = `<p>${last.overDay} of ${plural(last.measured, 'ticket')} waited more than a day. <span class="muted">${earlierText(before)}</span></p>`;
   const missed = last.notMeasured ? `<p class="muted">${last.notMeasured} not measured, from before the board kept times.</p>` : '';
-  return `${head}${missed}${partiesHtml(d, last, before, folds)}${longestHtml(d, last.longest)}`;
+  return `${head}${missed}${partiesHtml(d, last, before, folds, link)}${longestHtml(d, last.longest, link)}`;
 }
 
-function bodyHtml(d, folds) {
-  if (!d.repo) return '<p>This project has no repository on GitHub, so the board sees no finished tickets.</p>';
-  const waiting = d.waiting;
-  if (!waiting) return '<p>Not known. GitHub has not been read yet, so there are no numbers.</p>';
-  const n = waiting.unreadSessions;
-  const unread = n ? `<p class="notice">${plural(n, 'session')} can’t be read, so work in ${n === 1 ? 'it' : 'them'} is not taken off and the waiting can look longer.</p>` : '';
-  const { last, before } = waiting;
-  const steps = last.measured || before.measured ? stepsHtml(last, before, folds) : '';
-  return `${unread}${periodHtml(d, waiting, folds)}${stillHtml(d, waiting.still)}${steps}`;
+/** What can make the waiting look longer than it was: work the board could not take off. */
+function doubtText({ unreadSessions: n, counting }) {
+  if (n === null) return 'The board can’t read the sessions it counted, so no work is taken off and the waiting can look longer.';
+  if (n) return `${plural(n, 'session')} can’t be read, so work in ${n === 1 ? 'it' : 'them'} is not taken off and the waiting can look longer.`;
+  return counting ? 'The board is still counting the sessions, so the waiting can look longer.' : '';
 }
 
-/** What the words of this part mean, for "How this is counted". */
+/** What the words of this block mean, for "How this is counted". */
 export const WAITING_COUNTED = `<h3>What work waits on</h3>
   <p>Waiting runs from the moment a ticket is Ready until it is merged, less the ten minutes in which one of its sessions was working. The clock also runs at night and in the weekend. A session counts for a ticket when its title says so.</p>
   <p>Each stretch belongs to whose turn it was. In Ready it belongs to the ticket it waited on, or to a coder when it waited on none; two tickets at once are named together. The security specialist counts with the reviewer. Work of an agent takes nothing off while it is your turn.</p>
@@ -144,9 +133,17 @@ export const WAITING_COUNTED = `<h3>What work waits on</h3>
   <p>Only tickets the board followed from Ready on are counted. The one that still waits is a ticket that was started. A step is the whole time in its column, work and all.</p>`;
 
 /**
- * The part. `d` is the project: { id, repo, cards, waiting }. `waiting` is { last, before (both from `waitingNumbers`),
- * still (from `stillWaiting`), began (since when the board keeps times), unreadSessions }, or null while GitHub was never read.
+ * The block, or nothing when there is nothing to say. `waiting` is what `waitingPeriods` gave: { last, before (both from
+ * `waitingNumbers`), still (from `stillWaiting`), began (since when the board keeps times), unreadSessions (null when
+ * none could be read), counting }. `link(d, fold, id, short)` makes the link to a ticket.
  */
-export function waitingHtml(d, { folds = {} } = {}) {
-  return `<section class="tm-waiting" aria-labelledby="team-waiting"><h2 id="team-waiting" tabindex="-1">What work waits on</h2>${bodyHtml(d, folds)}</section>`;
+export function waitingHtml(d, waiting, link, { folds = {} } = {}) {
+  if (!waiting) return '';
+  const { last, before } = waiting;
+  const period = periodHtml(d, waiting, folds, link);
+  const still = stillHtml(d, waiting.still, link);
+  const steps = last.measured || before.measured ? stepsHtml(last, before, folds) : '';
+  if (!period && !still && !steps) return '';
+  const doubt = doubtText(waiting);
+  return `<div class="tm-waiting"><h3 id="team-waiting">What work waits on</h3>${doubt ? `<p class="notice">${doubt}</p>` : ''}${period}${still}${steps}</div>`;
 }

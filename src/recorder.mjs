@@ -33,6 +33,16 @@ const isTicketFile = (v) => Array.isArray(v?.turns) && Array.isArray(v.conflicts
 const isLooked = (v) => Number.isFinite(Date.parse(v?.began)) && Array.isArray(v.stretches);
 
 /**
+ * What was written down of these cards of project `id`, for the page (AB-130): { turns: { <card id>: lines }, began }. A card
+ * without a file, or with one that can't be read, has none; `began` is since when the board keeps times, or null.
+ */
+export async function readTurns(root, id, cardIds) {
+  const dir = join(root, 'data', id, 'numbers');
+  const [looked, ...files] = await Promise.all([readOwn(join(dir, 'looked.json'), isLooked), ...cardIds.map((card) => readOwn(join(dir, 'tickets', `${card}.json`), isTicketFile))]);
+  return { turns: Object.fromEntries(cardIds.flatMap((card, i) => (files[i] ? [[card, files[i].turns]] : []))), began: looked?.began ?? null };
+}
+
+/**
  * `root` is the board's folder. `projects()` gives the projects now, and `read(project)` reads one as for an open page,
  * which ends in `look`. `tokens` counts the tokens of the sessions. `now`, `every`, `setTimer` and `clearTimer` are there for the tests.
  */
