@@ -162,14 +162,15 @@ export function waitingNumbers(tickets, sessions = []) {
 }
 
 /**
- * Of the tickets that are not finished, the one whose wait of this moment has lasted longest: { id, ms, party, for }, or
- * null when none waits. `open` has no dropped tickets; a ticket with an agent at work waits for nobody, unless it is your turn.
+ * Of the tickets that are started and not finished, the one whose wait of this moment has lasted longest:
+ * { id, ms, party, for }, or null when none waits. `open` has no dropped tickets. One in Ready is not started: an old one
+ * that nobody takes would stand there for ever. A ticket with an agent at work waits for nobody, unless it is your turn.
  */
 export function stillWaiting(open, sessions = [], now) {
   let top = null;
   for (const ticket of open) {
     const lines = fromReady(ticket.turns);
-    if (!lines) continue;
+    if (!lines || lines.at(-1).column === 'ready') continue;
     const wait = waitsOf(lines, now, busyOf(ticket, sessions)).at(-1);
     if (!wait || wait.to !== now || wait.party === 'nobody') continue;
     if (!top || wait.ms > top.ms) top = { id: ticket.id, ms: wait.ms, party: wait.party, for: wait.for };

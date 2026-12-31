@@ -121,18 +121,21 @@ test('a column where nobody has the turn is in no party, and still part of the t
   assert.equal(numbers.longest[0].ms, HOUR);
 });
 
-test('the ticket that still waits and has waited longest, on whom and how long', () => {
+test('the started ticket that still waits and has waited longest, on whom and how long', () => {
   const open = (n, turns) => ticket(n, turns, null);
   const list = [
     open(1, [ready(8), building(9), review(12)]),
-    open(2, [ready(8, 9)]),
-    open(3, [line(1, 'ready', null, { since: 'unknown' })]),
-    open(4, [ready(0), line(1, 'done', null)]),
+    open(2, [ready(5), building(6)]),
+    open(3, [line(1, 'ready', null, { since: 'unknown' }), building(2)]),
+    open(4, [ready(0), building(1), line(2, 'done', null)]),
     open(5, [ready(0), review(1, null)]),
+    // Never started, though they have stood longest: on a coder, or on another ticket.
+    open(6, [ready(0)]),
+    open(7, [ready(0, 9)]),
   ];
-  assert.deepEqual(stillWaiting(list, [], at(14)), { id: 'issue-2', ms: 6 * HOUR, party: 'ticket', for: [9] });
+  assert.deepEqual(stillWaiting(list, [], at(14)), { id: 'issue-2', ms: 9 * HOUR, party: 'coder', for: [] });
   // An agent at work on it now: that one waits for nobody. On your turn it still waits for you.
   const sessions = [session([[{ keys: ['T-2'] }]], [14, 0]), session([[{ keys: ['T-1'] }]], [14, 0])];
   assert.deepEqual(stillWaiting(list, sessions, at(14, 5)), { id: 'issue-1', ms: 2 * HOUR + 5 * MIN, party: 'you', for: [] });
-  assert.equal(stillWaiting([], [], at(14)), null);
+  assert.equal(stillWaiting(list.slice(5), [], at(14)), null);
 });

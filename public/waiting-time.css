@@ -1,0 +1,15 @@
+/* "What work waits on" on Team (AB-130). Every rule stays inside .tm-waiting, so nothing here reaches another screen. */
+.tm-waiting { background: var(--col); border-radius: 12px; padding: .9rem 1.1rem 1.1rem; display: grid; gap: .7rem; grid-template-columns: minmax(0, 1fr); }
+.tm-waiting h2 { font-size: 1.3rem; outline: none; }
+.tm-waiting h3 { font-size: 1.05rem; }
+.tm-waiting .notice { margin-top: 0; }
+.tm-waiting .tm-row { background: var(--paper); border-radius: 10px; padding: .55rem .8rem; min-width: 0; overflow-wrap: anywhere; }
+.tm-waiting .tm-who { font-weight: 600; margin-right: .6rem; }
+.tm-waiting .tm-bar { display: grid; gap: 3px; margin-top: .3rem; }
+.tm-waiting .tm-bar i { display: block; height: .85rem; border-radius: 0 4px 4px 0; background: var(--blue-mark); }
+.tm-waiting .tm-bar i.is-you { background: var(--amber-line); }
+.tm-waiting .tm-bar i.is-before { height: 4px; border-radius: 0 2px 2px 0; background: var(--edge); }
+.tm-waiting .tm-row p { margin-top: .5rem; }
+.tm-waiting .tm-tickets { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; gap: .3rem; }
+.tm-waiting .tm-end { white-space: nowrap; margin-left: .4rem; }
+.tm-waiting .tm-end .tag { white-space: normal; }
