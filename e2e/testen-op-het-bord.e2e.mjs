@@ -1,7 +1,7 @@
 // Epic: Testen op het bord
 // What the epic promises, walked through the screens of the demo: the tab Tests, a sure bug on Input, picking points,
 // Drop and "Make ticket". Stars have their test in input.e2e.mjs.
-import { expect, test as base } from '@playwright/test';
+import { expect, test as base } from './test.mjs';
 import { startSharedDemo } from './setup.mjs';
 
 // These clicks change what the demo remembers, so every test starts a demo of its own: none depends on another, or on

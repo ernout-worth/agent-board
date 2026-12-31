@@ -35,8 +35,14 @@ let mouse = null;
 let keys = null;
 let shown = null;
 let restore = null;
-let focused = ''; // the id of what had the keyboard last
+let focused = null; // what had the keyboard last
 const put = new Set(); // the parts Escape put away, by their id: a redraw gives each a new element
+// Where the mouse lay when the browser last said. It also says so for a mouse that did not move, when the page scrolls
+// or is drawn again under it: that is not using the mouse, so it takes nothing from the keyboard.
+let lay = '';
+let still = false; // it did not move since the keyboard took over
+let passed = false; // such a time was passed over, so the next move counts, also within one element
+const spot = (e) => `${e.clientX},${e.clientY}`;
 
 /** The mouse goes before the keyboard. Narrow there is no drawing, so nothing shows. */
 function show() {
@@ -60,7 +66,19 @@ function mouseOn(next) {
 globalThis.document?.addEventListener('pointerover', (e) => {
   // While the page changes into a new one (a view transition) the whole document lies under the mouse: that is not
   // leaving a part. Leaving the page is `pointerleave`.
-  if (e.pointerType !== 'touch' && e.target !== document.documentElement) mouseOn(partAt(e.target));
+  if (e.pointerType === 'touch' || e.target === document.documentElement) return;
+  if (spot(e) !== lay) still = false;
+  passed = still && Boolean(keys);
+  lay = spot(e);
+  if (!passed) mouseOn(partAt(e.target));
+});
+globalThis.document?.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch' || spot(e) === lay) return;
+  lay = spot(e);
+  still = false;
+  if (!passed) return;
+  passed = false;
+  mouseOn(partAt(e.target));
 });
 // A redraw gives each part a new element, and the browser does not always say that the mouse is on it again.
 const view = globalThis.document?.getElementById?.('view');
@@ -72,11 +90,16 @@ if (view && globalThis.MutationObserver) {
 }
 globalThis.document?.documentElement?.addEventListener('pointerleave', () => mouseOn(null));
 globalThis.document?.addEventListener('focusin', (e) => {
-  if (focused !== e.target.id) put.delete(focused);
-  focused = e.target.id;
+  // A page that is drawn again puts the focus back where it was: that is not using the keyboard.
+  const back = focused !== null && !focused.isConnected && focused.id === e.target.id;
+  if (focused && focused.id !== e.target.id) put.delete(focused.id);
+  focused = e.target;
   keys = e.target.matches(':focus-visible') ? partAt(e.target) : null;
   // The last one used wins: a mouse that only rests on a block does not hide where the keyboard goes.
-  if (keys) mouse = null;
+  if (keys && !back) {
+    mouse = null;
+    still = true;
+  }
   show();
 });
 // Escape clears a mark (public/docs-tab.js). The part you are on would still look marked, so it stops showing too,

@@ -368,7 +368,7 @@ export function reviewSessionsOf(all, projectDir) {
   return [...newest.values()];
 }
 
-/** Every session by its id, with what is needed to judge a report in its folder. `pr` is that of its title: null when it is no reviewer. `here`: it is of this project. */
+/** Every session by its id, with what is needed to judge a report in its folder. `pr` is that of its title: null when it is no reviewer. `role` is that of its title too, also without a pull request in it. `here`: it is of this project. */
 export function folderSessionsOf(all, projectDir) {
   const seen = byId(all);
   const folders = new Map(); // folder -> ids of the sessions that are not archived and work there
@@ -382,6 +382,7 @@ export function folderSessionsOf(all, projectDir) {
     return [id, {
       pr: security ?? reviewedPr(s),
       security: Boolean(security),
+      role: roleOf(s).role,
       here: inside(originCwd || cwd || '.', projectDir) || inside(cwd || '.', projectDir),
       cwd: cwd ?? '',
       createdAt: s.createdAt,
@@ -421,6 +422,7 @@ export async function teamSessionsOf(all, projectDir, dirs = [projectDir]) {
     title: s.title,
     link: s.link,
     isArchived: s.isArchived,
+    createdAt: s.createdAt,
     lastActivityAt: s.lastActivityAt,
     chat: !s.spawnedBy,
     startedSessions: starters.has(s.id),

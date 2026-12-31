@@ -14,7 +14,7 @@ import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, tit
 import { ideaTitle } from '../src/ideas.mjs';
 import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
-import { demoTeamData } from './demo-team.mjs';
+import { demoTeamData, demoTokens, demoTurns } from './demo-team.mjs';
 
 const REPO = 'example/demo';
 const now = Date.now();
@@ -616,7 +616,16 @@ const DEMO_STORIES = {
   quiet: [],
   note: 'The mail to the customer: the prototype shows it, and doesn’t send it.',
 };
-const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
+// Changed since the stories (AB-117), invented: two stories are touched and one file is new. The demo starts no Git.
+const DEMO_COMPARED = {
+  compared: true,
+  branch: 'main',
+  from: { commit: DEMO_STORIES.commit, at: DEMO_STORIES.createdAt },
+  to: { commit: '9e27b40'.padEnd(40, '0'), at: '2026-12-30T14:00:00Z' },
+  changed: ['prototype/p2.html', 'prototype/p6.html', 'prototype/evening.html'],
+  dirty: false,
+};
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/agent-board', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' }, compared: DEMO_COMPARED });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -884,8 +893,20 @@ export function demoProject() {
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
     other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
+    // The demo has no folders of reviewers, so it says here which reports the board took itself (D77): those of a session that is still there.
+    // The reviewer of 435 is not: with auto-merge on that one says so.
+    prove: (cards) => {
+      for (const card of cards) {
+        if (card.report && card.reviewers?.length) card.reportProof = {};
+        if (card.securityReport && card.securitySessions?.length) card.securityProof = {};
+      }
+    },
     // The review rounds the board keeps on disk; only the project with many finished tickets has some.
     rounds: (id) => (id === lantern.project.id ? lantern.rounds() : {}),
+    // Only there the tokens are counted (AB-129).
+    tokens: (id) => (id === lantern.project.id ? demoTokens() : { counted: { sessions: [], unreadable: [], counting: false, at: Date.now() }, sessions: [] }),
+    // And only there the board wrote down when its tickets changed column (AB-130).
+    turns: (id, cards) => (id === lantern.project.id ? demoTurns(cards) : { turns: {}, began: null }),
     // The demo shop first, then the others.
     projects: process.env.AGENT_BOARD_DEMO_PROJECTS === '1' ? [SHOP] : [SHOP, quiet.project, broken.project, library.project, planner.project, lantern.project],
     fixes: {
@@ -1006,6 +1027,7 @@ export function demoProject() {
       docs: docsOf(applied()),
       baselines: shopBaselines(),
       releases: shop().releases,
+      releaseReports: shop().reports,
       testingDoc: true,
       testing: { path: 'docs/testing.md', url: `https://github.com/${REPO}/blob/main/docs/testing.md`, text: TESTING_DOC },
       isPrivate: true,

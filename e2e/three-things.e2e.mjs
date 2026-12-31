@@ -1,5 +1,5 @@
 // Small things you can run into on the screen (AB-286). The demo, with what each test needs answered here.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const SHORT = 'Cart';
 const LONG = 'A part with a very long name ok';

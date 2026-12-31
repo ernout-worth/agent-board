@@ -1,6 +1,6 @@
 # Wanneer het bord ververst
 1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten, wat er onder het pad van een omgeving is samengevoegd en de kaart van het project. Heeft niemand een project tien minuten gelezen, dan leest de server het uit zichzelf, ook zonder open pagina.
-2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken, rapporten, testrapporten en ontwerpen in de map data.
+2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken, rapporten, testrapporten en ontwerpen in de map data. Ze kijkt ook of het prototype van een project is veranderd.
 3. **Tonen.** De pagina zet alles in tabs, per project.
 
 # Wanneer de gebruiker beslist
@@ -43,6 +43,7 @@ Leest alles, voegt het samen en doet zonder klik niets op GitHub, behalve wat je
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - does: Neemt een reviewrapport dat klaar is zelf over uit de eigen map van de reviewer, en zet op de kaart of die nog werkt of waarom het niet is overgenomen.
 - does: Vindt de ontwerpen van een project zelf: elke map met schetsen onder data/<project>/designs/ is één ontwerp, net als de map uit config.json en elke map daaronder.
+- does: Vergelijkt het prototype in Git op deze computer met de commit van de stories, en leest daarbij alleen.
 - never: Luistert naar een andere computer.
 - never: Verandert iets op GitHub zonder klik, behalve wat je met een schakelaar hebt aangezet, of iets in de map van een sessie.
 - never: Schrijft een melding, een idee of een verzoek naar een openbare repository.
@@ -102,9 +103,9 @@ De tabs ADR, Design system en Security: de besluiten, designregels en het beeld 
 - stories: AB
 
 ## Releases
-De tab Releases, voor een project met docs/releases.md: per omgeving een kaart met de laatste build die is samengevoegd, wat is samengevoegd en nog in geen build zit en wat je kunt nalopen, met "Open" als het project een adres gaf. Daaronder wat er onder het pad van de gekozen omgeving op de standaardbranch is samengevoegd, nieuwste bovenaan, en onderaan het document in zijn korte versie. Een rij is een build, met de commit waarvan hij is gemaakt (de regel `Built from: <commit>` in zijn pull request), of een wijziging. Een build opent naar zijn tickets per epic, een ticket naar de regels om na te klikken uit `## Click through`; het filter Part versmalt die tickets. Het bord ziet wanneer iets is samengevoegd, niet of het daar draait. Alle woorden op de tab zijn Engels, zoals de rest van het bord.
+De tab Releases, voor een project met docs/releases.md: per omgeving een kaart met de laatste build die is samengevoegd, wat is samengevoegd en nog in geen build zit en wat je kunt nalopen, met "Open" als het project een adres gaf. Daaronder wat er onder het pad van de gekozen omgeving op de standaardbranch is samengevoegd, nieuwste bovenaan, en onderaan het document in zijn korte versie. Een rij is een build, met de commit waarvan hij is gemaakt (de regel `Built from: <commit>` in zijn pull request), of een wijziging. Een build opent naar zijn tickets per epic, een ticket naar de regels om na te klikken uit `## Click through`; het filter Part versmalt die tickets. Meldt een project op GitHub hoe ver een release is (de regel `- reports: deployments` bij een test- of sandboxomgeving), dan staat dat bovenaan de kaart als "The project says …" met de tijd en de tickets die meegingen, en "No word since" als het stil blijft. Zelf kijkt het bord nooit in een omgeving: het ziet wanneer iets is samengevoegd, niet of het daar draait. Alle woorden op de tab zijn Engels, zoals de rest van het bord.
 - place: in Pagina van het bord
-- technical: src/releases.mjs, public/releases.js, public/releases-view.js
+- technical: src/releases.mjs, src/release-reports.mjs, public/releases.js, public/releases-view.js, public/release-block.js, public/releases.css
 - never: Rolt iets uit of stuurt iets naar een omgeving.
 - never: Bewaart wat het over releases leest.
 - stories: AB
@@ -170,7 +171,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D67 Overview: Tellen de open vragen in de specs mee onder "Waiting for you"? Ja, als één regel per project met het aantal; je beantwoordt ze op de tab Specs.
 - D37 Releases: Rolt het bord iets uit? Nee. Het leest alleen wat er op GitHub onder het pad van een omgeving is samengevoegd; uitrollen blijft van de gebruiker en het hulpmiddel van het project.
 - D38 Releases: Wat staat er op de tab? Per omgeving een kaart, en daaronder rijen van één omgeving tegelijk, nieuwste bovenaan: een build ("Build of <commit>") of een wijziging ("Change"), en onderaan het document kort. Wat is samengevoegd en in geen build zit staat op de kaart ("Merged, in no build yet").
-- D39 Releases: Zie ik dat een versie al draait? Nee. De tab zegt wanneer iets onder het pad is samengevoegd; of het daar draait weet alleen het hulpmiddel dat uitrolt.
+- D39 Releases: Zie ik dat een versie al draait? Alleen als het project dat zelf meldt: dan staat er "The project says: done" met de tijd. Het bord kijkt niet in een omgeving; zonder melding zegt de tab alleen wanneer iets onder het pad is samengevoegd.
 - D40 Releases: Wanneer is een rij een build, en van welke commit? Als de samengevoegde pull request in zijn beschrijving één regel `Built from: <commit>` heeft. Zonder die regel is het een wijziging; het bord raadt geen build. Twee builds na elkaar van dezelfde commit zijn één build in stappen.
 - D41 Releases: Blijft wat de tab toont op deze computer? Ja. De server leest het hoogstens eens per minuut met alleen leesvragen, houdt het in het geheugen en schrijft er niets over weg of naar GitHub.
 - D42 Releases: Wat als een project geen omgeving of geen document heeft? Zonder docs/releases.md is er geen tab. Kon het bord het document of het hele project niet lezen, dan is de tab er wel en zegt hij dat. Met `None.` staat er het document en één zin dat er niets wordt uitgerold, en vraagt het bord GitHub niets.
@@ -210,7 +211,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D179 Team: Wat is een module op de kaart? Een onderdeel waarvan de regel place het woord module heeft. Wat als module telt, is de afspraak van het project zelf; het bord leest de kaart en neemt niets aan over de code.
 - D63 Gegevens op deze computer: Komen testrapporten in de repository? Nee. Ze staan met hun schermafdrukken in data/, ook bij een openbare repository.
 - D64 Team: Wanneer is de tester zeker van een bug? Als iets echt niet werkt of de layout kapot is, volgens een bron die hij noemt, hij het twee keer zag na een verse start, en hij de stappen en het bewijs geeft. Anders kies jij.
-- D65 Team: Heeft elke wijziging in de code een unit test? Ja. De coder schrijft er een die faalt zonder de wijziging; ontbreekt hij, dan geeft de reviewer een belangrijk punt. Alleen tekst, documenten of opmaak, alleen de tests of de automatische controles op GitHub, of alleen opruimen zonder dat de werking verandert, hebben er geen, met de reden in de pull request.
+- D65 Team: Heeft elke wijziging in de code een unit test? Ja. De coder schrijft er een die faalt zonder de wijziging. Alleen tekst, documenten of opmaak, alleen de tests of de automatische controles op GitHub, of alleen opruimen zonder dat de werking verandert, hebben er geen, met de reden in de pull request. Een ontbrekende test houdt het samenvoegen tegen als de wijziging er helemaal geen heeft, als een regel van "Done when" of het doel van het ticket ongemerkt stuk kan, of als het stuk beslist over gegevens, rechten, geheimen, samenvoegen, kosten of wat deze computer verlaat, en bij twijfel. Elk ander stuk is samen één klein punt, dat nooit zelf een ronde begint.
 - D66 Team: Gaat er iets van deze computer naar buiten als de schermen getest worden? Nee. Playwright, alleen voor testen en vastgepind, stuurt een browser op deze computer naar de demo op 127.0.0.1. GitHub draait die tests op zijn eigen machine met dezelfde verzonnen demo (D318); het kijkt bij elke pull request en elke week met npm audit of er een kwetsbaarheid bekend is.
 - D68 Team: Hoe weet de tester hoe hij een project start? Uit docs/testing.md in de repository van het project: start met verzonnen gegevens, breedtes, commando's en wat hij nooit opent. Zonder dat document test hij niet.
 - D67b Team: Start het bord een test? Nee. De lead start de tester, na de laatste merge van een epic en als jij het vraagt. Hij test alleen op deze computer, met verzonnen gegevens, en lost niets op.
@@ -220,7 +221,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D218 Team: Met welk gereedschap worden de schermen van een project getest? Met Playwright, tenzij het project al een ander gereedschap heeft dat werkt, of Playwright het niet kan.
 - D169 Team: Valt de security specialist mijn product aan? Nee. Hij bedenkt aanvallen op papier, uit de specs, de besluiten en de code, en schrijft geen aanval op die werkt.
 - D170 Team: Wie zegt dat een maatregel gebouwd is? De security specialist, nadat die het in de code zag. Tot dan zegt het bord "Merged, not seen".
-- D171 Team: Vergelijkt het bord mijn project met OWASP? Nee. De security specialist doet dat, en het bord laat het alleen zien, met de datum.
+- D171 Team: Vergelijkt het bord mijn project met een baseline? Nee. De security specialist doet dat, met de baselines die jij voor het project koos, en het bord laat het alleen zien, met de datum.
 - D199 Team: Kan het team meerdere tickets in één keer bouwen? Ja, kleine van hetzelfde plan, met één coder, één pull request en één review; je kiest het per plan. Elk ticket houdt een eigen kaart, en de kaarten gaan samen door de kolommen.
 - D111 Team: Wie schrijft de stories van een prototype? De architect. Hij leest het prototype op één vaste commit en schrijft per story wat het doet, waar je het vindt en wat er al in het product zit. Jij leest ze na; klopt er iets niet, dan zeg je het de lead.
 - D206 Board: Kan de lead een merge tegenhouden? Nee. Hij kan adviseren te wachten, en dan vraagt het bord je nog niet, behalve als er een belangrijk punt openstaat. Samenvoegen kan altijd.
@@ -232,7 +233,7 @@ De lead en de andere rollen, met hun regels en het commando team.mjs. De tester 
 - D124 Server van het bord: Leest het bord GitHub als er geen pagina openstaat? Ja, elke tien minuten, alleen om op deze computer te noteren in welke kolom een ticket staat en of het een conflict heeft. Op GitHub verandert het niets.
 - D204 Server van het bord: Uit welke map neemt het bord een reviewrapport over? Alleen uit die van de nieuwste sessie van de reviewer (of de security specialist) van die pull request, als die klaar is. Bij twijfel neemt het niets over en zegt de kaart waarom.
 - D195 Server van het bord: Leest het bord elke keer alles opnieuw van GitHub? Nee, alleen wat veranderd is, en één keer per dag alles, of als je op Refresh klikt.
-- D75 Server van het bord: Wie zet auto-fix en auto-merge aan? Alleen jij, op het bord, per project en los van elkaar. Ze staan eerst uit en blijven na een herstart zoals ze waren. Geen sessie en geen commando verandert ze. Verandert hun bestand van buiten, dan zet het bord ze uit. Een project dat later op het bord komt, begint met beide uit, en haal je een project van het bord, dan gaan ze uit.
+- D75 Server van het bord: Wie zet auto-fix en auto-merge aan? Alleen jij, op het bord, per project en los van elkaar. Ze staan eerst uit en blijven na een herstart zoals ze waren. Dat controleert het bord met een eigen aantekening in je gebruikersmap, buiten de map van het bord: kan het niet vaststellen dat jij ze zo hebt gezet, dan staan ze uit en vraagt het je opnieuw te kiezen. Geen sessie en geen commando verandert ze. Verandert hun bestand van buiten, dan zet het bord ze uit. Een project dat later op het bord komt, begint met beide uit, en haal je een project van het bord, dan gaan ze uit.
 - D140 Pagina van het bord: Betekent een kleur op elk scherm hetzelfde? Ja: amber is altijd "het wacht op jou". De regels staan in docs/design/, en het bord toont ze onder Design system.
 - D141 Pagina van het bord: Werken mijn oude links nog? Ja: elk scherm heeft zijn adres gehouden, en een tab is alleen een groep schermen.
 

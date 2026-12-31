@@ -1,5 +1,5 @@
 // The filters of the Board with only the keyboard, wide and 390 wide (playwright.config.mjs). The demo stands still.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const press = async (page, locator) => {
   await locator.focus();

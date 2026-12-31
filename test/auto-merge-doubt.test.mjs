@@ -22,7 +22,7 @@ test('after a refusal a new commit with a new report is a new attempt', async (t
   const b = await running(t, { start: { ...ready(5), refuse: REFUSED } });
   await until(async () => (await b.tried())?.result === 'refused', 'a refusal');
   const next = SHA(7);
-  await b.put('reviews/5.json', report(5, { headSha: next, createdAt: later(9) }));
+  await b.taken('r5', 'Review of PR #5', report(5, { headSha: next, createdAt: later(9) }));
   await b.fake.set({ refuse: '', prs: [{ ...b.fake.state.prs[0], headRefOid: next, updatedAt: later(9) }] });
   await until(async () => (await b.json(`5-${next}.json`))?.result === 'merged', 'a merge of the new commit');
   assert.deepEqual([(await b.tried()).result, (await b.merges()).length], ['refused', 2]);

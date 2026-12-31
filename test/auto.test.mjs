@@ -9,11 +9,13 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import './no-github.mjs';
 import { boardViewHtml } from '../public/board-view.js';
 import { overviewHtml } from '../public/overview.js';
 import { sinceText } from '../public/shared.js';
-import { BUILT, CHANGED_OUTSIDE, createSwitches, readMerges, readSensitive, readSwitches, remember } from '../src/auto.mjs';
+import { BUILT, CANT_TELL, CHANGED_OUTSIDE, RECORD, createSwitches, readMerges, readSensitive, readSwitches, remember } from '../src/auto.mjs';
 import { ticketSays } from '../src/board.mjs';
+import { ownRecord } from '../src/own-record.mjs';
 import { waitingPart } from '../src/overview.mjs';
 import { statusText } from '../src/team.mjs';
 import { startServer } from './free-port.mjs';
@@ -37,6 +39,11 @@ const onOff = (view) => [view.fix.on, view.merge.on];
 const clock = () => {
   let minute = 0;
   return () => new Date(Date.UTC(2030, 0, 1, 12, minute++));
+};
+/** As the board left the file itself: with its own record of it. */
+const own = async (root, value, id = 'shop') => {
+  await put(root, value, id);
+  await ownRecord(root).keep(id, RECORD, await readFile(fileOf(root, id), 'utf8'));
 };
 const AT = '2030-01-01T08:00:00.000Z';
 const BOTH_ON = { fix: { on: true, changedAt: AT }, merge: { on: true, changedAt: AT } };
@@ -65,7 +72,7 @@ test('a file that is broken or can’t be read gives both off, and says so', () 
 test('a switch that is missing or not written as the board writes it is off', () => inFolder(async (root) => {
   const cases = [{ fix: { on: true, changedAt: AT } }, { fix: { on: true, changedAt: AT }, merge: { on: 'yes', changedAt: AT } }, { fix: { on: true, changedAt: AT }, merge: { on: true } }, { fix: { on: true, changedAt: AT }, merge: { on: true, changedAt: 'soon' } }];
   for (const [i, value] of cases.entries()) {
-    await put(root, value, `p${i}`);
+    await own(root, value, `p${i}`);
     assert.deepEqual(onOff(await createSwitches({ root, built: OPEN, atStart: [`p${i}`] }).look(`p${i}`)), [true, false], JSON.stringify(value));
   }
 }));
@@ -363,8 +370,7 @@ test('a real project can turn auto-merge on with a click, and it is off until th
   assert.deepEqual(BUILT, { fix: true, merge: true, mergeAll: false });
   // As a board from before auto-merge left it: the user had auto-fix on, and auto-merge could not go on.
   const since = '2029-01-01T08:00:00.000Z';
-  await mkdir(join(fileOf(copy), '..'), { recursive: true });
-  await writeFile(fileOf(copy), JSON.stringify({ fix: { on: true, changedAt: since }, merge: { on: false, changedAt: null } }, null, 2));
+  await own(copy, { fix: { on: true, changedAt: since }, merge: { on: false, changedAt: null } });
   let board = await start();
   let { auto } = await board.read();
   assert.deepEqual([auto.fix, auto.merge, auto.notice], [{ on: true, since, built: true }, { on: false, since: null, built: true }, null]);
@@ -434,6 +440,22 @@ test('a restart keeps the switches, and a change to the file while the board run
   assert.deepEqual([file.fix.on, file.merge.on], [false, false]);
 }));
 
+test('a project taken off the list by hand and put back starts with both off', () => withBoard({}, async ({ copy, start }) => {
+  let board = await start();
+  await board.post('auto-merge', { on: true });
+  await board.stop();
+  const left = await readFile(fileOf(copy), 'utf8');
+  await listOf(copy, 'other');
+  board = await start();
+  // The board takes the record away right after its start.
+  for (let n = 0; n < 100 && (await ownRecord(copy).holds('shop', RECORD, left)); n++) await new Promise((resolve) => setTimeout(resolve, 50));
+  await board.stop();
+  await listOf(copy, 'shop');
+  board = await start();
+  const { auto } = await board.read();
+  assert.deepEqual([onOff(auto), auto.notice], [[false, false], CANT_TELL]);
+}));
+
 test('the board reads the file at the start, so a change before the first page counts as one from outside', () => withBoard({}, async ({ copy, start }) => {
   await put(copy, '{}');
   const board = await start();
@@ -493,7 +515,7 @@ test('the overview gets the switches of each project', () => withBoard({}, async
 test('`status` shows the switches and sets none: no command of team.mjs names them', () => withBoard({}, async ({ copy, env }) => {
   const run = (...args) => promisify(execFile)(process.execPath, ['team.mjs', ...args], { cwd: copy, env }).then((r) => r.stdout + r.stderr, (e) => e.stdout + e.stderr);
   assert.match(await run('status', 'shop'), /\nAuto-fix: off\nAuto-merge: off\n/);
-  await put(copy, BOTH_ON);
+  await own(copy, BOTH_ON);
   assert.match(await run('status', 'shop'), /\nAuto-fix: on since 1 Jan 2030 \d\d:00\nAuto-merge: ordinary tickets, on since 1 Jan 2030 \d\d:00\n/);
   // It only reads: the file is as it was.
   assert.deepEqual(await saved(copy), BOTH_ON);
@@ -509,7 +531,9 @@ const NOW = new Date(2030, 0, 2, 15, 0).getTime();
 const at = (day, hour) => new Date(2030, 0, day, hour, 5).toISOString();
 const view = (fix, merge, { built = true, notice = null } = {}) => ({ fix: { on: Boolean(fix), since: fix || null, built }, merge: { on: Boolean(merge), since: merge || null, built }, notice });
 const boardOf = (auto, ui) => boardViewHtml({ id: 'shop', name: 'Shop <b>', cards: [], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'ready', title: 'Ready', hint: 'Can start' }, { id: 'review', title: 'Your review', hint: 'Yours' }], auto }, { project: 'shop', view: 'board' }, { auto: ui, now: NOW });
-const headOf = (html, column) => html.split('<div class="col-head ').find((part) => part.startsWith(`head-${column}"`)).split('<div class="lane">')[0];
+// What stands above the column heads: the line with the switches and what they ask and say. And the heads themselves.
+const aboveOf = (html) => html.slice(html.indexOf('<div class="switches"'), html.indexOf('<div class="board'));
+const headsOf = (html) => html.slice(html.indexOf('<div class="heads">'));
 
 test('the time since a switch is on: the clock today, the day before that', () => {
   assert.equal(sinceText(at(2, 9), NOW), '09:05');
@@ -517,14 +541,26 @@ test('the time since a switch is on: the clock today, the day before that', () =
   assert.equal(sinceText(new Date(2029, 11, 31, 8, 5).toISOString(), NOW), '31 Dec 2029 08:05');
 });
 
-test('the head of "Your review" has the button of auto-fix and the three of auto-merge', () => {
-  const head = headOf(boardOf(view(at(2, 9), null)), 'review');
+test('the line above the columns has the button of auto-fix and the three of auto-merge', () => {
+  const head = aboveOf(boardOf(view(at(2, 9), null)));
   assert.match(head, /<button type="button" class="quiet" id="auto-fix" data-auto="fix" aria-pressed="true">Auto-fix: on since 09:05<\/button>/);
   assert.match(head, /data-merge="off" aria-pressed="true">Off<\/button>/);
   assert.match(head, /<span class="muted auto-line">Every ticket waits for you\.<\/span>/);
-  assert.match(headOf(boardOf(view(null, at(2, 9))), 'review'), /data-merge="ordinary" aria-pressed="true">Ordinary tickets[^]*Since 09:05\. Sensitive and large tickets wait for you\./);
-  assert.doesNotMatch(headOf(boardOf(view(null, null)), 'ready'), /data-auto|data-merge/);
+  assert.match(aboveOf(boardOf(view(null, at(2, 9)))), /data-merge="ordinary" aria-pressed="true">Ordinary tickets[^]*Since 09:05\. Sensitive and large tickets wait for you\./);
+  assert.doesNotMatch(headsOf(boardOf(view(null, null))), /data-auto|data-merge/);
   assert.doesNotMatch(boardOf(view(at(2, 9), null)), /role="alert"|data-auto-yes|data-merge-yes/);
+});
+
+test('the switches stand before the column heads and in none of them, whatever is filtered, and without them there is no line', () => {
+  const card = { id: 't1', key: 'S-1', name: 'T', number: 1, column: 'ready', place: 1, waitsOn: [], parts: null, together: [] };
+  const d = { id: 'shop', name: 'Shop', cards: [card], epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'ready', title: 'Ready', hint: 'Can start' }, { id: 'review', title: 'Your review', hint: 'Yours' }], auto: view(null, null) };
+  for (const filter of [{}, { column: 'ready' }, { needs: true }]) {
+    const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { ...filter, now: NOW });
+    assert.equal(html.split('<div class="switches"').length, 2, JSON.stringify(filter));
+    assert.ok(html.indexOf('<div class="switches"') < html.indexOf('<div class="heads">'), JSON.stringify(filter));
+    assert.doesNotMatch(headsOf(html), /class="switches"|data-auto|data-merge/);
+    assert.doesNotMatch(boardViewHtml({ ...d, auto: undefined }, { project: 'shop', view: 'board' }, { ...filter, now: NOW }), /switches|switch-says|data-auto|data-merge/);
+  }
 });
 
 test('a switch that is not built is disabled and says "Coming later"', () => {
@@ -573,7 +609,7 @@ test('the question names the pull requests in the order they would merge in', ()
 });
 
 test('the notice and a click that failed are said at the switches, as text', () => {
-  const head = headOf(boardOf(view(null, null, { notice: CHANGED_OUTSIDE }), { error: 'No <luck>.' }), 'review');
+  const head = aboveOf(boardOf(view(null, null, { notice: CHANGED_OUTSIDE }), { error: 'No <luck>.' }));
   assert.ok(head.includes(`<p class="notice" role="alert">${CHANGED_OUTSIDE}</p>`));
   assert.ok(head.includes('<p class="notice" role="alert">No &lt;luck&gt;.</p>'));
 });
@@ -605,7 +641,7 @@ const onAll = (all, on = true) => ({ fix: { on: false, changedAt: null }, merge:
 test('a file from before is on ordinary tickets, and the widest counts only when it is exactly true and auto-merge is on', () => inFolder(async (root) => {
   const cases = { old: BOTH_ON, yes: onAll(true), word: onAll('true'), one: onAll(1), off: onAll(true, false) };
   for (const [id, value] of Object.entries(cases)) {
-    await put(root, value, id);
+    await own(root, value, id);
     const { merge } = await createSwitches({ root, built: WIDE, atStart: [id] }).look(id);
     assert.deepEqual([merge.on, merge.all === true], { old: [true, false], yes: [true, true], word: [true, false], one: [true, false], off: [false, false] }[id], id);
   }
@@ -657,7 +693,7 @@ test('the widest position is not built on a real board, and another value than t
   const other = await createSwitches({ root, atStart: ['other'] }).look('other');
   assert.deepEqual([other.merge.on, other.notice], [false, CHANGED_OUTSIDE]);
   // Next to "off" it counts for nothing, so it turns nothing off either.
-  await put(root, { fix: { on: true, changedAt: AT }, merge: { on: false, changedAt: AT, all: true } }, 'stale');
+  await own(root, { fix: { on: true, changedAt: AT }, merge: { on: false, changedAt: AT, all: true } }, 'stale');
   const stale = await createSwitches({ root, atStart: ['stale'] }).look('stale');
   assert.deepEqual([stale.fix.on, stale.notice], [true, null]);
 }));

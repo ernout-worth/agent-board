@@ -257,7 +257,8 @@ const unknown = (given, list, what) => assert.deepEqual(given.filter((k) => !(k 
 test('the server gives no part that this test does not know', () => {
   const all = Object.values(answers);
   unknown(keysOf(all), PARTS, 'parts');
-  unknown(keysOf(all.flatMap((d) => d.cards)), CARD_PARTS, 'parts of a ticket');
+  // `reportProof` and `securityProof` are empty when all is well, and only auto-merge reads them: test/report-proof.test.mjs.
+  unknown(keysOf(all.flatMap((d) => d.cards)).filter((k) => !['reportProof', 'securityProof'].includes(k)), CARD_PARTS, 'parts of a ticket');
   unknown(keysOf(all.flatMap((d) => d.plans)), PLAN_PARTS, 'parts of a plan');
   unknown(keysOf(all.flatMap((d) => d.briefs)), BRIEF_PARTS, 'parts of a brief');
 });

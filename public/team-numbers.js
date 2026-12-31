@@ -5,6 +5,8 @@ import { KIND_KEYS, kindLabel } from './kinds.js';
 import { esc } from './markdown.js';
 import { plural } from './report-view.js';
 import { href, sinceText } from './shared.js';
+import { tokensHtml } from './team-tokens.js';
+import { waitingHtml } from './waiting-time.js';
 
 /** The tickets that stand in a row of their own; the others share one line of links. */
 const ROWS = 5;
@@ -111,7 +113,8 @@ function bodyHtml(d, folds, now) {
   const { periods, finished } = numbers;
   const of = (name) => `${datesText(periods[name])}, ${finished[name] ? plural(finished[name], 'finished ticket') : 'no finished ticket'}`;
   const head = `<p>${of('last')} <span class="muted">· next to ${of('before')}</span></p>`;
-  return `${unread}${head}${finished.last ? wrongHtml(d, numbers, folds) : '<p>No ticket was finished in these 14 days.</p>'}`;
+  const waits = waitingHtml(d, numbers.waiting, ticketLink, { folds });
+  return `${unread}${head}${finished.last ? '' : '<p>No ticket was finished in these 14 days.</p>'}${waits}${finished.last ? wrongHtml(d, numbers, folds) : ''}${tokensHtml(d, numbers.tokens, ticketLink)}`;
 }
 
 /** What the words of this part mean, for "How this is counted". */

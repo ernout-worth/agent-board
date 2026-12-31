@@ -1,7 +1,7 @@
 // Epic: Pauze en play
 // What the user clicks through for AB-236 and AB-237, by what is read on the screen, wide and 390 wide. Each width has a demo
 // of its own, without AGENT_BOARD_DEMO_STILL: the invented agents finish, and nothing one width presses is seen by the other.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import { startDemo } from '../test/ports.mjs';
 
 let server;

@@ -1,5 +1,5 @@
 // What is better merged later for something that is no pull request (AB-279), on Home and on Board, wide and 390 wide.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const ROWS = [
   ['DEMO-82', 'Advised to wait for a step of yours', 'First build the new version of the app.'],

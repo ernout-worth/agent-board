@@ -33,18 +33,22 @@ import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
-import { prsOfPeriods, teamNumbers } from './src/team-numbers.mjs';
+import { prsForTokens, teamNumbers, ticketsForWaiting, tokenNumbers, waitingPeriods } from './src/team-numbers.mjs';
+import { readCounted } from './src/tokens.mjs';
 import { readRounds } from './src/rounds.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
 import { planBundles } from './src/bundles.mjs';
 import { portsOf, prototypeView, readPrototype } from './src/prototype.mjs';
 import { createLooker } from './src/prototype-running.mjs';
+import { comparedAtMost } from './src/prototype-git.mjs';
 import { withAddresses, withTickets } from './src/releases.mjs';
+import { withReports } from './src/release-reports.mjs';
 import { roleOn, privateRole } from './src/team.mjs';
 import { privateOnly } from './src/private-only.mjs';
-import { createRecorder } from './src/recorder.mjs';
+import { createRecorder, readTurns } from './src/recorder.mjs';
 import { noteChanges } from './src/changes.mjs';
+import { RECORD_ENV, recordDir } from './src/own-record.mjs';
 import { createMerge, createSensitive, createSwitches, endMerge, noteSent, readMerges, readStuck, saveBoardRequest, saveStuck, withdrawAttempt } from './src/auto.mjs';
 import { boardRequest, OF } from './src/auto-fix.mjs';
 import { createPauses, pauseWithTeam } from './src/pause.mjs';
@@ -71,10 +75,12 @@ if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects
 // Read at the start: the mark of the code this server runs, which travels with what the page asks for.
 const versionHeaders = await boardVersion(here);
 
+if (!demo && process.env[RECORD_ENV]) console.log(`The board keeps its record of the switches in ${recordDir()}, from ${RECORD_ENV}.`);
 // Read at the start and kept here after that.
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });
+const compared = comparedAtMost(config.refreshSeconds);
 // The demo starts with a project on pause and one with a switch on, so each sign can be seen. In memory only.
 for (const { id } of demo ? projects : []) {
   if (demo.paused.includes(id)) await pauses.set(id, true);
@@ -257,6 +263,7 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   const board = demo
     ? buildBoard({ mapText: shownMap?.text, repo: project.repo ?? '', issues, prs, external, ...local, outcomes: outcomesByPr(local.plans), securityRole: roleOn(project, 'security'), memory: remembered.tickets })
     : await buildWithReports({ project, root: here, gh: { issues, prs, external, map, mapUnread }, local, memory: remembered.tickets, take: Boolean(gh.data && !gh.old && !(gh.stale ?? gh.error)) });
+  demo?.prove(board.cards);
   // Only now: taking the reports over adds notices of its own (AB-208).
   notices.unshift(...(local.notices ?? []));
   const blocked = !demo && problems.length > 0;
@@ -272,7 +279,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   for (const [number, what] of fixing.send) send.set(number, what);
   // The tab Prototype (AB-112). Without any reading of GitHub nothing is said about what is built; an older reading
   // counts, with the time it was made.
-  const prototype = project.prototype ? prototypeView(demo ? demo.prototype(project.id) : await readPrototype(here, project), {
+  const found = project.prototype ? (demo ? demo.prototype(project.id) : await readPrototype(here, project)) : null;
+  // Whether it changed since its stories, from Git on this computer (AB-117). The demo brings its own and starts no Git.
+  if (!demo && found?.read?.stories) found.compared = await compared(project, found.read.stories.commit);
+  const prototype = found ? prototypeView(found, {
     issues,
     stillWork: board.cards.filter((c) => c.closedOpenPr).map((c) => c.number),
     unread: Boolean(project.repo && !gh.data),
@@ -299,10 +309,19 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // "The last 14 days" on Team (AB-127). Counted on every reading, so also after midnight. Without any reading of GitHub
   // nothing is known; an older one counts, with the time it was made.
   const rounds = demo ? { byPr: demo.rounds(project.id), notices: [] }
-    : await readRounds(here, project.id, local, prsOfPeriods(board.cards)).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
+    : await readRounds(here, project.id, local, prsForTokens(board.cards)).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
   notices.push(...rounds.notices);
   const unreadableReports = [...Object.keys(local.unreadReports ?? {}), ...(local.unreadableSecurity ?? [])];
   const numbers = project.repo && !gh.data ? null : teamNumbers({ cards: board.cards, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports });
+  // Where the tokens went (AB-129). Without any reading of GitHub nobody knows the tickets, so it goes along with the numbers.
+  if (numbers) {
+    const tokens = demo ? demo.tokens(project.id) : { sessions: local.teamSessions, found: local.found, unread: Boolean(local.unreadAt), counted: await readCounted(here, project.id).catch((e) => void notices.push(`The board can’t read the tokens it counted: ${e.message}`)) };
+    numbers.tokens = tokenNumbers({ ...tokens, cards: board.cards, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, code: project.code });
+    // What work waits on (AB-130), with the times the recorder wrote down.
+    const { finished, open } = ticketsForWaiting(board.cards);
+    const times = demo ? demo.turns(project.id, board.cards) : await readTurns(here, project.id, [...finished, ...open].map((t) => t.id));
+    numbers.waiting = waitingPeriods({ cards: board.cards, ...times, counted: tokens.counted });
+  }
   const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
   // Who works on what (AB-123). Every "at work" on the page counts by this.
   const team = teamOfPage({ project, local: demo ? { ...local, ...demo.teamOf(project.id, shownPause) } : local, cards: board.cards, designs });
@@ -310,8 +329,10 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // Without any data of the project there is no telling whether it has releases: the tab says that it could not read them.
   // The same when only the releases document could not be read.
   const builds = releasesUnread ? { doc: null, environments: [], error: releasesUnread } : withAddresses(withTickets(releases, { cards: board.cards, epics: board.epics, prs }), project.addresses);
+  // How far a release is, where the project reports it (AB-312).
+  const reported = withReports(builds, gh.data?.releaseReports, { cards: board.cards, epics: board.epics, prs, unread: gh.stale ?? gh.error });
   // And what of it was tested, through the commit (AB-165).
-  const tested = joinTested({ releases: builds, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
+  const tested = joinTested({ releases: reported, tests: testsOfPage({ project, tests: local.tests, ...testingDocOf(project, gh) }), compare: demo ? demo.compare : compares(project.repo, project.account), cards: board.cards, prs, issues, links: local.links, dropped: (local.testPoints ?? []).filter((r) => r.status === 'dropped') });
   // The sure bugs of the tester that stand on Input, and on Tests where each of them is (AB-69).
   const fromTests = testPoints({ reports: tested.tests.reports, saved: local.testPoints, briefs, epics: board.epics });
   notices.push(...fromTests.problems);
@@ -1239,6 +1260,7 @@ server.on('error', (e) => {
 server.listen(port, '127.0.0.1', () => {
   console.log(`Agent board: http://localhost:${port}${demo ? ' (demo data)' : ''}`);
   // Only a board that has its port: a second one that could not start writes nothing.
+  switches.forgetOthers(projects.map((p) => p.id)).catch((e) => console.error(e));
   for (const p of projects) switches.look(p.id).catch((e) => console.error(e));
   for (const p of projects) pauses.look(p.id).catch((e) => console.error(e));
   recorder?.start();

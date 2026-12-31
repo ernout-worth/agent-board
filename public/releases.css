@@ -1,0 +1,3 @@
+/* How far a release is, as the project reports it, on the card of an environment (AB-312). */
+.env-cell.release p { overflow-wrap: anywhere; }
+.env-cell.release .tag { margin-right: .25rem; }

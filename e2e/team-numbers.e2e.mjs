@@ -1,6 +1,6 @@
 // "The last 14 days" on Team (AB-127), in the invented project with many finished tickets: with the keyboard only, wide
 // and 390 wide.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 const press = async (page, locator) => {
   await locator.focus();
@@ -23,6 +23,35 @@ test('a row opens, and a ticket in it opens on top of Team and brings you back t
     await expect(link).toBeFocused();
   }
   // Also with both rows open, the page is not wider than the window.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('the tokens stand per step with their number, and the ticket that stands out opens and brings you back (AB-129)', async ({ page }) => {
+  await page.goto('/#/lantern/team');
+  const row = page.locator('.tk-steps li').filter({ hasText: 'Building' });
+  await expect(row).toContainText(/\d\.\d M\s+before: \d\.\d M/);
+  expect((await row.locator('.tk-bar i').first().boundingBox()).width).toBeGreaterThan(40);
+  await expect(page.locator('.tk-steps li').filter({ hasText: 'Review' })).toContainText('1 session is gone, or not counted yet.');
+  const link = page.locator('#team-tokens-out-1');
+  await press(page, link);
+  await expect(page.locator('#panel h2').first()).toContainText('Show the delivery cost before checkout');
+  await page.keyboard.press('Escape');
+  await expect(link).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('a party opens with the keyboard, and a ticket of it opens on top of Team and brings you back (AB-130)', async ({ page }) => {
+  await page.goto('/#/lantern/team');
+  const block = page.locator('.tm-waiting');
+  await expect(block).toContainText('Still waiting now, so not counted yet: LS-41');
+  const row = page.locator('[data-fold-id="team/wait-you"]');
+  await press(page, row.locator('summary'));
+  expect((await row.locator('.tm-bar i').first().boundingBox()).width).toBeGreaterThan(100);
+  const link = row.locator('.tm-tickets a').first();
+  await press(page, link);
+  await expect(page).toHaveURL(/#\/lantern\/team\/[\w-]+$/);
+  await page.keyboard.press('Escape');
+  await expect(link).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 

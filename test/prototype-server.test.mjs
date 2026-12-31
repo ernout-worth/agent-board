@@ -1,7 +1,8 @@
 // What the server gives the page for the tab Prototype (AB-112): the stories on this computer against the tickets on
 // GitHub, and nothing about what is built when GitHub can't be read. Everything here is invented, gh is a stand-in.
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { appendFile, chmod, cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -21,7 +22,7 @@ const shop = { id: 'shop', name: 'Shop', repo: 'example/shop', prototype: 'proto
  * A board with a project that has a prototype and one that has none, on a GitHub that answers with `issues` and `prs`,
  * or not at all. `saved` is what an earlier run of the board kept, `gh` takes the place of the stand-in.
  */
-async function board(t, { issues = [], prs = [], broken = false, saved = null, gh = null } = {}) {
+async function board(t, { issues = [], prs = [], broken = false, saved = null, gh = null, before = null, args = undefined } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'prototype-server-'));
   t.after(() => removeTempDir(root));
   for (const part of ['server.mjs', 'src', 'public', 'team', 'package.json', 'test']) await cp(join(here, part), join(root, part), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
@@ -39,7 +40,8 @@ async function board(t, { issues = [], prs = [], broken = false, saved = null, g
   const fail = () => standIn("console.error('gh: invented (HTTP 502)'); process.exit(1);");
   if (broken) await fail();
   if (gh) await standIn(gh);
-  const { server, port } = await startServer({ cwd: root, env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root, AGENT_BOARD_SESSIONS: join(root, 'no-sessions') } });
+  const more = before ? await before(root, fake.bin) : {};
+  const { server, port } = await startServer({ args, cwd: root, env: { PATH: fake.bin, HOME: root, CLAUDE_CONFIG_DIR: root, AGENT_BOARD_SESSIONS: join(root, 'no-sessions'), ...more } });
   t.after(() => server.kill());
   const read = async (id) => (await fetch(`http://127.0.0.1:${port}/api/projects/${id}`)).json();
   return Object.assign(read, { fail });
@@ -85,4 +87,43 @@ test('a reading kept from an earlier run comes with its time while GitHub has no
   const readAt = Date.parse('2026-05-01T10:00:00Z');
   const read = await board(t, { saved: { readAt, data: { isPrivate: true, issues: [], prs: [], docs: [] } }, gh: 'setTimeout(() => process.exit(1), 8000);' });
   assert.equal((await read('shop')).prototypeView.asOf, readAt);
+});
+
+/** Makes the folder of the board a repository with a prototype, and stories written on its commit. `git` notes each call. */
+async function inGit(root, bin) {
+  const git = execFileSync('which', ['git']).toString().trim();
+  const run = (...args) => execFileSync(git, ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', '-c', 'maintenance.auto=false', ...args], { cwd: root, env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1' } }).toString().trim();
+  await mkdir(join(root, 'prototype', 'orders'), { recursive: true });
+  await writeFile(join(root, 'prototype', 'orders', 'list.html'), 'invented\n');
+  run('init', '--quiet');
+  run('add', 'prototype');
+  run('commit', '--quiet', '-m', 'invented');
+  await writeFile(join(storiesDir(root, 'shop'), '1.json'), JSON.stringify({ ...template, commit: run('rev-parse', 'HEAD') }));
+  await appendFile(join(root, 'prototype', 'orders', 'list.html'), 'changed\n');
+  run('commit', '--quiet', '-am', 'changed');
+  await writeFile(join(bin, 'git'), `#!/bin/sh\necho "$@" >> '${join(root, 'git-calls')}'\nexec '${git}' "$@"\n`);
+  await chmod(join(bin, 'git'), 0o755);
+  return { GIT_CONFIG_NOSYSTEM: '1' };
+}
+
+test('the page gets what changed in Git since the stories, asked once and only for a project with a prototype (AB-117)', { skip: process.platform === 'win32' && 'the stand-in for git is a shell script' }, async (t) => {
+  let root;
+  const read = await board(t, { before: (dir, bin) => inGit((root = dir), bin) });
+  const calls = () => readFile(join(root, 'git-calls'), 'utf8').then((x) => x.split('\n').filter(Boolean).length, () => 0);
+  await read('plain');
+  assert.equal(await calls(), 0);
+  const { change } = (await read('shop')).prototypeView;
+  assert.deepEqual([change.compared, change.files.map((f) => f.path), change.stories.length > 0], [true, ['prototype/orders/list.html'], true]);
+  const asked = await calls();
+  assert.ok(asked > 0);
+  await read('shop');
+  assert.equal(await calls(), asked);
+});
+
+test('the demo brings its own change and starts no Git for it (AB-117)', { skip: process.platform === 'win32' && 'the stand-in for git is a shell script' }, async (t) => {
+  let root;
+  const read = await board(t, { args: ['server.mjs', '--demo'], before: (dir, bin) => inGit((root = dir), bin) });
+  const { change } = (await read('demo')).prototypeView;
+  assert.deepEqual([change.compared, change.branch], [true, 'main']);
+  assert.equal(await readFile(join(root, 'git-calls'), 'utf8').then((x) => x.split('\n').filter((line) => /status|diff-tree|--show-prefix/.test(line)).length, () => 0), 0);
 });
