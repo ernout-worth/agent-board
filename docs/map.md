@@ -1,6 +1,6 @@
 # Wanneer het bord ververst
 1. **GitHub lezen.** Hoogstens eens per minuut leest de server de issues, pull requests, checks, documenten, wat er onder het pad van een omgeving is samengevoegd en de kaart van het project. Heeft niemand een project tien minuten gelezen, dan leest de server het uit zichzelf, ook zonder open pagina.
-2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken, rapporten, testrapporten en ontwerpen in de map data.
+2. **Deze computer lezen.** De server leest de sessies van Claude desktop, en de briefs, plannen, terugblikken, rapporten, testrapporten en ontwerpen in de map data. Ze kijkt ook of het prototype van een project is veranderd.
 3. **Tonen.** De pagina zet alles in tabs, per project.
 
 # Wanneer de gebruiker beslist
@@ -43,6 +43,7 @@ Leest alles, voegt het samen en doet zonder klik niets op GitHub, behalve wat je
 - does: Kijkt bij elke klik alles opnieuw na op verse gegevens.
 - does: Neemt een reviewrapport dat klaar is zelf over uit de eigen map van de reviewer, en zet op de kaart of die nog werkt of waarom het niet is overgenomen.
 - does: Vindt de ontwerpen van een project zelf: elke map met schetsen onder data/<project>/designs/ is één ontwerp, net als de map uit config.json en elke map daaronder.
+- does: Vergelijkt het prototype in Git op deze computer met de commit van de stories, en leest daarbij alleen.
 - never: Luistert naar een andere computer.
 - never: Verandert iets op GitHub zonder klik, behalve wat je met een schakelaar hebt aangezet, of iets in de map van een sessie.
 - never: Schrijft een melding, een idee of een verzoek naar een openbare repository.

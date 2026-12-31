@@ -215,7 +215,9 @@ export function comparedAtMost(seconds, { compare = compareWithStories, now = Da
     const question = JSON.stringify([project.dir, project.prototype, commit]);
     let entry = last.get(project.id);
     if (entry?.question !== question || now() - entry.at >= seconds * 1000) {
-      entry = { question, at: now(), answer: compare(project.dir, project.prototype, commit) };
+      // What goes wrong here is "not known" too: a page never fails on it.
+      const answer = Promise.resolve().then(() => compare(project.dir, project.prototype, commit)).catch(() => ({ compared: false, why: 'git' }));
+      entry = { question, at: now(), answer };
       last.set(project.id, entry);
     }
     return entry.answer;

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { promisify } from 'node:util';
 import './no-github.mjs';
-import { portsOf, prototypeView, readPrototype, readStories, storiesDir, storiesOfTicket, storiesProblems, storyState } from '../src/prototype.mjs';
+import { changeOf, portsOf, prototypeView, readPrototype, readStories, storiesDir, storiesOfTicket, storiesProblems, storyState } from '../src/prototype.mjs';
 import { lookInGit } from '../src/prototype-git.mjs';
 import { fakeGh, issue, pull } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -582,4 +582,13 @@ test('the line in the ticket template is the one the board reads, and names no s
   const line = /^\*\*Prototype:\*\* <[^>\n]*>$/m;
   assert.match(ticketTemplate, line);
   assert.deepEqual(storiesOfTicket(ticketTemplate.replace(line, '**Prototype:** P12, P13')), ['P12', 'P13']);
+});
+
+test('what the page gets of a change: the stories it touches, the first files and how many more (AB-117)', () => {
+  const stories = template;
+  assert.equal(changeOf(stories, null), null);
+  assert.deepEqual(changeOf(stories, { compared: false, why: 'git', error: 'invented' }), { compared: false, why: 'git', commit: stories.commit });
+  const changedFiles = Array.from({ length: 203 }, (_, i) => `prototype/invented-${i}.js`);
+  const found = changeOf(stories, { compared: true, branch: 'main', from: 1, to: 2, dirty: true, changed: changedFiles });
+  assert.deepEqual([found.compared, found.branch, found.from, found.to, found.dirty, found.added, found.files.length, found.more], [true, 'main', 1, 2, true, 203, 200, 3]);
 });
