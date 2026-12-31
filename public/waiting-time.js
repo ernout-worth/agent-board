@@ -114,7 +114,8 @@ function periodHtml(d, waiting, folds, link) {
     return `<p>${markHtml('later', 'Not measured')} The board keeps these times${sinceDay(began)}, and no finished ticket of these 14 days was followed from Ready on.</p>`;
   }
   const head = `<p>${last.overDay} of ${plural(last.measured, 'ticket')} waited more than a day. <span class="muted">${earlierText(before)}</span></p>`;
-  const missed = last.notMeasured ? `<p class="muted">${last.notMeasured} not measured, from before the board kept times.</p>` : '';
+  const n = last.notMeasured;
+  const missed = n ? `<p class="muted">${n} not measured: the board did not follow ${n === 1 ? 'it' : 'them'} from Ready on, or can’t read ${n === 1 ? 'its' : 'their'} times.</p>` : '';
   return `${head}${missed}${partiesHtml(d, last, before, folds, link)}${longestHtml(d, last.longest, link)}`;
 }
 
@@ -127,10 +128,10 @@ function doubtText({ unreadSessions: n, counting }) {
 
 /** What the words of this block mean, for "How this is counted". */
 export const WAITING_COUNTED = `<h3>What work waits on</h3>
-  <p>Waiting runs from the moment a ticket is Ready until it is merged, less the ten minutes in which one of its sessions was working. The clock also runs at night and in the weekend. A session counts for a ticket when its title says so.</p>
+  <p>Waiting runs from the moment a ticket is Ready until it is merged, less the ten minutes in which one of its sessions was working. The clock also runs at night and in the weekend. A session counts for a ticket when its title says so. Work of a session that was gone before the board counted it is not known, and stays in the waiting.</p>
   <p>Each stretch belongs to whose turn it was. In Ready it belongs to the ticket it waited on, or to a coder when it waited on none; two tickets at once are named together. The security specialist counts with the reviewer. Work of an agent takes nothing off while it is your turn.</p>
   <p>A question an agent asks in the middle of its work counts as waiting for you, also when the lead answers it. While nobody has the turn, such as in Your review while its checks run, the time is in no line but does count for “more than a day”.</p>
-  <p>Only tickets the board followed from Ready on are counted. The one that still waits is a ticket that was started. A step is the whole time in its column, work and all.</p>`;
+  <p>Only tickets the board followed from Ready on are counted. The one that still waits is a ticket that was started and has waited an hour or longer. A step is the whole time in its column, work and all.</p>`;
 
 /**
  * The block, or nothing when there is nothing to say. `waiting` is what `waitingPeriods` gave: { last, before (both from

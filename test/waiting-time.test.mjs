@@ -136,6 +136,9 @@ test('the started ticket that still waits and has waited longest, on whom and ho
   assert.deepEqual(stillWaiting(list, [], at(14)), { id: 'issue-2', ms: 9 * HOUR, party: 'coder', for: [] });
   // An agent at work on it now: that one waits for nobody. On your turn it still waits for you.
   const sessions = [session([[{ keys: ['T-2'] }]], [14, 0]), session([[{ keys: ['T-1'] }]], [14, 0])];
-  assert.deepEqual(stillWaiting(list, sessions, at(14, 5)), { id: 'issue-1', ms: 2 * HOUR + 5 * MIN, party: 'you', for: [] });
+  assert.deepEqual(stillWaiting(list, sessions, at(14, 5)), { id: 'issue-1', ms: 2 * HOUR, party: 'you', for: [] });
   assert.equal(stillWaiting(list.slice(5), [], at(14)), null);
+  // Under an hour is what an agent at work looks like until its work is counted: not named. The time is in whole hours.
+  assert.equal(stillWaiting([list[0]], [], at(12, 59)), null);
+  assert.equal(stillWaiting([list[0]], [], at(13, 40)).ms, 2 * HOUR);
 });

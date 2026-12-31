@@ -44,7 +44,7 @@ test('times are hours under a day and whole days from a day on', () => {
 test('every party with its days, the days before, a bar and its tickets, the most first', () => {
   const html = page();
   const text = words(html);
-  assert.match(text, /6 of 9 tickets waited more than a day\. Before: 2 of 5\. 4 not measured, from before the board kept times\./);
+  assert.match(text, /6 of 9 tickets waited more than a day\. Before: 2 of 5\. 4 not measured: the board did not follow them from Ready on, or can’t read their times\./);
   assert.match(text, /You 28 days before: 56 days .*Another ticket 14 days before: none .*A coder 7 days before: 4 days .*The reviewer 3 days before: none /);
   assert.match(html, /<i class="is-you" style="width:50%"><\/i><i class="is-before" style="width:100%">/);
   assert.match(text, /LS-1 Ticket 1 4 days LS-2 Ticket 2 4 days .* And 2 tickets that waited between 1 day and 2 days: LS-6 · LS-7/);
@@ -89,6 +89,7 @@ test('"Not measured" with since when, and never a 0 in its place', () => {
   assert.doesNotMatch(words(page({ last, began: null })), /since/);
   // The days before can be known while these are not.
   assert.match(words(page({ last })), /Not measured .* Ready not measured 6 hours/);
+  assert.match(words(page({ last: { ...full(), notMeasured: 1 } })), /1 not measured: the board did not follow it from Ready on, or can’t read its times\./);
   assert.match(words(page({ before: numbers({ notMeasured: 3 }) })), /Before: not measured\./);
   assert.doesNotMatch(words(page({ before: numbers({ notMeasured: 3 }) })), /before:/);
   assert.match(words(page({ before: numbers() })), /Before: no ticket was finished\./);
@@ -109,7 +110,7 @@ test('what can make the waiting look longer is said', () => {
   assert.match(words(page({ unreadSessions: 1 })), /1 session can’t be read, so work in it /);
   assert.match(words(page({ unreadSessions: null })), /can’t read the sessions it counted, so no work is taken off/);
   assert.match(words(page({ counting: true })), /still counting the sessions/);
-  assert.doesNotMatch(words(page()), /can’t|still counting/);
+  assert.doesNotMatch(words(page()), /can’t be read|sessions it counted|still counting/);
   assert.match(WAITING_COUNTED, /also when the lead answers it/);
   assert.match(WAITING_COUNTED, /nobody has the turn[\s\S]*in no line/);
 });
@@ -133,6 +134,12 @@ test('the cards and the written times give both periods and the one that still w
   assert.equal(got.last.parties.you.ms, 10 * HOUR);
   assert.equal(got.before.parties.you.ms, 5 * HOUR);
   assert.equal(waitingPeriods({ cards, now }).unreadSessions, null);
+  // A review of a pull request that was closed without a merge is work on the ticket too.
+  const tried = { ...cards[0], otherPrs: [{ number: 7, mergedAt: null }] };
+  const review = { form: 2, work: [{ role: 'reviewer', job: 'review', about: { pr: 7 }, since: at(3) }], tens: { [at(2, 12)]: [1, 0] } };
+  const worked = waitingPeriods({ cards: [tried], turns, counted: { sessions: [review], unreadable: [] }, now });
+  assert.equal(worked.last.parties.coder.ms, 20 * HOUR - 10 * 60_000);
+  assert.match(WAITING_COUNTED, /gone before the board counted it is not known/);
   const section = (finished) => numbersHtml({ id: 'lemon', repo: 'o/r', cards, numbers: { any: true, periods: { last: { from: now, to: now }, before: { from: now, to: now } }, finished: { last: finished, before: 1 }, rounds: null, findings: { last: { of: 0, list: [] }, before: { of: 0 } }, kinds: [], waiting: got } }, { now });
   assert.match(words(section(1)), /What work waits on .*Still waiting now.*What goes wrong/);
   assert.match(section(1), /<a id="team-wait-you-1" /);

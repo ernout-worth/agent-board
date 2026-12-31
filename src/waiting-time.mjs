@@ -7,7 +7,8 @@
 import { workParts } from './tokens.mjs';
 
 const TEN = 10 * 60_000;
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 export const LONGEST = 5;
 /** The columns whose time is named: the steps of a ticket. */
 export const STEPS = ['ready', 'building', 'prereview', 'review'];
@@ -165,6 +166,8 @@ export function waitingNumbers(tickets, sessions = []) {
  * Of the tickets that are started and not finished, the one whose wait of this moment has lasted longest:
  * { id, ms, party, for }, or null when none waits. `open` has no dropped tickets. One in Ready is not started: an old one
  * that nobody takes would stand there for ever. A ticket with an agent at work waits for nobody, unless it is your turn.
+ * A wait under an hour is not named: work is counted some minutes later, so an agent at work looks like that. `ms` is in
+ * whole hours, or the page would get other data on every reading.
  */
 export function stillWaiting(open, sessions = [], now) {
   let top = null;
@@ -172,8 +175,8 @@ export function stillWaiting(open, sessions = [], now) {
     const lines = fromReady(ticket.turns);
     if (!lines || lines.at(-1).column === 'ready') continue;
     const wait = waitsOf(lines, now, busyOf(ticket, sessions)).at(-1);
-    if (!wait || wait.to !== now || wait.party === 'nobody') continue;
+    if (!wait || wait.to !== now || wait.party === 'nobody' || wait.ms < HOUR) continue;
     if (!top || wait.ms > top.ms) top = { id: ticket.id, ms: wait.ms, party: wait.party, for: wait.for };
   }
-  return top;
+  return top && { ...top, ms: Math.round(top.ms / HOUR) * HOUR };
 }

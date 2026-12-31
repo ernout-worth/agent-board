@@ -182,10 +182,11 @@ export function tokenNumbers({ counted, sessions = [], found = true, unread = fa
 export function ticketsForWaiting(cards, now = Date.now()) {
   const periods = periodsAt(now);
   const byId = new Map(cards.map((c) => [c.id, c]));
-  const ticket = (card) => ({ id: card.id, number: card.number, key: card.key });
+  // Every pull request, also one closed without a merge: work on it was work on the ticket.
+  const ticket = (card) => ({ id: card.id, number: card.number, key: card.key, prs: [card.pr, ...(card.otherPrs ?? [])].filter(Boolean).map((p) => p.number) });
   return {
-    finished: finishedTickets(cards).filter((t) => periodOf(t.mergedAt, periods)).map((t) => ({ ...ticket(byId.get(t.id)), ...t })),
-    open: cards.filter((c) => c.number != null && c.column !== 'done' && !c.dropped).map((c) => ({ ...ticket(c), prs: [c.pr, ...(c.otherPrs ?? [])].filter(Boolean).map((p) => p.number) })),
+    finished: finishedTickets(cards).filter((t) => periodOf(t.mergedAt, periods)).map((t) => ({ ...ticket(byId.get(t.id)), mergedAt: t.mergedAt })),
+    open: cards.filter((c) => c.number != null && c.column !== 'done' && !c.dropped).map(ticket),
   };
 }
 
