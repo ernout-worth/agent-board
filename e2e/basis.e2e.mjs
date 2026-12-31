@@ -66,6 +66,11 @@ test('in a window that gets narrow, and with the keyboard, the whole name of the
   await expect(last).toHaveAttribute('aria-current', 'page');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(last).toBeInViewport({ ratio: 1 });
+  // Opened in a narrow window it is not behind Pause either.
+  await page.reload();
+  await expect(last).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#pause-slot button')).toBeVisible();
+  await expect(last).toBeInViewport({ ratio: 1 });
 
   await page.goto('/#/demo/tests');
   const before = tabs.getByRole('link', { name: 'Tests & releases' });

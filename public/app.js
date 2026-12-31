@@ -115,8 +115,9 @@ function render() {
   const signs = state.projects.map((p) => signHtml(standsOf(p.id)));
   const projectLink = (p, i) => `<a href="${esc(href({ project: p.id, view: r.overview ? 'home' : r.view }))}"${p.id === r.project ? ' aria-current="page"' : ''}>${esc(p.name)}${signs[i]}</a>`;
   drawBar(overview + state.projects.map(projectLink).join(''), signs);
-  drawTabs(r);
+  // The button first: it makes the row of tabs narrower, and the row then scrolls to the current tab.
   drawRow('pause-slot', open ? pauseButtonHtml(open) : '');
+  drawTabs(r);
   // Only when it changed: a redraw would take the keyboard from a link or the Copy button in it.
   const line = pauseLineHtml(open);
   if (line !== pausedHtml) $('paused').innerHTML = pausedHtml = line;
