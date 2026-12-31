@@ -20,15 +20,22 @@ const COMMIT = /^[0-9a-f]{40}$/i;
 /** The name of a report, and of the note about it. */
 const nameOf = (number, security) => `${number}${security ? '-security' : ''}.json`;
 
-/** A report that is not taken, with why. */
-const no = (why) => ({ why });
+/**
+ * A report that is not taken: why, in one line, and what kind of refusal that is, so nobody reads it out of the sentence.
+ * Ordinary between two rounds: 'older-commit', 'earlier-file' and 'changing'. Somebody has to do something: 'report' (the
+ * reviewer can correct it), 'session' (this session can't give a report) and 'board' (it is on the board's side).
+ */
+const no = (why, kind = 'report') => ({ why, kind });
 
 /**
- * The report file in a session's folder: { report }, { why } when it can't be taken, or null when there is none.
+ * The report file in a session's folder: { report }, { why, kind } when it can't be taken, or null when there is none.
+ * `at` is when the file last changed, where that could be asked.
  * No link anywhere on the way to it, a plain file, not too large, written by this session's time and left alone since.
  */
 async function readFound(folder, parts, since, now) {
   let handle;
+  let at;
+  const found = (got) => ({ ...got, ...(at !== undefined && { at }) });
   try {
     let path = folder;
     for (const part of parts) {
@@ -41,17 +48,18 @@ async function readFound(folder, parts, since, now) {
     const info = await handle.stat();
     if (!info.isFile()) return no('it is not a file');
     // Claude desktop gives a folder to a new session again, so an older file can lie there.
-    if (info.mtimeMs < since) return { leftover: true, ...no('it was there before this session started') };
-    if (now - info.mtimeMs < SETTLED) return no('it changed less than 30 seconds ago');
+    at = info.mtimeMs;
+    if (info.mtimeMs < since) return found({ leftover: true, ...no('it was there before this session started', 'earlier-file') });
+    if (now - info.mtimeMs < SETTLED) return found(no('it changed less than 30 seconds ago', 'changing'));
     const buffer = Buffer.alloc(MAX_REPORT + 1);
     let length = 0;
     for (let read; length < buffer.length && (read = (await handle.read(buffer, length, buffer.length - length, length)).bytesRead); length += read);
-    if (length > MAX_REPORT) return no('it is larger than 1 MB');
-    return { report: JSON.parse(buffer.toString('utf8', 0, length)) };
+    if (length > MAX_REPORT) return found(no('it is larger than 1 MB'));
+    return found({ report: JSON.parse(buffer.toString('utf8', 0, length)) });
   } catch (e) {
     if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null;
-    if (e instanceof SyntaxError) return no('it is not complete (not valid JSON)');
-    if (e.code) return no(`it can’t be read (${e.code})`);
+    if (e instanceof SyntaxError) return found(no('it is not complete (not valid JSON)'));
+    if (e.code) return found(no(`it can’t be read (${e.code})`));
     throw e;
   } finally {
     await handle?.close();
@@ -78,30 +86,30 @@ function refusal(s, branch, builders) {
   return null;
 }
 
-/** Why the report is not right, in one line, or null: the same check as `check-report`. */
+/** Why the report is not right, as `no` gives it, or null: the same check as `check-report`. */
 function wrong(report, pr, { security, parts, now }) {
-  if (report && typeof report === 'object' && report.headSha !== pr.headSha) return 'it is about an older commit';
-  if (!security && parts === null) return 'the map could not be read, so it can’t be checked';
+  if (report && typeof report === 'object' && report.headSha !== pr.headSha) return no('it is about an older commit', 'older-commit');
+  if (!security && parts === null) return no('the map could not be read, so it can’t be checked', 'board');
   let problems;
   try {
     problems = reportProblems(report, pr, { security, parts });
   } catch (e) {
     // Odd shapes the check does not expect.
-    return `it could not be checked (${e.message})`;
+    return no(`it could not be checked (${e.message})`);
   }
-  if (problems.length) return `it is not complete: ${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`;
-  if (Date.parse(report.createdAt) - now > AHEAD) return 'its date is in the future';
+  if (problems.length) return no(`it is not complete: ${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`);
+  if (Date.parse(report.createdAt) - now > AHEAD) return no('its date is in the future');
   return null;
 }
 
 /**
- * Why `report`, which is about the newest commit, may not take the place of `own`, or null. A report of an older commit
+ * Why `report`, which is about the newest commit, may not take the place of `own`, as `no` gives it, or null. A report of an older commit
  * makes way whatever its date: a reviewer types that date and it can be off. Between two of the same commit only the date
  * can tell which is newer.
  */
 function notBetter(report, own) {
-  if (own === undefined) return 'the board’s own report can’t be read';
-  if (own && own.headSha === report.headSha && Date.parse(report.createdAt) <= Date.parse(own.createdAt)) return 'it differs from the report the board has and is not dated later';
+  if (own === undefined) return no('the board’s own report can’t be read', 'board');
+  if (own && own.headSha === report.headSha && Date.parse(report.createdAt) <= Date.parse(own.createdAt)) return no('it differs from the report the board has and is not dated later');
   return null;
 }
 
@@ -130,7 +138,8 @@ async function look({ root, id, s, pr, builders, parts, now }) {
   const current = own?.headSha === pr.headSha;
   // While it works there is nothing wrong to show, and its file is not looked at: it may still change.
   if (atWork(s, now)) return current ? {} : { work: { state: 'working', since: s.createdAt } };
-  const say = (why) => ({ work: { state: 'stopped', why } });
+  // Without a `why` there is no report to speak of. With one, the session goes along, and when its file last changed.
+  const say = (bad, at) => ({ work: { state: 'stopped', why: bad?.why ?? null, ...(bad && { kind: bad.kind, session: s.id, ...(at !== undefined && { at }) }) } });
 
   const refused = refusal(s, pr.branch, builders);
   // Read also when refused, to tell whether anything is left behind. Nothing of a refused session is taken.
@@ -140,25 +149,27 @@ async function look({ root, id, s, pr, builders, parts, now }) {
   // The board got this report, of an earlier commit, after this session was last active: it is done with that round.
   // Nothing is wrong. Active since, or another file there, and something may have stayed behind.
   if (own && !current && (!got || unchanged) && s.lastActivityAt <= (await stat(file)).mtimeMs) return { work: { state: 'done' } };
-  if (!got) return current ? {} : say(refused);
-  if (got.leftover) return current ? {} : say(refused ?? got.why);
-  if (refused) return say(refused);
-  if (got.why) return say(got.why);
-  const { report } = got;
+  const barred = refused && no(refused, 'session');
+  // Nothing was written: what speaks against the session is shown, and it is no report that was refused.
+  if (!got) return current ? {} : { work: { state: 'stopped', why: refused } };
+  if (got.leftover) return current ? {} : say(barred ? { why: barred.why, kind: got.kind } : got, got.at);
+  if (barred) return say(barred, got.at);
+  if (got.why) return say(got, got.at);
+  const { report, at } = got;
   const bad = wrong(report, pr, { security: s.security, parts, now });
   // Beside a good report of the newest commit, one of another full commit is just what is left of an earlier round.
-  if (bad) return current && COMMIT.test(report?.headSha) && report.headSha !== pr.headSha ? {} : say(bad);
+  if (bad) return current && COMMIT.test(report?.headSha) && report.headSha !== pr.headSha ? {} : say(bad, at);
 
   return inTurn(file, async () => {
     // Read again: another reader, or the lead, may have saved one meanwhile.
     const before = await readOwn(file);
     if (same(report, before)) return {};
     const worse = notBetter(report, before);
-    if (worse) return say(worse);
+    if (worse) return say(worse, at);
     await mkdir(join(dir, 'found'), { recursive: true });
     // The round before is kept, as `check-report` does. No copy, no new report: it would be gone for good.
     const unkept = before ? await keepReports(root, id, { [s.security ? 'security' : 'reports']: { [pr.number]: before } }) : [];
-    if (unkept.length) return { ...say('the earlier round could not be saved'), notice: unkept.join(' ') };
+    if (unkept.length) return { ...say(no('the earlier round could not be saved', 'board'), at), notice: unkept.join(' ') };
     // The note first: until the report is there, it matches nothing.
     const note = noteOf(report, s);
     await saveJson(join(dir, 'found', name), note);
@@ -188,6 +199,7 @@ function openPulls(cards) {
  * now, `partsOf(card)` the names `check-report` accepts for "part". Asks GitHub nothing.
  * Gives { reports, security } that were taken, `notes` about them ({ review, security }), `fromReviewer` and `fromSpecialist` for those, `atReview` per pull request
  * ({ review, security }, each { state: 'working', since }, { state: 'stopped', why } or { state: 'done' }), and `notices`.
+ * A report that was refused also has `kind` (see `no`), `session` and, where known, `at`: when its file last changed.
  */
 export async function takeReports({ root, id, cards, sessions = [], partsOf, now = Date.now() }) {
   const result = { reports: {}, security: {}, notes: { review: {}, security: {} }, fromReviewer: {}, fromSpecialist: {}, atReview: {}, notices: [] };

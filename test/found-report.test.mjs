@@ -638,3 +638,39 @@ test('a notice the server gave itself is not on the page a second time', async (
   });
   assert.equal(data.notices.filter((n) => /could not keep a copy of a review report/.test(n)).length, 1, data.notices.join('\n'));
 });
+
+test('each refusal says what kind it is, with the session and when the file changed', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  const look = async (value, options) => {
+    if (value !== undefined) await w.put('r', value, options);
+    return (await w.read()).card.reviewerWork;
+  };
+  // Nothing written: nothing was refused, so no kind.
+  assert.deepEqual(await look(), { state: 'stopped', why: null });
+  const kindOf = async (value, options) => (await look(value, options)).kind;
+  assert.equal(await kindOf(report({ headSha: OLD })), 'older-commit');
+  assert.equal(await kindOf(report(), { age: 1000 }), 'changing');
+  assert.equal(await kindOf(report(), { age: 2 * 60 * MINUTE }), 'earlier-file');
+  assert.equal(await kindOf('{ half'), 'report');
+  assert.equal(await kindOf(report({ verdictLine: '' })), 'report');
+  assert.equal(await kindOf(report({ createdAt: '2999-01-01T00:00:00Z' })), 'report');
+  const work = await look(report({ summary: '' }));
+  assert.equal(work.kind, 'report');
+  assert.match(work.session, /r$/);
+  assert.equal(work.at, (await stat(w.file('r'))).mtimeMs);
+  // The board's own report that can't be read is nothing the reviewer can correct.
+  await writeFile(w.own(), 'not json');
+  assert.equal(await kindOf(report()), 'board');
+});
+
+test('a session that can’t give a report is that kind of refusal, once it wrote one', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5', { branch: PR.branch });
+  assert.equal((await w.read()).card.reviewerWork.kind, undefined);
+  await w.put('r', report());
+  assert.equal((await w.read()).card.reviewerWork.kind, 'session');
+  await w.put('r', report(), { age: 2 * 60 * MINUTE });
+  assert.equal((await w.read()).card.reviewerWork.kind, 'earlier-file');
+});
+
