@@ -221,7 +221,7 @@ test('a code is the code of its source: letters, digits, dots and hyphens', () =
   const codes = ['A01', 'V6', 'S6.1', 'AB.CD-01', '5.01.01', '5.1', 'API10', 'a.2b', 'AB.CD'];
   const model = parseBaselines(doc(...codes.map((c) => ITEM(c, 'gap')), '', '## Gaps', `- Open. Items: ${codes.join(', ')}. Follow-up: no risk yet`));
   assert.deepEqual([model.problems, model.lists[0].items.map((x) => x.code), model.gaps[0].items], [[], codes, codes]);
-  for (const code of ['5', '501', 'The', 'e-mail', '5-1', '2026-03-04', '5.', '.5', '5..1', 'A_1', '-A1']) reports(doc(ITEM('A01', 'not looked at'), ITEM(code, 'not looked at')), [`- ${code} [`, /An item is written as/]);
+  for (const code of ['5', '501', 'The', 'e-mail', '5-1', '2026-03-04', '5.', '.5', '5..1', 'A_1', '-A1']) reports(doc(ITEM('A01', 'not looked at'), ITEM(code, 'not looked at')), [`- ${code} [`, /is no code\. A code has letters and a digit/]);
   // Under a gap a new item is never its rest, whatever its code looks like.
   for (const line of ['  S6.1 [Name](x): gap', '  5.01.01 Name: arranged elsewhere. The bank.']) {
     const text = doc(ITEM('A01', 'gap'), '', '## Gaps', '- Open.', line, '  Items: A01. Follow-up: no risk yet');
@@ -433,13 +433,13 @@ test('the same name twice, and a line about an older edition that is not right, 
     reports(replaces(line), [line, message]);
     assert.deepEqual(closed(replaces(line)), [null, null], line);
   }
-  // Two that replace each other: then neither would count.
+  // Two that replace each other: both are reported, and both keep counting.
   const each = whole(LIST('One', 'version 1', 'Replaces: Two, version 1.', DAY, ITEM('A05', 'partly')), LIST('Two', 'version 1', 'Replaces: One, version 1.', DAY, ITEM('A06', 'partly')));
-  reports(each, ['Replaces: Two', /replace each other/]);
-  assert.equal(closed(each).filter((c) => c === null).length, 1);
+  assert.deepEqual(said(parseBaselines(each)).map((x) => /replace each other/.test(x)), [true, true]);
+  assert.deepEqual(closed(each), [null, null]);
   // One before such a pair is not a part of it.
   const third = whole(LIST('Zero', 'version 1', 'Replaces: One, version 1.', DAY, ITEM('A07', 'partly')), each.split('\n').slice(1).join('\n'));
-  reports(third, ['Replaces: Two', /^One, version 1 and the one it replaces/]);
+  assert.deepEqual([said(parseBaselines(third)).map((x) => /: (One|Two), version 1 and the one it replaces/.test(x)), closed(third)], [[true, true], [null, 'replaced', null]]);
   // The newer one may stand first, and one with another name may stand between.
   const first = whole(LIST('A list', 'edition 2025', 'Replaces: Edition 2021.', DAY, ITEM('A06', 'partly')), LIST('A list', 'edition 2021', DAY, ITEM('A05', 'partly')));
   assert.deepEqual([said(parseBaselines(first)), closed(first)], [[], [null, 'replaced']]);
@@ -581,4 +581,74 @@ test('a risk that is gone is a mistake only where a baseline counts', () => {
   const text = (...more) => whole(LIST('A list', 'edition 2021', DAY, ...more, ITEM('A05', 'gap. Risk 7'), ITEM('A06', 'covered. Risk 7')), LIST('Other', 'version 1', DAY, ITEM('B01', 'partly')), GAPS('- Old. Items: A05. Follow-up: Risk 7'));
   assert.deepEqual(parseBaselines(text('No longer used since: 2026-04-01.'), { risks: [1] }).problems, []);
   assert.equal(parseBaselines(text(), { risks: [1] }).problems.filter((p) => p.text === 'Risk 7 is not in docs/security.md.').length, 3);
+});
+
+const outcomeOf = (said) => { const m = parseBaselines(doc(ITEM('A01', said))); return [m.lists[0].items[0].outcome, m.problems.length]; };
+
+test('a link to another item or to "arranged elsewhere" is no proof', () => {
+  for (const name of ['Arranged elsewhere, at the host', '5.01.01', 'S6.1', 'AB.CD-01', 'A05']) assert.deepEqual(outcomeOf(`covered. [${name}](https://example.test/x)`), [null, 1], name);
+  for (const name of ['Use one database', 'RFC-12', '0012-use-one-database', 'D12', 'v1.2']) assert.deepEqual(outcomeOf(`covered. [${name}](https://example.test/x)`), ['covered', 0], name);
+  // A code with only a hyphen can be a decision too: it is an item when this file has it.
+  assert.equal(parseBaselines(doc(ITEM('AB-01', 'partly'), ITEM('AB-02', 'covered. [AB-01](https://example.test/x)'))).problems.length, 1);
+  // The words are a reason here, as they were before.
+  const there = parseBaselines(doc(ITEM('A01', 'does not apply. Arranged elsewhere: the payment company.')));
+  assert.deepEqual([there.problems, there.lists[0].items[0].outcome, there.lists[0].items[0].note], [[], 'does not apply', 'Arranged elsewhere: the payment company.']);
+});
+
+test('an end or a term that is not read is reported, and never stays unseen in the place', () => {
+  for (const said of ['Contract. Until 2027-07-01.', 'Contract, until July 2027.', 'Contract. Check again every 12 months, it runs on.', 'Contract, checked on 2026-01-01. Until: 2027-07-01.', 'Contract 2027-07-01.']) {
+    assert.deepEqual(outcomeOf(`arranged elsewhere. ${said}`), ['arranged elsewhere', 1], said);
+  }
+  assert.match(said(parseBaselines(doc(ITEM('A01', 'arranged elsewhere. Contract, valid until: 2027-07-01.'))))[0], /The place ends with a point/);
+  assert.deepEqual(outcomeOf('covered. Risk 1 Checked: 2026-02-03.'), ['covered', 0], 'only a place has to end');
+  assert.deepEqual(outcomeOf('arranged elsewhere. Contract. Until 2027-07-01. Check again: soon.'), ['arranged elsewhere', 1], 'one mistake is said once');
+  for (const said of ['Contract', 'Statement of 2026-01-15. Until: 2027-01-15.', 'Statement of 2026-01-15. Check again: every 12 months, it runs on.', 'The list checked by office 3.', 'Handbook, until further notice.']) {
+    assert.deepEqual(outcomeOf(`arranged elsewhere. ${said}`), ['arranged elsewhere', 0], said);
+  }
+});
+
+test('a reason with "checked:" or "check again:" in it stays a reason, unless a date or a term follows', () => {
+  for (const said of ['Checked: all 3 shops have no calls.', 'Checked: 3 shops have no calls.', 'No calls. Check again: when phase 2 starts.']) {
+    const m = parseBaselines(doc(ITEM('A01', `does not apply. ${said}`)));
+    assert.deepEqual([m.problems, m.lists[0].items[0].note], [[], said], said);
+  }
+  const item = parseBaselines(doc(ITEM('A01', 'does not apply. No calls. Checked: 2026-02-03. Check again: every 6 months, shops change.'))).lists[0].items[0];
+  assert.deepEqual([item.note, item.checked, item.term], ['No calls.', '2026-02-03', { months: 6, reason: 'shops change' }]);
+  for (const date of ['3 March 2026', '3-3-2026', '2026-13-40']) assert.equal(outcomeOf(`does not apply. No calls. Checked: ${date}.`)[1], 1, date);
+});
+
+test('with a contradiction in the newer edition the old one keeps counting', () => {
+  const gap = GAPS('- Old. Items: A list 2021 A05. Follow-up: no risk yet');
+  const two = (...rest) => parseBaselines(whole(OLD, LIST('A list', 'edition 2025', 'Replaces: edition 2021.', ...rest), gap));
+  const counts = (m) => [m.lists[0].closed, m.gaps[0].counts];
+  assert.deepEqual(counts(two(DAY, ITEM('A05', 'covered. Risk 1'))), ['replaced', false]);
+  assert.deepEqual(counts(two(DAY, 'Not compared yet.', '', ITEM('A05', 'covered. Risk 1'))), [null, true]);
+  assert.deepEqual(counts(two(DAY, 'Not compared: no till.', '', ITEM('A05', 'covered. Risk 1'))), [null, true]);
+  // Its only item says covered, and a gap names it: then it is not known.
+  const unknown = parseBaselines(whole(OLD, LIST('A list', 'edition 2025', 'Replaces: edition 2021.', DAY, ITEM('A05', 'covered. Risk 1')), GAPS('- New. Items: A list 2025 A05. Follow-up: no risk yet', '- Old. Items: A list 2021 A05. Follow-up: no risk yet')));
+  assert.deepEqual([unknown.lists.map((l) => l.closed), unknown.gaps.map((g) => g.counts)], [[null, null], [true, true]]);
+  // Of two with another name that both replace it, the one that is compared took its place.
+  const both = parseBaselines(whole(OLD, LIST('B list', 'version 1', 'Replaces: A list, edition 2021.', 'Not compared yet.'), LIST('C list', 'version 1', 'Replaces: A list, edition 2021.', DAY, ITEM('C1', 'partly'))));
+  assert.deepEqual([both.lists[0].closed, both.lists[0].newer], ['replaced', 2]);
+  const circle = parseBaselines(whole(LIST('A list', 'edition 1', 'Replaces: edition 2.', DAY, ITEM('A05', 'partly')), LIST('A list', 'edition 2', 'Replaces: edition 1.', DAY, ITEM('A05', 'partly'))));
+  assert.deepEqual([circle.lists.map((l) => l.closed), circle.problems.map((p) => /replace each other/.test(p.text))], [[null, null], [true, true]]);
+});
+
+test('two newer editions that both replace the same one are reported, with the line to add', () => {
+  const three = (last) => whole(LIST('A list', 'edition 1', DAY, ITEM('A05', 'partly')), LIST('A list', 'edition 2', 'Replaces: edition 1.', DAY, ITEM('A05', 'partly')), LIST('A list', 'edition 3', last, DAY, ITEM('A05', 'partly')));
+  reports(three('Replaces: edition 1.'), ['edition 3', /Write "Replaces: edition 2\." under the heading of edition 3/]);
+  assert.deepEqual(said(parseBaselines(three('Replaces: edition 2.'))), []);
+});
+
+test('an own date in another form is reported, and the date of the file does not take its place', () => {
+  for (const line of ['Compared 2026-12-01, by x.', 'Compared on 2026-12-01.', '**Compared:** 2026-12-01', '- Compared: 2026-12-01.', 'Compared: 2026-13-01, by x.']) {
+    const m = parseBaselines(whole(DAY, '', OLD.filter((l) => l !== DAY && !l.startsWith('- ')), ITEM('A05', 'partly'), '', LIST('A list', 'edition 2025', 'Replaces: edition 2021.', line, ITEM('A05', 'partly'))));
+    assert.deepEqual([m.lists[1].compared, m.lists[0].closed, m.problems.length], [null, null, 1], line);
+    assert.match(m.problems[0].text, /Write this line as "Compared/, line);
+  }
+});
+
+test('a new edition that was compared and dropped later does not make the old one count again, and an edition that is not there is reported', () => {
+  assert.deepEqual(closed(whole(OLD, LIST('A list', 'edition 2025', 'Replaces: edition 2021.', 'No longer used since: 2026-05-05.', DAY, ITEM('A05', 'partly')))), ['replaced', 'dropped']);
+  reports(whole(LIST('A list', 'edition 2025', 'Replaces: edition 2017.', DAY, ITEM('A05', 'partly'))), ['Replaces:', /This file has no A list, edition 2017/]);
 });

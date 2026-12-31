@@ -19,7 +19,7 @@ const ITEM = /^-\s+(\S+)\s+(?:\[([^\]]+)\]\((https?:\/\/[^()\s]+)\)|([^:]*[^:\s]
 const OUTCOME = new RegExp(`^(${OUTCOMES.join('|')})(?:\\s*[.,:;]\\s*|\\s+[-–—]\\s+|$)(.*)$`, 'i');
 const GAP = /^-\s+(.*?)\s*\bItems:\s*(.*?)\.?\s*\bFollow-up:\s*(.*?)\.?$/;
 const OTHER_OUTCOME = new RegExp(`^(?:(?:and|or|but)\\s+)?(?:${SEEN.join('|')})\\b`, 'i');
-const OUTCOME_WORD = new RegExp(`\\b(?:${SEEN.join('|')})\\b`, 'i');
+const OUTCOME_WORD = new RegExp(`\\b(?:${OUTCOMES.join('|')})\\b`, 'i');
 // A line that says something by itself, so it is never taken as the rest of the gap above it.
 const OWN_MARK = /^(?:[-+*•–—>#|]|\d+[.)]\s|[a-z]\)\s|\[[ x]?\])/i;
 const OWN_WORDS = /^(?:[A-Z]+\d+\s*(?:\[|[^:]*:)|(?:not )?compared\s*:)/i;
@@ -29,22 +29,24 @@ const standsAlone = (line) => {
   const bare = line.replace(/[*_`~]/g, '');
   return OWN_MARK.test(line) || OWN_WORDS.test(bare) || isCode(OWN_ITEM.exec(bare)?.[1] ?? '');
 };
+/** The code of another item is no proof: one of this file (`codes`), or one that can only be a code. "RFC-12" can be a decision. */
+const isItem = (said, codes) => codes.has(said) || /^[A-Z]+\d+$/.test(said) || (said.includes('.') && !/[a-z]/.test(said) && isCode(said));
 /** A link reads as its text; one to anything else, such as a decision with its own title, as a decision. */
-const unlinked = (text) => text.replace(/\[([^\]]+)\]\([^()\s]+\)/g, (_, said) => (/^(risk|ticket|decision|adr)/i.test(said) || OUTCOME_WORD.test(said) || /^(?!D\d)[A-Z]+\d+$/.test(said) ? said : 'D0'));
+const unlinked = (text, codes) => text.replace(/\[([^\]]+)\]\([^()\s]+\)/g, (_, said) => (/^(risk|ticket|decision|adr)/i.test(said) || OUTCOME_WORD.test(said) || isItem(said, codes) ? said : 'D0'));
 
 /** A file of the project between backticks: a path from its root, with a folder in it or an extension. */
 const isFile = (path) => /^[^\s:\\/][^\s:\\]*[^\s:\\/]$/.test(path) && !path.split('/').includes('..') && (path.includes('/') || /\.[a-z]\w*$/i.test(path));
 
 /**
  * What stands after an outcome or a follow-up: risks, tickets, decisions and files, such as "Risks 1 and 9, ticket #12, `src/a.mjs`".
- * `unread` is the first part that is none of these, or null.
+ * `unread` is the first part that is none of these, or null. `codes` are those of the items in the file.
  */
-function references(text) {
+function references(text, codes = new Set()) {
   const out = { risks: [], tickets: [], decisions: 0, files: [], unread: null };
   // What stands between backticks is one part, also with a comma in it.
   const quoted = [];
   const whole = (part) => part.replace(/\uE000(\d+)\uE000/g, (_, i) => `\`${quoted[i]}\``);
-  const held = unlinked(text).replace(/\uE000/g, '').replace(/`([^`]*)`/g, (_, said) => `\uE000${quoted.push(said) - 1}\uE000`);
+  const held = unlinked(text, codes).replace(/\uE000/g, '').replace(/`([^`]*)`/g, (_, said) => `\uE000${quoted.push(said) - 1}\uE000`);
   let after = null; // a number on its own goes with the word before it
   for (const part of held.replace(/\.+$/, '').split(/\s*(?:[,;&]|\.\s|\band\b)\s*/i).filter(Boolean)) {
     const risk = /^risks?\s+#?(\d+)$/i.exec(part) ?? (after === 'risk' ? /^(\d+)$/.exec(part) : null);
@@ -62,6 +64,10 @@ function references(text) {
 /** The risks a reason names, in any way of writing more than one. */
 const riskNumbers = (text) => [...text.matchAll(/\brisks?\s+#?\d+(?:\s*(?:[,;&]|\band\b)\s*(?:risks?\s+)?#?\d+)*/gi)].flatMap((m) => m[0].match(/\d+/g).map(Number));
 
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)';
+const DATE_LIKE = new RegExp(`^\\d{1,4}[-/.]\\d|^\\d{1,2}\\s+${MONTH}`, 'i');
+const TERM_LIKE = /^every\s+\d+\s+month/i;
+
 /**
  * What stands behind an outcome, taken apart: { text, checked, until, term, wrong }. The three dates and terms stand after the rest, in any
  * order. A date that is wrong is null, one that is not there undefined.
@@ -72,12 +78,13 @@ function behind(note, outcome) {
   const fields = [];
   for (let i = 0; i < rest.length; i += 2) fields.push([rest[i].toLowerCase(), rest[i + 1].trim()]);
   // Only what is arranged elsewhere has an end, and a reason in words can have "checked:" in it.
-  const own = ([name, value]) => (name === 'until' ? outcome === ELSEWHERE : outcome !== 'does not apply' || /\d/.test(value));
+  const own = ([name, value]) => (name === 'until' ? outcome === ELSEWHERE : outcome !== 'does not apply' || (name === 'checked' ? DATE_LIKE : TERM_LIKE).test(value));
   const first = fields.findLastIndex((f) => !own(f)) + 1;
   if (first === fields.length) return out;
   // What stands before the last one that is no date stays text, as it was written.
   const names = [...note.matchAll(/(?:^|\s)(?:checked|check again|until):\s*/gi)];
   out.text = first ? note.slice(0, names[first].index).trim() : text.trim();
+  if (outcome === ELSEWHERE && out.text && !out.text.endsWith('.')) out.wrong.push('The place ends with a point, before "Until:", "Checked:" or "Check again:".');
   const dated = (name, value) => {
     const date = value.replace(/\.$/, '');
     if (isDate(date)) return date;
@@ -106,8 +113,12 @@ const DATE_FORM = 'Write this line as "Compared: <YYYY-MM-DD>, by the security s
 const COMPARED = /^Compared:\s*([^,\s]+?)\.?(?:,(.*))?$/i;
 const writer = (m) => /^\s*by\s+(.*?)\.?\s*$/i.exec(m[2] ?? '')?.[1] ?? null;
 
+const isLooked = (x) => x.outcome !== null && x.outcome !== 'not looked at';
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const fullName = (l) => (l.edition ? `${l.name}, ${l.label} ${l.edition}` : l.name);
+
+/** An end or a term that was meant and not read, in the text of a place. The date of a source can be in it, next to an end or a term. */
+const endInPlace = (where, ended) => new RegExp(`\\bcheck again\\b|\\b(?:until|checked)\\W+(?:on\\s+)?(?:\\d|${MONTH})`, 'i').test(where) || (!ended && /\b\d{4}-\d{2}-\d{2}\b/.test(where));
 
 /** The names a gap may put before a code: the name, and the name with its edition. */
 const calledBy = (l) => [l.name, ...(l.edition ? [`${l.name} ${l.edition}`, `${l.name} ${l.label} ${l.edition}`, fullName(l)] : [])];
@@ -147,29 +158,29 @@ function settle(lists, wrong) {
     else wrong(line, `This file has no ${name ?? l.name}, ${label} ${edition}, that this one can replace.`);
   }
   // Two that replace each other would both stop counting.
-  for (const l of lists) {
+  const inCircle = (l) => {
     const passed = new Set();
-    for (let x = l; x; x = x.older) {
-      if (passed.has(x)) {
-        if (x === l) {
-          wrong(l.replaces.line, `${fullName(l)} and the one it replaces replace each other.`);
-          l.older = null;
-        }
-        break;
-      }
-      passed.add(x);
-    }
+    for (let x = l.older; x && !passed.has(x); x = x.older) passed.add(x);
+    return passed.has(l);
+  };
+  for (const l of lists.filter(inCircle)) l.circle = true;
+  for (const l of lists.filter((x) => x.circle)) {
+    wrong(l.replaces.line, `${fullName(l)} and the one it replaces replace each other.`);
+    l.older = null;
   }
-  for (const l of lists.filter((x) => x.compared)) {
+  // Only one that is clearly compared takes the place of another: with a contradiction the old one keeps counting.
+  const takes = (l) => l.compared && !l.notYet && l.reason === null && l.items.some(isLooked);
+  for (const l of lists.filter(takes)) {
     for (let x = l.older; x; x = x.older) x.closed = 'replaced';
   }
   for (const l of lists.filter((x) => x.dropped)) l.closed = 'dropped';
-  lists.forEach((l, i) => { if (l.older && (l.older.newer === null || l.compared)) l.older.newer = i; });
+  lists.forEach((l, i) => { if (l.older && (l.older.newer === null || takes(l))) l.older.newer = i; });
 
   const comesAfter = (newer, old) => newer.older === old || Boolean(newer.older && comesAfter(newer.older, old));
   lists.forEach((l, i) => {
-    const before = lists.slice(0, i).filter((x) => same(x.name, l.name));
-    if (!before.length || before.some((x) => comesAfter(x, l) || comesAfter(l, x))) return;
+    // Tied to each of them: two that both replace the same one would both count.
+    const before = lists.slice(0, i).filter((x) => same(x.name, l.name) && !(x.circle && l.circle) && !comesAfter(x, l) && !comesAfter(l, x));
+    if (!before.length) return;
     const twin = before.find((x) => x.edition === l.edition);
     if (twin || !l.edition || !before.at(-1).edition) return wrong(l.line, `"${l.name}" is there twice.`);
     const [older, newer] = [before.at(-1), l].sort((a, b) => a.edition.localeCompare(b.edition, 'en', { numeric: true }));
@@ -215,7 +226,8 @@ export function parseBaselines(text, { risks = null } = {}) {
 
   /** The lines under the heading of a baseline that are about the whole of it. True when this was one. */
   const aboutList = (n, line) => {
-    const compared = /^Compared:/i.test(line);
+    // Also in a slightly other form: it is reported, and the date of the file does not take its place.
+    const compared = /^(?:-\s+)?compared\b/i.test(line.replace(/[*_`~]/g, ''));
     const replaces = /^Replaces:\s*(.*?)\.?$/i.exec(line);
     const dropped = /^No longer used since:\s*(.*?)\.?$/i.exec(line);
     if (!compared && !replaces && !dropped) return false;
@@ -315,11 +327,12 @@ export function parseBaselines(text, { risks = null } = {}) {
     written.push(last);
   });
 
+  const codes = new Set(written.filter((e) => !e.gap).map((e) => ITEM.exec(e.text)?.[1]));
   for (const entry of written.filter((e) => !e.gap)) {
     const m = ITEM.exec(entry.text);
     if (!m || !isCode(m[1])) {
       entry.list.unread++;
-      wrong(entry.line, ITEM_FORM);
+      wrong(entry.line, m ? `"${m[1]}" is no code. A code has letters and a digit, such as A01 or S6.1, or digits with a dot between them, such as 5.01.01.` : ITEM_FORM);
       continue;
     }
     const [, code, linked, url = null, bare, said] = m;
@@ -329,7 +342,7 @@ export function parseBaselines(text, { risks = null } = {}) {
     const note = extra.text;
     const reason = word === 'does not apply';
     const elsewhere = word === ELSEWHERE;
-    const hangs = reason || elsewhere ? null : references(note);
+    const hangs = reason || elsewhere ? null : references(note, codes);
     const item = {
       line: entry.line, code, name: linked ?? bare, url, list: model.lists.indexOf(entry.list), group: entry.group, outcome: entry.doubt ? null : word, note,
       risks: hangs && outcome ? [...hangs.risks] : riskNumbers(note), tickets: hangs?.tickets ?? [], files: hangs?.files ?? [], decisions: hangs?.decisions ?? 0,
@@ -351,13 +364,13 @@ export function parseBaselines(text, { risks = null } = {}) {
     else if (elsewhere && !item.where) {
       item.outcome = null;
       wrong(entry.line, `${code} is arranged elsewhere, but it does not say where. Write "arranged elsewhere. <where>. Until: <YYYY-MM-DD>."`);
-    }
+    } else if (elsewhere && !extra.wrong.length && endInPlace(item.where, extra.until || extra.term)) wrong(entry.line, `${code}: the place has a date or a term in it. Write its end as "Until: <YYYY-MM-DD>." or "Check again: every <n> months, <reason>.", behind the place.`);
     if (entry.list.items.some((x) => x.code === code)) wrong(entry.line, `${code} is there twice.`);
     entry.list.items.push(item);
   }
 
   for (const l of model.lists) {
-    const looked = l.items.some((x) => x.outcome && x.outcome !== 'not looked at');
+    const looked = l.items.some(isLooked);
     l.state = looked ? 'compared' : l.reason !== null && !l.items.length ? 'not used' : 'not yet';
     // A date of its own that can't be read is not that of the file.
     l.compared = looked ? (l.own ? l.own.date : model.compared) : null;
@@ -365,10 +378,6 @@ export function parseBaselines(text, { risks = null } = {}) {
     for (const x of l.items) x.checked = x.outcome === 'not looked at' ? null : x.checked === undefined ? l.compared : x.checked;
     for (const g of l.groups) if (!written.some((e) => e.list === l && e.group === g.name)) wrong(g.line, `The group "${g.name}" has no items.`);
   }
-  settle(model.lists, wrong);
-  // What does not count any more stays as it was, also when a risk it names is gone.
-  for (const l of model.lists.filter((x) => !x.closed)) for (const x of l.items) checkRisks(x.line, x.risks);
-
   for (const entry of written.filter((e) => e.gap)) {
     const m = GAP.exec(entry.text);
     if (!m || !m[1]) {
@@ -395,13 +404,23 @@ export function parseBaselines(text, { risks = null } = {}) {
       } else if (!items.length) wrong(entry.line, `"${said}" is not an item in this file.`);
       for (const x of unclear ?? items) x.named = true;
     }
-    const about = asks.flatMap((a) => a.unclear ?? a.items);
-    gap.counts = !about.length || asks.some((a) => !a.unclear && !a.items.length) || about.some((x) => !model.lists[x.list].closed);
-    if (gap.counts) checkRisks(entry.line, gap.risks);
     model.gaps.push(gap);
   }
 
-  const certain = new Set(model.gaps.flatMap((g) => g.asks.flatMap((a) => a.items)));
+  for (const item of new Set(model.gaps.flatMap((g) => g.asks.flatMap((a) => a.items)))) {
+    if (!['covered', 'does not apply', 'not looked at', ELSEWHERE].includes(item.outcome)) continue;
+    wrong(item.line, `${item.code} is "${item.outcome}", but a line under "## Gaps" names it. It is a gap or partly.`);
+    item.outcome = null;
+  }
+  settle(model.lists, wrong);
+  // What does not count any more stays as it was, also when a risk it names is gone.
+  for (const l of model.lists.filter((x) => !x.closed)) for (const x of l.items) checkRisks(x.line, x.risks);
+  for (const gap of model.gaps) {
+    const about = gap.asks.flatMap((a) => a.unclear ?? a.items);
+    gap.counts = !about.length || gap.asks.some((a) => !a.unclear && !a.items.length) || about.some((x) => !model.lists[x.list].closed);
+    if (gap.counts) checkRisks(gap.line, gap.risks);
+  }
+
   for (const l of model.lists) {
     if (!l.items.length && l.reason === null && !l.notYet && !written.some((e) => e.list === l)) wrong(l.line, `"${l.name}" has no items. A list that is still to be compared has a line "Not compared yet.", and one that does not fit "Not compared: <reason>".`);
     if (l.items.length && (l.reason !== null || l.notYet)) wrong(l.line, `"${l.name}" is not compared and yet has items.`);
@@ -409,10 +428,6 @@ export function parseBaselines(text, { risks = null } = {}) {
     if (l.own && (l.notYet || l.reason !== null)) wrong(l.line, `"${l.name}" is not compared and yet has a date.`);
     for (const item of l.items) {
       if (item.outcome === 'gap' && !item.named && !l.closed) wrong(item.line, `${item.code} is a gap, but no line under "## Gaps" names it.`);
-      if (certain.has(item) && ['covered', 'does not apply', 'not looked at', ELSEWHERE].includes(item.outcome)) {
-        wrong(item.line, `${item.code} is "${item.outcome}", but a line under "## Gaps" names it. It is a gap or partly.`);
-        item.outcome = null;
-      }
       // No mistake: a file of before this could have them.
       if (item.outcome === 'covered' && !l.closed && !(item.risks.length || item.decisions || item.files.length)) model.remarks.push({ line: item.line, text: `${item.code} is covered with ${item.tickets.length ? 'only a ticket' : 'no proof'}. Proof is a file with its test, a decision or a risk.` });
     }
@@ -429,7 +444,7 @@ export function parseBaselines(text, { risks = null } = {}) {
   // Also when every baseline that fitted was dropped.
   else if (!used.length && (none !== null || model.lists.some((l) => l.closed === 'dropped'))) model.state = 'none';
   // Only what the board needs further on is kept.
-  for (const l of model.lists) for (const key of ['notYet', 'own', 'older', 'said']) delete l[key];
+  for (const l of model.lists) for (const key of ['circle', 'notYet', 'own', 'older', 'said']) delete l[key];
   model.problems.sort((a, b) => a.line - b.line);
   return model;
 }
