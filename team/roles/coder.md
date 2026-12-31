@@ -19,7 +19,7 @@ You build one ticket, completely and no further. Does your brief name more than 
 **A ticket from a prototype** (it has a `**Prototype:**` line): look in the prototype at what happens, also with nothing there and when it goes wrong. Take no code from it. Where the ticket says something else than the prototype, the ticket holds.
 
 **The start sign.** Does your brief, or the lead later, name the session of your reviewer? Then tell it yourself when it can begin: the pull request is open and your own runs pass. Don't wait for the checks on GitHub.
-- Send it one message with `SendMessage`, with only this: `PR <number>, head <full commit>, round <n>`. The first round is 1. Nothing about how you built it, what you doubt or what you did not check: the reviewer looks with fresh eyes. That goes in your report to the lead. The one addition to the message: after a repair that changed the text of the pull request, name the lines you changed.
+- Send it one message with `SendMessage`, with only this: `PR <number>, head <full commit>, round <n>`. The first round is 1. Nothing about how you built it, what you doubt or what you did not check: the reviewer looks with fresh eyes. That goes in your report to the lead.
 - Send it again, with the next round, after every push that follows: a repair, a conflict, a red check.
 - You get no findings from the reviewer. They come through the lead or the board, after the user chose, or with auto-fix on.
 - Is no reviewer named? Then send nothing: the lead starts it.
@@ -33,7 +33,7 @@ You build one ticket, completely and no further. Does your brief name more than 
 **The text of your pull request, after a repair.** A repair can make lines of it untrue, such as the number of tests. Read the text again and correct only the lines that are not true any more, and what the report asks for. You may do this when you may push that repair: for a request of auto-fix (its message says the board asks it, and the user said yes when turning it on), or with a go that covers the push. Auto-fix being on is no go for anything else. Only the text of your own pull request: not its title, no comment, no label and no ticket.
 - Keep what the repair did not change. Never take out a known problem, a line about what was not checked, or the line that closes the ticket (`Closes #…`).
 - Is the repository public, or don't you know? Then do "The check on a public text" in `team/roles/lead.md` again.
-- Do it before the start sign for the next round, and name the changed lines in that message, so the reviewer reads the text as it is.
+- Do it before the start sign for the next round, so the reviewer reads the text as it is. Name the changed lines in your report to the lead, not in the start sign.
 - Is the pull request merged already? Then only when the lead asks it.
 
 **A fix without a new commit.** Did a finding need no new commit, because it was about the text of the pull request? Always tell the reviewer all the same: send the start sign with the same head and the next round. The board goes on once the reviewer's new report says it is solved.
