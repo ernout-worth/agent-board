@@ -26,8 +26,8 @@ function kindHtml(f) {
   return markHtml('open', f.sure ? `${name}, sure` : `${name}, not sure`);
 }
 
-/** A point of the latest report that can still be ticked: not solved, not a sure bug (that one is on Input by itself), and nowhere yet. */
-export const pickable = (f) => Boolean(f.title?.trim()) && Object.hasOwn(TEST_KINDS, f.kind) && !(f.kind === 'bug' && f.sure) && !f.resolved && !f.input && f.dropped === undefined && !f.ticket;
+/** A point of the latest report that can still be ticked: not solved and nowhere yet. A sure bug is on Input by itself. */
+export const pickable = (f) => Boolean(f.title?.trim()) && Object.hasOwn(TEST_KINDS, f.kind) && !f.resolved && !f.input && f.dropped === undefined && !f.ticket;
 
 /** "Send to Input" under the points of the latest report, off with the reason next to it, and what the last click did. */
 function sendHtml(found, pick) {
