@@ -202,7 +202,7 @@ test('the line on Home has the name, the bar and a link to the tab', () => {
 });
 
 test('without stories there is no percentage', () => {
-  for (const v of [view({ epics: null, built: null, total: null }), counted(0, 0)]) {
+  for (const v of [view({ epics: null, built: null, total: null, gone: [] }), counted(0, 0)]) {
     assert.match(line(v), /<strong>Prototype<\/strong><span>No stories yet<\/span><span class="muted">The architect still has to write them<\/span><\/a>/);
     assert.doesNotMatch(line(v), /%|pt-bar/);
   }
@@ -225,5 +225,19 @@ test('an older reading of GitHub keeps the number, with its time', () => {
 
 test('when the newest stories can’t be read the number is that of the ones the tab shows, and Home says so', () => {
   assert.match(line(counted(1, 3, { note: '3.json is not right, so these are the stories of 2.json.' })), /33%, 1 of 3 stories built<\/span><span class="muted">The newest version of the stories can’t be read<\/span>/);
+});
+
+test('when every story is gone from the prototype, neither Home nor the tab gives a percentage or says none are written', () => {
+  const v = counted(0, 0, { gone: [story('P1', { state: 'built' })] });
+  assert.ok(line(v).includes('<span>No story is in the prototype any more</span><span class="muted">So there is nothing to count</span></a>'));
+  assert.ok(draw(v).includes('<div class="pt-far"><strong>No story is in the prototype any more</strong>'));
+  for (const html of [line(v), draw(v)]) assert.doesNotMatch(html, /%|No stories yet|still has to write/);
+});
+
+test('a broken file of stories is the reason, not GitHub, also when both are wrong', () => {
+  const broken = { note: '3.json is not right, so these are the stories of 2.json.' };
+  assert.match(line(counted(1, 3, { unread: true, built: null, ...broken })), /is not known<\/span><span class="muted">3\.json is not right, so these are the stories of 2\.json\.<\/span><\/a>/);
+  assert.doesNotMatch(line(counted(1, 3, { unread: true, built: null, ...broken })), /GitHub/);
+  assert.doesNotMatch(line(view({ epics: null, unread: true, note: 'No version of the stories is right: check 1.json.' })), /GitHub/);
 });
 

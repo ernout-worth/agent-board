@@ -33,13 +33,15 @@ const barHtml = (list) => `<span class="pt-bar" aria-hidden="true">${['built', '
 
 /**
  * How far the product is with the prototype, for the tab and for Home: one count, so the two can never differ.
- * `{ why }` when the board does not know it, `{ none: true }` when there is no story to count, else the number.
+ * `{ why }` when the board does not know it, `{ none: [words, more] }` when there is no story to count, else the number.
  * A share is rounded down, so 100% means that all of it is built.
  */
 export function farOf(view) {
-  if (!view.epics) return view.note ? { why: view.note } : { none: true };
-  if (view.unread) return { why: 'The board could not read GitHub' };
-  if (!view.total) return { none: true };
+  const unwritten = { none: ['No stories yet', 'The architect still has to write them'] };
+  if (!view.epics) return view.note ? { why: view.note } : unwritten;
+  // A broken file of stories is named before GitHub: that one you can have repaired.
+  if (view.unread) return { why: view.note ?? 'The board could not read GitHub' };
+  if (!view.total) return view.gone.length ? { none: ['No story is in the prototype any more', 'So there is nothing to count'] } : unwritten;
   const share = Math.floor((view.built * 100) / view.total);
   return {
     percent: view.built && !share ? 'Less than 1%' : `${share}%`,
@@ -59,7 +61,7 @@ export function prototypeLineHtml(d, { above = false } = {}) {
   const under = (text) => `<span class="muted">${esc(text)}</span>`;
   let body;
   if (far.why) body = `<span>How far it is, is not known</span>${under(far.why)}`;
-  else if (far.none) body = `<span>No stories yet</span>${under('The architect still has to write them')}`;
+  else if (far.none) body = `<span>${far.none[0]}</span>${under(far.none[1])}`;
   else {
     body = `${barHtml(view.epics.flatMap((e) => e.stories))}<span>${far.percent}, ${far.count}</span>${view.note ? under('The newest version of the stories can’t be read') : ''}${far.older ? under(far.older) : ''}`;
   }
@@ -126,7 +128,7 @@ function mainHtml(d, view, { folds, part, show }) {
   const all = view.epics.flatMap((e) => e.stories);
 
   const far = farOf(view);
-  const number = far.percent ? `<span class="num">${far.percent}</span><strong>${far.count}</strong>` : '<strong>No stories yet</strong>';
+  const number = far.percent ? `<span class="num">${far.percent}</span><strong>${far.count}</strong>` : `<strong>${far.none?.[0]}</strong>`;
   const total = view.unread ? '' : `<section class="pt-total"><div class="pt-far">${number}<span class="muted">${inState(all, 'board')} on the board, ${inState(all, 'todo')} not brought over</span>${jump}</div>${barHtml(all)}${far.older ? `<p class="muted">${far.older}.</p>` : ''}</section>`;
 
   const inPart = all.filter(ofPart);
