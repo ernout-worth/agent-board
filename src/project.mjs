@@ -280,6 +280,8 @@ export async function readProject(project, root, { setup = false, projects } = {
   gh.prs = rememberChecks(gh.prs, (await createMemory({ root }).last(project))?.data.prs);
   const remembered = await readRemembered(root, project.id, gh.issues);
   const board = await buildWithReports({ project, root, gh, local, memory: remembered.tickets });
+  // For the job of the baselines: the file as the default branch has it.
+  Object.assign(board, { baselinesFile: { text: gh.baselines?.text ?? null, there: Boolean(gh.baselines), unread: gh.docsUnread ?? null } });
   const blocked = local.problems.length > 0 || !local.found;
   const main = withLastMerge(gh.main, gh.prs);
   const { fixing, circles, merging, briefs } = await applyRules({ project, root, board, local, auto, pause, blocked, remembered, releases: gh.releases, releasesUnread: gh.releasesUnread ?? null, main });
@@ -353,7 +355,7 @@ async function askingOf({ project, root, gh, briefs, board }) {
   const designs = await findsDesigns(project, root);
   const { points, count, answers, broken, reached } = await setupFrom({ project, root, gh, githubUnread: null, briefs, designs, board });
   const hasTickets = board.cards.some((c) => c.number != null);
-  return { count, ask: toAsk({ points, answers, reached, hasTickets }), agreed: points.filter((p) => p.state === 'agreed'), broken: Object.values(broken) };
+  return { count, ask: toAsk({ points, answers, broken, reached, hasTickets }), agreed: points.filter((p) => p.state === 'agreed'), broken: Object.values(broken) };
 }
 
 /** The setup of a project from what was read. `board` is null when GitHub did not say. */
@@ -380,6 +382,8 @@ async function setupFrom({ project, root, gh, githubUnread, briefs, designs, boa
     designs,
     conventions,
     releases: releasesUnread ? { unread: releasesUnread } : releases,
+    // As the releases document: there and without a text is not "no document".
+    baselines: docsUnread ? { unread: docsUnread } : gh.baselines && gh.baselines.text == null ? { unread: 'docs/security-baselines.md is too large, or is not text, to read.' } : gh.baselines?.text ?? null,
     githubUnread,
   };
   // What GitHub did not say counts as not reached: a repository is there all the same.

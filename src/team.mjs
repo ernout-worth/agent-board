@@ -14,6 +14,7 @@ import { clickThrough } from './releases.mjs';
 import { standsText } from '../public/pause.js';
 import { sinceText, switchText } from '../public/shared.js';
 import { arrangeOf } from './setup-points.mjs';
+import { fullName, inUse, parseBaselines } from '../public/baselines.js';
 import { answersAlong, prsOf, requestState } from './requests.mjs';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -167,10 +168,23 @@ const reviewerLine = (reviewer) => (reviewer
   ? `Your reviewer is the session \`${reviewer.id}\` ("${reviewer.title}"). Send it the start sign yourself ("The start sign" in your role file).`
   : 'There is no reviewer yet. The lead starts it once the pull request is open, so you send no start sign, unless the lead names the session later.');
 
+/** The names of the baselines the project chose, or an error that says why the job can't start and what to do. */
+function chosenBaselines(project, file) {
+  const path = 'docs/security-baselines.md';
+  const how = '"Baselines of a project" in team/roles/lead.md';
+  if (!file || file.unread || (file.there && file.text == null)) throw new Error(`${path} on the default branch of ${project.name} could not be read${file?.unread ? `: ${file.unread}` : ''}. Nothing is started.`);
+  if (!file.there) throw new Error(`${project.name} has no ${path} on its default branch yet. Ask the user which baselines it uses, and put them in it: ${how}.`);
+  const model = parseBaselines(file.text);
+  const used = inUse(model);
+  if (used.length) return used.map(fullName);
+  if (!model.lists.length && model.state === 'none') throw new Error(`${path} of ${project.name} says that it uses no baseline, so there is nothing to compare with. Does the user want one? Add it first: ${how}.`);
+  throw new Error(`No baseline in ${path} of ${project.name} is in use. Ask the user which one it uses, and add it first: ${how}.`);
+}
+
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. `isPrivate` is what GitHub said of the repository; null when that is not known.
  * `ready`: the reviewer stands by for a ticket without a pull request. `reviewer` is the session that reviews what this coder builds (`reviewerFor`). */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null, ready = false, reviewer = null }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null, ready = false, reviewer = null, baselinesFile = null }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -274,7 +288,8 @@ export function startInstructions({ role, project, target, settings, boardDir, p
     lines.push(`Brief: \`${brief.path}\``, `Write the plan and the tickets in: \`${boardDir}/data/${project.id}/plans/${brief.slug}/\``, `Ticket format: \`${boardDir}/team/templates/ticket.md\``, `Map of the specs: ${project.repo ? '\`docs/map.md\`, with the files in \`docs/map/\` when there is that folder' : `\`${boardDir}/data/${project.id}/map.md\``}, format \`${boardDir}/team/templates/map.md\``);
     lines.push(ticketLines(project, 'ticket'));
   } else if (role === 'security') {
-    const go = `The user said about commit, push and PR: "<the user's go>" (for a pull request with ${baselines ? 'docs/security-baselines.md' : 'docs/security.md'})`;
+    const files = baselines ? 'docs/security-baselines.md' : job === 'first' ? 'docs/security.md and docs/security-baselines.md' : 'docs/security.md';
+    const go = `The user said about commit, push and PR: "<the user's go>" (for a pull request with ${files})`;
     if (threatModel) {
       if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
       title = titleOf('threatModel', project.name);
@@ -286,9 +301,12 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       );
     } else if (baselines) {
       if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
+      const chosen = chosenBaselines(project, baselinesFile);
       title = titleOf('baselines', project.name);
       lines.push(
         `Your job now is the baselines: "The baselines" in your role file. Format: \`${boardDir}/team/templates/security-baselines.md\``,
+        `The project chose these, in \`docs/security-baselines.md\` on its default branch: ${chosen.join('; ')}. Compare with no other.`,
+        'The user wants these compared now: "<which of them>".',
         'Write it in `docs/security-baselines.md` on a branch of its own. A gap that shows an attack nobody thought of becomes a risk in `docs/security.md`, on the same branch.',
         `Check it, in \`${boardDir}\`: \`node team.mjs baselines ${project.id} <the full path of your docs/security-baselines.md>\``,
       );
@@ -317,6 +335,7 @@ export function startInstructions({ role, project, target, settings, boardDir, p
       if (securityDoc) throw new Error(`${project.name} already has docs/security.md on its default branch. Start the security specialist with a ticket, a pull request or a brief.`);
       title = titleOf('security', project.name);
       lines.push(`Your job now is the first docs/security.md: "First job" in your role file. Format: \`${boardDir}/team/templates/security.md\``, 'Write it as `docs/security.md` on a branch of its own.');
+      lines.push(`The baselines the user chose: "<each with its edition and link, or None.>". Put them in \`docs/security-baselines.md\` on the same branch, a heading for each with "Not compared yet.", or \`None.\` (format: \`${boardDir}/team/templates/security-baselines.md\`). Nothing is compared now. No choice yet? Then write no such file. Is it there already? Leave it as it is.`);
     }
     if (ofJob) lines.push('This job has a model of its own. Say in the text of the pull request and in your report which model did the work. What that model declines is `not looked at`: "When the model declines" in your role file.');
     lines.push(go);
