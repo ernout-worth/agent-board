@@ -75,7 +75,9 @@ test('with nobody at work, no sessions found or not all read, Home says that as 
 test('a click on the line opens the row it goes to, so it is open when you arrive', async () => {
   const listeners = [];
   const kept = {};
-  globalThis.document = { getElementById: () => ({ addEventListener: (_, run) => listeners.push(run) }), addEventListener() {}, querySelector: () => null };
+  // Only the clicks on the screen itself: the other modules listen for other things.
+  const element = (id) => ({ addEventListener: (type, run) => id === 'view' && type === 'click' && listeners.push(run) });
+  globalThis.document = { getElementById: element, addEventListener() {}, querySelector: () => null };
   globalThis.localStorage = { getItem: (key) => kept[key] ?? null, setItem: (key, value) => (kept[key] = value) };
   globalThis.location = { hash: '' };
   globalThis.window = globalThis;
