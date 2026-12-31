@@ -8,7 +8,7 @@ test('both cards are in view at 1280 wide, and "Show the steps" opens that build
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/#/demo/releases');
   const cards = page.locator('section.env');
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(3);
   // Side by side, each with its latest build and whether that was tested. The rest of a card can be below a low screen.
   for (const card of await cards.all()) {
     await expect(card.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });

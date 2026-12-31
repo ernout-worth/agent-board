@@ -16,7 +16,7 @@ const HEADS = {
   team: {
     title: 'Team',
     text: (name) => `Which agents work on ${name} now, in which role and on what. It says how the work runs, and is no score for a person or an agent.`,
-    source: 'Source: the names, branches and times of the sessions of Claude on this computer.',
+    source: 'Source: the names, branches and times of the sessions of Claude and the test runs on this computer, and for the last 14 days the merged pull requests on GitHub and the review reports.',
   },
   // The screen Input keeps the id and the address of the tab Feedback.
   feedback: {
@@ -27,7 +27,7 @@ const HEADS = {
   // Input of a project whose repository is not known to be private: only what is on this computer.
   feedbackLocal: {
     title: 'Input',
-    text: () => 'What the tester is sure is a bug. No report or idea from GitHub is shown here and nothing goes there, because the repository is not known to be private.',
+    text: (name, d) => `What the tester is sure is a bug, and the points you sent from Tests. No report or idea from GitHub is shown here, because the repository is not known to be private. ${d.repo ? 'Of a point, nothing goes there until you click “Make ticket”.' : 'Nothing goes there.'}`,
     source: 'Source: the tester’s reports on this computer.',
   },
   adr: {
@@ -68,5 +68,5 @@ export function screenHeadHtml(screen, d) {
   const { title, text, source } = HEADS[screen];
   // A map with pieces comes from the folder too.
   const from = screen === 'specs' && d.map?.folder ? source.replace('docs/map.md', 'docs/map.md and docs/map/') : source;
-  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name))}</p>${from ? `<p class="muted">${esc(from)}</p>` : ''}</header>`;
+  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name), d)}</p>${from ? `<p class="muted">${esc(from)}</p>` : ''}</header>`;
 }

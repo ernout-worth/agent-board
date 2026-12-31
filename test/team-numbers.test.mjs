@@ -1,9 +1,14 @@
 // The numbers of "The last 14 days" on Team (AB-127). Every ticket and report here is invented.
 process.env.TZ = 'Europe/Amsterdam';
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { board, report as reportFile } from './board-on-fake.mjs';
+import { issue as fakeIssue, pull as fakePull } from './fake-gh.mjs';
+import { unreadOf } from '../public/decision.js';
 import { buildBoard } from '../src/board.mjs';
-import { finishedTickets, teamNumbers } from '../src/team-numbers.mjs';
+import { finishedTickets, prsOfPeriods, teamNumbers } from '../src/team-numbers.mjs';
 
 const now = new Date('2026-05-28T15:30').getTime();
 const pr = (number, mergedAt, more = {}) => ({ number, state: 'MERGED', mergedAt, ...more });
@@ -96,4 +101,48 @@ test('repair rounds are counted per ticket with a round, and say "at least" wher
 test('a project where nothing was ever finished says so', () => {
   assert.equal(teamNumbers({ cards: [], now }).any, false);
   assert.equal(teamNumbers({ cards: [card(1, '2026-01-02T10:00:00Z')], now }).any, true);
+});
+
+test('the server gives the numbers of the merged tickets, with the rounds and reports of this computer, also which it can\u2019t read', async (t) => {
+  const merged = new Date(Date.now() - 86_400_000).toISOString();
+  const closes = (n) => ({ state: 'MERGED', mergedAt: merged, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: n, repository: { nameWithOwner: 'o/r' } }] } });
+  const b = await board(t, {
+    start: { issues: [1, 2, 3].map((n) => fakeIssue(n, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: merged })), prs: [fakePull(5, closes(1)), fakePull(6, closes(2)), fakePull(7, closes(3))] },
+    prepare: async (dir) => {
+      await reportFile(dir);
+      await writeFile(join(dir, 'data', 'p', 'reviews', '6.json'), 'not json');
+      await writeFile(join(dir, 'data', 'p', 'reviews', '7-security.json'), 'not json');
+      await mkdir(join(dir, 'data', 'p', 'reviews', 'rounds'), { recursive: true });
+      await writeFile(join(dir, 'data', 'p', 'reviews', 'rounds', '5-abc.json'), 'not json');
+    },
+  });
+  const { numbers, asOf, notices } = await b.get();
+  assert.deepEqual([numbers.finished.last, numbers.findings.last.points, numbers.findings.last.of, numbers.findings.last.unread], [3, 2, 1, 2]);
+  // An old copy that can't be read is said, and leaves Home and Overview sure of what waits (D49).
+  const copy = notices.filter((n) => n.startsWith('The board can\u2019t read an earlier review round'));
+  assert.equal(copy.length, 1);
+  assert.equal(unreadOf({ notices: copy }), null);
+  assert.equal(asOf, undefined);
+});
+
+test('the server still gives the page when the folder of kept review rounds can\u2019t be opened, and says so', async (t) => {
+  const merged = new Date(Date.now() - 86_400_000).toISOString();
+  const b = await board(t, {
+    start: { issues: [fakeIssue(1, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: merged })], prs: [fakePull(5, { state: 'MERGED', mergedAt: merged, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } })] },
+    prepare: async (dir) => {
+      await mkdir(join(dir, 'data', 'p', 'reviews'), { recursive: true });
+      await writeFile(join(dir, 'data', 'p', 'reviews', 'rounds'), 'a file where a folder belongs');
+    },
+  });
+  const { numbers, notices } = await b.get();
+  assert.equal(numbers.finished.last, 1);
+  assert.equal(numbers.rounds, null);
+  const lines = notices.filter((n) => n.startsWith('The board can\u2019t read the kept review rounds: '));
+  assert.equal(lines.length, 1);
+  assert.equal(unreadOf({ notices: lines }), null);
+});
+
+test('only the pull requests of the finished tickets of the two periods are asked for their rounds', () => {
+  const cards = [card(1, '2026-05-27T10:00:00'), card(2, '2026-05-10T10:00:00'), card(3, '2026-03-01T10:00:00'), card(4, '2026-05-27T10:00:00', { dropped: true })];
+  assert.deepEqual([...prsOfPeriods(cards, now)], [101, 102]);
 });

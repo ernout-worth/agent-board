@@ -32,7 +32,7 @@ export function demoTeamData({ repo, issue, pull, now = Date.now() }) {
       const at = noon(first + (i % 14));
       const name = NAMES[number % NAMES.length];
       issues.push({ ...issue(number, `LS-${number} · ${name}`, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: at, createdAt: noon(first + 16), body: '', labels: ['build'] }), url: `https://github.com/${repo}/issues/${number}` });
-      prs.push(pull(pr, `LS-${number} · ${name}`, { state: 'MERGED', mergedAt: at, updatedAt: at, closes: [number], branch: `feature/ls-${number}` }));
+      prs.push(pull(pr, `LS-${number} · ${name}`, { state: 'MERGED', mergedAt: at, updatedAt: at, closes: [number], branch: `feature/ls-${number}`, url: `https://github.com/${repo}/pull/${pr}` }));
       // One ticket of the last 14 days was merged without a report.
       if (!(period === 'last' && i === count - 1)) {
         const findings = (found[i] ?? '').split(' ').filter(Boolean).map((kind, n) => ({ title: `Invented point ${n + 1}`, kind, severity: 'minor', status: 'resolved' }));

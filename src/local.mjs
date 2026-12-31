@@ -90,12 +90,14 @@ async function parseSession(file) {
       turnOpenAt: Number(j.turnOpenAt) || null,
       lastTurn: lastTurnOf(j),
       transcript: /^[\w-]+$/.test(text(j.cliSessionId)) ? j.cliSessionId : null,
+      // For counting tokens (src/tokens.mjs): also those from before the session began again.
+      transcripts: [...new Set([].concat(j.priorCliSessionIds ?? [], j.cliSessionId))].filter((id) => /^[\w-]+$/.test(text(id))),
     },
   };
 }
 
 /** The form of the kept sessions. Change it when what `parseSession` gives changes: a file in another form is ignored. */
-export const SESSIONS_FORM = 2;
+export const SESSIONS_FORM = 3;
 /** The least time between two saves of them. */
 export const SESSIONS_SAVE_GAP = 60_000;
 /** Files read at the same time, so that a first start leaves the server room to answer in between. */
@@ -258,6 +260,13 @@ function ownersOf(seen, dirs) {
   };
 }
 
+/** Every session once, as { session, dir }: `dir` is the folder in `dirs` of the one project it counts for, or null. */
+export function homesOf(all, dirs) {
+  const seen = byId(all);
+  const ownerOf = ownersOf(seen, dirs);
+  return [...seen.values()].map((session) => ({ session, dir: ownerOf(session) }));
+}
+
 /**
  * Which project each chat that waits belongs to: exactly one, or none. A chat is a session the user started himself.
  * It belongs to the project where most of the sessions it started run (archived ones count too). Equal counts: the project
@@ -270,7 +279,8 @@ export function chatsByProject(all, dirs) {
   const ownerOf = ownersOf(seen, dirs);
   const result = new Map(dirs.map((d) => [d, []]));
   for (const s of seen.values()) {
-    if (s.spawnedBy || !s.waitsFor) continue;
+    // A reviewer who stands by waits for the coder, never for you, also when you started it yourself.
+    if (s.spawnedBy || !s.waitsFor || roleOf(s).job === 'standBy') continue;
     const owner = ownerOf(s);
     if (owner) result.get(owner).push({ id: s.id, title: s.title, link: s.link, lastActivityAt: s.lastActivityAt, line: s.waitsFor });
   }
@@ -422,11 +432,13 @@ export async function teamSessionsOf(all, projectDir, dirs = [projectDir]) {
   })));
 }
 
+/** Where Claude Code keeps the transcripts: each in a folder with the name of the folder the session works in. Not documented either. */
+export const claudeProjects = () => join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects');
+
 /** When the transcript of a session was written last, or null when it is not found. Only its time is asked for, never its content. */
 async function writtenAtOf({ transcript, cwd, originCwd }) {
   if (!transcript) return null;
-  // Claude Code keeps it in a folder with the name of the folder the session works in. Not documented either.
-  const projects = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects');
+  const projects = claudeProjects();
   const newestIn = async (folders) => Math.max(0, ...(await Promise.all(folders.map((f) => stat(join(projects, f, `${transcript}.jsonl`)).then((s) => s.mtimeMs, () => 0)))));
   const own = [...new Set([cwd, originCwd])].filter(Boolean).map((d) => d.replace(/[^a-zA-Z0-9]/g, '-'));
   // A session that went on in another folder keeps the transcript where it began: then every folder is asked for it.

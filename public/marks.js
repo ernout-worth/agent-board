@@ -11,6 +11,8 @@ const MARKS = {
   partly: { cls: 'partly', sign: '◐' }, // Some of it holds.
   later: { cls: 'later' }, // Not started, waits on something else, or not known.
   turn: { cls: 'turn' }, // Someone of the team has the turn.
+  elsewhere: { cls: 'elsewhere', sign: '↗' }, // Someone else has it in place, and the board did not see it itself. Never green.
+  apart: { cls: 'apart', sign: '–' }, // Does not apply: no part of the count of what is right or missing.
 };
 
 export function markHtml(kind, text) {

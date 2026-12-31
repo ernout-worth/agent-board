@@ -3,7 +3,7 @@ import { join, relative, sep } from 'node:path';
 import { readBrief } from '../public/brief.js';
 import { modulesOf, parseMap } from '../public/map.js';
 import { partsOf } from '../public/parts.js';
-import { advisedLater, autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, checksLater, checksWaitText, oneRowEach, securityWaitOf, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
+import { advisedLater, autoFixText, briefState, briefWaitsFor, briefWaitsForUser, bundleOf, checksLater, checksWaitText, inSequence, mergeOrderText, oneRowEach, securityWaitOf, sentence, ticketsText, verdictOf, waitsLater, withRoleText } from '../public/decision.js';
 import { cutTitle, isFor, roleOf, titleOf } from './session-titles.mjs';
 import { BUNDLE_MAX } from './board.mjs';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -41,9 +41,6 @@ export function settingsProblems(settings) {
       if (!EFFORTS.includes(x?.effort)) problems.push(`${name}: effort must be one of ${EFFORTS.join(', ')}`);
     }
   }
-  const names = ['all', ...Object.keys(settings.roles ?? {})];
-  const mute = settings.mute ?? [];
-  if (!Array.isArray(mute) || mute.some((m) => !names.includes(m))) problems.push(`mute must be a list with names from ${names.join(', ')}`);
   return problems;
 }
 
@@ -173,7 +170,7 @@ const reviewerLine = (reviewer) => (reviewer
 /** What the lead needs to start a role. `target` is a board card, or { brief } for the architect; `cards` are the tickets of a bundle.
  * `parent` is the brief that a ticket comes from, if there is one. `isPrivate` is what GitHub said of the repository; null when that is not known.
  * `ready`: the reviewer stands by for a ticket without a pull request. `reviewer` is the session that reviews what this coder builds (`reviewerFor`). */
-export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, mute = false, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null, ready = false, reviewer = null }) {
+export function startInstructions({ role, project, target, settings, boardDir, parent = null, hard = false, earlierReport = false, handoffs = [], mapJob = false, contextJob = false, lookbackJob = false, waiting = null, stats = null, briefs = [], lead = settings.roles.lead, securityDoc = false, plan = null, earlierSecurity = false, request = null, reviewAnswers = [], parts = [], cards = [], commit = null, testNumber = null, boardPort = 4317, answers = [], map = null, mapUnread = null, isPrivate = null, ready = false, reviewer = null }) {
   const wrong = settingsProblems({ roles: { '--lead': { model: lead.model, effort: lead.effort } } });
   if (wrong.length) throw new Error(`${wrong.join('. ')}. For example: --lead claude-opus-5-6 high`);
   const s = settings.roles[role];
@@ -416,7 +413,6 @@ export function startInstructions({ role, project, target, settings, boardDir, p
 
   const up = { ...(overModel({ model }, lead) ? { model } : {}), ...(overEffort({ effort }, lead) ? { effort } : {}) };
   const raise = Object.keys(up).length > 0;
-  if (mute || ['all', role].some((m) => settings.mute?.includes(m))) lines.push('', 'You are muted: skip rule 12, "Show your reasoning". Your report and your questions stay.');
   const clicks = Object.keys(up).length;
   const prompt = lines.join('\n');
   const base = {
@@ -756,7 +752,7 @@ export const pausedRefusal = (name, pause, now) => `${pausedText(name, pause, no
 const pausedLine = (pause, now) => `On pause${pause.since ? ` since ${sinceText(pause.since, now)}` : ''}: start nothing and send nothing on.${pause.notice ? ` ${pause.notice}` : ''}`;
 
 /** What `/team <code>` starts with: where the project is and what the last lead left. */
-export function openText({ answers = [], requests = [], choices = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir, setup = null, pause = null }) {
+export function openText({ answers = [], requests = [], choices = [], asks = [], project, steps, briefs, plans, lead, mapProblems, status, boardDir, setup = null, pause = null }) {
   const data = `${boardDir}/data/${project.id}`;
   const out = [...(pause?.paused ? [pausedLine(pause), ''] : []), `# ${project.name}`, `Code ${project.code ?? '-'}, project ${project.id}, ${project.repo ? `repository ${project.repo} in ${project.dir}` : 'no repository yet'}`, `Data: ${data}`];
   const now = steps?.find((s) => s.current);
@@ -766,6 +762,7 @@ export function openText({ answers = [], requests = [], choices = [], project, s
   if (answers.length) out.push('', '## Answers and approvals from the board, not handled yet', ...answers.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions.')
   if (choices.length) out.push('', '## Choices on the board, waiting for the user', ...choices.map((c) => `- ${c}`), 'When the user answers in the chat, or it no longer applies: `node team.mjs choice-done <project> <number>`.');
   if (requests.length) out.push('', '## Requests from the board to change a decision, not handled yet', ...requests.map((a) => `- ${a}`), 'Run `node team.mjs watch` to get them as instructions. See "A request from the board" in team/roles/lead.md.');
+  if (asks.length) out.push('', '## Stories of the prototype the user chose, not picked up yet', ...asks.map((a) => `- ${a}`), 'See "A prototype" in team/roles/lead.md.');
   if (plans.length) out.push('', '## Plans', ...plans.map((p) => `- ${p.slug}: ${data}/plans/${p.slug}/plan.md, ${p.tickets} tickets`));
   if (mapProblems?.length) out.push('', '## Mistakes in the specs map', ...mapProblems.map((p) => `- ${mistakeLine(p)}`));
   out.push('', '## Handoff from the last lead', lead?.trim() || `None yet. ${status ? 'Go by what is below' : 'Start at the beginning'}, and keep one in ${data}/handoffs/lead.md.`);
@@ -830,7 +827,7 @@ function mainLine(main) {
 }
 
 /** Where a project stands, as text. `before` is { [card id]: column } from the last time. */
-export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], now = Date.now() }) {
+export function statusText({ name, cards, columns, before, answers = [], ideas = [], requests = [], choices = [], asks = [], briefs = [], stats = null, architect = null, specQuestions = 0, tester = [], adviceRound = [], documents = [], auto = null, mapProblems = null, setup = null, main = null, pause = null, pauseSaid = false, forgotten = [], plans = [], architects = [], merged = [], testTickets = [], now = Date.now() }) {
   const title = Object.fromEntries(columns.map((c) => [c.id, c.title]));
   // `open` says the pause at its own top.
   const out = [...(pause?.paused && !pauseSaid ? [pausedLine(pause, now)] : []), ...mainLine(main), `# ${name}`, columns.map((c) => `${c.title} ${cards.filter((x) => x.column === c.id).length}`).join(' | ')];
@@ -856,20 +853,26 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   const attempt = (c) => (c.autoFix ? ` ${autoFixText(c)}.` : '');
   // What auto-merge does with it, only with that switch on (D76).
   const merges = (c) => { const said = mergeText(c.autoMerge); return said ? ` Auto-merge: ${said}` : ''; };
+  // The day an advice to wait was given. One without a time that can be read says nothing.
+  const advisedOn = (c) => { const at = Date.parse(c.advisedWait.at); return at ? ` Since ${new Date(at).toLocaleDateString('sv-SE')}.` : ''; };
   const own = (c) => { const said = ownTicketText(c); return said ? ` ${said}` : ''; };
   add('Waiting for the user', [
     ...rows(active.filter((c) => c.noLead)).map((c) => `${all(c)}:${attempt(c)} ${c.noLead} ${c.pr.url}`),
-    ...rows(active.filter((c) => c.column === 'review' && !waitsLater(c))).map((c) => {
+    ...rows(active.filter((c) => c.column === 'review' && !waitsLater(c))).sort(inSequence).map((c) => {
       // What security does to the verdict, in the words the board shows.
       const why = verdictOf(c)?.why;
-      const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${c.advisedWait.reason}` : '';
-      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised}${checksWaitText(c) && ` ${checksWaitText(c)}`}${merges(c)} ${c.pr.url}`;
+      const advised = c.advisedWait ? ` Advised to wait for ${c.advisedWait.ref}. ${sentence(c.advisedWait.reason)}${advisedOn(c)}` : '';
+      const order = mergeOrderText(c) && ` ${mergeOrderText(c)}`;
+      return `${all(c)}: review report is in, ${allOpenOf(c).length} open findings.${order}${attempt(c)}${c.autoHeld ? ` ${c.autoHeld}` : ''}${own(c)}${why ? ` Would not merge yet. ${why}` : ''}${advised}${checksWaitText(c) && ` ${checksWaitText(c)}`}${merges(c)} ${c.pr.url}`;
     }),
     ...active.filter((c) => c.column === 'brief' && !leads(c)).map((c) => `${label(c)}: brief${c.brief ? ` (${c.brief.status})` : ''}`),
     ...(specQuestions ? [`Specs: ${specQuestions} open ${specQuestions === 1 ? 'question' : 'questions'}, answered on the Specs tab`] : []),
   ]);
   add('Advice to wait that goes round, so it counts for none of them. End one: node team.mjs wait <project> <PR number> off', adviceRound);
-  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => advisedLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${c.advisedWait.reason}${own(c)}${merges(c)} ${c.pr.url}`));
+  add('Advised to wait, not asked of the user yet', rows(active.filter((c) => advisedLater(c))).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${sentence(c.advisedWait.reason)}${advisedOn(c)}${own(c)}${merges(c)} ${c.pr.url}`));
+  // A step of the user ends by itself only with the pull request: after two days the lead asks about it.
+  add('Waits for a step of the user for more than two days. Ask whether it is done; then: node team.mjs wait <project> <PR number> off', rows(active.filter((c) => c.advisedWait?.step && now - Date.parse(c.advisedWait.at) > 2 * 86_400_000)).map((c) => `${all(c)}: PR #${c.pr.number}. ${sentence(c.advisedWait.reason)}${advisedOn(c)}`));
+  add('Waits for a ticket that is not on the board any more, and is not known to be closed. Look what became of it; to let go: node team.mjs wait <project> <PR number> off', rows(active.filter((c) => c.advisedWait && !c.advisedWait.id && !c.advisedWait.step)).map((c) => `${all(c)}: PR #${c.pr.number} waits for ${c.advisedWait.ref}. ${sentence(c.advisedWait.reason)}${advisedOn(c)}`));
   add('Waits for its checks, not asked of the user yet', rows(active.filter((c) => checksLater(c))).map((c) => `${all(c)}: ${checksWaitText(c)}${own(c)}${merges(c)} ${c.pr.url}`));
   // An approved brief without a running session: the architect can start only when nothing says otherwise (AB-250).
   const next = (c) => {
@@ -889,10 +892,12 @@ export function statusText({ name, cards, columns, before, answers = [], ideas =
   }));
   add('Tickets of a brief are on GitHub, and the brief has no line "Epic: #n"', forgotten.map(forgottenRow));
   add('Choices on the board, waiting for the user', choices);
+  add('Stories of the prototype the user chose, not picked up yet ("A prototype" in team/roles/lead.md)', asks);
   add('The user answered a question or approved a brief on the board, not handled yet', answers);
   add('Set up: ask the user now, one question at a time ("What a project needs" in team/roles/lead.md)', (setup?.ask ?? []).map((p) => `${named(p)}: ${p.ask}`));
   add('Merged by the board, not seen by the lead yet', merged);
   add('Ideas to sort', ideas);
+  add('Tickets to write from a test', testTickets);
   add('Requests from the board to change a decision, not handled yet', requests);
   if (before) {
     add('Changed since last time', cards.filter((c) => before[c.id] !== c.column).map((c) => `${label(c)}: ${before[c.id] ? `${title[before[c.id]]} -> ` : 'new in '}${title[c.column]}`));
@@ -983,12 +988,13 @@ function lookbackLines({ lines, project, boardDir, waiting, stats, briefs }) {
   const data = `${boardDir}/data/${project.id}`;
   const slugs = [...new Set([...waiting.plans.map((p) => p.slug), ...waiting.points.map((p) => p.plan).filter(Boolean)])];
   lines.push(
-    'Your job now is one look-back over what waits below: "After a review" in your role file. No plan, no tickets, and you change nothing in the repository: no code, no pull request, no issue.',
+    'Your job now is one look-back over what waits below: "After a review" in your role file. No plan, no tickets, and you change nothing in the repository: no code, no pull request, no issue.' + (waiting.plans.length ? ' The one exception is the map of a finished plan, as "After a review" says.' : ''),
     'Read only the reports named here, not the older ones.',
     '',
     ...(waiting.unreadable.length ? ['The board could not read these, so more may wait than is listed:', ...waiting.unreadable.map((u) => `- ${u}`), ''] : []),
     'Plans that are finished and have no look-back yet:',
     ...(waiting.plans.length ? waiting.plans.map((p) => `- ${p.name} (${p.slug}): all ${p.tickets} tickets are closed`) : ['- none']),
+    ...(waiting.plans.length ? ['The user said about commit, push and PR: "<the user\'s go>" (only for a pull request that corrects the map)'] : []),
     '',
     'Points without an outcome:',
     ...(waiting.points.length ? waiting.points.map((p) => `- PR #${p.pr} (https://github.com/${project.repo}/pull/${p.pr}), ${p.report} report \`${data}/reviews/${PR_FILE(p.pr, p.report)}\`, "${p.title}": ${[p.important && 'important', p.comesBack && `came back (${kindLabel(p.kind)} in ${p.file}, also in PR ${p.earlier.map((n) => `#${n}`).join(', ')})`].filter(Boolean).join('; ')}. ${p.plan ? `Its outcome goes in the plan ${p.plan}.` : 'There is no plan to put it in: tell the lead.'}`) : ['- none']),

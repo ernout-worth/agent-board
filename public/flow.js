@@ -19,8 +19,10 @@ export function flowHtml(d, open = false) {
   const has = new Set(tabsOf(d).flatMap((t) => t.screens.map((s) => s.id)));
   const to = (view, name, spot = '') => `<a href="${esc(href({ project: d.id, view }))}"${spot ? ` data-want-spot="${spot}"` : ''}>${name}</a>`;
   const input = has.has('feedback');
-  // Where the repository is not known to be private, Input holds only the tester's sure bugs, and you can only drop them.
+  // Where the repository is not known to be private, Input holds only the tester's sure bugs. Without a repository you can
+  // only drop them.
   const local = d.feedback?.local;
+  const made = local && d.repo;
   const tried = ['tests', 'releases'].filter((v) => has.has(v));
   const triedName = tried.map((v) => ({ tests: 'Tests', releases: 'Releases' })[v]).join(' and ');
   const first = input ? 'Input' : 'Board';
@@ -31,10 +33,10 @@ export function flowHtml(d, open = false) {
   let n = 0;
   const items = [];
   if (input) {
-    items.push(`<li class="cy-st cy-a-input">${number(++n)}<h3>${to('feedback', 'Input')}</h3><p>${local ? 'What the tester is sure is a bug. You can drop one you don’t want.' : 'Ideas you type and reports from the app. You accept them and put them in order.'}</p></li>`);
-    items.push(arrow('cy-right cy-a-go', 'Then, to Board', 'a ticket, or a brief with its plan', markHtml('you', 'You approve the brief')));
+    items.push(`<li class="cy-st cy-a-input">${number(++n)}<h3>${to('feedback', 'Input')}</h3><p>${local ? `What the tester is sure is a bug, and what you pick on Tests. ${made ? 'You make a ticket of one, or drop it.' : 'You can drop one you don’t want.'}` : 'Ideas you type and reports from the app. You accept them and put them in order.'}</p></li>`);
+    items.push(arrow('cy-right cy-a-go', 'Then, to Board', made ? 'a ticket of a point' : 'a ticket, or a brief with its plan', markHtml('you', made ? 'You click “Make ticket”' : 'You approve the brief')));
   }
-  items.push(`<li class="cy-st cy-a-board">${number(++n)}<h3>${to('board', 'Board')}</h3><p>Every ticket, from Ready to Done. Agents build each one, and a reviewer reads it.</p>${you('You pick what to fix', 'You approve and merge', ...(input ? [] : ['You approve the brief']))}</li>`);
+  items.push(`<li class="cy-st cy-a-board">${number(++n)}<h3>${to('board', 'Board')}</h3><p>Every ticket, from Ready to Done. Agents build each one, and a reviewer reads it.</p>${you('You pick what to fix', 'You approve and merge', ...(input && !made ? [] : ['You approve the brief']))}</li>`);
   if (tried.length) {
     const parts = {
       tests: `<div class="cy-st"><h4>${to('tests', 'Tests')}</h4><p>When an epic is done, the tester clicks through all of it and reports.</p>${you('You pick the findings')}</div>`,
@@ -42,7 +44,7 @@ export function flowHtml(d, open = false) {
     };
     items.push(arrow('cy-down cy-a-down', `Then, to ${triedName}`, 'merged tickets'));
     items.push(`<li class="cy-grp cy-a-tried">${number(++n)}<h3>Tried out</h3><div class="cy-two${tried.length === 1 ? ' is-one' : ''}">${tried.map((v) => parts[v]).join('')}</div></li>`);
-    const back = local ? 'sure bugs' : [has.has('tests') ? 'bugs, findings' : '', has.has('releases') ? 'reports from the app' : ''].filter(Boolean).join(', ');
+    const back = local ? 'sure bugs, picked points' : [has.has('tests') ? 'bugs, findings' : '', has.has('releases') ? 'reports from the app' : ''].filter(Boolean).join(', ');
     items.push(arrow('cy-up cy-a-back', `And back to ${first}`, input ? back : 'what you notice while you use it: a new ticket'));
   } else if (input) {
     items.push(`<li class="cy-ret cy-a-ret"><i class="cy-bend" aria-hidden="true"></i><span class="cy-say"><span class="cy-words">And back to Input: </span>what you notice while you use it: a new idea</span></li>`);

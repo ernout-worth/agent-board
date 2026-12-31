@@ -643,7 +643,7 @@ export function buildBoard({ repo, issues, prs, sessions: all, reports, security
   const forgotten = forgottenEpics(cards, briefs, plans);
   const placed = new Set(forgotten.filter((f) => f.epic).map((f) => `brief-${f.slug}`));
 
-  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays };
+  return { columns: COLUMNS, cards: cards.filter((c) => !placed.has(c.id)), epics, forgotten, noneSays, closed: issues.filter((i) => i.state === 'CLOSED').map((i) => i.number) };
 }
 
 /**
@@ -699,7 +699,8 @@ function countHeldUp(cards) {
     const reached = new Set(own);
     // A set also visits what is added to it while it is walked, and adds nothing twice.
     for (const n of reached) for (const next of waitingFor.get(n) ?? []) reached.add(next);
-    card.holdsUp = reached.size - own.length;
+    card.heldUpBy = [...reached].filter((n) => !own.includes(n));
+    card.holdsUp = card.heldUpBy.length;
   }
 }
 

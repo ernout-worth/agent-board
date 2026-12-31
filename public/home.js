@@ -11,9 +11,10 @@ import { askBrief, askFix, askMerge } from './ticket.js';
 import { esc, markdown } from './markdown.js';
 import { aboutLineHtml, blocksHtml } from './home-blocks.js';
 import { flowHtml } from './flow.js';
+import { prototypeLineHtml } from './prototype.js';
 import { latestHtml } from './releases.js';
 import { setupHtml } from './setup-view.js';
-import { planLookbackHtml, planSecurityHtml, plural, reviewsHtml } from './report-view.js';
+import { planLookbackHtml, planSecurityHtml } from './report-view.js';
 
 /** One line for every project: the lead looks up where it stands. */
 const pickupHtml = (d) => `<div class="pickup"><p>Paste this in a new session in Claude desktop, in the agent-board folder. The lead picks up where you left off.</p>${sayHtml(`/team ${refTo(d)}`)}</div>`;
@@ -76,6 +77,12 @@ function startingWaitsHtml(d) {
   if (!waiting.length && !laterOf(d).length && !unread && !answered.length && !refusedChoicesHtml(d)) return '';
   const lead = withLeadHtml(d, answered);
   return `<div class="fits"><section class="t tone you ${waiting.length ? 'ask' : unread ? '' : 'goal'}">${waitingListHtml(d, waiting, unread)}</section></div>${lead ? `<div class="fits">${lead}</div>` : ''}`;
+}
+
+/** A project that is still starting has no block of epics yet: the line of its prototype stands by itself. */
+function startingPrototypeHtml(d) {
+  const line = prototypeLineHtml(d);
+  return line && `<div class="fits"><section class="t">${line}</section></div>`;
 }
 
 /** A running project: what waits for you, how far each epic is, and who has the turn (home-blocks.js). Where each ticket is, is on the Board. */
@@ -154,13 +161,13 @@ export function homeHtml(d, r) {
   const docs = [
     ...draftsFirst.map((b) => fold(`brief-${b.slug}`, `Brief: ${esc(b.name)} ${briefTag(b)} ${nowRowHtml(b, d)}`, briefHtml(b, d), b.status !== 'approved')),
     ...d.plans.map((p) => fold(`plan-${p.slug}`, `Plan: ${esc(planBrief(p)?.name ?? p.slug)} <span class="muted">${p.tickets} ticket${p.tickets === 1 ? '' : 's'}</span>${planBrief(p) ? ` ${nowRowHtml(planBrief(p), d)}` : ''}`, `<div class="md page">${markdown(p.body, d.repo, { levels: true })}</div>${planSecurityHtml(p, d)}${planLookbackHtml(p, d)}`, starting)),
-    starting ? '' : fold('reviews', `Reviews <span class="muted">${d.reviewStats?.prs.length ? plural(d.reviewStats.prs.length, 'pull request') : 'none yet'}</span>`, reviewsHtml(d), Boolean(d.reviewStats?.prs.length)),
     d.readme ? fold('readme', 'The whole README', `<div class="md page">${markdown(d.readme.body.replace(/^\s*#\s+.+\r?\n/, ''), d.repo, { base: d.readme.url, levels: true })}</div><p class="muted">From ${link(d.readme.url, d.readme.path)} on GitHub.</p>`) : '',
   ].join('');
   const where = d.repo ? link(`https://github.com/${d.repo}`, d.repo) : 'No repository yet';
   const status = starting && main ? `. Brief ${briefTag(main)} updated ${esc(ago(main.updatedAt))}` : '';
   return `<div class="home"><header class="home-head"><div><h1>${esc(d.name)}</h1><p class="muted">${where}${status}</p>${latestHtml(d, d.releases, { ago })}${starting && d.id !== 'demo' ? pickupHtml(d) : ''}</div>${starting ? stageHtml(d, main, parts ?? {}) : ''}</header>
     ${starting ? `${startingWaitsHtml(d)}${main ? tilesHtml(d, main, parts) : ''}
+    ${startingPrototypeHtml(d)}
     ${storyHtml(d, parts?.story || storyOf(d.readme?.body), d.id !== 'demo')}
     ${startFoot(d, main, parts)}` : runningHtml(d, r)}
     ${docs}${setupHtml(d, folds, failedSetup.get(d.id), onItsWay(d.id))}${flowHtml(d, folds['home/flow'])}${starting ? '' : aboutLineHtml(d)}</div>`;

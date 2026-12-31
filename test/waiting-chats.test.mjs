@@ -76,6 +76,11 @@ test('a session that another session started never waits for the user, even when
   assert.equal(sessions[0].spawnedBy, undefined);
 });
 
+test('a reviewer who stands by never waits for the user, also when you started it yourself', () => {
+  const { chats } = sessionsOf([kept('local_r', { title: 'Reviewer standing by (ticket 3)' }), kept('local_a', { title: 'Review of PR #5' })], PROJECT);
+  assert.deepEqual(chats.map((c) => c.id), ['local_a']);
+});
+
 test('a chat elsewhere belongs to the project when it started a session there, and not otherwise', () => {
   const lead = kept('local_lead', { cwd: '/work/lead-folder' });
   const other = kept('local_other', { cwd: '/work/lead-folder' });

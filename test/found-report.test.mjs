@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { startServer } from './free-port.mjs';
 import { boardViewHtml } from '../public/board-view.js';
 import { buildBoard } from '../src/board.mjs';
-import { MAX_REPORT, proveReports, takeReports } from '../src/found-reports.mjs';
+import { MAX_REPORT, proveReports, takeReports, unheardReports } from '../src/found-reports.mjs';
 import { atWork, QUIET_AFTER, readReports, readSessions } from '../src/local.mjs';
 import { buildWithReports } from '../src/project.mjs';
 import { removeTempDir } from './temp-dir.mjs';
@@ -62,11 +62,11 @@ async function world(t) {
   const own = (leaf = '5.json') => join(boards, leaf);
   const keep = (value, leaf) => writeFile(own(leaf), JSON.stringify(value));
   /** One reading, as the server and team.mjs do it. */
-  const read = async ({ pr = PR, parts = [], issue = ISSUE } = {}) => {
+  const read = async ({ pr = PR, parts = [], partsOf = () => parts, issue = ISSUE } = {}) => {
     process.env.AGENT_BOARD_SESSIONS = sessions;
     const [found, reports] = await Promise.all([readSessions(project), readReports(boards)]);
     const board = (more) => buildBoard({ repo: 'x/y', issues: [issue], prs: [pr], sessions: found.sessions, reports: reports.reports, security: reports.security, fromReviewer: reports.fromReviewer, fromSpecialist: reports.fromSpecialist, ...more });
-    const taken = await takeReports({ root, id: 'p', cards: board().cards, sessions: found.reviewSessions, partsOf: () => parts });
+    const taken = await takeReports({ root, id: 'p', cards: board().cards, sessions: found.reviewSessions, partsOf });
     const after = await readReports(boards);
     const [card] = board({ reports: after.reports, security: after.security, fromReviewer: after.fromReviewer, fromSpecialist: after.fromSpecialist, atReview: taken.atReview }).cards;
     return { taken, card, found };
@@ -637,4 +637,119 @@ test('a notice the server gave itself is not on the page a second time', async (
     await w.keep(report({ headSha: OLD }));
   });
   assert.equal(data.notices.filter((n) => /could not keep a copy of a review report/.test(n)).length, 1, data.notices.join('\n'));
+});
+
+test('each refusal says what kind it is, with the session and when the file changed', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  const look = async (value, options) => {
+    if (value !== undefined) await w.put('r', value, options);
+    return (await w.read()).card.reviewerWork;
+  };
+  // Nothing written: nothing was refused, so no kind.
+  assert.deepEqual(await look(), { state: 'stopped', why: null });
+  const kindOf = async (value, options) => (await look(value, options)).kind;
+  assert.equal(await kindOf(report({ headSha: OLD })), 'older-commit');
+  assert.equal(await kindOf(report(), { age: 1000 }), 'changing');
+  assert.equal(await kindOf(report(), { age: 2 * 60 * MINUTE }), 'earlier-file');
+  assert.equal(await kindOf('{ half'), 'report');
+  assert.equal(await kindOf(report({ verdictLine: '' })), 'report');
+  assert.equal(await kindOf(report({ createdAt: '2999-01-01T00:00:00Z' })), 'report');
+  const work = await look(report({ summary: '' }));
+  assert.equal(work.kind, 'report');
+  assert.match(work.session, /r$/);
+  assert.equal(work.at, (await stat(w.file('r'))).mtimeMs);
+  assert.equal(work.stoppedAt, (await w.read()).found.reviewSessions[0].lastActivityAt);
+  // The board's own report that can't be read is nothing the reviewer can correct.
+  await writeFile(w.own(), 'not json');
+  assert.equal(await kindOf(report()), 'board');
+});
+
+test('a session that can’t give a report is that kind of refusal, once it wrote one', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5', { branch: PR.branch });
+  assert.equal((await w.read()).card.reviewerWork.kind, undefined);
+  await w.put('r', report());
+  assert.equal((await w.read()).card.reviewerWork.kind, 'session');
+  await w.put('r', report(), { age: 2 * 60 * MINUTE });
+  assert.equal((await w.read()).card.reviewerWork.kind, 'earlier-file');
+});
+
+test('only the full name of another commit is silent: any other mistake in headSha is the reviewer’s to correct', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  const kindOf = async (headSha) => {
+    await w.put('r', report({ headSha }));
+    return (await w.read()).card.reviewerWork.kind;
+  };
+  assert.equal(await kindOf(OLD), 'older-commit');
+  assert.equal(await kindOf(OLD.toUpperCase()), 'older-commit');
+  for (const wrong of [HEAD.slice(0, 7), undefined, HEAD.toUpperCase(), `${HEAD} `, 'latest', [OLD]]) assert.equal(await kindOf(wrong), 'report', String(wrong));
+});
+
+test('a part the pull request adds widens what is accepted for part, and nothing else', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  // As `partsFor` answers: the part of the report is added by the pull request.
+  const added = (card, got) => ['Shop', ...(got ? ['Gifts'] : [])];
+  await w.put('r', report({ part: 'Gifts', summary: '', model: '' }));
+  const refused = (await w.read({ partsOf: added })).card.reviewerWork;
+  assert.deepEqual([refused.kind, refused.mistakes], ['report', ['"model" is missing', '"summary" is missing']]);
+  await w.put('r', report({ part: 'Gifts' }));
+  assert.equal((await w.read({ partsOf: added })).taken.reports[5].part, 'Gifts');
+});
+
+test('a map that can’t be read at the reviewed commit refuses the report on the board’s side, and an older report asks nothing', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  const asked = [];
+  const partsOf = (card, got) => {
+    asked.push(got);
+    if (got) throw Object.assign(new Error('"part" is not on the map of the main branch, and it could not be read: invented'), { partsUnread: true });
+    return ['Shop'];
+  };
+  await w.put('r', report({ part: 'Gifts' }));
+  const { card } = await w.read({ partsOf });
+  assert.deepEqual([card.reviewerWork.kind, card.reviewerWork.why], ['board', '"part" is not on the map of the main branch, and it could not be read: invented']);
+  asked.length = 0;
+  await w.put('r', report({ part: 'Gifts', headSha: OLD }));
+  await w.read({ partsOf });
+  assert.deepEqual(asked, [undefined]);
+});
+
+test('only a stopped reviewer with a report the board does not have is worth a look at GitHub', async (t) => {
+  const w = await world(t);
+  process.env.AGENT_BOARD_SESSIONS = w.sessions;
+  const left = async () => unheardReports({ root: w.root, id: 'p', sessions: (await readSessions(w.project)).reviewSessions });
+  await w.session('r', 'Review of PR #5');
+  assert.deepEqual(await left(), [], 'no file');
+  await w.put('r', report());
+  assert.deepEqual(await left(), [5], 'the board has none');
+  await w.keep(report());
+  assert.deepEqual(await left(), [], 'the board has it');
+  await w.put('r', report({ summary: 'Changed.' }));
+  assert.deepEqual(await left(), [5], 'another one');
+  await w.put('r', 'not json');
+  assert.deepEqual(await left(), [5], 'unreadable');
+  await w.put('r', report(), { age: 120 * MINUTE });
+  assert.deepEqual(await left(), [], 'from before the session');
+  await w.put('r', report({ summary: 'Changed.' }));
+  await w.session('r', 'Review of PR #5', { working: true, quiet: 1000 });
+  assert.deepEqual(await left(), [], 'at work');
+});
+
+
+test('a report the board has is not checked once more, and one it does not take says which reason it is', async (t) => {
+  const w = await world(t);
+  await w.session('r', 'Review of PR #5');
+  await w.put('r', report({ part: 'Gifts' }));
+  await w.read({ partsOf: () => ['Shop', 'Gifts'] });
+  const partsOf = (card, got) => {
+    if (got) throw Object.assign(new Error('could not be read: invented'), { partsUnread: true });
+    return ['Shop'];
+  };
+  assert.equal((await w.read({ partsOf })).card.reviewerWork, undefined);
+  await w.put('r', report({ part: 'Gifts', summary: 'Changed.' }));
+  const { card } = await w.read({ partsOf });
+  assert.deepEqual([card.reviewerWork.why, card.reviewerWork.about], ['could not be read: invented', 'parts-unread']);
 });

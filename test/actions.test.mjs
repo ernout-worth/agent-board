@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 import { test } from 'node:test';
-import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges } from '../src/actions.mjs';
+import { fixInstructions, fixRequest, mergeBlocks, squashMessage, mergedInstructions, seenName, unseenMerges, autoMergeBlocks, mergeRecord, MERGING_FILES } from '../src/actions.mjs';
 import { buildBoard } from '../src/board.mjs';
 import { mergeArgs } from '../src/github.mjs';
 import { issue, pull, session } from './demo.mjs';
@@ -136,4 +137,121 @@ test('the lead hears an attempt that ended and was not seen, the oldest first', 
     8: [attempt(8)],
   };
   assert.deepEqual(unseenMerges(merges, new Set([seenName(8, attempt(8).headSha)])).map((m) => m.pr), [6, 5]);
+});
+
+/* ---------- the three positions and the rules for merging (AB-258) ---------- */
+const ticket = (number, over = {}) => ({ number, key: `A-${number}`, name: `Ticket ${number}`, body: '', pr: { number: 5 }, ...over });
+const open = (over = {}) => pull(5, 'A-1 · One', { closes: [1], mergeable: 'MERGEABLE', intoMain: true, mergeQueue: false, filesComplete: true, restComplete: true, files: ['src/a.js'], checks: [run('SUCCESS')], ...over });
+const reviewed = { headSha: report.headSha, wouldMerge: true, findings: [] };
+const card = (over = {}, pr = {}) => ticket(1, { pr: open(pr), report: reviewed, reviewers: [], securitySessions: [], reportProof: {}, ...over });
+const given = { position: 'all', rulesSeen: [], own: false, specialist: false };
+const security = (findings = []) => ({ pr: 5, headSha: report.headSha, model: 'x', summary: 'S', createdAt: '2026-07-01T10:00:00Z', checked: [], findings });
+const ids = (c, over = {}) => autoMergeBlocks(c, { ...given, cards: [c], ...over }).map((b) => b.id);
+const MINE = 'It changes the rules for merging. That always waits for you.';
+
+test('only a sensitive and a large ticket differ between the positions', () => {
+  const clean = card();
+  assert.deepEqual(ids(clean), ids(clean, { position: 'ordinary' }));
+  for (const [c, more] of [[card({ sensitive: true }), ['sensitive']], [card({ prSensitive: true }), ['sensitive']], [card(), ['sensitive', { sensitiveSeen: [1] }]], [card({ large: true }), ['large']], [card({ prLarge: true }), ['large']], [card(), ['large', { largeSeen: [1] }]]]) {
+    const [id, over = {}] = more;
+    assert.deepEqual(ids(c, { ...over, position: 'ordinary' }), [...ids(clean), id]);
+    assert.deepEqual(ids(c, over), ids(clean));
+    // Without a position, or with another word, it holds as on the narrow one, and says it can't decide.
+    for (const position of [undefined, 'wide']) assert.deepEqual(ids(c, { ...over, position }), [...ids(clean), id, 'unread']);
+  }
+});
+
+test('every other reason holds in both positions', () => {
+  const cases = {
+    draft: [card({}, { isDraft: true })], 'checks-fail': [card({}, { checks: [run('FAILURE')] })], verdict: [card({ report: { ...reviewed, wouldMerge: false } })],
+    important: [card({ report: { ...reviewed, findings: report.findings } })], question: [card({ report: { ...reviewed, findings: [{ severity: 'question' }] } })],
+    'sensitive-unsaid': [card({ ticketDoubts: ['unsaid'] })], title: [card({ ticketDoubts: ['title'] })], 'ticket-unknown': [card({ ticketDoubts: ['unknown'] })],
+    build: [card({}, { body: 'Built from: abc' })], checks: [card({}, { files: ['.github/workflows/test.yml'] })],
+    environment: [card(), { environments: [{ name: 'production', path: 'src' }] }], paused: [card(), { pause: { paused: true } }], unread: [card(), { unread: true }],
+    'no-report': [card({ report: null })], 'old-report': [card({ report: { ...reviewed, headSha: 'f'.repeat(40) } })], 'checks-running': [card({}, { checks: [run('IN_PROGRESS')] })],
+    'no-checks': [card({}, { checks: [] })], 'checks-skipped': [card({}, { checks: [run('SKIPPED')] })], conflict: [card({}, { mergeable: 'CONFLICTING' })], fix: [card({ fix: { kind: 'fix' } })],
+    queue: [card({}, { mergeQueue: true })], branch: [card({}, { intoMain: false })], 'conflict-unknown': [card({}, { mergeable: 'UNKNOWN' })], 'no-verdict': [card({ report: { ...reviewed, wouldMerge: undefined } })],
+    'security-report': [card({ securityReview: true })], 'security-important': [card({ securityReport: security(report.findings.filter((f) => f.severity === 'important')) })],
+    'security-question': [card({ securityReport: security([{ severity: 'question' }]) })], reviewer: [card({ reportProof: null })], 'security-writer': [card({ securityReport: security() })],
+    'reviewer-busy': [card({ reviewers: [{ work: { turnEdgeAt: null, userAt: Date.now() } }] }), { now: Date.now() }], 'security-busy': [card({ securitySessions: [{ work: { turnEdgeAt: null, userAt: Date.now() } }] }), { now: Date.now() }],
+    'not-taken': [card({ reviewerWork: { why: 'refused' } })], 'no-ticket': [card({ number: null }, { closes: [] })], 'goes-back': [card(), { goesBack: true }],
+    withdrawn: [card(), { attempts: [{ headSha: report.headSha, withdrawn: true }] }], reviewed: [card({ fix: { kind: 'reviewed' } })], waits: [card({ waitsOn: [{ key: 'A-9' }] })],
+    advised: [card(), { round: true }], 'ticket-closed': [card({ closedOpenPr: true })], closes: [card({ wontClose: true })], files: [card({}, { filesComplete: false })],
+    tried: [card(), { tried: { at: '2026-07-01T10:00:00Z', result: 'refused' } }], again: [card(), { again: 'Not now.' }], 'main-running': [card(), { main: { id: 'main-running', text: 'The checks on main are still running.' } }],
+    order: [card({ orderHold: 'It waits for the pull request before it.' })],
+  };
+  for (const [id, [c, over = {}]] of Object.entries(cases)) for (const position of ['ordinary', 'all']) assert.ok(ids(c, { ...over, position }).includes(id), `${id} on ${position}`);
+});
+
+test('a change to the rules for merging waits for the user in both positions', () => {
+  const body = '**Sensitive:** yes, it changes the rules for\tmerging.';
+  const bundle = [card(), ticket(2, { body })];
+  const cases = [
+    [card({ body })], [card({ body: '- **Large:** yes: the *Rules for merging*' })], [card({ body: '**Sensitive:** yes, sign-in\n**Sensitive:** yes, rules for merging' })],
+    [card({ body: '**Sensitive:** yes, it is about the rules for\nmerging.' })], [card({ body: '**Sensitive:** yes, sign-in.\nIt also changes the\n- rules for merging' })],
+    [card({ body: '**Sensitive:**\nyes, the rules for merging' })], [card({ body: '**Sensitive:** no. It does change the rules for merging' })],
+    [card({ sensitiveWhy: 'the rules for merging' })], [card({ largeWhy: 'the rules for merging' })], [card(), { rulesSeen: [1] }], [bundle[0], { cards: bundle }],
+    [card({}, { files: ['docs/CODEOWNERS'] })], [card({}, { files: ['codeowners'] })],
+    ...['src/actions.mjs', './src/auto.mjs', 'src/found-reports.mjs', 'team/rules.md'].map((f) => [card({}, { files: [f] }), { own: true }]),
+  ];
+  for (const [c, over = {}] of cases) {
+    for (const position of ['ordinary', 'all']) assert.equal(autoMergeBlocks(c, { ...given, cards: [c], ...over, position }).find((b) => b.id === 'rules')?.text, MINE, JSON.stringify([c.body, c.pr.files, over]));
+  }
+  for (const c of [card({ body: '**Sensitive:** yes, sign-in\n\nAbout the rules for merging.' }), card({ body: '**Sensitive:** no\n**Depends on:** the rules for merging' }), card({ body: '**Sensitive:** no\n## The rules for merging' }), card({ body: 'About the rules for merging.\n<!--\nSensitive: yes, rules for merging\n-->' }), card({}, { files: ['src/actions.mjs', 'src/auto.mjs'] })]) {
+    assert.ok(!ids(c).includes('rules'), JSON.stringify([c.body, c.pr.files]));
+  }
+  // Not knowing whether the folder is the board's own, or what was remembered, holds.
+  assert.ok(ids(card({}, { files: ['src/auto.mjs'] }), { own: undefined }).includes('rules'));
+  assert.ok(ids(card(), { rulesSeen: undefined }).includes('unread'));
+  // Without a position it is looked at all the same, and nothing goes.
+  assert.ok(ids(card({ body }, { files: ['CODEOWNERS'] }), { position: undefined }).includes('rules'));
+  for (const position of [undefined, 'off', 'wide']) assert.ok(ids(card(), { position }).includes('unread'), position);
+  assert.ok(ids(card(), { position: 'ordinary', rulesSeen: undefined }).includes('unread'));
+});
+
+test('every file on the list of those that decide about merging exists', async () => {
+  for (const file of MERGING_FILES) await access(new URL(`../${file}`, import.meta.url));
+});
+
+test('on the widest position a sensitive ticket waits for its security report where there is a specialist', () => {
+  const bundle = [card(), ticket(2)];
+  const sensitive = [[card({ sensitive: true })], [card({ securityReview: true })], [card(), { sensitiveSeen: [1] }], [bundle[0], { cards: bundle, sensitiveSeen: [2] }], [bundle[0], { cards: [bundle[0], ticket(2, { securityReview: true })] }]];
+  for (const [c, over = {}] of sensitive) {
+    assert.equal(ids(c, { ...over, specialist: true }).filter((id) => id === 'security-report').length, 1);
+    assert.ok(ids(c, { ...over, specialist: undefined }).includes('security-report'));
+  }
+  assert.ok(!ids(card({ sensitive: true })).includes('security-report'));
+  assert.ok(!ids(card(), { specialist: true }).includes('security-report'));
+  const looked = card({ sensitive: true, securityReport: security(), securityProof: {} });
+  assert.ok(!ids(looked, { specialist: true }).includes('security-report'));
+  const found = card({ sensitive: true, securityReport: security([{ severity: 'important', title: 'T', plain: 'P', comment: 'C', status: 'open' }]), securityProof: {} });
+  assert.ok(ids(found, { specialist: true }).includes('security-important'));
+});
+
+test('a try to merge says the position, every ticket with both reasons, and whether security looked', () => {
+  const cards = [card({ sensitive: true, sensitiveWhy: 'sign-in' }), ticket(2, { large: true, largeWhy: '17 files' }), ticket(9, { pr: { number: 8 } })];
+  assert.deepEqual(mergeRecord(cards[0], { cards, position: 'all' }), {
+    position: 'all',
+    securityReport: false,
+    specialist: true,
+    tickets: [
+      { number: 1, key: 'A-1', name: 'Ticket 1', sensitive: true, large: false, sensitiveWhy: 'sign-in', largeWhy: null },
+      { number: 2, key: 'A-2', name: 'Ticket 2', sensitive: false, large: true, sensitiveWhy: null, largeWhy: '17 files' },
+    ],
+  });
+  assert.equal(mergeRecord(cards[0], { cards, position: 'all', specialist: false }).specialist, false);
+  // An ordinary one, with a ticket the board has no card of, known from before.
+  const ordinary = card({ securityReport: {} }, { closes: [1, 3] });
+  const written = mergeRecord(ordinary, { cards: [ordinary], position: undefined, memory: { 3: { sensitive: 'rights' } } });
+  assert.deepEqual([written.position, written.securityReport, written.tickets[0].sensitive, written.tickets[1]], ['ordinary', true, false, { number: 3, key: null, name: null, sensitive: true, large: false, sensitiveWhy: 'rights', largeWhy: null }]);
+});
+
+test('the lead hears that a merged ticket was sensitive or large, and on which position', () => {
+  const said = (over) => mergedInstructions({ project: { id: 'demo' }, merge: attempt(5, over) }).message;
+  const plain = said({});
+  const one = (over) => ({ number: 1, key: 'A-1', sensitive: false, large: false, ...over });
+  assert.equal(said({ position: 'all', tickets: [one({ sensitive: true })] }), `${plain} A-1 was sensitive, and auto-merge was on “Almost all tickets”: tell the user that in the chat.`);
+  assert.equal(said({ position: 'ordinary', tickets: [one({ large: true })] }), `${plain} A-1 was large, and auto-merge was on “Ordinary tickets”: tell the user that in the chat.`);
+  assert.equal(said({ position: 'all', tickets: [one({ sensitive: true, large: true }), one({ number: 2, key: null, large: true })] }), `${plain} A-1 was sensitive and large, #2 was large, and auto-merge was on “Almost all tickets”: tell the user that in the chat.`);
+  assert.equal(said({ position: 'ordinary', tickets: [one()] }), plain);
 });

@@ -6,19 +6,19 @@ import { test } from 'node:test';
 import { closing, run, SHA, ready, finding, report, running, until, rounds, reasons } from './auto-merge-board.mjs';
 import { click, later, sleep } from './board-on-fake.mjs';
 
-test('at most one per project per look, the lowest number first', async (t) => {
-  // On the board pull request 6 comes first: it belongs to ticket 1, and 5 to ticket 2.
+test('at most one per project per look, the first in the one sequence first', async (t) => {
+  // Pull request 6 comes first in the sequence: it belongs to ticket 1, and 5 to ticket 2 (AB-278).
   const start = ready(6, 5);
   start.prs.forEach((p, i) => Object.assign(p, { title: `T-${i + 1} · Invented`, closingIssuesReferences: closing(i + 1) }));
   // One look only: the next one is far away.
   const one = await running(t, { start: structuredClone(start), refreshSeconds: 600 });
   assert.deepEqual((await one.get()).cards.map((c) => c.pr.number), [6, 5]);
-  await until(async () => (await one.tried(5))?.result === 'merged', 'the first merge');
+  await until(async () => (await one.tried(6))?.result === 'merged', 'the first merge');
   await sleep(2500);
-  assert.deepEqual((await one.merges()).map((a) => a[2]), ['5']);
+  assert.deepEqual((await one.merges()).map((a) => a[2]), ['6']);
   const more = await running(t, { start });
-  await until(async () => (await more.tried(6))?.result === 'merged', 'the second merge');
-  assert.deepEqual((await more.merges()).map((a) => a[2]), ['5', '6']);
+  await until(async () => (await more.tried(5))?.result === 'merged', 'the second merge');
+  assert.deepEqual((await more.merges()).map((a) => a[2]), ['6', '5']);
 });
 
 test('a click on the button and the timer at the same moment give one merge', async (t) => {
@@ -76,7 +76,7 @@ test('a ticket that was ever sensitive is still held when the line changes later
   // And `status` goes by the same list and the same attempts.
   await b.put(`auto-merge/5-${SHA(5)}.json`, { pr: 5, headSha: SHA(5), at: new Date().toISOString(), result: 'refused', reason: 'Invented reason.' });
   const { stdout } = await run(process.execPath, ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env });
-  assert.match(stdout, /Auto-merge: held: The ticket is marked sensitive\. The board tried at .*: Invented reason\./);
+  assert.match(stdout, /Auto-merge: held: The ticket is sensitive, and auto-merge is on “Ordinary tickets”\. The board tried at .*: Invented reason\./);
 });
 
 test('a list of sensitive tickets or an attempt that can’t be read holds, and says so', async (t) => {

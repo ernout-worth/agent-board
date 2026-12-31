@@ -45,7 +45,7 @@ function ticketsHtml(d, fold, list, value, text, word) {
 /** One subject: its name and what it says, and behind a click what belongs to it. Without that it is a plain row. */
 function rowHtml(fold, name, says, body, folds) {
   const head = `<span class="tm-what">${name}</span> <span class="tm-says">${says}</span>`;
-  if (!body) return `<p class="tm-row" id="${fold}">${head}</p>`;
+  if (!body) return `<p class="tm-row" id="team-${fold}">${head}</p>`;
   const id = `team/${fold}`;
   return `<details class="tm-row" data-fold-id="${id}"${folds[id] ? ' open' : ''}><summary id="team-${fold}">${head}</summary>${body}</details>`;
 }
@@ -69,8 +69,8 @@ function findingsSays({ last, before }) {
     : `${last.points ? `${plural(last.points, 'finding')}, in ${plural(last.tickets, 'ticket')}.` : `No finding in ${plural(last.of, 'ticket')} with a report.`}${without(last.noReport)}${unreadable(last.unread)}`;
   const some = before.noReport || before.unread ? ' with a report' : '';
   const earlier = before.of ? `Before: ${before.points ? `${before.points}, in ${before.tickets} of ${before.of}${some}` : `no finding in ${plural(before.of, 'ticket')}${some}`}.`
-    : before.unread ? 'Before: there is nothing the board can count.' : before.noReport ? 'Before: no ticket had a report.' : 'Before: no ticket was finished.';
-  return `${now} ${earlier}${before.unread ? ` Before, ${plural(before.unread, 'ticket')} had a report the board can’t read.` : ''}`;
+    : before.unread ? `Before: there is nothing the board can count, for ${plural(before.unread, 'ticket')} with a report it can’t read.` : before.noReport ? 'Before: no ticket had a report.' : 'Before: no ticket was finished.';
+  return `${now} ${earlier}${before.of && before.unread ? ` Of those days, ${plural(before.unread, 'ticket')} had a report the board can’t read.` : ''}`;
 }
 
 const countText = ({ points, tickets }) => (tickets ? `${points} in ${plural(tickets, 'ticket')}` : 'none');
@@ -89,19 +89,22 @@ const SHARED = 'A pull request of more than one ticket counts its findings once 
 function wrongHtml(d, numbers, folds) {
   const { rounds, findings } = numbers;
   const n = numbers.finished.last;
-  const roundsBody = ticketsHtml(d, 'rounds', rounds.last.list, (r) => r.rounds, (r) => `${r.atLeast ? 'at least ' : ''}${plural(r.rounds, 'round')}`, 'round');
+  const roundsBody = ticketsHtml(d, 'rounds', rounds?.last.list ?? [], (r) => r.rounds, (r) => `${r.atLeast ? 'at least ' : ''}${plural(r.rounds, 'round')}`, 'round');
   const tickets = ticketsHtml(d, 'findings', findings.last.list, (r) => r.count, (r) => plural(r.count, 'finding'), 'finding');
   const kinds = kindsHtml(numbers);
   const shared = findings.last.shared || findings.before.shared ? `<p class="muted">${SHARED}</p>` : '';
   const findingsBody = tickets || kinds ? `<p class="muted">Many findings can also mean the reviewer looked well. A review without findings is fine too.</p>${shared}${tickets}${kinds}` : '';
   return `<h3>What goes wrong</h3><p class="muted">Of the ${n === 1 ? 'one finished ticket' : `${n} finished tickets`}. Open a row for the tickets behind it.</p>
-    ${rowHtml('rounds', 'Repair rounds', roundsSays(rounds), roundsBody, folds)}
+    ${rowHtml('rounds', 'Repair rounds', rounds ? roundsSays(rounds) : 'The board can’t read the kept review rounds, so it can’t tell.', roundsBody, folds)}
     ${rowHtml('findings', 'Findings in reviews', findingsSays(findings), findingsBody, folds)}`;
 }
 
 function bodyHtml(d, folds, now) {
   if (!d.repo) return '<p>This project has no repository on GitHub, so the board sees no finished tickets.</p>';
-  const unread = d.asOf ? `<p class="notice">GitHub can’t be read right now. These numbers run until ${esc(untilText(d.asOf, now))}. The board tries again by itself.</p>` : '';
+  // `reading`: what was saved before this start is shown while the first new reading runs, so nothing has failed.
+  const until = d.asOf ? `These numbers run until ${esc(untilText(d.asOf, now))}.` : '';
+  const unread = !d.asOf ? '' : d.reading ? `<p class="muted">${until} The board is reading GitHub now.</p>`
+    : `<p class="notice">GitHub can’t be read right now. ${until} The board tries again by itself.</p>`;
   const numbers = d.numbers;
   if (!numbers) return '<p>Not known. GitHub has not been read yet, so there are no numbers.</p>';
   if (!numbers.any) return `${unread}<p><strong>Nothing to show yet</strong></p><p>The numbers start with the first merged ticket.</p>`;
@@ -116,10 +119,10 @@ export const NUMBERS_COUNTED = `<h3>The last 14 days</h3>
   <p>Today and the 13 days before it, next to the 14 days before those, in whole days of this computer.</p>
   <p>A finished ticket is on Done with a merged pull request and was not dropped. It belongs to the day of the merge. A pull request without a ticket is no ticket.</p>
   <p>A finding is a point in the report of a review or of a security review of a merged pull request of the ticket: open, fixed or a question. A ticket without a report is not counted as one without findings, and one with a report the board can’t read is not counted either.</p>
-  <p>A pull request of more than one ticket counts its findings once in the total, and for each of its tickets. A kind comes back from two tickets and two pull requests on.</p>
-  <p>A repair round is one time the ticket went back to the coder after a review, counted on its merged pull requests only. A ticket the board knows no review of is not counted. “At least” means the board can’t see every round.</p>`;
+  <p>A pull request of more than one ticket counts its findings once in the total, and for each of its tickets, so the tickets can add up to more than the total. A kind comes back from two tickets and two pull requests on.</p>
+  <p>A repair round is one time the ticket went back to the coder after a review, counted on its merged pull requests only: rounds of a pull request that was closed without a merge don’t count. A ticket the board knows no review of is not counted. “At least” means the board can’t see every round.</p>`;
 
-/** The part. `d` is the project; `d.numbers` is what `teamNumbers` gave (null while GitHub was never read), `d.asOf` when what GitHub gave was read, only while it can’t be read. */
+/** The part. `d` is the project; `d.numbers` is what `teamNumbers` gave (null while GitHub was never read), `d.asOf` when what GitHub gave was read, while it is older than this start or GitHub can’t be read, `d.reading` while the first new reading runs. */
 export function numbersHtml(d, { folds = {}, now = Date.now() } = {}) {
   return `<section class="tm-days" aria-labelledby="team-days"><h2 id="team-days" tabindex="-1">The last 14 days</h2>${bodyHtml(d, folds, now)}</section>`;
 }
