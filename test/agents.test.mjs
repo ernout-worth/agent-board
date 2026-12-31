@@ -1,7 +1,7 @@
 // Who works on what, for the tab Team (AB-123): the state, the role and the work of a session. Invented sessions only.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentsOf, stateOf } from '../src/agents.mjs';
+import { agentsOf, atWorkOf, pauseWithAgents, stateOf, teamOfPage } from '../src/agents.mjs';
 import { cutTitle, titleOf } from '../src/session-titles.mjs';
 
 const NOW = Date.parse('2026-05-04T12:00:00Z');
@@ -143,4 +143,35 @@ test('nothing of what is said in a session goes to the page', () => {
   assert.equal(list.agents[0].state, 'waits');
   assert.deepEqual(Object.keys(list.agents[0]).sort(), ['id', 'link', 'name', 'role', 'since', 'state', 'work']);
   assert.doesNotMatch(JSON.stringify([list, of([session('a', 'LS-2 · Ticket 2', { ...secret, waiting: false })])]), /basket|secret/);
+});
+
+test('the number at work counts who is at work on Team, and without the sessions there is no number', () => {
+  const sessions = [session('a', 'Any chat', { turnOpenAt: ago(1) }), session('b', 'Any chat', { waiting: true }), session('c', 'LS-1 · Ticket 1'), session('d', 'Any chat', { turnOpenAt: ago(2) })];
+  assert.equal(atWorkOf(of(sessions)), 2);
+  assert.equal(atWorkOf(of([])), 0);
+  assert.equal(atWorkOf(of(sessions, { found: false })), undefined);
+});
+
+test('the page gets the agents of the project, and hears when a session could not be read', () => {
+  const local = { found: true, teamSessions: [session('a', 'Team LS', { chat: true, turnOpenAt: ago(1) }), session('b', 'Plan: Gifts'), session('c', 'Request 4: Colours')], briefs: [{ slug: 'gifts', name: 'Gifts' }], requests: [{ n: 4, tab: 'design', title: 'Colours' }], unreadAt: 0 };
+  const read = (over) => teamOfPage({ project: { code: 'LS' }, local: { ...local, ...over }, cards: CARDS, designs: [], now: NOW });
+  assert.deepEqual(read().agents.map((a) => [a.role, a.state]), [['lead', 'work'], ['architect', 'quiet'], ['designer', 'quiet']]);
+  assert.equal(read().agents[1].work.items[0].id, 'gifts');
+  assert.equal('unread' in read(), false);
+  assert.equal(read({ unreadAt: 5 }).unread, true);
+});
+
+test('the line about a pause names whoever is at work on Team, and never says that nobody is', () => {
+  const team = of([session('a', 'LS-1 · Ticket 1', { turnOpenAt: ago(50), writtenAt: ago(1) }), session('b', 'LS-5 · Ticket 5')]);
+  const PAUSE = { paused: true, notes: [] };
+  const a = { id: 'a', title: 'LS-1 · Ticket 1', link: 'claude://x/a' };
+  assert.deepEqual(pauseWithAgents({ ...PAUSE, stands: { kind: 'still' } }, team), { ...PAUSE, stands: { kind: 'work', at: [a] } });
+  assert.deepEqual(pauseWithAgents({ ...PAUSE, stands: { kind: 'unknown', why: 'x' } }, team).stands, { kind: 'work', at: [a] });
+  // Its own rule counts more widely: whoever it names stays, each once.
+  const b = { id: 'b', title: 'LS-5 · Ticket 5', link: 'claude://x/b' };
+  assert.deepEqual(pauseWithAgents({ ...PAUSE, stands: { kind: 'work', at: [b, a] } }, team).stands.at, [b, a]);
+  assert.deepEqual(pauseWithAgents({ ...PAUSE, stands: { kind: 'work', at: [b] } }, team).stands.at, [b, a]);
+  for (const pause of [{ paused: false }, { ...PAUSE, stands: null }]) assert.equal(pauseWithAgents(pause, team), pause);
+  const still = { ...PAUSE, stands: { kind: 'still' } };
+  assert.equal(pauseWithAgents(still, of([session('b', 'LS-5 · Ticket 5')])), still);
 });

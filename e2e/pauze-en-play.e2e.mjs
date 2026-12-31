@@ -29,8 +29,8 @@ test('pause with the keyboard, the agents finish, it stands still, and after Pla
   await press(page, page.getByRole('button', { name: /^Pause/ }));
   await expect(line).toContainText(/On pause since \d\d:\d\d/);
   await expect(line).toContainText('Nothing new starts.');
-  await expect(line).toContainText('2 are finishing their step: DEMO-2: Sign-in page, DEMO-5: Search in orders.');
-  await expect(line.getByRole('link', { name: 'DEMO-2: Sign-in page' })).toBeVisible();
+  await expect(line).toContainText('2 are finishing their step: DEMO-2 · Sign-in page, DEMO-5: Search in orders.');
+  await expect(line.getByRole('link', { name: 'DEMO-2 · Sign-in page' })).toBeVisible();
   await fits(page);
 
   // Auto-fix may go on during a pause: what it would send back stays, and says so.

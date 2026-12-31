@@ -815,6 +815,22 @@ dialog .brief section { padding-top: 1.1rem; }
 .docs-find { display: grid; gap: .25rem; margin: 0; }
 .docs-find input { font: inherit; padding: .45rem .6rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--paper); color: var(--ink); }
 .docs.docs-cards { max-width: 72rem; }
+/* The tab Team (public/team-tab.js): one tile per agent, who waits for you with an edge. */
+.tm-page { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+.tm-now { background: var(--col); border-radius: 12px; padding: .9rem 1.1rem 1.1rem; display: grid; gap: .7rem; grid-template-columns: minmax(0, 1fr); }
+.tm-now h2 { font-size: 1.3rem; outline: none; }
+.tm-now .notice { margin-top: 0; }
+.tm-agents { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17.5rem, 100%), 1fr)); gap: .6rem; }
+.tm-agent { background: var(--paper); border: 1px solid transparent; border-radius: 10px; padding: .55rem .8rem .6rem; display: grid; gap: .3rem; align-content: space-between; min-width: 0; overflow-wrap: anywhere; }
+.tm-agent.is-waits { box-shadow: inset 5px 0 0 var(--amber-line); padding-left: 1.1rem; }
+.tm-agent.is-quiet { background: none; border: 1px dashed var(--edge); }
+.tm-role, .tm-when { display: flex; flex-wrap: wrap; gap: .2rem .6rem; justify-content: space-between; align-items: baseline; }
+.tm-when { font-size: .87rem; }
+.tm-when .button { padding: .1rem .6rem; }
+.tm-work { line-height: 1.35; }
+.tm-work .key { font-weight: 600; }
+.tm-page > .rest p { max-width: 54rem; margin-top: .5rem; }
+
 /* The head of every screen under Context (public/screen-head.js). */
 .screen-head { display: grid; gap: .35rem; }
 .screen-head h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }

@@ -52,6 +52,13 @@ export function waitsForOf(j) {
   return line ? (line.length > WAIT_LINE ? `${line.slice(0, WAIT_LINE - 1).trimEnd()}…` : line) : null;
 }
 
+/** How the last turn ended, in one word of Claude desktop such as 'completed', or null when its summary is not about the last answer. */
+function lastTurnOf(j) {
+  const p = j.postTurnSummary;
+  const about = p && typeof p === 'object' && typeof j.lastAssistantUuid === 'string' && j.lastAssistantUuid && p.summarizes_uuid === j.lastAssistantUuid;
+  return about && /^[a-z_]{1,40}$/.test(text(p.status_category)) ? p.status_category : null;
+}
+
 async function parseSession(file) {
   const j = JSON.parse(await readFile(file, 'utf8'));
   // Only these fields are kept: the file also holds settings that have no place on a board.
@@ -79,12 +86,16 @@ async function parseSession(file) {
       branches: [j.branch, ...[].concat(j.writtenBranches ?? []).map((b) => text(b).split('\0').pop()), ...[].concat(j.workedBranches ?? [])].filter((b) => typeof b === 'string' && b),
       turnEdgeAt: Number(j.lastTurnEdgeAt) || 0,
       userAt: Number(j.latestUserFrameAt) || 0,
+      // For the tab Team (src/agents.mjs): since when a turn runs, how the last one ended, and which transcript is of this session.
+      turnOpenAt: Number(j.turnOpenAt) || null,
+      lastTurn: lastTurnOf(j),
+      transcript: /^[\w-]+$/.test(text(j.cliSessionId)) ? j.cliSessionId : null,
     },
   };
 }
 
 /** The form of the kept sessions. Change it when what `parseSession` gives changes: a file in another form is ignored. */
-export const SESSIONS_FORM = 1;
+export const SESSIONS_FORM = 2;
 /** The least time between two saves of them. */
 export const SESSIONS_SAVE_GAP = 60_000;
 /** Files read at the same time, so that a first start leaves the server room to answer in between. */
@@ -386,6 +397,40 @@ export function sessionsOf(all, projectDir, dirs = [projectDir]) {
   return { sessions, chats: chatsByProject(all, allDirs).get(projectDir), inTurn: workByProject(all, allDirs).get(projectDir) };
 }
 
+/**
+ * The sessions of one project for the tab Team, as `agentsOf` (src/agents.mjs) wants them. Each session is under one project at most, as for
+ * the pause: a chat of the user where most of the sessions it started run. That one waits goes along as yes or no, never the line.
+ */
+export async function teamSessionsOf(all, projectDir, dirs = [projectDir]) {
+  const seen = byId(all);
+  const ownerOf = ownersOf(seen, dirs.includes(projectDir) ? dirs : [...dirs, projectDir]);
+  const mine = [...seen.values()].filter((s) => ownerOf(s) === projectDir);
+  const starters = new Set(mine.map((s) => s.spawnedBy).filter(Boolean));
+  return Promise.all(mine.map(async (s) => ({
+    id: s.id,
+    title: s.title,
+    link: s.link,
+    isArchived: s.isArchived,
+    lastActivityAt: s.lastActivityAt,
+    chat: !s.spawnedBy,
+    startedSessions: starters.has(s.id),
+    turnOpenAt: s.work?.turnOpenAt ?? null,
+    lastTurn: s.work?.lastTurn ?? null,
+    waiting: Boolean(s.waitsFor),
+    // Asked on every reading, and only while a turn runs: it changes while the session file does not.
+    writtenAt: s.work?.turnOpenAt && !s.isArchived ? await writtenAtOf(s.work) : null,
+  })));
+}
+
+/** When the transcript of a session was written last, or null when it is not found. Only its time is asked for, never its content. */
+async function writtenAtOf({ transcript, cwd, originCwd }) {
+  if (!transcript) return null;
+  // Claude Code keeps it in a folder with the name of the folder the session works in. Not documented either.
+  const projects = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects');
+  const times = await Promise.all([...new Set([cwd, originCwd])].filter(Boolean).map((d) => stat(join(projects, d.replace(/[^a-zA-Z0-9]/g, '-'), `${transcript}.jsonl`)).then((f) => f.mtimeMs, () => 0)));
+  return Math.max(0, ...times) || null;
+}
+
 /** Every session on this computer, and when the newest file that could not be read was changed (0 when all were). */
 export async function readAllSessions() {
   const roots = await sessionRoots();
@@ -397,7 +442,7 @@ export async function readAllSessions() {
 export async function readSessions(projectDir, dirs) {
   const { all, unreadAt } = await readAllSessions();
   // Not found, or not one file could be read: either way the board does not know the sessions.
-  return { ...sessionsOf(all, projectDir, dirs), reviewSessions: reviewSessionsOf(all, projectDir), folderSessions: folderSessionsOf(all, projectDir), found: all.some(Boolean), unreadAt };
+  return { ...sessionsOf(all, projectDir, dirs), reviewSessions: reviewSessionsOf(all, projectDir), folderSessions: folderSessionsOf(all, projectDir), teamSessions: await teamSessionsOf(all, projectDir, dirs), found: all.some(Boolean), unreadAt };
 }
 
 /** A mark of all that is in a report: another text gives another mark. */

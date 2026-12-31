@@ -118,3 +118,26 @@ export function agentsOf({ sessions = [], found = true, cards = [], briefs = [],
   const newest = agents.length ? null : [...sessions].sort((a, b) => lastSign(b) - lastSign(a))[0];
   return { found: true, agents, last: newest ? read(newest) : null };
 }
+
+/**
+ * The tab Team of a project, for the page: what `agentsOf` gives, with `unread` when a session could not be read. `local` is what `readLocal`
+ * gave (src/project.mjs).
+ */
+export const teamOfPage = ({ project, local, cards, designs, now }) => ({
+  ...agentsOf({ sessions: local.teamSessions, found: local.found, cards, briefs: local.briefs, designs, requests: local.requests, code: project.code, now }),
+  ...(local.unreadAt && { unread: true }),
+});
+
+/** How many are at work, or nothing when the sessions could not be read: the number after "at work" everywhere on the page. */
+export const atWorkOf = (team) => (team.found ? team.agents.filter((a) => a.state === 'work').length : undefined);
+
+/**
+ * A pause as the page shows it. It has a rule of its own for who is still at work (`standOf` in src/pause.mjs), which misses who is in one long
+ * step. Whoever is at work on Team is named here too, so no line says that nobody is.
+ */
+export function pauseWithAgents(pause, team) {
+  if (!pause.stands) return pause;
+  const at = pause.stands.at ?? [];
+  const more = team.agents.filter((a) => a.state === 'work' && !at.some((s) => s.id === a.id));
+  return more.length ? { ...pause, stands: { kind: 'work', at: [...at, ...more.map(({ id, name, link }) => ({ id, title: name, link }))] } } : pause;
+}

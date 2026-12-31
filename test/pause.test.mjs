@@ -12,7 +12,6 @@ import { overviewHtml } from '../public/overview.js';
 import { pauseButtonHtml, pauseLineHtml, signHtml } from '../public/pause.js';
 import { applyAutoFix, HELD } from '../src/auto-fix.mjs';
 import { createSwitches } from '../src/auto.mjs';
-import { atWorkOf } from '../src/overview.mjs';
 import { createPauses, readPause } from '../src/pause.mjs';
 import { runWatch, spawnWatch } from './ports.mjs';
 import { statusText } from '../src/team.mjs';
@@ -478,12 +477,6 @@ test('switches that the board could not read are marked, and others are not', as
   assert.equal('unread' in (await switches.look('shop')), false);
 });
 
-test('only those in a turn are counted, and without the sessions there is no number', () => {
-  assert.equal(atWorkOf({ found: true, inTurn: [{ state: 'work' }, { state: 'silent' }, { state: 'work' }] }), 2);
-  assert.equal(atWorkOf({ found: true }), 0);
-  assert.equal(atWorkOf({ found: false, inTurn: [{ state: 'work' }] }), undefined);
-});
-
 test('each project gets its own number, in its data and in the overview, with nothing of a session', async (t) => {
   const b = await board(t, {
     prepare: async (dir) => {
@@ -503,8 +496,25 @@ test('each project gets its own number, in its data and in the overview, with no
   const read = async (path) => (await fetch(`${b.base}${path}`)).text();
   const [p, q, over] = [await read('/api/projects/p'), await read('/api/projects/q'), await read('/api/overview')];
   assert.deepEqual([JSON.parse(p).atWork, JSON.parse(q).atWork], [2, 1]);
+  // The same number as the tab Team, which lists them.
+  for (const [text, ids] of [[p, ['local_coder', 'local_lead']], [q, ['local_other']]]) assert.deepEqual(JSON.parse(text).team.agents.map((a) => a.id).sort(), ids);
   assert.deepEqual(JSON.parse(over).projects.map((x) => [x.id, x.atWork]), [['p', 2], ['q', 1]]);
   assert.doesNotMatch(over, /Invented title|local_/);
+});
+
+test('on pause the page never says that nobody is at work while Team shows someone in one long step', async (t) => {
+  const b = await board(t, {
+    prepare: async (dir) => {
+      const cwd = join(dir, 'data', 'p');
+      await mkdir(cwd, { recursive: true });
+      await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, projects: [{ id: 'p', name: 'p', code: 'P1AB', dir: cwd }] }));
+      const at = Date.now() - 40 * 60_000;
+      await writeFile(join(dir, 'sessions', 'local_long.json'), JSON.stringify({ sessionId: 'local_long', title: 'Invented long step', cwd, lastActivityAt: at, turnOpenAt: at }));
+    },
+  });
+  assert.equal((await b.post('pause', { paused: true })).status, 200);
+  const { pause, atWork } = await b.get();
+  assert.deepEqual([pause.paused, atWork, pause.stands.kind, pause.stands.at.map((s) => s.title)], [true, 1, 'work', ['Invented long step']]);
 });
 
 test('Overview has the button and the mark for a project with work, one without and one that can’t be read', () => {

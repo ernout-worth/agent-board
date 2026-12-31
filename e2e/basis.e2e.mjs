@@ -1,8 +1,8 @@
 // The first test through the screens: the demo project opens, and each of its tabs and screens.
 import { expect, test } from '@playwright/test';
 
-// The seven tabs of the demo shop, each with the screens of its second row.
-const TABS = [['Home'], ['Context', ['Specs', 'ADR', 'Design system', 'Security']], ['Board', ['Tickets', 'Stories']], ['Input'], ['Designs'], ['Prototype'], ['Tests & releases', ['Tests', 'Releases']]];
+// The eight tabs of the demo shop, each with the screens of its second row.
+const TABS = [['Home'], ['Context', ['Specs', 'ADR', 'Design system', 'Security']], ['Board', ['Tickets', 'Stories']], ['Input'], ['Designs'], ['Prototype'], ['Tests & releases', ['Tests', 'Releases']], ['Team']];
 
 // Both sizes of playwright.config.mjs run this: wide and 390 wide.
 test('every tab and screen of the demo project opens without an error and without scrolling sideways', async ({ page }) => {
@@ -60,15 +60,15 @@ test('the row of the specs under "Waiting for you" lands on "Still open"', async
 
 test('in a window that gets narrow, and with the keyboard, the whole name of the tab is in view', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/#/demo/tests');
+  await page.goto('/#/demo/team');
   const tabs = page.getByRole('navigation', { name: 'Views' });
-  const last = tabs.getByRole('link', { name: 'Tests & releases' });
+  const last = tabs.getByRole('link', { name: 'Team' });
   await expect(last).toHaveAttribute('aria-current', 'page');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(last).toBeInViewport({ ratio: 1 });
 
-  await page.goto('/#/demo/prototype');
-  const before = tabs.getByRole('link', { name: 'Prototype' });
+  await page.goto('/#/demo/tests');
+  const before = tabs.getByRole('link', { name: 'Tests & releases' });
   await expect(before).toHaveAttribute('aria-current', 'page');
   // Pause or Play stands next to the row: wider by that much, so the last tab is partly in view as before.
   const beside = (await page.locator('#pause-slot').boundingBox()).width;
@@ -81,9 +81,9 @@ test('in a window that gets narrow, and with the keyboard, the whole name of the
   await halfOfTheLast();
   const [row, cut] = [await tabs.boundingBox(), await last.boundingBox()];
   await page.mouse.click(row.x + row.width - 3, cut.y + cut.height / 2);
-  await expect(page).toHaveURL(/#\/demo\/tests$/);
+  await expect(page).toHaveURL(/#\/demo\/team$/);
 
-  await page.goto('/#/demo/prototype');
+  await page.goto('/#/demo/tests');
   await expect(before).toHaveAttribute('aria-current', 'page');
   await halfOfTheLast();
   await before.focus();
