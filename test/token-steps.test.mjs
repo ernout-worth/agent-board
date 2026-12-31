@@ -259,6 +259,29 @@ test('a ticket stands out from three times the middle one on, with at least five
   assert.equal(out([10, 10, 10, 10, 900], { 1: { gone: true } }), null);
 });
 
+test('a finished ticket of which only a rest is seen is not compared with: built together with another one, or before the period', () => {
+  const cards = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => card(n));
+  const finished = cards.map((c) => c.id);
+  const out = (sessions) => count(sessions, { cards, finished }).tickets.standsOut?.id;
+  const alone = (from, amounts) => amounts.map((a, i) => coder([`LS-${from + i}`], [[15, a]]));
+  const together = (at, more) => coder(['LS-1', 'LS-2', 'LS-3', 'LS-4'], [[at, 4000]], more);
+  const before = (n, more) => coder([`LS-${n}`], [[13, 970], [15, 30]], more);
+  // All took about 1000. Four show 50 of their own and two 30 after the edge, so three are left: too few to name anyone.
+  assert.equal(out([together(15), ...alone(1, [50, 50, 50, 50]), before(5), before(6), ...alone(7, [1000, 1000, 1100])]), undefined);
+  // Each of the two reasons by itself, with four left; without that reason there are enough.
+  const five = [10, 10, 10, 10, 900];
+  assert.equal(out(alone(5, five)), 'c9');
+  assert.equal(out([...alone(5, five), coder(['LS-5', 'LS-6'], [[15, 90]])]), undefined);
+  assert.equal(out([...alone(5, five), coder(['LS-5', 'LS-6'], [[13, 90]])]), undefined, 'together, before the period');
+  assert.equal(out([...alone(5, five), coder(['LS-5'], [[13, 90]])]), undefined);
+  assert.equal(out([...alone(5, five), coder(['LS-5'], [[14, 0]])]), 'c9', 'from the edge on it is seen');
+  // A session that is gone took something that nobody saw.
+  assert.equal(out([...alone(5, five), coder(['LS-5', 'LS-6'], [], { gone: true })]), undefined);
+  assert.equal(out([...alone(5, five), coder(['LS-5'], [], { gone: true, lastActivityAt: day(13) })]), undefined);
+  // One of which only a rest is seen can stand out itself: it took more than that.
+  assert.equal(out([...alone(1, [10, 10, 10, 10, 10]), before(6), coder(['LS-6'], [[16, 900]])]), 'c6');
+});
+
 test('it says when more than half went to repair, and how often the ticket came back', () => {
   const cards = [1, 2, 3, 4, 5].map((n) => card(n));
   const open = [{ title: 'x', status: 'open' }];
@@ -391,6 +414,8 @@ test('finished tickets that are not certain still say how high the middle one is
   assert.equal(out([...five, big, ...six((n) => inTurn([[...ticket(n), 15]], [[14, 1], [16, 4]]))]), 'c12');
   // Of these nothing was counted: each can have been the most.
   assert.equal(out([...five, big, ...six((n) => coder([`LS-${n}`], [], { gone: true }))]), undefined);
+  // Also when it began before the period: a part of what is missing can be from these days.
+  assert.equal(out([...five, big, ...six((n) => coder([`LS-${n}`], [[13, 1], [15, 1]], { broken: 1 }))]), undefined);
   // One that is missing something can not lift the middle one that far.
   assert.equal(out([...five, big, coder(['LS-6'], [], { gone: true })]), 'c12');
 });

@@ -113,11 +113,13 @@ const middle = (numbers) => {
 /**
  * The ticket that took far more than the others, or null. `rows` are the tickets of the last period, the most first, also those
  * of which nothing was counted and something is missing. `doubt` is how many new tokens of that period can be of another ticket
- * than where they count.
+ * than where they count. `rest` are the ids of the tickets that took more than their row says: in a session with other tickets, or before
+ * the last period.
  */
-function standsOut(rows, finished, cards, byPr, doubt) {
+function standsOut(rows, finished, cards, byPr, doubt, rest) {
   const top = rows.find((r) => !r.unsure);
-  const compare = rows.filter((r) => finished.has(r.id));
+  // Of a ticket in `rest` only a part is seen, and that would make the middle one too low. Is something missing here too, then it can have been the largest.
+  const compare = rows.filter((r) => finished.has(r.id) && (!rest.has(r.id) || r.atLeast));
   if (!top || compare.filter((r) => !r.unsure && !r.atLeast).length < ENOUGH) return null;
   // One of which something is missing can have been the largest. What is in doubt can lift the middle one by that much, and not more.
   if (top.fresh < TIMES * (middle(compare.map((r) => (r.atLeast ? Infinity : r.fresh))) + doubt)) return null;
@@ -153,6 +155,7 @@ export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods,
   const total = cells();
   const tickets = new Map(); // card id -> { all, repair }
   const several = cell();
+  const rest = new Set(); // ids of the tickets that took more than what counts for them in the last period
   let unplaced = 0; // new tokens of coders in the last period that are building or repair, and nobody can say which
 
   for (const s of sessions) {
@@ -165,6 +168,9 @@ export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods,
       const doing = { ...s, role: work.role, job: work.job, about: work.about };
       const { parts, sure } = partsOf(doing, cards, byPr);
       const own = s.lead ? { cards: [] } : ticketsOf(doing, cards);
+      const edge = own.several ? Infinity : periods.last.from;
+      const earlier = tens.some((t) => t.at >= work.from && t.at < Math.min(work.to, edge) && t.fresh + t.memory > 0);
+      if (earlier || (missing && died < edge)) for (const c of own.cards) rest.add(c.id);
       for (const { step, from, to } of parts) {
         for (const name of PERIODS) {
           const [start, end] = [Math.max(from, work.from, periods[name].from), Math.min(to, work.to, periods[name].to)];
@@ -226,6 +232,6 @@ export function tokenSteps({ sessions, cards, byPr = {}, finished = [], periods,
     lead: both(rows.lead),
     other: both(rows.other),
     most: first.last.fresh > second.last.fresh ? { step: first.step, sure: steps.every((r) => r === first || (!r.last.atLeast && first.last.fresh - first.last.doubt > r.last.fresh - r.last.doubt + doubt + unplaced)) } : null,
-    tickets: { list: ranked.filter((r) => r.fresh > 0).slice(0, MOST), several: said(several), atLeast: all.some((r) => r.atLeast), standsOut: standsOut(ranked, new Set(finished), cards, byPr, doubt) },
+    tickets: { list: ranked.filter((r) => r.fresh > 0).slice(0, MOST), several: said(several), atLeast: all.some((r) => r.atLeast), standsOut: standsOut(ranked, new Set(finished), cards, byPr, doubt, rest) },
   };
 }

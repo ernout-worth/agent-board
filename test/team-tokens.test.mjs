@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { unreadOf } from '../public/decision.js';
 import { numbersHtml } from '../public/team-numbers.js';
 import { teamHtml } from '../public/team-tab.js';
 import { TOKENS_COUNTED, tokensHtml } from '../public/team-tokens.js';
@@ -296,5 +297,8 @@ test('the server gives the page the tokens, with the first report of a ticket in
   await writeFile(join(numbers, 'sessions'), 'a file where the folder belongs');
   const page = await b.get('?refresh');
   assert.deepEqual(page.numbers.tokens, { unknown: 'numbers' });
-  assert.ok(page.notices.some((n) => /can’t read the tokens it counted/.test(n)));
+  const line = page.notices.filter((n) => /can’t read the tokens it counted/.test(n));
+  assert.equal(line.length, 1);
+  // Tokens hold no work for the user, so Home does not doubt whether something waits.
+  assert.equal(unreadOf({ notices: line }), null);
 });
