@@ -40,6 +40,21 @@ test('the tokens stand per step with their number, and the ticket that stands ou
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 
+test('a party opens with the keyboard, and a ticket of it opens on top of Team and brings you back (AB-130)', async ({ page }) => {
+  await page.goto('/#/lantern/team');
+  const block = page.locator('.tm-waiting');
+  await expect(block).toContainText('Still waiting now, so not counted yet: LS-41');
+  const row = page.locator('[data-fold-id="team/wait-you"]');
+  await press(page, row.locator('summary'));
+  expect((await row.locator('.tm-bar i').first().boundingBox()).width).toBeGreaterThan(100);
+  const link = row.locator('.tm-tickets a').first();
+  await press(page, link);
+  await expect(page).toHaveURL(/#\/lantern\/team\/[\w-]+$/);
+  await page.keyboard.press('Escape');
+  await expect(link).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
 test('Home has no block "Reviews"', async ({ page }) => {
   await page.goto('/#/lantern/home');
   await expect(page.locator('#view summary').first()).toBeVisible();
