@@ -4,6 +4,10 @@ import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { execFile } from 'node:child_process';
+import { cp } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import './no-github.mjs';
 import { readBrief } from '../public/brief.js';
 import { markdown } from '../public/markdown.js';
@@ -13,6 +17,8 @@ import { storiesDir } from '../src/prototype.mjs';
 import { Refused } from '../src/requests.mjs';
 import { startInstructions } from '../src/team.mjs';
 import { removeTempDir } from './temp-dir.mjs';
+import { fakeGitHub, issue, pull } from './fake-gh.mjs';
+import { runWatch } from './ports.mjs';
 
 const settings = JSON.parse(await readFile(new URL('../team/settings.json', import.meta.url), 'utf8'));
 const template = JSON.parse(await readFile(new URL('../team/templates/prototype-stories.json', import.meta.url), 'utf8'));
@@ -260,4 +266,77 @@ test('a new choice waits until its brief is written, and says what the lead does
   await writeBrief(root, project, ask.n);
   assert.deepEqual(newAsks(await readAsks(root, 'demo')), []);
   assert.deepEqual(askLines(project, await readAsks(root, 'demo')), []);
+});
+
+const run = promisify(execFile);
+const here = fileURLToPath(new URL('..', import.meta.url));
+
+/** A copy of the board with one project, the stories as version 1 and a stand-in for GitHub: `team.mjs` as the lead runs it. */
+async function world(t, { issues = [], prs = [] } = {}) {
+  const dir = await board();
+  const fake = await fakeGitHub({ issues, prs });
+  t.after(() => removeTempDir(fake.bin));
+  for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
+  await writeFile(join(dir, 'package.json'), '{"type":"module"}');
+  await mkdir(join(dir, 'sessions'));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, projects: [{ id: 'demo', name: 'Demo', code: 'DE1A', repo: 'o/r', dir: join(dir, 'code'), prototype: 'prototype' }] }));
+  const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(dir, 'sessions') };
+  const options = { cwd: dir, env, timeout: 30_000, killSignal: 'SIGKILL' };
+  const team = (...args) => run(process.execPath, ['team.mjs', ...args], options).then((r) => r.stdout);
+  /** What `watch` hands out, or nothing when it is still waiting after a while. */
+  const watch = (timeout = 30_000) => runWatch(['demo'], { ...options, timeout }).then((r) => ({ found: JSON.parse(r.stdout), err: r.stderr }), (e) => {
+    if (!e.killed) throw e;
+    return { found: [], err: e.stderr };
+  });
+  return { dir, fake, team, watch };
+}
+const refusedWith = (words) => (e) => e.code === 1 && words.test(e.stderr);
+
+test('`prototype-build` wakes `watch` with its `after`, and after that command not any more', async (t) => {
+  const w = await world(t);
+  assert.match(await w.team('prototype-build', 'demo', 'P1', 'P2'), /Choice 1 is saved: P1, P2\. It is a go for a plan only\..*prototype-brief demo 1/s);
+  const [request] = (await w.watch()).found;
+  assert.deepEqual([request.kind, request.project, request.n], ['prototype', 'demo', 1]);
+  assert.match(request.message, /^- P1: `Invented story P1`$/m);
+  assert.equal(request.after, 'node team.mjs prototype-brief demo 1');
+  assert.match(await w.team(...request.after.split(' ').slice(2)), /The brief is written: .*from-prototype-1\.md\nNext: node team\.mjs start architect demo from-prototype-1/);
+  assert.match(await w.team(...request.after.split(' ').slice(2)), /there already and is not changed/);
+  assert.deepEqual((await w.watch(4000)).found, []);
+  const prompt = await w.team('start', 'architect', 'demo', 'from-prototype-1');
+  assert.match(prompt, /from-prototype-1\.md/);
+});
+
+test('`watch` hands out a choice also when GitHub can\'t be read', async (t) => {
+  const w = await world(t);
+  await w.team('prototype-build', 'demo', 'P1');
+  await w.fake.set({ failing: 'graphql' });
+  await mkdir(join(w.dir, 'data', 'demo', 'fixes'), { recursive: true });
+  await writeFile(join(w.dir, 'data', 'demo', 'fixes', '5.json'), JSON.stringify({ kind: 'reviewed', pr: 5, headSha: 'a'.repeat(40), requestedAt: '2026-06-02T10:00:00Z', status: 'new', note: '', findings: [] }));
+  const { found, err } = await w.watch();
+  assert.deepEqual(found.map((f) => f.kind), ['prototype']);
+  assert.match(err, /GitHub can't be read for Demo/);
+  await assert.rejects(w.team('prototype-build', 'demo', 'P2'), refusedWith(/GitHub can't be read, so the board does not know/));
+  assert.deepEqual(await filesOf(asksDir(w.dir, 'demo')), ['1.json']);
+});
+
+test('`prototype-build` looks at the tickets as GitHub has them, also a closed one with an open pull request', async (t) => {
+  const closed = issue(7, { state: 'CLOSED', stateReason: 'COMPLETED', body: '**Prototype:** P1' });
+  const open = pull(5, { closingIssuesReferences: { nodes: [{ number: 7, repository: { nameWithOwner: 'o/r' } }] } });
+  const w = await world(t, { issues: [closed, issue(8, { body: '**Prototype:** P2' })], prs: [open] });
+  await assert.rejects(w.team('prototype-build', 'demo', 'P1'), refusedWith(/Story P1 is on the board already/));
+  await assert.rejects(w.team('prototype-build', 'demo', 'P2'), refusedWith(/Story P2 is on the board already/));
+});
+
+test('`status` and `open` name a choice that waits, `prototype-drop` gives it free', async (t) => {
+  const w = await world(t);
+  await w.team('prototype-build', 'demo', 'P1', 'P2');
+  for (const command of ['status', 'open']) {
+    const text = await w.team(command, 'demo');
+    assert.match(text, /Stories of the prototype[^\n]*\n- Choice 1 from the prototype \(P1, P2\): not picked up yet/, command);
+  }
+  await assert.rejects(w.team('prototype-drop', 'demo'), refusedWith(/Use: node team\.mjs prototype-drop <project> <n> \[P12/));
+  await assert.rejects(w.team('prototype-brief', 'demo', '1', 'P1'), refusedWith(/Use: node team\.mjs prototype-brief <project> <n>\n/));
+  assert.match(await w.team('prototype-drop', 'demo', '1', 'P2'), /Choice 1 still has P1\./);
+  assert.match(await w.team('prototype-drop', 'demo', '1'), /Choice 1 is dropped/);
+  assert.doesNotMatch(await w.team('status', 'demo'), /Choice 1 from the prototype/);
 });

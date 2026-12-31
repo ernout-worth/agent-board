@@ -6,6 +6,8 @@ import { link, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { points, readBrief } from '../public/brief.js';
+import { buildBoard } from './board.mjs';
+import { readRepo } from './github.mjs';
 import { readBriefs } from './local.mjs';
 import { readStories, storiesDir, storiesProblems, storyState } from './prototype.mjs';
 import { Refused } from './requests.mjs';
@@ -272,4 +274,36 @@ export function askInstructions({ project, ask, stories, boardDir }) {
     ].join('\n'),
     after: `node team.mjs prototype-brief ${project.id} ${ask.n}`,
   };
+}
+
+/** The tickets as GitHub has them now, and the closed ones that still have an open pull request (as on Board). */
+export async function freshTickets(project) {
+  if (!project.repo) return { issues: [] };
+  const { issues, prs } = await readRepo(project.repo, project.account);
+  const { cards } = buildBoard({ repo: project.repo, issues, prs, sessions: [], reports: {} });
+  return { issues, stillWork: cards.filter((c) => c.closedOpenPr).map((c) => c.number) };
+}
+
+/** The new choices of a project as `watch` hands them out. Reads this computer only, so it also works without GitHub. */
+export async function askRequests(root, project, unread, boardDir) {
+  const asks = newAsks(await readAsks(root, project.id, unread));
+  return Promise.all(asks.map(async (ask) => askInstructions({ project, ask, stories: await storiesOfVersion(root, project.id, ask.version), boardDir })));
+}
+
+/** `prototype-build`, `prototype-brief` and `prototype-drop` of team.mjs: does it and gives the line to print. */
+export async function askCommand(command, root, project, words) {
+  if (command === 'prototype-build') {
+    const ask = await makeAsk(root, project, words, { tickets: () => freshTickets(project) });
+    return `Choice ${ask.n} is saved: ${ask.stories.join(', ')}. It is a go for a plan only. Next: node team.mjs prototype-brief ${project.id} ${ask.n}`;
+  }
+  const [n, ...ids] = words;
+  const brief = command === 'prototype-brief';
+  if (!/^[1-9]\d*$/.test(n ?? '') || (brief && ids.length)) throw new Error(`Use: node team.mjs ${command} <project> <n>${brief ? '' : ' [P12 …]'}`);
+  if (brief) {
+    const { file, written } = await writeBrief(root, project, n);
+    return `${written ? 'The brief is written' : 'The brief was there already and is not changed'}: ${file}\nNext: node team.mjs start architect ${project.id} ${briefName(n)}`;
+  }
+  const ask = await dropAsk(root, project.id, n, ids);
+  const left = ask.stories.filter((s) => !ask.free.includes(s));
+  return left.length ? `Given free. Choice ${ask.n} still has ${left.join(', ')}.` : `Choice ${ask.n} is dropped. Its stories can be chosen again.`;
 }
