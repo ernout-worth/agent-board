@@ -1,4 +1,4 @@
-// The clicks on the switches in the head of "Your review": asking first, what goes to the server, and what is said after.
+// The clicks on the switches above the columns of the Board: asking first, what goes to the server, and what is said after.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -189,30 +189,31 @@ test('without that sentence there is no OK', () => {
   assert.doesNotMatch(html, /data-auto-ok/);
 });
 
-/** What the heads hold, and what stands in the panel under them. The heads are closed where the panel begins. */
+/** The line of the switches, what stands in the panel right under it, and the board that comes after. */
 function parts() {
-  const [before, panel = ''] = html.split('<div class="switch-says">');
-  const heads = before.split('<div class="heads">')[1];
-  if (panel) assert.equal(heads.split('</div>').length, heads.split('<div').length + 1);
-  return { heads, panel };
+  const at = html.indexOf('<div class="board');
+  const [line, panel = ''] = html.slice(html.indexOf('<div class="switches"'), at).split('<div class="switch-says">');
+  // The line is closed where the panel begins.
+  assert.equal(line.split('</div>').length, line.split('<div').length);
+  return { line, panel, board: html.slice(at) };
 }
 
-test('the question stands under the column heads, for both switches, and one at a time', async () => {
+test('the question stands under the line of the switches, for both switches, and one at a time', async () => {
   open();
   assert.equal(parts().panel, '');
   await click('auto', 'fix');
-  let { heads, panel } = parts();
-  assert.doesNotMatch(heads, /class="confirm|data-auto-yes/);
+  let { line, panel, board } = parts();
+  assert.doesNotMatch(line + board, /class="confirm|data-auto-yes/);
   assert.match(panel, /class="confirm" id="auto-ask" tabindex="-1"[^]*data-auto-yes="fix"/);
   assert.doesNotMatch(panel, /data-merge-yes/);
-  // The button stays in the head, says that its question is open, and is not on.
-  assert.match(heads, /data-auto="fix" aria-pressed="false" aria-expanded="true" aria-controls="auto-ask">/);
+  // The button stays on its line, says that its question is open, and is not on.
+  assert.match(line, /data-auto="fix" aria-pressed="false" aria-expanded="true" aria-controls="auto-ask">/);
   await click('merge', 'ordinary');
-  ({ heads, panel } = parts());
-  assert.doesNotMatch(heads, /class="confirm|data-merge-yes/);
+  ({ line, panel, board } = parts());
+  assert.doesNotMatch(line + board, /class="confirm|data-merge-yes/);
   assert.match(panel, /class="confirm ask-strip" id="auto-merge-ask"[^]*data-merge-yes="ordinary"/);
   assert.doesNotMatch(panel, /data-auto-yes/);
-  assert.match(heads, /data-merge="ordinary" aria-pressed="false" aria-expanded="true" aria-controls="auto-merge-ask">/);
+  assert.match(line, /data-merge="ordinary" aria-pressed="false" aria-expanded="true" aria-controls="auto-merge-ask">/);
 });
 
 test('the sentence about a change from outside and the one about a failed click stand in the same place', async () => {
@@ -220,9 +221,9 @@ test('the sentence about a change from outside and the one about a failed click 
   state.data.auto.notice = 'Auto-fix was turned off from outside.';
   await click('auto', 'fix');
   await click('autoYes', 'fix');
-  const { heads, panel } = parts();
+  const { line, panel, board } = parts();
   assert.match(panel, /Auto-fix was turned off from outside\.[^]*id="auto-ok"[^]*It could not be saved\./);
-  assert.doesNotMatch(heads, /role="alert"|auto-ok/);
+  assert.doesNotMatch(line + board, /role="alert"|auto-ok/);
 });
 
 test('after opening the keyboard is on the question, and a second click sends nothing', async () => {
