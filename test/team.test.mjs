@@ -376,6 +376,7 @@ test('the first job has the line for the chosen baselines, says that nothing is 
   const { message } = start({ role: 'security', project: on, settings: invented, target: {} }).then;
   assert.match(message, /The baselines the user chose: "<each with its edition and link, or None\.>"\. Put them in `docs\/security-baselines\.md` on the same branch.*"Not compared yet\.".*Nothing is compared now\. Check that file with `node team\.mjs baselines demo <its full path>`/);
   assert.deepEqual(message.match(/\(for a pull request with [^)]*\)/g), ['(for a pull request with docs/security.md and docs/security-baselines.md)']);
+  assert.match(message, /No choice yet\? Then write no such file\. Is it there already\? Leave it as it is\./);
 });
 
 test('the architect puts Sensitive and Touches in every ticket, with or without a security specialist', () => {

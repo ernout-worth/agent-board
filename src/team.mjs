@@ -300,7 +300,8 @@ export function startInstructions({ role, project, target, settings, boardDir, p
         `Check it, in \`${boardDir}\`: \`node team.mjs security ${project.id} <the full path of your docs/security.md>\``,
       );
     } else if (baselines) {
-      if (!securityDoc) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
+      // Documents that were not read say nothing about docs/security.md either: `chosenBaselines` then says what is wrong.
+      if (!securityDoc && !baselinesFile?.unread) throw new Error(`${project.name} has no docs/security.md on its default branch yet. Start the security specialist without a ticket first, and let the user merge that pull request.`);
       const chosen = chosenBaselines(project, baselinesFile);
       title = titleOf('baselines', project.name);
       lines.push(

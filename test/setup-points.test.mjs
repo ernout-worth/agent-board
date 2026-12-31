@@ -547,6 +547,15 @@ test('the question, its answer and the board’s word for it: nothing but the an
   await team(dir, gh, 'role', 'shop', 'security', 'off');
   await team(dir, gh, 'role', 'shop', 'security', 'on');
   assert.deepEqual((await files(dir)).filter((f) => f.includes('requests')), []);
+  // GitHub gives no documents: a comparison says that, and not that docs/security.md is missing.
+  await gh.set({ docsDown: true });
+  await assert.rejects(team(dir, gh, 'start', 'security', 'shop', 'baselines'), (e) => /on the default branch of Shop could not be read[\s\S]*Nothing is started/.test(e.stderr) && !/has no docs\/security\.md/.test(e.stderr));
+  // An answer that can't be read is not "no answer": the question is not asked again.
+  await gh.set({ baselines: '# Security baselines\n\nNone.\n', issues: [epicOf(2), issue(2)] });
+  await writeFile(join(dir, 'data', 'shop', 'setup', 'baselines.json'), '{ broken');
+  const unread = await team(dir, gh, 'open', 'shop');
+  assert.match(unread, /Your answer in data\/shop\/setup\/baselines\.json could not be read/);
+  assert.doesNotMatch(unread, /Which baselines does this project use/);
   // A file that is there and too large to read is not "no file".
   await gh.set({ baselines: 'x'.repeat(200_001) });
   assert.match(await team(dir, gh, 'setup', 'shop'), /Security baselines \(baselines\): Not known\n.*\n {2}docs\/security-baselines\.md is too large/);
