@@ -345,6 +345,34 @@ test('after Escape a block shows again once you come back to it, and the keyboar
   await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
 });
 
+test('a block that scrolls under a resting mouse takes nothing from the keyboard, until the mouse moves', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto('/#/demo/specs');
+  if (narrow(page)) return;
+  const cart = page.locator('#part-cart');
+  // The mouse comes to rest on Catalogue, just above where Cart is, and the keyboard is used after it.
+  await cart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = await cart.boundingBox();
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 - 100 };
+  await page.mouse.move(at.x - 5, at.y);
+  // Without the keyboard the page follows what a scroll puts under the mouse, as before.
+  await page.evaluate(() => window.scrollBy(0, 100));
+  await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+  await page.evaluate(() => window.scrollBy(0, -100));
+  await expect(page.locator('.d-point')).toHaveText(/^Catalogue talks to /);
+  // A move within the same block: the browser says it only as a move.
+  await page.mouse.move(at.x, at.y);
+  await page.locator('#part-checkout').evaluate((el) => el.focus({ preventScroll: true, focusVisible: true }));
+  await expect(page.locator('.d-point')).toHaveText(/^Checkout talks to /);
+  await cart.evaluate((el) => el.addEventListener('pointerover', () => (window.cameUnder = true)));
+  await page.evaluate(() => window.scrollBy(0, 100));
+  await expect.poll(() => page.evaluate(() => window.cameUnder)).toBe(true);
+  await expect(page.locator('.d-point')).toHaveText(/^Checkout talks to /);
+  // A move within the same block is using the mouse again.
+  await page.mouse.move(at.x + 3, at.y);
+  await expect(page.locator('.d-point')).toHaveText(/^Cart talks to /);
+});
+
 test('a question at a part is named above it and brings you to the buttons that answer it', async ({ page }) => {
   await page.goto('/#/demo/specs?view=work');
   const found = page.locator('.pr-panel').getByRole('button', { name: 'Shop', exact: true });
