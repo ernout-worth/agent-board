@@ -39,6 +39,8 @@ test('the brief of an agent opens on Home, and Back brings you to Team again', a
 
 test('the number at work is the same on Team and on Overview, and where nobody works Team says who was last', async ({ page }) => {
   await page.goto('/#/demo/team');
+  // `count` does not wait for the page to be drawn.
+  await expect(page.locator('.tm-agents')).toBeVisible();
   const working = await page.locator('.tm-agent.is-work').count();
   await expect(page.locator('.tm-now')).toContainText(`${working} agents at work`);
   await page.goto('/#/overview');
