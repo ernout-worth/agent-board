@@ -93,6 +93,10 @@ async function opened(t, start = {}) {
     const base = `http://127.0.0.1:${next.port}`;
     b.get = async (query = '') => (await fetch(`${base}/api/projects/p${query}`)).json();
     b.base = base;
+    b.post = async (path, body) => {
+      const res = await fetch(`${base}/api/projects/p/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify(body) });
+      return { status: res.status, text: await res.text() };
+    };
   };
   t.after(stop);
   return { b, sandbox, turn, config, listed, restart };
@@ -148,6 +152,19 @@ test('opened: a failed reading changes nothing, and no click goes by a document 
   assert.deepEqual([kept.status, /has not read/.test(kept.text)], [409, true], kept.text);
   await restart();
   assert.equal((await sandbox()).on, true, 'a reading saved before, with GitHub down');
+  // While the first reading after a start is still going on, only the saved one is there.
+  await b.fake.set({ down: false, slow: 3000 });
+  await restart();
+  await sandbox();
+  const saved = await b.post('release-switch', { environment: 'sandbox', at: '08:00' });
+  assert.deepEqual([saved.status, /has not read/.test(saved.text)], [409, true], saved.text);
+  // Only the question about the releases document fails: there are no cards then, and the switch is as it was.
+  await b.fake.set({ slow: 0 });
+  await sandbox('?refresh=1');
+  await b.fake.set({ failing: 'releases:object' });
+  assert.deepEqual((await b.get('?refresh=1')).releases.environments, []);
+  await b.fake.set({ failing: '' });
+  assert.equal((await sandbox('?refresh=1')).on, true);
 });
 
 test('opened: a click before the first reading is refused', async (t) => {
