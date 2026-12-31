@@ -73,8 +73,8 @@ if (!demo && projects.some((p) => !p.code)) projects = usable(await saveProjects
 // Read at the start: the mark of the code this server runs, which travels with what the page asks for.
 const versionHeaders = await boardVersion(here);
 
-// Read at the start and kept here after that.
 if (!demo && process.env[RECORD_ENV]) console.log(`The board keeps its record of the switches in ${recordDir()}, from ${RECORD_ENV}.`);
+// Read at the start and kept here after that.
 const switches = createSwitches({ root: here, demo: Boolean(demo), atStart: projects.map((p) => p.id) });
 
 const pauses = createPauses({ root: here, demo: Boolean(demo) });

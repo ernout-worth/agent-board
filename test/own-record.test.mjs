@@ -5,13 +5,19 @@ import { execFile } from 'node:child_process';
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join, relative } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import './no-github.mjs';
+import { MERGING_FILES } from '../src/actions.mjs';
 import { CANT_TELL, createSwitches, readSwitches, RECORD } from '../src/auto.mjs';
 import { ownRecord, recordDir, RECORD_ENV } from '../src/own-record.mjs';
 import { removeTempDir } from './temp-dir.mjs';
+
+// A folder of its own: these tests empty it and count what is in it, and the other test files of a run share one.
+const GUARDED = process.env[RECORD_ENV];
+process.env[RECORD_ENV] = await mkdtemp(join(tmpdir(), 'agent-board-own-record-'));
+after(() => removeTempDir(recordDir()));
 
 const WIDE = { fix: true, merge: true, mergeAll: true };
 const AT = '2030-01-01T08:00:00.000Z';
@@ -240,8 +246,8 @@ test('a narrower choice takes the record away before it writes the file', readOn
 /* ---------- not in the user's folder ---------- */
 
 test('no test reads or writes the record in the user’s own folder, and the demo writes none at all', () => inFolder(async (root) => {
-  assert.ok(process.env[RECORD_ENV], 'test/no-github.mjs sets it');
-  for (const home of [homedir(), userInfo().homedir]) assert.ok(!recordDir().startsWith(join(home, '.agent-board')));
+  assert.ok(GUARDED, 'test/no-github.mjs sets it');
+  for (const home of [homedir(), userInfo().homedir]) assert.ok(!GUARDED.startsWith(join(home, '.agent-board')));
   await rm(recordDir(), { recursive: true, force: true });
   const demo = createSwitches({ root, demo: true });
   await demo.set('shop', 'fix', true);
@@ -261,4 +267,8 @@ test('every test file that keeps switches loads the guard', async () => {
     const text = await readFile(join(here, name), 'utf8');
     if (/createSwitches|readSwitches/.test(text)) assert.match(text, /no-github\.mjs/, name);
   }
+});
+
+test('the record is one of the files that decide about merging', () => {
+  assert.ok(MERGING_FILES.includes('src/own-record.mjs'));
 });
