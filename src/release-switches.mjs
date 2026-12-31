@@ -220,6 +220,16 @@ export function createReleaseSwitches({ root, atStart = [], demo = false, built 
     }),
 
     /**
+     * Runs `work({ at, changedAt })` only while this switch is on, in the line of the project: a click on the switch comes
+     * before all of it or after it (AB-314). Gives { value } or { held: true }.
+     */
+    whileOn: (id, name, work) => inLine(id, async () => {
+      const entry = await check(id);
+      const one = Object.hasOwn(entry.state.environments, name) ? entry.state.environments[name] : null;
+      return open && one?.on ? { value: await work({ at: one.at, changedAt: one.changedAt }) } : { held: true };
+    }),
+
+    /**
      * One click on the card: `{ environment, on }`, `{ environment, at }`, or both to turn on at that time. Gives the
      * sentence for the page; throws `Refused` with the reason. "Off" on a switch that is off puts a sentence away.
      */
