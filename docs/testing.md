@@ -33,6 +33,11 @@ Op 1280 en op 390 breed.
 
 Op GitHub draaien `npm test` en `npm run e2e` bij elke pull request en elke push naar `main`. `npm run untested` draai je met de hand.
 
+## Een browsertest die soms faalt
+Zo'n test gaat meestal uit van iets dat niet overal hetzelfde is: hoe breed de letters zijn (op GitHub breder dan op een Mac, dus een pagina scrolt daar waar die hier past), hoe snel de computer is (een vaste wachttijd, of één keer kijken in plaats van wachten tot het er staat), of waar de muis ligt. De browser meldt ook een muis die stil ligt, als de pagina eronder scrolt of opnieuw getekend wordt.
+
+Faalt er een, zoek dan de oorzaak en zeg of de fout in de test of in de pagina zit. Zit die in de pagina, dan komt er een test die haar elke keer laat zien, bijvoorbeeld met een lager venster of een vertraagde processor. Laat een gefaalde test niet vanzelf nog eens lopen, en maak niet alleen de wachttijd langer.
+
 ## Never
 - 127.0.0.1:4317: het echte bord van de gebruiker, met echte projecten.
 - `npm start`: dat start het echte bord.
