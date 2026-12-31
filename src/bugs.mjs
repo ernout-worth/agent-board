@@ -15,29 +15,44 @@ function appBugs(issues, isPrivate, cards) {
     .map((x) => ({ from: 'app', at: Date.parse(x.createdAt), title: x.name, number: x.number, url: x.url, card: x.ticket?.id ?? null, report: null }));
 }
 
+/** Capitals, spaces and a full stop at the end make no other finding. */
+const sameAs = (title) => title.toLowerCase().replace(/\s+/g, ' ').replace(/[ .]+$/, '').trim();
+
+/**
+ * What the user did decides, the last time first: every click leaves a file of its own, also for the same point. A ticket
+ * that is there stays, whatever is dropped later. Without a click it is up to the tester: it counts when they were sure.
+ */
+function counts(bug) {
+  if (bug.records.some((s) => s.status === 'posted')) return true;
+  const time = (s) => Date.parse(s.at) || 0;
+  // At the same time, or without a time, a drop wins.
+  const [last] = bug.records.filter((s) => s.status === 'dropped' || PICKED.includes(s.status))
+    .sort((a, b) => time(b) - time(a) || (b.status === 'dropped') - (a.status === 'dropped'));
+  return last ? last.status !== 'dropped' : bug.sure;
+}
+
 /**
  * The bugs of the test reports. A finding is the same as one of another report by its title, and counts once, on the day of
- * the first report that names it as a bug. It counts when the user picked it in any report, or when the tester was sure of it
- * and the user dropped it in none. A solved one was found all the same.
+ * the first report with a date that names it as a bug. A solved one was found all the same. A bug that only stands in
+ * reports without a date is on no day, so it is in no period.
  */
 function testerBugs(reports, saved, cards) {
   const found = new Map(); // title -> the finding over all reports
-  const dated = reports.map((r) => ({ ...r, time: Date.parse(r.at) })).sort((a, b) => a.time - b.time || a.n - b.n);
+  const dated = reports.map((r) => ({ ...r, time: Date.parse(r.at) })).sort((a, b) => (a.time || Infinity) - (b.time || Infinity) || a.n - b.n);
   for (const report of dated) {
     for (const [i, f] of (report.findings ?? []).entries()) {
       if (f.kind !== 'bug') continue;
       const title = f.title?.trim() || null;
       // Without a title there is nothing to know it by: it stands on its own.
-      const key = title ?? `${report.n}/${i}`;
+      const key = title ? sameAs(title) : `${report.n}/${i}`;
       const bug = found.get(key) ?? { title, at: report.time, report: report.n, sure: false, records: [] };
       found.set(key, bug);
       bug.sure ||= f.sure === true;
-      bug.records.push(...saved.filter((s) => title && s.report === report.n && s.title?.trim() === title));
+      bug.records.push(...saved.filter((s) => title && s.report === report.n && sameAs(s.title ?? '') === key));
     }
   }
   return [...found.values()]
-    // A pick is later than a drop: a dropped point of one report can't be picked, only the same one of another report.
-    .filter((bug) => bug.records.some((s) => PICKED.includes(s.status)) || (bug.sure && !bug.records.some((s) => s.status === 'dropped')))
+    .filter((bug) => Number.isFinite(bug.at) && counts(bug))
     .map((bug) => {
       const ticket = bug.records.find((s) => s.status === 'posted' && Number.isInteger(s.issue));
       const card = ticket && cards.find((c) => c.number === ticket.issue);
@@ -63,13 +78,13 @@ function appSource(issues, isPrivate, hasRepo) {
  *  - `app`: as `appSource`; `tester`: whether there is a tester or a test report;
  *  - `last` and `before`: { list, testReports, atLeast }. `list` is the newest first; `testReports` says how many test reports
  *    are of that period, so "none found" and "nothing was tested" stay apart; `atLeast` that there may be more than the list;
- *  - `unreadReports`: a test report or its findings can't be read; `unreadDropped`: a bug you dropped may count again.
+ *  - `unreadReports`: a test report, its findings or its date can't be read; `unreadDropped`: a saved click can't be read, so a bug you dropped may count, and one you picked may not.
  * A bug is { from: 'app' | 'tester', at, title, number, url, card, report }.
  */
 export function bugsFound({ issues = [], isPrivate = null, hasRepo = true, cards = [], tester = false, tests = { reports: [], unread: false }, saved = [], savedUnread = false, now = Date.now() }) {
   const periods = periodsAt(now);
   const app = appSource(issues, isPrivate, hasRepo);
-  const unreadReports = Boolean(tests.unread) || tests.reports.some((r) => !r.findings);
+  const unreadReports = Boolean(tests.unread) || tests.reports.some((r) => !r.findings || !Number.isFinite(Date.parse(r.at)));
   const hasTester = tester || tests.reports.length > 0 || Boolean(tests.unread);
   const state = app === 'yes' || hasTester ? 'counted' : app === 'unknown' ? 'unknown' : 'not-measured';
   const bugs = [...appBugs(issues, isPrivate, cards), ...testerBugs(tests.reports, saved, cards)].sort((a, b) => b.at - a.at);

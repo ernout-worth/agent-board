@@ -45,10 +45,37 @@ test('a point you sent to Input counts, unless you dropped it after that or it i
   const unsure = (title) => finding(title, { sure: false });
   const got = found({
     tests: tests(report(1, '2026-05-20T10:00:00Z', unsure('Sent'), unsure('Sent, then dropped'), finding('Sent improvement', { kind: 'improvement' }), finding('Sent question', { kind: 'question' }))),
-    // One saved file for each point, so what was done last is what stands in it.
     saved: [{ report: 1, title: 'Sent', status: 'picked' }, { report: 1, title: 'Sent, then dropped', status: 'dropped' }, { report: 1, title: 'Sent improvement', status: 'picked' }, { report: 1, title: 'Sent question', status: 'picked' }],
   });
   assert.deepEqual(titles(got.last), ['Sent']);
+});
+
+test('every click is a file of its own, so what you did last decides, also over two reports', () => {
+  const two = tests(report(1, '2026-05-02T10:00:00Z', finding('Unsure', { sure: false }), finding('Sure')), report(2, '2026-05-20T10:00:00Z', finding('Unsure', { sure: false }), finding('Sure')));
+  const did = (n, title, status, day, more) => ({ report: n, title, status, at: `2026-05-${day}T10:00:00Z`, ...more });
+  const after = (...saved) => titles(found({ tests: two, saved }).before).sort();
+  assert.deepEqual(after(did(1, 'Unsure', 'picked', '03'), did(1, 'Unsure', 'dropped', '04')), ['Sure']);
+  assert.deepEqual(after(did(1, 'Unsure', 'picked', '06'), did(2, 'Unsure', 'dropped', '21')), ['Sure']);
+  assert.deepEqual(after(did(1, 'Unsure', 'dropped', '06'), did(2, 'Unsure', 'picked', '21')), ['Sure', 'Unsure']);
+  // The order of the files says nothing, and at one and the same time the drop wins.
+  assert.deepEqual(after(did(1, 'Sure', 'picked', '04'), did(1, 'Sure', 'dropped', '04')), []);
+  // A ticket that is there stays.
+  assert.deepEqual(after(did(1, 'Sure', 'posted', '03', { issue: 4 }), did(2, 'Sure', 'dropped', '21')), ['Sure']);
+});
+
+test('capitals, spaces and a full stop at the end make no other finding', () => {
+  const got = found({
+    tests: tests(report(1, '2026-05-02T10:00:00Z', finding('Total is wrong')), report(2, '2026-05-20T10:00:00Z', finding('total is  wrong.')), report(3, '2026-05-21T10:00:00Z', finding('Total is not right'))),
+    saved: [],
+  });
+  assert.deepEqual([titles(got.last), titles(got.before)], [['Total is not right'], ['Total is wrong']]);
+  assert.deepEqual(titles(found({ tests: tests(report(2, '2026-05-20T10:00:00Z', finding('Total is wrong.'))), saved: [{ report: 2, title: 'total is wrong', status: 'dropped' }] }).last), []);
+});
+
+test('a report without a readable date is said, and takes no dated bug away', () => {
+  const got = found({ tests: tests(report(1, 'yesterday', finding('Both'), finding('Only here')), report(2, '2026-05-20T10:00:00Z', finding('Both'))) });
+  assert.deepEqual(got.last.list.map((x) => [x.title, x.report]), [['Both', 2]]);
+  assert.deepEqual([got.unreadReports, got.last.atLeast, got.before.atLeast], [true, true, true]);
 });
 
 test('the same finding in two reports counts once, on the first day, and dropping it anywhere drops it', () => {
