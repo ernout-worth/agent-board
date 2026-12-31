@@ -51,11 +51,17 @@ const secured = (more = {}) => ({ pr: 5, headSha: HEAD, model: 'm', createdAt: '
 const REVIEWER = session('r', 'Review of PR #5');
 const SPECIALIST = session('s', 'Security review of PR #5');
 
+// As in the demo: the board took the reports of each pull request whose reviewer or specialist is among the sessions.
+const { prove } = demoProject();
 /** The board of one ticket with one pull request that may merge by itself, but for what `over` changes. */
-const boardOf = ({ pr = {}, body = '', report = reviewed(), security = null, roleOn = false, sessions = [REVIEWER], issues = null, prs = null, ...more } = {}) => buildBoard({
-  repo: 'example/demo', issues: issues ?? [issue(1, 'A-1 · One', { body })], prs: prs ?? [pull(5, 'A-1 · One', { closes: [1], headSha: HEAD, ...pr })], sessions,
-  reports: report ? { 5: report } : {}, security: security ? { 5: security } : {}, securityRole: roleOn, ...more,
-});
+const boardOf = ({ pr = {}, body = '', report = reviewed(), security = null, roleOn = false, sessions = [REVIEWER], issues = null, prs = null, ...more } = {}) => {
+  const board = buildBoard({
+    repo: 'example/demo', issues: issues ?? [issue(1, 'A-1 · One', { body })], prs: prs ?? [pull(5, 'A-1 · One', { closes: [1], headSha: HEAD, ...pr })], sessions,
+    reports: report ? { 5: report } : {}, security: security ? { 5: security } : {}, securityRole: roleOn, ...more,
+  });
+  prove(board.cards);
+  return board;
+};
 const cardOf = (over) => boardOf(over).cards.find((c) => c.pr?.number === 5);
 /** What a project on "Ordinary tickets" gives, with nothing remembered. */
 const ORDINARY = { position: 'ordinary', rulesSeen: [], own: false, specialist: false };
@@ -101,8 +107,8 @@ const ALONE = [
   ['security-report', 'Waits for the security report.', { roleOn: true, pr: { files: ['package.json'] } }],
   ['security-important', 'Security: 1 important finding is still open.', { roleOn: true, security: secured({ findings: [finding('important')] }), sessions: [REVIEWER, SPECIALIST] }],
   ['security-question', 'The security report asks you a question. Merge it yourself once you have answered.', { roleOn: true, security: secured({ findings: [question()] }), sessions: [REVIEWER, SPECIALIST] }],
-  ['reviewer', "The board can't tell that a reviewer wrote this report.", { sessions: [] }],
-  ['security-writer', "The board can't tell that the security specialist wrote the security report.", { roleOn: true, security: secured() }],
+  ['reviewer', "The board didn't take this report from a reviewer itself, so you decide.", { sessions: [] }],
+  ['security-writer', "The board didn't take this report from the security specialist itself, so you decide.", { roleOn: true, security: secured() }],
   ['queue', 'GitHub merges into this branch from a queue. Merge it yourself.', { pr: { mergeQueue: true } }],
   ['queue', 'GitHub merges into this branch from a queue. Merge it yourself.', { pr: { mergeQueue: undefined } }],
   ['branch', 'It goes into next, not into the main branch.', { pr: { baseRefName: 'next', intoMain: false } }],
@@ -647,9 +653,12 @@ test('the demo has a pull request that may merge by itself, and one for each rea
   const { cards } = buildBoard({
     repo: demo.project.repo, issues, prs, mapText: map.text, sessions: demo.sessions(), reports: demo.reports(), security: demo.security(), fixes: demo.fixes, reviewAnswers: demo.reviewAnswers(), securityRole: true,
   });
+  demo.prove(cards);
   const given = { attempts: demo.attempts('demo'), broken: new Set() };
   setAutoMerge(cards, { position: 'ordinary', own: false, on: true, fixing: { send: applyAutoFix(cards, { on: false, ...given }), ...given }, pause: {}, releases, main });
   const of = (n) => cards.find((c) => c.pr?.number === n);
+  // Its reviewer is gone, so the demo gives it no proof: the board did not take that report itself.
+  assert.deepEqual(ids(of(435).autoMerge.blocks), ['reviewer']);
   assert.deepEqual([436, 434, 437, 423, 438].map((n) => [of(n).column, ids(of(n).autoMerge.blocks)]), [
     ['review', []], ['review', ['verdict', 'important']], ['review', ['question']], ['review', ['incomplete', 'question', 'sensitive']], ['review', ['checks']],
   ]);
