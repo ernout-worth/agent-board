@@ -1,0 +1,232 @@
+// How far a release is, as the project reports it (AB-312). Every project, release and ticket here is invented.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { afterAsking, askAgain, countedCommit, currentRelease, doneBefore, environmentReport, releaseCompare, releaseOf, releaseOfBuild, reportingEnvironments, reportingOf, reportLine, SLOW, TAKES } from '../src/release-reports.mjs';
+import { buildWordHtml, releaseBlockHtml, saysPutHtml, timeWords } from '../public/release-block.js';
+
+// Times are made with local parts, so the words on the card are the same in every time zone.
+const time = (day, h, m = 0) => new Date(2026, 2, day, h, m).toISOString();
+const ms = (day, h, m = 0) => Date.parse(time(day, h, m));
+const status = (state, at, more = {}) => ({ state, createdAt: at, description: null, logUrl: null, ...more });
+const deployment = (id, at, commit, statuses, more = {}) => ({ databaseId: id, createdAt: at, commitOid: commit, description: null, statuses: { nodes: statuses }, ...more });
+const OLD = 'a'.repeat(40);
+const NEW = 'b'.repeat(40);
+const sandbox = { name: 'sandbox', kind: 'sandbox', reports: true, takes: 30, takesNamed: true };
+
+test('the two lines are read with capitals and in backticks, and no other line is one of them', () => {
+  assert.deepEqual(reportLine('  - reports: deployments'), ['reports', 'deployments']);
+  assert.deepEqual(reportLine('  * `Reports`: `Deployments`'), ['reports', 'deployments']);
+  assert.deepEqual(reportLine('\t+ TAKES : 45 Minutes '), ['takes', '45 minutes']);
+  assert.equal(reportLine('- reports: deployments'), null, 'not indented');
+  assert.equal(reportLine('  - report: deployments'), null);
+  assert.equal(reportLine('  - path: deploy/'), null);
+});
+
+test('only "deployments" makes a project report, and lines that differ say nothing', () => {
+  const of = (...lines) => reportingOf(lines.map((l) => reportLine(`  - ${l}`)));
+  assert.equal(of('reports: deployments').reports, true);
+  assert.equal(of('reports: deployments', 'reports: deployments').reports, true);
+  assert.equal(of('reports: yes').reports, false);
+  assert.equal(of('reports: deployments', 'reports: none').reports, false);
+  assert.equal(of().reports, false);
+});
+
+test('"takes" is whole minutes from 1 to 720, and otherwise 30 with no time named', () => {
+  const of = (...values) => reportingOf(values.map((v) => ['takes', v]));
+  assert.deepEqual([of('45 minutes').takes, of('45 minutes').takesNamed], [45, true]);
+  assert.equal(of('1 minute').takes, 1);
+  assert.equal(of('720 minutes').takes, 720);
+  for (const values of [['0 minutes'], ['721 minutes'], ['1.5 minutes'], ['half an hour'], ['45'], ['2 hours'], [''], [], ['10 minutes', '20 minutes']]) {
+    assert.deepEqual([of(...values).takes, of(...values).takesNamed], [TAKES, false], values.join(' and '));
+  }
+  assert.equal(TAKES, 30);
+});
+
+test('only test and sandbox environments that report are asked about', () => {
+  const env = (name, kind, reports) => ({ name, kind, reports });
+  const all = [env('a', 'test', true), env('b', 'sandbox', true), env('c', 'production', true), env('d', null, true), env('e', 'test', false)];
+  assert.deepEqual(reportingEnvironments(all).map((e) => e.name), ['a', 'b']);
+});
+
+test('every state of GitHub has its meaning, and an unknown one is "not known"', () => {
+  const meaning = { SUCCESS: 'done', FAILURE: 'failed', ERROR: 'failed', IN_PROGRESS: 'going', QUEUED: 'waiting', PENDING: 'waiting', WAITING: 'waiting', SOMETHING_NEW: 'unknown', toString: 'unknown' };
+  for (const [state, want] of Object.entries(meaning)) {
+    assert.equal(releaseOf(deployment(1, time(5, 7), NEW, [status(state, time(5, 7))]), { at: ms(5, 7, 1) }).state, want, state);
+  }
+  assert.equal(releaseOf(deployment(1, time(5, 7), NEW, []), { at: ms(5, 7, 1) }).state, 'waiting', 'no status yet');
+});
+
+test('the last word counts by its time, whatever the order in the answer, and INACTIVE is not a word', () => {
+  const of = (...statuses) => releaseOf(deployment(1, time(5, 7), NEW, statuses), { at: ms(5, 9) }).state;
+  assert.equal(of(status('SUCCESS', time(5, 7, 6)), status('IN_PROGRESS', time(5, 7, 1))), 'done');
+  assert.equal(of(status('IN_PROGRESS', time(5, 7, 1)), status('SUCCESS', time(5, 7, 6))), 'done');
+  assert.equal(of(status('SUCCESS', time(5, 7, 6)), status('INACTIVE', time(5, 8))), 'done', 'an older release that became inactive stays done');
+  assert.equal(of(status('INACTIVE', time(5, 8))), 'unknown', 'only INACTIVE is left: never done on a guess');
+  assert.equal(of(status('SUCCESS', time(5, 7, 6)), status('IN_PROGRESS', time(5, 7, 6))), 'done');
+  assert.equal(of(status('FAILURE', time(5, 7, 6)), status('SUCCESS', time(5, 7, 6))), 'failed');
+  assert.equal(of(status('IN_PROGRESS', time(5, 7, 9)), status('FAILURE', time(5, 7, 6))), 'going', 'a later word counts, also after an end');
+});
+
+test('since when, when it began and how long it took', () => {
+  const release = releaseOf(deployment(1, time(5, 7), NEW, [status('PENDING', time(5, 7)), status('IN_PROGRESS', time(5, 7, 1)), status('IN_PROGRESS', time(5, 7, 3)), status('SUCCESS', time(5, 7, 6))]), { at: ms(5, 8) });
+  assert.deepEqual([release.since, release.began, release.tookMinutes], [time(5, 7, 6), time(5, 7, 1), 5]);
+  const going = releaseOf(deployment(1, time(5, 7), NEW, [status('IN_PROGRESS', time(5, 7, 1)), status('IN_PROGRESS', time(5, 7, 3))]), { at: ms(5, 7, 4) });
+  assert.deepEqual([going.since, going.lastWord, going.tookMinutes], [time(5, 7, 1), time(5, 7, 3), null]);
+  assert.equal(releaseOf(deployment(1, time(5, 7), NEW, [status('SUCCESS', time(5, 7, 6))]), { at: ms(5, 8) }).tookMinutes, null, 'no beginning was reported');
+});
+
+test('quiet just after the time the project names, never done and never failed, and a later word counts again', () => {
+  const going = deployment(1, time(5, 7), NEW, [status('IN_PROGRESS', time(5, 7, 1))]);
+  const before = releaseOf(going, { takes: 30, at: ms(5, 7, 31) });
+  const after = releaseOf(going, { takes: 30, at: ms(5, 7, 31) + 1 });
+  assert.deepEqual([before.quiet, after.quiet, after.state], [false, true, 'going']);
+  assert.equal(releaseOf(deployment(1, time(5, 7), NEW, []), { takes: 30, at: ms(5, 8) }).quiet, true, 'a release with no word at all');
+  const later = releaseOf(deployment(1, time(5, 7), NEW, [status('IN_PROGRESS', time(5, 7, 1)), status('SUCCESS', time(5, 9))]), { takes: 30, at: ms(5, 9, 1) });
+  assert.deepEqual([later.state, later.quiet], ['done', false]);
+  assert.equal(releaseOf(deployment(1, time(5, 7), NEW, [status('SUCCESS', time(5, 7, 1))]), { takes: 30, at: ms(6, 7) }).quiet, false);
+});
+
+test('the link is a web address only, and the description comes with the word that counts', () => {
+  const of = (statuses, more) => releaseOf(deployment(1, time(5, 7), NEW, statuses, more), { at: ms(5, 8) });
+  assert.equal(of([status('SUCCESS', time(5, 7), { logUrl: 'javascript:alert(1)' })]).logUrl, null);
+  assert.equal(of([status('SUCCESS', time(5, 7), { logUrl: 'https://ci.example/1 and more' })]).logUrl, null);
+  assert.equal(of([status('IN_PROGRESS', time(5, 7), { logUrl: 'https://ci.example/1' }), status('SUCCESS', time(5, 7, 6))]).logUrl, 'https://ci.example/1');
+  assert.equal(of([status('SUCCESS', time(5, 7), { description: 'all up' })], { description: 'release' }).description, 'all up');
+  assert.equal(of([], { description: 'release' }).description, 'release');
+});
+
+const first = deployment(1, time(3, 7), OLD, [status('SUCCESS', time(3, 7, 5)), status('INACTIVE', time(5, 7))]);
+const broken = deployment(2, time(4, 7), 'c'.repeat(40), [status('FAILURE', time(4, 7, 5))]);
+const last = deployment(3, time(5, 7), NEW, [status('SUCCESS', time(5, 7, 6))]);
+
+test('the newest release counts, and the one before it that was done, also when GitHub made it inactive', () => {
+  assert.equal(currentRelease([first, last, broken]), last);
+  assert.equal(currentRelease([]), null);
+  assert.equal(doneBefore([broken, first, last], last), first);
+  assert.equal(doneBefore([first, broken], first), null);
+});
+
+test('the commit of a release is the one the version was made from', () => {
+  const merge = { mergeCommit: { oid: NEW }, body: 'A new build.\n\nBuilt from: `d0d0d0d`\n' };
+  assert.equal(countedCommit(NEW, [merge]), 'd0d0d0d', 'the merge of a build');
+  assert.equal(countedCommit(NEW, [{ mergeCommit: { oid: NEW }, body: 'A change.' }]), NEW);
+  assert.equal(countedCommit(NEW, []), NEW);
+  assert.deepEqual(releaseCompare([first, broken, last], last, [merge]), [OLD, 'd0d0d0d']);
+  assert.equal(releaseCompare([first], first, []), null, 'no earlier release');
+  // A release back to an older commit is compared as it was asked: from the release before to this one.
+  const back = deployment(4, time(6, 7), OLD, [status('SUCCESS', time(6, 7, 6))]);
+  assert.deepEqual(releaseCompare([first, last, back], back, []), [NEW, OLD]);
+});
+
+test('a build gets the word only of a release of exactly that build', () => {
+  const merge = { mergeCommit: { oid: NEW }, body: 'Built from: d0d0d0d' };
+  assert.equal(releaseOfBuild([first, last], { kind: 'build', built: 'd0d0d0d' }, [merge]), last);
+  assert.equal(releaseOfBuild([first, last], { kind: 'build', built: 'e1e1e1e' }, [merge]), null);
+  assert.equal(releaseOfBuild([first, last], { kind: 'change', built: null }, [merge]), null);
+});
+
+test('GitHub is asked at every reading while a release goes on, otherwise once in ten minutes and at Refresh', () => {
+  const envs = [sandbox];
+  const going = deployment(1, time(5, 7), NEW, [status('IN_PROGRESS', time(5, 7, 1))]);
+  const knownAt = (releases, at) => afterAsking(null, ['sandbox'], { environments: { sandbox: releases } }, at);
+  assert.equal(askAgain({ known: null, environments: envs, now: ms(5, 7) }), true, 'the first reading');
+  assert.equal(askAgain({ known: null, environments: [], now: ms(5, 7), refresh: true }), false, 'nothing reports');
+  assert.equal(askAgain({ known: knownAt([going], ms(5, 7, 2)), environments: envs, now: ms(5, 7, 2) + 1 }), true);
+  const done = knownAt([last], ms(5, 8));
+  assert.equal(askAgain({ known: done, environments: envs, now: ms(5, 8) + SLOW - 1 }), false);
+  assert.equal(askAgain({ known: done, environments: envs, now: ms(5, 8) + SLOW }), true);
+  assert.equal(askAgain({ known: done, environments: envs, now: ms(5, 8, 1), refresh: true }), true);
+  assert.equal(askAgain({ known: done, environments: [...envs, { ...sandbox, name: 'test' }], now: ms(5, 8, 1) }), true, 'an environment never asked about');
+  // Quiet: the slow rhythm.
+  assert.equal(askAgain({ known: knownAt([going], ms(5, 8)), environments: envs, now: ms(5, 8, 1) }), false);
+});
+
+test('a question that fails keeps what was known with its time, and is not repeated at every reading', () => {
+  const read = afterAsking(null, ['sandbox'], { environments: { sandbox: [deployment(1, time(5, 7), NEW, [status('IN_PROGRESS', time(5, 7, 1))])] } }, ms(5, 7, 2));
+  const failed = afterAsking(read, ['sandbox'], { error: 'No answer.' }, ms(5, 9));
+  assert.deepEqual([failed.environments, failed.readAt, failed.askedAt, failed.error], [read.environments, ms(5, 7, 2), ms(5, 9), 'No answer.']);
+  const report = environmentReport(sandbox, failed, []);
+  assert.deepEqual([report.release.state, report.release.quiet], ['going', false], 'not quiet: the board could not read what came after');
+  const never = afterAsking(null, ['sandbox'], { error: 'No answer.' }, ms(5, 9));
+  assert.deepEqual([never.readAt, environmentReport(sandbox, never, []).release], [null, null]);
+  assert.equal(askAgain({ known: never, environments: [sandbox], now: ms(5, 9, 1) }), false);
+});
+
+test('an environment that does not report has no report', () => {
+  const known = afterAsking(null, ['sandbox'], { environments: { sandbox: [last] } }, ms(5, 8));
+  assert.equal(environmentReport({ ...sandbox, reports: false }, known, []), null);
+  assert.equal(environmentReport({ ...sandbox, kind: 'production' }, known, []), null);
+  assert.equal(releaseBlockHtml(null, { now: ms(5, 8), ticketLink: String }), '');
+});
+
+/* ---------- the card: pictures 5 to 9 of the sketch ---------- */
+const along = { counts: { tickets: 2 }, withLines: [{ tickets: [{ number: 72, name: 'Print a return label' }] }], withoutLines: [{ tickets: [{ number: 71, name: 'Show the delivery day' }] }], noTicket: [], more: false };
+const ticketLink = (t) => `<a>${t.name}</a>`;
+const shown = (statuses, { now = ms(5, 14, 20), env = sandbox, more, before = [first] } = {}) => {
+  const known = afterAsking(null, ['sandbox'], { environments: { sandbox: [...before, deployment(3, time(5, 7), NEW, statuses, more)] } }, now);
+  const report = environmentReport(env, known, []);
+  return releaseBlockHtml(report, { now, along, ticketLink }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+};
+
+test('picture 5: going on', () => {
+  const html = shown([status('IN_PROGRESS', time(5, 7, 1))], { now: ms(5, 7, 4) });
+  assert.match(html, /^This release The project says: going on Since 07:01, 3 minutes ago\./);
+  assert.match(html, /2 tickets go along\. Show the delivery day Print a return label$/);
+});
+
+test('picture 6: done, with when it began and how long it took', () => {
+  const html = shown([status('IN_PROGRESS', time(5, 7, 1)), status('SUCCESS', time(5, 7, 6))]);
+  assert.match(html, /^The last release ✓ The project says: done Since today at 07:06\. began at 07:01 · took 5 minutes 2 tickets went along\./);
+});
+
+test('picture 7: failed, with the link to what the project reported', () => {
+  const html = shown([status('IN_PROGRESS', time(5, 7, 1)), status('FAILURE', time(5, 7, 4), { logUrl: 'https://ci.example/run/9' })]);
+  assert.match(html, /^The last release ✕ The project says: failed Since today at 07:04\. began at 07:01 2 tickets were to go along\..*What the project reported \(opens in a new window\)$/);
+});
+
+test('picture 8: no word any more, never "done", and since when it is quiet', () => {
+  const html = shown([status('IN_PROGRESS', time(5, 7, 1))], { now: ms(5, 9, 1) });
+  assert.match(html, /^The last release No word since 07:01 The project said “going on” at 07:01 and nothing after that, 2 hours ago\. Whether it is there, the board does not know\. this project says a release takes at most 30 minutes 2 tickets were to go along\./);
+  assert.doesNotMatch(html, /done/);
+  assert.match(shown([status('IN_PROGRESS', time(5, 7, 1))], { now: ms(5, 9), env: { ...sandbox, takesNamed: false } }), /the project names no time for a release, so the board counts 30 minutes/);
+});
+
+test('picture 9: a release with no earlier one says that the tickets are not known', () => {
+  const html = shown([status('SUCCESS', time(5, 11, 32))], { before: [] });
+  assert.match(html, /Since today at 11:32\. Which tickets went along is not known/);
+});
+
+test('waiting, not known, nothing reported and nothing read are said in words', () => {
+  assert.match(shown([], { now: ms(5, 7, 2) }), /^This release The project says: waiting to begin Since 07:00, 2 minutes ago\./);
+  assert.match(shown([status('SOMETHING_NEW', time(5, 7))]), /^The last release Not known The project reported something the board does not know/);
+  const block = (known) => releaseBlockHtml(environmentReport(sandbox, known, []), { now: ms(5, 14), ticketLink });
+  assert.match(block(afterAsking(null, ['sandbox'], { environments: { sandbox: [] } }, ms(5, 14))), /The project has reported no release here yet\./);
+  assert.match(block(afterAsking(null, ['sandbox'], { error: 'x' }, ms(5, 14))), /could not be read, so it is not known/);
+  const stale = afterAsking(afterAsking(null, ['sandbox'], { environments: { sandbox: [last] } }, ms(5, 8)), ['sandbox'], { error: 'x' }, ms(5, 14));
+  assert.match(block(stale), /GitHub could not say how the release is now\. What stands here was read today at 08:00\./);
+});
+
+test('what the project wrote is shown as text, and its link only when it is a web address', () => {
+  const known = afterAsking(null, ['sandbox'], { environments: { sandbox: [deployment(1, time(5, 7), NEW, [status('SUCCESS', time(5, 7), { description: '<img src=x onerror=alert(1)> & "so"', logUrl: 'javascript:alert(1)' })])] } }, ms(5, 8));
+  const html = releaseBlockHtml(environmentReport(sandbox, known, []), { now: ms(5, 8), ticketLink });
+  assert.match(html, /The project wrote: “&lt;img src=x onerror=alert\(1\)&gt; &amp; &quot;so&quot;”/);
+  assert.doesNotMatch(html, /<img|href=/);
+  assert.match(html, /<p role="status">/);
+});
+
+test('the sentence next to "Open" only after a report that says done', () => {
+  const of = (statuses) => saysPutHtml(environmentReport(sandbox, afterAsking(null, ['sandbox'], { environments: { sandbox: [deployment(1, time(5, 7), NEW, statuses)] } }, ms(5, 8)), []), ms(5, 8));
+  assert.equal(of([status('SUCCESS', time(5, 7, 6))]), 'The project says it put <code>bbbbbbb</code> here, today at 07:06.');
+  assert.equal(of([status('IN_PROGRESS', time(5, 7, 1))]), null);
+  assert.equal(of([status('FAILURE', time(5, 7, 1))]), null);
+  assert.equal(saysPutHtml(null, ms(5, 8)), null);
+});
+
+test('the word on a build, and a date when it is not today or yesterday', () => {
+  const word = (statuses, now) => buildWordHtml(releaseOf(deployment(1, time(3, 7), NEW, statuses), { at: now }), now);
+  assert.match(word([status('SUCCESS', time(3, 7, 4))], ms(5, 8)), /The project says: done, 3 Mar 07:04/);
+  assert.match(word([status('FAILURE', time(3, 7, 4))], ms(3, 8)), /✕<\/span> The project says: failed, 07:04/);
+  assert.equal(buildWordHtml(null, ms(5, 8)), '');
+  assert.equal(timeWords(time(4, 7, 6), ms(5, 8)), 'yesterday at 07:06');
+  assert.equal(timeWords(time(5, 7, 6), ms(5, 8)), 'today at 07:06');
+});
