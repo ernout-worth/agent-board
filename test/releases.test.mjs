@@ -91,9 +91,9 @@ test('without docs/releases.md there is no document and no tab', () => {
   const found = releasesDocOf({ defaultBranchRef: { name: 'main' }, releases: blob(doc('None.')) }, 'o/r');
   assert.equal(found.url, 'https://github.com/o/r/blob/main/docs/releases.md');
   state.data = { id: 'p', docs: [], releases: null };
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'board', 'stories', 'team']);
   state.data = { id: 'p', docs: [{ id: 'security', name: 'Security' }], releases: { doc: {}, environments: [] } };
-  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'security', 'board', 'stories', 'releases']);
+  assert.deepEqual(viewsOf('p').map(([v]) => v), ['home', 'specs', 'security', 'board', 'stories', 'releases', 'team']);
 });
 
 const ui = { ago: () => 'just now' };

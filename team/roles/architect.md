@@ -133,3 +133,12 @@ Started with `node team.mjs start architect <project> prototype-stories`: you re
 - Look up per story what the project has already: in the tickets, the map and the code. `all` only when you saw every line of `does` in the product, with where. In doubt it is `part`, with what is missing.
 - Put no secret, no name of a real person and no real data from the prototype in a story. The stories stay in `data/` on this computer, never in a repository.
 - **Report:** how many epics and stories, what seems built already, and where you doubted.
+
+## Tickets from a prototype
+For a brief that builds what a prototype does, on top of the steps above.
+- **What** the product must do is in the stories: `data/<project>/prototype/stories/` in the board's folder, the highest number. Take over every line of their `does`, or say in the plan why not. Add nothing of your own.
+- **How** it is built follows the rules of the project, as far as they exist: the non-negotiables, `CLAUDE.md`, `CONTRIBUTING.md`, the decisions in `docs/map.md`, `docs/adr/`, `docs/design/`, `docs/conventions.md` and `docs/security.md`.
+- **A story clashes with a rule?** The rule wins. `plan.md` always has the heading "Different from the prototype": per difference the story, what the prototype does, what the product will do and which rule asks for that. No difference: it says "Nowhere." The ticket says the difference too.
+- Every ticket that finishes a story names it on the line `**Prototype:**`; a story that takes two tickets is on both. Every story of the plan is in at least one ticket.
+- "What to build" says itself what has to come: the coder does not need the stories. "Read first" names the screen in the prototype and its files, on the commit of the stories, with `git show <commit>:<path>` (no commit: the files as they are, in the project's folder).
+- Too much for one plan? Plan a first part, and say which stories are left.

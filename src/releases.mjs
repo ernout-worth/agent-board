@@ -201,6 +201,18 @@ export function clickThrough(text) {
 
 const byNumber = (a, b) => a.number - b.number;
 
+/** The tickets of a merged pull request: the issues it closes, or else the keys at the start of its title. */
+export function ticketFinder(cards) {
+  const cardOf = new Map(cards.filter((c) => c.number != null).map((c) => [c.number, c]));
+  const cardOfKey = new Map(cards.filter((c) => c.number != null && c.key).map((c) => [c.key.toUpperCase(), c]));
+  return (pr) => {
+    const closed = (pr.closes ?? []).filter((n) => cardOf.has(n));
+    if (closed.length) return closed.map((n) => cardOf.get(n));
+    const start = /^[A-Z][A-Z0-9]*-\d+[^·:]*(?=[·:])/.exec(pr.title)?.[0] ?? '';
+    return [...keysInTitle(start)].map((k) => cardOfKey.get(k.toUpperCase())).filter(Boolean);
+  };
+}
+
 /**
  * The releases for the page: every build and change with its tickets (a build: `counts` { prs, tickets, lines, commits }, the tickets under their epic with and without lines, the pull requests without a ticket), and per environment what is merged and in no build.
  * `cards` and `epics` are the board's, `prs` all pull requests of the repository (with `closes`, `mergeCommit` and `body`).
@@ -209,16 +221,9 @@ const byNumber = (a, b) => a.number - b.number;
  */
 export function withTickets(rel, { cards, epics, prs }) {
   if (!rel) return rel;
-  const cardOf = new Map(cards.filter((c) => c.number != null).map((c) => [c.number, c]));
-  const cardOfKey = new Map(cards.filter((c) => c.number != null && c.key).map((c) => [c.key.toUpperCase(), c]));
   const prOfCommit = new Map(prs.filter((p) => p.state === 'MERGED' && p.mergeCommit?.oid).map((p) => [p.mergeCommit.oid, p]));
   const prOfNumber = new Map(prs.map((p) => [p.number, p]));
-  const ticketsOfPr = (pr) => {
-    const closed = (pr.closes ?? []).filter((n) => cardOf.has(n));
-    if (closed.length) return closed.map((n) => cardOf.get(n));
-    const start = /^[A-Z][A-Z0-9]*-\d+[^·:]*(?=[·:])/.exec(pr.title)?.[0] ?? '';
-    return [...keysInTitle(start)].map((k) => cardOfKey.get(k.toUpperCase())).filter(Boolean);
-  };
+  const ticketsOfPr = ticketFinder(cards);
   const epicOf = (card) => epics.find((e) => e.number === card.epic);
   const groups = (tickets) => {
     const out = new Map();

@@ -165,10 +165,10 @@ export async function answer(stateFile, logFile) {
   const a = process.argv.slice(2);
   // A name of its own for each call: two that save at the same moment would take each other's file away.
   const save = () => (writeFileSync(`${stateFile}.${process.pid}.tmp`, JSON.stringify(s)), renameSync(`${stateFile}.${process.pid}.tmp`, stateFile));
-  const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, counts, at: Date.now() })}\n`);
+  const note = (counts) => appendFileSync(logFile, `${JSON.stringify({ a, counts, at: Date.now(), as: process.env.GH_TOKEN })}\n`);
   const out = (value) => process.stdout.write(typeof value === 'string' ? value : JSON.stringify(value));
   const fail = (why, code = 1) => (console.error(why), (process.exitCode = code));
-  if (a[0] === 'auth') return out('invented\n');
+  if (a[0] === 'auth') return out(a.includes('--user') ? `invented-${a[a.indexOf('--user') + 1]}\n` : 'invented\n');
   const line = a.join(' ');
   if (line === 'api rate_limit') {
     note(false);
@@ -197,6 +197,9 @@ export async function answer(stateFile, logFile) {
   if (a[0] === 'api' && a[1]?.includes('/pulls/')) return out(['Invented commit']);
   if (a[0] === 'api' && a[1]?.includes('/compare/')) return out({ status: 'ahead', total: 0, shas: [] });
   if (a[0] === 'label') return out('ok');
+  // What `gh` says when it can't make the issue; an empty text is a failure without a word.
+  if (a[0] === 'issue' && a[1] === 'create' && s.issueSays != null) return s.issueSays ? fail(s.issueSays) : void (process.exitCode = 1);
+  if (a[0] === 'issue' && a[1] === 'create') return out('https://github.com/o/r/issues/7\n');
   if (a[0] === 'pr' && a[1] === 'merge') {
     const when = new Date().toISOString();
     const merged = s.prs.find((p) => String(p.number) === a[2]);

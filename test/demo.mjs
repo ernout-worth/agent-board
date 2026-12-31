@@ -5,11 +5,13 @@ import { crc32, deflateSync } from 'node:zlib';
 import { fixRequest, reviewAnswerRequest } from '../src/actions.mjs';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
+import { ticketsOfPoints } from '../src/test-points.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
 
 import { ideaTitle } from '../src/ideas.mjs';
+import { titleOf as sessionTitle } from '../src/session-titles.mjs';
 import { playStage } from '../src/pause.mjs';
 
 const REPO = 'example/demo';
@@ -276,9 +278,9 @@ function demoShot() {
 }
 
 /** Two invented test reports of the shop, newest first. */
-const testReports = () => [
+const testReports = ({ walked, third }) => [
   {
-    n: 2, brief: null, asked: 'Walk through ordering with a delivery day.', createdAt: hours(70), commit: sha('b'), model: 'Sonnet', browser: 'Chrome',
+    n: 2, brief: null, asked: 'Walk through ordering with a delivery day.', createdAt: hours(5), commit: walked, model: 'Sonnet', browser: 'Chrome',
     summary: 'Ordering with a delivery day works. One day is offered that should not be: a holiday that falls on a Monday.',
     note: 'Paying: the test page of the payment service was not there, so the tester stopped at the button “Pay”.',
     runs: [{ command: 'npm test', passed: 212, failed: 0 }, { command: 'npm run e2e', passed: 9, failed: 1 }],
@@ -294,7 +296,16 @@ const testReports = () => [
       },
     ],
   },
-  { n: 1, brief: 'returns', asked: null, createdAt: hours(240), commit: sha('c'), model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [] },
+  { n: 1, brief: 'returns', asked: null, createdAt: hours(29), commit: third, model: 'Sonnet', browser: 'Chrome', summary: 'Returning an order works, but the reason a customer types is not kept.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 188, failed: 0 }], checked: ['A customer asks to return an order.'], findings: [{
+    kind: 'bug', sure: true, status: 'open', title: 'The reason for a return is lost', plain: 'What a customer types as the reason does not stand on the order afterwards.', why: 'The shop cannot see why something came back.',
+    source: 'The brief: the shop sees why an order was returned.', steps: ['Start the shop with the invented data.', 'Open an order and ask to return it.', 'Type a reason and send it.', 'Open the order again.'],
+    expected: 'The reason stands on the order.', seen: 'The order says only that it is returned.', width: 390, evidence: { error: 'The request leaves without the field "reason".' },
+  }, {
+    kind: 'bug', sure: true, status: 'open', title: 'The return button stays after sending', plain: 'After a return is sent, the button to return the order is still there.', why: 'A customer may send the same return twice.',
+    source: 'The brief: an order is returned once.', steps: ['Start the shop with the invented data.', 'Return an order.', 'Open the order again.'], expected: 'The button is gone.', seen: 'The button is still there.', width: 390,
+  }] },
+  // A branch that was tested and never merged: its code is in no build.
+  { n: 3, brief: null, asked: 'Try the new search on its branch.', createdAt: hours(48), commit: sha('d'), model: 'Sonnet', browser: 'Chrome', summary: 'Searching works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 190, failed: 0 }], checked: ['A search finds a product by name.'], findings: [] },
 ];
 
 const TESTING_DOC = '# Testing\n\nThe tester walks through the shop on this computer, with invented data.\n\n## Start\n`npm run start:demo` opens the shop on a port of its own.\n\n## Screens\nThe shop and the cart, at 1280 and 390 wide.\n\n## Never\nNo real data and no production.\n';
@@ -485,10 +496,61 @@ const DESIGN_FILES = {
 
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
-const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'], rolesOff: ['tester'] };
+const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, prototype: 'prototype', roles: ['security'], rolesOff: ['tester'] };
 
-// The answers of the user about what the shop has set up (AB-213): one not needed, one agreed and one for later. The other projects have none.
-const SHOP_ANSWERS = { tester: { answer: 'no' }, prototype: { answer: 'yes' }, modules: { answer: 'later' } };
+// The answers of the user about what the shop has set up (AB-213): one not needed and one agreed. Week Planner has one for later,
+// the other projects have none.
+const SHOP_ANSWERS = { tester: { answer: 'no' }, modules: { answer: 'yes' } };
+
+// The tab Prototype (AB-112), all invented: three epics with twelve stories in every state, one story that is no longer
+// in the prototype and one that the architect saw in the product. The other projects of the demo have no prototype.
+const protoStory = (id, title, part, more = {}) => ({
+  id, title, part, gone: false,
+  does: [`You can ${title[0].toLowerCase()}${title.slice(1)}.`, 'The screen says at once what happened.'],
+  where: `Shop → ${title}`,
+  files: [`prototype/${id.toLowerCase()}.html`],
+  product: { state: 'none', tickets: [], where: '', note: '' },
+  ...more,
+});
+const DEMO_STORIES = {
+  commit: '4c81d0e'.padEnd(40, '0'),
+  createdAt: '2026-12-21T09:00:00Z',
+  model: 'invented',
+  start: {
+    steps: [
+      { text: 'Install what it needs. Once is enough.', command: 'npm install --prefix prototype' },
+      { text: 'Start it.', command: 'npm start --prefix prototype' },
+      { text: 'Sign in as “Ada, shopkeeper”, the invented name on the first screen.', command: null },
+    ],
+    port: 4400,
+    note: '',
+  },
+  epics: [
+    { name: 'Ordering', about: 'From a full cart to a paid order.', stories: [
+      protoStory('P1', 'Put a product in the cart', 'Cart'),
+      protoStory('P2', 'Pay for the cart', 'Checkout'),
+      protoStory('P3', 'See the orders you placed', 'Checkout', { product: { state: 'part', tickets: [], where: '', note: 'The list shows no date and no total.' } }),
+      protoStory('P4', 'Search in your orders', 'Checkout'),
+      protoStory('P5', 'Get a mail about a new order', 'Mail'),
+    ] },
+    { name: 'Gift wrapping', about: 'Ordering something as a gift.', stories: [
+      protoStory('P6', 'Wrap one thing as a gift', 'Checkout'),
+      protoStory('P7', 'Write a text for the card', 'Checkout'),
+      protoStory('P8', 'Send a gift to someone else', 'Checkout'),
+      protoStory('P9', 'Keep the price off the packing slip', 'Checkout'),
+      protoStory('P13', 'Pay for wrapping with points', 'Checkout', { gone: true }),
+    ] },
+    { name: 'Catalogue', about: 'What the shop sells.', stories: [
+      protoStory('P10', 'Browse the products', 'Catalogue', { product: { state: 'all', tickets: [], where: 'The page Products', note: '' } }),
+      protoStory('P11', 'Filter the products', 'Catalogue'),
+      protoStory('P12', 'See that a product is sold out', 'Catalogue'),
+    ] },
+  ],
+  shared: [],
+  quiet: [],
+  note: 'The mail to the customer: the prototype shows it, and doesn’t send it.',
+};
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/demo-shop', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -536,6 +598,21 @@ function brokenProject() {
   };
 }
 
+/** What the tester saw of the library: its repository is not private, so Input holds only this. */
+const libraryTests = () => ({
+  next: 2,
+  problems: [],
+  reports: [{
+    n: 1, brief: null, asked: 'Lend a book and take it back.', createdAt: new Date(Date.now() - 4 * 3600e3).toISOString(), commit: 'e'.repeat(40), model: 'Sonnet', browser: 'Chrome',
+    summary: 'Lending a book works. A book that came back still counts as lent.', note: 'Printing was not tried.', runs: [{ command: 'npm test', passed: 41, failed: 0 }], checked: ['A neighbour can borrow a book.'],
+    findings: [{
+      kind: 'bug', sure: true, status: 'open', title: 'A returned book stays lent', plain: 'After a book is brought back, the list still says it is away.', why: 'Nobody can borrow it again.',
+      source: 'The brief: a book that is back can be borrowed.', steps: ['Start the library with the invented data.', 'Lend a book and take it back.', 'Open the list of books.'],
+      expected: 'The book is free.', seen: 'It still says lent.', seenTwice: true, width: 1280, evidence: { test: 'a returned book is free: failed' },
+    }],
+  }],
+});
+
 /**
  * A fourth invented project, new: it has no tickets yet, so its Home shows the steps. GitHub does not give its map.
  * One brief is approved and has a note; in the other the user answered the question and approved, and the lead has not handled that yet.
@@ -548,6 +625,7 @@ function libraryProject() {
     github: () => ({ readme: null, map: null, mapUnread: 'Couldn’t read docs/map.md on GitHub: gh: Forbidden (HTTP 403)', docs: [], isPrivate: false, external: {}, releases: null, issues: [], prs: [] }),
     local: () => ({
       ...nothingLocal(),
+      tests: libraryTests(),
       briefs: [
         brief('library', 'Library', 'approved', '## Why\n\nNeighbours lend each other books.\n\n## What it is\n\n- A list of books to borrow.\n', [{ name: 'lending.txt', size: 40, updatedAt: hours(6) }]),
         brief('loans', 'Loans', 'draft', `## What it is\n\n- A loan lasts three weeks.\n\n## Open questions\n\n- ${WHO} Advies: anyone, when nobody waits.`),
@@ -591,7 +669,14 @@ function plannerProject() {
   };
 }
 
+/** At the start one point has its ticket and one is with the lead (AB-72). */
+const demoPoints = () => [
+  { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
+  { report: 1, title: 'The return button stays after sending', kind: 'bug', status: 'asked', at: hours(1) },
+];
+
 export function demoProject() {
+  const droppedPoints = new Map([[SHOP.id, demoPoints()]]);
   const started = Date.now();
   const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
   const quiet = quietProject();
@@ -606,7 +691,7 @@ export function demoProject() {
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, stars, at }
   const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
-  const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS } };
+  const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
   // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, and then one fails.
@@ -667,7 +752,36 @@ export function demoProject() {
   };
   // AGENT_BOARD_DEMO_STILL=1 keeps every card where it is, for the tests through the screens.
   const moved = () => process.env.AGENT_BOARD_DEMO_STILL !== '1' && Math.floor((Date.now() - started) / 20_000) % 2 === 1;
-  return {
+  /** The sessions of a project as `teamSessionsOf` in src/local.mjs gives them. */
+  const demoTeam = (id, pause) => {
+    const minutes = (n) => Date.now() - n * 60e3;
+    const agent = (s, over = {}) => ({ id: s.id, title: s.title, link: s.link, isArchived: false, lastActivityAt: s.lastActivityAt, chat: false, startedSessions: false, turnOpenAt: null, writtenAt: null, lastTurn: 'completed', waiting: false, ...over });
+    // In a turn that takes long already: only its transcript was written a short while ago.
+    const works = (n) => ({ turnOpenAt: minutes(40), writtenAt: minutes(n), lastActivityAt: minutes(40), lastTurn: null });
+    const at = pause.paused ? pause.stands?.at?.map((s) => s.id) ?? [] : null;
+    const ifAtWork = (s, n) => (!at || at.includes(s.id) ? works(n) : {});
+    if (id === SHOP.id) {
+      const over = {
+        local_demo2: (s) => ifAtWork(s, 4), local_demo5: (s) => ifAtWork(s, 2), local_review430: (s) => ifAtWork(s, 0),
+        local_demo18: () => ({ lastActivityAt: minutes(50) }), 'local_design-gift': () => ({ lastActivityAt: minutes(125), lastTurn: null }),
+      };
+      const footer = session('footer', 'Try a new footer');
+      return [
+        // The chat that waits on Home is the lead's.
+        ...demo.chats().map((c, i) => agent(c, { chat: true, startedSessions: i === 0, waiting: true, lastTurn: 'blocked' })),
+        ...demo.sessions().map((s) => agent(s, over[s.id]?.(s))),
+        agent(footer, { chat: true, ...ifAtWork(footer, 3) }),
+      ];
+    }
+    const old = (name, title, hoursAgo) => agent(session(name, title), { lastActivityAt: minutes(hoursAgo * 60) });
+    if (id === quiet.project.id) {
+      const [plants, seeds] = [session('plants', 'GH-1 · Water the plants'), session('seeds', 'GH-2 · Count the seeds')];
+      return [agent(plants, ifAtWork(plants, 1)), agent(seeds, at ? ifAtWork(seeds, 1) : {})];
+    }
+    if (id === library.project.id) return [old('plan-library', sessionTitle('plan', 'Library'), 3)];
+    return id === planner.project.id ? [old('map-planner', sessionTitle('map', 'Week Planner'), 26)] : [];
+  };
+  const demo = {
     project: SHOP,
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
@@ -682,7 +796,9 @@ export function demoProject() {
     // auto-fix on, and at the shop and Greenhouse someone is at work.
     paused: [planner.project.id],
     switchedOn: { [quiet.project.id]: 'fix' },
-    atWork: (id, pause) => (pause.paused ? (pause.stands.at?.length ?? 0) : { [SHOP.id]: 3, [quiet.project.id]: 1 }[id] ?? 0),
+    // The sessions for the tab Team (AB-123): agents in all three states, one without a role and one without work. In Library
+    // and Week Planner nobody is at work. On pause only those are at work whom the line under the tabs names.
+    teamSessions: (id, pause) => demoTeam(id, pause),
     // Pause and play (AB-237): invented agents that finish one after the other, 20 and 40 seconds after Pause, at the shop
     // and Greenhouse; at the other projects nobody is at work. After Play (AB-267) the line is on its way for 20 seconds,
     // then says the lead is busy where agents work, until 40 seconds, then what to paste. The demo plays the lead 70 seconds
@@ -695,13 +811,20 @@ export function demoProject() {
         return { ...pause, playWaits: waits, ...(waits && { playStage: playStage(pause.changedAt, { found: true, inTurn: lead }, Date.now(), 20_000) }), notes: [], unread: [] };
       }
       const still = process.env.AGENT_BOARD_DEMO_STILL === '1';
-      const agents = id === SHOP.id ? ['DEMO-2: Sign-in page', 'DEMO-5: Search in orders'] : id === quiet.project.id ? ['PLANT-1: Water the seedlings', 'Review of PR #7'] : [];
-      const at = agents.map((title, i) => ({ id: `local_pause${i}`, title, link: `claude://claude.ai/epitaxy/local_pause${i}` })).filter((_, i) => still || Date.now() - Date.parse(pause.since) < 20_000 * (i + 1));
+      const agents = id === SHOP.id ? [['demo2', 'DEMO-2 · Sign-in page'], ['demo5', 'DEMO-5: Search in orders']] : id === quiet.project.id ? [['plants', 'GH-1 · Water the plants'], ['seeds', 'GH-2 · Count the seeds']] : [];
+      const at = agents.map(([name, title]) => ({ id: `local_${name}`, title, link: `claude://claude.ai/epitaxy/local_${name}` })).filter((_, i) => still || Date.now() - Date.parse(pause.since) < 20_000 * (i + 1));
       return { ...pause, stands: at.length ? { kind: 'work', at } : { kind: 'still' }, notes: [], unread: [] };
     },
+    prototype: (id) => (id === SHOP.id ? demoPrototype() : null),
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     // The other projects of the demo have no report.
-    tests: () => ({ next: 3, reports: testReports(), problems: [] }),
+    tests: () => ({ next: 4, reports: testReports(shop().tested).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), problems: [] }),
+    // What was done with a point from a test, per project: in memory, gone after a restart.
+    testPoints: (id) => droppedPoints.get(id) ?? [],
+    savePoint: (id, record) => droppedPoints.set(id, [...(droppedPoints.get(id) ?? []), record]),
+    // Which ticket was made for a point, and what GitHub would say about two commits.
+    links: () => ticketsOfPoints(droppedPoints.get(SHOP.id)),
+    compare: (from, to) => shop().compare(from, to),
     testShot: (id, n, name) => (id === SHOP.id && n === 2 && name === 'day-picker.png' ? demoShot() : null),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
     briefFile: (id, slug, name) => (id === library.project.id ? library.file(slug, name) : null),
@@ -717,8 +840,13 @@ export function demoProject() {
       const { [point]: _, ...rest } = setupAnswers[id] ?? {};
       setupAnswers[id] = answer ? { ...rest, [point]: { answer } } : rest;
     },
-    // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
-    waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),
+    // Three pull requests the lead advises to merge later, as `node team.mjs wait` writes it: after another one, after a step
+    // of the user and after a ticket that has no pull request yet.
+    waits: () => ({
+      424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() },
+      445: { pr: 445, step: true, reason: 'First build the new version of the app.', at: new Date(started - 24 * 3600e3).toISOString() },
+      446: { pr: 446, issue: 193, ticket: 'DEMO-193', reason: 'The monthly letter has to be there first.', at: new Date(started - 24 * 3600e3).toISOString() },
+    }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
@@ -776,22 +904,22 @@ export function demoProject() {
       isPrivate: true,
       external: {},
       issues: [
-        issue(1, 'DEMO-1 · Project skeleton', { ...CLOSED, body: '**Sensitive:** yes, the first sign-in and its secrets' }),
+        issue(1, 'DEMO-1 · Project skeleton', { ...CLOSED, body: '**Prototype:** P1\n**Sensitive:** yes, the first sign-in and its secrets' }),
         issue(2, 'DEMO-2 · Sign-in page', { body: '**Depends on:** #1\n**Part:** Accounts\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
-        issue(3, 'DEMO-3 · Order overview', { body: '**Depends on:** #1\n**Part:** Checkout, Cart\n**Sensitive:** yes, shows other people’s orders' }),
+        issue(3, 'DEMO-3 · Order overview', { body: '**Prototype:** P3, P4\n**Depends on:** #1\n**Part:** Checkout, Cart\n**Sensitive:** yes, shows other people’s orders' }),
         issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3\n**Part:** Whole product' }),
         issue(5, 'DEMO-5 · Search in orders', { body: '**Depends on:** #1' }),
         issue(6, 'DEMO-6 · Email notifications', { labels: ['brief'], body: 'What it is: one email per new order.\n\nWhat it is not: a template editor.' }),
         issue(11, 'DEMO-11 · Product photos', { body: '## Done when\n\n- [ ] A product shows its photos.' }),
         issue(12, 'DEMO-12 · Gift cards', { body: '**Depends on:** #3, #5\n**Part:** Chekout\n\n## Done when\n\n- [ ] A customer can buy a gift card.' }),
-        issue(50, 'DEMO-13 · Order receipts', { ...CLOSED, body: 'Closed by hand, before its pull request was merged.' }), // issue closed, pull request still open
+        issue(50, 'DEMO-13 · Order receipts', { ...CLOSED, body: '**Prototype:** P6, P7\nClosed by hand, before its pull request was merged.' }), // issue closed, pull request still open
         issue(7, 'DEMO-7 · Audit log', { body: '**Depends on:** #2, #3' }),
         // Two small tickets built together: one pull request closes both.
         issue(23, 'DEMO-14 · Sort the orders by date', { body: '**Depends on:** #1\n**Sensitive:** no\n\n## Done when\n\n- [ ] The newest order is at the top.' }),
         issue(24, 'DEMO-15 · Show the order date', { body: '**Depends on:** #23\n**Sensitive:** no\n\n## Done when\n\n- [ ] Every order shows its date.' }),
         // A bundle that is only planned (the plan says so), and one a coder is building now.
         issue(71, 'DEMO-16 · Sort the products by name', { body: '**Sensitive:** no\n**Part:** Catalogue' }),
-        issue(72, 'DEMO-17 · Filter the products', { body: '**Sensitive:** no\n**Part:** Catalogue, Cart, Checkout, Mail' }),
+        issue(72, 'DEMO-17 · Filter the products', { body: '**Prototype:** P8, P11\n**Sensitive:** no\n**Part:** Catalogue, Cart, Checkout, Mail' }),
         issue(73, 'DEMO-18 · Keep the stock per product', { body: '**Sensitive:** no' }),
         issue(74, 'DEMO-19 · Say when a product is sold out', { body: '**Sensitive:** no\n**Large:** yes, it touches 23 files of code' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**Part:** Checkout\n**Page:** Checkout\n\n**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),
@@ -817,6 +945,9 @@ export function demoProject() {
         // Sensitive, and only the reviewer has reported: it waits in Pre-review for the security report (D59b).
         issue(53, 'DEMO-53 · Change your email address', { body: '**Sensitive:** yes, sign-in and customer data\n**Large:** yes, it touches 17 files of code\n**Part:** Accounts\n\n## Done when\n\n- [ ] A customer can change their email address.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
+        // Finished, and better merged later for something that is no pull request (AB-279).
+        issue(82, 'DEMO-82 · Delivery notes in the app', { body: '**Sensitive:** no' }),
+        issue(88, 'DEMO-88 · Mail the monthly figures', { body: '**Sensitive:** no' }),
         ...autoIssues(),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
         // Finished some days ago, so Done has tickets to fold under "older".
@@ -846,6 +977,8 @@ export function demoProject() {
         pull(433, 'DEMO-53 · Change your email address', { closes: [53], branch: 'feature/demo-53-email', headSha: sha('e') }),
         pull(428, 'DEMO-14, DEMO-15 · Orders by date', { closes: [23, 24], branch: 'feature/demo-14-demo-15-order-dates', headSha: sha('8') }),
         ...autoPulls(),
+        pull(445, 'DEMO-82 · Delivery notes in the app', { closes: [82], branch: 'feature/demo-82-delivery-notes', headSha: sha('4') }),
+        pull(446, 'DEMO-88 · Mail the monthly figures', { closes: [88], branch: 'feature/demo-88-figures', headSha: sha('5') }),
         rewordedPull(),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
@@ -904,7 +1037,7 @@ export function demoProject() {
       return { ...made, ...c, ...(answer ? { answer } : {}) };
     })),
     sessions: () => [
-      session('demo2', 'DEMO-2: Sign-in page', { branch: 'feature/demo-2-sign-in' }),
+      session('demo2', 'DEMO-2 · Sign-in page', { branch: 'feature/demo-2-sign-in' }),
       session('review11', 'Review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       session('security11', 'Security review of PR #429', { branch: 'feature/demo-2-sign-in', model: 'claude-opus-5-5', effort: 'high' }),
       ...[430, 431, 432].map((n) => session(`review${n}`, `Review of PR #${n}`, { model: 'claude-opus-5-5', effort: 'high' })),
@@ -1010,6 +1143,8 @@ export function demoProject() {
       },
       433: { pr: 433, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now change the email address they sign in with.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The change works as the ticket says.', summary: 'Demo report. The address changes after a confirmation.', checked: ['The diff against the ticket'], findings: [] },
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
+      445: { pr: 445, headSha: sha('4'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The notes show in the app.', checked: ['The diff against the ticket'], findings: [] },
+      446: { pr: 446, headSha: sha('5'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The figures are mailed on the first.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
       ...autoReports(),
       [REWORDED.pr]: reworded('resolved', hours(0.4)),
@@ -1020,4 +1155,5 @@ export function demoProject() {
       },
     }),
   };
+  return demo;
 }
