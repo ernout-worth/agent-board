@@ -5,9 +5,9 @@ import { clock } from './github.mjs';
 import { CODE, markOf } from './version.mjs';
 
 /** How long one look may take. Each call of `gh` has a minute, and a first reading of a large repository takes several. */
-export const LONGEST_LOOK = 5 * 60_000;
-/** How often `watch` looks whether its code changed on disk. */
-export const CODE_EVERY = 60_000;
+export const LONGEST_LOOK = Number(process.env.AGENT_BOARD_LOOK_MS) || 5 * 60_000;
+/** How often `watch` looks whether its code changed on disk. Shorter times are only for the tests. */
+export const CODE_EVERY = Number(process.env.AGENT_BOARD_CODE_MS) || 60_000;
 
 /** The look that did not end. Its message is the line `watch` ends with. */
 export class StuckLook extends Error {}

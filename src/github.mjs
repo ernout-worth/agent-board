@@ -43,7 +43,7 @@ function limitError(until) {
 /** When the used up limit starts again. Asking this costs nothing of it. */
 async function resetTime(env) {
   try {
-    const { stdout } = await run('gh', ['api', 'rate_limit'], { env, timeout: 20_000, windowsHide: true });
+    const { stdout } = await run('gh', ['api', 'rate_limit'], { env, timeout: 20_000, ...HARD });
     const spent = Object.values(JSON.parse(stdout).resources).filter((r) => r.remaining === 0);
     // None is at zero: GitHub's limit on many questions in a short time, which passes in about a minute.
     return spent.length ? Math.max(...spent.map((r) => r.reset * 1000)) : Date.now() + 60_000;
@@ -54,6 +54,8 @@ async function resetTime(env) {
 
 /** How long one call may take. A shorter time is only for the tests. */
 const GH_MS = Number(process.env.AGENT_BOARD_GH_MS) || 60_000;
+/** A `gh` that runs out of time is killed outright: one that ignores a polite signal would be waited for (AB-305). */
+const HARD = { killSignal: 'SIGKILL', windowsHide: true };
 
 /** Uses the project's own account, whichever one is active in the GitHub CLI. */
 const tokens = new Map();
@@ -61,8 +63,11 @@ async function gh(args, account) {
   const env = { ...process.env };
   if (account) {
     if (!tokens.has(account)) {
-      const { stdout } = await run('gh', ['auth', 'token', '--user', account], { windowsHide: true }).catch(() => {
-        throw new Error(`The GitHub CLI is not signed in as ${account}. Run: gh auth login`);
+      const { stdout } = await run('gh', ['auth', 'token', '--user', account], { timeout: GH_MS, ...HARD }).catch((e) => {
+        if (!e.killed) throw new Error(`The GitHub CLI is not signed in as ${account}. Run: gh auth login`);
+        // With `stderr` it counts as trouble with GitHub, like any other call of `gh` that fails.
+        const why = `\`gh\` did not give the token of ${account} in time.`;
+        throw Object.assign(new Error(why), { stderr: why });
       });
       tokens.set(account, stdout.trim());
     }
@@ -72,7 +77,7 @@ async function gh(args, account) {
   const until = limitUntil(account);
   if (until) throw limitError(until);
   try {
-    return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: GH_MS, windowsHide: true })).stdout;
+    return (await run('gh', args, { env, maxBuffer: 64 << 20, timeout: GH_MS, ...HARD })).stdout;
   } catch (e) {
     // Only what gh itself says: an answer on stdout holds the words of issues.
     if (!/API rate limit|secondary rate limit|rate limit (already )?exceeded/i.test(e.stderr ?? '')) throw e;
@@ -85,7 +90,7 @@ async function gh(args, account) {
 /** The accounts the GitHub CLI is signed in with: [{ login, active }]. */
 export async function readAccounts() {
   try {
-    const { stdout } = await run('gh', ['auth', 'status', '--json', 'hosts'], { windowsHide: true, timeout: 20_000 });
+    const { stdout } = await run('gh', ['auth', 'status', '--json', 'hosts'], { timeout: 20_000, ...HARD });
     return (JSON.parse(stdout).hosts['github.com'] ?? []).filter((a) => a.state === 'success').map(({ login, active }) => ({ login, active }));
   } catch {
     return [];

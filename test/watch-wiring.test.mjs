@@ -1,0 +1,82 @@
+// What `watch` itself does so that no request stays with it (AB-305). team.mjs runs on a copy of the board, with a stand-in
+// for GitHub; everything here is invented.
+import assert from 'node:assert/strict';
+import { appendFile, chmod, cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { fakeGitHub, issue, pull } from './fake-gh.mjs';
+import './no-github.mjs';
+import { runWatch } from './ports.mjs';
+import { removeTempDir } from './temp-dir.mjs';
+
+const here = fileURLToPath(new URL('..', import.meta.url));
+const HEAD = '5'.repeat(40);
+
+/** A board of one project. `fix` is a request for a fix that lies on this computer. */
+async function world(t, { fix = true, account } = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'watch-wiring-'));
+  const fake = await fakeGitHub({ issues: [issue(1)], prs: [pull(5, { headRefOid: HEAD, closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } })] });
+  t.after(async () => {
+    await removeTempDir(dir);
+    await removeTempDir(fake.bin);
+  });
+  for (const f of ['team', 'team.mjs', 'server.mjs', 'src', 'public']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
+  await writeFile(join(dir, 'package.json'), '{"type":"module"}');
+  await mkdir(join(dir, 'sessions'));
+  await mkdir(join(dir, 'data', 'p', 'fixes'), { recursive: true });
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ port: 1, refreshSeconds: 60, projects: [{ id: 'p', name: 'Invented', code: 'P1AB', repo: 'o/r', account, dir: join(dir, 'code') }] }));
+  if (fix) await writeFile(join(dir, 'data', 'p', 'fixes', '5.json'), JSON.stringify({ kind: 'reviewed', pr: 5, headSha: HEAD, requestedAt: '2026-06-02T10:00:00Z', status: 'new', note: '', findings: [] }));
+  const env = { ...process.env, PATH: fake.path, AGENT_BOARD_SESSIONS: join(dir, 'sessions') };
+  // `timeout` ends a `watch` that goes on waiting.
+  const watch = (more = {}, timeout = 30_000) => runWatch(['p'], { cwd: dir, env: { ...env, ...more }, timeout }).then(({ stdout, stderr }) => ({ code: 0, out: stdout, err: stderr }), (e) => ({ code: e.code, out: e.stdout, err: e.stderr }));
+  /** A `gh` of the test's own, before the stand-in: `script` is run by the shell. */
+  const gh = async (script) => {
+    await mkdir(join(dir, 'bin'), { recursive: true });
+    await writeFile(join(dir, 'bin', 'gh'), `#!/bin/sh\n${script}\n`);
+    await chmod(join(dir, 'bin', 'gh'), 0o755);
+    env.PATH = `${join(dir, 'bin')}${delimiter}${fake.path}`;
+  };
+  return { dir, fake, watch, gh };
+}
+
+const shell = { skip: process.platform === 'win32' && 'the stand-in is a shell script' };
+
+test('code that changed on disk ends `watch` with a line, and unchanged code does not', async (t) => {
+  const w = await world(t, { fix: false });
+  const quiet = await w.watch({ AGENT_BOARD_CODE_MS: '100' }, 4000);
+  assert.doesNotMatch(quiet.err, /code of the board changed/);
+  const running = w.watch({ AGENT_BOARD_CODE_MS: '100' });
+  await new Promise((r) => setTimeout(r, 3000));
+  await appendFile(join(w.dir, 'team.mjs'), '\n// invented change\n');
+  const ended = await running;
+  assert.deepEqual([ended.code, ended.out], [0, '']);
+  assert.match(ended.err, /^watch: the code of the board changed on disk.*start it again\.$/m);
+});
+
+test('a look that never ends is named with its reader, and `watch` ends', shell, async (t) => {
+  const w = await world(t);
+  await w.gh('exec sleep 8');
+  const ended = await w.watch({ AGENT_BOARD_LOOK_MS: '2000' });
+  assert.equal(ended.code, 1);
+  assert.match(ended.err, /^watch: the look at the fix requests of Invented has not ended .*start it again\.$/m);
+});
+
+test('a request that waits for GitHub is named once, and handed out when GitHub answers', async (t) => {
+  const w = await world(t);
+  await w.fake.set({ failing: 'graphql' });
+  const running = w.watch();
+  await new Promise((r) => setTimeout(r, 5000));
+  await w.fake.set({ failing: null });
+  const ended = await running;
+  assert.equal(JSON.parse(ended.out)[0].pr, 5, ended.err);
+  assert.equal(ended.err.match(/the fix for PR #5 waits since \d\d:\d\d, as GitHub can't be read\. It tries again at/g)?.length, 1, ended.err);
+});
+
+test('a `gh` that never gives the token of the account is ended, also when it ignores a polite signal', shell, async (t) => {
+  const w = await world(t, { account: 'invented' });
+  await w.gh('trap "" TERM; [ "$1" = auth ] && exec sleep 8; exit 1');
+  const ended = await w.watch({ AGENT_BOARD_GH_MS: '500' }, 5000);
+  assert.match(ended.err, /GitHub can't be read for Invented \(.*`gh` did not give the token of invented in time\.\)/);
+});
