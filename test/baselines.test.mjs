@@ -654,3 +654,26 @@ test('a new edition that was compared and dropped later does not make the old on
   assert.deepEqual(closed(whole(OLD, LIST('A list', 'edition 2025', 'Replaces: edition 2021.', 'No longer used since: 2026-05-05.', DAY, ITEM('A05', 'partly')))), ['replaced', 'dropped']);
   reports(whole(LIST('A list', 'edition 2025', 'Replaces: edition 2017.', DAY, ITEM('A05', 'partly'))), ['Replaces:', /This file has no A list, edition 2017/]);
 });
+
+test('a very long line or very many baselines never keep the board busy', async () => {
+  // Each at the largest size that the board reads. In a process of its own, so that a reader that hangs ends here too.
+  const code = `
+    import { parseBaselines } from ${JSON.stringify(new URL('../public/baselines.js', import.meta.url).href)};
+    const top = ['# T', '', '## [A](https://example.test/), version 0', ${JSON.stringify(DAY)}, '- A1 [N](https://example.test/x): gap', ''];
+    const fill = (part) => part.repeat(Math.ceil(200000 / part.length));
+    const gap = (line) => parseBaselines([...top, '## Gaps', line].join('\\n')).problems.length;
+    const newer = Array.from({ length: 2500 }, (_, i) => ['## [A](https://example.test/), version ' + (i + 1), 'Replaces: version ' + i + '.', '- A1 [N](https://example.test/x): partly', '']).flat();
+    const editions = parseBaselines([...top.slice(0, 2), ${JSON.stringify(DAY)}, ...top.slice(2, 3), ...top.slice(4), ...newer].join('\\n'));
+    console.log(JSON.stringify([gap('- ' + fill('Items: ')), gap('- x' + fill(' ') + 'y'), gap('- x Items: ' + fill('Q 1.1, ') + 'A1. Follow-up: no risk yet') > 1000, editions.problems.length, editions.lists.filter((l) => !l.closed).length]));`;
+  const { stdout } = await new Promise((done, fail) => execFile(process.execPath, ['--input-type=module', '-e', code], { timeout: 30_000, killSignal: 'SIGKILL' }, (e, out) => (e ? fail(e) : done({ stdout: out }))));
+  assert.deepEqual(JSON.parse(stdout), [2, 2, true, 0, 1]);
+});
+
+test('one that stands before two that replace each other, and a branch, end as well', () => {
+  const one = (n, of) => LIST('A list', `edition ${n}`, ...(of ? [`Replaces: edition ${of}.`] : []), DAY, ITEM('A05', 'partly'));
+  const circle = parseBaselines(whole(one(1, 2), one(2, 3), one(3, 2), one(4, 1)));
+  assert.deepEqual(circle.lists.map((l) => l.closed), ['replaced', 'replaced', null, null]);
+  assert.equal(circle.problems.filter((p) => /replace each other/.test(p.text)).length, 2);
+  const branch = parseBaselines(whole(one(1), one(2, 1), one(3, 1), one(4, 2)));
+  assert.deepEqual(said(branch).map((x) => x.replace(/^\d+: /, '')), ['"A list" is there twice. Write "Replaces: edition 2." under the heading of edition 3.', '"A list" is there twice. Write "Replaces: edition 3." under the heading of edition 4.']);
+});

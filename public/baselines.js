@@ -17,7 +17,15 @@ const CODE = '[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*';
 const isCode = (s) => new RegExp(`^${CODE}$`).test(s) && (/[A-Za-z]/.test(s) ? /\d/.test(s) || /^[A-Z]+(?:[.-][A-Z]+)+$/.test(s) : /^\d+(?:\.\d+)+$/.test(s));
 const ITEM = /^-\s+(\S+)\s+(?:\[([^\]]+)\]\((https?:\/\/[^()\s]+)\)|([^:]*[^:\s]))\s*:\s*(.*)$/;
 const OUTCOME = new RegExp(`^(${OUTCOMES.join('|')})(?:\\s*[.,:;]\\s*|\\s+[-–—]\\s+|$)(.*)$`, 'i');
-const GAP = /^-\s+(.*?)\s*\bItems:\s*(.*?)\.?\s*\bFollow-up:\s*(.*?)\.?$/;
+/** A line under "Gaps", taken apart: [what, items, follow-up], or null. By place and not with one pattern, which a very long line keeps busy for minutes. */
+function gapParts(line) {
+  const text = line.replace(/^-\s+/, '');
+  const items = text.search(/\bItems:/);
+  const follow = items < 0 ? -1 : text.slice(items).search(/\bFollow-up:/);
+  if (follow < 0) return null;
+  const bare = (part) => part.trim().replace(/\.$/, '');
+  return [text.slice(0, items).trim(), bare(text.slice(items + 'Items:'.length, items + follow)), bare(text.slice(items + follow + 'Follow-up:'.length))];
+}
 const OTHER_OUTCOME = new RegExp(`^(?:(?:and|or|but)\\s+)?(?:${SEEN.join('|')})\\b`, 'i');
 const OUTCOME_WORD = new RegExp(`\\b(?:${OUTCOMES.join('|')})\\b`, 'i');
 // A line that says something by itself, so it is never taken as the rest of the gap above it.
@@ -131,16 +139,17 @@ const calledBy = (l) => [l.name, ...(l.edition ? [`${l.name} ${l.edition}`, `${l
  */
 function askedBy(text, lists) {
   const parts = text.split(',').map((c) => c.trim()).filter(Boolean);
+  const known = lists.map((l) => ({ names: new Set(calledBy(l).map((n) => n.toLowerCase())), codes: Map.groupBy(l.items, (x) => x.code) }));
   const find = (said) => {
     const [, name, code] = /^(?:(.*\S)\s+)?(\S+)$/.exec(said);
-    const inLists = lists.filter((l) => name === undefined || calledBy(l).some((n) => same(n, name)));
-    return inLists.map((l) => l.items.filter((x) => x.code === code)).filter((found) => found.length);
+    return known.filter((l) => name === undefined || l.names.has(name.toLowerCase())).map((l) => l.codes.get(code)).filter(Boolean);
   };
+  // The name of a baseline can have a comma in it: then it runs over more than one part, and never over more than this.
+  const most = Math.min(20, Math.max(0, ...lists.map((l) => fullName(l).split(',').length - 1)));
   const out = [];
   for (let i = 0; i < parts.length; i++) {
     let [said, found, end] = [parts[i], find(parts[i]), i];
-    // The name of a baseline can have a comma in it.
-    for (let j = i + 1; !found.length && j < parts.length; j++) {
+    for (let j = i + 1; !found.length && j <= i + most && j < parts.length; j++) {
       const longer = parts.slice(i, j + 1).join(', ');
       const more = find(longer);
       if (more.length) [said, found, end] = [longer, more, j];
@@ -160,12 +169,12 @@ function settle(lists, wrong) {
     else wrong(line, `This file has no ${name ?? l.name}, ${label} ${edition}, that this one can replace.`);
   }
   // Two that replace each other would both stop counting.
-  const inCircle = (l) => {
-    const passed = new Set();
-    for (let x = l.older; x && !passed.has(x); x = x.older) passed.add(x);
-    return passed.has(l);
-  };
-  for (const l of lists.filter(inCircle)) l.circle = true;
+  const walked = new Map(); // each one, and from where it was reached
+  for (const l of lists) {
+    let x = l;
+    for (; x && !walked.has(x); x = x.older) walked.set(x, l);
+    if (x && walked.get(x) === l) for (; !x.circle; x = x.older) x.circle = true;
+  }
   for (const l of lists.filter((x) => x.circle)) {
     wrong(l.replaces.line, `${fullName(l)} and the one it replaces replace each other.`);
     l.older = null;
@@ -173,12 +182,24 @@ function settle(lists, wrong) {
   // Only one that is clearly compared takes the place of another: with a contradiction the old one keeps counting.
   const takes = (l) => l.compared && !l.notYet && l.reason === null;
   for (const l of lists.filter(takes)) {
-    for (let x = l.older; x; x = x.older) x.closed = 'replaced';
+    for (let x = l.older; x && !x.closed; x = x.older) x.closed = 'replaced';
   }
   for (const l of lists.filter((x) => x.dropped)) l.closed = 'dropped';
   lists.forEach((l, i) => { if (l.older && (l.older.newer === null || takes(l))) l.older.newer = i; });
 
-  const comesAfter = (newer, old) => newer.older === old || Boolean(newer.older && comesAfter(newer.older, old));
+  // Numbered from old to new, so that all that come after one have a number between its first and its last.
+  const next = Map.groupBy(lists.filter((l) => l.older), (l) => l.older);
+  const span = new Map();
+  const open = lists.filter((l) => !l.older);
+  for (let n = 0; open.length; n++) {
+    const l = open.at(-1);
+    if (span.has(l)) span.get(open.pop()).last = n;
+    else {
+      span.set(l, { first: n, last: Infinity });
+      open.push(...(next.get(l) ?? []));
+    }
+  }
+  const comesAfter = (newer, old) => span.get(newer).first > span.get(old).first && span.get(newer).first < span.get(old).last;
   lists.forEach((l, i) => {
     // Tied to each of them: two that both replace the same one would both count.
     const before = lists.slice(0, i).filter((x) => same(x.name, l.name) && !(x.circle && l.circle) && !comesAfter(x, l) && !comesAfter(l, x));
@@ -372,12 +393,12 @@ export function parseBaselines(text, { risks = null } = {}) {
   }
 
   for (const entry of written.filter((e) => e.gap)) {
-    const m = GAP.exec(entry.text);
-    if (!m || !m[1]) {
+    const parts = gapParts(entry.text);
+    if (!parts?.[0]) {
       wrong(entry.line, GAP_FORM);
       continue;
     }
-    const [, what, asked, follow] = m;
+    const [what, asked, follow] = parts;
     const nothing = /^no risk yet$/i.test(follow);
     const organisation = /^(?:the )?organi[sz]ation$/i.test(follow);
     const found = references(nothing || organisation ? '' : follow);
