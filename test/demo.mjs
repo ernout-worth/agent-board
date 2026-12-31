@@ -884,6 +884,14 @@ export function demoProject() {
     quiet,
     // The projects of the demo besides the shop: the one where nothing waits, the one that cannot be read, the new one and the one whose map names no modules.
     other: (id) => [quiet, broken, library, planner, lantern].find((p) => p.project.id === id),
+    // The demo has no folders of reviewers, so it says here which reports the board took itself (D77): those of a session that is still there.
+    // The reviewer of 435 is not: with auto-merge on that one says so.
+    prove: (cards) => {
+      for (const card of cards) {
+        if (card.report && card.reviewers?.length) card.reportProof = {};
+        if (card.securityReport && card.securitySessions?.length) card.securityProof = {};
+      }
+    },
     // The review rounds the board keeps on disk; only the project with many finished tickets has some.
     rounds: (id) => (id === lantern.project.id ? lantern.rounds() : {}),
     // The demo shop first, then the others.

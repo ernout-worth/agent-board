@@ -256,6 +256,7 @@ test('with the sessions not read yet nothing is merged, sent back or taken in', 
   const b = await running(t, {
     start: ready(5, 6, 7),
     auto: { fix: true, merge: true },
+    reviewers: [5, 6],
     files: { 'reviews/6.json': report(6, { findings: [finding('important', 'now')] }), 'rev/data/p/reviews/7.json': report(7, { summary: 'Newer.', createdAt: '2026-06-01T11:00:00Z' }) },
     prepare: async (dir) => (slow = await pipe(join(dir, 'sessions', 'local_slow.json'))),
   });
