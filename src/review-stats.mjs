@@ -9,6 +9,10 @@ export const COMES_BACK = 2;
 export const NO_KIND = 'none';
 
 const emptyCount = () => ({ points: 0, prs: 0 });
+/** The findings of a report, also of one that is missing: then none. */
+export const findingsOf = (report) => (Array.isArray(report?.findings) ? report.findings : []);
+/** The kind of a finding, or `NO_KIND`. */
+export const kindOf = (finding) => (KIND_KEYS.includes(finding?.kind) ? finding.kind : NO_KIND);
 
 /**
  * `reports` and `security` are `{ [pr number]: report }`, as `readReports` gives them.
@@ -21,7 +25,7 @@ const emptyCount = () => ({ points: 0, prs: 0 });
  *  - `reports`, `points`: how many reports and findings the last `WINDOW` pull requests have together.
  */
 export function reviewStats({ reports = {}, security = {} } = {}) {
-  const findings = (r) => (Array.isArray(r?.findings) ? r.findings : []);
+  const findings = findingsOf;
   const numbers = [...new Set([...Object.keys(reports), ...Object.keys(security)])].map(Number).filter(Number.isInteger).sort((a, b) => b - a);
   const prs = numbers.map((pr) => {
     const [a, b] = [reports[pr], security[pr]];
@@ -31,7 +35,6 @@ export function reviewStats({ reports = {}, security = {} } = {}) {
   });
 
   const counts = new Map(); // kind -> { last, before }
-  const kindOf = (f) => (KIND_KEYS.includes(f?.kind) ? f.kind : NO_KIND);
   numbers.slice(0, WINDOW * 2).forEach((pr, i) => {
     const slot = i < WINDOW ? 'last' : 'before';
     const seen = new Set();
