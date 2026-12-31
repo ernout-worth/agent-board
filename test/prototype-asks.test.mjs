@@ -150,6 +150,30 @@ test('the brief is approved, has every story and line, and each non-negotiable o
   assert.ok(message.includes('No secrets.'));
 });
 
+test('a version that could be chosen from also gets its brief', async () => {
+  // A file under "quiet" and "shared" at once: `check-prototype` says so, the form is right all the same.
+  const root = await board({ ...usual(), shared: ['prototype/x.js'], quiet: ['prototype/x.js'] });
+  const { n } = await choose(root, ['P1']);
+  assert.equal((await writeBrief(root, project, n)).written, true);
+});
+
+test('a non-negotiable with a list under it stays one, also when two briefs have it', async () => {
+  const root = await board();
+  const rule = 'Never:\n  - real data of a customer\n  - a password';
+  await addBrief(root, 'one', 'approved', [rule, 'Keep:\n  - a password', 'A long rule\n  on two lines.']);
+  await addBrief(root, 'two', 'approved', [rule, 'A long rule on two lines.']);
+  const { n } = await choose(root, ['P1']);
+  await writeBrief(root, project, n);
+  assert.equal(readBrief(parseBrief(await brief(root, n), 'x').body).must, `- ${rule}\n- Keep:\n  - a password\n- A long rule\n  on two lines.`);
+});
+
+test('a choice file with its ending in capitals keeps its number', async () => {
+  const root = await board();
+  await mkdir(asksDir(root, 'demo'), { recursive: true });
+  await writeFile(join(asksDir(root, 'demo'), '1.JSON'), '{}');
+  assert.equal((await choose(root, ['P1'])).n, 2);
+});
+
 test('a brief that is there stays as it is', async () => {
   const root = await board();
   const { n } = await choose(root, ['P1']);
