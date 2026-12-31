@@ -1,7 +1,7 @@
 // The block "Compared with the baselines" on Security: docs/security-baselines.md as the board read it, every baseline on a
 // row of its own (public/baseline-row.js) and then the gaps. The board only shows what the specialist compared: no score, and
 // never a word that all is fine. Text in, text out.
-import { baselineHtml, day, editionOf, foldOf, listed, many, markOf, out, outcomesHtml, plain, riskLink, ticketLink } from './baseline-row.js';
+import { baselineHtml, day, editionOf, foldOf, isUnclear, listed, many, markOf, out, outcomesHtml, plain, riskLink, ticketLink } from './baseline-row.js';
 import { parseBaselines } from './baselines.js';
 import { esc } from './markdown.js';
 import { markHtml } from './marks.js';
@@ -32,9 +32,11 @@ export function baselinesOf(d, risks) {
 function waitingText(b) {
   const waiting = b.used.filter((l) => l.state === 'not yet');
   const olderOf = (l) => b.used.find((x) => x.state === 'compared' && x.newer === b.model.lists.indexOf(l));
-  const newer = waiting.filter(olderOf).map((l) => `${esc([l.name, editionOf(l)].filter(Boolean).join(', '))} is not compared yet, so ${esc([olderOf(l).name, editionOf(olderOf(l))].filter(Boolean).join(', '))} still counts.`);
-  const rest = waiting.filter((l) => !olderOf(l)).map((l) => esc(l.name));
-  return [...newer, rest.length ? `${listed(rest)} ${rest.length === 1 ? 'is' : 'are'} not compared yet.` : ''].filter(Boolean).join(' ');
+  const newer = waiting.filter(olderOf).map((l) => `${esc([l.name, editionOf(l)].filter(Boolean).join(', '))} ${isUnclear(l) ? 'could not be read' : 'is not compared yet'}, so ${esc([olderOf(l).name, editionOf(olderOf(l))].filter(Boolean).join(', '))} still counts.`);
+  const others = waiting.filter((l) => !olderOf(l));
+  const rest = others.filter((l) => !isUnclear(l)).map((l) => esc(l.name));
+  const unclear = others.filter(isUnclear).map((l) => esc(l.name));
+  return [...newer, rest.length ? `${listed(rest)} ${rest.length === 1 ? 'is' : 'are'} not compared yet.` : '', unclear.length ? `${listed(unclear)} could not be read.` : ''].filter(Boolean).join(' ');
 }
 
 /** The box in the row of counts. It never says "0 gaps" about what was not read or not looked at, and what was not looked at stands as large as the gaps. */

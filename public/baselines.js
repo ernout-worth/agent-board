@@ -184,9 +184,10 @@ function settle(lists, wrong) {
  * `state` is 'compared', 'none' when the file says that the project uses no baseline, or 'not compared' when there is no file, no date or no
  * item that was looked at: an empty comparison never looks like one that found nothing.
  *
- * A list is a baseline: { line, name, url, label, edition, groups, items, state, reason, compared, by, closed, dropped, newer }. Its `state` is 'compared', 'not yet' or
+ * A list is a baseline: { line, name, url, label, edition, groups, items, state, reason, compared, by, closed, dropped, newer, unread }. Its `state` is 'compared', 'not yet' or
  * 'not used' (with the reason), `compared` its own date or that of the file, and `closed` why it does not count any more: 'replaced',
- * 'dropped' or null. `newer` is the place in `lists` of the one that takes its place, or will once it is compared. `groups` are [{ line, name }].
+ * 'dropped' or null. `newer` is the place in `lists` of the one that takes its place, or will once it is compared. `unread` is the number of lines in it that
+ * could be an item and were not understood. `groups` are [{ line, name }].
  *
  * An item: { line, code, name, url, list, group, outcome, note, risks, tickets, files, decisions, where, until, checked, term, named }. `outcome` is null when it is not known.
  * `list` is the place of its baseline in `lists`, `where` and `until` of what is arranged elsewhere, `checked` the day it was last looked at, null
@@ -249,7 +250,7 @@ export function parseBaselines(text, { risks = null } = {}) {
       list = null;
       if (inGaps) return;
       const m = HEADING.exec(h2[1]);
-      list = { line: n, name: m ? m[1] : h2[1], url: m?.[2] ?? null, label: m?.[3].toLowerCase() ?? null, edition: m?.[4] ?? null, reason: null, groups: [], items: [], dropped: null, closed: null, notYet: false, own: null, replaces: null, older: null, newer: null, said: new Set() };
+      list = { line: n, name: m ? m[1] : h2[1], url: m?.[2] ?? null, label: m?.[3].toLowerCase() ?? null, edition: m?.[4] ?? null, reason: null, groups: [], items: [], dropped: null, closed: null, notYet: false, own: null, replaces: null, older: null, newer: null, unread: 0, said: new Set() };
       if (!m) wrong(n, 'A list starts with "## [<name>](<link>), edition <year>" or "version <number>".');
       model.lists.push(list);
       return;
@@ -306,7 +307,10 @@ export function parseBaselines(text, { risks = null } = {}) {
       return;
     }
     if (aboutList(n, line)) return;
-    if (!line.startsWith('- ')) return wrong(n, ITEM_FORM);
+    if (!line.startsWith('- ')) {
+      list.unread++;
+      return wrong(n, ITEM_FORM);
+    }
     last = { line: n, text: line, list, group };
     written.push(last);
   });
@@ -314,6 +318,7 @@ export function parseBaselines(text, { risks = null } = {}) {
   for (const entry of written.filter((e) => !e.gap)) {
     const m = ITEM.exec(entry.text);
     if (!m || !isCode(m[1])) {
+      entry.list.unread++;
       wrong(entry.line, ITEM_FORM);
       continue;
     }
@@ -348,7 +353,6 @@ export function parseBaselines(text, { risks = null } = {}) {
       wrong(entry.line, `${code} is arranged elsewhere, but it does not say where. Write "arranged elsewhere. <where>. Until: <YYYY-MM-DD>."`);
     }
     if (entry.list.items.some((x) => x.code === code)) wrong(entry.line, `${code} is there twice.`);
-    checkRisks(entry.line, item.risks);
     entry.list.items.push(item);
   }
 
@@ -362,6 +366,8 @@ export function parseBaselines(text, { risks = null } = {}) {
     for (const g of l.groups) if (!written.some((e) => e.list === l && e.group === g.name)) wrong(g.line, `The group "${g.name}" has no items.`);
   }
   settle(model.lists, wrong);
+  // What does not count any more stays as it was, also when a risk it names is gone.
+  for (const l of model.lists.filter((x) => !x.closed)) for (const x of l.items) checkRisks(x.line, x.risks);
 
   for (const entry of written.filter((e) => e.gap)) {
     const m = GAP.exec(entry.text);
@@ -389,9 +395,9 @@ export function parseBaselines(text, { risks = null } = {}) {
       } else if (!items.length) wrong(entry.line, `"${said}" is not an item in this file.`);
       for (const x of unclear ?? items) x.named = true;
     }
-    checkRisks(entry.line, gap.risks);
     const about = asks.flatMap((a) => a.unclear ?? a.items);
     gap.counts = !about.length || asks.some((a) => !a.unclear && !a.items.length) || about.some((x) => !model.lists[x.list].closed);
+    if (gap.counts) checkRisks(entry.line, gap.risks);
     model.gaps.push(gap);
   }
 
@@ -434,7 +440,7 @@ export function baselineLines(model) {
   const gaps = model.gaps.filter((g) => g.counts);
   const organisation = gaps.filter((g) => g.organisation).length;
   const lines = model.lists.map((l) => {
-    const counts = countsOf(l.items).map((c) => `${c.n} ${c.outcome ?? 'not known'}`).join(', ');
+    const counts = countsOf(l.items).map((c) => `${c.n} ${c.outcome}`).join(', ');
     const stands = l.state === 'compared' ? `compared on ${l.compared}` : l.state === 'not used' ? 'not used' : 'not compared yet';
     const why = l.closed === 'replaced' ? 'Does not count: a newer one took its place.'
       : l.closed === 'dropped' ? `Does not count: no longer used since ${l.dropped}.`

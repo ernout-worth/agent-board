@@ -289,3 +289,29 @@ test('what the six outcomes mean is behind one click, with every mark', () => {
   assert.doesNotMatch(html, /<details[^>]* open/);
   assert.deepEqual([...html.matchAll(/<span class="tag (\w+)">/g)].map((m) => m[1]), ['open', 'partly', 'later', 'holds', 'elsewhere', 'apart']);
 });
+
+test('a line of a baseline that was not understood: it never says that nothing is open, nor that nobody compared it', () => {
+  const ONE = list('One', 'version 1.0', item('A1', 'covered. Risk 1'));
+  assert.match(words(draw(file(DAY, ONE))), /The specialist found nothing open/);
+  for (const line of ['- A2 gap', 'A2 is a gap']) {
+    const html = words(draw(file(DAY, list('One', 'version 1.0', line, '', item('A1', 'covered. Risk 1')))));
+    assert.doesNotMatch(html, /found nothing open/, line);
+    assert.match(html, /1 line of the comparison could not be read/, line);
+  }
+  // Another baseline is not touched by it.
+  assert.match(words(draw(file(DAY, ONE, list('Two', 'version 1.0', '- A2 gap')))), /found nothing open/);
+
+  const none = file(DAY, ONE, list('Two', 'version 1.0', '- A2 gap', '- A3 gap'));
+  assert.match(words(draw(none)), /Two version 1.0 Not known if it was compared 2 lines of this baseline could not be read, and nothing else is in it\./);
+  assert.doesNotMatch(words(draw(none)), /Nobody has laid|Not compared yet/);
+  assert.match(words(box(none)), /Two could not be read\./);
+  assert.doesNotMatch(words(box(none)), /not compared yet/);
+});
+
+test('an item without a readable outcome is no proof that nobody compared the baseline', () => {
+  const text = file(DAY, list('One', 'version 1.0', item('A1', 'covered. Risk 1')), list('Two', 'version 1.0', item('B1', 'whatever')));
+  assert.match(words(row(draw(text), 1)), /Not known if it was compared/);
+  const newer = file(DAY, list('One', 'version 1.0', item('A1', 'covered. Risk 1')), list('One', 'version 2.0', 'Replaces: version 1.0.', item('A1', 'whatever')));
+  assert.match(words(row(draw(newer))), /Newer: version 2.0, could not be read/);
+  assert.match(words(box(newer)), /One, version 2.0 could not be read, so One, version 1.0 still counts\./);
+});

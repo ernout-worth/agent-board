@@ -576,3 +576,9 @@ test('the role says how both kinds of items are decided and what may be copied, 
   const lead = /\n## The baselines\n([\s\S]*?)\n## /.exec(await read('team/roles/lead.md'))[1];
   assert.match(lead, /you put it in `data\/<project>\/sources\/` on this computer\. Never put it, or text of it, in a repository[\s\S]*as one list/);
 });
+
+test('a risk that is gone is a mistake only where a baseline counts', () => {
+  const text = (...more) => whole(LIST('A list', 'edition 2021', DAY, ...more, ITEM('A05', 'gap. Risk 7'), ITEM('A06', 'covered. Risk 7')), LIST('Other', 'version 1', DAY, ITEM('B01', 'partly')), GAPS('- Old. Items: A05. Follow-up: Risk 7'));
+  assert.deepEqual(parseBaselines(text('No longer used since: 2026-04-01.'), { risks: [1] }).problems, []);
+  assert.equal(parseBaselines(text(), { risks: [1] }).problems.filter((p) => p.text === 'Risk 7 is not in docs/security.md.').length, 3);
+});

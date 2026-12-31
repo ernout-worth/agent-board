@@ -142,22 +142,25 @@ function closedMark(b, l) {
   return markHtml('apart', `No longer used since ${day(l.dropped)}`);
 }
 
+/** Of a baseline without an outcome that was read: is there a line or an item that was not understood? Then the board can't say that nobody compared it. */
+export const isUnclear = (l) => l.unread > 0 || l.items.some((x) => x.outcome === null);
+
 /** A baseline that the specialist looked at, or has items of: the row, and behind it everything in it. */
 function compared(d, b, l, i, ui) {
   const id = `security:baseline-${i}`;
   const counts = countsOf(l.items);
   const looked = l.state === 'compared';
   const by = b.by ? '' : l.by ? ` by ${esc(plain(l.by))}` : '; the file does not say by whom';
-  const when = !looked ? markHtml('later', 'Not compared yet') : `<span>${l.compared ? `${l.closed ? 'Last compared' : 'Compared'} on ${esc(day(l.compared))}${by}` : 'The file does not say when it was compared'}</span>`;
+  const when = !looked ? markHtml('later', isUnclear(l) ? 'Not known if it was compared' : 'Not compared yet') : `<span>${l.compared ? `${l.closed ? 'Last compared' : 'Compared'} on ${esc(day(l.compared))}${by}` : 'The file does not say when it was compared'}</span>`;
   const since = l.closed ? 0 : changedSince(d.cards, l.compared).length;
   const same = l.closed ? 0 : changedThatDay(d.cards, l.compared).length;
   const newer = l.closed ? null : b.model.lists[l.newer];
   const foot = [
     when, since ? sinceMark(since, 'since') : '', same ? sinceMark(same, 'that day') : '',
-    newer?.state === 'not yet' && !newer.closed ? markHtml('later', `Newer: ${besides(l, newer)}, not compared yet`) : '', l.closed ? closedMark(b, l) : '',
+    newer?.state === 'not yet' && !newer.closed ? markHtml('later', `Newer: ${besides(l, newer)}, ${isUnclear(newer) ? 'could not be read' : 'not compared yet'}`) : '', l.closed ? closedMark(b, l) : '',
   ].filter(Boolean).join(' ');
   const elsewhere = l.items.filter((x) => x.outcome === 'arranged elsewhere').length;
-  const nothingOpen = !counts.some((c) => kindOf(c.outcome).open)
+  const nothingOpen = !counts.some((c) => kindOf(c.outcome).open) && !l.unread
     ? `<p><strong>The specialist found nothing open${l.compared ? ` on ${esc(day(l.compared))}` : ''}.</strong> That is not the same as safe: it says what was seen that day${elsewhere ? `, and ${many(elsewhere, 'item')} ${elsewhere === 1 ? 'is' : 'are'} arranged elsewhere, which the board did not see itself` : ''}.</p>` : '';
   const groups = l.groups.map((g, j) => ({ name: g.name, id: `${id}:g${j}`, items: l.items.filter((x) => x.group === g.name) })).filter((g) => g.items.length);
   const loose = l.items.filter((x) => x.group === null);
@@ -181,6 +184,7 @@ export function baselineHtml(d, b, l, i, ui) {
   const name = `<strong>${out(l.url, esc(l.name))}</strong> <span class="muted">${esc(editionOf(l))}</span>`;
   if (l.closed) return `<div class="b-empty"><p class="b-name">${name} ${closedMark(b, l)}</p><p>It was never compared.</p></div>`;
   if (l.state === 'not used') return `<div class="b-empty"><p class="b-name">${name} ${markHtml('later', 'Not used')}</p><p>${esc(plain(l.reason) || 'The file does not say why.')}</p></div>`;
+  if (isUnclear(l)) return `<div class="b-empty"><p class="b-name">${name} ${markHtml('later', 'Not known if it was compared')}</p><p>${many(l.unread, 'line')} of this baseline could not be read, and nothing else is in it.</p></div>`;
   const older = b.model.lists.find((x) => x.newer === i && !x.closed && x.state === 'compared');
   const said = older
     ? `This is the newer one. Until it is compared, ${esc(besides(l, older))} still counts at the top of this screen.`
