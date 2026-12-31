@@ -191,6 +191,15 @@ test('closing a ticket gives the address of the same plan, also after a reload a
   draw('#/shop/plans/1?plan=mails');
   escape();
   assert.equal(pushed.at(-1), '#/shop/plans?plan=mails');
+  // Nothing had the keyboard then: it goes to the row of the ticket in the table, not to the first link to it.
+  const row = document.getElementById('plan-row-1');
+  let focused = 0;
+  Object.assign(row, { matches: (selector) => selector === 'a[href="#/shop/plans/1?plan=mails"]', focus: () => (focused += 1) });
+  view.contains = (el) => el === row;
+  draw('#/shop/plans?plan=mails');
+  assert.equal(focused, 1);
+  view.contains = () => false;
+  draw('#/shop/plans/1?plan=mails');
   // A link in the panel to another ticket has no plan in its address: the one the panel was opened on still counts.
   draw('#/shop/plans/2');
   escape();

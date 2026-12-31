@@ -353,6 +353,7 @@ test('the project with many finished tickets shows the last 14 days, and Home ha
   assert.match(pages.lantern.plans, /id="pp-pick-delivery-choices".*5 of 6 done/s);
   assert.match(pages.lantern.plans, /id="pp-pick-shop-on-a-phone"/);
   // Home links to each plan of "Per plan" in place of its look-back (AB-336).
+  assert.match(pages.lantern.home, /<summary id="home-plan-order-mails">Plan: Order mails/);
   assert.match(pages.lantern.home, /href="#\/lantern\/plans\?plan=order-mails" data-want-spot="plan-name">Numbers and look-back</);
   // The server hands the times and the tokens to the numbers of the plans.
   assert.match(pages.lantern.plans, /Most on you: \d+ days of the.*Only here: 1.*[0-9.]+ M new\./s);

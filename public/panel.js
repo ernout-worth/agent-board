@@ -57,7 +57,8 @@ export function renderPanel(d, r) {
   if (card && (!panel.open || openedOn !== r.item)) forgetMerged();
   if (!panel.open) {
     under = { project: r.project, view: r.view, query: r.query, place: placeOf($('view')) };
-    openedBy = focusedId($('view'));
+    // With nothing on the keyboard, as after a reload, "Per plan" takes the row of the ticket, not the first link to it.
+    openedBy = focusedId($('view')) || (r.view === 'plans' ? `plan-row-${r.item}` : '');
     panel.showModal();
     openedOn = r.item;
   }
