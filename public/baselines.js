@@ -433,7 +433,8 @@ export function parseBaselines(text, { risks = null } = {}) {
     // A date of its own that can't be read is not that of the file.
     l.compared = looked ? (l.own ? l.own.date : model.compared) : null;
     l.by = looked ? (l.own ? l.own.by : (model.by ?? null)) : null;
-    for (const x of l.items) x.checked = x.outcome === 'not looked at' ? null : x.checked === undefined ? l.compared : x.checked;
+    // Without an outcome nobody knows if it was looked at that day: only a day of its own holds.
+    for (const x of l.items) x.checked = x.outcome === 'not looked at' ? null : x.checked !== undefined ? x.checked : x.outcome === null ? null : l.compared;
     for (const g of l.groups) if (!written.some((e) => e.list === l && e.group === g.name)) wrong(g.line, `The group "${g.name}" has no items.`);
   }
   settle(model.lists, wrong);
