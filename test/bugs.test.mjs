@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { bugsRowHtml } from '../public/bugs-row.js';
 import { bugsFound } from '../src/bugs.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue as fakeIssue } from './fake-gh.mjs';
@@ -53,7 +54,8 @@ test('a bug of the tester counts when the tester was sure or you picked it, not 
   const got = found({
     tests: tests(report(1, '2026-05-20T10:00:00Z', finding('Sure'), finding('Unsure', { sure: false }), finding('Picked', { sure: false }), finding('Dropped'), finding('Solved', { resolved: true }), finding('Better', { kind: 'improvement' }), finding('Ticketed'))),
     saved: [{ report: 1, title: 'Picked', status: 'asked' }, { report: 1, title: ' Dropped ', status: 'dropped' }, { report: 1, title: 'Ticketed', status: 'posted', issue: 9, url: 'https://github.com/o/r/issues/9' }],
-    cards: [{ id: '9', number: 9 }],
+    // Another ticket stands first: a bug goes to its own.
+    cards: [{ id: '1', number: 1 }, { id: '9', number: 9 }],
   });
   assert.deepEqual(titles(got.last), ['Sure', 'Picked', 'Solved', 'Ticketed']);
   assert.deepEqual(got.last.list[3], { from: 'tester', at: Date.parse('2026-05-20T10:00:00Z'), title: 'Ticketed', number: 9, url: 'https://github.com/o/r/issues/9', card: '9', report: 1 });
@@ -77,6 +79,8 @@ test('every click is a file of its own, so what you did last decides, also over 
   assert.deepEqual(after(did(1, 'Unsure', 'dropped', '06'), did(2, 'Unsure', 'picked', '21')), ['Sure', 'Unsure']);
   // The order of the files says nothing, and at one and the same time the drop wins.
   assert.deepEqual(after(did(1, 'Sure', 'picked', '04'), did(1, 'Sure', 'dropped', '04')), []);
+  // A click on a report that doesn't name the finding is about another point.
+  assert.deepEqual(after(did(3, 'Sure', 'dropped', '21')), ['Sure']);
   // A ticket that is there stays.
   assert.deepEqual(after(did(1, 'Sure', 'posted', '03', { issue: 4 }), did(2, 'Sure', 'dropped', '21')), ['Sure']);
 });
@@ -139,24 +143,38 @@ test('nothing tested, a report that can’t be read and a dropped file that can�
   assert.equal(found({ tester: true, savedUnread: true }).unreadDropped, true);
 });
 
-test('the server hands the page the bugs: of the app only for a private repository, and of the tester, with a saved click it can’t read said', async (t) => {
+test('the server hands the page the bugs: of the app only for a private repository, and of the tester with your clicks and its ticket', async (t) => {
   const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
   const app = fakeIssue(7, { title: 'A report of the app', createdAt: at, labels: { nodes: [{ name: 'feedback' }, { name: 'kind:bug' }] } });
+  const found = (title) => ({ kind: 'bug', sure: true, status: 'open', title, plain: 'Invented.', why: 'Invented.' });
   const prepare = async (dir) => {
     const data = join(dir, 'data', 'p');
     await mkdir(join(data, 'tests'), { recursive: true });
-    await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ createdAt: at, commit: 'a'.repeat(40), findings: [{ kind: 'bug', sure: true, status: 'open', title: 'Found by walking through', plain: 'Invented.', why: 'Invented.' }] }));
+    await writeFile(join(data, 'tests', '1.json'), JSON.stringify({ createdAt: at, commit: 'a'.repeat(40), findings: [found('Found by walking through'), found('Dropped by you')] }));
     await mkdir(join(data, 'test-points'), { recursive: true });
     await writeFile(join(data, 'test-points', '1.json'), '{"half');
+    await writeFile(join(data, 'test-points', '2.json'), JSON.stringify({ report: 1, title: 'Dropped by you', status: 'dropped' }));
+    await writeFile(join(data, 'test-points', '3.json'), JSON.stringify({ report: 1, title: 'Found by walking through', status: 'posted', issue: 3 }));
   };
   for (const isPrivate of [true, false]) {
-    const b = await board(t, { start: { isPrivate, issues: [app] }, prepare });
-    const { bugs } = (await b.get('?refresh')).numbers;
+    // Another ticket stands first: the bug goes to its own.
+    const b = await board(t, { start: { isPrivate, issues: [fakeIssue(1), fakeIssue(3), app] }, prepare });
+    const page = await b.get('?refresh');
+    const { bugs } = page.numbers;
     assert.deepEqual([bugs.app, bugs.unreadDropped], [isPrivate ? 'yes' : 'public', true]);
     assert.deepEqual(bugs.last.list.map((x) => x.from).sort(), isPrivate ? ['app', 'tester'] : ['tester']);
+    assert.equal(page.cards.find((c) => c.id === bugs.last.list.find((x) => x.from === 'tester').card)?.number, 3);
     assert.equal(JSON.stringify(bugs).includes('A report of the app'), isPrivate);
-    // A settings file that can’t be read takes nothing with it.
-    await writeFile(join(b.dir, 'team', 'settings.json'), '{"half');
-    assert.equal((await b.get('?refresh')).numbers.bugs.tester, true);
   }
+});
+
+test('the server says of a tester who has not tested yet that there is one, also when the settings can’t be read', async (t) => {
+  const b = await board(t, { start: { isPrivate: true, issues: [fakeIssue(1)] }, roles: ['tester'] });
+  const bugs = async () => (await b.get('?refresh')).numbers.bugs;
+  const first = await bugs();
+  assert.deepEqual([first.state, first.tester, first.last.testReports], ['counted', true, 0]);
+  assert.match(bugsRowHtml({ id: 'p', cards: [] }, first), /Nobody looked/);
+  // A settings file that can’t be read takes nothing with it.
+  await writeFile(join(b.dir, 'team', 'settings.json'), '{"half');
+  assert.equal((await bugs()).tester, true);
 });

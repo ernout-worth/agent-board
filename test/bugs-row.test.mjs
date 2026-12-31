@@ -5,7 +5,8 @@ import { bugsFound } from '../src/bugs.mjs';
 
 const at = (month, day) => new Date(2026, month, day, 12).getTime();
 const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const d = { id: 'lemon', cards: [{ id: '7', number: 7, key: 'LS-7' }] };
+// Another ticket stands first: a bug goes to its own.
+const d = { id: 'lemon', cards: [{ id: '3', number: 3, key: 'LS-3' }, { id: '7', number: 7, key: 'LS-7' }] };
 const period = (more = {}) => ({ list: [], testReports: 1, atLeast: false, ...more });
 const bugs = (more = {}) => ({ state: 'counted', app: 'yes', you: false, tester: true, last: period(), before: period(), unreadReports: false, unreadDropped: false, ...more });
 const bug = (more) => ({ from: 'app', at: at(11, 26), title: 'Invented bug', number: null, url: null, card: null, report: null, ...more });
@@ -54,6 +55,7 @@ test('what the counting gives is what the row reads, and the explanation says a 
   const found = bugsFound({ hasRepo: false, tester: true, tests: { reports: [report], unread: false }, now: at(11, 28) });
   assert.match(bugsRowHtml(d, found), /data-open-fold="tests\/2">Invented bug of a test<\/a> <span class="muted">found 20 Dec, by the tester</);
   assert.match(BUGS_COUNTED, /recognised by its title/);
+  assert.match(BUGS_COUNTED, /also reported on Input counts for each/);
 });
 
 test('every rule of its style sheet stays inside the part of the last 14 days', async () => {

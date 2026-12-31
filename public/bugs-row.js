@@ -64,4 +64,4 @@ export function bugsRowHtml(d, bugs, { folds = {} } = {}) {
 }
 
 /** What the words of this row mean, for "How this is counted". */
-export const BUGS_COUNTED = `<p>A bug is one you or your users reported on Input, or one the tester found: the tester was sure, or you picked it. One you dropped or rejected does not count. It counts on the day it was found, and the board does not say which change it came from. The same finding is recognised by its title, so the same bug in other words counts twice. A bug nobody reported is not here.</p>`;
+export const BUGS_COUNTED = `<p>A bug is one you or your users reported on Input, or one the tester found: the tester was sure, or you picked it. One you dropped or rejected does not count. It counts on the day it was found, and the board does not say which change it came from. The same finding is recognised by its title, so the same bug in other words counts twice. Only findings of the tester are compared: a bug that was also reported on Input counts for each. A bug nobody reported is not here.</p>`;
