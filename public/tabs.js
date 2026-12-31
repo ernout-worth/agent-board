@@ -16,7 +16,7 @@ export const TABS = [
   { name: 'Designs', screens: [{ id: 'designs', name: 'Designs', has: (d) => d.designs?.length }] },
   { name: 'Prototype', screens: [{ id: 'prototype', name: 'Prototype', has: (d) => d.prototype }] },
   { name: 'Tests & releases', alone: true, screens: [{ id: 'tests', name: 'Tests', has: (d) => d.tests }, { id: 'releases', name: 'Releases', has: (d) => d.releases }] },
-  { name: 'Team', screens: [{ id: 'team', name: 'Team', has: always }] },
+  { name: 'Team', screens: [{ id: 'team', name: 'How it goes', has: always }, { id: 'plans', name: 'Per plan', has: always, count: (d) => d.numbers?.plans?.length || undefined }] },
 ];
 
 /** The tabs this project has, each with the screens it has of them. `d`: what the server says about the project, or nothing while it is read. */

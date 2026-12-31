@@ -16,6 +16,7 @@ import { keepPlace } from './place.js';
 import { keepStart, prototypeHtml, storyShown } from './prototype.js';
 import { storiesHtml } from './stories.js';
 import { drawTests } from './tests-tab.js';
+import { plansHtml } from './team-plans.js';
 import { teamHtml } from './team-tab.js';
 import './setup.js';
 import { $, ago, foldsOf, goToSpot, hooks, href, lapseSpot, noteWrites, overviewHref, overviewRead, projectTabs, route, spot, state, wantSpot } from './shared.js';
@@ -43,7 +44,7 @@ function renderSync() {
 }
 
 let viewHtml = '';
-const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: drawTests, board: boardHtml, stories: storiesHtml, designs: designsHtml, prototype: (d, r) => prototypeHtml(d, r, { folds: foldsOf(d), part: partChosen(d.id), show: storyShown.get(d.id) }), team: (d) => teamHtml(d, { folds: foldsOf(d) }) })[r.view]?.(d, r) ?? drawDocs(d, r);
+const drawView = (d, r) => ({ home: homeHtml, specs: drawSpecs, feedback: drawFeedback, releases: drawReleases, tests: drawTests, board: boardHtml, stories: storiesHtml, designs: designsHtml, prototype: (d, r) => prototypeHtml(d, r, { folds: foldsOf(d), part: partChosen(d.id), show: storyShown.get(d.id) }), team: (d) => teamHtml(d, { folds: foldsOf(d) }), plans: (d, r) => plansHtml(d, r, { folds: foldsOf(d) }) })[r.view]?.(d, r) ?? drawDocs(d, r);
 
 /** Scrolls the row, never the page, until the whole link is in view: a redraw while you read further down leaves you there. */
 function keepInView(row, link) {
@@ -128,7 +129,8 @@ function render() {
   const d = state.data;
   if (!d || d.id !== r.project) return;
   document.title = `${d.name} · Agent board`;
-  const base = { project: r.project, view: r.view };
+  // What is chosen on a screen stands in the query of the address.
+  const base = { project: r.project, view: r.view, query: r.query };
   const html = drawView(d, base);
   if (html !== viewHtml) {
     viewHtml = html;
@@ -257,7 +259,7 @@ $('view').addEventListener(
     localStorage.setItem(`lanes:${project.id}`, JSON.stringify(folds));
     // The page already shows this, so the next refresh has nothing to redraw.
     const r = route();
-    viewHtml = r.overview ? overviewHtml(state.overview) : drawView(state.data, { project: r.project, view: r.view });
+    viewHtml = r.overview ? overviewHtml(state.overview) : drawView(state.data, { project: r.project, view: r.view, query: r.query });
   },
   true,
 );

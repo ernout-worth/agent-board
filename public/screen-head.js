@@ -40,6 +40,11 @@ const HEADS = {
     text: () => 'Each design is the series of screens drawn for one subject, with one status. You look at the series as a whole, not at one screen on its own.',
     source: 'Source: the folders with sketches on this computer.',
   },
+  plans: {
+    title: 'Team',
+    text: () => 'One plan at a time: its numbers, next to what the architect learned from it. Plans differ in size, so the board does not compare them.',
+    source: 'Source: the plans and look-backs on this computer.',
+  },
   // No source line here: the card "These stories" on the screen says where they come from.
   prototype: {
     title: 'Prototype',

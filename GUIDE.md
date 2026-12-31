@@ -228,6 +228,8 @@ With more than one project, **Overview** comes first in the bar at the top, and 
 
 **Home** says in one line when waiting, repair rounds, bugs or merge conflicts clearly got worse, with a link to Team, and says how many agents are at work.
 
+**Per plan**, the second screen of **Team**, shows one plan at a time: its numbers over its whole time, what the architect learned from it, and its tickets. A plan stands there once its brief has an epic on GitHub with a ticket. Plans differ in size, so the board does not compare them.
+
 At the top of **The last 14 days** on the tab **Team**, **What stands out** says in at most three sentences what goes better or worse than the 14 days before, and **Next to the 14 days before** says it in a word per subject; click a line to go to its tickets. It only says “clearly” when the difference is too big to be chance, which takes at least 10 finished tickets in both periods.
 
 Under **The last 14 days** on the tab **Team** you see in how many finished tickets the work had to go back to the coder, and how many findings the reviews had, each next to the 14 days before. Click a row for the tickets behind it, and for the findings per kind. No number is coloured: many findings can also mean the reviewer looked well.
