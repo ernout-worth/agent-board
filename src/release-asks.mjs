@@ -2,7 +2,7 @@
 // what came of the last daily moment. Asking is writing it down, nothing more: nothing here merges or rolls out. Only the
 // server writes here, through this module. A file that can't be read, or that changed outside the board while it runs,
 // holds every ask. A file that at the start is gone, or is not what the board saved last, is not believed about a daily
-// moment that had passed by then.
+// moment that had passed by then. The file keeps that time (`unprovenBefore`), so a later start knows it too.
 import { lstat, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { lineUp } from './auto.mjs';
@@ -18,6 +18,7 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const isTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 const isAsk = (a) => isObject(a) && Number.isInteger(a.n) && isTime(a.at) && ['daily', 'you', 'lead'].includes(a.by);
 const isState = (v) => isObject(v) && Number.isInteger(v.next) && isObject(v.environments)
+  && (v.unprovenBefore === undefined || isTime(v.unprovenBefore))
   && Object.values(v.environments).every((e) => isObject(e) && (e.ask === undefined || isAsk(e.ask)) && (e.moment === undefined || isTime(e.moment?.moment)));
 
 /** The kind of the board's own record of this file. */
@@ -50,10 +51,10 @@ function parse(text) {
 
 /** The asks as the server keeps them, everything of one project one after the other. `demo` keeps them in memory. */
 export function createReleaseAsks({ root, demo = false, now = () => new Date() }) {
-  const projects = new Map(); // id -> { state, seen, proven }
+  const projects = new Map(); // id -> { state, seen }
   const inLine = lineUp();
   const record = demo ? null : ownRecord(root);
-  const started = now().getTime();
+  const started = now().toISOString();
 
   async function check(id) {
     let entry = projects.get(id);
@@ -63,7 +64,7 @@ export function createReleaseAsks({ root, demo = false, now = () => new Date() }
       if (!state) return { notice: `The board can’t read ${pathOf(id)} (it ${why}), so it asks no release.` };
       // Nothing is kept in the demo, so there is nothing to prove.
       const proven = demo || (file.text !== null && (await record.holds(id, RECORD, file.text)));
-      entry = { state, seen: file.text, proven };
+      entry = { state: proven ? state : { ...state, unprovenBefore: started }, seen: file.text };
       projects.set(id, entry);
     } else if (file.why || file.text !== entry.seen) {
       return { notice: `${pathOf(id)} was changed outside the board, so it asks no release until it starts again.` };
@@ -87,9 +88,10 @@ export function createReleaseAsks({ root, demo = false, now = () => new Date() }
       if (entry.notice) return { notice: entry.notice };
       const has = Object.hasOwn(entry.state.environments, environment);
       const known = has ? entry.state.environments[environment] : {};
-      const { one = known, value } = work(known, entry.state.next, { has, unprovenBefore: entry.proven ? null : started });
+      const before = entry.state.unprovenBefore;
+      const { one = known, value } = work(known, entry.state.next, { has, unprovenBefore: before ? Date.parse(before) : null });
       if (one !== known) {
-        const next = { next: entry.state.next + (one.ask?.n === entry.state.next ? 1 : 0), environments: { ...entry.state.environments, [environment]: one } };
+        const next = { ...entry.state, next: entry.state.next + (one.ask?.n === entry.state.next ? 1 : 0), environments: { ...entry.state.environments, [environment]: one } };
         if (!demo) {
           await mkdir(dirOf(root, id), { recursive: true });
           await saveJson(fileOf(root, id), next);
@@ -166,7 +168,10 @@ export async function clickSwitch({ switches, asks, id, request, environments, p
     // Also after "off" that could not be saved: it counts.
     if (typeof environment === 'string' && environment) {
       const sw = (await switches.look(id)).environments[environment] ?? { on: false };
-      await tendRelease({ asks, id, environment, sw, pause, facts, create: sw.on, now });
+      // The switch moved, so a file of asks that can't be written says nothing to the click: the next look tends the ask.
+      await tendRelease({ asks, id, environment, sw, pause, facts, create: sw.on, now }).catch((e) => {
+        if (!e.code) throw e;
+      });
     }
   }
 }

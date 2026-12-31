@@ -176,3 +176,26 @@ test('turning the switch on writes the file, so a first moment that was missed s
   const asks = b.restart(at(3, 9));
   assert.equal((await b.ask('daily', at(3, 9), {}, asks)).asked.late, true);
 });
+
+test('a click on the switch that moved gives its sentence, also when the file of asks can’t be written', async (t) => {
+  const b = await board(t);
+  await b.ask('you');
+  const folder = join(b.root, 'data', 'p', 'auto-merge');
+  await chmod(folder, 0o500);
+  t.after(() => chmod(folder, 0o700).catch(() => {}));
+  assert.match(await b.click({ on: false }, at(3, 7, 1)), /Release by itself is off/);
+  assert.equal((await kept(b)).ask.withdrawn, undefined);
+  await chmod(folder, 0o700);
+  await tendRelease({ asks: b.asks, id: 'p', environment: 'sandbox', sw: { on: false }, pause: playing, facts, now: at(3, 7, 2) });
+  assert.equal((await kept(b)).ask.withdrawn, new Date(at(3, 7, 2)).toISOString(), 'the next look withdraws it');
+});
+
+test('a click that writes a new file does not make a passed moment believable at the next start', async (t) => {
+  const b = await board(t);
+  const first = b.restart(at(3, 9));
+  assert.equal((await b.ask('you', at(3, 9, 1), {}, first)).asked.by, 'you');
+  await tendRelease({ asks: first, id: 'p', environment: 'sandbox', sw: { on: false }, pause: playing, facts, now: at(3, 9, 2) });
+  const second = b.restart(at(3, 10));
+  assert.deepEqual(await b.ask('daily', at(3, 10), {}, second), { held: 'no-record' });
+  assert.equal((await b.ask('daily', at(4, 7), {}, second)).asked.by, 'daily');
+});
