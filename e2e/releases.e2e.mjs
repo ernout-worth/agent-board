@@ -9,7 +9,11 @@ test('both cards are in view at 1280 wide, and "Show the steps" opens that build
   await page.goto('/#/demo/releases');
   const cards = page.locator('section.env');
   await expect(cards).toHaveCount(2);
-  for (const card of await cards.all()) await expect(card).toBeInViewport({ ratio: 1 });
+  // Side by side, each with its latest build and whether that was tested. The rest of a card can be below a low screen.
+  for (const card of await cards.all()) {
+    await expect(card.getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 });
+    await expect(card.getByText('Was it tested?')).toBeInViewport({ ratio: 1 });
+  }
   await expect(cards.first().getByRole('link', { name: 'Open speeltuin.example.com (opens in a new window)' })).toHaveAttribute('href', 'https://speeltuin.example.com');
   await expect(cards.nth(1).getByRole('link', { name: /^Open/ })).toHaveCount(0);
 
@@ -53,4 +57,22 @@ test('the environment and the filter Part change the rows, and the keyboard stay
 
   await page.getByRole('button', { name: 'the document below' }).click();
   await expect(page.getByRole('heading', { name: 'How Demo rolls out' })).toBeFocused();
+});
+
+test('from a build to its test report and back, with what you asked for open and in view', async ({ page }) => {
+  await page.goto('/#/demo/releases');
+  const card = page.locator('section.env').first();
+  // What was merged after the test, and the sure bug whose ticket is open, by name.
+  await expect(card.locator('.tested')).toContainText('Partly in tested code');
+  await expect(card.locator('.tested')).toContainText('DEMO-170');
+  await expect(card.locator('.tested')).toContainText('DEMO-178');
+  await card.getByRole('link', { name: /^test of / }).press('Enter');
+  await expect(page.locator('p[id^="report-"]:focus')).toBeInViewport();
+  const builds = page.locator('.in-build li').filter({ hasText: 'proefdraai' });
+  await builds.getByRole('link', { name: 'Open the build on Releases' }).press('Enter');
+  // The other environment than the one you came from is chosen, and its build is open.
+  await expect(page.getByRole('button', { name: 'proefdraai', pressed: true })).toBeVisible();
+  const opened = history(page).locator('details[open] > summary:focus');
+  await expect(opened).toContainText('Build of');
+  await expect(opened).toBeInViewport();
 });

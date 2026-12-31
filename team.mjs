@@ -9,9 +9,9 @@ import { parseSecurity } from './public/security.js';
 import { parseBaselines } from './public/baselines.js';
 import { specQuestionsOf } from './public/decision.js';
 import { mergedInstructions, seenName, unseenMerges, answerInstructions, approveInstructions, choiceInstructions, fixInstructions, ideaInstructions, openEpics, reviewAnswerInstructions, reviewedInstructions, sortIdeaArgs, waitingReviewAnswers } from './src/actions.mjs';
-import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoices, writeChoice } from './src/choices.mjs';
+import { answeredLines, choiceFrom, chatOf, choiceLines, finishChoice, givenWords, readChoiceFiles, readChoices, writeChoice } from './src/choices.mjs';
 import { markAnswers, markApproval, readAnswers, readApprovals } from './src/answers.mjs';
-import { readFixes, removeFix, writeFix } from './src/fixes.mjs';
+import { brokenFixes, readFixes, removeFix, writeFix } from './src/fixes.mjs';
 import { markShort } from './src/short.mjs';
 import { markReviewAnswer, readReviewAnswers } from './src/review-answers.mjs';
 import { keepReport } from './src/rounds.mjs';
@@ -36,7 +36,7 @@ import { findProject, newProject, put, setPrototype, readConfig, saveProjects, t
 import { checkStories, storiesJob } from './src/prototype.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -149,11 +149,10 @@ async function main() {
   // What the board merged by itself, or tried to, that the lead did not mark as seen yet (D79). Reads only.
   const seenDir = (project) => join(here, 'data', project.id, 'merged-seen');
   const boardMerges = async (project) => {
-    const [{ merges, notices }, seen, own] = await Promise.all([
-      readMerging(here, project.id),
-      readdir(seenDir(project)).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; }),
-      readOwnTickets(here, project.id),
-    ]);
+    // One after another: of two folders that can't be opened the same one is named each time.
+    const { merges, notices } = await readMerging(here, project.id);
+    const seen = await readdir(seenDir(project)).catch((e) => { if (e.code !== 'ENOENT') throw e; return []; });
+    const own = await readOwnTickets(here, project.id);
     return { requests: unseenMerges(merges, new Set(seen)).map((merge) => mergedInstructions({ project, merge, records: own.records[merge.pr] })), notices: [...notices, ...own.notices] };
   };
 
@@ -183,11 +182,20 @@ async function main() {
     const session = chatOf();
     const pause = await readPause(here, project.id);
     if (!pause.paused) {
-      if (session) await removeNote(here, project.id, session);
+      // A note that can't be removed says nothing about the pause, so the agent goes on.
+      if (session) await removeNote(here, project.id, session).catch((e) => {
+        if (!e.code) throw e;
+        console.error(`Your note of the pause could not be removed (${e.code}). That does not hold you back.`);
+      });
       return console.log('Go on.');
     }
-    if (session) await writeNote(here, project.id, { session, step });
-    throw new Error(`${pausedText(project.name, pause)}. Do not begin this: save what you have and end your turn. The lead tells you when it goes on.${session ? '' : ' Name your next step in your report.'}${pause.notice ? ` ${pause.notice}` : ''}`);
+    // A note that can't be saved changes nothing about the pause: the agent does not begin and names the step itself.
+    let unnoted = session ? '' : ' Name your next step in your report.';
+    if (session) await writeNote(here, project.id, { session, step }).catch((e) => {
+      if (!e.code) throw e;
+      unnoted = ` Your next step could not be noted on the board (${e.code}): name it in your report.`;
+    });
+    throw new Error(`${pausedText(project.name, pause)}. Do not begin this: save what you have and end your turn. The lead tells you when it goes on.${unnoted}${pause.notice ? ` ${pause.notice}` : ''}`);
   } else if (command === 'play-taken') {
     const project = projectOf(rest[0]);
     const pause = await readPause(here, project.id);
@@ -422,7 +430,8 @@ async function main() {
     };
     // Ends at the first request, which wakes the session that started this in the background.
     // Each kind of request has its own small reader. Another one can be added to the list.
-    const told = new Set();
+    // What can't be opened or read of the project that is being looked at: its readers add a line here.
+    let lines = [];
     const readers = [
       githubReader(async (project) => {
         const fresh = Object.values(await readFixes(here, project.id)).filter((f) => f.status === 'new');
@@ -442,7 +451,7 @@ async function main() {
         return found;
       }),
       async (project) => {
-        const waiting = Object.entries(await readAnswers(here, project.id)).flatMap(([slug, list]) => list.filter((a) => a.status === 'new').map((answer) => ({ slug, answer })));
+        const waiting = Object.entries(await readAnswers(here, project.id, lines)).flatMap(([slug, list]) => list.filter((a) => a.status === 'new').map((answer) => ({ slug, answer })));
         if (!waiting.length) return [];
         const briefs = await readBriefs(join(here, 'data', project.id, 'briefs'));
         return waiting.flatMap(({ slug, answer }) => {
@@ -451,7 +460,7 @@ async function main() {
         });
       },
       async (project) => {
-        const waiting = Object.entries(await readApprovals(here, project.id)).filter(([, a]) => a.status === 'new');
+        const waiting = Object.entries(await readApprovals(here, project.id, lines)).filter(([, a]) => a.status === 'new');
         if (!waiting.length) return [];
         const briefs = await readBriefs(join(here, 'data', project.id, 'briefs'));
         // A brief that is approved already needs nothing more.
@@ -472,27 +481,58 @@ async function main() {
         }
         return found;
       }),
-      // An answer that asks a change is not here: it goes along with the fix request.
-      async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
-      async (project) => (await readRequests(here, project.id)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
-      async (project) => (await readChoices(here, project.id)).filter((c) => c.answer).map((choice) => choiceInstructions({ project, choice, answer: choice.answer, boardDir: here.replaceAll('\\', '/') })),
+      // Read for their lines only: the readers that ask GitHub wait after an error of GitHub, and would name these late.
+      // `readBriefs` takes a folder it can't open for an empty one, and then an answer or approval waits without a word.
       async (project) => {
-        const { requests, notices } = await boardMerges(project);
-        // A file that can't be read is said once, not at every look.
-        for (const line of notices.filter((n) => !told.has(n))) {
-          told.add(line);
-          console.error(`watch: ${line}`);
-        }
-        return requests;
+        await readdir(join(here, 'data', project.id, 'briefs')).catch((e) => { if (e.code !== 'ENOENT') throw e; });
+        return [];
       },
+      async (project) => {
+        lines.push(...(await brokenFixes(here, project.id)).unread);
+        await readIdeaRequests(here, project.id, lines);
+        return [];
+      },
+      // An answer that asks a change is not here: it goes along with the fix request.
+      async (project) => waitingReviewAnswers(await readReviewAnswers(here, project.id, lines)).map((answer) => reviewAnswerInstructions({ project, answer, url: project.repo ? `https://github.com/${project.repo}/pull/${answer.pr}` : null, boardDir: here.replaceAll('\\', '/') })),
+      async (project) => (await readRequests(here, project.id, lines)).filter((r) => r.status === 'new').map((request) => requestInstructions({ project, request, boardDir: here.replaceAll('\\', '/') })),
+      async (project) => {
+        const { choices, unread } = await readChoiceFiles(here, project.id);
+        lines.push(...unread);
+        return choices.filter((c) => c.answer).map((choice) => choiceInstructions({ project, choice, answer: choice.answer, boardDir: here.replaceAll('\\', '/') }));
+      },
+      // Read by themselves for their lines: `boardMerges` stops at the first folder that can't be opened.
+      async (project) => (lines.push(...(await readMerging(here, project.id)).notices), []),
+      async (project) => (lines.push(...(await readOwnTickets(here, project.id)).notices), []),
+      async (project) => (await boardMerges(project)).requests,
     ];
     // A reader that needs GitHub: when GitHub can't be read, the others go on, it waits longer before it asks again, and
     // the error is said once until it reads again. A bug in the board's own code is not GitHub's fault: it stops here.
+    // A file or folder of the project that stops it gets the same wait, or GitHub would be read again at every look. Its
+    // line is added at every look, also while it waits, so it is said once.
     function githubReader(read) {
-      return patient(read, {
+      const asks = patient(read, {
         expected: isGitHubTrouble,
         failed: (project, e) => console.error(`watch: GitHub can't be read for ${project.name} (${(e.stderr || e.message).trim().split('\n').pop()}). Answers, approvals and requests on this computer still come through. It tries again.`),
       });
+      const stopped = new Map(); // project id -> the line
+      const waits = patient(async (project) => {
+        stopped.delete(project.id);
+        try {
+          return await asks(project);
+        } catch (e) {
+          const line = unusableLine(here, project.id, e);
+          if (line) {
+            stopped.set(project.id, line);
+            e.ofProject = true;
+          }
+          throw e;
+        }
+      }, { expected: (e) => e.ofProject === true, failed: () => {} });
+      return async (project) => {
+        const found = await waits(project);
+        if (stopped.has(project.id)) lines.push(stopped.get(project.id));
+        return found;
+      };
     }
     // Of a project on pause nothing is handed out: it stays new, so it comes after Play. Said once for each pause.
     const said = new Set();
@@ -503,12 +543,32 @@ async function main() {
       said.add(project.id);
       return true;
     };
+    // A folder or file of one project that stops a reader: that reader gives nothing for this look and the reason becomes a
+    // line, so the rest goes on. Any other error is a bug and stops `watch`.
+    const tried = async (project, work) => {
+      try {
+        return await work(project);
+      } catch (e) {
+        const line = unusableLine(here, project.id, e);
+        if (!line) throw e;
+        lines.push(line);
+        return [];
+      }
+    };
+    // Said once, and again only when it was right in between.
+    const told = new Map();
+    const tell = (project) => {
+      for (const line of new Set(lines)) if (!told.get(project.id)?.has(line)) console.error(`watch: ${project.name}: ${line}`);
+      told.set(project.id, new Set(lines));
+    };
     for (;;) {
       const read = [];
       for (const project of watched) {
         if (await held(project)) continue;
+        lines = [];
         const theirs = [];
-        for (const reader of readers) theirs.push(...(await reader(project)));
+        for (const reader of readers) theirs.push(...(await tried(project, reader)));
+        tell(project);
         read.push({ project, theirs });
       }
       // Looked at once more when all are read: a click on Pause while GitHub was being read counts, also for one read earlier.

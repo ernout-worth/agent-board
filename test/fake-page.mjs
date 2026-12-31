@@ -34,7 +34,7 @@ export class Node {
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
   focus() {
     // As a browser: only a control, or what has a tabindex, takes the focus.
-    if (!this.disabled && (['a', 'button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex === -1)) document.activeElement = this;
+    if (!this.disabled && (['a', 'button', 'textarea', 'summary'].includes(this.tag) || this.tabIndex === -1 || this.attrs.tabindex === '-1')) document.activeElement = this;
   }
 }
 

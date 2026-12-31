@@ -244,6 +244,9 @@ test('the reviewer of a second round is told what the user decided, and a first 
   assert.match(second, /- "How long should a cancelled order stay\?": the user chose "30 days" \(your advice\)\. That asks nothing of the pull request\./);
   assert.match(second, /- "Other\?": the user wrote their own answer: "Sixty days\."\. That asks a change in the pull request\./);
   assert.match(second, /`resolved` when its answer asks nothing or is work for later/);
+  // Not only new commits solve a point (AB-290, AB-296).
+  assert.match(second, /or when the change it asks is made: in the new commits, or in the text of the pull request when that is what it asks/);
+  assert.match(second, /an answer that asks a change there, is solved once the text is, also without a new commit/);
   assert.doesNotMatch(start({ earlierReport: false }), /already answered|decided/);
   assert.doesNotMatch(start({ earlierReport: true, reviewAnswers: [] }), /already answered/);
 });
