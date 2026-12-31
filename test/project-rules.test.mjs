@@ -63,6 +63,14 @@ async function rules(t, { files = {}, gh: more = {}, given = {} } = {}) {
   return { gave, of: (n) => board.cards.find((c) => c.pr?.number === n), why: (n = 5) => board.cards.find((c) => c.pr?.number === n).autoMerge?.blocks.map((b) => b.id) };
 }
 
+test('the rules know which tickets are closed: an advice for a split up ticket ends with its epic', async (t) => {
+  const files = { 'waits/5.json': { pr: 5, issue: 11, ticket: 'T-11', reason: 'x', at: '2026-01-01T00:00:00Z' } };
+  for (const [state, held] of [['OPEN', ['advised']], ['CLOSED', []]]) {
+    const issues = [...[1, 2].map((n) => issue(n, `T-${n} · Thing ${n}`, { body: '**Sensitive:** no' })), issue(11, 'T-11 · Split up', { labels: ['epic'], state })];
+    assert.deepEqual((await rules(t, { files, gh: { issues } })).why(5), held, state);
+  }
+});
+
 test('each fact of a project on this computer reaches the rules, with its own reason', async (t) => {
   const plain = await rules(t);
   assert.deepEqual([plain.why(5), plain.why(6), plain.of(5).autoMerge.on], [[], [], true]);

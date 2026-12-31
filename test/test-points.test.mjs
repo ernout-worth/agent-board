@@ -61,7 +61,7 @@ test('a point holds what the opened point shows, and says where it comes from', 
   const [point] = testPoints({ reports: reports(), briefs, epics }).points;
   assert.deepEqual({ ...point, epic: null }, {
     id: point.id, from: 'test', kind: 'bug', report: 1, title: 'The pay button is cut off', at: '2026-05-03T12:00:00Z', epic: null, plain: 'The pay button is cut off.',
-    source: 'The brief.', steps: ['Open the shop', 'Open the cart'], expected: 'It works.', seen: 'It does not.', width: 390,
+    source: 'The brief.', steps: ['Open the shop', 'Open the cart'], expected: 'It works.', seen: 'It does not.', width: 390, asked: false,
   });
 });
 
@@ -120,7 +120,7 @@ test('a broken file gives one line and hides no other one', async (t) => {
   const { saved, problems } = await readTestPoints(dir);
   assert.deepEqual(saved, [kept], 'a file keeps every field it has');
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /^The board can’t read data\/shop\/test-points\/1\.json \(it is not valid JSON: .*\), so a point you dropped can be on Input again\.$/);
+  assert.match(problems[0], /^The board can’t read data\/shop\/test-points\/1\.json \(it is not valid JSON: .*\), so a point you dropped or made a ticket of can be on Input again\.$/);
   assert.deepEqual(titles(testPoints({ reports: reports(), saved }).points), ['The pay button is cut off']);
 });
 
@@ -135,12 +135,12 @@ test('a file without a title, a status or a right report number gets its line', 
 
 test('a point that does not come from a report is read without a complaint', async (t) => {
   const own = { title: 'The list of vouchers', status: 'open' };
-  assert.deepEqual(await readTestPoints(await folder(t, { '1.json': JSON.stringify(own) })), { saved: [own], problems: [] });
+  assert.deepEqual(await readTestPoints(await folder(t, { '1.json': JSON.stringify(own) })), { saved: [own], files: [{ n: 1, record: own }], problems: [] });
 });
 
 test('no folder is no point saved, and a folder that can’t be opened says so', async (t) => {
   const dir = await folder(t, {});
-  assert.deepEqual(await readTestPoints(join(dir, 'none')), { saved: [], problems: [] });
+  assert.deepEqual(await readTestPoints(join(dir, 'none')), { saved: [], files: [], problems: [] });
   await writeFile(join(dir, 'file'), '');
   const { problems } = await readTestPoints(join(dir, 'file'));
   assert.equal(problems.length, 1);
@@ -152,7 +152,6 @@ const drop = (more) => dropRecord({ reports: reports(), saved: [], report: 1, ti
 test('a good click on Drop gives the file to save', () => {
   assert.deepEqual(drop({ title: ' The pay button is cut off ', reason: '  Meant so  ' }), record(1, 'The pay button is cut off', { reason: 'Meant so' }));
   assert.equal(drop().reason, '', 'the reason may be left empty');
-  assert.equal(drop({ saved: [record(1, 'The pay button is cut off', { status: 'asked' })] }).status, 'dropped', 'only a drop takes a point away');
   assert.equal(drop({ reason: 'x'.repeat(MAX_REASON) }).reason.length, MAX_REASON);
 });
 
@@ -202,14 +201,15 @@ test('a point shows its kind in words, "From a test" and Drop, without stars; an
   assert.match(row, /<span class="tag">Bug<\/span>/);
   assert.match(row, /href="#\/shop\/tests\/" data-want-spot="report-1" data-open-fold="tests\/1">From a test<\/a> · epic Gift cards · then/);
   assert.match(row, /data-fb="drop" data-n="test-1-[0-9a-f]{10}">Drop<span class="visually-hidden"> The pay button is cut off<\/span>/);
-  assert.doesNotMatch(row, /data-star|Make ticket/);
+  assert.doesNotMatch(row, /data-star/);
+  assert.match(row, /data-fb="point-ticket"/);
   assert.doesNotMatch(rowOf(page(input), 'An idea of my own'), /From a test|data-fb="drop"|<span class="tag">Bug</);
   assert.match(page(input), /id="input-add"/);
 });
 
 test('Input of a repository that is not private has no "Add" and says where its points come from', () => {
   const html = page(withPoints(null, points(), true));
-  assert.doesNotMatch(html, /data-in-add|data-star|Make ticket|label feedback or idea|in-done|in-rejected/);
+  assert.doesNotMatch(html, /data-in-add|data-star|label feedback or idea|in-done|in-rejected/);
   assert.match(html, /Source: the tester’s reports on this computer\./);
   assert.match(page(withPoints(null, [], true)), /No point from a test is waiting\./);
 });
@@ -304,6 +304,25 @@ async function inputPage(input) {
   const fire = (type, target) => Promise.all(element('view').on[type].map((f) => f({ target: { id: '', dataset: {}, closest: () => null, ...target }, preventDefault() {} })));
   return { draw: () => drawFeedback(state.data, R), fire };
 }
+
+test('"Make ticket" sends the report and the title, and no line says the point was dropped', async (t) => {
+  const input = withPoints(null, points(), true);
+  const [first] = input.items;
+  const p = await inputPage({ ...input, items: [...input.items] });
+  const sent = [];
+  const was = globalThis.fetch;
+  t.after(() => { globalThis.fetch = was; });
+  globalThis.fetch = async (url, options) => (sent.push([url, JSON.parse(options.body)]), { ok: true, json: async () => ({ message: 'The lead is writing the ticket.' }) });
+  const view = elements.get('view');
+  const none = view.querySelector;
+  t.after(() => { view.querySelector = none; });
+  let focused = false;
+  view.querySelector = (s) => (s === `#input-asked-${first.id}` ? { focus: () => { focused = true; } } : null);
+  await p.fire('click', { closest: (s) => (s === '[data-fb]' ? { dataset: { fb: 'point-ticket', n: first.id } } : null) });
+  assert.ok(focused, 'the keyboard stays on the row');
+  assert.deepEqual(sent, [['/api/projects/shop/tests/2/ticket', { title: 'The voucher is not taken off' }]]);
+  assert.doesNotMatch(p.draw(), /Dropped “/);
+});
 
 test('Drop opens its form, Cancel closes it, and "Drop it" sends the report, the title and the reason', async (t) => {
   const input = withPoints(null, points(), true);

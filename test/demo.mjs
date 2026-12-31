@@ -5,6 +5,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { fixRequest, reviewAnswerRequest } from '../src/actions.mjs';
 import { choiceFrom } from '../src/choices.mjs';
 import { releasesOf } from '../src/releases.mjs';
+import { ticketsOfPoints } from '../src/test-points.mjs';
 import { markedText, shortOf } from '../src/short.mjs';
 import { NONE, demoReleasesData, releaseDoc } from './demo-releases.mjs';
 import { groupsOf, readBaselines, readDocs, statusKind, statusOf, summaryOf, titleOf } from '../src/docs.mjs';
@@ -299,6 +300,9 @@ const testReports = ({ walked, third }) => [
     kind: 'bug', sure: true, status: 'open', title: 'The reason for a return is lost', plain: 'What a customer types as the reason does not stand on the order afterwards.', why: 'The shop cannot see why something came back.',
     source: 'The brief: the shop sees why an order was returned.', steps: ['Start the shop with the invented data.', 'Open an order and ask to return it.', 'Type a reason and send it.', 'Open the order again.'],
     expected: 'The reason stands on the order.', seen: 'The order says only that it is returned.', width: 390, evidence: { error: 'The request leaves without the field "reason".' },
+  }, {
+    kind: 'bug', sure: true, status: 'open', title: 'The return button stays after sending', plain: 'After a return is sent, the button to return the order is still there.', why: 'A customer may send the same return twice.',
+    source: 'The brief: an order is returned once.', steps: ['Start the shop with the invented data.', 'Return an order.', 'Open the order again.'], expected: 'The button is gone.', seen: 'The button is still there.', width: 390,
   }] },
   // A branch that was tested and never merged: its code is in no build.
   { n: 3, brief: null, asked: 'Try the new search on its branch.', createdAt: hours(48), commit: sha('d'), model: 'Sonnet', browser: 'Chrome', summary: 'Searching works.', note: 'Nothing was left out.', runs: [{ command: 'npm test', passed: 190, failed: 0 }], checked: ['A search finds a product by name.'], findings: [] },
@@ -665,8 +669,14 @@ function plannerProject() {
   };
 }
 
+/** At the start one point has its ticket and one is with the lead (AB-72). */
+const demoPoints = () => [
+  { report: 2, title: 'A holiday on a Monday can still be picked', kind: 'bug', status: 'posted', issue: 178, url: `https://github.com/${SHOP.repo}/issues/178`, at: hours(4) },
+  { report: 1, title: 'The return button stays after sending', kind: 'bug', status: 'asked', at: hours(1) },
+];
+
 export function demoProject() {
-  const droppedPoints = new Map();
+  const droppedPoints = new Map([[SHOP.id, demoPoints()]]);
   const started = Date.now();
   const daysBefore = (days) => new Date(started - days * 86_400_000).toISOString();
   const quiet = quietProject();
@@ -809,11 +819,11 @@ export function demoProject() {
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     // The other projects of the demo have no report.
     tests: () => ({ next: 4, reports: testReports(shop().tested).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), problems: [] }),
-    // The points from a test that were dropped, per project: in memory, gone after a restart.
+    // What was done with a point from a test, per project: in memory, gone after a restart.
     testPoints: (id) => droppedPoints.get(id) ?? [],
-    dropPoint: (id, record) => droppedPoints.set(id, [...(droppedPoints.get(id) ?? []), record]),
+    savePoint: (id, record) => droppedPoints.set(id, [...(droppedPoints.get(id) ?? []), record]),
     // Which ticket was made for a point, and what GitHub would say about two commits.
-    links: () => [{ report: 2, title: 'A holiday on a Monday can still be picked', issue: 178 }],
+    links: () => ticketsOfPoints(droppedPoints.get(SHOP.id)),
     compare: (from, to) => shop().compare(from, to),
     testShot: (id, n, name) => (id === SHOP.id && n === 2 && name === 'day-picker.png' ? demoShot() : null),
     designFile: (id, path) => (Object.hasOwn(DESIGN_FILES, id) && Object.hasOwn(DESIGN_FILES[id], path) ? DESIGN_FILES[id][path] : null),
@@ -830,8 +840,13 @@ export function demoProject() {
       const { [point]: _, ...rest } = setupAnswers[id] ?? {};
       setupAnswers[id] = answer ? { ...rest, [point]: { answer } } : rest;
     },
-    // One pull request the lead advises to merge later, as `node team.mjs wait` writes it.
-    waits: () => ({ 424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() } }),
+    // Three pull requests the lead advises to merge later, as `node team.mjs wait` writes it: after another one, after a step
+    // of the user and after a ticket that has no pull request yet.
+    waits: () => ({
+      424: { pr: 424, on: 423, ticket: 'DEMO-3', reason: 'Both change the order page. Merging this first gives DEMO-3 a conflict.', at: new Date(started).toISOString() },
+      445: { pr: 445, step: true, reason: 'First build the new version of the app.', at: new Date(started - 24 * 3600e3).toISOString() },
+      446: { pr: 446, issue: 193, ticket: 'DEMO-193', reason: 'The monthly letter has to be there first.', at: new Date(started - 24 * 3600e3).toISOString() },
+    }),
     reviewAnswer: (a) => (reviewGiven[a.pr] ??= []).push(a),
     request: (r) => asked.push(r),
     // The demo project is private, so a request gets an invented issue number, in memory. Nothing goes to GitHub.
@@ -930,6 +945,9 @@ export function demoProject() {
         // Sensitive, and only the reviewer has reported: it waits in Pre-review for the security report (D59b).
         issue(53, 'DEMO-53 · Change your email address', { body: '**Sensitive:** yes, sign-in and customer data\n**Large:** yes, it touches 17 files of code\n**Part:** Accounts\n\n## Done when\n\n- [ ] A customer can change their email address.' }),
         issue(52, 'DEMO-52 · Orders by fax', { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: hours(15), body: 'Nobody has a fax.' }),
+        // Finished, and better merged later for something that is no pull request (AB-279).
+        issue(82, 'DEMO-82 · Delivery notes in the app', { body: '**Sensitive:** no' }),
+        issue(88, 'DEMO-88 · Mail the monthly figures', { body: '**Sensitive:** no' }),
         ...autoIssues(),
         issue(190, 'DEMO · The skeleton', { labels: ['epic'], state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(200), body: '## Done\n\n- [ ] #1' }),
         // Finished some days ago, so Done has tickets to fold under "older".
@@ -959,6 +977,8 @@ export function demoProject() {
         pull(433, 'DEMO-53 · Change your email address', { closes: [53], branch: 'feature/demo-53-email', headSha: sha('e') }),
         pull(428, 'DEMO-14, DEMO-15 · Orders by date', { closes: [23, 24], branch: 'feature/demo-14-demo-15-order-dates', headSha: sha('8') }),
         ...autoPulls(),
+        pull(445, 'DEMO-82 · Delivery notes in the app', { closes: [82], branch: 'feature/demo-82-delivery-notes', headSha: sha('4') }),
+        pull(446, 'DEMO-88 · Mail the monthly figures', { closes: [88], branch: 'feature/demo-88-figures', headSha: sha('5') }),
         rewordedPull(),
         pull(421, 'DEMO-51 · Address book, first try', { closes: [51], state: 'CLOSED', branch: 'feature/demo-51-first-try' }),
         ...shop().prs,
@@ -1123,6 +1143,8 @@ export function demoProject() {
       },
       433: { pr: 433, headSha: sha('e'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, part: 'Shop', about: ['A customer can now change the email address they sign in with.', 'This belongs to the shop, which shows the products and takes the order.'], verdictLine: 'The change works as the ticket says.', summary: 'Demo report. The address changes after a confirmation.', checked: ['The diff against the ticket'], findings: [] },
       427: { pr: 427, headSha: sha('f'), model: 'claude-opus-5-5', createdAt: hours(1), wouldMerge: true, summary: 'Demo report. Receipts are sent as the ticket says.', checked: ['The diff against the ticket'], findings: [] },
+      445: { pr: 445, headSha: sha('4'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The notes show in the app.', checked: ['The diff against the ticket'], findings: [] },
+      446: { pr: 446, headSha: sha('5'), model: 'claude-opus-5-5', createdAt: hours(0.1), wouldMerge: true, summary: 'Demo report. The figures are mailed on the first.', checked: ['The diff against the ticket'], findings: [] },
       // An open PR that doesn't say Closes: the card, the panel and the question before a merge warn.
       ...autoReports(),
       [REWORDED.pr]: reworded('resolved', hours(0.4)),
