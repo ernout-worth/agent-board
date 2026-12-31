@@ -288,6 +288,8 @@ On **Context, Specs** you can do the same with a decision. Under "Why it is buil
 
 **Designs** lists every design of the project, per subject: the screens drawn for one brief. Click one in the list to see its screens together, with its brief, its tickets and what it replaces. A click on a screen shows it large; the arrow keys go to the next. An older design stays under **Earlier**.
 
+A project with a prototype also has a screen **Prototype**. It lists what the prototype can do, story by story, and says of each whether it is **Built** in your product, **On the board** or **Not brought over**. Click an epic, then a story, to see what it does, where you find it and which tickets belong to it. Next to the list stand the lines to start the prototype: you paste them yourself. To have a ticket count for a story, it carries a line like `**Prototype:** P12` in the issue.
+
 ## Every day
 
 1. Start the board and open Home.

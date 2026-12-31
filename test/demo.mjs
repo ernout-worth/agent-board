@@ -487,10 +487,61 @@ const DESIGN_FILES = {
 
 const CLOSED = { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: hours(20) };
 
-const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, roles: ['security'], rolesOff: ['tester'] };
+const SHOP = { id: 'demo', name: 'Demo', code: 'D3M0', repo: REPO, dir: '.', designs: null, prototype: 'prototype', roles: ['security'], rolesOff: ['tester'] };
 
-// The answers of the user about what the shop has set up (AB-213): one not needed, one agreed and one for later. The other projects have none.
-const SHOP_ANSWERS = { tester: { answer: 'no' }, prototype: { answer: 'yes' }, modules: { answer: 'later' } };
+// The answers of the user about what the shop has set up (AB-213): one not needed and one agreed. Week Planner has one for later,
+// the other projects have none.
+const SHOP_ANSWERS = { tester: { answer: 'no' }, modules: { answer: 'yes' } };
+
+// The tab Prototype (AB-112), all invented: three epics with twelve stories in every state, one story that is no longer
+// in the prototype and one that the architect saw in the product. The other projects of the demo have no prototype.
+const protoStory = (id, title, part, more = {}) => ({
+  id, title, part, gone: false,
+  does: [`You can ${title[0].toLowerCase()}${title.slice(1)}.`, 'The screen says at once what happened.'],
+  where: `Shop → ${title}`,
+  files: [`prototype/${id.toLowerCase()}.html`],
+  product: { state: 'none', tickets: [], where: '', note: '' },
+  ...more,
+});
+const DEMO_STORIES = {
+  commit: '4c81d0e'.padEnd(40, '0'),
+  createdAt: '2026-12-21T09:00:00Z',
+  model: 'invented',
+  start: {
+    steps: [
+      { text: 'Install what it needs. Once is enough.', command: 'npm install --prefix prototype' },
+      { text: 'Start it.', command: 'npm start --prefix prototype' },
+      { text: 'Sign in as “Ada, shopkeeper”, the invented name on the first screen.', command: null },
+    ],
+    port: 4400,
+    note: '',
+  },
+  epics: [
+    { name: 'Ordering', about: 'From a full cart to a paid order.', stories: [
+      protoStory('P1', 'Put a product in the cart', 'Cart'),
+      protoStory('P2', 'Pay for the cart', 'Checkout'),
+      protoStory('P3', 'See the orders you placed', 'Checkout', { product: { state: 'part', tickets: [], where: '', note: 'The list shows no date and no total.' } }),
+      protoStory('P4', 'Search in your orders', 'Checkout'),
+      protoStory('P5', 'Get a mail about a new order', 'Mail'),
+    ] },
+    { name: 'Gift wrapping', about: 'Ordering something as a gift.', stories: [
+      protoStory('P6', 'Wrap one thing as a gift', 'Checkout'),
+      protoStory('P7', 'Write a text for the card', 'Checkout'),
+      protoStory('P8', 'Send a gift to someone else', 'Checkout'),
+      protoStory('P9', 'Keep the price off the packing slip', 'Checkout'),
+      protoStory('P13', 'Pay for wrapping with points', 'Checkout', { gone: true }),
+    ] },
+    { name: 'Catalogue', about: 'What the shop sells.', stories: [
+      protoStory('P10', 'Browse the products', 'Catalogue', { product: { state: 'all', tickets: [], where: 'The page Products', note: '' } }),
+      protoStory('P11', 'Filter the products', 'Catalogue'),
+      protoStory('P12', 'See that a product is sold out', 'Catalogue'),
+    ] },
+  ],
+  shared: [],
+  quiet: [],
+  note: 'The mail to the customer: the prototype shows it, and doesn’t send it.',
+};
+const demoPrototype = () => ({ folder: 'prototype', dir: '~/demo-shop', there: true, read: { n: 2, note: null, stories: DEMO_STORIES }, since: { P13: '2026-12-14T09:00:00Z' } });
 
 /** What a project has on this computer when there is nothing. */
 const nothingLocal = () => ({ sessions: [], chats: [], found: true, reports: {}, problems: [], briefs: [], fixes: {}, answers: {}, approvals: {}, plans: [], security: {}, requests: [], reviewAnswers: {}, choices: [] });
@@ -608,7 +659,7 @@ export function demoProject() {
   const ticketAt = {}; // report number -> when it became a ticket
   const typed = []; // ideas typed on the page: { number, text, stars, at }
   const reviewGiven = { 422: [givenBefore()] }; // answers to the questions of review reports, by pull request. Memory only: the demo writes nothing to disk.
-  const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS } };
+  const setupAnswers = { [SHOP.id]: { ...SHOP_ANSWERS }, [planner.project.id]: { modules: { answer: 'later' } } };
   const attempts = demoAttempts(); // of auto-fix, by pull request. Memory only, like the requests.
   const merges = {}; // of auto-merge, by pull request
   // The checks of the main branch: they pass, until the board merged something by itself. Those of that merge run for 20 seconds, and then one fails.
@@ -701,6 +752,7 @@ export function demoProject() {
       const at = agents.map((title, i) => ({ id: `local_pause${i}`, title, link: `claude://claude.ai/epitaxy/local_pause${i}` })).filter((_, i) => still || Date.now() - Date.parse(pause.since) < 20_000 * (i + 1));
       return { ...pause, stands: at.length ? { kind: 'work', at } : { kind: 'still' }, notes: [], unread: [] };
     },
+    prototype: (id) => (id === SHOP.id ? demoPrototype() : null),
     designs: (id) => (id === SHOP.id ? DESIGNS : id === quiet.project.id ? SMALL_DESIGNS : []),
     // The other projects of the demo have no report.
     tests: () => ({ next: 4, reports: testReports(shop().tested).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), problems: [] }),
@@ -781,22 +833,22 @@ export function demoProject() {
       isPrivate: true,
       external: {},
       issues: [
-        issue(1, 'DEMO-1 · Project skeleton', { ...CLOSED, body: '**Sensitive:** yes, the first sign-in and its secrets' }),
+        issue(1, 'DEMO-1 · Project skeleton', { ...CLOSED, body: '**Prototype:** P1\n**Sensitive:** yes, the first sign-in and its secrets' }),
         issue(2, 'DEMO-2 · Sign-in page', { body: '**Depends on:** #1\n**Part:** Accounts\n**Sensitive:** yes, sign-in and passwords\n\n## Done when\n\n- [ ] A user can sign in.\n- [ ] A wrong password says what to do next.' }),
-        issue(3, 'DEMO-3 · Order overview', { body: '**Depends on:** #1\n**Part:** Checkout, Cart\n**Sensitive:** yes, shows other people’s orders' }),
+        issue(3, 'DEMO-3 · Order overview', { body: '**Prototype:** P3, P4\n**Depends on:** #1\n**Part:** Checkout, Cart\n**Sensitive:** yes, shows other people’s orders' }),
         issue(4, 'DEMO-4 · Export orders to CSV', { body: '**Depends on:** #3\n**Part:** Whole product' }),
         issue(5, 'DEMO-5 · Search in orders', { body: '**Depends on:** #1' }),
         issue(6, 'DEMO-6 · Email notifications', { labels: ['brief'], body: 'What it is: one email per new order.\n\nWhat it is not: a template editor.' }),
         issue(11, 'DEMO-11 · Product photos', { body: '## Done when\n\n- [ ] A product shows its photos.' }),
         issue(12, 'DEMO-12 · Gift cards', { body: '**Depends on:** #3, #5\n**Part:** Chekout\n\n## Done when\n\n- [ ] A customer can buy a gift card.' }),
-        issue(50, 'DEMO-13 · Order receipts', { ...CLOSED, body: 'Closed by hand, before its pull request was merged.' }), // issue closed, pull request still open
+        issue(50, 'DEMO-13 · Order receipts', { ...CLOSED, body: '**Prototype:** P6, P7\nClosed by hand, before its pull request was merged.' }), // issue closed, pull request still open
         issue(7, 'DEMO-7 · Audit log', { body: '**Depends on:** #2, #3' }),
         // Two small tickets built together: one pull request closes both.
         issue(23, 'DEMO-14 · Sort the orders by date', { body: '**Depends on:** #1\n**Sensitive:** no\n\n## Done when\n\n- [ ] The newest order is at the top.' }),
         issue(24, 'DEMO-15 · Show the order date', { body: '**Depends on:** #23\n**Sensitive:** no\n\n## Done when\n\n- [ ] Every order shows its date.' }),
         // A bundle that is only planned (the plan says so), and one a coder is building now.
         issue(71, 'DEMO-16 · Sort the products by name', { body: '**Sensitive:** no\n**Part:** Catalogue' }),
-        issue(72, 'DEMO-17 · Filter the products', { body: '**Sensitive:** no\n**Part:** Catalogue, Cart, Checkout, Mail' }),
+        issue(72, 'DEMO-17 · Filter the products', { body: '**Prototype:** P8, P11\n**Sensitive:** no\n**Part:** Catalogue, Cart, Checkout, Mail' }),
         issue(73, 'DEMO-18 · Keep the stock per product', { body: '**Sensitive:** no' }),
         issue(74, 'DEMO-19 · Say when a product is sold out', { body: '**Sensitive:** no\n**Large:** yes, it touches 23 files of code' }),
         issue(9, 'Checkout button is cut off on a small phone', { labels: ['feedback', 'kind:bug', 'level:high', 'env:web'], body: '**Part:** Checkout\n**Page:** Checkout\n\n**What happened**\n\nThe pay button is half hidden on a small phone.\n\n- Reported by user u-4821\n- Steps: add something to the cart, open checkout.', createdAt: hours(30) }),

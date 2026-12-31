@@ -29,6 +29,11 @@ const HEADS = {
     text: () => 'Each design is the series of screens drawn for one subject, with one status. You look at the series as a whole, not at one screen on its own.',
     source: 'Source: the folders with sketches on this computer.',
   },
+  // No source line here: the card "These stories" on the screen says where they come from.
+  prototype: {
+    title: 'Prototype',
+    text: (name) => `What the prototype of ${name} can do, story by story, and which stories are built in the product.`,
+  },
   design: {
     title: 'Design system',
     text: (name) => `Each card is one rule for how ${name} looks and behaves on the screen. The designer and the coders read the whole file before they draw or build.`,
@@ -52,5 +57,5 @@ export function screenHeadHtml(screen, d) {
   const { title, text, source } = HEADS[screen];
   // A map with pieces comes from the folder too.
   const from = screen === 'specs' && d.map?.folder ? source.replace('docs/map.md', 'docs/map.md and docs/map/') : source;
-  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name))}</p><p class="muted">${esc(from)}</p></header>`;
+  return `<header class="screen-head"><h1>${esc(title)}</h1><p>${text(esc(d.name))}</p>${from ? `<p class="muted">${esc(from)}</p>` : ''}</header>`;
 }

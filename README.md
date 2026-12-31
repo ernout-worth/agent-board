@@ -61,7 +61,7 @@ Every agent leaves `data/<project>/handoffs/<ticket>.md` for the next one, in th
 
 ## Tabs
 
-The board has at most six tabs, each with its screens. A tab with more than one screen in the project has a second row under the first. A project only has the tabs and screens it has something for.
+The board has at most seven tabs, each with its screens. A tab with more than one screen in the project has a second row under the first. A project only has the tabs and screens it has something for.
 
 | Tab | Screens |
 |---|---|
@@ -70,6 +70,7 @@ The board has at most six tabs, each with its screens. A tab with more than one 
 | Board | Tickets, Stories |
 | Input | Input |
 | Designs | Designs |
+| Prototype | Prototype, only for a project with a [prototype](#prototype) |
 | Tests & releases | Tests, Releases. A project without `docs/releases.md` has only Tests, and the tab has that name and no second row |
 
 A tab is only a group of screens: every screen has its own address, `#/<project>/<screen>/<item>`, and old links keep working. The order is one table in `public/tabs.js`.
@@ -507,7 +508,7 @@ A bug is `sure` only when something does not work, or the layout is broken. The 
 
 ## Prototype
 
-A project can start with a prototype: an app you start, or loose screens. The board will show what it can do, as short stories. A project has one prototype, a folder inside its own folder:
+A project can start with a prototype: an app you start, or loose screens. The board shows what it can do, as short stories. A project has one prototype, a folder inside its own folder:
 
 ```powershell
 node team.mjs prototype web-shop prototype        # this folder holds the prototype
@@ -525,6 +526,10 @@ The stories are in `data/<project>/prototype/stories/<n>.json`. Every version is
 - `epics` each have a `name`, one sentence `about` and `stories`.
 - A story has an `id` (`P1`, `P2`, without a dash, never used again), a `title` (at most 100 characters), one to eight lines `does` (at most 200 characters, no backtick), `where` you find it in the prototype, its `files` from the root of the repository, the `part` of `docs/map.md` or `null`, what the real `product` has (`state` `none`, `part` or `all`, `tickets`, `where` it was seen, `note`) and `gone` when the prototype no longer has it.
 - `shared` are files many stories use, `quiet` files whose change means nothing for a story. A folder there ends in `/`. Neither lists the whole folder of the prototype, and a file under `quiet` belongs to no story and not to `shared`. `note` says what could not be seen.
+
+The tab **Prototype** shows these stories per epic, with how many are built, in words, as a percentage and as a bar. A story opens to what the prototype does, where you find it, its files, what the product has of it and the tickets. The buttons All, Not brought over, On the board and Built, and the filter Part, narrow the list. Next to the stories stand the steps to start the prototype; **Copy** only copies a line, the board starts and stops nothing. With more than 60 stories every epic starts closed.
+
+How far a story is, the board takes from the tickets that name it on a line that starts with `**Prototype:**` in the issue, such as `**Prototype:** P12, P13` (text between backticks on that line does not count). One of them open: **On the board**. All done: **Built**. A ticket closed as not planned does not count. No ticket names it: the architect's `product` counts, so an open ticket there is On the board, `all` is Built and the rest is Not brought over. A pull request says nothing about a story. When the board has nothing from GitHub it gives no number.
 
 `check-prototype` says one line per mistake. Besides the form: every id of an earlier version is still there (with `gone` if need be) and a new one is higher; every path is in the folder of the prototype and there on that commit; every file of the prototype on that commit belongs to a story, `shared` or `quiet`; `all` has a ticket or a `where`, `part` has a `note`, the tickets exist and the `part` is on the map. What it could not look at (GitHub or the map can't be read, Git gives an error, the folder is not in Git), it says.
 
