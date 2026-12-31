@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { claudeProjects } from '../src/local.mjs';
 import { createRecorder } from '../src/recorder.mjs';
-import { createTokenCounter, openPlain } from '../src/tokens.mjs';
+import { createTokenCounter, markOf, openPlain, workParts } from '../src/tokens.mjs';
 import { board } from './board-on-fake.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
@@ -303,19 +303,185 @@ test('what can’t be opened is not called gone, and the numbers say that someth
   assert.deepEqual([(await p.kept('file')).unread, (await p.kept('folder')).unread, await p.status()], [undefined, undefined, { counting: false, at: at(0) }]);
 });
 
-test('the role and the work stay as first known, and a chat without them gets them later', async (t) => {
+/** Counts at each of these times with that title, by a board that keeps running; `null` takes a new one, as after a restart. */
+async function titles(p, id, steps, more = {}) {
+  let time = MADE;
+  const start = () => p.start({ now: () => time });
+  let counter = start();
+  for (const step of steps) {
+    if (step === null) counter = start();
+    else {
+      time = MADE + step[0] * 60_000;
+      if (step[1] !== undefined) await p.session(id, { title: step[1], ...more });
+      await p.count(counter);
+    }
+  }
+}
+/** The parts in short: [work, from, to, sure], in minutes after the session was made. */
+const minutes = (ms) => (Number.isFinite(ms) ? (ms - MADE) / 60_000 : ms);
+const parts = (kept, made = MADE) => workParts(kept, made).map((x) => [x.about?.keys?.join() ?? x.about?.pr ?? x.job, minutes(x.from), minutes(x.to), x.sure]);
+/** The new tokens of each part. */
+const perPart = (kept) => workParts(kept, MADE).map((x) => Object.entries(kept.tens).reduce((n, [ten, [fresh]]) => n + (Date.parse(ten) >= x.from && Date.parse(ten) < x.to ? fresh : 0), 0));
+
+test('a session that does three tickets in a row, the last as reviewer: each gets its own tokens, together the total', async (t) => {
   const p = await place(t);
-  await p.session('a', { title: 'LS-1 · Invented', spawnedFrom: { sessionId: 'local_lead' } });
-  await p.session('b', { title: 'Something the user typed' });
+  await p.write('one/cli-a.jsonl', [[2, 1], [19, 2], [20, 10], [35, 20], [41, 100], [300, 200]].map(([minute, n]) => answer(`msg_${minute}`, minute, [n, 0, 0, 0])).join(''));
+  await titles(p, 'a', [[5, 'LS-1 · One'], [15, 'LS-1 · One'], [20, 'LS-2 · Two'], [30, 'LS-2 · Two'], [40, 'Review of PR #7'], [50, 'Review of PR #7']]);
+  const kept = await p.kept('a');
+  assert.deepEqual(kept.work, [
+    { role: 'coder', job: 'ticket', about: { keys: ['LS-1'] }, since: at(5) },
+    { role: 'coder', job: 'ticket', about: { keys: ['LS-2'] }, since: at(20) },
+    { role: 'reviewer', job: 'review', about: { pr: 7 }, since: at(40) },
+  ]);
+  assert.deepEqual(parts(kept), [['LS-1', -Infinity, 20, true], ['LS-2', 20, 40, true], [7, 40, Infinity, true]]);
+  assert.deepEqual(perPart(kept), [3, 30, 300]);
+  assert.equal(Object.values(kept.tens).reduce((n, [fresh]) => n + fresh, 0), 333);
+  assert.deepEqual([workParts(kept, MADE)[2].role, kept.role, kept.job, kept.about], ['reviewer', undefined, undefined, undefined]);
+});
+
+test('other words for the same work add nothing, and neither does a title without work', async (t) => {
+  const p = await place(t);
+  await titles(p, 'a', [[0, 'LS-1, LS-2 · One'], [10, 'LS-2, LS-1 · Other words'], [20, 'What the user typed'], [30, 'LS-1, LS-2 · One']]);
+  assert.deepEqual((await p.kept('a')).work.map((w) => [w.about.keys, w.since]), [[['LS-1', 'LS-2'], at(0)]]);
+  await titles(p, 'b', [[0, 'Plan: Invented name'], [10, 'plan: invented NAME '], [20, 'Plan: Other name']]);
+  assert.deepEqual((await p.kept('b')).work.map((w) => w.since), [at(0), at(20)]);
+  // Each of these says other work than the one before it.
+  const other = ['LS-1 · One', 'LS-3 · One', 'Reviewer standing by (ticket 3)', 'Reviewer standing by (ticket 4)', 'Review of PR #5', 'Review of PR #4', 'Security review of PR #4', 'Request 4: x', 'Request 5: x', 'Test 5: x', 'LS-1 · One'];
+  await titles(p, 'c', other.map((title, i) => [i * 10, title]));
+  assert.equal((await p.kept('c')).work.length, other.length);
+  // Never a title with work: that is known, and it stays one part.
+  await titles(p, 'd', [[0, 'What the user typed'], [10, 'Something else']]);
+  assert.deepEqual([(await p.kept('d')).work, workParts(await p.kept('d'), MADE)], [[], [{ role: null, job: null, about: null, from: -Infinity, to: Infinity, sure: true }]]);
+});
+
+test('a change in the middle of ten minutes counts from the next ten on, and a session can go back to a ticket', async (t) => {
+  const p = await place(t);
+  await p.write('one/cli-a.jsonl', [[12, 1], [18, 2], [20, 10], [31, 100]].map(([minute, n]) => answer(`msg_${minute}`, minute, [n, 0, 0, 0])).join(''));
+  await titles(p, 'a', [[4, 'LS-1 · One'], [14, 'LS-2 · Two'], [24, 'LS-1 · One']]);
+  const kept = await p.kept('a');
+  assert.deepEqual(parts(kept), [['LS-1', -Infinity, 20, true], ['LS-2', 20, 30, true], ['LS-1', 30, Infinity, true]]);
+  assert.deepEqual(perPart(kept), [3, 10, 100]);
+  // Two changes within the same ten minutes: the one in between has none of its own.
+  await titles(p, 'b', [[4, 'LS-1 · One'], [12, 'LS-2 · Two'], [13, 'LS-3 · Three']]);
+  assert.deepEqual(parts(await p.kept('b')), [['LS-1', -Infinity, 20, true], ['LS-3', 20, Infinity, true]]);
+});
+
+test('the board was off for an hour: from when it last saw the work before, up to the change, is not sure', async (t) => {
+  const p = await place(t);
+  await titles(p, 'a', [[0, 'LS-1 · One'], [15, 'LS-1 · One'], null, [75, 'LS-2 · Two'], [95, 'LS-3 · Three']]);
+  const kept = await p.kept('a');
+  assert.deepEqual(kept.work.map((w) => [w.since, w.seen]), [[at(0), undefined], [at(75), at(15)], [at(95), undefined]]);
+  assert.deepEqual(parts(kept), [['LS-1', -Infinity, 10, true], ['LS-1', 10, 80, false], ['LS-2', 80, 100, true], ['LS-3', 100, Infinity, true]]);
+  // Just over twenty minutes between two counts is off, and twenty is not.
+  await titles(p, 'b', [[100, 'LS-1 · One'], [120, 'LS-2 · Two'], [141, 'LS-3 · Three']], { createdAt: MADE + 100 * 60_000 });
+  assert.deepEqual((await p.kept('b')).work.map((w) => w.seen), [undefined, undefined, at(120)]);
+  // When it counted before is lost: then it last saw the work when that began.
+  await rm(join(p.dir, 'data', 'shop', 'numbers', 'counted.json'));
+  await titles(p, 'b', [[150, 'LS-4 · Four']], { createdAt: MADE + 100 * 60_000 });
+  assert.equal((await p.kept('b')).work.at(-1).seen, at(141));
+  // The clock was set back: the order stays.
+  await titles(p, 'b', [[130, 'LS-5 · Five']], { createdAt: MADE + 100 * 60_000 });
+  assert.equal((await p.kept('b')).work.at(-1).since, at(150));
+});
+
+test('a session that moves to another project keeps its work, and it goes by when the project it was in was counted', async (t) => {
+  const p = await place(t);
+  let time = MADE;
+  const counter = p.start({ now: () => time });
+  await p.session('a', { title: 'LS-1 · One' });
+  await counter.count([p.projects[0]]);
+  time = MADE + 60 * 60_000;
+  await counter.count([p.projects[1]]);
+  // The other project was counted ten minutes ago, the one it was in seventy.
+  time = MADE + 70 * 60_000;
+  await p.session('a', { title: 'LS-2 · Two', cwd: join(p.dir, 'blog') });
+  await p.count(counter);
+  assert.deepEqual((await p.kept('a', 'blog')).work.map((w) => [w.since, w.seen]), [[at(0), undefined], [at(70), at(0)]]);
+});
+
+test('the time of a count is when it read the titles, not when it was done', async (t) => {
+  const p = await place(t);
+  await p.session('a', { title: 'LS-1 · One' });
+  let time = MADE;
+  await p.count(p.start({ now: () => time, transcripts: () => ((time += 60 * 60_000), claudeProjects()) }));
+  assert.deepEqual([(await p.kept('a')).work[0].since, (await p.status()).at], [at(0), at(0)]);
+});
+
+test('a session that was there before the board first saw work is not sure up to then', async (t) => {
+  const p = await place(t);
+  await titles(p, 'a', [[21, 'LS-1 · One'], [31, 'LS-2 · Two']]);
+  await titles(p, 'b', [[20, 'LS-1 · One']]);
+  assert.deepEqual(parts(await p.kept('a')), [['LS-1', -Infinity, 30, false], ['LS-1', 30, 40, true], ['LS-2', 40, Infinity, true]]);
+  assert.deepEqual(parts(await p.kept('b')), [['LS-1', -Infinity, Infinity, true]]);
+  // And then the board was off, within the same ten minutes.
+  await titles(p, 'c', [[21, 'LS-1 · One'], [22, 'LS-1 · One'], [90, 'LS-2 · Two']]);
+  assert.deepEqual(parts(await p.kept('c')), [['LS-1', -Infinity, 30, false], ['LS-1', 30, 90, false], ['LS-2', 90, Infinity, true]]);
+  // When it was made is not known.
+  assert.deepEqual(parts(await p.kept('b'), 0), [['LS-1', -Infinity, 20, false], ['LS-1', 20, Infinity, true]]);
+});
+
+test('a file from before the times keeps its numbers, becomes a list of one, and is not sure about the time before', async (t) => {
+  const p = await place(t);
+  await p.write('one/cli-a.jsonl', answer('msg_1', 1, [1, 0, 0, 0]));
+  await titles(p, 'a', [[0, 'LS-1 · One']]);
+  const file = join(p.dir, 'data', 'shop', 'numbers', 'sessions', 'local_a.json');
+  const { work, ...rest } = await p.kept('a');
+  const old = { ...rest, form: 1, role: 'coder', job: 'ticket', about: { keys: ['LS-1'] } };
+  assert.deepEqual(parts(old), [['LS-1', -Infinity, Infinity, false]]);
+  assert.deepEqual(parts({ ...old, role: null, job: null, about: null }), [[null, -Infinity, Infinity, true]].map(([, ...x]) => [null, ...x]));
+  await writeFile(file, JSON.stringify(old));
+  // Only who counts again would see another number here.
+  await p.write('one/cli-a.jsonl', answer('msg_1', 1, [9, 0, 0, 0]) + answer('msg_2', 61, [2, 0, 0, 0]));
+  await titles(p, 'a', [[60, 'LS-1 · One'], [70, 'LS-2 · Two']]);
+  const kept = await p.kept('a');
+  assert.deepEqual([kept.form, kept.tens, kept.role], [2, { [at(0)]: [1, 0], [at(60)]: [2, 0] }, undefined]);
+  assert.deepEqual(kept.work.map((w) => [w.about.keys[0], w.since]), [['LS-1', at(60)], ['LS-2', at(70)]]);
+  assert.deepEqual(parts(kept), [['LS-1', -Infinity, 60, false], ['LS-1', 60, 70, true], ['LS-2', 70, Infinity, true]]);
+  // It has other work by now: that begins now, and what was known before stays.
+  await writeFile(file, JSON.stringify(old));
+  await titles(p, 'a', [[80, 'LS-3 · Three']]);
+  assert.deepEqual(parts(await p.kept('a')), [['LS-1', -Infinity, 80, false], ['LS-3', 80, Infinity, true]]);
+  // Without work it becomes an empty list.
+  await writeFile(file, JSON.stringify({ ...old, role: null, job: null, about: null }));
+  await titles(p, 'a', [[90, 'What the user typed']]);
+  assert.deepEqual((await p.kept('a')).work, []);
+});
+
+test('nothing of a title is kept but its work: a name is a mark, also one an older board kept', async (t) => {
+  const p = await place(t);
+  const named = ['Plan', 'Specs map', 'Context', 'Look-back', 'Prototype stories', 'Design', 'Security plan', 'Security', 'Threat model', 'Baselines', 'Test', 'Status'].map((start) => `${start}: ${SECRET}`);
+  const all = [...named, `Test 3: ${SECRET}`, `Request 4: ${SECRET}`, `LS-1 · ${SECRET}`, `Review of PR #7 ${SECRET}`, `Design: LS-2 · ${SECRET}`, SECRET];
+  await titles(p, 'a', all.map((title, i) => [i * 10, title]));
+  const { work } = await p.kept('a');
+  assert.equal(work.length, all.length - 1);
+  assert.deepEqual(work.slice(-5).map((w) => w.about), [{ n: 3 }, { n: 4 }, { keys: ['LS-1'] }, { pr: 7 }, { mark: markOf(`Design: LS-2 · ${SECRET}`), keys: ['LS-2'] }]);
+  assert.deepEqual(work[0].about, { mark: markOf(`plan: ${SECRET.toLowerCase()} `) });
+  const file = join(p.dir, 'data', 'shop', 'numbers', 'sessions', 'local_a.json');
+  const { work: _, ...rest } = await p.kept('a');
+  for (const [role, job, about, title] of [['architect', 'plan', { name: SECRET }, named[0]], ['tester', 'numberedTest', { n: 3, name: SECRET }, `Test 3: ${SECRET}`], [null, 'request', { n: 4, name: SECRET }, `Request 4: ${SECRET}`]]) {
+    await writeFile(file, JSON.stringify({ ...rest, form: 1, role, job, about }));
+    await titles(p, 'a', [[500, title]]);
+    assert.equal((await p.kept('a')).work.length, 1, job);
+    assert.doesNotMatch((await p.data()) + p.log.join('\n'), new RegExp(SECRET, 'i'));
+  }
+});
+
+test('a list of work that can’t be read stays as it is, and whether the user started the chat is kept', async (t) => {
+  const p = await place(t);
+  await p.session('a', { title: 'LS-1 · One', spawnedFrom: { sessionId: 'local_lead' } });
+  await p.session('b');
   await p.count();
-  const says = async (id) => (({ role, job, about, chat }) => ({ role, job, about, chat }))(await p.kept(id));
-  assert.deepEqual(await says('a'), { role: 'coder', job: 'ticket', about: { keys: ['LS-1'] }, chat: false });
-  assert.deepEqual(await says('b'), { role: null, job: null, about: null, chat: true });
-  assert.doesNotMatch(await p.data(), /Something the user typed/);
-  for (const id of ['a', 'b']) await p.session(id, { title: 'Review of PR #7', ...(id === 'a' && { spawnedFrom: { sessionId: 'local_lead' } }) });
-  await p.count();
-  assert.equal((await says('a')).role, 'coder');
-  assert.deepEqual(await says('b'), { role: 'reviewer', job: 'review', about: { pr: 7 }, chat: true });
+  assert.deepEqual([(await p.kept('a')).chat, (await p.kept('b')).chat], [false, true]);
+  const file = join(p.dir, 'data', 'shop', 'numbers', 'sessions', 'local_a.json');
+  const kept = await p.kept('a');
+  for (const work of [undefined, 'x', [null], [{ ...kept.work[0], since: 'x' }], [{ ...kept.work[0], about: null }], [{ ...kept.work[0], job: null }]]) {
+    const text = JSON.stringify({ ...kept, work });
+    await writeFile(file, text);
+    p.log.length = 0;
+    await p.count(p.start());
+    assert.equal(await readFile(file, 'utf8'), text);
+    assert.match(p.log.join('\n'), /^Tokens: what the board kept of session local_a can’t be read\. It is left as it is\.$/, text);
+  }
 });
 
 test('a session counts in the project it works in, and a chat of the lead whole in one project, also when that changes', async (t) => {
