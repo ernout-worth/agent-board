@@ -2,6 +2,12 @@
 
 <!-- Alleen algemene afspraken. In een openbare repository: geen tekst uit een rapport, geen ander project en geen open zwakke plek. Hoogstens vijftien. Een afspraak die een automatische controle is geworden, gaat eruit. Een afspraak telt pas als de gebruiker de pull request samenvoegt. -->
 
+## This project
+
+- Language: English
+
+## Uit reviews
+
 Wat we van reviews leerden, in één regel per afspraak. De coder en de reviewer lezen dit voor ze beginnen en zeggen in hun verslag dat ze het lazen.
 
 - Breek elk nieuw stuk dat iets beslist of doorgeeft één keer met opzet en kijk of een test faalt: ook elke plek waar je code wordt aangeroepen, elk gegeven dat je doorgeeft en elk deel van een voorwaarde. Wat `npm run untested` al deed, hoeft niet nog eens. Zet in de pull request wat je weghaalde, en wat geen test merkt. (terugblik van 30 december)

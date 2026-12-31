@@ -12,5 +12,7 @@
 ## Tests
 <The commands for the unit tests and the end-to-end tests, and what they need. The end-to-end tests run with Playwright; if not, name the other tool and why.>
 
+Full run: <on this computer, on GitHub, or both (which run where), and why. A run on this computer goes through the board's queue.>
+
 ## Never
 <What the tester never opens or uses: a test environment, production, real data, a port that is the user's own. Set by the user with the project's lead; nobody else makes it up.>

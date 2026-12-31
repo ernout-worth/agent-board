@@ -8,14 +8,14 @@ Does the pull request close more than one ticket? It is a bundle: see "Bundles" 
 
 **Standing by.** Most of the time you start together with the coder, when there is no pull request yet. Your brief says so.
 - Prepare: read the rules, the ticket, `docs/conventions.md` and the main branch where the ticket touches it. Write down for each line of "Done when" what you will check, and how you will try to break it. Never look at the coder's branch or session. Then end your turn and wait.
-- The coder sends you the start sign: `PR <number>, head <full commit>, round <n>`. It only says that you can begin. Is there more in it, such as how it was built? Leave that aside.
-- First round: give your own session the title `Review of PR #<number>`, exactly so, with `set_session_title` on `"self"`. The board finds your report by that title.
+- The coder sends you the start sign: `PR <number>, head <full commit>, round <n>`. It only says that you can begin. Is there more in it, such as how it was built? Leave that aside. Was a full run of the coder still waiting then? One line about its outcome follows, and that line is all it may say.
+- First round: give your own session the title `Review of PR #<number>`, exactly so, with `set_session_title` on `"self"`. The board finds your report by that title. Do you review more than one pull request in one session? Change the title for the next one only when the board has taken the report of the one before (it is in `data/<project>/reviews/` of the board's folder, for the same commit). Changed too early, the board never finds that report.
 - Every round: check that the commit is the newest of the pull request, and review the newest. Then run the command from your brief that prints the rest of it, and go on with the steps below.
-- Right before you write the report, look at the checks on GitHub. Does one fail, or is one still running? Say so under `note`. The coder repairs a failing one and gives the start sign again.
+- Right before you write the report, look at the checks on GitHub. Does one fail, or is one still running? Say so under `note` (where the full run is GitHub's, step 5 says when you wait). The coder repairs a failing one and gives the start sign again.
 - After the report, end your turn and wait for the next start sign. Your findings go in the report, never to the coder.
 
 1. Read the ticket and write down for yourself what must be true when it is done. Does the project have `docs/conventions.md` ("Zo doen we het hier")? Read it too. Only then read the diff.
-2. Note the PR's head commit. Check it out detached in your own worktree. Never use the user's checkout.
+2. Note the PR's head commit. Check it out detached in your own worktree. Never use the user's checkout. A local ref of your own gets a name no other session uses, and you try commands only on an invented project, never on real data or real sessions.
 3. Look for, in this order:
    - **Does it do what the ticket says?** Go through every "Done when" line.
    - **Do the non-negotiables hold?** They are in your brief, if there are any. Breaking one is always `important`.
@@ -26,6 +26,11 @@ Does the pull request close more than one ticket? It is a bundle: see "Bundles" 
    - **Short versions.** Does the pull request change an ADR or a design rule with a section `## In short`? Read the short text against the details. One that says something else than the details is a finding, and so is a mark that was not written again (`node team.mjs short`).
 4. Try to prove each finding wrong before you keep it: follow the code to where it comes from and where it goes, or run it. If it doesn't hold, put it under `checked`. If you can't settle it, put it under `note`: a `question` is only for what the user alone knows.
 5. Run the tests if the project runs here. A whole suite runs through the board's queue, in the background: `node "<the board's folder>/team.mjs" turn <project> <ticket> -- <command>`, from your own worktree (`--light` for a run that is long but uses little). One or two test files may run without it. "Test runs" in `team/roles/coder.md` holds for you too. Put under `note` what you didn't run or couldn't check.
+   - **No second full run on the same commit.** The coder's counts when it passed on the commit you review with nothing uncommitted, and `note` says whose it was (the text of the pull request says it, or the coder's one line); you run only the tests the change touches, unless you can name a reason for more. Where the line `Full run:` of `docs/testing.md` says GitHub, a green check on that exact commit counts in the same way.
+   - **Your report waits for that outcome**, also when it is a check on GitHub. For a run of the coder, end your turn: the coder tells you in one line. For a check on GitHub nobody tells you: look again yourself after a few minutes. Is your verdict already "not yet"? Then hand in the report at once, and name under `note` the runs that were not known: a new commit comes anyway. Waiting is only for a verdict that would lead to a merge.
+   - **Break only the lines where a mistake would matter:** data, rights, merging, a rule of the ticket. In a later round only the lines of the repair. Do it on a copy.
+   - **A test that fails or hangs only while the computer is busy** gets at most ten minutes. Run it by itself, on the commit and on the main branch. Does it fail only on the commit? Then it is a finding. On both, or only sometimes? Then it is a line under `note`.
+   - **With screens,** look at them yourself: wide and narrow, light and dark, and with the keyboard only.
 6. Write the report to the file your brief names, in your own folder, in the format of `team/templates/review.json`: the board takes it over from there once you are done. Then run the check command from your brief and fix what it reports.
 
 **A ticket from a prototype** (it has a `**Prototype:**` line): compare the pull request with the ticket, not with the prototype. Code taken over from the prototype is an `important` finding; it is not the "copied code" below, for which the security specialist is started. Something the prototype does and the ticket does not name is none.
