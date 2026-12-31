@@ -1,4 +1,4 @@
-// Auto-fix and the three positions of auto-merge (AB-258) in the head of "Your review" with only the keyboard, wide and 390 wide. Each width has a demo project of its own,
+// Auto-fix and the three positions of auto-merge (AB-258), on their line above the columns (AB-327), with only the keyboard, wide and 390 wide. Each width has a demo project of its own,
 // as both run against one demo at the same time.
 import { expect, test } from '@playwright/test';
 
@@ -19,8 +19,11 @@ test('a wider choice asks first, a narrower one works at once, and the keyboard 
   await expect(fix).toHaveText('Auto-fix: off');
   await expect(off).toHaveAttribute('aria-pressed', 'true');
   await expect(line).toHaveText('Every ticket waits for you.');
-  // Below each other, also in a narrow window.
-  expect((await off.boundingBox()).y).toBeGreaterThan((await fix.boundingBox()).y);
+  // Wide, the two switches stand on one line and are as high as each other; on a phone below each other.
+  const [left, right] = [await fix.boundingBox(), await page.locator('.switches .seg').boundingBox()];
+  expect(Math.abs(right.height - left.height)).toBeLessThanOrEqual(1);
+  if (wide) expect(Math.abs(right.y - left.y)).toBeLessThanOrEqual(1);
+  else expect(right.y).toBeGreaterThan(left.y + left.height);
   await fits(page);
 
   await press(page, fix);
@@ -29,10 +32,11 @@ test('a wider choice asks first, a narrower one works at once, and the keyboard 
   await expect(ask).toBeFocused();
   await expect(fix).toHaveAttribute('aria-expanded', 'true');
   await fits(page);
-  // Under the heads, and wide enough to read: at 1280 at least twice as wide as the column of the switch.
-  const [question, head] = [await ask.boundingBox(), await page.locator('.col-head.head-review').boundingBox()];
-  expect(question.y).toBeGreaterThanOrEqual((await page.locator('.heads').boundingBox()).y + (await page.locator('.heads').boundingBox()).height);
-  expect(question.width).toBeGreaterThanOrEqual(wide ? head.width * 2 : (await page.locator('.heads').boundingBox()).width - 1);
+  // Under the line of the switches, over the width of the board, and the column heads come after it.
+  const [question, bar, heads] = [await ask.boundingBox(), await page.locator('.switches').boundingBox(), await page.locator('.heads').boundingBox()];
+  expect(question.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect(heads.y).toBeGreaterThanOrEqual(question.y + question.height);
+  expect(question.width).toBeGreaterThanOrEqual(heads.width - 1);
   // Enter once more, on the question, turns nothing on.
   await page.keyboard.press('Enter');
   await expect(ask).toBeVisible();
@@ -83,6 +87,7 @@ test('a wider choice asks first, a narrower one works at once, and the keyboard 
   await press(page, all);
   await expect(page.getByRole('group', { name: /^Let the board merge almost all tickets in / })).toBeFocused();
   await press(page, page.locator('#auto-merge-no'));
+  await expect(strip).toHaveCount(0);
   await expect(all).toBeFocused();
   await expect(ordinary).toHaveAttribute('aria-pressed', 'true');
   await press(page, all);
@@ -117,4 +122,30 @@ test('a wider choice asks first, a narrower one works at once, and the keyboard 
   await page.goto(`/#/${id}/board`);
   await press(page, off);
   await expect(off).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('all column heads are equally high, with auto-merge off and on, and at 1440 the switches take one row', async ({ page }, info) => {
+  test.skip(info.project.name !== 'wide', 'columns stand next to each other only in a wide window');
+  const id = 'planner';
+  const merge = (position) => page.evaluate(async ([project, to]) => {
+    await fetch(`/api/projects/${project}/auto-merge`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: to }) });
+  }, [id, position]);
+  const heights = () => page.locator('.col-head').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().height)));
+  await page.goto(`/#/${id}/board`);
+  for (const position of ['off', 'ordinary']) {
+    await merge(position);
+    await page.reload();
+    await expect(page.locator(`#auto-merge-${position}`)).toHaveAttribute('aria-pressed', 'true');
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const all = await heights();
+      expect(all.length).toBeGreaterThan(3);
+      expect(Math.max(...all) - Math.min(...all), `${position} at ${width}: ${all}`).toBeLessThanOrEqual(1);
+      await fits(page);
+    }
+    await page.setViewportSize({ width: 1440, height: 800 });
+    const tops = await page.locator('#auto-fix, .switches .three > *').evaluateAll((all) => all.map((e) => { const box = e.getBoundingClientRect(); return Math.round(box.y + box.height / 2); }));
+    expect(Math.max(...tops) - Math.min(...tops), `${position}: ${tops}`).toBeLessThanOrEqual(2);
+  }
+  await merge('off');
 });

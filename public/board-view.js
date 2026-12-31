@@ -278,7 +278,7 @@ const asked = (d, asking) => {
   return merge && widens(positionOf(merge), asking) && merge.built && (asking !== 'all' || merge.allBuilt) ? asking : null;
 };
 
-/** The button of auto-fix and the three of auto-merge in the head of "Your review". `ui` is what the clicks chose: which one asks and which one is busy. */
+/** The button of auto-fix and the three of auto-merge, on a line of their own above the column heads (AB-327). `ui` is what the clicks chose: which one asks and which one is busy. */
 function switchesHtml(d, { asking = null, busy = null } = {}, now) {
   if (!d.auto) return '';
   const s = d.auto.fix;
@@ -299,7 +299,7 @@ function mergeAskHtml(d, r, to, busy) {
   return mergeQuestionHtml({ from: positionOf(d.auto.merge), to, name: d.name, ready: going(to), ordinary: going('ordinary'), specialist: d.securityRole, busy: Boolean(busy) });
 }
 
-/** What the switches ask and say, in a panel of its own under the column heads: it has the width of the board there. */
+/** What the switches ask and say, in a panel of its own right under their line: it has the width of the board there. */
 function switchSaysHtml(d, r, { asking = null, busy = null, error = null } = {}) {
   if (!d.auto) return '';
   const off = busy ? ' disabled' : '';
@@ -352,7 +352,7 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
     .map((c) => {
       const listed = c.id === 'done' ? counted.filter((x) => x.column === c.id && now - doneAt(x) < DONE_LISTED_MS).length : count(counted, c);
       const hint = c.id === 'done' ? `${listed} from the last 2 days ${listed === 1 ? 'is' : 'are'} listed` : c.hint;
-      return `<div class="col-head head-${c.id}"><h2><button type="button" id="column-${c.id}" data-board-column="${c.id}" aria-pressed="${c === only}">${esc(c.title)} <span class="count">${listed}</span></button></h2><p class="hint">${esc(hint)}</p>${c.id === 'review' ? switchesHtml(d, auto, now) : ''}</div>`;
+      return `<div class="col-head head-${c.id}"><h2><button type="button" id="column-${c.id}" data-board-column="${c.id}" aria-pressed="${c === only}">${esc(c.title)} <span class="count">${listed}</span></button></h2><p class="hint">${esc(hint)}</p></div>`;
     })
     .join('');
   const rows = lanes.map((l) => {
@@ -388,5 +388,6 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const hidden = needs.filter((c) => !shown.includes(c));
   return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
     ${noneSaysHtml(d.noneSays)}${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
-    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchSaysHtml(d, r, auto)}${rows.join('')}${nothing}</div>`;
+    ${switchesHtml(d, auto, now)}${switchSaysHtml(d, r, auto)}
+    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${rows.join('')}${nothing}</div>`;
 }
