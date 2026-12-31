@@ -58,3 +58,17 @@ test('the environment and the filter Part change the rows, and the keyboard stay
   await page.getByRole('button', { name: 'the document below' }).click();
   await expect(page.getByRole('heading', { name: 'How Demo rolls out' })).toBeFocused();
 });
+
+test('from a build to its test report and back, with what you asked for open and in view', async ({ page }) => {
+  await page.goto('/#/demo/releases');
+  const card = page.locator('section.env').first();
+  await card.getByRole('link', { name: /^test of / }).click();
+  await expect(page.locator('p[id^="report-"]:focus')).toBeInViewport();
+  const builds = page.locator('.in-build li').filter({ hasText: 'proefdraai' });
+  await builds.getByRole('link', { name: 'Open the build on Releases' }).press('Enter');
+  // The other environment than the one you came from is chosen, and its build is open.
+  await expect(page.getByRole('button', { name: 'proefdraai', pressed: true })).toBeVisible();
+  const opened = history(page).locator('details[open] > summary:focus');
+  await expect(opened).toContainText('Build of');
+  await expect(opened).toBeInViewport();
+});

@@ -138,6 +138,7 @@ test('"Was it tested?" and "In a build?" link to each other', () => {
   const shown = testsHtml({ ...d, releases, tests }, ui);
   assert.match(shown, /In a build\?<\/h3>[^]*<code>sandbox<\/code>[^]*In the latest build[^]*merged ago\. 1 ticket in that build was merged after this test\./);
   assert.match(shown, /<a href="#\/p\/releases" data-want-spot="build-sandbox-eeeeeee" data-open-fold="releases\/sandbox\/eeeeeee" data-open-env="sandbox">Open the build on Releases<\/a>/);
+  assert.match(shown, /What worked[^]*Your own steps are with the build on <a href="#\/p\/releases">Releases<\/a>\./);
   assert.match(shown, /<p id="report-2" tabindex="-1">/);
   assert.match(shown, /<summary id="report-1">[^]*In no latest build/);
   assert.match(shown, /does not say that one ticket was tested/);
@@ -159,6 +160,9 @@ test('a project with only one of the two screens shows nothing about the other',
   assert.doesNotMatch(out, /Was it tested|tested code|commit that was tested|#\/p\/tests/);
   const none = joinTested({ releases: null, tests: { reports: [report(1, 'd')] }, compare, cards, prs, issues: [] });
   assert.equal(none.tests.reports[0].builds, undefined);
+  // A releases document whose environments have no folder has no builds either.
+  const nopath = joinTested({ releases: { environments: [{ name: 'sandbox', path: null, rows: [] }] }, tests: { reports: [report(1, 'd')] }, compare, cards, prs, issues: [] });
+  assert.equal(nopath.tests.reports[0].builds, undefined);
   const shown = testsHtml({ ...d, releases: null, tests: { ...tests, reports: none.tests.reports } }, ui);
   assert.doesNotMatch(shown, /In a build|Releases|commit a build/);
 });
