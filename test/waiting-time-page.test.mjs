@@ -4,8 +4,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { numbersHtml } from '../public/team-numbers.js';
+import { teamHtml } from '../public/team-tab.js';
 import { timeText, WAITING_COUNTED, waitingHtml } from '../public/waiting-time.js';
-import { waitingPeriods } from '../src/team-numbers.mjs';
+import { ticketsForWaiting, waitingPeriods } from '../src/team-numbers.mjs';
 import { waitingNumbers } from '../src/waiting-time.mjs';
 import { board } from './board-on-fake.mjs';
 import { issue as fakeIssue, pull as fakePull } from './fake-gh.mjs';
@@ -133,6 +134,9 @@ test('the cards and the written times give both periods and the one that still w
   assert.equal(got.last.parties.you.ms, 10 * HOUR);
   assert.equal(got.before.parties.you.ms, 5 * HOUR);
   assert.equal(waitingPeriods({ cards, now }).unreadSessions, null);
+  assert.equal(waitingPeriods({ cards, counted: { sessions: [], unreadable: [], counting: true }, now }).counting, true);
+  // Only the times of the two periods are read, and of what is open.
+  assert.deepEqual(Object.values(ticketsForWaiting(cards, now)).map((list) => list.map((c) => c.id)), [['1', '2'], ['4']]);
   // A review of a pull request that was closed without a merge is work on the ticket too.
   const tried = { ...cards[0], otherPrs: [{ number: 7, mergedAt: null }] };
   const review = { form: 2, work: [{ role: 'reviewer', job: 'review', about: { pr: 7 }, since: at(3) }], tens: { [at(2, 12)]: [1, 0] } };
@@ -142,8 +146,14 @@ test('the cards and the written times give both periods and the one that still w
   const section = (finished) => numbersHtml({ id: 'lemon', repo: 'o/r', cards, numbers: { any: true, periods: { last: { from: now, to: now }, before: { from: now, to: now } }, finished: { last: finished, before: 1 }, rounds: null, findings: { last: { of: 0, list: [] }, before: { of: 0 } }, kinds: [], waiting: got } }, { now });
   assert.match(words(section(1)), /What work waits on .*Still waiting now.*What goes wrong/);
   assert.match(section(1), /<a id="team-wait-you-1" /);
+  const d = { id: 'lemon', name: 'Lemon', repo: 'o/r', cards, numbers: { any: false, waiting: got } };
+  assert.match(teamHtml(d), /<h3>What work waits on<\/h3>/);
+  const shown = { ...d, numbers: { any: true, periods: { last: { from: now, to: now }, before: { from: now, to: now } }, finished: { last: 1, before: 1 }, rounds: null, findings: { last: { of: 0, list: [], points: 0 }, before: { of: 0 } }, kinds: [], waiting: got } };
+  assert.match(numbersHtml(shown, { now, folds: { 'team/wait-you': true } }), /data-fold-id="team\/wait-you" open/);
   assert.match(words(section(0)), /No ticket was finished in these 14 days\. What work waits on/);
 });
+
+const closes = (number) => ({ nodes: [{ number, repository: { nameWithOwner: 'o/r' } }] });
 
 test('the server gives the page the waiting times from what the board wrote down', async (t) => {
   const now = Math.floor(Date.now() / HOUR) * HOUR;
@@ -151,8 +161,8 @@ test('the server gives the page the waiting times from what the board wrote down
   let file;
   const b = await board(t, {
     start: {
-      issues: [fakeIssue(1, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: at(1) })],
-      prs: [fakePull(5, { state: 'MERGED', mergedAt: at(1), closingIssuesReferences: { nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } })],
+      issues: [fakeIssue(1, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: at(1) }), fakeIssue(2)],
+      prs: [fakePull(5, { state: 'MERGED', mergedAt: at(1), closingIssuesReferences: closes(1) }), fakePull(6, { closingIssuesReferences: closes(2) })],
     },
     prepare: async (dir) => {
       const numbers = join(dir, 'data', 'p', 'numbers');
@@ -161,10 +171,17 @@ test('the server gives the page the waiting times from what the board wrote down
       file = join(numbers, 'tickets', '1.json');
       const turns = [{ at: at(4), column: 'ready', turn: 'coder' }, { at: at(3), column: 'review', turn: 'you' }, { at: at(1), column: 'done', turn: null }];
       await writeFile(file, JSON.stringify({ turns, conflicts: [] }));
+      // One that is open, with the reviewer since three days.
+      const open = [{ at: at(9), column: 'ready', turn: 'coder' }, { at: at(3), column: 'prereview', turn: 'reviewer' }];
+      await writeFile(join(numbers, 'tickets', '2.json'), JSON.stringify({ turns: open, conflicts: [] }));
+      // Ten minutes of work on the first ticket while it was with a coder.
+      await mkdir(join(numbers, 'sessions'));
+      await writeFile(join(numbers, 'sessions', 'local_coder.json'), JSON.stringify({ form: 2, work: [{ role: 'coder', job: 'ticket', about: { ticket: 1 }, since: at(5) }], tens: { [at(3.5)]: [1, 0] }, transcripts: {} }));
     },
   });
   const got = (await b.get('?refresh')).numbers.waiting;
-  assert.deepEqual([got.last.measured, got.last.parties.coder.ms, got.last.parties.you.ms, got.began], [1, DAY, 2 * DAY, at(20)]);
+  assert.deepEqual([got.last.measured, got.last.parties.coder.ms, got.last.parties.you.ms, got.began], [1, DAY - 10 * 60_000, 2 * DAY, at(20)]);
+  assert.deepEqual([got.still?.id, got.still?.party], ['2', 'reviewer']);
   // The recorder leaves a file it can't read as it is; the ticket then counts as not measured.
   await writeFile(file, 'no times');
   const broken = (await b.get('?refresh')).numbers.waiting;
