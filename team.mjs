@@ -43,7 +43,8 @@ import { refusedReader } from './src/refused-watch.mjs';
 import { codeWatch, endOutright, guardedLooks, waitingReader, watchUntil } from './src/watch-guard.mjs';
 import { readTests, testReportProblems } from './src/test-reports.mjs';
 import { renameProject, startProject, startSteps } from './src/start.mjs';
-import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
+import { findCard, isGitHubTrouble, mapSummary, openText, privateRole, roleOn, waitingAnswers, waitingIdeas, partNames, reportProblems, reviewerFor, settingsProblems, startInstructions, statusText, waitingReviewLines, mistakeLine, otherRefusal, pausedRefusal, pausedText, unusableLine } from './src/team.mjs';
+import { split, writersOf } from './src/writers.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
@@ -111,6 +112,12 @@ async function ownFolder(usage) {
   if (gitFile === null) return;
   const main = /^gitdir: (.*?)[\\/]\.git[\\/]worktrees[\\/]/.exec(gitFile)?.[1];
   throw new Error(`This is a linked copy of the board, which does not know about a pause. Run it in the board's own folder: node ${main ? `"${main.replaceAll('\\', '/')}/team.mjs"` : 'team.mjs'} ${usage}`);
+}
+
+/** The issues of the project that are the user's (src/writers.mjs), with what GitHub says of the repository. */
+async function readYours(project) {
+  const { isPrivate, viewer, issues } = await readRepo(project.repo, project.account);
+  return { isPrivate, issues: split(issues, [], writersOf(project, { viewer, isPrivate })).issues };
 }
 
 /** `turn`: read before the other commands, so no word after `--` is taken for an option of this one. */
@@ -243,7 +250,7 @@ async function main() {
     const project = projectOf(rest[0]);
     const board = await withTitles(await readProject(project, here, { setup: true, projects }));
     const lead = await readFile(join(here, 'data', project.id, 'handoffs', 'lead.md'), 'utf8').catch(() => null);
-    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), asks: askLines(project, board.asks), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) || board.pause.stands || board.pause.notes.length || board.pause.unread.length ? await status(project, board, { mistakes: false, setup: false, pauseSaid: true }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup, pause: board.pause }));
+    console.log(openText({ answers: await waitingForLead(project, board), choices: choiceLines(board.choices), asks: askLines(project, board.asks), requests: waitingRequests(await readRequests(here, project.id), board.cards, board.map), project, steps: startSteps({ project, ...board }), briefs: board.briefs, plans: board.plans, lead, mapProblems: board.map && parseMap(board.map.text).problems, status: board.cards.some((c) => c.number != null) || board.others.length || board.pause.stands || board.pause.notes.length || board.pause.unread.length ? await status(project, board, { mistakes: false, setup: false, pauseSaid: true }) : '', boardDir: here.replaceAll('\\', '/'), setup: board.setup, pause: board.pause }));
   } else if (command === 'map') {
     const project = projectOf(rest[0]);
     const board = rest[1] ? null : await readProject(project, here);
@@ -367,12 +374,12 @@ async function main() {
     // The coder can take the tickets of a bundle, one after the other. One reviewer stands by for all of them.
     const together = (role === 'coder' || ready) && !forRequest && rest.length > 3 ? rest.slice(2).map((r) => {
       const found = findCard(board.cards, r);
-      if (!found) throw new Error(`Nothing called "${r}" in ${project.name}.`);
+      if (!found) throw new Error(otherRefusal(board.others ?? [], r) ?? `Nothing called "${r}" in ${project.name}.`);
       return found;
     }) : null;
     const card = ref && !brief && !forRequest && !contextJob && !lookbackJob && !securityJob ? findCard(board.cards, ref) : null;
     const earlierSecurity = role === 'security' && card?.pr ? Boolean(await json(join(here, 'data', project.id, 'reviews', `${card.pr.number}-security.json`)).catch(() => null)) : false;
-    if (ref && !brief && !card && !mapJob && !contextJob && !lookbackJob && !forRequest && !securityJob) throw new Error(`Nothing called "${ref}" in ${project.name}.`);
+    if (ref && !brief && !card && !mapJob && !contextJob && !lookbackJob && !forRequest && !securityJob) throw new Error(otherRefusal(board.others ?? [], ref) ?? `Nothing called "${ref}" in ${project.name}.`);
     const hard = process.argv.includes('--hard');
     const testing = role === 'tester' && project.repo;
     const reviewer = role === 'coder' ? reviewerFor(together ?? (card ? [card] : []), (await readSessions(dirOf(project, here))).sessions) : null;
@@ -459,12 +466,12 @@ async function main() {
       githubReader(async (project) => {
         const fresh = Object.values(await readFixes(here, project.id)).filter((f) => f.status === 'new');
         if (!fresh.length) return [];
-        const { cards, auto, ownTickets, problems } = await readProject(project, here);
+        const { cards, auto, ownTickets, problems, accounts } = await readProject(project, here);
         const found = [];
         for (const fix of fresh) {
           const card = cards.find((c) => c.pr?.number === fix.pr);
           if (card?.fix) {
-            const made = (fix.kind === 'reviewed' ? reviewedInstructions : fixInstructions)({ project, card, fix, boardDir: here.replaceAll('\\', '/') });
+            const made = (fix.kind === 'reviewed' ? reviewedInstructions : fixInstructions)({ project, card, fix, accounts, boardDir: here.replaceAll('\\', '/') });
             // Only when the command would not refuse it: then the request has minor findings only.
             const allowed = !problems.length && !ownTicketRefusal({ card, cards, on: auto.fix.on, request: fix, records: ownTickets });
             found.push(allowed ? { ...made, ownTicket: `node team.mjs own-ticket ${project.id} ${fix.pr} <ticket>` } : made);
@@ -498,7 +505,7 @@ async function main() {
       githubReader(async (project) => {
         const fresh = Object.values(await readIdeaRequests(here, project.id)).filter((r) => r.status === 'new');
         if (!fresh.length || !project.repo) return [];
-        const { issues } = await readRepo(project.repo, project.account);
+        const { issues } = await readYours(project);
         const found = [];
         for (const request of fresh) {
           const instructions = ideaInstructions({ project, request, issues });
@@ -731,7 +738,7 @@ async function main() {
   } else if (command === 'add-idea') {
     const project = projectOf(rest[0]);
     if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);
-    const { isPrivate, issues } = await readRepo(project.repo, project.account);
+    const { isPrivate, issues } = await readYours(project);
     const made = await addIdea(project, { isPrivate, text: rest.slice(1).join(' ') });
     console.log([`Added idea #${made.number} "${made.title}": ${made.url}`, 'Open epics:', ...(openEpics(issues).map((e) => `- #${e.number} ${e.name}`)), `Now: node team.mjs sort-idea ${project.id} ${made.number} <epic number or none>`].join('\n'));
   } else if (command === 'post-test-ticket') {
@@ -745,7 +752,7 @@ async function main() {
     const epic = rest[2] === 'none' ? 'none' : /^\d+$/.test(rest[2] ?? '') ? Number(rest[2]) : null;
     if (!Number.isInteger(number) || number < 1 || epic === null) throw new Error('Use: node team.mjs sort-idea <project> <idea number> <epic number | none>');
     if (!project.repo) throw new Error(`${project.name} has no repository on GitHub.`);
-    const { isPrivate, issues } = await readRepo(project.repo, project.account);
+    const { isPrivate, issues } = await readYours(project);
     await sortIdea(project, sortIdeaArgs({ repo: project.repo, isPrivate, issues, number, epic }));
     await markIdeaRequest(here, project.id, number, 'sent');
     console.log(epic === 'none' ? `Idea #${number} is under No epic.` : `Idea #${number} is under epic #${epic}.`);

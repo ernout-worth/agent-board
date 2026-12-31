@@ -13,6 +13,9 @@ import { startServer } from './free-port.mjs';
 import { callsIn } from './fake-gh.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
+/** The invented account that reads, and opened what these answers hold. */
+const WHO = { __typename: 'User', login: 'invented' };
+
 const here = fileURLToPath(new URL('..', import.meta.url));
 const start = Date.UTC(2026, 0, 1, 8);
 const minutes = (n) => start + n * 60_000;
@@ -228,8 +231,8 @@ async function board(t, { demo = false, every = 500, refreshSeconds = 60 } = {})
   for (const f of ['server.mjs', 'src', 'public', 'team', 'test']) await cp(join(here, f), join(dir, f), { recursive: true, filter: (x) => !x.endsWith('my-rules.md') });
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');
   const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
-  const issues = JSON.stringify({ data: { repository: { isPrivate: true, issues: page([{ number: 1, title: 'T-1 · One', url: 'https://example.test/1', state: 'OPEN', stateReason: null, body: '', createdAt: new Date(Date.now() + 3600_000).toISOString(), updatedAt: '2026-01-01T00:00:00Z', closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] } }]) } } });
-  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ number: 5, title: 'Loose work', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', mergedAt: null, mergeable: 'CONFLICTING', baseRefName: 'main', headRefName: 'loose', headRefOid: 'a'.repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [] }, commits: { nodes: [] } }]) } } });
+  const issues = JSON.stringify({ data: { viewer: WHO, repository: { isPrivate: true, issues: page([{ number: 1, title: 'T-1 · One', url: 'https://example.test/1', state: 'OPEN', stateReason: null, body: '', createdAt: new Date(Date.now() + 3600_000).toISOString(), updatedAt: '2026-01-01T00:00:00Z', closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, author: WHO }]) } } });
+  const prs = JSON.stringify({ data: { repository: { pullRequests: page([{ number: 5, title: 'Loose work', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', mergedAt: null, mergeable: 'CONFLICTING', baseRefName: 'main', headRefName: 'loose', headRefOid: 'a'.repeat(40), mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, closingIssuesReferences: { nodes: [] }, commits: { nodes: [] }, author: WHO, isCrossRepository: false, headRepositoryOwner: WHO }]) } } });
   await mkdir(join(dir, 'bin'));
   await mkdir(join(dir, 'sessions'));
   // The stand-in uses require, whatever the package around it says.

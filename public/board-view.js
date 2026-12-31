@@ -345,6 +345,17 @@ function switchPanelHtml(d, r, ui = {}, now) {
   return `<div class="sw-panel${framed ? ' framed' : ''}" id="switch-panel"${group}>${all}</div>`;
 }
 
+const SINCE_KIND = { issue: 'Issue', pr: 'Pull request' };
+/**
+ * The open issues and pull requests that are not the user's (src/writers.mjs), in a fold under the columns. Nothing in it
+ * waits for the user, so nothing in it is amber. Title and account are somebody else's words: only ever text.
+ */
+export function othersHtml(others = [], folds = {}, now = Date.now()) {
+  if (!others.length) return '';
+  const rows = others.map((o) => `<li><span class="other-title">${esc(o.title)}</span><span class="muted">${SINCE_KIND[o.kind]} by ${o.account ? `<span class="other-account">${esc(o.account)}</span>` : 'an unknown account'}, since ${esc(sinceText(o.createdAt, now))}</span>${o.unknown ? markHtml('later', 'Not known') : ''}<a href="${esc(o.url)}" target="_blank" rel="noopener">#${esc(o.number)} on GitHub<span class="visually-hidden">: ${esc(o.title)}</span></a></li>`);
+  return `<details class="others" data-fold-id="board/others"${folds['board/others'] ? ' open' : ''}><summary>From someone else (${others.length})</summary><p>The team doesn’t start these, and the board doesn’t merge them. Do you want one? Tell the lead.</p><ul>${rows.join('')}</ul></details>`;
+}
+
 /**
  * The whole tab. `d` is the project as the page has it, `r` the address of this screen.
  * `epic` is the chosen epic: from the list, or from a total (`ofTotal`). `needs` and `column` are the other two filters,
@@ -416,5 +427,6 @@ export function boardViewHtml(d, r, { epic = null, ofTotal = false, needs: needs
   const hidden = needs.filter((c) => !shown.includes(c));
   return `<div class="tools"><div class="bar-left">${viewHtml(compact)}${byPart?.html ?? ''}${showHtml(d.cards.length, needs.length, needsOn)}${epicListHtml(d, chosen)}</div>${tools}</div>
     ${noneSaysHtml(d.noneSays)}${filterLine}${needsOn ? needsLinesHtml(d, r, waiting, needs, folds) : ''}${only || chosen || byPart?.name ? hiddenHtml(d, hidden, ofEpic, ofPart) : ''}
-    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchPanelHtml(d, r, auto, now)}${rows.join('')}${nothing}</div>`;
+    <div class="board${only ? ' one' : ''}${short ? ' compact' : ''}" style="--cols:${widths}"><div class="heads">${heads}</div>${switchPanelHtml(d, r, auto, now)}${rows.join('')}${nothing}</div>
+    ${othersHtml(d.others, folds, now)}`;
 }

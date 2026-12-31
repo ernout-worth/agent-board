@@ -58,7 +58,7 @@ async function rules(t, { files = {}, gh: more = {}, given = {} } = {}) {
   const gh = {
     issues: [issue(10, 'Epic', { subIssues: [1, 2].map((n) => ({ repo: 'example/p', number: n })) }), ...[1, 2].map((n) => issue(n, `T-${n} · Thing ${n}`, { body: '**Sensitive:** no' }))],
     prs: [5, 6].map((n) => pull(n, `T-${n - 4} · Thing ${n - 4}`, { closes: [n - 4], headSha: SHA(n), files: ['src/a.js'], checks: [passed] })),
-    main: main('SUCCESS'), external: {}, map: null, releases: null, releasesUnread: null, ...more,
+    viewer: 'demo-owner', main: main('SUCCESS'), external: {}, map: null, releases: null, releasesUnread: null, ...more,
   };
   const local = await readLocal(project, root);
   const remembered = await readRemembered(root, 'p', gh.issues);

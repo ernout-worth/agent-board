@@ -122,6 +122,7 @@ const PARTS = {
   baselines: ['demo', (d, p) => has(p.security, 'id="security-baselines"', 'Where the gaps are')],
   docs: ['demo', (d, p) => d.docs.every((t) => has(p.subtabs, `>${t.name}`) && has(p[t.id], t.id === 'security' ? 'class="attacks"' : escaped(t.docs[0].short?.state === 'step' ? t.docs[0].short.rule : t.docs[0].title)))],
   changes: ['demo', (d, p) => has(p.adr, 'New 6 days ago', 'Changed 3 days ago', 'data-docs-changed="1"') && has(p.specs, 'Changed 3 days ago')],
+  others: ['demo', (d, p) => has(p.board, 'From someone else (2)', 'invented-visitor', 'another-visitor')],
   prototype: ['demo', (d, p) => has(p.tabs, '>Prototype</a>')],
   prototypeView: ['demo', (d, p) => has(p.home, 'href="#/demo/prototype"><strong>Prototype</strong>', '2 of 12 stories built') && has(p.prototype, '2 of 12 stories built', 'Put a product in the cart', 'data-copy="node test/demo-prototype.mjs"')],
   team: ['demo', (d, p) => has(p.team, 'Role not known', 'Work not known', 'Several things at once', '4 agents at work</strong>, 1 waits to test, 2 wait for you, 4 are quiet', '1 run going on, 2 waiting on this computer')],

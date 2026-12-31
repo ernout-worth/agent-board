@@ -13,6 +13,9 @@ import { partNames, reportProblems, startInstructions } from '../src/team.mjs';
 import { issue, pull } from './demo.mjs';
 import { removeTempDir } from './temp-dir.mjs';
 
+/** The invented account that reads, and opened what these answers hold. */
+const WHO = { __typename: 'User', login: 'invented' };
+
 // The pages hook their buttons at load; this gives them somewhere to hook to. Only the markup is looked at.
 const element = () => ({ addEventListener() {}, querySelectorAll: () => [] });
 globalThis.document ??= { getElementById: element };
@@ -94,8 +97,8 @@ test('`start reviewer` and `check-report` use the parts of the map', async () =>
     await cp(new URL('../team/', import.meta.url), `${dir}/team`, { recursive: true, filter: (f) => !f.endsWith('my-rules.md') });
     for (const f of ['team.mjs', 'src', 'public']) await cp(new URL(`../${f}`, import.meta.url), `${dir}/${f}`, { recursive: true });
     const page = (nodes) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
-    const issues = { data: { repository: { isPrivate: true, issues: page([{ number: 2, title: 'A-1 · One', url: 'https://example.test/2', state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] } }]) } } };
-    const prs = { data: { repository: { pullRequests: page([{ number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: 'Closes #2', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] } }]) } } };
+    const issues = { data: { viewer: WHO, repository: { isPrivate: true, issues: page([{ number: 2, title: 'A-1 · One', url: 'https://example.test/2', state: 'OPEN', stateReason: null, body: '', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', closedAt: null, labels: { nodes: [] }, subIssues: { nodes: [] }, author: WHO }]) } } };
+    const prs = { data: { repository: { pullRequests: page([{ number: 5, title: 'A-1 · One', url: 'https://example.test/pull/5', state: 'OPEN', isDraft: false, body: 'Closes #2', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', mergedAt: null, mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'a-1', headRefOid: sha, mergeCommit: null, additions: 1, deletions: 1, changedFiles: 1, files: { pageInfo: { hasNextPage: false }, nodes: [{ path: 'src/invented.js', changeType: 'MODIFIED' }] }, closingIssuesReferences: { nodes: [{ number: 2, repository: { nameWithOwner: 'x/y' } }] }, commits: { nodes: [] }, author: WHO, isCrossRepository: false, headRepositoryOwner: WHO }]) } } };
     const map = JSON.stringify({ url: 'https://example.test/map', content: Buffer.from(MAP).toString('base64'), version: 'v' });
     await mkdir(`${dir}/bin`);
     await writeFile(`${dir}/bin/gh`, `#!${process.execPath}\nconst a = process.argv.slice(2);\nconst q = a.find((x) => x.startsWith('query=')) ?? '';\nif (q.includes('issues(first')) console.log(${JSON.stringify(JSON.stringify(issues))});\nelse if (q.includes('object(expression')) console.log('{"data":{"repository":{}}}');\nelse if (q.includes('pullRequests(first')) console.log(${JSON.stringify(JSON.stringify(prs))});\nelse if (String(a[1]).endsWith('contents/docs/map.md')) console.log(${JSON.stringify(map)});\nelse process.exit(1);\n`);

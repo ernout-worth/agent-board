@@ -296,6 +296,12 @@ They are saved per project in `data/<project>/auto-merge/switch.json`. Only the 
 
 When a file changes while the board runs, and not by the board, it turns both off and says so at the switches. A project that joins the board while it runs starts with both off, whatever a file says, and one that is removed has both off. An "off" that could not be saved is saved at a later look.
 
+## Work from someone else
+
+The columns hold your work and that of the accounts you name. Yours is what was opened by the account the board reads the project with, or by an account on `writers` of the project in `config.json`: a list of names that is empty at first, where a bot has `[bot]` after its name. Capitals make no difference. A pull request from another repository also needs the owner of that repository to be one of these. In a private repository a report from the app that you made a ticket of on Input is yours too. When GitHub does not say who wrote something, it is "Not known" and counts as someone else's.
+
+Everything else gets no card, and is no epic and no ticket of a pull request: auto-fix, auto-merge, the order of merging and the numbers don't see it. The open ones stand under the columns on Board in a fold "From someone else", with the title, the account and a link. `node team.mjs status` gives their numbers and no titles, and `start` refuses them. Do you want one? Tell the lead, who writes a ticket of your own for it. The demo has two, invented.
+
 ## Who works on what
 
 The tab **Team** starts with "Now": one row per agent, with its role, its state, its work as a link and since when. Whoever waits for you comes first, then who is at work, then who waits to test, then who waits for the coder, then who is quiet; the lead comes first among those of its state. It is no score for a person or an agent, and it never shows a line of what is said in a session.
