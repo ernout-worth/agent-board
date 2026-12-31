@@ -33,7 +33,8 @@ import { keepFixes, keepReports } from './src/rounds.mjs';
 import { readOrder } from './src/order.mjs';
 import { cleanStars } from './src/stars.mjs';
 import { outcomesByPr } from './src/outcomes.mjs';
-import { prsOfPeriods, teamNumbers } from './src/team-numbers.mjs';
+import { prsForTokens, teamNumbers, tokenNumbers } from './src/team-numbers.mjs';
+import { readCounted } from './src/tokens.mjs';
 import { readRounds } from './src/rounds.mjs';
 import { overviewOf, usable } from './src/overview.mjs';
 import { atWorkOf, pauseWithAgents, teamOfPage } from './src/agents.mjs';
@@ -299,10 +300,15 @@ async function projectData(project, force, wait, asked = null, send = new Map(),
   // "The last 14 days" on Team (AB-127). Counted on every reading, so also after midnight. Without any reading of GitHub
   // nothing is known; an older one counts, with the time it was made.
   const rounds = demo ? { byPr: demo.rounds(project.id), notices: [] }
-    : await readRounds(here, project.id, local, prsOfPeriods(board.cards)).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
+    : await readRounds(here, project.id, local, prsForTokens(board.cards)).catch((e) => ({ byPr: {}, unread: true, notices: [`The board can’t read the kept review rounds: ${e.message}`] }));
   notices.push(...rounds.notices);
   const unreadableReports = [...Object.keys(local.unreadReports ?? {}), ...(local.unreadableSecurity ?? [])];
   const numbers = project.repo && !gh.data ? null : teamNumbers({ cards: board.cards, reports: local.reports, security: local.security, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports });
+  // Where the tokens went (AB-129). Without any reading of GitHub nobody knows the tickets, so it goes along with the numbers.
+  if (numbers) {
+    const tokens = demo ? demo.tokens(project.id) : { sessions: local.teamSessions, found: local.found, unread: Boolean(local.unreadAt), counted: await readCounted(here, project.id).catch((e) => void notices.push(`The board can’t read the tokens it counted: ${e.message}`)) };
+    numbers.tokens = tokenNumbers({ ...tokens, cards: board.cards, byPr: rounds.byPr, roundsUnread: rounds.unread, unreadable: unreadableReports, code: project.code });
+  }
   const numbersAsOf = project.repo && gh.data && (gh.old || (gh.stale ?? gh.error)) ? gh.readAt : null;
   // Who works on what (AB-123). Every "at work" on the page counts by this.
   const team = teamOfPage({ project, local: demo ? { ...local, ...demo.teamOf(project.id, shownPause) } : local, cards: board.cards, designs });

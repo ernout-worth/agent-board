@@ -1,5 +1,7 @@
 // The invented project of the demo with many finished tickets, for "The last 14 days" on Team (AB-127): 21 tickets merged in
 // the last 14 days and 19 in the 14 days before, with their reviews. Every name here is made up.
+// And the tokens of its sessions, for "Where the tokens go" (AB-129): invented amounts per step, one ticket that took far more, and a
+// reviewer whose session is gone.
 
 /** Findings per ticket: the last 14 days, then the 14 before. Each word is one finding of that kind, a ticket is a list. */
 const LAST = [
@@ -24,6 +26,7 @@ export function demoTeamData({ repo, issue, pull, now = Date.now() }) {
   const today = new Date(now);
   /** Noon of the day that is `back` days ago; today never after now. */
   const noon = (back) => new Date(Math.min(now, new Date(today.getFullYear(), today.getMonth(), today.getDate() - back, 12).getTime())).toISOString();
+  const hour = (back, at) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - back, at).toISOString();
   let number = 0;
   const add = (period, count, found, first) => {
     for (let i = 0; i < count; i++) {
@@ -42,10 +45,48 @@ export function demoTeamData({ repo, issue, pull, now = Date.now() }) {
         else reports[pr].findings = findings;
       }
       const rounds = ROUNDS[period][i] ?? 0;
-      if (rounds) byPr[pr] = { fixes: Array.from({ length: rounds }, (_, n) => ({ headSha: `${n + 1}`.repeat(40), status: 'sent', note: 'Invented.' })) };
+      // The first report came the day before the merge: what the coder used after it was repair.
+      const seen = reports[pr] && [{ pr, headSha: 'b'.repeat(40), createdAt: hour(first + (i % 14) + 1, 14), findings: [] }];
+      if (seen) byPr[pr] = { reports: seen, fixes: Array.from({ length: rounds }, (_, n) => ({ headSha: `${n + 1}`.repeat(40), status: 'sent', note: 'Invented.', requestedAt: hour(first + (i % 14) + 1, 15) })) };
     }
   };
   add('last', 21, LAST, 0);
   add('before', 19, BEFORE, 14);
   return { issues, prs, reports, security, byPr };
+}
+
+/** The tokens of the same project, as `tokenNumbers` (src/team-numbers.mjs) wants them: { counted, sessions }. */
+export function demoTokens(now = Date.now()) {
+  const kept = [];
+  const sessions = [];
+  const today = new Date(now);
+  const hour = (back, at) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - back, at);
+  /** One session. `used` is a list of [days ago, hour, new, from memory], the oldest first, in thousands. */
+  const add = (title, role, job, about, used, { lead = false, gone = false } = {}) => {
+    const id = `local_invented${kept.length + 1}`;
+    const times = used.map(([back, at]) => hour(back, at).getTime());
+    kept.push({ id, form: 2, chat: lead, work: job ? [{ role, job, about, since: new Date(times[0]).toISOString() }] : [], ...(gone && { gone: true }), tens: gone ? {} : Object.fromEntries(used.map(([, , fresh, memory], i) => [new Date(times[i]).toISOString(), [fresh * 1000, memory * 1000]])) });
+    sessions.push({ id, title, createdAt: times[0], lastActivityAt: times.at(-1), chat: lead, startedSessions: lead });
+  };
+  // The tickets of `demoTeamData`: the first report came the day before the merge, at two o'clock.
+  let number = 0;
+  for (const [count, first] of [[21, 0], [19, 14]]) {
+    for (let i = 0; i < count; i++) {
+      number += 1;
+      const back = first + (i % 14) + 1;
+      const outlier = number === 1;
+      const key = `LS-${number}`;
+      const size = 150 + ((number * 37) % 120);
+      const repaired = outlier ? 1300 : (i * 7) % 5 === 0 ? 180 : i % 3 === 0 ? 60 : 0;
+      add(`${key} · Invented`, 'coder', 'ticket', { keys: [key] }, [[back + 1, 11, outlier ? 700 : size, 6000], [back, 10, outlier ? 340 : 60, 2500], ...(repaired ? [[back, 16, repaired, repaired * 30]] : [])]);
+      add(`Review PR #${200 + number}`, 'reviewer', 'review', { pr: 200 + number }, [[back, 13, 90 + ((number * 13) % 60), 2200]], { gone: number === 6 });
+    }
+  }
+  add('Design: Invented', 'designer', 'design', { mark: 'invented' }, [[25, 10, 900, 18000], [12, 10, 1100, 21000]]);
+  add('Plan: Invented', 'architect', 'plan', { mark: 'invented' }, [[24, 10, 1400, 26000], [11, 10, 1600, 28000]]);
+  add('Look-back: Invented', 'architect', 'lookback', { mark: 'invented' }, [[16, 10, 200, 3000], [2, 10, 300, 4000]]);
+  add('Test 1: Invented', 'tester', 'numberedTest', { n: 1 }, [[8, 10, 400, 6000]]);
+  add('Try a new footer', null, null, null, [[5, 10, 200, 3000]]);
+  add('Team L4NT', null, null, null, [[20, 9, 4900, 150000], [6, 9, 2600, 90000], [1, 9, 2600, 70000]], { lead: true });
+  return { counted: { sessions: kept, unreadable: [], counting: false, at: now }, sessions };
 }

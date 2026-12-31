@@ -1,9 +1,12 @@
 // The numbers of "The last 14 days" on Team (AB-127): repair rounds and findings of the finished tickets, per period. Pure:
 // it gets the cards of the board, the reports and the review rounds, reads no file and asks GitHub nothing. It gives
 // numbers and card ids; the page takes the names from the cards.
+import { isLead } from './agents.mjs';
 import { periodOf, periodsAt } from './periods.mjs';
 import { findingsOf, kindOf, NO_KIND } from './review-stats.mjs';
 import { roundsOf } from './rounds.mjs';
+import { roleOf } from './session-titles.mjs';
+import { tokenSteps } from './token-steps.mjs';
 import { KIND_KEYS } from '../public/kinds.js';
 
 /** A kind is named as the one that comes back the most from this many tickets and this many pull requests on: one shared one is once. */
@@ -130,4 +133,43 @@ export function teamNumbers({ cards, reports = {}, security = {}, byPr = {}, unr
     kinds: kinds.map((k) => ({ kind: k.kind, last: counts(k.last), before: counts(k.before) })),
     comesBack: top ? { kind: top.kind, tickets: top.last.tickets } : null,
   };
+}
+
+/**
+ * The pull requests whose review rounds say what was building and what was repair (AB-129): those of `prsOfPeriods`, and of every ticket
+ * whose pull request was not merged before the two periods.
+ */
+export function prsForTokens(cards, now = Date.now()) {
+  const { from } = periodsAt(now).before;
+  return new Set([...prsOfPeriods(cards, now), ...cards.flatMap((c) => [c.pr, ...(c.otherPrs ?? [])]).filter((p) => p && !(Date.parse(p.mergedAt) < from)).map((p) => p.number)]);
+}
+
+/**
+ * "Where the tokens go" on Team (AB-129): what `tokenSteps` gives, with `missing` (sessions the board has no numbers of) and `roundsUnread`.
+ * `counted` is what `readCounted` gives, `sessions` are those of Team (`teamSessionsOf`), `found` and `unread` whether they could be read.
+ * The rest is as for `teamNumbers`. Gives { unknown: 'sessions' | 'numbers' } when the sessions or the kept numbers can't be read at all.
+ */
+export function tokenNumbers({ counted, sessions = [], found = true, unread = false, cards, byPr = {}, unreadable = [], roundsUnread = false, code = null, now = Date.now() }) {
+  if (!counted) return { unknown: 'numbers' };
+  if (!found) return { unknown: 'sessions' };
+  const periods = periodsAt(now);
+  const known = new Map(sessions.map((s) => [s.id, s]));
+  const has = new Set([...counted.sessions.map((s) => s.id), ...counted.unreadable]);
+  // Made before the last count and used since, and still without a file: it could not be counted. A newer one has its turn within ten minutes.
+  const skipped = sessions.filter((s) => !has.has(s.id) && s.createdAt < counted.at && s.lastActivityAt >= periods.before.from);
+  const broken = roundsUnread ? cards.flatMap((c) => [c.pr, ...(c.otherPrs ?? [])]).filter(Boolean).map((p) => p.number) : unreadable;
+  const result = tokenSteps({
+    sessions: counted.sessions.map((kept) => {
+      const s = known.get(kept.id);
+      // Claude does not have it any more: what is missing of it is missing up to when its file was last written.
+      return { ...kept, createdAt: s?.createdAt, lastActivityAt: s?.lastActivityAt ?? kept.writtenAt, lead: Boolean(s && isLead(s, roleOf(s), code)) };
+    }),
+    cards,
+    // Of a report or round that can't be read nobody knows when it came.
+    byPr: { ...byPr, ...Object.fromEntries(broken.map((pr) => [pr, { ...byPr[pr], broken: true }])) },
+    finished: finishedTickets(cards).filter((t) => periodOf(t.mergedAt, periods) === 'last').map((t) => t.id),
+    periods,
+    counting: counted.counting,
+  });
+  return { ...result, missing: counted.unreadable.length + skipped.length, unread, roundsUnread };
 }

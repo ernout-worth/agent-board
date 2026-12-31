@@ -26,6 +26,20 @@ test('a row opens, and a ticket in it opens on top of Team and brings you back t
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 
+test('the tokens stand per step with their number, and the ticket that stands out opens and brings you back (AB-129)', async ({ page }) => {
+  await page.goto('/#/lantern/team');
+  const row = page.locator('.tk-steps li').filter({ hasText: 'Building' });
+  await expect(row).toContainText(/\d\.\d M\s+before: \d\.\d M/);
+  expect((await row.locator('.tk-bar i').first().boundingBox()).width).toBeGreaterThan(40);
+  await expect(page.locator('.tk-steps li').filter({ hasText: 'Review' })).toContainText('1 session is gone, or not counted yet.');
+  const link = page.locator('#team-tokens-out-1');
+  await press(page, link);
+  await expect(page.locator('#panel h2').first()).toContainText('Show the delivery cost before checkout');
+  await page.keyboard.press('Escape');
+  await expect(link).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
 test('Home has no block "Reviews"', async ({ page }) => {
   await page.goto('/#/lantern/home');
   await expect(page.locator('#view summary').first()).toBeVisible();
