@@ -121,6 +121,30 @@ test('a column where nobody has the turn is in no party, and still part of the t
   assert.equal(numbers.longest[0].ms, HOUR);
 });
 
+test('a time in Done before a second, later merge is no waiting', () => {
+  // Finished after five hours, and a second pull request merged five days later.
+  const later = at(13) + 5 * 24 * HOUR;
+  const numbers = waitingNumbers([ticket(1, [ready(8), building(9), line(13, 'done', null)], later)]);
+  assert.deepEqual([numbers.overDay, hours(numbers).coder, numbers.longest[0].ms], [0, 5, 5 * HOUR]);
+});
+
+test('the longest wait of a ticket can be a later one, and the longest stands first however early it was merged', () => {
+  // One hour for a coder, then five for the reviewer.
+  const second = ticket(1, [ready(8), prereview(9)], at(14));
+  assert.deepEqual(waitingNumbers([second]).longest, [{ id: 'issue-1', ms: 5 * HOUR, party: 'reviewer', for: [] }]);
+  const early = ticket(2, [ready(8)], at(15));
+  const late = ticket(3, [ready(8)], at(10));
+  const late2 = ticket(4, [ready(16)], at(18));
+  const numbers = waitingNumbers([late, early, late2]);
+  assert.deepEqual(numbers.longest.map((w) => w.id), ['issue-2', 'issue-4', 'issue-3']);
+  assert.deepEqual(numbers.parties.coder.tickets.map((t) => t.id), ['issue-2', 'issue-4', 'issue-3']);
+});
+
+test('two waits on the same ticket with another one between them are added up', () => {
+  const numbers = waitingNumbers([ticket(1, [ready(8, 2), ready(9, 3), ready(11, 2), building(14)], at(14))]);
+  assert.deepEqual(numbers.parties.ticket.tickets[0].on, [{ for: [2], ms: 4 * HOUR }, { for: [3], ms: 2 * HOUR }]);
+});
+
 test('the started ticket that still waits and has waited longest, on whom and how long', () => {
   const open = (n, turns) => ticket(n, turns, null);
   const list = [

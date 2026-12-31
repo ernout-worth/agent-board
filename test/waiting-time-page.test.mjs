@@ -137,6 +137,12 @@ test('the cards and the written times give both periods and the one that still w
   assert.equal(waitingPeriods({ cards, counted: { sessions: [], unreadable: [], counting: true }, now }).counting, true);
   // Only the times of the two periods are read, and of what is open.
   assert.deepEqual(Object.values(ticketsForWaiting(cards, now)).map((list) => list.map((c) => c.id)), [['1', '2'], ['4']]);
+  // An agent works on an open ticket now: it waits for nobody, though it would have waited longest.
+  const busy = { ...card(6), column: 'building' };
+  const at6 = { ...turns, 6: [{ at: at(9), column: 'ready', turn: 'coder' }, { at: at(8), column: 'building', turn: 'coder' }] };
+  const working = { form: 2, work: [{ role: 'coder', job: 'ticket', about: { ticket: 6 }, since: at(9) }], tens: { [at(0, 1 / 6)]: [1, 0] } };
+  const still = (sessions) => waitingPeriods({ cards: [...cards, busy], turns: at6, counted: { sessions, unreadable: [] }, now }).still.id;
+  assert.deepEqual([still([]), still([working])], ['6', '4']);
   // A review of a pull request that was closed without a merge is work on the ticket too.
   const tried = { ...cards[0], otherPrs: [{ number: 7, mergedAt: null }] };
   const review = { form: 2, work: [{ role: 'reviewer', job: 'review', about: { pr: 7 }, since: at(3) }], tens: { [at(2, 12)]: [1, 0] } };

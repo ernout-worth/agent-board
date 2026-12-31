@@ -82,11 +82,13 @@ const sameWhom = (a, b) => a.party === b.party && String(a.for) === String(b.for
 
 /**
  * The waits of one ticket from Ready until `end`, each { party, for, from, to, ms }: a stretch without a break on the same
- * party. Work of a session breaks one and takes its time off, except when the turn is yours.
+ * party. Work of a session breaks one and takes its time off, except when the turn is yours. A time in Done, before a
+ * second pull request was merged, is no waiting.
  */
 function waitsOf(lines, end, busy) {
   const waits = [];
   for (const line of spans(lines, end)) {
+    if (line.column === 'done') continue;
     const on = whom(line);
     for (const [from, to] of on.party === 'you' ? [[line.from, line.to]] : without(line.from, line.to, busy)) {
       if (to <= from) continue;
