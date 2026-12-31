@@ -14,7 +14,7 @@ The rules every screen of the board follows. A new screen reads them first; the 
 - [A dotted line joins what moves as one](dotted-line.md)
 - [One design, one status](one-design-one-status.md)
 - [One list on Input](one-list-on-input.md)
-- [Releases never says that something runs](releases.md)
+- [Releases only says that something runs when the project says so](releases.md)
 - [Tests is what happened, Releases is what you can do](tests-and-releases.md)
 - [Specs is one drawing](specs-views.md)
 - [The second row of tabs never looks like the first](second-tabs.md)

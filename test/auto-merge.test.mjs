@@ -824,6 +824,9 @@ test('the server keeps what a ticket said, also when its line is gone', async (t
 test('`status` goes by the memory too', async (t) => {
   const b = await server(t, { start: one(), roles: ['security'] });
   await saveReport(b.dir);
+  // With the specialist on, `status` asks which baselines the project uses until that is answered (AB-307).
+  await mkdir(join(b.dir, 'data', 'p', 'setup'), { recursive: true });
+  await writeFile(join(b.dir, 'data', 'p', 'setup', 'baselines.json'), '{"answer":"later","moment":"repository"}');
   const status = async () => (await promisify(execFile)('node', ['team.mjs', 'status', 'p'], { cwd: b.dir, env: b.env })).stdout;
   assert.doesNotMatch(await status(), /security/i);
   await mkdir(join(b.dir, 'data', 'p', 'auto-merge'), { recursive: true });

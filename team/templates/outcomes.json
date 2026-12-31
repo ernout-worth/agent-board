@@ -23,8 +23,18 @@
       "report": "review",
       "title": "<title of another point>",
       "outcome": "learn",
-      "note": "<one line: which agreement in docs/conventions.md or which check>",
+      "everywhere": false,
+      "note": "<one line: a lesson for this project only, and which agreement in docs/conventions.md or which check>",
       "ticket": null
+    },
+    {
+      "pr": 14,
+      "report": "review",
+      "title": "<title of a point that teaches how the team works>",
+      "outcome": "learn",
+      "everywhere": true,
+      "note": "<one line: a lesson for every project, and which line of a role, rule or template it changes>",
+      "ticket": "<the name of the draft for the board, such as lookback-short-name>"
     }
   ]
 }

@@ -1,6 +1,6 @@
 // What the two files with the tests of Specs share. They go by what someone reads: roles, names and text.
 import { readFileSync } from 'node:fs';
-import { expect, test as base } from '@playwright/test';
+import { expect, test as base } from './test.mjs';
 
 /** Every test ends with no error in the console, and with a browser that only asked this computer, on the demo's port. */
 export const test = base.extend({

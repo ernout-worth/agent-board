@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { environmentsOf, withAddresses, withTickets } from '../src/releases.mjs';
 import { partsOfDoc, releasesHtml, stepsIn, ticketHtml } from '../public/releases.js';
+import { releaseLines } from '../public/release-block.js';
 import { envCardsHtml } from '../public/releases-view.js';
 import { board } from './board-on-fake.mjs';
+import { issue, pull } from './fake-gh.mjs';
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 
@@ -210,4 +212,47 @@ test('a rollback to a build the board does not see says nothing of what is there
   const text = words(cards(rel(env('shop', [back]))));
   assert.match(text, /so the steps for this build are not known\./);
   assert.doesNotMatch(text, /there now/);
+});
+
+test('where the project reports: the release above the latest build, its sentence at "Open", its word on that build, and many tickets folded (AB-312)', () => {
+  const now = Date.parse('2026-01-05T12:00:00Z');
+  const release = { id: 1, state: 'done', since: '2026-01-05T11:00:00Z', lastWord: '2026-01-05T11:00:00Z', spoke: true, began: null, tookMinutes: null, quiet: false, description: null, logUrl: null };
+  const along = report([], [group(...[11, 12, 13, 14, 15, 16].map((n) => ticket(n)))]);
+  const sandbox = env('sandbox', full().rows, { address: 'https://sandbox.example.com', report: { release, commit: sha('a'), compare: [sha('b'), sha('a')], along, readAt: now, error: null, takes: 30, takesNamed: false } });
+  sandbox.rows = sandbox.rows.map((r) => (r.kind === 'build' ? { ...r, said: release } : r));
+  const html = envCardsHtml(d, rel(sandbox), { ui: { ...ui, now } });
+  assert.ok(html.indexOf('The last release') < html.indexOf('Latest build'));
+  assert.match(words(html), /The project says it put aaaaaaa here, today at /);
+  assert.doesNotMatch(html, /Which build is there/);
+  assert.match(words(html), /6 tickets went along\. LS-11 Invented 11 LS-12 Invented 12 LS-13 Invented 13 and 3 more tickets LS-14/);
+  assert.match(html, /data-fold-id="releases\/sandbox\/release"(?! open)/);
+  assert.match(envCardsHtml(d, rel(sandbox), { ui: { ...ui, now }, folds: { 'releases/sandbox/release': true } }), /data-fold-id="releases\/sandbox\/release" open/);
+  assert.match(words(releasesHtml(d, rel(sandbox), { ...ui, now })), /Build of aaaaaaa .*? ✓ The project says: done, /);
+  const plain = words(cards(rel(full())));
+  assert.doesNotMatch(plain, /The project|release/i);
+});
+
+test('a new state of a release has a line of its own to say, the same state none (AB-312)', () => {
+  const at = (state, quiet = false, id = 1) => releaseLines([env('sandbox', [], { report: { release: { id, state, quiet } } }), env('production', [])]);
+  assert.deepEqual([...at('done')], [['sandbox', { key: '1:done:false', text: 'sandbox: The project says: done.' }]]);
+  assert.equal(at('going', true).get('sandbox').text, 'sandbox: No word from the project any more.');
+  assert.notEqual(at('done').get('sandbox').key, at('done', false, 2).get('sandbox').key);
+});
+
+test('the page of the board carries what the project reported, also after GitHub stopped answering (AB-312)', async (t) => {
+  const releases = '# Releases\n\n## Environments\n- `sandbox`: x\n  - kind: sandbox\n  - path: `a/`\n  - reports: deployments\n';
+  const word = { state: 'SUCCESS', description: null, createdAt: '2026-01-05T11:00:00Z', logUrl: null };
+  const deployed = { databaseId: 1, createdAt: '2026-01-05T11:00:00Z', commitOid: sha('c'), description: null, environment: 'sandbox', statuses: { nodes: [word] }, latestStatus: word };
+  const earlier = { ...deployed, databaseId: 0, createdAt: '2026-01-04T11:00:00Z', commitOid: sha('a'), statuses: { nodes: [{ ...word, createdAt: '2026-01-04T11:00:00Z' }] }, latestStatus: { ...word, createdAt: '2026-01-04T11:00:00Z' } };
+  // The merge between the two releases, and the ticket it closes.
+  const merge = pull(5, { state: 'MERGED', mergedAt: '2026-01-05T10:00:00Z', mergeCommit: { oid: sha('c') }, closingIssuesReferences: { pageInfo: { hasNextPage: false }, nodes: [{ number: 1, repository: { nameWithOwner: 'o/r' } }] } });
+  const b = await board(t, { start: { releases, deployments: [earlier, deployed], issues: [issue(1)], prs: [merge], compare: { status: 'ahead', total: 1, shas: [sha('c')] } } });
+  const report = async (query) => (await b.get(query)).releases.environments[0].report;
+  const first = await report();
+  assert.deepEqual([first.release.state, first.error], ['done', null]);
+  assert.deepEqual([...first.along.withLines, ...first.along.withoutLines].flatMap((g) => g.tickets.map((x) => x.number)), [1]);
+  await b.fake.set({ down: true });
+  const after = await report('?refresh');
+  assert.equal(after.release.state, 'done');
+  assert.ok(after.error, 'the card says that what it shows is old');
 });

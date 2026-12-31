@@ -4,7 +4,7 @@
 // never looked at. Where Claude Code keeps the transcripts, and what is in them, is not documented.
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { claudeProjects, homesOf, readAllSessions } from './local.mjs';
 import { keysAtStart, roleOf, titleOf } from './session-titles.mjs';
@@ -243,6 +243,48 @@ async function readKept(file) {
   } catch (e) {
     return e.code === 'ENOENT' ? undefined : null;
   }
+}
+
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
+/** What the counter does not look at again, and the page adds up: the numbers per ten minutes. */
+const hasTens = (v) => Boolean(v.tens) && typeof v.tens === 'object' && Object.entries(v.tens).every(([at, sum]) => Number.isFinite(Date.parse(at)) && Array.isArray(sum) && sum.length === 2 && sum.every(isCount));
+
+const opened = new Map(); // folder -> name of a file -> { looks, value }: only what changed is read again, or could not be read
+
+/**
+ * What was kept of the sessions of project `id`, for the page: { sessions, unreadable, counting, at }. A session is what its file holds,
+ * without the answers, with its `id` and `writtenAt`: when the file was last written. `unreadable` are the ids of the files that can't be read, `counting` says the first
+ * count has not ended yet, and `at` is when the last one began, or null.
+ */
+export async function readCounted(root, id) {
+  const dir = join(root, 'data', id, 'numbers', 'sessions');
+  const names = (await readdir(dir).catch((e) => (e.code === 'ENOENT' ? [] : Promise.reject(e)))).filter((n) => n.endsWith('.json'));
+  const before = opened.get(dir) ?? new Map();
+  const now = new Map();
+  for (const name of names) {
+    const file = join(dir, name);
+    const s = await stat(file).catch((e) => (e.code === 'ENOENT' ? null : Promise.reject(e)));
+    if (!s) continue; // it moved to another project just now
+    const looks = `${s.mtimeMs} ${s.size}`;
+    if (before.get(name)?.value && before.get(name).looks === looks) now.set(name, before.get(name));
+    else {
+      const kept = await readKept(file);
+      if (kept === undefined) continue;
+      const { transcripts, ...value } = kept ?? {};
+      now.set(name, { looks, value: kept && hasTens(kept) ? { ...value, id: name.slice(0, -5), writtenAt: s.mtimeMs } : null });
+    }
+  }
+  opened.set(dir, now);
+  const all = [...now];
+  // Not there, or not to be read: the counter makes it again, and until then the first count has not ended.
+  const status = await readFile(join(root, 'data', id, 'numbers', 'counted.json'), 'utf8').then(JSON.parse).catch(() => null);
+  const at = Date.parse(status?.at);
+  return {
+    sessions: all.flatMap(([, { value }]) => (value ? [value] : [])),
+    unreadable: all.flatMap(([name, { value }]) => (value ? [] : [name.slice(0, -5)])),
+    counting: status?.counting !== false,
+    at: Number.isFinite(at) ? at : null,
+  };
 }
 
 /**

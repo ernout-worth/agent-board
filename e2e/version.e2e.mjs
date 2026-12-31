@@ -1,6 +1,6 @@
 // A page that is still open goes along with a new version (AB-201). The demo's mark is changed on its way to the browser;
 // the two tests of a page the browser brings back change the code of a demo of their own.
-import { chromium, expect, test } from '@playwright/test';
+import { chromium, expect, test } from './test.mjs';
 import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,11 +9,8 @@ import { freePort, startDemo } from '../test/ports.mjs';
 import { LOCAL_ONLY } from './setup.mjs';
 import { removeTempDir } from '../test/temp-dir.mjs';
 
-/** The pages of this test whose answers go through `boardWith`. */
-const passingOn = [];
 /** Gives every answer of the board the headers in `board`, as if the board got another version. */
 async function boardWith(page, board) {
-  passingOn.push(page);
   await page.route('**/api/**', async (route) => {
     const res = await route.fetch();
     const headers = { ...res.headers() };
@@ -22,9 +19,6 @@ async function boardWith(page, board) {
     await route.fulfill({ response: res, headers });
   });
 }
-// The page asks on by itself, so on a busy computer one of the answers above is still being passed on when the test ends.
-// No fixture here: it would open a browser for the test that opens its own.
-test.afterEach(() => Promise.all(passingOn.splice(0).map((page) => page.unrouteAll({ behavior: 'wait' }))));
 /** A mark on the window: it is gone when the page was loaded again. */
 const markPage = (page) => page.evaluate(() => (window.stillThere = true));
 const loadedAgain = (page) => page.waitForFunction(() => !window.stillThere);

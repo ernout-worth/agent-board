@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import './no-github.mjs';
+import { agreementsOf } from '../src/agreements.mjs';
 import { buildBoard, parseBrief } from '../src/board.mjs';
 import { parseMap } from '../public/map.js';
 import { KIND_KEYS, kindLabel } from '../public/kinds.js';
@@ -330,9 +331,13 @@ test('the threat model is a job of the security specialist, with the role file, 
   assert.throws(() => go({ project }), /not on for Demo/);
 });
 
+const heading = (name) => `## [${name}](https://example.org/x), version 1`;
+const chosen = (...lines) => ({ there: true, text: ['# Security baselines', '', ...lines, ''].join('\n') });
+const PARCELS = chosen(heading('Parcel List'), 'Not compared yet.');
+
 test('the baselines are a job of the security specialist, with the role file, the template and the check', () => {
   const on = { ...project, roles: ['security'] };
-  const go = (over) => start({ role: 'security', project: on, settings: invented, target: { baselines: true }, securityDoc: true, ...over });
+  const go = (over) => start({ role: 'security', project: on, settings: invented, target: { baselines: true }, securityDoc: true, baselinesFile: PARCELS, ...over });
   const made = go({});
   assert.equal(made.title, 'Baselines: Demo');
   assert.deepEqual(roleOf(made), { role: 'security', job: 'baselines', about: { name: 'Demo' } });
@@ -341,6 +346,38 @@ test('the baselines are a job of the security specialist, with the role file, th
   assert.deepEqual(made.then.message.match(/The user said about commit.*$/gm), ['The user said about commit, push and PR: "<the user\'s go>" (for a pull request with docs/security-baselines.md)']);
   assert.throws(() => go({ securityDoc: false }), /no docs\/security\.md/);
   assert.throws(() => go({ project }), /not on for Demo/);
+});
+
+test('a comparison names only the baselines in use, and has a place for those to compare now', () => {
+  const on = { ...project, roles: ['security'] };
+  const go = (baselinesFile) => start({ role: 'security', project: on, settings: invented, target: { baselines: true }, securityDoc: true, baselinesFile });
+  const file = chosen(heading('Parcel List'), 'Not compared yet.', '', heading('Till List'), 'No longer used since: 2026-01-02.', 'Not compared yet.', '', heading('AI List'), 'Not compared: there is no AI model.');
+  const { message } = go(file).then;
+  assert.match(message, /The project chose these, in `docs\/security-baselines\.md` on its default branch: Parcel List, version 1\. Compare with no other\./);
+  assert.doesNotMatch(message, /Till List|AI List/);
+  assert.match(message, /The user wants these compared now: "<which of them>"\./);
+  // A file in the form of before the choice starts as it did.
+  const old = chosen('Compared: 2026-01-02, by the security specialist.', '', heading('Till List'), '- T1.1 [Locks](https://example.org/t): covered. D1');
+  assert.match(go(old).then.message, /branch: Till List, version 1\./);
+});
+
+test('a comparison is refused without a choice, each reason in its own words', () => {
+  const on = { ...project, roles: ['security'] };
+  const go = (baselinesFile) => () => start({ role: 'security', project: on, settings: invented, target: { baselines: true }, securityDoc: true, baselinesFile });
+  assert.throws(go({ there: false, text: null }), /Demo has no docs\/security-baselines\.md on its default branch yet\. Ask the user which baselines it uses.*"Baselines of a project"/);
+  assert.throws(go(chosen('None.')), /says that it uses no baseline.*Add it first/);
+  assert.throws(go(chosen(heading('Till List'), 'No longer used since: 2026-01-02.', 'Not compared yet.')), /No baseline in docs\/security-baselines\.md of Demo is in use/);
+  for (const unread of [null, { there: false, text: null, unread: 'GitHub could not be read' }, { there: true, text: null }]) {
+    assert.throws(go(unread), /could not be read[\s\S]*Nothing is started/);
+  }
+});
+
+test('the first job has the line for the chosen baselines, says that nothing is compared and names both files in the go', () => {
+  const on = { ...project, roles: ['security'] };
+  const { message } = start({ role: 'security', project: on, settings: invented, target: {} }).then;
+  assert.match(message, /The baselines the user chose: "<each with its edition and link, or None\.>"\. Put them in `docs\/security-baselines\.md` on the same branch.*"Not compared yet\.".*Nothing is compared now\. Check that file with `node team\.mjs baselines demo <its full path>`/);
+  assert.deepEqual(message.match(/\(for a pull request with [^)]*\)/g), ['(for a pull request with docs/security.md and docs/security-baselines.md)']);
+  assert.match(message, /No choice yet\? Then write no such file\. Is it there already\? Leave it as it is\./);
 });
 
 test('the architect puts Sensitive and Touches in every ticket, with or without a security specialist', () => {
@@ -664,4 +701,41 @@ test('"the architect can start" only for an approved brief with no plan and no a
   assert.match(said({ architects: [{ ...quiet, lastActivityAt: 0 }] }), /an architect is there$/m);
   assert.match(said({ architects: [{ ...quiet, title: 'Plan: Other' }] }), /the architect can start$/m);
   assert.doesNotMatch(said({}, { who: null, line: 'x', unknown: true }), /can start/);
+});
+
+// The way of working is for every project: no file in team/ may name Agent board as one, its repository or its owner.
+// The name of the tool, "the agent board", is fine. team/my-rules.md is the user's own and is never read.
+async function namesThisProject(files, readText) {
+  const found = [];
+  for (const file of files.filter((f) => f !== 'team/my-rules.md')) {
+    (await readText(file)).split('\n').forEach((line, i) => {
+      if (/(?<!\bthe )\bagent[ -]board\b|\bernout/i.test(line)) found.push(`${file}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  return found;
+}
+
+test('a file in team/ that names Agent board as a project is named with its line', async () => {
+  const files = { 'team/roles/invented.md': 'The agent board shows it.\nNever that port, for Agent board.\nAsk in example/agent-board.\nAsk ernout-worth.' };
+  const read = async (file) => {
+    assert.notEqual(file, 'team/my-rules.md');
+    return files[file];
+  };
+  assert.deepEqual(await namesThisProject(['team/my-rules.md', 'team/roles/invented.md'], read), [
+    'team/roles/invented.md:2: Never that port, for Agent board.',
+    'team/roles/invented.md:3: Ask in example/agent-board.',
+    'team/roles/invented.md:4: Ask ernout-worth.',
+  ]);
+});
+
+test('no tracked file in team/ names this project', async () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const { stdout } = await promisify(execFile)('git', ['ls-files', '-z', 'team'], { cwd: root });
+  const files = stdout.split('\0').filter(Boolean);
+  assert.ok(files.includes('team/rules.md'));
+  assert.deepEqual(await namesThisProject(files, read), []);
+});
+
+test('docs/conventions.md of this repository says the language it works in', async () => {
+  assert.equal(agreementsOf(await read('docs/conventions.md')).language, 'English');
 });

@@ -1,5 +1,5 @@
 // The panel of a review in a real browser, with the keyboard only: its folds, and what stays when it is drawn again.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 /** The next read of the project says something else about the card, and the page reads it at once: the panel is drawn again. */
 async function drawAgain(page, id, name) {
