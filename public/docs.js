@@ -20,12 +20,20 @@ export function filterDocs(docs, query) {
 /** How long the filter and its number look back, as src/changes.mjs does. */
 const RECENT_MS = 14 * 86_400_000;
 
-/** "All" and what changed lately (AB-154). `since` is when the board started to look: while that is less than 14 days ago, it says so. */
-function changedSegHtml(since, all, changed, on, now) {
+/** "All" and what changed lately (AB-154), here and on Specs. `since` is when the board started to look: while that is less than 14 days ago, it says so. */
+export function changedSegHtml(since, all, changed, on, now, label = 'Which documents') {
   const young = now - Date.parse(since) < RECENT_MS;
   const name = young ? `Changed since ${new Date(since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'Changed in 14 days';
   const button = (id, value, pressed, text, count) => `<button type="button" id="${id}" data-docs-changed="${value}" aria-pressed="${pressed}">${esc(text)} <span class="count">${count}</span></button>`;
-  return `<div class="seg docs-changed" role="group" aria-label="Which documents">${button('docs-all', '', !on, 'All', all)}${button('docs-recent', '1', on, name, changed)}</div>`;
+  return `<div class="seg docs-changed" role="group" aria-label="${label}">${button('docs-all', '', !on, 'All', all)}${button('docs-recent', '1', on, name, changed)}</div>`;
+}
+
+/** The names of what a filter hides while it waits for you, and the way back (docs/design/filters.md). `names` are HTML, `back` the attributes of the button. */
+export function hidesHtml(names, back) {
+  if (!names.length) return '';
+  const listed = names.slice(0, 3).map((x) => `“${x}”`).join(', ');
+  const rest = names.length > 3 ? ` and ${names.length - 3} more` : '';
+  return `<p class="hides"><strong>This filter hides ${names.length === 1 ? '1 card that waits' : `${names.length} cards that wait`} for you:</strong> ${listed}${rest}. <button type="button" class="quiet"${back}>Show all</button></p>`;
 }
 
 /** `tab`: { id, name, docs }. `ui`: what the page lends: href(route), ic(name), ago(time), requests (what the server says is asked), req (what is being typed), part (the choice of the part filter), recent (only what changed lately). `query`: the search text. `item`: the file that is open. */
@@ -66,13 +74,16 @@ export function docsHtml(d, r, tab, item, query, ui) {
   const on = chosen ? `<p class="muted part-on">Showing ${esc(name)} only. ${showPart('', 'Show all parts')}</p>` : '';
   const seg = d.changes ? changedSegHtml(d.changes.since, tab.docs.filter(inPart).length, tab.docs.filter((x) => inPart(x) && x.changed).length, recent, ui.now ?? Date.now()) : '';
   const onlyChanged = recent ? '<p class="muted part-on">Showing what changed only. <button type="button" class="quiet" data-docs-changed="">Show all</button></p>' : '';
+  // The choice and the part can hide a card that waits for you; the line names it.
+  const waiting = tab.docs.filter((x) => requestsOn(ui.requests, x).running?.state === 'pr' && !(inPart(x) && (!recent || x.changed)));
+  const hides = hidesHtml(waiting.map((x) => esc(x.short && x.short.state !== 'none' ? x.short.rule : x.title)), `${recent ? ' data-docs-changed=""' : ''}${chosen ? ' data-part-show=""' : ''}`);
   const whole = chosen.startsWith('m:') ? tab.docs.filter((x) => found.get(x)?.whole && !kept.has(x) && (!recent || x.changed)).length : null;
-  const also = whole == null ? '' : `<p class="muted part-also">${whole ? `${whole} more ${whole === 1 ? 'holds' : 'hold'} for the whole product. ${showPart('whole', 'Show')}` : 'No others hold for the whole product.'}</p>`;
+  const also = whole == null ? '' : `<p class="muted part-also">${whole ? `${whole} more ${recent ? 'that changed ' : ''}${whole === 1 ? 'holds' : 'hold'} for the whole product. ${showPart('whole', 'Show')}` : `No others ${recent ? 'that changed ' : ''}hold for the whole product.`}</p>`;
   return `<div class="docs docs-cards">${screenHeadHtml(tab.id, d) || `<h1>${esc(tab.name)}</h1>`}
     ${countHtml(tab.docs)}
     ${seg}${bar}<p class="docs-find"><label for="doc-q">Search in ${esc(tab.name)}</label><input id="doc-q" type="search" value="${esc(query)}" autocomplete="off" aria-controls="doc-list"></p>
     <p class="muted" role="status">${shown.length === tab.docs.length ? `${tab.docs.length} ${tab.docs.length === 1 ? 'document' : 'documents'}` : `${shown.length} of ${tab.docs.length} match`}</p>
-    ${onlyChanged}${on}${tools}<div id="doc-list" class="docs-groups${named ? ' named' : ''}">${groups.map(block).join('')}</div>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}${also}</div>`;
+    ${onlyChanged}${on}${hides}${tools}<div id="doc-list" class="docs-groups${named ? ' named' : ''}">${groups.map(block).join('')}</div>${shown.length ? '' : '<p class="empty">Nothing matches.</p>'}${also}</div>`;
 }
 
 /** One document as a card. `found` is what `partsOf` read in it; without it the card has no tags. */

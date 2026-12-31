@@ -11,7 +11,7 @@ import { answerSaysHtml } from './request.js';
 import { $, ago, foldsOf, href, ic, keeps, render, route, sayHtml, state } from './shared.js';
 
 /** What the page lends to the Specs tab. */
-export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { ic, href, say: sayHtml, folds: foldsOf(d), ago, ...placesOf(r.project), at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
+export const drawSpecs = (d, r) => specsHtml(d, r, route().item, { recent: recentOn(r), ic, href, say: sayHtml, folds: foldsOf(d), ago, ...placesOf(r.project), at: specsAt(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), answer: (given) => answerParams(d.id, 'specs-', given, { kind: 'answer', tab: 'specs', saysHtml: (x) => answerSaysHtml(x, (item) => href({ project: d.id, view: 'board', item })) }) });
 /** What the page lends to the tab Releases. */
 export const drawReleases = (d) => releasesHtml(d, d.releases, { ago, part: partChosen(route().project), env: releasesEnv.get(route().project) });
 // Whose rows Releases shows, per project, as long as the page is.
@@ -158,12 +158,17 @@ function openAttack(id) {
   at.scrollIntoView();
 }
 let docQueryFor = '';
-// "Changed in 14 days" instead of "All", until another tab is opened.
-let docRecent = false;
+// Where "Changed in 14 days" is chosen instead of "All", until another screen with that choice is opened.
+let recentAt = '';
+const recentOn = (r) => {
+  const here = `${r.project}/${r.view}`;
+  if (recentAt !== here) recentAt = '';
+  return recentAt === here;
+};
 export const drawDocs = (d, r) => {
   // Each tab starts with an empty search.
-  if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docRecent, docQueryFor] = ['', false, `${r.project}/${r.view}`];
-  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project), recent: docRecent, show: securityShown.get(r.project) });
+  if (docQueryFor !== `${r.project}/${r.view}`) [docQuery, docQueryFor] = ['', `${r.project}/${r.view}`];
+  return docsHtml(d, r, d.docs.find((t) => t.id === r.view), route().item, docQuery, { ic, href, ago, folds: foldsOf(d), requests: d.requests, privateRepo: d.privateRepo === true, req: requestDraft(), part: partChosen(r.project), recent: recentOn(r), show: securityShown.get(r.project) });
 };
 
 $('view').addEventListener('input', (e) => {
@@ -235,9 +240,10 @@ $('view').addEventListener('click', (e) => {
 $('view').addEventListener('click', (e) => {
   const button = e.target.closest('[data-docs-changed]');
   if (!button) return;
-  docRecent = Boolean(button.dataset.docsChanged);
+  const on = Boolean(button.dataset.docsChanged);
+  recentAt = on ? `${route().project}/${route().view}` : '';
   render();
-  $(docRecent ? 'docs-recent' : 'docs-all')?.focus();
+  $(on ? 'docs-recent' : 'docs-all')?.focus();
 });
 
 // "Collapse all" and "Expand all" above the groups: the toggle events save each group, as for the lanes of Board.

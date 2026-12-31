@@ -855,6 +855,10 @@ dialog .brief section { padding-top: 1.1rem; }
 /* What changed lately (AB-154): a quiet line on a card, and the two buttons above the list. */
 .rule .rule-changed, .m-cards .rule-changed { margin: 0; }
 .docs-changed { justify-self: start; }
+.docs-cards > .hides, .m-why > .hides { margin: 0; }
+/* How many decisions changed, while the fold is closed: open, the cards say it. */
+.m-why > summary .why-changed { margin-left: .5rem; }
+.m-why[open] > summary .why-changed { display: none; }
 .short-count { margin: 0; }
 .short-version, .short-match, .doc-rest { display: grid; gap: .4rem; min-width: 0; }
 .short-version h2, .short-match h2, .doc-rest h2 { margin: 0; font-size: 1.15rem; }

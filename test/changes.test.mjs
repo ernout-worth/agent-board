@@ -143,6 +143,31 @@ test('a decision that changed says so on Specs', () => {
   assert.doesNotMatch(specsHtml({ ...d, changes: { since: iso(0), decisions: {} } }, { project: 'p', view: 'specs' }, null, ui), /days ago/);
 });
 
+const specs = (more = {}) => {
+  const d = { id: 'p', name: 'Invented', repo: 'o/r', map: { text: `${MAP()}- 2 Shop: Can I pay later? No.\n`, base: null }, changes: { since: iso(-30), decisions: { 1: { kind: 'changed', at: iso(0) } } }, epics: [] };
+  return specsHtml(d, { project: 'p', view: 'specs' }, null, { href: () => '#', ic: () => '', say: (t) => t, folds: {}, now: day(3), ...more });
+};
+const words = (html) => html.replace(/<[^>]*>/g, '');
+
+test('Specs has the choice too, and its closed fold says how many decisions changed', () => {
+  const all = specs();
+  assert.match(words(all), /Why it is built this way 2.*1 changed/);
+  assert.match(all, /aria-label="Which decisions"/);
+  assert.match(words(all), /All 2Changed in 14 days 1/);
+  assert.match(all, /Can I pay later/);
+  const only = specs({ recent: true });
+  assert.match(only, /Do I need an account/);
+  assert.doesNotMatch(only, /Can I pay later/);
+  assert.match(words(only), /1 of 2 technical decisions\.Showing what changed only\. Show all/);
+});
+
+test('a decision that waits for you is named while the choice hides it', () => {
+  const requests = [{ tab: 'specs', decision: '2', state: 'pr', n: 1, pr: { number: 3 } }];
+  assert.match(words(specs({ recent: true, requests })), /This filter hides 1 card that waits for you: “Can I pay later\?”/);
+  assert.doesNotMatch(specs({ requests }), /This filter hides/);
+  assert.doesNotMatch(specs({ recent: true }), /This filter hides/);
+});
+
 test('the board notes a change of what GitHub has, and not of a reading that failed', async (t) => {
   const ago = (days) => new Date(Date.now() - days * DAY).toISOString();
   const b = await board(t, { refreshSeconds: 0, start: { issues: [issue(1)], adr: { '0001-a.md': '# A' }, map: MAP(), docsDay: ago(30) } });

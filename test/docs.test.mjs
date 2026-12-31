@@ -438,5 +438,21 @@ test('under the filter only the changed cards that hold for the whole product ar
   const tab = { id: 'adr', name: 'ADR', groups: null, docs: [rule('a.md', 'Cart', true), rule('b.md', 'Whole product', true), rule('c.md', 'Whole product')] };
   const said = (recent) => plain(docsHtml({ repo: 'o/r', map: { text: map }, changes: { since: '2026-01-01T00:00:00Z', decisions: {} } }, { project: 'p', view: 'adr' }, tab, undefined, '', { href: () => '#', ic: () => '', requests: [], part: 'm:Cart', recent }));
   assert.match(said(false), /2 more hold for the whole product/);
-  assert.match(said(true), /1 more holds for the whole product/);
+  assert.match(said(true), /1 more that changed holds for the whole product/);
+  tab.docs[1].changed = undefined;
+  assert.match(said(true), /No others that changed hold for the whole product\./);
+  assert.doesNotMatch(said(true), /No others hold/);
+  assert.match(said(false), /2 more hold for the whole product/);
+});
+
+test('a card that waits for you is named while the choice or the part hides it', () => {
+  const map = '# Parts\n\n## Shop\nSells.\n- place: middle\n\n## Cart\nHolds.\n- place: in Shop, module\n';
+  const tab = changedTab();
+  const requests = [{ path: 'docs/adr/a.md', tab: 'adr', state: 'pr', n: 1, pr: { number: 3 } }];
+  const screen = (more) => docsHtml({ repo: 'o/r', map: { text: map }, changes: { since: '2026-01-01T00:00:00Z', decisions: {} } }, { project: 'p', view: 'adr' }, tab, undefined, '', { href: () => '#', ic: () => '', requests, ...more });
+  assert.doesNotMatch(screen({}), /This filter hides/);
+  assert.match(plain(screen({ recent: true })), /This filter hides 1 card that waits for you: “Alpha”\. Show all/);
+  assert.match(screen({ recent: true }), /<button type="button" class="quiet" data-docs-changed="">Show all/);
+  // The part hides it the same way, and then the button takes the part off.
+  assert.match(screen({ part: 'm:Cart' }), /This filter hides[\s\S]*?<button type="button" class="quiet" data-part-show="">Show all/);
 });
