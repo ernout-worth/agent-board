@@ -128,16 +128,19 @@ const runs = (pid) => {
 
 test('the start and its demo end when the program that started them is killed hard', { timeout: 60_000 }, async (t) => {
   const starter = spawn(process.execPath, ['-e', STARTER, fileURLToPath(new URL('../e2e/setup.mjs', import.meta.url))], { env: { ...process.env, AGENT_BOARD_DEMO_STILL: '1', AGENT_BOARD_E2E_PORT: '' } });
-  let pid;
+  let out = '';
+  let err = '';
+  starter.stdout.on('data', (d) => (out += d));
+  starter.stderr.on('data', (d) => (err += d));
+  const started = () => Number(/^pid (\d+)$/m.exec(out)?.[1]);
   t.after(() => {
     starter.kill('SIGKILL');
     // The script this test started, when it did not end by itself; its demo ends with it.
-    if (pid && runs(pid)) process.kill(pid, 'SIGKILL');
+    if (started() && runs(started())) process.kill(started(), 'SIGKILL');
   });
-  let out = '';
-  starter.stdout.on('data', (d) => (out += d));
   while (!LISTENING.test(out) && starter.exitCode === null) await sleep(50);
-  pid = Number(/^pid (\d+)$/m.exec(out)[1]);
+  assert.match(out, LISTENING, err);
+  const pid = started();
   const port = Number(LISTENING.exec(out).groups.agent_board_e2e_found);
   assert.deepEqual([runs(pid), await answers(port)], [true, true]);
   starter.kill('SIGKILL');
