@@ -445,7 +445,9 @@ test('readStories gives the newest version that is right of form', async (t) => 
 /* How far a story is, for the tab Prototype. */
 
 const story = (product = {}, more = {}) => ({ id: 'P1', title: 'Make an order', does: ['You add products.'], where: 'Orders', files: ['prototype/a.html'], part: 'Shop', product: { state: 'none', tickets: [], where: '', note: '', ...product }, gone: false, ...more });
-const names = (number, more = {}) => issue(number, { body: '**Prototype:** P1', ...more });
+// As the board reads an issue: the labels and the sub-issues are lists.
+const ticket = (number, more = {}) => issue(number, { labels: [], subIssues: [], ...more });
+const names = (number, more = {}) => ticket(number, { body: '**Prototype:** P1', ...more });
 const closed = { state: 'CLOSED', stateReason: 'COMPLETED' };
 const notPlanned = { state: 'CLOSED', stateReason: 'NOT_PLANNED' };
 const stands = (s, issues) => storyState(s, issues).state;
@@ -468,17 +470,17 @@ test('tickets that name the story: one open is "on the board", all done is "buil
   assert.equal(stands(story(), [names(1, closed), names(2, notPlanned)]), 'built');
   assert.deepEqual(storyState(story(), [names(1, closed), names(2, notPlanned)]).tickets.map((t) => t.number), [1]);
   // A line that does not count leaves the story as the architect has it.
-  assert.equal(stands(story(), [issue(3, { body: 'the line **Prototype:** P1' })]), 'todo');
+  assert.equal(stands(story(), [ticket(3, { body: 'the line **Prototype:** P1' })]), 'todo');
 });
 
 test('without a ticket that names it, what the architect saw in the product counts', () => {
-  assert.equal(stands(story({ state: 'part', tickets: [5], note: 'No total.' }), [issue(5)]), 'board');
+  assert.equal(stands(story({ state: 'part', tickets: [5], note: 'No total.' }), [ticket(5)]), 'board');
   assert.deepEqual(storyState(story({ state: 'all', where: 'src/orders' }), []), { state: 'built', tickets: [], seen: 'src/orders', missing: null });
   // With a ticket of its own that is done, the ticket says it.
-  assert.equal(storyState(story({ state: 'all', tickets: [5], where: 'src/orders' }), [issue(5, closed)]).seen, null);
+  assert.equal(storyState(story({ state: 'all', tickets: [5], where: 'src/orders' }), [ticket(5, closed)]).seen, null);
   assert.deepEqual(storyState(story({ state: 'part', note: 'No total.' }), []), { state: 'todo', tickets: [], seen: null, missing: 'No total.' });
   assert.equal(storyState(story({ state: 'none' }), []).missing, null);
-  assert.equal(stands(story({ state: 'part', tickets: [5], note: 'x' }), [issue(5, closed)]), 'todo');
+  assert.equal(stands(story({ state: 'part', tickets: [5], note: 'x' }), [ticket(5, closed)]), 'todo');
 });
 
 const found = (stories, note = null) => ({ folder: 'prototype', dir: '/shop', there: true, read: { n: 2, note, stories } });
@@ -505,7 +507,7 @@ test('without GitHub the view says of no story how far it is, and counts nothing
 
 test('a pull request says nothing about a story: only issues are looked at', () => {
   const read = found(file());
-  const issues = [issue(9)];
+  const issues = [ticket(9)];
   const prs = [pull(10, { body: '**Prototype:** P2' })];
   assert.equal(prs.length, 1);
   assert.equal(prototypeView(read, { issues }).epics[0].stories[1].state, 'todo');
@@ -552,4 +554,17 @@ test('since when a story is gone comes from the saved versions, and only when an
   assert.equal(found.read.note, null);
   assert.deepEqual(found.since, { P1: '2026-12-12T10:00:00Z', P2: '2026-12-14T10:00:00Z' });
   assert.deepEqual(prototypeView(found).gone.map((s) => s.since), [found.since.P1, found.since.P2, null]);
+});
+
+test('an epic, a report and an idea are no tickets, until a report or an idea is made one', () => {
+  for (const labels of [['epic'], ['feedback'], ['idea']]) {
+    assert.equal(stands(story(), [names(1, { labels })]), 'todo', `${labels} open`);
+    assert.equal(stands(story(), [names(1, { labels, ...closed })]), 'todo', `${labels} closed`);
+    assert.equal(stands(story({ tickets: [1] }), [names(1, { labels })]), 'todo', `${labels} in product`);
+  }
+  for (const labels of [['feedback', 'status:ticket'], ['idea', 'status:ticket']]) assert.equal(stands(story(), [names(1, { labels })]), 'board', `${labels}`);
+});
+
+test('a ticket closed as duplicate made nothing, as one closed as not planned', () => {
+  assert.equal(stands(story(), [names(1, { state: 'CLOSED', stateReason: 'DUPLICATE' })]), 'todo');
 });

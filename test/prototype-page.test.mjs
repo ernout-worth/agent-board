@@ -107,6 +107,8 @@ test('what is no longer in the prototype stands last, folded, and says when the 
   assert.match(since('todo'), /<span class="sub">The architect no longer found it on 14 Dec 2026<\/span>/);
   assert.match(since('built'), /on 14 Dec 2026\. The product still does it</);
   assert.doesNotMatch(draw(view({ gone: [] })), /No longer in the prototype/);
+  // An epic with nothing left in it is not drawn.
+  assert.doesNotMatch(draw(view({ epics: [epic('Empty', []), epic('Stock', [story('P4')])] })), />Empty</);
   assert.match(html, /<strong>What the architect couldn’t see:<\/strong> The mail was not seen\./);
   assert.doesNotMatch(draw(view({ unseen: '' })), /couldn’t see/);
 });
@@ -130,7 +132,8 @@ test('when the folder of the prototype is not there, the stories stay and how yo
   const html = draw(view({ there: false }));
   assert.match(html, /The folder of the prototype is not there\.<\/strong> The board looks for <code>prototype\/<\/code> in the folder of Shop/);
   assert.match(html, />P1</);
-  assert.doesNotMatch(html, /Open the prototype|data-copy/);
+  assert.doesNotMatch(html, /Open the prototype|data-copy|data-pt-jump/);
+  assert.match(draw(view()), /data-pt-jump>How you open it</);
 });
 
 test('without GitHub the tab shows no number, no state and no "Not brought over"', () => {
@@ -140,6 +143,8 @@ test('without GitHub the tab shows no number, no state and no "Not brought over"
   assert.match(html, /<span class="tag later">Not known<\/span>/);
   assert.match(html, /How far: not known/);
   assert.match(html, /Not known: the board could not read the tickets\./);
+  // With nothing to show, "Show all stories" sends the keyboard to the filter Part: the buttons are not there.
+  assert.match(draw(unread, MAP, { part: 'm:Office' }), /data-then="part-filter">Show all stories/);
   assert.match(html, />P1</);
   assert.doesNotMatch(html, /stories built<|of 1 built|null|Not brought over|data-story-show|class="num"/);
 });

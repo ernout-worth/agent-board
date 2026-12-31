@@ -1155,7 +1155,7 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .pt-total { display: grid; gap: .4rem; }
 .pt-tools { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
 .pt-tools .seg { flex-wrap: wrap; }
-/* An epic: its tick, its fold and how far it is; its stories go with the fold. */
+/* An epic: its fold and how far it is; its stories go with the fold. */
 .pt-epic { background: var(--paper); border-radius: 12px; display: grid; grid-template-columns: minmax(0, 1fr) 13rem; align-items: start; min-width: 0; }
 .pt-epic > details { min-width: 0; }
 .pt-epic > details > summary { list-style: none; cursor: pointer; position: relative; padding: .75rem .5rem .75rem 2.2rem; display: block; }
@@ -1181,7 +1181,6 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .pt-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem 1.75rem; margin: 0 1.05rem; padding: .7rem 0 1.1rem; border-top: 1px solid var(--line); }
 .pt-more h3, .pt-more h4 { font-size: .87rem; color: var(--soft); font-weight: 600; }
 .pt-more > div { display: grid; gap: .3rem; align-content: start; justify-items: start; min-width: 0; }
-.pt-more > .wide { grid-column: 1 / -1; }
 .pt-more ul { padding-left: 1.15rem; display: grid; gap: .2rem; }
 .pt-more ul.plain, .pt-more ul.pt-tix { padding: 0; }
 .pt-more h4:not(:first-child) { margin-top: .5rem; }
@@ -1197,7 +1196,6 @@ button.v-waits { background: var(--amber-bg); color: var(--amber); }
 .pt-rest > summary strong { margin-right: .3rem; }
 .pt-rest > .pt-stories { border-top: 1px dashed var(--edge); }
 .pt-jump { display: none; }
-.pt-epic > .far { display: grid; }
 
 @media (max-width: 60rem) {
   .pt-how { grid-template-columns: minmax(0, 1fr); gap: .5rem; }

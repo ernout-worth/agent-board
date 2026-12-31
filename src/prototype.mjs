@@ -4,9 +4,11 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseMap } from '../public/map.js';
-import { ownText, splitTitle } from './board.mjs';
+import { isEpic, ownText, splitTitle } from './board.mjs';
+import { isLoneFeedback } from './feedback.mjs';
 import { readMap, readRepo } from './github.mjs';
 import { mapFile, mapOf } from './project.mjs';
+import { isLoneIdea } from './ideas.mjs';
 import { lastCommitOf, lookInGit } from './prototype-git.mjs';
 
 export const storiesDir = (root, id) => join(root, 'data', id, 'prototype', 'stories');
@@ -325,15 +327,19 @@ export function storiesOfTicket(body) {
   return [...new Set(lines.flatMap((l) => l.replace(/`[^`]*`/g, ' ').match(/\bP[1-9]\d*\b/g) ?? []))];
 }
 
-const dropped = (issue) => issue.stateReason === 'NOT_PLANNED';
+// Closed without anything being made of it.
+const dropped = (issue) => ['NOT_PLANNED', 'DUPLICATE'].includes(issue.stateReason);
+// A ticket is an issue that Board has a card for: not an epic, and not a report or an idea that is no ticket yet.
+const isCard = (issue) => !isEpic(issue) && !isLoneFeedback(issue) && !isLoneIdea(issue);
 
 /**
  * How far one story is: { state: 'built' | 'board' | 'todo', tickets, seen, missing }. `issues` are those of the
  * repository, no pull requests. Tickets that name the story count; without one the architect's `product` does.
+ * An epic, a report and an idea are no tickets.
  * `seen` is where the architect saw a story that is built without a ticket, `missing` what a partly built one lacks.
  */
 export function storyState(story, issues) {
-  const counted = issues.filter((i) => !dropped(i));
+  const counted = issues.filter((i) => isCard(i) && !dropped(i));
   const named = counted.filter((i) => storiesOfTicket(i.body).includes(story.id));
   const answer = (state, tickets, more = {}) => ({ state, tickets, seen: null, missing: null, ...more });
   if (named.length) return answer(named.some((i) => i.state === 'OPEN') ? 'board' : 'built', named);

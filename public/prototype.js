@@ -80,6 +80,8 @@ function epicHtml(d, epic, list, { folds, filtered, open }) {
 
 /** The count, the filters and the epics. `shownPart` is the choice of the filter Part, `show` the state that is asked for. */
 function mainHtml(d, view, { folds, part, show }) {
+  // Without the folder there is no card to jump to.
+  const jump = view.there ? '<button type="button" class="quiet pt-jump" data-pt-jump>How you open it</button>' : '';
   const about = mapWithModules(d.map?.text);
   const on = about ? choiceFor(part, about.modules) : '';
   const partsOfStory = (s) => ({ parts: s.part && s.part !== WHOLE ? [s.part] : [], whole: s.part === WHOLE, unknown: [] });
@@ -87,7 +89,7 @@ function mainHtml(d, view, { folds, part, show }) {
   const asked = !view.unread && Object.hasOwn(STATES, show) ? show : 'all';
   const all = view.epics.flatMap((e) => e.stories);
 
-  const total = view.unread ? '' : `<section class="pt-total"><div class="pt-far"><span class="num">${view.total ? Math.floor((view.built * 100) / view.total) : 0}%</span><strong>${view.built} of ${view.total} stories built</strong><span class="muted">${inState(all, 'board')} on the board, ${inState(all, 'todo')} not brought over</span><button type="button" class="quiet pt-jump" data-pt-jump>How you open it</button></div>${barHtml(all)}${view.asOf ? `<p class="muted">As GitHub was read ${esc(when(new Date(view.asOf).toISOString()))}.</p>` : ''}</section>`;
+  const total = view.unread ? '' : `<section class="pt-total"><div class="pt-far"><span class="num">${view.total ? Math.floor((view.built * 100) / view.total) : 0}%</span><strong>${view.built} of ${view.total} stories built</strong><span class="muted">${inState(all, 'board')} on the board, ${inState(all, 'todo')} not brought over</span>${jump}</div>${barHtml(all)}${view.asOf ? `<p class="muted">As GitHub was read ${esc(when(new Date(view.asOf).toISOString()))}.</p>` : ''}</section>`;
 
   const inPart = all.filter(ofPart);
   const buttons = view.unread ? '' : `<div class="seg" role="group" aria-label="Which stories">${SHOWS.map(([id, name]) => `<button type="button" id="story-show-${id}" data-story-show="${id}" aria-pressed="${id === asked}">${name} <span class="count">${id === 'all' ? inPart.length : inState(inPart, id)}</span></button>`).join('')}</div>`;
@@ -97,9 +99,10 @@ function mainHtml(d, view, { folds, part, show }) {
   const filtered = Boolean(on) || asked !== 'all';
   const epics = view.epics.map((e) => {
     const list = e.stories.filter(keeps);
-    return filtered && !list.length ? '' : epicHtml(d, e, list, { folds, filtered, open: view.total <= OPEN_UP_TO });
+    // An epic whose stories are all gone has nothing left to show: they stand under "No longer in the prototype".
+    return !list.length && (filtered || !e.total) ? '' : epicHtml(d, e, list, { folds, filtered, open: view.total <= OPEN_UP_TO });
   }).join('');
-  const none = filtered && !epics ? `<p class="muted">No story is like this. <button type="button" class="quiet" data-story-show="all" data-part-show="" data-then="story-show-all">Show all stories</button></p>` : '';
+  const none = filtered && !epics ? `<p class="muted">No story is like this. <button type="button" class="quiet" data-story-show="all" data-part-show="" data-then="${view.unread ? 'part-filter' : 'story-show-all'}">Show all stories</button></p>` : '';
 
   const gone = view.gone.filter(keeps);
   const rest = gone.length ? `<details class="pt-rest" data-fold-id="prototype/gone"${folds['prototype/gone'] ? ' open' : ''}><summary><strong>No longer in the prototype</strong> <span class="count">${gone.length}</span> <span class="muted">· they don’t count</span></summary>${storiesList(d, gone, folds, true)}</details>` : '';
