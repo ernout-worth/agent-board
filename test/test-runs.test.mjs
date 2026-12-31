@@ -726,6 +726,13 @@ test('the queue of the computer holds every project, and says what could not be 
   const found = await readQueue(root);
   assert.deepEqual(found.runs.map((r) => [r.project, r.ticket]), [['a', 'A-1']]);
   assert.equal(found.unread.length, 1);
+  // A file where the folder of the runs should be: the folder can't be read.
+  await mkdir(join(root, 'data', 'c'));
+  await writeFile(join(root, 'data', 'c', 'test-runs'), '');
+  const again = await readQueue(root);
+  assert.equal(again.unread.length, 2);
+  assert.match(again.unread.join(' '), /data\/c\/test-runs/);
+  assert.deepEqual(again.runs.map((r) => r.ticket), ['A-1']);
 });
 
 test('status and the page give the same first run, also when it is not the one asked first', async (t) => {

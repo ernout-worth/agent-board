@@ -154,7 +154,7 @@ test('an agent says that it waits to test or is testing, and since when, and it 
   assert.match(rows(html)[3], /^<li class="tm-agent is-quiet">/);
   assert.match(now(html), /^Now 2 agents at work , 2 wait to test, 1 waits for you /);
   assert.match(now(page({ agents: [agent('q', { state: 'test', test: { state: 'waits', since: ago(1) } })] })), /^Now No agent is at work , 1 waits to test /);
-  assert.match(words(html), /“Waits to test” means that a heavy test run of the session waits for its turn/);
+  assert.match(words(html), /“Waits to test” means that a test run of the session, heavy or light, waits for its turn/);
 });
 
 test('a line says how many test runs go on and wait, and a fold lists them in order; nothing when there are none', () => {
@@ -170,6 +170,7 @@ test('a line says how many test runs go on and wait, and a fold lists them in or
   assert.equal(html.match(/id="team-run-\d"/g).length, 1);
   assert.match(html, /<details class="rest" data-fold-id="team\/tests">/);
   assert.match(words(withTests({ per: [{ project: 'Lemon', going: 2, waiting: 3 }, { project: 'Plum', going: 0, waiting: 4 }] })), /on this computer: Lemon 2 going on and 3 waiting, Plum 4 waiting\./);
+  assert.match(withTests({ per: [{ project: 'Lemon', going: 2, waiting: 3 }, { project: '<s>Fig</s>', going: 0, waiting: 4 }] }), /, &lt;s&gt;Fig&lt;\/s&gt; 4 waiting\./);
   assert.match(words(withTests({ going: 1, waiting: 0 })), /Tests: 1 run going on, none waiting on this computer\./);
   assert.match(words(withTests({ going: 0, waiting: 1 })), /Tests: 1 run waiting on this computer\./);
   assert.match(words(withTests({ busy: true })), /A run waits though a place is free: the computer is busy\./);
@@ -177,6 +178,10 @@ test('a line says how many test runs go on and wait, and a fold lists them in or
   assert.match(words(withTests({ going: 0, waiting: 0, list: [], per: [], unread: true })), /Tests: a run could not be read, so the board can’t say what waits\./);
   assert.doesNotMatch(words(withTests({ going: 0, waiting: 0, list: [], per: [] })), /Tests:/);
   assert.doesNotMatch(words(page({ agents: [agent('a')] })), /Tests:/);
+  // A fold that was opened stays open, and a time that is not known is said as such.
+  assert.match(teamHtml({ id: 'lemon', team: { found: true, agents: [], last: null, tests: tests() } }, { folds: { 'team/tests': true } }), /<details class="rest" data-fold-id="team\/tests" open>/);
+  assert.match(words(withTests({ list: [{ ticket: 'LS-1', project: 'Lemon', since: 0, goes: false, light: false }] })), /waiting since when not known/);
+  assert.match(words(page({ found: false, agents: [], last: null, tests: tests() })), /found no sessions of Claude.*Tests: 2 runs going on/);
   // Also when nobody is listed.
   assert.match(words(page({ agents: [], last: null, tests: tests() })), /Tests: 2 runs going on/);
 });

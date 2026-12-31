@@ -45,6 +45,7 @@ function workHtml(project, { id, name, work }) {
 /** "for 5 min", or "since just now". */
 const forText = (at) => {
   const text = ago(at);
+  if (text === 'unknown') return 'since when not known';
   return text === 'just now' ? 'since just now' : `for ${text.replace(/ ago$/, '')}`;
 };
 
@@ -87,7 +88,8 @@ const UNREAD = 'The board could not read everything just now, so an agent, its r
 
 function nowHtml(d, folds) {
   const team = d.team;
-  if (!team?.found) return `<p>${markHtml('later', 'Not known')} The board found no sessions of Claude on this computer, so it can’t say who is working.</p>`;
+  // The queue is known also when the sessions are not.
+  if (!team?.found) return `<p>${markHtml('later', 'Not known')} The board found no sessions of Claude on this computer, so it can’t say who is working.</p>${testsHtml(d.id, team?.tests, folds['team/tests'])}`;
   const unread = d.problems?.length || team.unread ? `<p class="notice">${UNREAD}</p>` : '';
   const tests = testsHtml(d.id, team.tests, folds['team/tests']);
   if (!team.agents.length) return `${unread}${nobodyHtml(d.id, team.last)}${tests}`;
@@ -116,7 +118,7 @@ function testsHtml(project, tests, open) {
 
 const COUNTED = `<h3>Now</h3>
   <p>“At work” means that a turn of the session is running, or that it did something in the last 5 minutes. “Waits for you” means that its last turn ended with a question. The lead may answer it too. A reviewer who stands by “Waits for the coder” whenever it is not at work: there is nothing for you to do.</p>
-  <p>“Waits to test” means that a heavy test run of the session waits for its turn on this computer. While its run goes on it is “At work”, with “Testing”. A session that does something else meanwhile stays “At work”. The line about tests counts every project on this computer, also a run of an agent that is not listed.</p>
+  <p>“Waits to test” means that a test run of the session, heavy or light, waits for its turn on this computer. While its run goes on it is “At work”, with “Testing”. A session that does something else meanwhile stays “At work”. The line about tests counts every project on this computer, also a run of an agent that is not listed.</p>
   <p>“Quiet” means none of these, while its work is not finished: it can be stopped, or waiting for something. The board can’t see which. The lead is always listed: a “Quiet” lead has nothing to do at this moment, or is waiting for its team. A reviewer or security specialist who is “Quiet” can still hold a merge: there the board waits longer, to be safe.</p>
   <p>On a pause the line under the tabs also names whoever is at work here. The command <code>status</code> goes by the older rule of the pause, so for a while it can name fewer.</p>
   <p>The role and the work come from the name and the branch of a session. If they don’t say it, the board does not guess. You see the name of a session, never what is said in it.</p>`;

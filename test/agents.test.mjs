@@ -263,3 +263,9 @@ test('who waits to test stands after those at work, and nothing else of a run go
   assert.doesNotMatch(JSON.stringify(team), /abc1234|deadbeef|4242|secret|npm test/);
   assert.equal(teamOfPage({ project: { code: 'LS' }, local: { teamSessions: sessions, found: true, briefs: [], requests: [], testRuns: [testRun('t', 'waits', 4)] }, cards: CARDS, now: NOW }).agents[1].state, 'test');
 });
+
+test('the page gets the queue of the computer with the team, also when no session was found', () => {
+  const testQueue = { runs: [testRun('t', 'waits', 4)], names: { lemon: 'Lemon' } };
+  const of_ = (found) => teamOfPage({ project: { id: 'lemon', code: 'LS' }, local: { teamSessions: [], found, briefs: [], requests: [], testRuns: [], testQueue }, cards: CARDS, now: NOW });
+  for (const found of [true, false]) assert.deepEqual([of_(found).tests.waiting, of_(found).tests.per[0].project], [1, 'Lemon']);
+});

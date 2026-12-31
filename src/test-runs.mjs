@@ -126,12 +126,9 @@ function queueText(runs) {
 export async function readQueue(root, deps) {
   const runs = [];
   const unread = [];
-  for (const id of await readFolders(join(root, 'data'))) {
-    // A folder that can't be read holds no run that can be counted; it never stops anyone's tests.
-    const found = await readRuns(root, id, deps).catch((e) => {
-      if (!e.code) throw e;
-      return { runs: [], unread: [`The board can’t read data/${id}/test-runs (${e.code}).`] };
-    });
+  // A folder that can't be read holds no run that can be counted: it gives a line, and never stops anyone's tests.
+  for (const id of await readFolders(join(root, 'data'), { unread })) {
+    const found = await readRuns(root, id, deps);
     runs.push(...found.runs);
     unread.push(...found.unread);
   }
