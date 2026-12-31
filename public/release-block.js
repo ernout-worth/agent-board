@@ -45,7 +45,7 @@ function stateHtml(release, now) {
   if (quiet) {
     const said = spoke ? `The project said “${SAID[state]}” at ${esc(at(lastWord, now))} and nothing after that` : `The project made this release at ${esc(at(lastWord, now))} and said nothing after that`;
     line = `${markHtml('later', `No word since ${at(lastWord, now)}`)} ${said}, ${ago(lastWord, now)} ago. Whether it is there, the board does not know.`;
-  } else if (state === 'unknown') line = `${markHtml(...SAYS.unknown)} The project reported something the board does not know, ${esc(timeWords(since, now))}.`;
+  } else if (state === 'unknown') line = `${markHtml(...SAYS.unknown)} From what the project reported last, ${esc(timeWords(since, now))}, the board cannot tell how it went.`;
   else if (state === 'going' || state === 'waiting') line = `${markHtml(...SAYS[state])} Since ${esc(at(since, now))}, ${ago(since, now)} ago.`;
   else line = `${markHtml(...SAYS[state])} Since ${esc(timeWords(since, now))}.`;
   return `<p role="status">${line}</p>`;

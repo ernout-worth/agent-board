@@ -1,7 +1,7 @@
 // How far a release is, as the project reports it (AB-312). Every project, release and ticket here is invented.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { afterAsking, askAgain, countedCommit, currentRelease, doneBefore, environmentReport, releaseCompare, releaseOf, releaseOfBuild, reportingEnvironments, reportingOf, reportLine, SLOW, TAKES } from '../src/release-reports.mjs';
+import { afterAsking, askAgain, countedCommit, currentRelease, deploymentsOf, doneBefore, environmentReport, releaseCompare, releaseOf, releaseOfBuild, releaseReportsQuery, reportingEnvironments, reportingOf, reportLine, SLOW, TAKES } from '../src/release-reports.mjs';
 import { buildWordHtml, releaseBlockHtml, saysPutHtml, timeWords } from '../public/release-block.js';
 
 // Times are made with local parts, so the words on the card are the same in every time zone.
@@ -62,9 +62,46 @@ test('the last word counts by its time, whatever the order in the answer, and IN
   assert.equal(of(status('IN_PROGRESS', time(5, 7, 1)), status('SUCCESS', time(5, 7, 6))), 'done');
   assert.equal(of(status('SUCCESS', time(5, 7, 6)), status('INACTIVE', time(5, 8))), 'done', 'an older release that became inactive stays done');
   assert.equal(of(status('INACTIVE', time(5, 8))), 'unknown', 'only INACTIVE is left: never done on a guess');
-  assert.equal(of(status('SUCCESS', time(5, 7, 6)), status('IN_PROGRESS', time(5, 7, 6))), 'done');
-  assert.equal(of(status('FAILURE', time(5, 7, 6)), status('SUCCESS', time(5, 7, 6))), 'failed');
   assert.equal(of(status('IN_PROGRESS', time(5, 7, 9)), status('FAILURE', time(5, 7, 6))), 'going', 'a later word counts, also after an end');
+});
+
+test('two words of the same second, in either order: never done on a guess', () => {
+  const at = time(5, 7, 6);
+  const cases = [['SUCCESS', 'SUCCESS', 'done'], ['SUCCESS', 'IN_PROGRESS', 'unknown'], ['SUCCESS', 'QUEUED', 'unknown'], ['SUCCESS', 'SOMETHING_NEW', 'unknown'], ['SUCCESS', 'FAILURE', 'failed'], ['IN_PROGRESS', 'ERROR', 'failed'], ['IN_PROGRESS', 'PENDING', 'going'], ['IN_PROGRESS', 'SOMETHING_NEW', 'unknown']];
+  for (const [one, other, want] of cases) {
+    for (const pair of [[one, other], [other, one]]) {
+      const release = releaseOf(deployment(1, time(5, 7), NEW, pair.map((s) => status(s, at))), { at: ms(5, 8) });
+      assert.equal(release.state, want, pair.join(' then '));
+    }
+  }
+  const unsure = deployment(1, time(4, 7), OLD, [status('SUCCESS', time(4, 7, 5)), status('IN_PROGRESS', time(4, 7, 5))]);
+  const next = deployment(2, time(5, 7), NEW, []);
+  assert.equal(doneBefore([unsure, next], next), null, 'nor is it the release to count the tickets from');
+});
+
+test('the question: the newest five deployments and the newest ten statuses of each, one part per environment', () => {
+  const question = releaseReportsQuery([sandbox, { ...sandbox, name: 'test "two"' }]);
+  assert.match(question, /^query\(\$owner:String!,\$name:String!\)\{repository/);
+  assert.doesNotMatch(question, /mutation|orderBy/);
+  assert.match(question, /d0:deployments\(environments:\["sandbox"\],last:5\)/);
+  assert.match(question, /d1:deployments\(environments:\["test \\"two\\""\],last:5\)/);
+  assert.equal(question.split('statuses(first:10)').length, 3);
+  assert.equal(question.split('latestStatus{state description createdAt logUrl}').length, 3);
+  assert.match(question, /commitOid description environment /);
+});
+
+test('of eleven statuses the newest is there, by the ten of the question and by the latest one', () => {
+  // As GitHub gives them: newest first, so the ten leave out the oldest. And the other way round, should it ever do that.
+  const eleven = [status('SUCCESS', time(5, 7, 11)), ...Array.from({ length: 10 }, (_, i) => status('IN_PROGRESS', time(5, 7, 10 - i)))];
+  const of = (nodes) => releaseOf(deployment(1, time(5, 7), NEW, nodes, { latestStatus: eleven[0] }), { at: ms(5, 8) });
+  assert.equal(of(eleven.slice(0, 10)).state, 'done');
+  assert.equal(of(eleven.toReversed().slice(0, 10)).state, 'done');
+});
+
+test('a deployment counts only where its environment is exactly the name', () => {
+  const nodes = [{ environment: 'sandbox', databaseId: 1 }, { environment: 'Sandbox', databaseId: 2 }, { environment: 'production', databaseId: 3, originalEnvironment: 'sandbox' }, null];
+  assert.deepEqual(deploymentsOf({ d0: { nodes } }, [sandbox]), { sandbox: [nodes[0]] });
+  assert.deepEqual(deploymentsOf(null, [sandbox]), { sandbox: [] });
 });
 
 test('since when, when it began and how long it took', () => {
@@ -198,7 +235,7 @@ test('picture 9: a release with no earlier one says that the tickets are not kno
 
 test('waiting, not known, nothing reported and nothing read are said in words', () => {
   assert.match(shown([], { now: ms(5, 7, 2) }), /^This release The project says: waiting to begin Since 07:00, 2 minutes ago\./);
-  assert.match(shown([status('SOMETHING_NEW', time(5, 7))]), /^The last release Not known The project reported something the board does not know/);
+  assert.match(shown([status('SOMETHING_NEW', time(5, 7))]), /^The last release Not known From what the project reported last, today at 07:00, the board cannot tell how it went\./);
   const block = (known) => releaseBlockHtml(environmentReport(sandbox, known, []), { now: ms(5, 14), ticketLink });
   assert.match(block(afterAsking(null, ['sandbox'], { environments: { sandbox: [] } }, ms(5, 14))), /The project has reported no release here yet\./);
   assert.match(block(afterAsking(null, ['sandbox'], { error: 'x' }, ms(5, 14))), /could not be read, so it is not known/);

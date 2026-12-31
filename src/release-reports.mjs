@@ -3,6 +3,28 @@
 import { safeUrl } from '../public/markdown.js';
 import { builtFrom } from './releases.mjs';
 
+/** How many deployments of an environment are read, and how many statuses of each. */
+const RELEASES = 5;
+const STATUSES = 10;
+
+/**
+ * The one question for the environments of `reportingEnvironments`, a part of its own for each. Only a question, never a
+ * mutation. Deployments come oldest first, so `last` gives the newest ones. Statuses come newest first, so there it is
+ * `first`.
+ */
+export function releaseReportsQuery(environments) {
+  const said = 'state description createdAt logUrl';
+  const part = (e, i) => `d${i}:deployments(environments:[${JSON.stringify(e.name)}],last:${RELEASES}){nodes{databaseId createdAt commitOid description environment statuses(first:${STATUSES}){nodes{${said}}} latestStatus{${said}}}}`;
+  return `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${environments.map(part).join(' ')}}}`;
+}
+
+/**
+ * The answer on that question, per environment by name. A deployment counts only where its `environment` is exactly that
+ * name: that is its latest one, which a status can change, and the filter of the question is not trusted with it.
+ */
+export const deploymentsOf = (repository, environments) =>
+  Object.fromEntries(environments.map((e, i) => [e.name, (repository?.[`d${i}`]?.nodes ?? []).filter((d) => d?.environment === e.name)]));
+
 /** How long a release takes at most, in minutes, when the project names no time. */
 export const TAKES = 30;
 const LONGEST = 720;
@@ -34,16 +56,38 @@ export const reportingEnvironments = (environments) => environments.filter((e) =
 
 /** The states of a deployment status that GitHub has, without INACTIVE: that one is GitHub's own and says nothing of how a release went. */
 const MEANING = { SUCCESS: 'done', FAILURE: 'failed', ERROR: 'failed', IN_PROGRESS: 'going', QUEUED: 'waiting', PENDING: 'waiting', WAITING: 'waiting' };
-/** Of two words at the same moment: an end goes before "going on", and a failure before a success. */
-const WEIGHT = { waiting: 0, going: 1, unknown: 2, done: 3, failed: 4 };
 const meaningOf = (state) => (Object.hasOwn(MEANING, state) ? MEANING[state] : 'unknown');
 
-/** The statuses that count, oldest first, by their time: the order of GitHub's answer says nothing. */
+/**
+ * What words of the same second mean together: GitHub gives a time in whole seconds and documents no order, so which one
+ * came last is not known. A failure counts. "Done" beside anything else is not known: never done on a guess. Of "going on"
+ * and "waiting to begin" it goes on.
+ */
+function together(meanings) {
+  const all = [...new Set(meanings)];
+  if (all.length === 1) return all[0];
+  if (all.includes('failed')) return 'failed';
+  return all.includes('done') || all.includes('unknown') ? 'unknown' : 'going';
+}
+
+/** The statuses that count. `latestStatus` is asked as well, so the newest one is there whatever the order of the others. */
 const wordsOf = (deployment) =>
-  (deployment.statuses?.nodes ?? [])
-    .filter((s) => s && s.state !== 'INACTIVE')
-    .map((s) => ({ ...s, meaning: meaningOf(s.state), time: Date.parse(s.createdAt) || 0 }))
-    .sort((a, b) => a.time - b.time || WEIGHT[a.meaning] - WEIGHT[b.meaning]);
+  [...(deployment.statuses?.nodes ?? []), deployment.latestStatus].filter((s) => s && s.state !== 'INACTIVE');
+
+/** One entry for each second something was said, oldest first, by time: { at, time, meaning, word }. */
+function momentsOf(deployment) {
+  const seconds = new Map();
+  for (const word of wordsOf(deployment)) {
+    const time = Date.parse(word.createdAt) || 0;
+    seconds.set(time, [...(seconds.get(time) ?? []), word]);
+  }
+  return [...seconds]
+    .sort(([a], [b]) => a - b)
+    .map(([time, words]) => {
+      const meaning = together(words.map((w) => meaningOf(w.state)));
+      return { at: words[0].createdAt, time, meaning, words, word: words.find((w) => meaningOf(w.state) === meaning) ?? null };
+    });
+}
 
 /** A web address that is one address, or null. */
 const webAddress = (url) => (safeUrl(url) && !/\s/.test(url) ? url : null);
@@ -54,27 +98,28 @@ const webAddress = (url) => (safeUrl(url) && !/\s/.test(url) ? url : null);
  * than `takes` minutes at `at`, the moment this was read. It stays waiting or going on: quiet is never done and never failed.
  */
 export function releaseOf(deployment, { takes = TAKES, at }) {
-  const words = wordsOf(deployment);
-  const last = words.at(-1);
+  const moments = momentsOf(deployment);
+  const last = moments.at(-1);
   // Only INACTIVE: the word it had is no longer among the last ten, so it is not known. No status at all: it waits to begin.
-  const state = last?.meaning ?? ((deployment.statuses?.nodes ?? []).length ? 'unknown' : 'waiting');
-  // Since when it says this: the first of the last words that mean the same.
-  let first = words.length - 1;
-  while (first > 0 && words[first - 1].meaning === state) first--;
-  const began = words.find((w) => w.meaning === 'going')?.createdAt ?? null;
-  const lastWord = last?.createdAt ?? deployment.createdAt;
-  const took = state === 'done' && began ? Math.round((Date.parse(words[first].createdAt) - Date.parse(began)) / 60_000) : null;
+  const state = last?.meaning ?? (deployment.latestStatus || deployment.statuses?.nodes?.length ? 'unknown' : 'waiting');
+  // Since when it says this: the first of the last moments that mean the same.
+  let first = moments.length - 1;
+  while (first > 0 && moments[first - 1].meaning === state) first--;
+  const words = moments.flatMap((m) => m.words);
+  const began = words.find((w) => meaningOf(w.state) === 'going')?.createdAt ?? null;
+  const lastWord = last?.at ?? deployment.createdAt;
+  const took = state === 'done' && began ? Math.round((Date.parse(moments[first].at) - Date.parse(began)) / 60_000) : null;
   return {
     id: deployment.databaseId,
     commit: deployment.commitOid,
     state,
-    since: words[first]?.createdAt ?? deployment.createdAt,
+    since: moments[first]?.at ?? deployment.createdAt,
     lastWord,
     spoke: Boolean(last),
     began,
     tookMinutes: took,
     quiet: (state === 'waiting' || state === 'going') && at - Date.parse(lastWord) > takes * 60_000,
-    description: last?.description || deployment.description || null,
+    description: last?.word?.description || deployment.description || null,
     logUrl: words.map((w) => webAddress(w.logUrl)).findLast(Boolean) ?? null,
   };
 }
@@ -88,7 +133,7 @@ export const currentRelease = (deployments) => newestFirst(deployments)[0] ?? nu
 /** The last release before this one that was done, or null. One that GitHub made inactive since stays done. */
 export const doneBefore = (deployments, release) => {
   const all = newestFirst(deployments);
-  return all.slice(all.indexOf(release) + 1).find((d) => wordsOf(d).at(-1)?.meaning === 'done') ?? null;
+  return all.slice(all.indexOf(release) + 1).find((d) => momentsOf(d).at(-1)?.meaning === 'done') ?? null;
 };
 
 /** The commit a release was made from. Is its commit the merge of a build, then the one that build was `Built from:`. */
