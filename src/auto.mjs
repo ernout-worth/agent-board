@@ -372,7 +372,7 @@ export const endMerge = (root, id, merge) => saveJson(mergeFile(root, id, merge)
  * numbers. `rules`: a reason once had the words "rules for merging" (AB-258); a later reason without them changes nothing.
  */
 const isNumbers = (v) => Array.isArray(v) && v.every((n) => Number.isInteger(n));
-const isEntry = ([n, t]) => /^\d+$/.test(n) && ['sensitive', 'large'].some((k) => k in Object(t)) && ['sensitive', 'large'].every((k) => !(k in t) || typeof t[k] === 'string');
+const isEntry = ([n, t]) => /^\d+$/.test(n) && ['sensitive', 'large', 'rules'].some((k) => k in Object(t)) && ['sensitive', 'large'].every((k) => !(k in t) || typeof t[k] === 'string') && (!('rules' in t) || t.rules === true);
 const isMemory = (v) => isNumbers(v) || (Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(isEntry));
 
 /**
@@ -394,7 +394,7 @@ export function remember(saved, said) {
   for (const [n, t] of now) {
     if (t.sensitive === 'yes') tickets[n] = { ...tickets[n], sensitive: t.sensitiveWhy };
     if (t.large) tickets[n] = { ...tickets[n], large: t.largeWhy };
-    if (t.rules || (t.sensitive !== 'no' && namesMergingRules(t.sensitiveWhy)) || (t.large && namesMergingRules(t.largeWhy))) tickets[n] = { ...(tickets[n] ?? { sensitive: '' }), rules: true };
+    if (t.rules || (t.sensitive !== 'no' && namesMergingRules(t.sensitiveWhy)) || (t.large && namesMergingRules(t.largeWhy))) tickets[n] = { ...tickets[n], rules: true };
   }
   return tickets;
 }

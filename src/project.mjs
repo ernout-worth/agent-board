@@ -87,8 +87,9 @@ export function setAutoMerge(cards, { on, position, own, specialist, fixing, pau
     const facts = { cards, goesBack: fixing.send.has(number), attempts: fixing.attempts[number], pause, environments: releases?.environments, round: circles.some((c) => c.prs.includes(number)), unread: unread || fixing.broken.has(number) || merging.broken.has(number),
       sensitiveSeen: merging.sensitive, largeSeen: merging.large, own, specialist, rulesSeen: merging.rules, tried: merging.merges[number]?.findLast((m) => m.headSha === card.pr.headSha), again: again[number], main: onMain };
     const blocks = (at) => autoMergeBlocks(card, { ...facts, position: at });
-    // `goes`: whether it would merge on each position, for the question before a wider one.
-    card.autoMerge = { on: Boolean(on), position, specialist, blocks: blocks(position), goes: { ordinary: !blocks('ordinary').length, all: !blocks('all').length } };
+    // `goes`: whether it would merge on each position, for the question before a wider one. As `mayMerge`: `again` alone holds nothing.
+    const goes = (at) => blocks(at).every((b) => b.id === 'again');
+    card.autoMerge = { on: Boolean(on), position, specialist, blocks: blocks(position), goes: { ordinary: goes('ordinary'), all: goes('all') } };
   }
   for (const card of cards.filter((c) => c.column === 'done' && c.pr?.state === 'MERGED')) {
     const merged = merging.merges[card.pr.number]?.find((m) => m.result === 'merged');

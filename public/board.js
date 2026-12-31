@@ -101,7 +101,7 @@ $('view').addEventListener('click', (e) => {
   if ((autoYes || mergeYes) && e.detail > 1) return;
   if (autoYes) return turn(autoYes, { on: true });
   if (mergeYes) return choosePosition(mergeYes);
-  if (autoOk) return turn(autoOk, { on: false });
+  if (autoOk) return turn(autoOk, { on: false }, autoOk === 'merge' ? 'auto-merge-off' : `auto-${autoOk}`);
   if (mergeNo !== undefined) return ask(null, `auto-merge-${switching.asking}`);
   if (merge) {
     const at = positionOf(state.data.auto.merge);

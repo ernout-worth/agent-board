@@ -252,13 +252,13 @@ const NOW = { advice: { do: 'now', because: 'It is one line.' } };
 /** The main branch, with its one check passed. */
 const PASSES = { name: 'main', at: '2026-05-01T10:00:00Z', last: null, checks: [{ name: 'test', source: '/', result: 'SUCCESS', url: null }], came: true, usual: [], complete: true };
 /** The card after both switches did their part, as `projectData` and `readProject` do it. */
-function both({ main = PASSES, fix = true, merge = true, position = 'ordinary', attempts = [], broken = [], pause = {}, own = null, releases = null, releasesUnread = null, waitsUnread = false, blocked = false, ...over } = {}) {
+function both({ main = PASSES, fix = true, merge = true, position = 'ordinary', attempts = [], broken = [], pause = {}, own = null, releases = null, releasesUnread = null, waitsUnread = false, blocked = false, again = {}, ...over } = {}) {
   const { cards } = boardOf(over);
   const card = cards.find((c) => c.pr?.number === 5);
   if (own) card.ownTickets = own;
   const given = { attempts: { 5: attempts }, broken: new Set(broken) };
   const send = applyAutoFix(cards, { on: fix, ...given, pause, blocked });
-  setAutoMerge(cards, { position, own: false, specialist: false, on: merge, fixing: { send, ...given }, pause, releases, releasesUnread, waitsUnread, blocked, main });
+  setAutoMerge(cards, { position, own: false, specialist: false, on: merge, fixing: { send, ...given }, pause, releases, releasesUnread, waitsUnread, blocked, main, again });
   return card;
 }
 const heldBy = (over) => ids(both(over).autoMerge.blocks);
@@ -469,6 +469,8 @@ test('the panel says that a sensitive ticket goes by itself on the widest positi
   const card = both(sensitive);
   assert.deepEqual(card.autoMerge.goes, { ordinary: false, all: true });
   assert.deepEqual(both().autoMerge.goes, { ordinary: true, all: true });
+  // One the board only could not try last time is ready all the same.
+  assert.deepEqual(both({ again: { 5: 'GitHub could not be read.' } }).autoMerge.goes, { ordinary: true, all: true });
   const wide = both({ ...sensitive, position: 'all' });
   assert.deepEqual(wide.autoMerge.blocks, []);
   assert.match(seen(wide).panel, /The board merges this by itself at its next look\. It is sensitive, and auto-merge is on “Almost all tickets”\./);

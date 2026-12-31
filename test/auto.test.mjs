@@ -558,6 +558,13 @@ test('the question names the tickets that go then, in the order the board merges
   assert.match(html, /This project has no security specialist/);
 });
 
+test('the question counts pull requests: tickets built together are one', () => {
+  const cards = [waiting(1, { ordinary: true, all: true }), { ...waiting(2, { ordinary: true, all: true }), pr: waiting(1).pr }];
+  const d = { id: 'shop', name: 'Shop', cards, epics: [], briefs: [], choices: [], chats: [], columns: [{ id: 'review', title: 'Your review', hint: 'Yours' }], auto: { ...view(null, null), merge: { on: false, built: true, allBuilt: true } }, securityRole: false };
+  const html = boardViewHtml(d, { project: 'shop', view: 'board' }, { auto: { asking: 'ordinary' }, now: NOW });
+  assert.match(html.replace(/<[^>]*>/g, ''), /1 is ready now and goes at the next look: S-1 with S-2\./);
+});
+
 test('the notice and a click that failed are said at the switches, as text', () => {
   const head = headOf(boardOf(view(null, null, { notice: CHANGED_OUTSIDE }), { error: 'No <luck>.' }), 'review');
   assert.ok(head.includes(`<p class="notice" role="alert">${CHANGED_OUTSIDE}</p>`));
@@ -711,6 +718,12 @@ test('a try to merge with tickets that are no list of tickets is a file the boar
 
 test('a memory with the rules for merging can be read again', () => inFolder(async (root) => {
   await mkdir(dirOf(root), { recursive: true });
-  await writeFile(join(dirOf(root), 'sensitive.json'), JSON.stringify({ 7: { sensitive: '', rules: true } }));
-  assert.deepEqual(await readSensitive(root, 'shop'), { saved: { 7: { sensitive: '', rules: true } }, unread: null });
+  const saved = { 7: { rules: true }, 8: { sensitive: '', rules: true } };
+  await writeFile(join(dirOf(root), 'sensitive.json'), JSON.stringify(saved));
+  assert.deepEqual(await readSensitive(root, 'shop'), { saved, unread: null });
 }));
+
+test('"Sensitive: no" that names the rules for merging is remembered for those words only, not as sensitive', () => {
+  const body = '**Sensitive:** no, it does not touch the rules for merging';
+  assert.deepEqual(remember({}, [[7, { ...ticketSays({ body }), rules: true }]]), { 7: { rules: true } });
+});

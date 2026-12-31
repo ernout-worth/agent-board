@@ -180,6 +180,8 @@ test('the sentence about a change from outside has an OK that says "off" again t
   assert.match(html, /role="alert">The switches were changed outside the board\.<\/p><button type="button" class="quiet" id="auto-ok" data-auto-ok="merge">OK<\/button>/);
   await click('autoOk', 'merge');
   assert.deepEqual(page.sent, [['POST', '/api/projects/shop/auto-merge', '{"on":false}']]);
+  // The keyboard stays on a button that is there.
+  assert.equal(focused, 'auto-merge-off');
 });
 
 test('without that sentence there is no OK', () => {

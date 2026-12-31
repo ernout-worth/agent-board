@@ -282,7 +282,12 @@ function switchesHtml(d, { asking = null, busy = null } = {}, now) {
 
 /** The question before auto-merge goes wider, with the tickets that would go then. */
 function mergeAskHtml(d, r, to, busy) {
-  const going = (position) => d.cards.filter((c) => c.column === 'review' && c.autoMerge?.goes?.[position]).sort((a, b) => a.pr.number - b.pr.number).map((c) => ({ key: refOf(c), href: href({ ...r, item: c.id }) }));
+  // One entry per pull request: tickets built together are one merge.
+  const going = (position) => {
+    const pulls = new Map();
+    for (const c of d.cards.filter((c) => c.column === 'review' && c.autoMerge?.goes?.[position]).sort((a, b) => a.pr.number - b.pr.number)) pulls.set(c.pr.number, [...(pulls.get(c.pr.number) ?? []), c]);
+    return [...pulls.values()].map((cards) => ({ key: cards.map(refOf).join(' with '), href: href({ ...r, item: cards[0].id }) }));
+  };
   return mergeQuestionHtml({ from: positionOf(d.auto.merge), to, name: d.name, ready: going(to), ordinary: going('ordinary'), specialist: d.securityRole, busy: Boolean(busy) });
 }
 
