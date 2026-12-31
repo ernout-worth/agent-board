@@ -247,10 +247,11 @@ export async function answer(stateFile, logFile) {
     return missing ? fail('gh: Could not resolve to a Repository') : undefined;
   }
   if (vars.folder) return out({ data: { repository: { mapFolder: null } } });
+  const rateLimit = { limit: 5000, remaining: s.remaining, resetAt: new Date(Date.now() + 3600_000).toISOString() };
   // The versions of the comparison with the baselines (AB-308), and the texts of those asked by their id.
   if (q.includes('history(first:50,path:"docs/security-baselines.md")')) {
     const ids = s.baselines == null ? [] : ['b1', ...s.baselinesBefore.map((_, i) => `old${i}`)];
-    return out({ data: { repository: { defaultBranchRef: { target: { history: { pageInfo: { hasNextPage: false }, nodes: ids.map((oid, i) => ({ oid: `c${i}`, file: { oid } })) } } } } } });
+    return out({ data: { rateLimit, repository: { defaultBranchRef: { target: { history: { pageInfo: { hasNextPage: false }, nodes: ids.map((oid, i) => ({ oid: `c${i}`, file: { oid } })) } } } } } });
   }
   if (q.includes('object(oid:')) {
     const blob = (oid) => {
@@ -258,7 +259,7 @@ export async function answer(stateFile, logFile) {
       const fields = typeof found === 'string' ? { text: found } : found;
       return found === undefined ? null : { oid, byteSize: fields.text?.length ?? 0, isBinary: false, isTruncated: false, ...fields };
     };
-    return out({ data: { repository: Object.fromEntries(Object.entries(vars).filter(([k]) => /^b\d+$/.test(k)).map(([k, oid]) => [k, blob(oid)])) } });
+    return out({ data: { rateLimit, repository: Object.fromEntries(Object.entries(vars).filter(([k]) => /^b\d+$/.test(k)).map(([k, oid]) => [k, blob(oid)])) } });
   }
   if (q.includes('object(expression')) {
     const releases = q.includes('releases:object') && s.releases != null ? { oid: 'r1', byteSize: s.releases.length, isBinary: false, isTruncated: false, text: s.releases } : null;

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseBaselines } from '../public/baselines.js';
-import { readBaselineTexts, readBaselineVersions } from '../src/github.mjs';
+import { limitLow, readBaselineTexts, readBaselineVersions } from '../src/github.mjs';
 import { board, sleep } from './board-on-fake.mjs';
 import { fakeGitHub as fakeGh } from './fake-gh.mjs';
 import { startServer } from './free-port.mjs';
@@ -487,6 +487,40 @@ test('a version whose heading is broken is not known, and is never skipped for a
   // A file without this baseline and without such a line is only one where it was not there yet.
   assert.equal(against('# Security baselines\n\nNone.\n').since, '2026-01-12');
   assert.equal(against(fileOf({ name: 'OWASP API Security Top 10', edition: '2023', date: '2026-03-01', items: { API1: 'gap' }, lines: ['a stray line'] })).since, '2026-01-12');
+});
+
+test('a first version with none before it is kept too, so a restart asks nothing', async () => {
+  const github = fakeGitHub(['v1'], { v1: one('2026-06-01', { A01: 'covered' }) });
+  const board = await setUp(github);
+  await board.through();
+  github.asked.length = 0;
+  const again = await setUp(github, { root: board.root });
+  assert.equal((await again.look()).lists[0].state, 'once');
+  await again.history.settled();
+  assert.deepEqual(github.asked, []);
+});
+
+test('a file that was put back to an earlier text is read against what stands before it', async () => {
+  const github = fakeGitHub(['v3', 'v2', 'v3', 'v1'], {
+    v3: one('2026-06-01', { A01: 'covered' }), v2: one('2026-06-01', { A01: 'partly' }), v1: one('2026-03-01', { A01: 'gap' }),
+  });
+  const [list] = (await (await setUp(github)).through()).lists;
+  assert.deepEqual([list.state, list.since], ['changed', '2026-03-01']);
+});
+
+test('both questions note what GitHub says is left of the limit', async (t) => {
+  const fake = await fakeGh(onFake({ remaining: 100 }).start);
+  const was = process.env.PATH;
+  process.env.PATH = fake.path;
+  t.after(async () => {
+    process.env.PATH = was;
+    await rm(fake.bin, { recursive: true, force: true });
+  });
+  for (const [account, question] of [['for-the-list', (a) => readBaselineVersions('o/r', a)], ['for-the-texts', (a) => readBaselineTexts('o/r', ['old0'], a)]]) {
+    assert.equal(limitLow(account), false);
+    await question(account);
+    assert.equal(limitLow(account), true, account);
+  }
 });
 
 // The same through the board's own server and the two questions to GitHub, with a stand-in as the only `gh`.
