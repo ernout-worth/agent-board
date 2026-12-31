@@ -67,6 +67,9 @@ test('the bugs found after merging open with the keyboard, and each link goes to
   await expect(row).toContainText('3 found after merging. Before: 1.');
   await press(page, row.locator('summary'));
   await expect(row.locator('li')).toHaveCount(3);
+  // The browser says a moment later that the row is open, and only then does the board remember it. The test can follow a
+  // link before that, and the row is then closed when it comes back (AB-135).
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lanes:lantern'))).toContain('"team/bugs":true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await press(page, row.getByRole('link', { name: 'The receipt mail shows the old address' }));
   await expect(page).toHaveURL(/#\/lantern\/feedback\/42$/);
