@@ -6,6 +6,8 @@ import { href } from './shared.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MOST = 3;
+/** Under this many finished tickets in a period the board does not compare (src/compare.mjs). */
+const small = ({ last, before }) => last < 10 || before < 10;
 
 /** In the order of the list: its name, the id of its block, its words and its sentences. */
 const SUBJECTS = {
@@ -34,7 +36,8 @@ export function sentences(numbers) {
   if (said.length) return said.length < MOST && some('unmeasured') ? [...said, 'The rest is about the same, or not measured yet.'] : said;
   if (some('same')) return [`About the same as the 14 days before${some('unmeasured') ? ', as far as it was measured' : ''}.`];
   if (some('unmeasured')) return ['Not enough was measured to say if it goes better or worse.'];
-  return [`Too few tickets to say if it goes better or worse. With ${finished.last} and ${finished.before} finished tickets, one odd ticket changes everything.`];
+  const why = small(finished) ? ` With ${finished.last} and ${finished.before} finished tickets, one odd ticket changes everything.` : '';
+  return [`Too few tickets to say if it goes better or worse.${why}`];
 }
 
 const dayText = (day) => `${day.getDate()} ${MONTHS[day.getMonth()]}`;
@@ -74,8 +77,8 @@ export function standsOutHtml(d, numbers, has) {
     return `<li>${has[row.subject] ? `<a id="team-to-${row.subject}" href="${esc(href({ project: d.id, view: 'team' }))}" data-team-jump="${at}">${line}</a>` : `<span class="tm-line">${line}</span>`}</li>`;
   }).join('');
   const since = sinceText(numbers);
-  const small = numbers.compare.every((r) => r.verdict === 'few') ? '<p class="muted">The numbers below are right, but they are no trend. From 10 finished tickets in both periods, the board compares them.</p>' : '';
-  return `<div class="tm-stands"><div><h3>What stands out</h3><p>${sentences(numbers).join(' ')}</p>${small}${since ? `<p class="muted">${since}</p>` : ''}</div>
+  const note = small(numbers.finished) ? '<p class="muted">The numbers below are right, but they are no trend. From 10 finished tickets in both periods, the board compares them.</p>' : '';
+  return `<div class="tm-stands"><div><h3>What stands out</h3><p>${sentences(numbers).join(' ')}</p>${note}${since ? `<p class="muted">${since}</p>` : ''}</div>
     <div><h3>Next to the 14 days before</h3><ul>${rows}</ul></div></div>`;
 }
 

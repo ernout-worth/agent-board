@@ -79,6 +79,8 @@ test('what a row calls not measured is not compared', () => {
   const late = said({ waiting: { ...numbers().waiting, began: new Date(periodsAt(now).before.from + 1).toISOString() } });
   assert.equal(late.waiting, 'unmeasured before');
   assert.equal(said({ waiting: { ...numbers().waiting, began: null } }).waiting, 'unmeasured');
+  assert.equal(said({ waiting: { ...numbers().waiting, counting: true } }).waiting, 'unmeasured');
+  assert.equal(said({ waiting: { ...numbers().waiting, unreadSessions: null } }).waiting, 'unmeasured');
   const { conflicts, bugs } = numbers();
   assert.equal(said({ conflicts: { ...conflicts, before: { ...conflicts.before, why: { kind: 'off' } } } }).conflicts, 'unmeasured before');
   assert.equal(said({ conflicts: { ...conflicts, last: { ...conflicts.last, why: { kind: 'never' } } } }).conflicts, 'unmeasured');

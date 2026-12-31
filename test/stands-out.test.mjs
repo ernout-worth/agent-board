@@ -43,7 +43,9 @@ test('when nothing is clearly different it says why, and nothing about what was 
   assert.equal(said('same', 'same', 'same', 'same', 'few'), 'About the same as the 14 days before.');
   assert.equal(said('unmeasured', 'same', 'same', 'same', 'few'), 'About the same as the 14 days before, as far as it was measured.');
   assert.equal(said('unmeasured', 'unmeasured', 'few', 'few', 'unmeasured'), 'Not enough was measured to say if it goes better or worse.');
-  assert.equal(said('few', 'few', 'few', 'few', 'few'), 'Too few tickets to say if it goes better or worse. With 21 and 19 finished tickets, one odd ticket changes everything.');
+  // With enough finished tickets, too few is about what was measured of them: nothing says the period was small.
+  assert.equal(said('few', 'few', 'few', 'few', 'few'), 'Too few tickets to say if it goes better or worse.');
+  assert.doesNotMatch(html(['few', 'few', 'few', 'few', 'few']), /From 10 finished/);
   assert.equal(said('unmeasured', 'unmeasured', 'fewer', 'same', 'few'), 'Fewer tickets had to go back to the coder. The rest is about the same, or not measured yet.');
 });
 
